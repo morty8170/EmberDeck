@@ -12,6 +12,6 @@
     <Compile Include="../Shared/FpsProtocol.cs" Link="FpsProtocol.cs"/>
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6"/>
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2"/>
-    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.9"/>
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16"/>
   </ItemGroup>
 </Project>
