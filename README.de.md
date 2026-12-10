@@ -105,14 +105,14 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 | --- | --- | --- |
 | [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
 | [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
-| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
+| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt; einen Stream im Pop-out-Fenster aufs Panel holen; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
 | [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel, Nutzungslimits | Die offiziellen CLI-Programme, installiert und angemeldet |
 | [Besseres Spiel-Artwork](docs/integrations.md#games-and-fps) | Cover und breite Bilder von SteamGridDB | Einen kostenlosen SteamGridDB-API-Schlüssel |
 | [GitHub](docs/integrations.de.md#github) | Sterne, Downloads je Release, Issues, Pull Requests und Actions-Builds beliebiger Repositories; Fehler oder Wünsche melden | Für öffentliche Repositories nichts; ein Token für mehr Abfragen, private Repositories und direktes Anlegen von Issues |
 | [Nachrichten](docs/integrations.de.md#nachrichten-feeds) | Schlagzeilen aus selbst hinzugefügten RSS- und Atom-Feeds | Feed-Adressen |
 | [Kurse](docs/integrations.de.md#kurse) | Kryptowährungen und Aktien mit Verlauf und Kurswarnung, nur zum Beobachten | Für Krypto nichts (ein kostenloser CoinGecko-Schlüssel aktualisiert öfter); ein kostenloser Twelve-Data-Schlüssel für Aktien |
 | [Steam-Freunde](docs/integrations.de.md#steam-freunde) | Wer online ist und was gespielt wird; Bibliothekseinträge für gekaufte, nicht installierte Spiele | Einen kostenlosen Steam-Web-API-Schlüssel und eine öffentliche Freundesliste |
-| [Spotify](docs/integrations.de.md#spotify) | Warteschlange, Playlists, Lieblingssongs, zuletzt gehört und Geräte in der Medienansicht | Eine eigene Spotify-App und Spotify Premium |
+| [Spotify](docs/integrations.de.md#spotify) | Herz für den laufenden Titel, Warteschlange, Playlists, Lieblingssongs, zuletzt gehört und Geräte in der Medienansicht | Eine eigene Spotify-App und Spotify Premium |
 
 ## Anpassen
 
@@ -121,7 +121,9 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 </p>
 
 **Einstellungen → Layout anpassen** öffnen, dann Widgets am Kopf ziehen, an der Ecke vergrößern und neue aus der
-Bibliothek hinzufügen. Im normalen Betrieb ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas.
+Bibliothek hinzufügen. Beim Vergrößern zeigt jede Karte schon, wie sie danach aussieht, und ein Nachbar-Widget rückt
+zur Seite, wenn dort Platz ist. Kurse, GitHub und Nachrichten richtest du direkt auf der Karte ein. Im normalen Betrieb
+ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas.
 
 <p align="center">
   <img src="docs/media/theme-ocean.webp" width="32%" alt="Übersicht im Theme Tiefsee mit Quallen und Lichtstrahlen">
@@ -201,7 +203,7 @@ Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (
 | --- | --- |
 | [Erste Schritte](docs/getting-started.md) | Herunterladen, installieren, Einrichtung |
 | [Benutzerhandbuch](docs/user-guide.md) | Ansichten, Widgets, Bearbeiten, Themes, Einstellungen, Touch |
-| [Integrationen](docs/integrations.md) | Home Assistant, Wetter, Discord, Codex und Claude Code, Spiele |
+| [Integrationen](docs/integrations.de.md) | Home Assistant, Discord, SteamGridDB, GitHub, Nachrichten, Kurse, Steam-Freunde, Spotify; Wetter, KI-Agenten, Spiele und Sensoren [auf Englisch](docs/integrations.md) |
 | [Fehlerbehebung](docs/troubleshooting.md) | Häufige Probleme und Lösungen |
 | [FAQ](docs/faq.md) | Kurze Antworten |
 | [Entwicklung](docs/development.md) | Bauen, testen, Architektur, Releases |

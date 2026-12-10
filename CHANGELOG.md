@@ -70,7 +70,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Resizing a widget shows the result:** while you drag a corner, the card snaps to the size it will have and shows
   its content as it will look after you let go. Widening a card into its neighbour moves the neighbour aside when there
   is room next to it. If there is no room, the frame turns red with **No room** instead of showing a size that then
-  jumps back.
+  jumps back. All 34 widget types were checked this way; the **Media** widget (large player) and the **Audio device**
+  widget (microphones) now choose their layout by the card's real size instead of its stored grid size.
 - Notes are written in a large editor over the whole screen instead of inside the card.
 - The **Media** widget no longer shows the weather by default while nothing plays. The idle card offers **Show weather
   while nothing plays** (or **Choose a weather location**) as a one-tap switch.
@@ -80,6 +81,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 ### Fixed
 
 - The English **AI Development** widget said "Reset um 22:05"; it now says "Reset at 22:05".
+- Game titles on the covers of the Gaming view were dark on dark in light themes; they stay light now.
+- A widget being resized or moved could end up in another size or place than shown when Windows reported the resting
+  mouse cursor elsewhere on the screen (for example while resizing with a finger on a touch panel). Cursor moves
+  without a pressed button are now ignored during such a gesture.
 - Moving a Discord stream window to a monitor did nothing visible: the list also offered Discord's invisible overlay,
   and minimised or maximised windows were not restored first.
 

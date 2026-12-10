@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
-import { defaultProfile, uid } from "../src/profile";
+import { defaultProfile, newWidget, uid, widgetCatalog } from "../src/profile";
 import type { Profile, Widget, WidgetKind } from "../src/types";
 import { setLanguage, t } from "../src/i18n";
 
@@ -279,7 +279,8 @@ test("edit push", async () => {
     await fs.writeFile(path.join(out, `push-${screen}.json`), JSON.stringify({ before, during, after }, null, 1));
     if (after.powerplan === before.powerplan) findings.push({ layout: "push", screen, kind: "powerplan", problem: "widening next to a card did not work", detail: `${before.powerplan} → ${after.powerplan}; markets ${before.markets} → ${after.markets}` });
     // Shrinking (user report): narrower and lower in small steps; the card while dragging (size, variant, picture) must
-    // match the result after release.
+    // match the result after release. Windows also sends moves of the resting cursor (no button pressed) while a finger
+    // or the mouse resizes, for example when the window repaints; they must not move the corner.
     const card = async () => page.evaluate(() => {
       const content = document.querySelector<HTMLElement>('.grid-stack-item[data-widget-kind="powerplan"] > .grid-stack-item-content')!;
       const r = content.getBoundingClientRect();
@@ -291,6 +292,7 @@ test("edit push", async () => {
       await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
       await page.mouse.down();
       for (let i = 1; i <= 12; i++) await page.mouse.move(corner.x + corner.width / 2 + cellW * dx * i / 12, corner.y + corner.height / 2 + cellH * dy * i / 12);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(width / 2), y: Math.round(height / 2), button: "none", buttons: 0 });
       await page.waitForTimeout(400);
       const dragV = await card();
       const dragShot = await page.locator('.grid-stack-item[data-widget-kind="powerplan"] > .grid-stack-item-content').first().screenshot();
@@ -300,13 +302,66 @@ test("edit push", async () => {
       const relShot = await page.locator('.grid-stack-item[data-widget-kind="powerplan"] > .grid-stack-item-content').first().screenshot();
       await fs.writeFile(path.join(out, `shrink-${screen}-${step}-dragging.png`), dragShot);
       await fs.writeFile(path.join(out, `shrink-${screen}-${step}-released.png`), relShot);
-      shrinkLog.push(`${screen} ${step}: ${dragV} | ${relV}`);
+      const toastText = await page.locator(".toast").first().textContent({ timeout: 200 }).catch(() => "");
+      shrinkLog.push(`${screen} ${step}: ${dragV} | ${relV} || ${JSON.stringify(await places())}${toastText ? " || toast: " + toastText : ""}`);
       if (dragV !== relV) findings.push({ layout: "shrink", screen, kind: "powerplan", problem: "drag preview differs from result", detail: `${step}: ${dragV} → ${relV}` });
     }
     await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
     await page.waitForTimeout(600);
   }
   await fs.writeFile(path.join(out, "shrink.txt"), shrinkLog.join("\n") + "\n");
+});
+
+/** Every widget kind: resized in edit mode to several sizes, the card while dragging (size, variant, structure) must be
+ * the card after release. Values that change by themselves (times, graphs) are not compared, only the layout. */
+test("edit all widgets", async () => {
+  test.skip(!!only && !only.includes("allresize"));
+  const log: string[] = [];
+  const signature = async (kind: string) => page.evaluate((k) => {
+    const content = document.querySelector<HTMLElement>(`.grid-stack-item[data-widget-kind="${k}"] > .grid-stack-item-content`);
+    if (!content) return "missing";
+    const r = content.getBoundingClientRect();
+    const body = content.querySelector<HTMLElement>(".widget-body");
+    const root = body?.firstElementChild as HTMLElement | null;
+    const visible = [...(body?.querySelectorAll<HTMLElement>("*") ?? [])].filter((e) => e.offsetParent !== null && e.getBoundingClientRect().width > 0);
+    const tags = visible.filter((e) => e.matches("button, img, svg, canvas, input, textarea")).length;
+    return `${root?.className ?? "-"} @ ${Math.round(r.width)}x${Math.round(r.height)} controls=${tags}`;
+  }, kind);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  for (const kind of Object.keys(widgetCatalog) as WidgetKind[]) {
+    const spec = widgetCatalog[kind];
+    const start: Slot = [kind, 0, 0, Math.max(4, spec.minW), Math.max(3, spec.minH), { ...newWidget(kind).config, ...(configs[kind] ?? {}) }];
+    await useProfile(profileFor([start]));
+    // The media card shows its player (large or small by size) only while something plays.
+    if (kind === "media") await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+    await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
+    await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
+    await page.waitForTimeout(900);
+    const grid = (await page.locator(".grid-stack").first().boundingBox())!;
+    const cellW = grid.width / 12, cellH = grid.height / 6;
+    for (const [tw, th] of [[2, 2], [7, 2], [3, 5], [9, 6], [5, 3], [spec.minW, spec.minH]] as const) {
+      const w = Math.max(tw, spec.minW), h = Math.max(th, spec.minH);
+      const corner = (await page.locator(`.grid-stack-item[data-widget-kind="${kind}"] .ui-resizable-se`).first().boundingBox())!;
+      const from = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
+      const to = { x: grid.x + w * cellW - corner.width / 2 - 4, y: grid.y + h * cellH - corner.height / 2 - 4 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + (to.x - from.x) * i / 10, from.y + (to.y - from.y) * i / 10);
+      await page.waitForTimeout(450);
+      const dragging = await signature(kind);
+      await page.mouse.up();
+      await page.waitForTimeout(800);
+      const released = await signature(kind);
+      log.push(`${kind} ${w}x${h}: ${dragging} | ${released}`);
+      if (dragging !== released) {
+        findings.push({ layout: "allresize", screen: "1280x720", kind, problem: "drag preview differs from result", detail: `${w}x${h}: ${dragging} → ${released}` });
+        await page.screenshot({ path: path.join(out, `allresize-${kind}-${w}x${h}.png`) });
+      }
+    }
+    await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+    await page.waitForTimeout(400);
+  }
+  await fs.writeFile(path.join(out, "allresize.txt"), log.join("\n") + "\n");
 });
 
 test("light theme and dialogs", async () => {
@@ -320,6 +375,18 @@ test("light theme and dialogs", async () => {
   await page.waitForTimeout(1500);
   await check("medium-light", "1280x720");
   await page.screenshot({ path: path.join(out, "medium-light-1280x720.png") });
+  // The Gaming view on wide screens: Steam friends as a third column next to the covers.
+  for (const [screen, width, height] of [["1540x720", 1540, 720], ["1920x1080", 1920, 1080]] as const) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await page.getByRole("button", { name: t("Ansichten"), exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: t("Gaming"), exact: true }).click();
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: path.join(out, `gaming-${screen}.png`) });
+    await page.getByRole("button", { name: t("Ansichten"), exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: t("Start"), exact: true }).click();
+    await page.waitForTimeout(800);
+  }
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   // Setting up on the card: the symbol search with live prices while typing, and adding a repository.
   await useProfile(profileFor(layouts.medium2));
   await page.waitForTimeout(1500);

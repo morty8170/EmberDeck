@@ -28,6 +28,22 @@ export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>) 
   return size;
 }
 
+/** Size of the card the element sits in (the card content, the container of the size rules). It follows resizing,
+ * also while a corner is dragged in edit mode, unlike the widget's stored raster size, which changes on release. */
+export function useCardSize<T extends HTMLElement>(ref: RefObject<T | null>) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const card = ref.current?.closest<HTMLElement>(".grid-stack-item-content, .mode-card") ?? ref.current?.parentElement;
+    if (!card) return;
+    const measure = () => setSize((old) => old.width === card.clientWidth && old.height === card.clientHeight ? old : { width: card.clientWidth, height: card.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [ref]);
+  return size;
+}
+
 /** A small value kept in this browser only (which note or list is open); never needed for anything important. */
 export function useStoredState<T>(key: string, initial: T): [T, (value: T) => void] {
   const [value, setValue] = useState<T>(() => {

@@ -104,14 +104,14 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 | --- | --- | --- |
 | [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, see appointments, get household notifications | Your Home Assistant address and a long-lived access token |
 | [Weather](docs/integrations.md#weather) | Current conditions, hourly and daily forecast (Open-Meteo) | A location you choose |
-| [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join; optionally read text channels and mentions (writing stays in Discord) | Discord desktop app and your own free Discord application |
+| [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join; a popped-out stream onto the panel; optionally read text channels and mentions (writing stays in Discord) | Discord desktop app and your own free Discord application |
 | [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Task status, approvals on the panel, usage limits | The official CLI tools, installed and signed in |
 | [Better game art](docs/integrations.md#games-and-fps) | Covers and wide artwork from SteamGridDB | A free SteamGridDB API key |
 | [GitHub](docs/integrations.md#github) | Stars, downloads per release, issues, pull requests and Actions builds of any repository; report bugs or wishes | Nothing for public repositories; a token for more requests, private repositories and creating issues directly |
 | [News](docs/integrations.md#news-feeds) | Headlines from RSS and Atom feeds you add | Feed addresses |
 | [Market prices](docs/integrations.md#market-prices) | Cryptocurrencies and shares with charts and price alerts, for watching only | Nothing for crypto (a free CoinGecko key updates more often); a free Twelve Data key for shares |
 | [Steam friends](docs/integrations.md#steam-friends) | Who is online and what they play; library entries for games you own but have not installed | A free Steam Web API key and a public friends list |
-| [Spotify](docs/integrations.md#spotify) | Queue, playlists, liked songs, recently played and devices in the media view | Your own Spotify app and Spotify Premium |
+| [Spotify](docs/integrations.md#spotify) | A heart for the playing track, queue, playlists, liked songs, recently played and devices in the media view | Your own Spotify app and Spotify Premium |
 
 ## Make it yours
 
@@ -120,8 +120,9 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 </p>
 
 Open **Settings → Customise layout**, then drag widgets by their header, resize them
-from the corner and add new ones from the library. In normal use the layout is locked, so a tap never moves
-anything by accident.
+from the corner and add new ones from the library. While you resize, each card already shows how it will look, and a
+neighbour in the way moves aside when there is room. Markets, GitHub and news widgets are set up right on the card. In
+normal use the layout is locked, so a tap never moves anything by accident.
 
 <p align="center">
   <img src="docs/media/theme-ocean.webp" width="32%" alt="Overview in the Deep sea theme with jellyfish and light rays">
@@ -198,7 +199,7 @@ The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Download, install, first setup |
 | [User guide](docs/user-guide.md) | Views, widgets, editing, themes, settings, touch |
-| [Integrations](docs/integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games |
+| [Integrations](docs/integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games, sensors, GitHub, news, markets, Steam friends, Spotify |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and how to fix them |
 | [FAQ](docs/faq.md) | Short answers |
 | [Development](docs/development.md) | Build, test, architecture and releases |

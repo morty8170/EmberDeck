@@ -90,7 +90,8 @@ function GamingPage() {
   const { games: corrected } = useLibrary(running?.id ? 1 : 0);
   const library: LibraryGame[] | null = corrected ? sortGames(corrected, "recent", profile.settings.games?.favorites ?? []) : null;
   const launch = useLaunch();
-  const friends = useFriends(!useNarrow(1100));
+  // Friends get their own column next to the covers, only where three columns fit.
+  const friends = useFriends(!useNarrow(1400));
   const last = library?.[0];
   const game = running ? { id: running.id, title: running.title } : last ? { id: last.id, title: last.title } : null;
   useEffect(() => {

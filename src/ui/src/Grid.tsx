@@ -155,13 +155,15 @@ export function WidgetGrid({
           const card = boxes.find((b) => b.id === String(node.id));
           const moves = card ? roomToTheRight(boxes, card, Math.round(pointer.width / cellW), cols) : null;
           if (moves) {
-            syncing.current = true;
-            try {
-              for (const move of moves) {
-                const el = instance.engine.nodes.find((n) => String(n.id) === move.id)?.el;
-                if (el) instance.update(el, { x: move.x });
-              }
-            } finally { syncing.current = false; }
+            // Moved inside the running gesture the way GridStack pushes cards itself (engine move + notify, which
+            // writes the positions). grid.update() must not be used here: it ends the update of whichever card comes
+            // first in the engine, which can be the one being resized, and the size then jumps back on release.
+            const engine = instance.engine as typeof instance.engine & { _notify?: () => void };
+            for (const move of moves) {
+              const neighbour = engine.nodes.find((n) => String(n.id) === move.id);
+              if (neighbour) engine.moveNode(neighbour, { x: move.x });
+            }
+            engine._notify?.();
             delete (node as GridStackNode & { _lastTried?: unknown })._lastTried;
           }
         }
@@ -178,12 +180,29 @@ export function WidgetGrid({
       const content = element.querySelector<HTMLElement>(":scope > .grid-stack-item-content");
       if (content) for (const key of ["width", "height", "right", "bottom"] as const) content.style[key] = "";
     });
+    // A mouse move without a pressed button cannot belong to a drag or resize. Windows sends such moves with the
+    // position of the resting cursor when the window repaints, for example while a finger resizes on the touch panel
+    // and the cursor rests elsewhere. GridStack would take one as the new corner and the card would jump on release.
+    let pressed = false;
+    const press = (event: MouseEvent) => {
+      pressed = !!(event.target as Element | null)?.closest?.(".ui-resizable-handle, .widget-drag-handle") && !!root.current?.contains(event.target as Node);
+    };
+    const release = () => { pressed = false; };
+    const strayMove = (event: MouseEvent) => {
+      if (pressed && event.buttons === 0) event.stopImmediatePropagation();
+    };
+    window.addEventListener("mousedown", press, true);
+    window.addEventListener("mouseup", release, true);
+    window.addEventListener("mousemove", strayMove, true);
     const observer = new ResizeObserver(() => {
       if (root.current) instance.cellHeight(root.current.clientHeight / rows);
     });
     observer.observe(root.current);
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener("mousedown", press, true);
+      window.removeEventListener("mouseup", release, true);
+      window.removeEventListener("mousemove", strayMove, true);
       observer.disconnect();
       instance.destroy(false);
       grid.current = null;

@@ -66,6 +66,7 @@ import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, 
 import { openGuidePage as openGuide } from "./GuidePage";
 import { AnalogClock } from "./AnalogClock";
 import { zoneOffset } from "./featureConfig";
+import { useCardSize } from "./featureHooks";
 import { ChecklistWidget, NotesWidget } from "./NotesWidgets";
 import { PhotoFrame } from "./PhotoFrame";
 import { SleepTimerWidget } from "./SleepTimer";
@@ -569,6 +570,13 @@ export function useMediaPosition(media: { playing?: boolean; position?: number; 
   const base = media?.position ?? 0;
   if (!media?.playing || !media.positionAt) return base;
   return Math.min(media.duration || Infinity, base + Math.max(0, now - media.positionAt) / 1000);
+}
+/** The media widget on a page: the large player (timeline, shuffle, repeat, album) on tall cards. Measured on the card,
+ * so the picture while resizing in edit mode is the one after release. A hidden probe finds the card. */
+function MediaCard({ widget }: { widget: Widget }) {
+  const probe = useRef<HTMLSpanElement>(null);
+  const card = useCardSize(probe);
+  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} />}</>;
 }
 /** Paused media keeps its controls this long before an idle media card turns to the weather. */
 const MEDIA_IDLE_MS = 120_000;
@@ -1400,7 +1408,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "sensors":
       return <SensorWidget widget={widget} onOpen={onOpen} />;
     case "media":
-      return <MediaWidget expanded={widget.h >= 5} widget={widget} />;
+      return <MediaCard widget={widget} />;
     case "mixer":
       return <MixerWidget widget={widget} onOpen={onOpen} />;
     case "controls":

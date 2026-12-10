@@ -512,6 +512,14 @@
 .game-tile.favorite .game-tile-title svg { color: var(--accent); margin-right: 3px; vertical-align: -1px; }
 .gaming-library-button { min-height: 56px; display: inline-flex; align-items: center; gap: 8px; }
 .gaming-friends .friend-list { max-height: 100%; }
+/* Steam friends as a third column of the Gaming view's bottom row (quick tiles, covers, friends): the covers keep
+   their full height. */
+.gaming-bottom:has(> .gaming-friends) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, .95fr); }
+.gaming-bottom:has(> .gaming-friends):not(:has(> .gaming-library)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.gaming-friends .mode-card-body { gap: 6px; min-height: 0; }
+.gaming-friends .friend-list { flex: 1; overflow-y: auto; }
+/* Cover titles sit on a dark gradient in every theme, so they stay light (light themes made them dark on dark). */
+.gaming-library-list button > span { color: #fff /* keep-color */; }
 .library-tools { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .library-list { display: flex; flex-direction: column; gap: 4px; }
 .library-row { display: flex; align-items: center; gap: 6px; }
