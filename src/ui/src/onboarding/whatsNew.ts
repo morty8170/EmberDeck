@@ -12,6 +12,72 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.23.0", [
+    "Zehn neue Widgets: Notizen, Checkliste, Bilderrahmen, Laufwerke, Akkus, Energieplan, Nachrichten, Kurse, GitHub und Steam-Freunde. Dazu eine analoge Uhr mit Zeitzonen und ein Einschlaftimer für Musik.",
+    "Spielebibliothek mit GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und selbst hinzugefügten Spielen; optionale Online-Dienste wie GitHub, Kurse, Steam-Freunde, Spotify (mit Herz für Lieblingssongs) und Discord-Textkanäle.",
+    "Beim Vergrößern im Layout-Modus zeigt jede Karte schon, wie sie danach aussieht, und ein Nachbar-Widget rückt zur Seite, wenn dort Platz ist.",
+  ], [
+    "Ten new widgets: notes, checklist, picture frame, drives, batteries, power plan, news, markets, GitHub and Steam friends. Plus an analog clock with time zones and a sleep timer for music.",
+    "Game library with GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games you add yourself; optional online services such as GitHub, markets, Steam friends, Spotify (with a heart for liked songs) and Discord text channels.",
+    "While you resize in layout mode, each card already shows how it will look, and a neighbouring widget moves aside when there is room.",
+  ], {
+    de: {
+      added: [
+        "Die Discord-Community in der App: Einstellungen → Hilfe & Info → Community und die Anleitungen der optionalen Integrationen öffnen den optionalen EmberDeck-Server. Ein paar Tage nach der Einrichtung bietet eine kleine Karte ihn einmal an; mit der optionalen Discord-Verbindung prüft EmberDeck nur auf deinem PC, ob du schon dabei bist.",
+        "Zehn neue Widgets: Notizen (mehrere Notizen, Kästchen mit „- [ ]“), Checkliste (mehrere Listen, Fortschrittsbalken), Bilderrahmen (Ordner oder einzelne Bilder als Diashow), Laufwerke (Belegung, Typ, Lese- und Schreibtempo, Zustand, Warnschwelle), Akkus (kabellose Mäuse, Tastaturen, Headsets, Controller), Energieplan, Nachrichten (eigene RSS- und Atom-Feeds), Kurse (Krypto und mit kostenlosem Schlüssel Aktien, nur zum Beobachten), GitHub und Steam-Freunde.",
+        "Analoge Uhr mit mehreren Zifferblättern und Zeigern; jede Uhr kann ihre eigene Zeitzone mit Ortsnamen zeigen.",
+        "Einschlaftimer für Musik in der Medienansicht und im Timer-Widget: feste Zeiten, eigene Dauer oder „Nach diesem Titel“, „10 Minuten länger“ und langsames Ausblenden in der letzten Minute.",
+        "Windows-Energiepläne im Energieplan-Widget und als Kachel in den PC-Steuerungen umschalten.",
+        "Akkus kabelloser Geräte über Bluetooth, Controller, Logitech-Empfänger und den PC-Akku; Geräte ohne Meldung stehen als „nicht lesbar“ da statt mit einem geschätzten Wert.",
+        "Spielebibliothek mit GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und der Windows-Spieleliste neben Steam und Epic Games: Suche, Filter, Favoriten, Umbenennen, Ausblenden und „Spiel selbst hinzufügen“.",
+        "Optionale Online-Dienste unter Einstellungen → Integrationen: GitHub, CoinGecko und Twelve Data, Steam Web API, Spotify und Discord-Textkanäle (nur lesen). Schlüssel liegen in der Windows-Anmeldeinformationsverwaltung und lassen sich jederzeit entfernen.",
+        "Spotify-Bibliothek in der Medienansicht (Warteschlange, Playlists, Lieblingssongs, zuletzt gehört, Suche, Gerät) und ein Herz für den laufenden Titel im Player und im Medien-Widget.",
+        "Discord: Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) und „Stream aufs Panel“ holt einen Stream im Pop-out-Fenster über das Dashboard.",
+        "Fehler melden oder Wünsche einreichen direkt aus Einstellungen → Hilfe & Info.",
+        "Vorlage „Alltag“, neue Hotkey-Aktionen (Einschlaftimer, nächster Energieplan) und neue System-Werte im Widget-Baukasten.",
+        "Kurse, GitHub und Nachrichten richtest du direkt auf der Karte ein; die Kurssuche zeigt Ergebnisse mit aktuellem Preis schon beim Tippen.",
+      ],
+      changed: [
+        "Beim Vergrößern zeigt die Karte schon ihre endgültige Größe und Darstellung; ein Nachbar rückt zur Seite, wenn dort Platz ist, sonst wird der Rahmen rot mit „Kein Platz“. Geprüft für alle 34 Widget-Typen.",
+        "Notizen schreibst du in einem großen Editor statt in der Karte.",
+        "Das Medien-Widget zeigt im Leerlauf nicht mehr von selbst das Wetter; ein Schalter auf der Karte schaltet es ein.",
+        "Das Laufwerke-Widget nutzt seinen Platz besser, Widget-Titel enden mit „…“ statt abgeschnitten zu werden, und Laufwerke, Akkus und Energiepläne werden nur gelesen, solange etwas sie zeigt.",
+      ],
+      fixed: [
+        "Eine Karte konnte nach dem Vergrößern oder Verschieben eine andere Größe haben als gezeigt, wenn Windows den ruhenden Mauszeiger an anderer Stelle meldete, etwa beim Ziehen mit dem Finger am Touch-Panel.",
+        "Ein Discord-Stream-Fenster auf einen Monitor zu verschieben tat nichts Sichtbares; minimierte oder maximierte Fenster werden jetzt zuerst wiederhergestellt.",
+        "Spieletitel auf den Covern der Gaming-Ansicht bleiben in hellen Themes hell, und das englische KI-Widget sagt „Reset at“.",
+      ],
+    },
+    en: {
+      added: [
+        "The Discord community in the app: Settings → Help & info → Community and the guides of the optional integrations open the optional EmberDeck server. A few days after the setup a small card offers it once; with the optional Discord connection EmberDeck checks only on your PC whether you are already in.",
+        "Ten new widgets: Notes (several notes, tick boxes with “- [ ]”), Checklist (several lists, progress bar), Picture frame (a folder or single pictures as a slideshow), Drives (usage, type, read and write speed, health, warning threshold), Batteries (wireless mice, keyboards, headsets, controllers), Power plan, News (your own RSS and Atom feeds), Markets (crypto and, with a free key, shares; for watching only), GitHub and Steam friends.",
+        "Analog clock with several dials and hands; every clock can show its own time zone with a place name.",
+        "Music sleep timer in the media view and the Timer widget: fixed times, your own duration or “After this track”, “10 minutes longer” and a slow fade-out in the last minute.",
+        "Switch Windows power plans in the Power plan widget and as a tile in the PC controls.",
+        "Batteries of wireless devices via Bluetooth, controllers, Logitech receivers and the PC battery; devices that report nothing are shown as “not readable” instead of an estimate.",
+        "Game library with GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and the Windows games list next to Steam and Epic Games: search, filters, favourites, renaming, hiding and “Add a game yourself”.",
+        "Optional online services under Settings → Integrations: GitHub, CoinGecko and Twelve Data, Steam Web API, Spotify and Discord text channels (read-only). Keys are kept in the Windows Credential Manager and can be removed at any time.",
+        "Spotify library in the media view (queue, playlists, liked songs, recently played, search, device) and a heart for the playing track in the player and on the Media widget.",
+        "Discord: read text channels and mentions (writing stays in Discord), and “Stream to the panel” puts a popped-out stream over the dashboard.",
+        "Report bugs or request features right from Settings → Help & info.",
+        "“Everyday” template, new hotkey actions (sleep timer, next power plan) and new system values in the widget builder.",
+        "Markets, GitHub and news are set up right on the card; the market search shows results with their current price while you type.",
+      ],
+      changed: [
+        "While resizing, the card already shows its final size and layout; a neighbour moves aside when there is room, otherwise the frame turns red with “No room”. Checked for all 34 widget types.",
+        "Notes are written in a large editor instead of inside the card.",
+        "The Media widget no longer shows the weather by itself while idle; a switch on the card turns it on.",
+        "The Drives widget uses its space better, widget titles end with “…” instead of being cut off, and drives, batteries and power plans are only read while something shows them.",
+      ],
+      fixed: [
+        "A card could end up in another size than shown after resizing or moving when Windows reported the resting mouse cursor elsewhere, for example while dragging with a finger on a touch panel.",
+        "Moving a Discord stream window to a monitor did nothing visible; minimised or maximised windows are now restored first.",
+        "Game titles on the covers of the Gaming view stay light in light themes, and the English AI widget says “Reset at”.",
+      ],
+    },
+  }),
   release("0.22.1", [
     "Der OLED-Schutz bleibt vorne: Fenster, die später aufgehen, etwa eine Windows-Fehlermeldung, verdecken den schwarzen Bildschirm nicht mehr.",
   ], [
