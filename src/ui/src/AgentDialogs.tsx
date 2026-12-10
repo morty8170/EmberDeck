@@ -658,65 +658,96 @@ export function AudioDialog({ onClose, selection }: { onClose: () => void; selec
     </Dialog>
   );
 }
-export function DiscordDialog({ onClose }: { onClose: () => void }) {
-  const { snapshot, run, profile } = useDeck();
+/** Window event: a Discord window was laid over the dashboard (true) or put back (false); the app shows "Stream
+ * zurücklegen" in the free menu bar area meanwhile. */
+export const streamMovedEvent = "emberdeck:discord-stream";
+/** Physical pixels at the bottom of the dashboard that a stream window laid over it leaves free (the menu bar). */
+function menuBarReserve() {
+  const dock = document.querySelector<HTMLElement>(".deck-dock");
+  if (!dock) return 0;
+  return Math.ceil((window.innerHeight - dock.getBoundingClientRect().top + 8) * window.devicePixelRatio);
+}
+export function DiscordDialog({ onClose, stream = false }: { onClose: () => void; stream?: boolean }) {
+  const { snapshot, run, profile, toast } = useDeck();
   const [windows, setWindows] = useState<
-    { id: string; title: string; process: string }[]
+    { id: string; title: string; process: string; minimized?: boolean; moved?: boolean }[]
   >([]);
   const [monitorId, setMonitorId] = useState(
     profile.settings.displayId || snapshot.monitors[0]?.id || "",
   );
+  const [busy, setBusy] = useState("");
   const load = () =>
     void run<typeof windows>("discord.windows").then((result) =>
       setWindows(result ?? []),
     );
   useEffect(load, []);
+  // While the list is open, new pop-out windows appear without pressing "Fenster aktualisieren".
+  useEffect(() => { const timer = window.setInterval(load, 3000); return () => window.clearInterval(timer); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const move = async (id: string) => {
+    setBusy(id);
+    try {
+      const result = await run<{ onDashboard: boolean }>("discord.move", { id, monitorId, reserveBottom: menuBarReserve() });
+      if (!result) return;
+      if (result.onDashboard) { window.dispatchEvent(new CustomEvent(streamMovedEvent, { detail: true })); onClose(); }
+      else toast(t("Fenster liegt jetzt auf dem gewählten Monitor."));
+    } finally { setBusy(""); load(); }
+  };
+  const restore = async () => { await run("discord.restore"); window.dispatchEvent(new CustomEvent(streamMovedEvent, { detail: false })); load(); };
   return (
     <Dialog
       icon={<DiscordServerIcon />}
-      title={t("Discord auf deinem Deck")}
-      subtitle={t("Native Fensterübernahme · experimentell")}
+      title={stream ? t("Stream aufs Panel holen") : t("Discord auf deinem Deck")}
+      subtitle={stream ? t("Pop-out-Fenster von Discord auf einen Monitor legen") : t("Native Fensterübernahme · experimentell")}
       onClose={onClose}
     >
-      <DiscordWidget expanded/>
-      <details className="discord-window-tools"><summary>{t("Streamfenster auf einen Monitor legen")}</summary>
-      <p className="info-box">
-        {t("Stream in Discord öffnen und „Pop-out“ wählen. Danach das zugehörige Fenster auswählen. EmberDeck liest keine Discord-Nutzertokens.")}</p>
+      {!stream && <DiscordWidget expanded/>}
+      <details className="discord-window-tools" open={stream}><summary>{t("Streamfenster auf einen Monitor legen")}</summary>
+      <ol className="discord-stream-steps">
+        <li>{t("In Discord den Stream öffnen und oben rechts „Pop-out“ wählen.")}</li>
+        <li>{t("Hier das neue Fenster antippen. Auf dem Dashboard-Monitor liegt es über EmberDeck, die Menüleiste bleibt frei.")}</li>
+        <li>{t("„Stream zurücklegen“ bringt es an seinen alten Platz.")}</li>
+      </ol>
       <ChoiceList label={t("Zielmonitor")} value={monitorId}
-        options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}` }))}
+        options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.id === profile.settings.displayId ? t(" · Dashboard") : ""}` }))}
         onChange={setMonitorId} />
-      <button className="secondary-button" onClick={load}>
-        <RefreshCw size={16} />
-        {t("Fenster aktualisieren")}</button>
       <div className="discord-windows">
         {windows.map((window) => (
           <button
             className="notification-item"
             key={window.id}
-            onClick={() =>
-              void run("discord.move", { id: window.id, monitorId })
-            }
+            disabled={!!busy}
+            onClick={() => void move(window.id)}
           >
-            <MonitorIcon />
+            {busy === window.id ? <LoaderCircle className="spin" size={20} /> : <MonitorIcon />}
             <span>
               <strong>{window.title}</strong>
-              <small>{window.process} {" "}{t("· Auf Zielmonitor anzeigen")}</small>
+              <small>{window.moved ? t("Verschoben") : window.minimized ? t("Minimiert · wird wiederhergestellt") : t("Auf Zielmonitor anzeigen")}</small>
             </span>
           </button>
         ))}
         {windows.length === 0 && (
-          <p className="muted">{t("Kein sichtbares Discord-Fenster erkannt.")}</p>
+          <p className="muted">{t("Kein Discord-Fenster offen. In Discord einen Stream öffnen und „Pop-out“ wählen; das Fenster erscheint dann hier.")}</p>
         )}
       </div>
-      <button
-        className="secondary-button"
-        onClick={() => void run("discord.restore")}
-      >
-        {t("Vorherige Fensterposition wiederherstellen")}</button>
+      <button className="secondary-button" onClick={() => void restore()}>
+        <RefreshCw size={16} />{t("Stream zurücklegen")}</button>
       <p className="muted">
-        {t("Die Fensterübernahme kann den Fokus eines Spiels verändern.")}</p></details>
+        {t("EmberDeck verschiebt nur Fenster und liest keine Discord-Nutzertokens. Die Fensterübernahme kann den Fokus eines Spiels verändern.")}</p></details>
     </Dialog>
   );
+}
+/** "Stream zurücklegen" in the free menu bar area while a Discord window lies over the dashboard. */
+export function StreamReturnButton() {
+  const { run } = useDeck();
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setMoved(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(streamMovedEvent, on);
+    return () => window.removeEventListener(streamMovedEvent, on);
+  }, []);
+  if (!moved) return null;
+  return <button className="stream-return" onClick={() => void run("discord.restore").finally(() => setMoved(false))}>
+    <DiscordServerIcon size={18} />{t("Stream zurücklegen")}</button>;
 }
 function MonitorIcon() {
   return <TerminalSquare size={20} />;

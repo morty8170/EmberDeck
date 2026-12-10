@@ -322,7 +322,7 @@ test("panel sizes", async () => {
 
 test("presets", async () => {
   test.skip(!wanted("presets"), "not selected");
-  for (const id of ["monitor", "smarthome", "media", "ai", "minimal"]) {
+  for (const id of ["monitor", "smarthome", "media", "ai", "minimal", "daily"]) {
     // Home switches show the demo entities, as after choosing them in the widget's settings.
     await useProfile(demoProfile(id, (p) => p.layouts.standard.flatMap((pg) => pg.widgets).filter((w) => w.kind === "homecontrols")
       .forEach((w) => { w.config.haEntities = ["light.desk", "light.ceiling", "switch.fan", "scene.evening"]; })));

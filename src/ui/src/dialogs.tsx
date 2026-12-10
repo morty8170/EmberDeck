@@ -70,7 +70,7 @@ import { searchItems } from "./search";
 import { settingIndex } from "./settingsSearch";
 import { SecurityPanel } from "./SecurityPanel";
 import { securityHint } from "./security";
-const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
+const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren"), powerplan: msg("Energieplan") });
 import { ActionPicker, CustomWidgetEditor } from "./CustomWidget";
 import { sampleCustom } from "./custom";
 import {BackgroundArt, backgroundCatalog, type BackgroundId} from "./Backgrounds";
@@ -79,6 +79,8 @@ import {resolveDecor} from "./themePacks";
 import { activeModes, detectMode, modeRules, type AutoMode, type ModeRules } from "./modes";
 import { labels, languages, locale, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
 import { IntegrationGuide } from "./IntegrationGuide";
+import { FeatureSettings } from "./FeatureSettings";
+import { OnlineServices } from "./Integrations";
 
 /** True on 7-10" panels (up to 1100 px wide or 650 px high): dialogs go full screen. */
 export function useCompactScreen() {
@@ -484,19 +486,16 @@ export function WidgetSettings({
           </div>
         </>
       )}
-      {widget.kind === "clock" && <>
-        <Toggle label={t("Sekunden anzeigen")} checked={draft.showSeconds ?? false} onChange={(showSeconds) => setDraft({ ...draft, showSeconds })} />
-        <Toggle label={t("Datum anzeigen")} checked={draft.showDate ?? true} onChange={(showDate) => setDraft({ ...draft, showDate })} />
-      </>}
+      <FeatureSettings widget={widget} draft={draft} setDraft={setDraft} />
       {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
         options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}
         onChange={(value) => setDraft({ ...draft, limitsAgent: value === "both" ? undefined : value })} />}
       {widget.kind === "shortcuts" && <ChoiceChips label={t("Gruppe")} value={draft.shortcutGroup ?? ""}
         options={[["", t("Alle Shortcuts")], ...[...new Set(profile.shortcuts.map((s) => s.group).filter((g): g is string => !!g))].map((g) => [g, g] as const)]}
         onChange={(group) => setDraft({ ...draft, shortcutGroup: group || undefined })} />}
-      {widget.kind === "timer" && <Toggle label={t("Nicht stören während der Timer läuft")} checked={draft.timerDnd ?? false} onChange={(timerDnd) => setDraft({ ...draft, timerDnd })} />}
+      {widget.kind === "timer" && draft.timerMode !== "sleep" && <Toggle label={t("Nicht stören während der Timer läuft")} checked={draft.timerDnd ?? false} onChange={(timerDnd) => setDraft({ ...draft, timerDnd })} />}
       {widget.kind === "media" && <Toggle label={t("Wetter zeigen, solange nichts läuft")} detail={profile.settings.weather.enabled ? t("Pausierte Wiedergabe bleibt zwei Minuten stehen.") : t("Dafür in den Einstellungen unter Wetter einen Standort wählen.")}
-        checked={draft.idleWeather ?? true} onChange={(idleWeather) => setDraft({ ...draft, idleWeather })} />}
+        checked={draft.idleWeather ?? false} onChange={(idleWeather) => setDraft({ ...draft, idleWeather: idleWeather || undefined })} />}
       {widget.kind === "homecontrols" && <HomeEntityPicker value={draft.haEntities ?? []} onChange={(haEntities) => setDraft({ ...draft, haEntities })} />}
       {widget.kind === "agents" && (
         <>
@@ -798,7 +797,7 @@ export function SettingsDialog({
     navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Monitor, Vollbild, Helligkeit")],
     layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
-    integrations: [Plug, t("SteamGridDB, Discord")], ha: [House, t("Meldungen aus dem Haushalt")],
+    integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], ha: [House, t("Meldungen aus dem Haushalt")],
     notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], security: [ShieldCheck, securityHint(snapshot.security)], help: [LifeBuoy, t("Tour, Einrichtung, Neuigkeiten, Diagnose")],
   };
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
@@ -926,7 +925,7 @@ export function SettingsDialog({
           {current === "hotkeys" && <HotkeySettings />}
           {current === "pages" && <PageSettings />}
           {current === "navigation" && <DockSettings />}
-          {current === "integrations" && <IntegrationSettings />}
+          {current === "integrations" && <><IntegrationSettings /><div className="section-divider" /><OnlineServices /></>}
           {current === "background" && <>
             <BackgroundSources />
             <div className="section-divider" />

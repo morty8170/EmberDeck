@@ -17,6 +17,9 @@ direct way to the fix for several of them.
 - [The taskbar disappeared from the panel](#the-taskbar-disappeared-from-the-panel)
 - [EmberDeck is not in the taskbar](#emberdeck-is-not-in-the-taskbar)
 - [Updating does not work](#updating-does-not-work)
+- [Discord is "not connected"](#discord-is-not-connected)
+- [A battery shows no level](#a-battery-shows-no-level)
+- [Online services: GitHub, feeds, markets, Steam friends, Spotify](#online-services-github-feeds-markets-steam-friends-spotify)
 - [Restore my dashboards or start over](#restore-my-dashboards-or-start-over)
 - [Reporting a problem](#reporting-a-problem)
 
@@ -177,6 +180,35 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
   approved applications, and may suspend an own application. The portal shows the reason and how to appeal. You can
   create a new application and enter its ID and secret. EmberDeck only asks Discord for one access token for your own
   application and then talks to the Discord app on your PC; it sends no messages.
+- **Text channels say Discord does not allow them:** reading messages (`messages.read`) only works for applications
+  whose developer or tester you are. Use the application you created yourself, signed in with the same account, or
+  switch **Show text channels in EmberDeck** off again.
+
+## A battery shows no level
+
+- The **Batteries** widget lists devices that do not report a level as *Found, but not readable*, with the reason. It
+  never estimates a value.
+- **Logitech:** move the mouse or press a key so the device wakes up; the widget reads the batteries again every
+  minute while it is shown. Some Logitech headsets use their own protocol and stay unreadable.
+- **Bluetooth:** EmberDeck shows the same level as **Windows Settings → Bluetooth & devices**. If Windows shows none,
+  the device does not report one.
+- Devices of other manufacturers with their own software (for example many Razer, Corsair or SteelSeries devices) are
+  not supported yet.
+
+## Online services: GitHub, feeds, markets, Steam friends, Spotify
+
+- **GitHub "limit reached":** without a token GitHub allows 60 requests per hour for your whole internet connection.
+  The widget keeps the last values and shows when new ones come. Use a longer interval, fewer repositories or a
+  [token](integrations.md#github).
+- **A feed is rejected:** check the address in a browser; it must be RSS or Atom. Addresses on the internet that point
+  into your own network are refused on purpose; type the local address itself (for example `http://nas.local/feed`).
+- **Shares are missing:** shares, ETFs and indices need a free Twelve Data key; the free plan mainly covers US
+  exchanges.
+- **Steam friends empty:** set **Profile → Privacy → Friends list** to *Public* in Steam and check the SteamID in
+  **Settings → Integrations**.
+- **Spotify "port is in use":** another program uses `127.0.0.1:43819`. Close it and connect again. "Invalid redirect
+  URI": the redirect URI in the Spotify app must be exactly `http://127.0.0.1:43819/callback`. Playing, the queue and
+  device switching need Spotify Premium.
 
 ## Restore my dashboards or start over
 

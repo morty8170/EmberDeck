@@ -93,6 +93,22 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
 UI checks run against the real host and real Windows data, not a browser mock. Touch is tested on a real panel;
 multi-monitor and DPI behaviour still need more setups (see [BUGS.md](../BUGS.md)).
 
+**Layout matrix** for the newer widgets (notes, checklist, picture frame, drives, batteries, power plan, news, markets,
+GitHub, Steam friends, analog clock, sleep timer):
+
+```powershell
+powershell -File scripts/showcase/Test-Layout.ps1                    # English and German; -Language en|de|both
+powershell -File scripts/showcase/Test-Layout.ps1 -SkipBuild -Only small,tall
+```
+
+It starts the real Debug host with an empty data folder and the showcase's demo data, puts the widgets into seven
+layouts (small, medium, wide, tall, large …) and renders each on 16 screens: 800×480 up to 1920×1080 and 1080×1920,
+bar panels, and 125 % to 200 % scaling. It also opens the light themes and the dialogs, and resizes a widget in edit
+mode to check that the preview while dragging, the size after release and the page after **Done** show the same
+variant (`-Only edit`). Findings (content that does not
+fit, page scroll, cut text, touch targets under 44 px) go to `artifacts/qa/<language>/summary.txt` and `report.json`,
+with a screenshot per layout and screen. Nothing is published.
+
 ## Security gate
 
 Every commit and push runs `scripts/security/Invoke-SecurityAudit.ps1` through Git hooks; GitHub Actions repeat the

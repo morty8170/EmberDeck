@@ -19,6 +19,8 @@ import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
 import {isLanguage, localize, msg, t} from "./i18n";
+import {validFeatureConfig} from "./featureConfig";
+import {validGameSettings} from "./gameLibrary";
 
 export const widgetCatalog: Record<
   WidgetKind,
@@ -139,12 +141,23 @@ export const widgetCatalog: Record<
   dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Mitteilungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
   custom: { name: msg("Eigenes Widget"), description: msg("Im Baukasten zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
   power: { name: msg("PC-Aktionen"), description: msg("Sperren, Energiesparen, Neustart, Herunterfahren: als Gruppe oder einzelne Kachel."), minW: 2, minH: 2, w: 4, h: 2 },
+  notes: { name: msg("Notizen"), description: msg("Mehrere Notizen direkt auf dem Dashboard schreiben, speichert von selbst."), minW: 2, minH: 2, w: 4, h: 3 },
+  checklist: { name: msg("Checkliste"), description: msg("Aufgaben abhaken, ordnen und mehrere Listen führen."), minW: 2, minH: 2, w: 4, h: 3 },
+  photos: { name: msg("Bilderrahmen"), description: msg("Eigene Bilder oder ein Ordner als Diashow."), minW: 2, minH: 2, w: 4, h: 3 },
+  storage: { name: msg("Laufwerke"), description: msg("Belegung, Tempo, Temperatur und Zustand von SSDs und Festplatten."), minW: 2, minH: 2, w: 4, h: 3 },
+  batteries: { name: msg("Akkus"), description: msg("Akkustand von Maus, Tastatur, Headset und Controller."), minW: 2, minH: 2, w: 4, h: 2 },
+  powerplan: { name: msg("Energieplan"), description: msg("Windows-Energiesparplan sehen und mit einem Tipp wechseln."), minW: 2, minH: 2, w: 4, h: 2 },
+  news: { name: msg("Nachrichten"), description: msg("Eigene RSS- und Atom-Feeds als Liste, Karten oder Ticker."), minW: 3, minH: 1, w: 4, h: 3 },
+  markets: { name: msg("Kurse"), description: msg("Kryptowährungen und Aktien beobachten, mit Verlauf. Optional."), minW: 2, minH: 2, w: 4, h: 3 },
+  github: { name: msg("GitHub"), description: msg("Sterne, Downloads, Issues, Pull Requests und Builds deiner Repositories. Optional."), minW: 2, minH: 2, w: 4, h: 3 },
+  friends: { name: msg("Steam-Freunde"), description: msg("Wer online ist und was gerade gespielt wird. Optional."), minW: 3, minH: 2, w: 4, h: 3 },
 };
 for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description"]);
 export const uid = () => crypto.randomUUID();
 export function newWidget(kind: WidgetKind, x = 0, y = 0): Widget {
   const spec = widgetCatalog[kind];
-  return { id: uid(), kind, x, y, w: spec.w, h: spec.h, config: kind === "custom" ? { custom: sampleCustom() } : {} };
+  // A new GitHub widget starts with EmberDeck's own repository (public, works without an account); any other is a tap away.
+  return { id: uid(), kind, x, y, w: spec.w, h: spec.h, config: kind === "custom" ? { custom: sampleCustom() } : kind === "github" ? { githubRepos: ["morty8170/EmberDeck"] } : {} };
 }
 type Slot = [WidgetKind, number, number, number, number, Widget["config"]?];
 const presets: Record<Mode, Slot[]> = {
@@ -382,7 +395,8 @@ export function validateProfile(value: unknown): Profile {
           (w.kind === "custom" && !validCustom(c.custom)) || (w.kind !== "custom" && c.custom !== undefined) ||
           (c.longPress !== undefined && !validAction(c.longPress)) ||
           (c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)) || !validMixerList(c.mixerPinned) || !validMixerList(c.mixerHidden) ||
-          (c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 8 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x))))
+          (c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 9 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))) ||
+          !validFeatureConfig(w.kind, c)
         )
           throw new Error(msg("Ungültige Widget-Konfiguration."));
       }
@@ -458,6 +472,8 @@ export function validateProfile(value: unknown): Profile {
     (s.autoAccent !== undefined && typeof s.autoAccent !== "boolean") ||
     (s.style !== undefined && !(styleIds as readonly string[]).includes(s.style)) || !validDecor(s.decor) ||
     (s.splash !== undefined && typeof s.splash !== "boolean") ||
+    (s.discordText !== undefined && typeof s.discordText !== "boolean") ||
+    (s.games !== undefined && !validGameSettings(s.games)) ||
     (s.hideTaskbar !== undefined && typeof s.hideTaskbar !== "boolean") ||
     (s.taskbarButton !== undefined && typeof s.taskbarButton !== "boolean") ||
     (s.securityHintDismissed !== undefined && typeof s.securityHintDismissed !== "boolean") ||
@@ -472,10 +488,10 @@ export function validateProfile(value: unknown): Profile {
       || !Object.entries(s.modeThemes).every(([m, id]) => (modes as readonly string[]).includes(m) && typeof id === "string"
         && (id.startsWith("preset:") ? presetThemes.some((t) => t.id === id) : (s.themes ?? []).some((t) => t.id === id))))) ||
     (s.evening !== undefined && (typeof s.evening !== "object" || typeof s.evening.enabled !== "boolean" || !finite(s.evening.from, 0, 23) || !finite(s.evening.to, 0, 23) || !finite(s.evening.brightness, 0.2, 1))) ||
-    (s.discordFavorites !== undefined &&
-      (!Array.isArray(s.discordFavorites) ||
-        s.discordFavorites.length > 12 ||
-        s.discordFavorites.some((f) => !f || ![f.id, f.guildId].every((v) => typeof v === "string" && /^\d{1,20}$/.test(v)) ||
+    [s.discordFavorites, s.discordTextFavorites].some((list) => list !== undefined &&
+      (!Array.isArray(list) ||
+        list.length > 12 ||
+        list.some((f) => !f || ![f.id, f.guildId].every((v) => typeof v === "string" && /^\d{1,20}$/.test(v)) ||
           typeof f.name !== "string" || f.name.length > 100 || typeof f.guildName !== "string" || f.guildName.length > 100)))
   )
     throw new Error(msg("Ungültige Darstellung oder Moduseinstellungen."));

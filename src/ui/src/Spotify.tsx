@@ -1,0 +1,177 @@
+// Optional Spotify extension of the media view (own Spotify app, see Einstellungen → Integrationen): queue, playlists,
+// liked songs, recently played, devices and search. The universal Windows media controls work without any of this.
+import { useEffect, useState } from "react";
+import { Heart, Info, ListMusic, ListPlus, LoaderCircle, Monitor, Play, Search, Smartphone, Speaker, Laptop, Music2 } from "lucide-react";
+import { useDeck } from "./DeckContext";
+import { Dialog } from "./dialogs";
+import { openSettings } from "./SteamFriends";
+import { t } from "./i18n";
+
+type Track = { uri?: string; name?: string; artists?: string; album?: string; cover?: string | null; duration?: number };
+type Playlist = { uri?: string; name?: string; owner?: string; count?: number; cover?: string | null };
+type Device = { id?: string; name?: string; type?: string; active: boolean; volume?: number | null; restricted: boolean };
+type SpotifyStatus = { clientId?: string | null; connected: boolean; user?: string | null; premium?: boolean | null; redirectUri: string; signingIn: boolean };
+
+let known: SpotifyStatus | null = null;
+const listeners = new Set<(s: SpotifyStatus | null) => void>();
+export function setSpotifyStatus(status: SpotifyStatus | null) { known = status; listeners.forEach((l) => l(status)); }
+/** True when a Spotify account is connected (read once from the host, updated by the integration settings). */
+export function useSpotifyConnected() {
+  const { run } = useDeck();
+  const [status, setStatus] = useState(known);
+  useEffect(() => {
+    listeners.add(setStatus);
+    if (!known) void run<{ spotify: SpotifyStatus }>("integrations.status").then((r) => { if (r?.spotify) setSpotifyStatus(r.spotify); });
+    return () => { listeners.delete(setStatus); };
+  }, [run]);
+  return !!status?.connected;
+}
+
+/** Heart for the track Spotify is playing right now (add to / remove from liked songs). Shown only with a connected
+ * Spotify account while Spotify is the playing app; it checks that Spotify's track is the one on screen. */
+export function SpotifyHeart({ title, className = "", size = 22 }: { title?: string; className?: string; size?: number }) {
+  const { run, toast } = useDeck();
+  const connected = useSpotifyConnected();
+  const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!connected || !title) { setPlayer(null); return; }
+    let live = true;
+    const load = () => void run<{ track?: Track | null; liked: boolean }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
+    load();
+    const timer = window.setInterval(load, 30_000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [connected, title, run]);
+  const track = player?.track;
+  if (!connected || !player || !track?.uri || (title && track.name && track.name.toLowerCase() !== title.toLowerCase())) return null;
+  const liked = player.liked;
+  return <button className={`icon-button sp-heart ${liked ? "active" : ""} ${className}`} aria-pressed={liked} disabled={busy}
+    aria-label={liked ? t("Aus Lieblingssongs entfernen") : t("Zu Lieblingssongs hinzufügen")}
+    onClick={async () => {
+      setBusy(true);
+      try {
+        if (await run("spotify.act", { action: liked ? "unlike" : "like", uri: track.uri }) !== undefined) {
+          setPlayer({ ...player, liked: !liked });
+          toast(liked ? t("Aus Lieblingssongs entfernt.") : t("Zu Lieblingssongs hinzugefügt."));
+        }
+      } finally { setBusy(false); }
+    }}><Heart size={size} fill={liked ? "currentColor" : "none"} /></button>;
+}
+/** While Spotify plays without a connected account: a short way to the optional connection (liked songs, queue …). */
+export function SpotifyConnectHint({ source }: { source?: string }) {
+  const connected = useSpotifyConnected();
+  if (connected || !source || !/spotify/i.test(source)) return null;
+  return <button className="text-button sp-connect-hint" onClick={() => openSettings("integrations")}>
+    <Heart size={15} />{t("Spotify verbinden für Lieblingssongs, Warteschlange und Playlists")}</button>;
+}
+
+type Part = "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
+function usePart<T>(part: Part, active: boolean, query = "", stamp = 0) {
+  const { run } = useDeck();
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!active) return;
+    if (part === "search" && !query.trim()) { setData(null); return; }
+    let live = true;
+    setError("");
+    const timer = window.setTimeout(() => void run<T>("spotify.read", { part, query }).then((r) => {
+      if (!live) return;
+      if (r === undefined) setError(t("Spotify ist gerade nicht erreichbar."));
+      setData(r ?? null);
+    }), part === "search" ? 400 : 0);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [part, active, query, stamp, run]);
+  return { data, error };
+}
+
+function Cover({ src }: { src?: string | null }) {
+  return <span className="sp-cover">{src ? <img src={src} alt="" draggable={false} /> : <Music2 size={18} />}</span>;
+}
+function TrackRow({ track, onPlay, onQueue, onUnlike }: { track: Track; onPlay?: () => void; onQueue?: () => void; onUnlike?: () => void }) {
+  return <div className="sp-row">
+    <Cover src={track.cover} />
+    <span className="sp-text"><strong>{track.name}</strong><small>{[track.artists, track.album].filter(Boolean).join(" · ")}</small></span>
+    {onUnlike && <button className="icon-button small sp-heart active" aria-pressed="true" aria-label={t("{name} aus Lieblingssongs entfernen", { name: track.name ?? "" })} onClick={onUnlike}><Heart size={18} fill="currentColor" /></button>}
+    {onQueue && <button className="icon-button small" aria-label={t("{name} zur Warteschlange", { name: track.name ?? "" })} onClick={onQueue}><ListPlus size={18} /></button>}
+    {onPlay && <button className="icon-button small" aria-label={t("{name} abspielen", { name: track.name ?? "" })} onClick={onPlay}><Play size={17} /></button>}
+  </div>;
+}
+const deviceIcon = (type?: string) => type === "Smartphone" ? Smartphone : type === "Computer" ? Laptop : type === "Speaker" ? Speaker : Monitor;
+
+export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
+  const { run, toast } = useDeck();
+  const [part, setPart] = useState<Part>("queue");
+  const [query, setQuery] = useState("");
+  const [stamp, setStamp] = useState(0);
+  const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean; active: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => void run<{ track?: Track | null; liked: boolean; active: boolean }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
+    load();
+    const timer = window.setInterval(load, 15_000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [run, stamp]);
+  const act = async (args: Record<string, unknown>, done?: string) => {
+    const result = await run("spotify.act", args);
+    if (result !== undefined) { if (done) toast(done); window.setTimeout(() => setStamp((n) => n + 1), 600); }
+  };
+  const queue = usePart<{ current?: Track | null; items: Track[] }>("queue", part === "queue", "", stamp);
+  const playlists = usePart<{ items: Playlist[] }>("playlists", part === "playlists", "", stamp);
+  const liked = usePart<{ items: Track[] }>("liked", part === "liked", "", stamp);
+  const recent = usePart<{ items: Track[] }>("recent", part === "recent", "", stamp);
+  const devices = usePart<{ items: Device[] }>("devices", part === "devices", "", stamp);
+  const search = usePart<{ items: Track[]; playlists: Playlist[] }>("search", part === "search", query, stamp);
+  const [filter, setFilter] = useState("");
+  const tabs: [Part, string][] = [["queue", t("Warteschlange")], ["playlists", t("Playlists")], ["liked", t("Lieblingssongs")], ["recent", t("Zuletzt gehört")], ["devices", t("Geräte")], ["search", t("Suche")]];
+  const loading = <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
+  const match = (text?: string) => !filter.trim() || (text ?? "").toLowerCase().includes(filter.trim().toLowerCase());
+  const playTrack = (track: Track) => void act({ action: "play", uri: track.uri }, t("{name} wird abgespielt.", { name: track.name ?? "" }));
+  const queueTrack = (track: Track) => void act({ action: "queue", uri: track.uri }, t("{name} steht in der Warteschlange.", { name: track.name ?? "" }));
+  return <Dialog wide title="Spotify" subtitle={t("Bibliothek und Warteschlange")} icon={<ListMusic size={22} />} onClose={onClose}>
+    {player?.track && <div className="sp-now">
+      <Cover src={player.track.cover} />
+      <span className="sp-text"><small>{t("Läuft gerade")}</small><strong>{player.track.name}</strong><small>{player.track.artists}</small></span>
+      <button className={`icon-button ${player.liked ? "active" : ""}`} aria-pressed={player.liked} aria-label={player.liked ? t("Aus Lieblingssongs entfernen") : t("Zu Lieblingssongs hinzufügen")}
+        onClick={() => void act({ action: player.liked ? "unlike" : "like", uri: player.track!.uri }, player.liked ? t("Aus Lieblingssongs entfernt.") : t("Zu Lieblingssongs hinzugefügt."))}>
+        <Heart size={20} fill={player.liked ? "currentColor" : "none"} /></button>
+    </div>}
+    <div className="settings-strip" role="tablist" aria-label={t("Bereiche")}>
+      {tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={part === id} className={part === id ? "active" : ""} onClick={() => { setPart(id); setFilter(""); }}>{label}</button>)}
+    </div>
+    {(part === "playlists" || part === "liked") && <input type="search" className="sp-filter" value={filter} placeholder={t("Filtern …")} aria-label={t("Filtern")} onChange={(e) => setFilter(e.target.value)} />}
+    {part === "queue" && (!queue.data ? (queue.error ? <p className="info-box warn">{queue.error}</p> : loading)
+      : <div className="sp-list">
+        {queue.data.current && <><h3>{t("Jetzt")}</h3><TrackRow track={queue.data.current} /></>}
+        <h3>{t("Als Nächstes")}</h3>
+        {queue.data.items.length ? queue.data.items.map((tr, i) => <TrackRow key={i} track={tr} onPlay={() => playTrack(tr)} />) : <p className="muted">{t("Die Warteschlange ist leer.")}</p>}
+      </div>)}
+    {part === "playlists" && (!playlists.data ? (playlists.error ? <p className="info-box warn">{playlists.error}</p> : loading)
+      : <div className="sp-grid">{playlists.data.items.filter((p) => match(p.name)).map((p) => <button key={p.uri} className="sp-tile" onClick={() => void act({ action: "play", uri: p.uri }, t("{name} wird abgespielt.", { name: p.name ?? "" }))}>
+        <Cover src={p.cover} /><strong>{p.name}</strong><small>{[p.owner, p.count != null ? t("{n} Titel", { n: p.count }) : null].filter(Boolean).join(" · ")}</small></button>)}</div>)}
+    {part === "liked" && (!liked.data ? (liked.error ? <p className="info-box warn">{liked.error}</p> : loading)
+      : liked.data.items.length ? <div className="sp-list">{liked.data.items.filter((tr) => match(`${tr.name} ${tr.artists}`)).map((tr, i) => <TrackRow key={tr.uri ?? i} track={tr} onPlay={() => playTrack(tr)} onQueue={() => queueTrack(tr)}
+        onUnlike={() => void act({ action: "unlike", uri: tr.uri }, t("Aus Lieblingssongs entfernt."))} />)}</div>
+        : <p className="muted">{t("Noch keine Lieblingssongs. Mit dem Herz beim laufenden Titel hinzufügen.")}</p>)}
+    {part === "recent" && (!recent.data ? (recent.error ? <p className="info-box warn">{recent.error}</p> : loading)
+      : <div className="sp-list">{recent.data.items.map((tr, i) => <TrackRow key={i} track={tr} onPlay={() => playTrack(tr)} onQueue={() => queueTrack(tr)} />)}</div>)}
+    {part === "devices" && (!devices.data ? (devices.error ? <p className="info-box warn">{devices.error}</p> : loading)
+      : devices.data.items.length ? <div className="sp-list">{devices.data.items.map((d) => { const Icon = deviceIcon(d.type); return <button key={d.id} className={`sp-row device ${d.active ? "active" : ""}`} disabled={d.restricted || d.active}
+        onClick={() => void act({ action: "device", id: d.id, play: true }, t("Wiedergabe auf {name}.", { name: d.name ?? "" }))}>
+        <span className="sp-cover"><Icon size={18} /></span><span className="sp-text"><strong>{d.name}</strong><small>{d.active ? t("Aktiv") : d.restricted ? t("Nicht steuerbar") : t("Hierhin wechseln")}</small></span></button>; })}</div>
+        : <p className="muted">{t("Kein Gerät gefunden. Spotify auf einem Gerät öffnen.")}</p>)}
+    {part === "search" && <>
+      <label className="field sp-search"><span className="sr-only">{t("Spotify durchsuchen")}</span>
+        <input type="search" autoFocus value={query} placeholder={t("Titel, Künstler oder Playlist")} onChange={(e) => setQuery(e.target.value)} /></label>
+      {!query.trim() ? <p className="muted"><Search size={15} /> {t("Spotify zeigt für eigene Apps höchstens 10 Treffer je Art.")}</p>
+        : !search.data ? (search.error ? <p className="info-box warn">{search.error}</p> : loading)
+        : <div className="sp-list">
+          {search.data.items.map((tr, i) => <TrackRow key={i} track={tr} onPlay={() => playTrack(tr)} onQueue={() => queueTrack(tr)} />)}
+          {search.data.playlists.map((p) => <button key={p.uri} className="sp-row" onClick={() => void act({ action: "play", uri: p.uri }, t("{name} wird abgespielt.", { name: p.name ?? "" }))}>
+            <Cover src={p.cover} /><span className="sp-text"><strong>{p.name}</strong><small>{t("Playlist")} · {p.owner}</small></span></button>)}
+        </div>}
+    </>}
+    <p className="muted sp-note"><Info size={14} /> {t("Abspielen, Warteschlange und Gerätewechsel brauchen Spotify Premium.")}{" "}
+      <button className="text-button" onClick={() => { onClose(); openSettings("integrations"); }}>{t("Spotify-Einstellungen")}</button></p>
+  </Dialog>;
+}

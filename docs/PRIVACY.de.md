@@ -24,6 +24,9 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `home-assistant.json` | Adresse, gewählte Entitäten, Zustandsregeln | Benutzerprofil |
 | `ha-token.bin` | Home-Assistant-Token, an die Adresse gebunden | Windows DPAPI (nur dieses Konto auf diesem PC) |
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/discord-id`, `discord-secret`, `discord-rpc-token`, `steamgriddb-key` | Discord-Anwendung und -Zugang, SteamGridDB-Schlüssel | Windows Credential Manager |
+| Windows-Anmeldeinformationsverwaltung `EmberDeck/github-token`, `coingecko-key`, `twelvedata-key`, `steam-key`, `spotify-refresh` | Nur wenn eingerichtet: GitHub-Token, CoinGecko- und Twelve-Data-Schlüssel, Steam-Web-API-Schlüssel, Spotify-Zugang (Refresh-Token) | Windows Credential Manager |
+| `steam.json`, `spotify.json`, `photos.json` | Von Hand eingetragene SteamID (sonst aus Steam gelesen), Spotify-Client-ID, für Bilderrahmen gewählte Ordner und Bilder | Benutzerprofil |
+| `github-history.json` | Ein Wert pro Tag mit Sternen und Downloads der Repositories in deinen GitHub-Widgets | Benutzerprofil |
 | `notifications.json` | Mitteilungsverlauf (Titel, Text, Quelle) | Benutzerprofil |
 | `pending-requests.json` | Offene Freigaben von Codex/Claude mit der **genauen Aktion** (Befehle, Dateipfade), damit du weißt, was du freigibst; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
 | `emberdeck.log` | Fehlertyp, Bereich, Zeit; keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
@@ -38,7 +41,12 @@ Ist der Spiele-Launcher „Console“ installiert (Ordner `%LOCALAPPDATA%\io.loc
 dessen Spielebibliothek und Artwork-Cache nur lesend und kann dessen in der Windows-Anmeldeinformationsverwaltung
 hinterlegte Discord-Anwendung mitbenutzen, solange keine eigene eingetragen ist.
 
-Agent-Sitzungen (Titel = Anfang der Aufgabe, Projektordner, gekürzte Ausgabe) liegen nur im Arbeitsspeicher.
+Agent-Sitzungen (Titel = Anfang der Aufgabe, Projektordner, gekürzte Ausgabe) liegen nur im Arbeitsspeicher, ebenso
+Discord-Nachrichten, Nachrichten-Einträge, Kurse, Steam-Freunde und Spotify-Listen. Der Text der Widgets **Notizen**
+und **Checkliste**, Feed-Adressen, beobachtete Symbole, GitHub-Repositories und von Hand hinzugefügte Spiele sind
+Widget-Einstellungen: Sie stehen in `profile.json`, in dessen Sicherungen und in einem Profil-Export. Bilder im
+Bilderrahmen bleiben, wo sie sind; EmberDeck zeigt sie nur der eigenen Oberfläche und nur aus den gewählten Ordnern
+und Dateien.
 Eine im Terminal gestartete Claude-Aufgabe wird kurz als `prompt-<id>.txt` abgelegt und vom Startskript sofort gelöscht.
 
 Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenordners:
@@ -65,6 +73,12 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | Codex (lokaler App-Server der installierten CLI) | Codex verbunden | wie bei der normalen Codex-Nutzung |
 | `api.github.com` | etwa alle 12 Stunden, solange EmberDeck läuft, und bei „Jetzt suchen“ ([Update-Prüfung](#update-prüfung)) | Abfrage des neuesten Releases von `morty8170/EmberDeck`; die Anfrage nennt die EmberDeck-Version (`User-Agent: EmberDeck/<Version>`) und, wie jede Verbindung, deine IP-Adresse |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | wenn eine neue Version installiert wird: im Update-Modus „Automatisch“ (Standard) von selbst, sonst nur auf „Jetzt aktualisieren“ | Download von Silent-Installer, `SHA256SUMS.txt` und `SHA256SUMS.txt.sig` des Releases |
+| `api.github.com`, `github.com`, `avatars.githubusercontent.com` | ein Widget **GitHub** ist sichtbar oder du nutzt **Fehler melden oder Funktion wünschen** | Abfragen der eingetragenen Repositories (mit deinem Token, falls hinterlegt). Ein Issue entsteht erst nach Vorschau und Bestätigung; ohne Token öffnet sich das Formular von GitHub im Browser |
+| deine Feed-Adressen und die Bildadressen ihrer Einträge | ein Widget **Nachrichten** ist sichtbar (Bilder nur mit **Vorschaubilder**) | einfache Abrufe der Feeds und Bilder. Adressen, die aus einem Feed stammen, dürfen nie dein lokales Netzwerk erreichen |
+| `api.coingecko.com`, `api.twelvedata.com` | ein Widget **Kurse** ist sichtbar | beobachtete Symbole und Währung; deine Schlüssel, falls hinterlegt |
+| `api.steampowered.com`, Steams Avatar-Server | ein Widget **Steam-Freunde** ist sichtbar oder die Spielebibliothek mit Steam-Schlüssel | Web-API-Schlüssel und SteamID, um Freundesliste und eigene Spiele zu lesen |
+| `accounts.spotify.com`, `api.spotify.com`, Spotifys Bildserver | Spotify verbunden und die Spotify-Bibliothek offen | Anmeldung (PKCE), Zugangstoken und die Abfragen für Bibliothek, Warteschlange, Suche oder Gerät, die du nutzt. Nur während der Anmeldung wartet EmberDeck auf deinem PC unter `127.0.0.1:43819` |
+| Discord Desktop (lokale Pipe) | **Discord-Textkanäle** eingeschaltet und die Karte offen | Abfragen von Servern, Kanälen und Nachrichten; an Discords Server sendet EmberDeck dafür nichts außer dem Zugangsabruf wie oben |
 | `go.microsoft.com` | nur im Setup, wenn WebView2 fehlt und du „Jetzt installieren“ wählst | Download des Microsoft-Installers |
 | `github.com` (Release von `namazso/PawnIO.Setup`) | nur im Setup „Für alle Benutzer“ auf PCs mit Intel- oder AMD-Ryzen-Prozessor, wenn der Treiber für die CPU-Temperatur fehlt (vorausgewählt, abwählbar unter „Optionen“) | Download des offiziellen PawnIO-Installers (Version 2.2.0, Prüfsumme und Signatur geprüft) |
 
@@ -87,6 +101,8 @@ zu seiner Prüfsumme passt.
   Defender), die Ereignisprotokolle von Code Integrity und Dienstverwaltung für EmberDeck-eigene Dateien und startet die
   eigenen Programmdateien probeweise angehalten. Keine Verbindung, keine Adminrechte; ändert keine Windows-Einstellung.
 - Home-Assistant-Token löschen: Einstellungen → Home Assistant → „Token löschen und trennen“.
+- Schlüssel der Online-Dienste löschen: Einstellungen → Integrationen → Online-Dienste (optional) → „Entfernen“ bzw.
+  „Trennen und löschen“ auf der jeweiligen Karte.
 - Deinstallation: fragt, ob auch Einstellungen, Dashboards und Zugangsdaten gelöscht werden sollen. Mit „Ja“ werden der
   Datenordner, die Windows-Anmeldeinformationen von EmberDeck und die Claude-Hooks entfernt. Ohne „Ja“ (und bei stiller
   Deinstallation) bleibt alles für eine spätere Neuinstallation erhalten.

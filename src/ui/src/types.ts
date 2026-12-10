@@ -48,8 +48,18 @@ export type WidgetKind =
   | "micmute"
   | "dnd"
   | "power"
-  | "custom";
-export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown"] as const;
+  | "custom"
+  | "notes"
+  | "checklist"
+  | "photos"
+  | "storage"
+  | "batteries"
+  | "powerplan"
+  | "news"
+  | "markets"
+  | "github"
+  | "friends";
+export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan"] as const;
 export type ControlTile = (typeof controlTiles)[number];
 export interface WidgetConfig {
   title?: string;
@@ -93,6 +103,58 @@ export interface WidgetConfig {
   custom?: import("./custom").CustomWidget;
   /** Action when the whole card is held (any widget). */
   longPress?: import("./custom").Action;
+  /** Clock: digital (default) or analog face, its look and an optional other time zone (IANA name). */
+  clockStyle?: "digital" | "analog";
+  clockFace?: import("./featureConfig").ClockFace;
+  clockNumbers?: "all" | "quarters" | "none";
+  clockHands?: "classic" | "slim" | "bold";
+  timeZone?: string;
+  zoneLabel?: string;
+  /** Timer: kitchen timer (default) or the music sleep timer. */
+  timerMode?: "timer" | "sleep";
+  /** Notes widget: its notes, text size and paper look. */
+  notes?: import("./featureConfig").Note[];
+  noteSize?: "s" | "m" | "l";
+  notePaper?: boolean;
+  /** Checklist widget: its lists; done items shown, progress bar. */
+  lists?: import("./featureConfig").Checklist[];
+  showDone?: boolean;
+  showProgress?: boolean;
+  /** Picture frame: the chosen folder or pictures (host id) and how they are shown. */
+  photoSource?: import("./featureConfig").PhotoSource;
+  photoSeconds?: number;
+  photoOrder?: "shuffle" | "name" | "date";
+  photoTransition?: "fade" | "slide" | "zoom" | "none";
+  photoFit?: "cover" | "contain";
+  photoRound?: boolean;
+  photoInfo?: boolean;
+  /** Drives widget: drive letters ("C:") to show, missing = all; warning at this percent used; details shown. */
+  storageDrives?: string[];
+  storageWarn?: number;
+  storageDetails?: import("./featureConfig").StorageDetail[];
+  /** Batteries widget: device ids to show (missing = all found), warning threshold and notification. */
+  batteryDevices?: string[];
+  batteryWarn?: number;
+  batteryNotify?: boolean;
+  /** Power plans widget: plan ids as quick buttons (missing = all). */
+  powerPlans?: string[];
+  /** News widget: feeds, look, pictures and refresh minutes. */
+  newsFeeds?: import("./featureConfig").NewsFeed[];
+  newsLayout?: "list" | "cards" | "ticker";
+  newsImages?: boolean;
+  newsRefresh?: number;
+  newsUnreadOnly?: boolean;
+  /** Markets widget: watched symbols, currency, chart range and price alerts. */
+  marketSymbols?: import("./featureConfig").MarketSymbol[];
+  marketCurrency?: "EUR" | "USD" | "GBP" | "CHF";
+  marketRange?: "1d" | "7d" | "30d" | "1y";
+  /** GitHub widget: repositories ("owner/name") and what is shown. */
+  githubRepos?: string[];
+  githubShow?: import("./featureConfig").GithubPart[];
+  githubRefresh?: number;
+  /** Steam friends widget: who is listed and favourite friends (SteamID64). */
+  friendsFilter?: "all" | "online" | "playing";
+  friendFavorites?: string[];
 }
 /** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */
 export type CardStyle = "glass" | "solid" | "clear" | "outline";
@@ -250,6 +312,11 @@ export interface Profile {
     evening?: { enabled: boolean; from: number; to: number; brightness: number };
     /** Customised automatic mode switching; missing = previous fixed behaviour. */
     modeRules?: Partial<import("./modes").ModeRules>;
+    /** Discord text channels (read-only over the local interface, opt-in) and the channels pinned for quick access. */
+    discordText?: boolean;
+    discordTextFavorites?: { id: string; name: string; guildId: string; guildName: string }[];
+    /** Game library: favourites, hidden or renamed entries and games added by hand (see gameLibrary.ts). */
+    games?: import("./gameLibrary").GameSettings;
     /** Discord voice channels pinned for one-tap joining in the Discord widget. */
     discordFavorites?: { id: string; name: string; guildId: string; guildName: string }[];
     /** Own picture/video/slideshow/Wallpaper Engine background; null or missing = drawn motif. */
@@ -445,6 +512,8 @@ export interface DiscordState {
   audio?: {mute: boolean; deaf: boolean; input?: {volume: number}; output?: {volume: number}};
   /** Whether the signed-in account is on the EmberDeck community server (checked locally by the host); null = unknown. */
   community?: boolean | null;
+  /** Text channels (opt-in): switched on, granted by Discord, refused for this application, channel being watched. */
+  text?: { enabled: boolean; granted: boolean; refused: boolean; watching?: string | null };
 }
 export interface Game { id: string; title: string; source: string; process: string; artwork?: string }
 export interface Place { id: number; name: string; latitude: number; longitude: number; admin1?: string; country?: string }
@@ -482,6 +551,12 @@ export interface Snapshot {
   update?: UpdateState;
   /** Windows protection and EmberDeck parts it blocks (host SecurityCheck); missing until the first check ran. */
   security?: SecurityReport;
+  /** Music sleep timer (host SleepTimerService). */
+  sleepTimer?: import("./featureConfig").SleepTimerState;
+  /** Drives, wireless device batteries and power plans: only while something on screen shows them (demand.ts). */
+  storage?: import("./featureConfig").StorageState;
+  batteries?: import("./featureConfig").BatteryState;
+  powerPlan?: import("./featureConfig").PowerPlanState;
 }
 /** An EmberDeck part Windows may stop: "restart" (EmberDeck.exe: start, autostart, after updates), "cpuSensor" (the
  * service for CPU temperature and FPS), "uninstaller", "update" (the update installer), "modules" (libraries

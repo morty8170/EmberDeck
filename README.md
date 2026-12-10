@@ -86,11 +86,12 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 | Area | What you get |
 | --- | --- |
 | **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid (6 × 12 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views. Undo and redo; changes save automatically. |
-| **24 widget types** | Clock, weather, hardware sensors, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer, games, OLED protection, notifications, calendar, home switches, Discord, AI development, usage limits and a **widget builder** for your own. |
-| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
-| **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts installed Steam and Epic Games titles. |
-| **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, and switches between headset and speakers with one tap. |
-| **Personalisation** | Ten dashboard templates, nine themes with light and dark variants, a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. |
+| **34 widget types** | Clock (digital or analog, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, calendar, home switches, Discord, AI development, usage limits, market prices, GitHub and a **widget builder** for your own. Small cards show the essentials, large ones add charts and controls. |
+| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, temperature and health where the drive reports them), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
+| **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
+| **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, switches between headset and speakers with one tap, and pauses the music with a sleep timer (optionally fading out). Optional Spotify extension with queue, playlists, liked songs and devices. |
+| **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
+| **Personalisation** | Eleven dashboard templates, nine themes with light and dark variants, a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. |
 | **Comfort** | English or German interface, a forgiving search in the settings and the widget library, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour, global hotkeys, runs from the notification area instead of the taskbar, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
 | **Updates** | Installs new releases from GitHub by itself after a short countdown (or only reports them, if you prefer), only with a valid release signature, with an update screen on the panel instead of a setup window; settings and dashboards stay. |
 
@@ -103,9 +104,14 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 | --- | --- | --- |
 | [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, see appointments, get household notifications | Your Home Assistant address and a long-lived access token |
 | [Weather](docs/integrations.md#weather) | Current conditions, hourly and daily forecast (Open-Meteo) | A location you choose |
-| [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join | Discord desktop app and your own free Discord application |
+| [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join; a popped-out stream onto the panel; optionally read text channels and mentions (writing stays in Discord) | Discord desktop app and your own free Discord application |
 | [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Task status, approvals on the panel, usage limits | The official CLI tools, installed and signed in |
 | [Better game art](docs/integrations.md#games-and-fps) | Covers and wide artwork from SteamGridDB | A free SteamGridDB API key |
+| [GitHub](docs/integrations.md#github) | Stars, downloads per release, issues, pull requests and Actions builds of any repository; report bugs or wishes | Nothing for public repositories; a token for more requests, private repositories and creating issues directly |
+| [News](docs/integrations.md#news-feeds) | Headlines from RSS and Atom feeds you add | Feed addresses |
+| [Market prices](docs/integrations.md#market-prices) | Cryptocurrencies and shares with charts and price alerts, for watching only | Nothing for crypto (a free CoinGecko key updates more often); a free Twelve Data key for shares |
+| [Steam friends](docs/integrations.md#steam-friends) | Who is online and what they play; library entries for games you own but have not installed | A free Steam Web API key and a public friends list |
+| [Spotify](docs/integrations.md#spotify) | A heart for the playing track, queue, playlists, liked songs, recently played and devices in the media view | Your own Spotify app and Spotify Premium |
 
 ## Make it yours
 
@@ -114,8 +120,9 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 </p>
 
 Open **Settings → Customise layout**, then drag widgets by their header, resize them
-from the corner and add new ones from the library. In normal use the layout is locked, so a tap never moves
-anything by accident.
+from the corner and add new ones from the library. While you resize, each card already shows how it will look, and a
+neighbour in the way moves aside when there is room. Markets, GitHub and news widgets are set up right on the card. In
+normal use the layout is locked, so a tap never moves anything by accident.
 
 <p align="center">
   <img src="docs/media/theme-ocean.webp" width="32%" alt="Overview in the Deep sea theme with jellyfish and light rays">
@@ -156,8 +163,9 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 - Everything runs on your PC. There is no EmberDeck server, account, telemetry or advertising.
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
   or Codex, with a tiny Claude request every 15 minutes; covers of your Steam games), from a network latency check (a ping to
-  `1.1.1.1` every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off). The full
-  list is in [docs/PRIVACY.md](docs/PRIVACY.md).
+  `1.1.1.1` every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off).
+  News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
+  and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,
   logs or diagnostic reports.
 - Every change runs through secret, privacy, dependency and static-analysis scans; releases ship with SHA-256
@@ -174,7 +182,12 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
 - Some rough edges in the interface are known, for example the music island covering widgets at the top of Home pages.
 - The portrait layout and the CPU temperature on AMD Ryzen are new and not yet tried on a real portrait panel or AMD
   processor.
-- Discord voice features need your own Discord application, because Discord restricts its local API.
+- Discord voice features need your own Discord application, because Discord restricts its local API. Text channels can
+  only be read; Discord offers no allowed way for EmberDeck to send messages.
+- Battery levels come only from devices that report them to Windows (Bluetooth, controllers) or speak Logitech's HID++;
+  other wireless gear (for example Razer, Corsair, SteelSeries) is listed as not readable instead of guessed.
+- The new widgets and integrations were checked with automated layout tests and demo data; GitHub, feeds, market data,
+  Steam, Spotify and Discord text channels still need checks with real accounts (see [BUGS.md](BUGS.md)).
 - Releases are not code-signed yet (a publicly trusted certificate is being worked on, no date yet). With Smart App
   Control on, Windows may block EmberDeck; [Windows security and EmberDeck](docs/windows-security.md) explains it.
 
@@ -186,7 +199,7 @@ The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Download, install, first setup |
 | [User guide](docs/user-guide.md) | Views, widgets, editing, themes, settings, touch |
-| [Integrations](docs/integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games |
+| [Integrations](docs/integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games, sensors, GitHub, news, markets, Steam friends, Spotify |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and how to fix them |
 | [FAQ](docs/faq.md) | Short answers |
 | [Development](docs/development.md) | Build, test, architecture and releases |

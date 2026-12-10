@@ -53,6 +53,7 @@ import {
   DiscordDialog,
   NotificationCenterDialog,
   RequestDialog,
+  StreamReturnButton,
 } from "./AgentDialogs";
 import { mixerSelection } from "./mixer";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./types";
@@ -84,6 +85,7 @@ type Panel =
   | "notifications"
   | "audio"
   | "discord"
+  | "discord-stream"
   | null;
 export default function App() {
   const {
@@ -407,6 +409,17 @@ export default function App() {
       case "toggleWindow": return send("window.toggle");
       case "lock": return send("power.action", { action: "lock" });
       case "displayOff": return send("power.action", { action: "displayoff" });
+      case "sleepTimer":
+        if (snapshot.sleepTimer?.active) { send("sleep.cancel"); toast(t("Sleep-Timer beendet.")); }
+        else void run("sleep.start", { mode: "time", minutes: 30, fade: 60 }).then((r) => { if (r) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); });
+        return;
+      case "powerPlanNext":
+        void run<{ active: string | null; plans: { id: string; name: string }[] }>("power.plans").then((state) => {
+          if (!state?.plans.length) return toast(t("Keine Energiepläne"));
+          const next = state.plans[(state.plans.findIndex((p) => p.id === state.active) + 1) % state.plans.length];
+          void run("power.setPlan", { id: next.id }).then((r) => { if (r) toast(t("Energiesparplan: {name}", { name: next.name })); });
+        });
+        return;
     }
   };
   useEffect(() => subscribe<{ action: string }>("hotkey", ({ action }) => onHotkey.current(action)), []);
@@ -691,6 +704,8 @@ export default function App() {
       {panel === "audio" && <AudioDialog onClose={() => { setPanel(null); setAudioFrom(null); }}
         selection={mixerSelection(Object.values(profile.layouts).flat().flatMap((pg) => pg.widgets), page.widgets, audioFrom)} />}
       {panel === "discord" && <DiscordDialog onClose={() => setPanel(null)} />}
+      {panel === "discord-stream" && <DiscordDialog stream onClose={() => setPanel(null)} />}
+      <StreamReturnButton />
       {panel === "notifications" && (
         <NotificationCenterDialog
           onClose={() => setPanel(null)}

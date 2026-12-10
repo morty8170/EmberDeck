@@ -20,7 +20,14 @@ switch any time under **Settings → Appearance → Sprache · Language**. Other
 
 **Do I need Home Assistant, Discord, Codex or Claude Code?**
 No. They are optional integrations. Without them, EmberDeck shows performance, music, audio, games, weather (if you
-choose a place), shortcuts and everything else that runs on your PC.
+choose a place), shortcuts and everything else that runs on your PC. The same goes for the online services GitHub,
+news feeds, market prices, Steam friends and Spotify: each is set up only if you want it, and notes, checklists, the
+picture frame, drives, batteries, power plans and the sleep timer need no account at all.
+
+**Can EmberDeck show the battery of my mouse or headset?**
+If the device reports it: Bluetooth devices whose level Windows shows, controllers, and Logitech devices on their
+receivers or by cable. Devices that only their own manufacturer software can read are listed as not readable instead
+of getting an invented value. See [hardware sensors](integrations.md#hardware-sensors).
 
 **Does EmberDeck slow down my games?**
 EmberDeck pauses particles and decorative animation while you play and in Standby. How much it costs depends on

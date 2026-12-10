@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { applyCorrections, filterGames, groupBySource, manualId, sortGames, titleKey, validGameSettings, type LibraryEntry } from "./gameLibrary";
+import { demandsOf, readSource, validCustom, type Context } from "./custom";
+import type { Snapshot } from "./types";
+
+const games: LibraryEntry[] = [
+  { id: "steam:1", title: "Lantern Woods™", source: "Steam", lastPlayed: 100 },
+  { id: "win:abc", title: "Lantern Woods", source: "Windows", lastPlayed: null },
+  { id: "gog:7", title: "Tidewater", source: "GOG", lastPlayed: 300 },
+  { id: "epic:x", title: "Orchard Valley", source: "Epic Games", lastPlayed: null },
+];
+
+describe("game library corrections", () => {
+  it("merges the same game from two sources and keeps the launcher entry", () => {
+    const list = applyCorrections(games, undefined);
+    expect(list.map((g) => g.id).sort()).toEqual(["epic:x", "gog:7", "steam:1"]);
+    expect(titleKey("DOOM Eternal™") === titleKey("Doom Eternal")).toBe(true);
+  });
+  it("applies own names, hidden games and starts from EmberDeck", () => {
+    const list = applyCorrections(games, { renamed: { "epic:x": "Obstgarten" }, hidden: ["gog:7"], launched: { "epic:x": 5_000_000 } });
+    expect(list.find((g) => g.id === "epic:x")).toMatchObject({ title: "Obstgarten", lastPlayed: 5000 });
+    expect(list.some((g) => g.id === "gog:7")).toBe(false);
+    expect(applyCorrections(games, { hidden: ["gog:7"] }, true).some((g) => g.id === "gog:7")).toBe(true);
+  });
+  it("sorts favourites first, filters and groups", () => {
+    const list = applyCorrections(games, undefined);
+    expect(sortGames(list, "recent", ["epic:x"]).map((g) => g.id)).toEqual(["epic:x", "gog:7", "steam:1"]);
+    expect(sortGames(list, "name").map((g) => g.title)).toEqual(["Lantern Woods™", "Orchard Valley", "Tidewater"]);
+    expect(filterGames(list, "tide", "all").map((g) => g.id)).toEqual(["gog:7"]);
+    expect(filterGames(list, "", "favorites", ["steam:1"]).map((g) => g.id)).toEqual(["steam:1"]);
+    expect(groupBySource(list).map(([source]) => source)).toEqual(["Epic Games", "GOG", "Steam"]);
+  });
+  it("validates the stored settings", () => {
+    expect(validGameSettings({ favorites: ["steam:1"], manual: [{ id: manualId("D:\\Games\\a.exe"), title: "A", path: "D:\\Games\\a.exe" }] })).toBe(true);
+    expect(validGameSettings({ manual: [{ id: "manual:00", title: "A", path: "\\\\server\\a.exe" }] })).toBe(false);
+    expect(validGameSettings({ manual: [{ id: manualId("C:\\a.bat"), title: "A", path: "C:\\a.bat" }] })).toBe(false);
+    expect(validGameSettings({ renamed: { "steam:1": "" } })).toBe(false);
+    expect(validGameSettings([])).toBe(false);
+    expect(manualId("C:\\A.exe")).toBe(manualId("c:\\a.exe"));
+  });
+});
+
+describe("widget builder system values", () => {
+  const snapshot = {
+    sensors: [], oledActive: false, monitors: [], haStatus: "", codex: { status: "", sessions: [] }, claude: { status: "", sessions: [] },
+    storage: { at: 0, drives: [{ letter: "C:", label: "", format: "NTFS", total: 1000, free: 250, media: "ssd", ready: true }] },
+    batteries: { at: 0, unsupported: [], devices: [
+      { id: "a", name: "Maus", type: "mouse", connection: "receiver", level: 40, charging: false, connected: true, source: "x" },
+      { id: "b", name: "Pad", type: "controller", connection: "wireless", level: 12, charging: false, connected: false, source: "x" },
+    ] },
+    powerPlan: { active: "p1", plans: [{ id: "p1", name: "Ausbalanciert" }] },
+  } as unknown as Snapshot;
+  const ctx: Context = { snapshot, notifications: [], pending: 0, dnd: false, now: new Date() };
+  it("reads drives, batteries and the power plan", () => {
+    expect(readSource({ kind: "system", field: "storageUsed" }, ctx).value).toBe(75);
+    expect(readSource({ kind: "system", field: "battery" }, ctx).value).toBe(40);
+    expect(readSource({ kind: "system", field: "powerPlan" }, ctx).text).toBe("Ausbalanciert");
+    expect(readSource({ kind: "system", field: "sleepLeft" }, ctx).value).toBeNull();
+  });
+  it("asks the host only for what the widget shows", () => {
+    const custom = { layout: "row" as const, blocks: [{ id: "x", type: "value" as const, source: { kind: "formula" as const, expr: "a", vars: { a: { kind: "system" as const, field: "battery" as const } } } }] };
+    expect(validCustom(custom)).toBe(true);
+    expect(demandsOf(custom)).toEqual(["batteries"]);
+    expect(validCustom({ layout: "row", blocks: [{ id: "x", type: "value", source: { kind: "system", field: "secret" } }] })).toBe(false);
+  });
+});

@@ -2,7 +2,9 @@
 // top of the other views (tap to open a compact player, like a Dynamic Island).
 // Everything shows only real Windows media data; the bars come from the host's loopback analysis.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ChevronRight, Headphones, LoaderCircle, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
+import { ChevronRight, Headphones, ListMusic, LoaderCircle, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
+import { SleepTimerButton } from "./SleepTimer";
+import { SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
 import { call, nativeAvailable, subscribe } from "./bridge";
 import { useDeck } from "./DeckContext";
 import { GlassSurface } from "./GlassSurface";
@@ -131,6 +133,8 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
   const resume = async () => { setResuming(true); try { await run("media.resume"); } finally { setResuming(false); } };
   const title = media?.title || (!media && last?.title) || "";
   const can = media?.controls;
+  const [library, setLibrary] = useState(false);
+  const spotify = useSpotifyConnected();
   return <div className={`mode-page media-page np-page ${media?.playing ? "playing" : ""}`} style={tint ? { "--np-tint": tint } as CSSProperties : undefined}>
     {/* Player card: the cover, large and blurred, slowly drifting behind it. The strips below are separate cards. */}
     <section className="np-hero" aria-label={t("Wiedergabe")}>
@@ -143,6 +147,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
           : last ? t("Zuletzt gehört") + (last.appName ? ` · ${last.appName}` : "") : t("Nichts läuft")}</span>
         <h2 className="np-title">{title || t("Noch nichts gehört")}</h2>
         <p className="np-artist">{media ? media.artist : last?.artist}{(media?.album || (!media && last?.album)) && <span> · {media ? media.album : last?.album}</span>}</p>
+        {media && /spotify/i.test(media.source ?? "") && <div className="np-spotify-row"><SpotifyHeart title={media.title} /><SpotifyConnectHint source={media.source} /></div>}
         {media ? <>
           <Timeline media={media} seekable={!!can?.seek} />
           <div className="np-controls">
@@ -160,7 +165,13 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
         </div>}
       </div>
       {media?.playing && <Bars bands={bands} count={24} className="np-spectrum" />}
+      <div className="np-corner">
+        <SleepTimerButton className="np-sleep" />
+        {(spotify || /spotify/i.test(media?.source ?? last?.appName ?? "")) && <button className="sleep-button np-spotify" aria-label={spotify ? t("Spotify-Bibliothek öffnen") : t("Spotify verbinden")}
+          onClick={() => { if (spotify) setLibrary(true); else window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "integrations" })); }}><ListMusic size={22} /></button>}
+      </div>
     </section>
+    {library && <SpotifyLibrary onClose={() => setLibrary(false)} />}
     <div className="np-strips">
       <GlassSurface className="np-strip" role="region" aria-label={t("Musik-Apps")}>
         <span className="np-strip-label"><Music2 size={18} />{t("Apps")}</span>

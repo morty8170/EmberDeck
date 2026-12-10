@@ -20,6 +20,8 @@ export const hotkeyActions = labels({
   toggleWindow: msg("EmberDeck ein-/ausblenden"),
   lock: msg("PC sperren"),
   displayOff: msg("Bildschirme aus"),
+  sleepTimer: msg("Sleep-Timer 30 Minuten an/aus"),
+  powerPlanNext: msg("Nächster Energiesparplan"),
 });
 export type HotkeyAction = keyof typeof hotkeyActions;
 export type HotkeySettings = { enabled: boolean; bindings: Partial<Record<HotkeyAction, string>> };

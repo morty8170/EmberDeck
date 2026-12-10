@@ -464,6 +464,11 @@ begin
   Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/discord-secret', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/discord-rpc-token', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/steamgriddb-key', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/github-token', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/coingecko-key', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/twelvedata-key', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/steam-key', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/spotify-refresh', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if FileExists(ExpandConstant('{app}\scripts\Configure-Claude.ps1')) then
     Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Configure-Claude.ps1') +

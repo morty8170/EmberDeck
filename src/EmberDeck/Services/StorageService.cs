@@ -1,0 +1,158 @@
+using System.Management;
+
+namespace EmberDeck.Services;
+
+/// <summary>
+/// Drives for the "Laufwerke" widget: capacity from Windows (DriveInfo), type, bus, model and health from the Windows
+/// storage management (MSFT_PhysicalDisk, no administrator rights), read/write speed from the Windows performance
+/// counters per drive letter, temperature and wear from the shared sensor reader when the drive reports them. Network
+/// drives are left out (asking a disconnected share can block for a long time).
+/// </summary>
+public sealed class StorageService
+{
+    private sealed record Disk(uint Number, string Model, string Media, string Bus, string Health);
+    private sealed record Counter(ulong Read, ulong Write, ulong Time, ulong Frequency);
+    private Dictionary<char, Disk> _disks = [];
+    private DateTimeOffset _disksAt;
+    private Dictionary<string, Counter> _counters = [];
+    private readonly Dictionary<string, DateTimeOffset> _warned = [];
+
+    public object Read(IReadOnlyList<SensorReading> sensors)
+    {
+        string? error = null;
+        try { if (DateTimeOffset.UtcNow - _disksAt > TimeSpan.FromMinutes(5)) { _disks = ReadDisks(); _disksAt = DateTimeOffset.UtcNow; } }
+        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        { Log.Error("storage-disks", ex); error = "Windows liefert keine Laufwerksdetails; Belegung bleibt verfügbar."; _disksAt = DateTimeOffset.UtcNow; }
+        Dictionary<string, (double Read, double Write)> rates = [];
+        try { rates = ReadRates(); }
+        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { Log.Error("storage-rates", ex); }
+        var drives = new List<object>();
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
+            var letter = drive.Name[..2].ToUpperInvariant();
+            if (!drive.IsReady) { drives.Add(new { letter, label = "", format = "", total = 0L, free = 0L, media = "unknown", ready = false }); continue; }
+            try
+            {
+                _disks.TryGetValue(letter[0], out var disk);
+                var media = disk == null ? (drive.DriveType == DriveType.Removable ? "usb" : "unknown")
+                    : disk.Bus == "usb" ? "usb" : disk.Bus == "nvme" ? "nvme" : disk.Media;
+                var (temperature, life) = disk == null ? (null, null) : Health(sensors, disk.Model);
+                rates.TryGetValue(letter, out var rate);
+                drives.Add(new
+                {
+                    letter, label = drive.VolumeLabel, format = drive.DriveFormat, total = drive.TotalSize, free = drive.TotalFreeSpace, media,
+                    model = disk?.Model, bus = disk?.Bus, health = disk?.Health, temperature, life,
+                    read = rates.Count > 0 ? rate.Read : (double?)null, write = rates.Count > 0 ? rate.Write : (double?)null, ready = true,
+                });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { drives.Add(new { letter, label = "", format = "", total = 0L, free = 0L, media = "unknown", ready = false }); }
+        }
+        return new { drives, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), error };
+    }
+
+    /// <summary>Drive warnings from every "Laufwerke" widget with a threshold: one notice per drive and day while it
+    /// is above it. Uses DriveInfo only (cheap), so it also runs while no widget is shown.</summary>
+    public void CheckWarnings(JsonNode? profile, NotificationCenter notifications)
+    {
+        var thresholds = new Dictionary<string, double>();
+        foreach (var widget in Widgets(profile, "storage"))
+        {
+            if (widget["config"]?["storageWarn"]?.GetValue<double>() is not { } warn) continue;
+            var only = widget["config"]?["storageDrives"]?.AsArray().Select(d => d?.GetValue<string>()).OfType<string>().ToHashSet();
+            foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed))
+            {
+                var letter = drive.Name[..2].ToUpperInvariant();
+                if (only is { Count: > 0 } && !only.Contains(letter)) continue;
+                thresholds[letter] = Math.Min(thresholds.GetValueOrDefault(letter, 100), warn);
+            }
+        }
+        foreach (var (letter, warn) in thresholds)
+        {
+            try
+            {
+                var drive = new DriveInfo(letter);
+                if (!drive.IsReady || drive.TotalSize <= 0) continue;
+                var used = 100d * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize;
+                if (used < warn) { _warned.Remove(letter); continue; }
+                if (_warned.TryGetValue(letter, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromHours(12)) continue;
+                _warned[letter] = DateTimeOffset.UtcNow;
+                notifications.Add($"storage:{letter}:{DateTimeOffset.Now:yyyyMMdd}", "Hardware", $"Laufwerk {letter} fast voll",
+                    $"{Math.Round(used)} % belegt, noch {Math.Round(drive.TotalFreeSpace / 1e9, 1)} GB frei.", "normal");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        }
+    }
+
+    internal static IEnumerable<JsonNode> Widgets(JsonNode? profile, string kind)
+    {
+        if (profile?["layouts"] is not JsonObject layouts) yield break;
+        foreach (var (_, pages) in layouts)
+            foreach (var page in pages?.AsArray() ?? [])
+                foreach (var widget in page?["widgets"]?.AsArray() ?? [])
+                    if (widget?["kind"]?.GetValue<string>() == kind) yield return widget;
+    }
+
+    private static Dictionary<char, Disk> ReadDisks()
+    {
+        var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
+        var physical = new Dictionary<uint, Disk>();
+        using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT DeviceId, FriendlyName, MediaType, BusType, HealthStatus FROM MSFT_PhysicalDisk")))
+            foreach (ManagementObject disk in searcher.Get())
+                using (disk)
+                {
+                    if (!uint.TryParse(disk["DeviceId"]?.ToString(), out var number)) continue;
+                    var media = Convert.ToUInt16(disk["MediaType"] ?? 0) switch { 3 => "hdd", 4 => "ssd", 5 => "ssd", _ => "unknown" };
+                    var bus = Convert.ToUInt16(disk["BusType"] ?? 0) switch { 7 => "usb", 11 => "sata", 17 => "nvme", 8 => "raid", 10 => "sas", 3 => "ata", 12 => "sd", 13 => "mmc", 14 => "virtual", 15 => "virtual", _ => "other" };
+                    var health = Convert.ToUInt16(disk["HealthStatus"] ?? 5) switch { 0 => "healthy", 1 => "warning", 2 => "unhealthy", _ => "unknown" };
+                    physical[number] = new(number, (disk["FriendlyName"]?.ToString() ?? "").Trim(), media, bus, health);
+                }
+        var letters = new Dictionary<char, Disk>();
+        using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT DriveLetter, DiskNumber FROM MSFT_Partition")))
+            foreach (ManagementObject partition in searcher.Get())
+                using (partition)
+                {
+                    var letter = Convert.ToChar(Convert.ToUInt16(partition["DriveLetter"] ?? 0));
+                    if (!char.IsAsciiLetter(letter) || !uint.TryParse(partition["DiskNumber"]?.ToString(), out var number) || !physical.TryGetValue(number, out var disk)) continue;
+                    letters[char.ToUpperInvariant(letter)] = disk;
+                }
+        return letters;
+    }
+
+    /// <summary>Bytes per second read and written per drive letter, from two readings of the raw counters.</summary>
+    private Dictionary<string, (double, double)> ReadRates()
+    {
+        var now = new Dictionary<string, Counter>();
+        using (var searcher = new ManagementObjectSearcher("SELECT Name, DiskReadBytesPersec, DiskWriteBytesPersec, Timestamp_PerfTime, Frequency_PerfTime FROM Win32_PerfRawData_PerfDisk_LogicalDisk"))
+            foreach (ManagementObject item in searcher.Get())
+                using (item)
+                {
+                    var name = item["Name"]?.ToString() ?? "";
+                    if (name.Length != 2 || name[1] != ':') continue;
+                    now[name.ToUpperInvariant()] = new(Convert.ToUInt64(item["DiskReadBytesPersec"] ?? 0UL), Convert.ToUInt64(item["DiskWriteBytesPersec"] ?? 0UL),
+                        Convert.ToUInt64(item["Timestamp_PerfTime"] ?? 0UL), Convert.ToUInt64(item["Frequency_PerfTime"] ?? 0UL));
+                }
+        var rates = new Dictionary<string, (double, double)>();
+        foreach (var (name, counter) in now)
+            if (_counters.TryGetValue(name, out var old) && counter.Time > old.Time && counter.Frequency > 0 && counter.Read >= old.Read && counter.Write >= old.Write)
+            {
+                var seconds = (counter.Time - old.Time) / (double)counter.Frequency;
+                rates[name] = ((counter.Read - old.Read) / seconds, (counter.Write - old.Write) / seconds);
+            }
+        _counters = now;
+        return rates;
+    }
+
+    /// <summary>Temperature (°C) and remaining life (%) of a drive from the sensor reader, matched by model name.</summary>
+    internal static (double? Temperature, double? Life) Health(IReadOnlyList<SensorReading> sensors, string model)
+    {
+        static string Fold(string text) => new(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        var key = Fold(model);
+        if (key.Length < 4) return (null, null);
+        var own = sensors.Where(s => Fold(s.Group) is { Length: >= 4 } g && (g == key || g.Contains(key) || key.Contains(g))).ToList();
+        var temperature = own.FirstOrDefault(s => s.Kind == "Temperature" && s.Value is > 0 and < 120)?.Value;
+        double? life = own.FirstOrDefault(s => s.Kind == "Level" && s.Name.Contains("Remaining Life", StringComparison.OrdinalIgnoreCase))?.Value;
+        if (life == null && own.FirstOrDefault(s => s.Kind == "Level" && s.Name.Contains("Percentage Used", StringComparison.OrdinalIgnoreCase))?.Value is { } used) life = Math.Max(0, 100 - used);
+        return (temperature, life);
+    }
+}

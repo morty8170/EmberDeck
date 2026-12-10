@@ -47,6 +47,16 @@ import {
   Check,
   EyeOff,
   X,
+  StickyNote,
+  ListChecks,
+  Images,
+  HardDrive,
+  BatteryMedium,
+  Zap,
+  Newspaper,
+  ChartCandlestick,
+  GitBranch,
+  Users,
 } from "lucide-react";
 import { appKey, mixerAppNames, mixerApps } from "./mixer";
 import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
@@ -54,6 +64,19 @@ import { CustomWidgetView } from "./CustomWidget";
 import { useDeck } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
 import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
 import { openGuidePage as openGuide } from "./GuidePage";
+import { AnalogClock } from "./AnalogClock";
+import { zoneOffset } from "./featureConfig";
+import { useCardSize } from "./featureHooks";
+import { ChecklistWidget, NotesWidget } from "./NotesWidgets";
+import { PhotoFrame } from "./PhotoFrame";
+import { SleepTimerWidget } from "./SleepTimer";
+import { BatteriesWidget, PowerPlanTile, PowerPlanWidget, StorageWidget } from "./SystemWidgets";
+import { MarketsWidget, NewsWidget } from "./InfoWidgets";
+import { GitHubWidget } from "./GitHubWidget";
+import { SpotifyHeart } from "./Spotify";
+import { FriendsWidget } from "./SteamFriends";
+import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
+import { sortGames } from "./gameLibrary";
 
 import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
 import { forecastStart } from './weather';
@@ -108,6 +131,16 @@ const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: num
   dnd: BellOff,
   power: Power,
   custom: Blocks,
+  notes: StickyNote,
+  checklist: ListChecks,
+  photos: Images,
+  storage: HardDrive,
+  batteries: BatteryMedium,
+  powerplan: Zap,
+  news: Newspaper,
+  markets: ChartCandlestick,
+  github: GitBranch,
+  friends: Users,
 };
 export function WidgetIcon({ kind }: { kind: WidgetKind }) {
   const Icon = icons[kind];
@@ -118,11 +151,15 @@ export function Empty({
   title,
   detail,
   action,
+  actionLabel,
+  actionIcon: ActionIcon = BookOpen,
 }: {
   icon?: LucideIcon;
   title: string;
   detail?: string;
   action?: () => void;
+  actionLabel?: string;
+  actionIcon?: LucideIcon;
 }) {
   return (
     <div className="empty-state">
@@ -131,7 +168,7 @@ export function Empty({
       {detail && <span>{detail}</span>}
       {action && (
         <button className="primary-button setup-cta" onClick={action}>
-          <BookOpen size={18} />{t("Anleitung und Einrichtung")}
+          <ActionIcon size={18} />{actionLabel ?? t("Anleitung und Einrichtung")}
         </button>
       )}
     </div>
@@ -225,32 +262,35 @@ export function GameCover({ game }: { game: LibraryGame }) {
   </span>;
 }
 export function GameLibrary() {
-  const { run, toast } = useDeck();
-  const [games, setGames] = useState<LibraryGame[] | null>(null);
+  const { profile } = useDeck();
+  const [stamp, setStamp] = useState(0);
+  const { games: all } = useLibrary(stamp);
+  const launchGame = useLaunch();
   const [starting, setStarting] = useState("");
-  useEffect(() => {
-    let live = true;
-    const load = () => void run<LibraryGame[]>("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list : []); });
-    load();
-    const timer = setInterval(load, 120_000);
-    return () => { live = false; clearInterval(timer); };
-  }, [run]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { const timer = setInterval(() => setStamp((n) => n + 1), 120_000); return () => clearInterval(timer); }, []);
+  const favorites = profile.settings.games?.favorites ?? [];
+  const games = all ? sortGames(all, "recent", favorites) : null;
   const launch = async (game: LibraryGame) => {
     setStarting(game.id);
-    if (await run("games.launch", { id: game.id })) toast(t("{title} wird gestartet …", { title: game.title }));
+    await launchGame(game);
     window.setTimeout(() => setStarting((current) => (current === game.id ? "" : current)), 5000);
   };
+  const dialog = open && <GamesLibraryDialog onClose={() => setOpen(false)} />;
   if (games === null) return <Empty icon={LoaderCircle} title={t("Spiele werden gesucht …")} />;
-  if (!games.length) return <Empty icon={Gamepad2} title={t("Keine Spiele gefunden")} detail={t("Steam- und Epic-Bibliotheken werden automatisch gelesen.")} />;
+  if (!games.length) return <><Empty icon={Gamepad2} title={t("Keine Spiele gefunden")} detail={t("Steam, Epic, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar und von Windows erkannte Spiele werden automatisch gelesen.")} />
+    <button className="text-button library-open-empty" onClick={() => setOpen(true)}><Plus size={15} />{t("Spiel selbst hinzufügen")}</button>{dialog}</>;
   return <div className="game-library">
-    <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small></div>
+    <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small>
+      <button className="text-button game-library-all" onClick={() => setOpen(true)}><LayoutGrid size={15} />{t("Bibliothek")}</button></div>
     <div className="game-grid">
-      {games.map((game) => <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""}`} onClick={() => void launch(game)} aria-label={`${game.title} starten`}>
+      {games.map((game) => <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""} ${favorites.includes(game.id) ? "favorite" : ""}`} onClick={() => void launch(game)} aria-label={t("{title} starten", { title: game.title })}>
         <GameCover game={game} />
-        <span className="game-tile-title">{game.title}</span>
+        <span className="game-tile-title">{favorites.includes(game.id) && <Star size={12} fill="currentColor" />}{game.title}</span>
         <small>{starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
       </button>)}
     </div>
+    {dialog}
   </div>;
 }
 function GameWidget() {
@@ -264,20 +304,29 @@ function GameWidget() {
   </div>;
 }
 export function ClockWidget({ widget }: { widget: Widget }) {
+  if (widget.config.clockStyle === "analog") return <AnalogClock widget={widget} />;
+  return <DigitalClock widget={widget} />;
+}
+function DigitalClock({ widget }: { widget: Widget }) {
   const seconds = widget.config.showSeconds ?? false;
   const hour12 = useDeck().profile.settings.clock24 === false;
+  const zone = widget.config.timeZone;
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+  const label = widget.config.zoneLabel || (zone ? zone.split("/").at(-1)!.replace(/_/g, " ") : "");
+  const offset = zoneOffset(zone, now);
   return (
     <div className="clock-content">
+      {label && <span className="clock-zone">{label}{offset && <small>{offset}</small>}</span>}
       <div className="clock-digits">
         {now.toLocaleTimeString(hour12 ? "en-US" : locale(), {
           hour: hour12 ? "numeric" : "2-digit",
           minute: "2-digit",
           hour12,
+          timeZone: zone,
           ...(seconds ? { second: "2-digit" } : {}),
         })}
       </div>
@@ -287,6 +336,7 @@ export function ClockWidget({ widget }: { widget: Widget }) {
           weekday: "long",
           day: "numeric",
           month: "long",
+          timeZone: zone,
         })}
       </p>}
 
@@ -521,10 +571,17 @@ export function useMediaPosition(media: { playing?: boolean; position?: number; 
   if (!media?.playing || !media.positionAt) return base;
   return Math.min(media.duration || Infinity, base + Math.max(0, now - media.positionAt) / 1000);
 }
+/** The media widget on a page: the large player (timeline, shuffle, repeat, album) on tall cards. Measured on the card,
+ * so the picture while resizing in edit mode is the one after release. A hidden probe finds the card. */
+function MediaCard({ widget }: { widget: Widget }) {
+  const probe = useRef<HTMLSpanElement>(null);
+  const card = useCardSize(probe);
+  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} />}</>;
+}
 /** Paused media keeps its controls this long before an idle media card turns to the weather. */
 const MEDIA_IDLE_MS = 120_000;
 export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; widget?: Widget } = {}) {
-  const { snapshot, run, profile } = useDeck();
+  const { snapshot, run, profile, update } = useDeck();
   const raw = snapshot.media;
   // Optimistic play/pause: show the new state immediately; the player's confirmation replaces it.
   const [pending, setPending] = useState<{ playing: boolean; until: number } | null>(null);
@@ -544,7 +601,8 @@ export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; 
     const timer = window.setTimeout(() => setTick((n) => n + 1), MEDIA_IDLE_MS - (Date.now() - lastPlayed) + 50);
     return () => window.clearTimeout(timer);
   }, [playing, recentlyPlayed, lastPlayed]);
-  const weatherSide = !!widget && (widget.config.idleWeather ?? true) && profile.settings.weather.enabled;
+  // The weather side is off until it is switched on (widget settings, or the hint on the idle card).
+  const weatherSide = !!widget && (widget.config.idleWeather ?? false) && profile.settings.weather.enabled;
   const autoWeather = !playing && !(media?.available && recentlyPlayed);
   if (weatherSide && (side === "weather" || (side === "auto" && autoWeather)))
     return <div className="media-weather">
@@ -553,7 +611,13 @@ export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; 
     </div>;
   if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>
     <strong>{t("Keine Wiedergabe")}</strong>{snapshot.mediaError ? <span>{t(snapshot.mediaError)}</span>
-      : widget && !profile.settings.weather.enabled && <span>{t("Mit einem Wetterstandort zeigt diese Karte das Wetter, solange nichts läuft.")}</span>}</div>;
+      : widget && !widget.config.idleWeather && <>
+        <span>{t("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.")}</span>
+        <button className="secondary-button media-weather-on" onClick={() => {
+          if (!profile.settings.weather.enabled) { window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "weather" })); return; }
+          update((p) => { for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
+        }}><CloudSun size={18} />{profile.settings.weather.enabled ? t("Wetter zeigen, solange nichts läuft") : t("Wetterstandort wählen")}</button>
+      </>}</div>;
   const control = (action: string) => {
     if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
     void run("media.control", {action});
@@ -577,6 +641,7 @@ export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; 
       <button className="icon-button" disabled={!media.controls?.next} aria-label={t("Nächster Titel")} onClick={() => control("next")}><SkipForward size={24}/></button>
       {expanded && <button className="icon-button" disabled={!media.controls?.repeat} aria-label={t("Wiederholung umschalten")}
         aria-pressed={!!media.repeat && media.repeat !== "None"} onClick={() => control("repeat")}><Repeat2 size={21}/></button>}
+      {/spotify/i.test(media.source ?? "") && <SpotifyHeart title={media.title} size={20} className="media-heart" />}
     </div>
   </div>;
 }
@@ -850,6 +915,7 @@ function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => voi
       case "oled": return <OledWidget key={id} widget={widget} compact />;
       case "mic": return <MicTile key={id} />;
       case "dnd": return <DndTile key={id} />;
+      case "powerplan": return <PowerPlanTile key={id} />;
       default: return tile(id);
     }
   };
@@ -887,8 +953,9 @@ export function RateLimit({
       <div className="meter"><span style={{ width: `${used}%` }} /></div>
       {reset && (
         <small>
-          {t("Reset")}{" "}{sameDay ? "um " : ""}
-          {reset.toLocaleString(locale(), sameDay ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+          {sameDay
+            ? t("Reset um {time}", { time: reset.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
+            : `${t("Reset")} ${reset.toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" })}`}
         </small>
       )}
     </div>
@@ -1341,7 +1408,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "sensors":
       return <SensorWidget widget={widget} onOpen={onOpen} />;
     case "media":
-      return <MediaWidget expanded={widget.h >= 5} widget={widget} />;
+      return <MediaCard widget={widget} />;
     case "mixer":
       return <MixerWidget widget={widget} onOpen={onOpen} />;
     case "controls":
@@ -1373,7 +1440,27 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "network":
       return <NetworkWidget />;
     case "timer":
-      return <TimerWidget widget={widget} />;
+      return widget.config.timerMode === "sleep" ? <SleepTimerWidget /> : <TimerWidget widget={widget} />;
+    case "notes":
+      return <NotesWidget widget={widget} />;
+    case "checklist":
+      return <ChecklistWidget widget={widget} />;
+    case "photos":
+      return <PhotoFrame widget={widget} />;
+    case "storage":
+      return <StorageWidget widget={widget} />;
+    case "batteries":
+      return <BatteriesWidget widget={widget} />;
+    case "powerplan":
+      return <PowerPlanWidget widget={widget} />;
+    case "news":
+      return <NewsWidget widget={widget} />;
+    case "markets":
+      return <MarketsWidget widget={widget} />;
+    case "github":
+      return <GitHubWidget widget={widget} />;
+    case "friends":
+      return <FriendsWidget widget={widget} />;
     case "calendar":
       return <CalendarWidget />;
     case "windows":

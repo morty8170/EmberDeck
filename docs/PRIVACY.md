@@ -23,7 +23,9 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `profile.json`, `backups\`, `profiles\` | Layouts, appearance, shortcuts (paths, arguments), widget settings, backups | Your Windows user profile |
 | `home-assistant.json` | Address, chosen entities, state rules | Your Windows user profile |
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
-| Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key | Windows Credential Manager |
+| Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
+| `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
+| `github-history.json` | One point per day with stars and downloads of the repositories in your GitHub widgets | Your Windows user profile |
 | `notifications.json` | Notification history (title, text, source) | Your Windows user profile |
 | `pending-requests.json` | Open approvals from Codex or Claude Code with the **exact action** (commands, file paths), so you know what you approve; after a restart only shown as outdated | Your Windows user profile, plain text |
 | `emberdeck.log` | Error type, area and time; no prompts, commands or credentials | Your Windows user profile |
@@ -37,7 +39,11 @@ If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.con
 library and artwork cache (read-only) and can reuse the Discord application it stored in the Windows Credential Manager,
 as long as you have not entered your own.
 
-AI agent sessions (task title, project folder, shortened output) are only kept in memory.
+AI agent sessions (task title, project folder, shortened output) are only kept in memory. So are Discord messages,
+news entries, prices, Steam friends and Spotify lists. The text of **Notes** and **Checklist** widgets, feed addresses,
+watched symbols, GitHub repository names and games you added by hand are widget settings: they are part of
+`profile.json`, its backups and a profile export. Pictures in a picture frame stay where they are; EmberDeck shows them
+only to its own interface, only from the folders and files you chose.
 
 Only with your consent does EmberDeck write outside its folder:
 
@@ -63,6 +69,12 @@ Only with your consent does EmberDeck write outside its folder:
 | Codex, through the installed CLI's local app server | Codex connected | The same as normal Codex use |
 | `api.github.com` | About every 12 hours while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | When a new version is installed: by itself in the update mode **Automatic** (default), otherwise when you tap **Update now** | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
+| `api.github.com`, `github.com`, `avatars.githubusercontent.com` | A **GitHub** widget is shown, or you use **Report a bug or request a feature** | Requests for the repositories you entered (with your token, if you stored one). An issue is only created after your preview and confirmation; without a token GitHub's form opens in your browser |
+| The feed addresses you entered, and the picture addresses in their entries | A **News** widget is shown (pictures only with **Preview pictures**) | Plain requests for the feeds and pictures. Addresses that come from a feed are never allowed to reach your local network |
+| `api.coingecko.com`, `api.twelvedata.com` | A **Markets** widget is shown | The watched symbols and the currency; your keys, if you stored them |
+| `api.steampowered.com`, Steam's avatar servers | A **Steam friends** widget is shown, or the game library with a Steam key | Your Web API key and SteamID, to read your friends list and owned games |
+| `accounts.spotify.com`, `api.spotify.com`, Spotify's image servers | Spotify connected and the Spotify library open | Sign-in (PKCE), your access token and the requests for the library, queue, search or device you use. During sign-in only, EmberDeck listens on `127.0.0.1:43819` on your PC |
+| Discord desktop app (local pipe) | **Discord text channels** switched on and the card open | Requests for servers, channels and messages; nothing is sent to Discord's servers by EmberDeck except getting access as above |
 | `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
 | `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
 
@@ -88,6 +100,8 @@ carries a valid signature from the EmberDeck release key built into the app and 
   Integrity and service manager event logs for EmberDeck's own files and test-starts its own executables suspended. No
   connection, no administrator rights; it changes no Windows setting.
 - **Delete the Home Assistant token:** Settings → Home Assistant → **Delete token and disconnect**.
+- **Delete online service keys:** Settings → Integrations → Online services (optional) → **Remove** or **Disconnect
+  and delete** on each card.
 - **Uninstall:** asks whether to delete settings, dashboards and credentials too. If you agree, the data folder,
   EmberDeck's Windows credentials and the Claude Code hooks are removed. Otherwise (and for silent uninstalls)
   everything stays for a later reinstall.

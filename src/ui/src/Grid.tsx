@@ -5,6 +5,7 @@ import "gridstack/dist/gridstack.min.css";
 import { widgetCatalog } from "./profile";
 import type { Orientation, Page, Widget } from "./types";
 import { PORTRAIT_COLUMNS, PORTRAIT_ROWS, portraitLayout, resolveOrientation, type Placement } from "./portrait";
+import { roomToTheRight } from "./gridPush";
 import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
@@ -130,11 +131,78 @@ export function WidgetGrid({
       });
       layoutCallback.current(updated);
     });
+    // While a corner is dragged, GridStack lets the item follow the pointer freely but only snaps its placeholder to
+    // sizes that fit. The card itself follows the placeholder every frame, so its content already shows the variant it
+    // will have after release; a frame that runs past the snapped size (no room there) turns red with a short reason.
+    let frame = 0;
+    const blockedText = t("Kein Platz");
+    const follow = (item: HTMLElement) => {
+      const content = item.querySelector<HTMLElement>(":scope > .grid-stack-item-content");
+      const holder = root.current?.querySelector<HTMLElement>(":scope > .grid-stack-placeholder");
+      const target = holder?.querySelector<HTMLElement>(".placeholder-content") ?? holder;
+      if (content && holder && target && root.current) {
+        const snapped = target.getBoundingClientRect();
+        content.style.width = `${snapped.width}px`;
+        content.style.height = `${snapped.height}px`;
+        content.style.right = "auto";
+        content.style.bottom = "auto";
+        const pointer = item.getBoundingClientRect(), place = holder.getBoundingClientRect();
+        const cellW = root.current.clientWidth / cols, cellH = root.current.clientHeight / rows;
+        // Widened into a neighbour: move it aside to the right if there is room, then let GridStack try again.
+        const node = (item as HTMLElement & { gridstackNode?: GridStackNode }).gridstackNode;
+        if (node?.id && pointer.width - place.width > cellW * 0.6) {
+          const boxes = instance.engine.nodes.filter((n) => n.id).map((n) => ({ id: String(n.id), x: n.x ?? 0, y: n.y ?? 0, w: n.w ?? 1, h: n.h ?? 1 }));
+          const card = boxes.find((b) => b.id === String(node.id));
+          const moves = card ? roomToTheRight(boxes, card, Math.round(pointer.width / cellW), cols) : null;
+          if (moves) {
+            // Moved inside the running gesture the way GridStack pushes cards itself (engine move + notify, which
+            // writes the positions). grid.update() must not be used here: it ends the update of whichever card comes
+            // first in the engine, which can be the one being resized, and the size then jumps back on release.
+            const engine = instance.engine as typeof instance.engine & { _notify?: () => void };
+            for (const move of moves) {
+              const neighbour = engine.nodes.find((n) => String(n.id) === move.id);
+              if (neighbour) engine.moveNode(neighbour, { x: move.x });
+            }
+            engine._notify?.();
+            delete (node as GridStackNode & { _lastTried?: unknown })._lastTried;
+          }
+        }
+        if (pointer.width - place.width > cellW * 0.6 || pointer.height - place.height > cellH * 0.6) item.setAttribute("data-blocked", blockedText);
+        else item.removeAttribute("data-blocked");
+      }
+      frame = requestAnimationFrame(() => follow(item));
+    };
+    instance.on("resizestart", (_event: Event, item: unknown) => { cancelAnimationFrame(frame); follow(item as HTMLElement); });
+    instance.on("resizestop", (_event: Event, item: unknown) => {
+      cancelAnimationFrame(frame);
+      const element = item as HTMLElement;
+      element.removeAttribute("data-blocked");
+      const content = element.querySelector<HTMLElement>(":scope > .grid-stack-item-content");
+      if (content) for (const key of ["width", "height", "right", "bottom"] as const) content.style[key] = "";
+    });
+    // A mouse move without a pressed button cannot belong to a drag or resize. Windows sends such moves with the
+    // position of the resting cursor when the window repaints, for example while a finger resizes on the touch panel
+    // and the cursor rests elsewhere. GridStack would take one as the new corner and the card would jump on release.
+    let pressed = false;
+    const press = (event: MouseEvent) => {
+      pressed = !!(event.target as Element | null)?.closest?.(".ui-resizable-handle, .widget-drag-handle") && !!root.current?.contains(event.target as Node);
+    };
+    const release = () => { pressed = false; };
+    const strayMove = (event: MouseEvent) => {
+      if (pressed && event.buttons === 0) event.stopImmediatePropagation();
+    };
+    window.addEventListener("mousedown", press, true);
+    window.addEventListener("mouseup", release, true);
+    window.addEventListener("mousemove", strayMove, true);
     const observer = new ResizeObserver(() => {
       if (root.current) instance.cellHeight(root.current.clientHeight / rows);
     });
     observer.observe(root.current);
     return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("mousedown", press, true);
+      window.removeEventListener("mouseup", release, true);
+      window.removeEventListener("mousemove", strayMove, true);
       observer.disconnect();
       instance.destroy(false);
       grid.current = null;
@@ -263,9 +331,9 @@ export function WidgetGrid({
               <header className="widget-drag-handle" onContextMenu={event => event.preventDefault()}>
                 {!editing && ["media", "mixer", "discord", "agents", "notifications", "limits"].includes(widget.kind) ? (
                   <button className="widget-heading widget-open" aria-label={widget.kind === "discord" ? t("Discord-Fenster öffnen") : t("{name} öffnen", { name: label })} onClick={() => onOpenWidget(widget)}>
-                    {widget.kind === "media" ? <MediaAppIcon size={18}/> : widget.kind === "discord" ? <DiscordServerIcon size={18}/> : <WidgetIcon kind={widget.kind}/>}{label}
+                    {widget.kind === "media" ? <MediaAppIcon size={18}/> : widget.kind === "discord" ? <DiscordServerIcon size={18}/> : <WidgetIcon kind={widget.kind}/>}<span className="widget-heading-text">{label}</span>
                   </button>
-                ) : <span className="widget-heading"><WidgetIcon kind={widget.kind}/>{widget.config.title || spec.name}</span>}
+                ) : <span className="widget-heading" title={widget.config.title || spec.name}><WidgetIcon kind={widget.kind}/><span className="widget-heading-text">{widget.config.title || spec.name}</span></span>}
                 {editing ? (
                   <>
                     <GripHorizontal size={17} className="drag-grip" />

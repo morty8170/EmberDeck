@@ -75,6 +75,9 @@ if ($level -ge 1) {
         $found = @($out | Where-Object { $_ -like '{*' } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.DetectorName })
         # Reviewed false positive: artificial user:password URL in SafetyTests (see .gitleaks.toml).
         $found = @($found | Where-Object { -not ($_.DetectorName -eq 'URI' -and $_.SourceMetadata.Data.Git.file -eq 'tests/EmberDeck.Tests/SafetyTests.cs') })
+        # Reviewed false positive: test files that prove user:password URLs are refused use the documentation domains
+        # example.com/.org/.net (RFC 2606), which can never hold a real account. Only URI findings on exactly those hosts.
+        $found = @($found | Where-Object { -not ($_.DetectorName -eq 'URI' -and $_.SourceMetadata.Data.Git.file -match '\.test\.ts$|Tests\.cs$' -and "$($_.Raw)" -match '^https?://[^/@\s]+@example\.(com|org|net)(/|$)') })
         Add-Result 'Secrets in der Git-Historie (TruffleHog, ohne Verifikation)' ($code -eq 0 -and -not $found.Count) $(if ($found.Count) { ($found | ForEach-Object { "$($_.DetectorName) in $($_.SourceMetadata.Data.Git.file)" } | Select-Object -Unique) -join ', ' } elseif ($code) { "Code $code" })
     }
     # Privacy: every tracked file, and the identities in commit metadata.

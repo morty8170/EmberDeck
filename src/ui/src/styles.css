@@ -438,6 +438,14 @@ h1 {
 }
 .widget-heading svg {
   color: #a7aab2;
+  flex: none;
+}
+/* The ellipsis needs a real text box: a bare text node in a flex row is only clipped. */
+.widget-heading-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .widget-indicator {
   width: 4px;
@@ -494,6 +502,29 @@ h1 {
   border-radius: var(--card-radius);
   background: #f6a04d0b;
   border: 1px dashed #f6a04d60 !important;
+}
+/* Resizing: the card snaps to the size it will get (Grid.tsx); a dashed frame shows where the pointer is. */
+.grid-stack > .grid-stack-item.ui-resizable-resizing::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px dashed #f6a04d80;
+  border-radius: var(--card-radius);
+  pointer-events: none;
+}
+.grid-stack > .grid-stack-item.ui-resizable-resizing[data-blocked]::before { border-color: #e5584f; }
+.grid-stack > .grid-stack-item.ui-resizable-resizing[data-blocked]::after {
+  content: attr(data-blocked);
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #7a2a26;
+  color: #fff4f2;
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 600;
+  pointer-events: none;
 }
 .edit-hint {
   min-height: 29px;

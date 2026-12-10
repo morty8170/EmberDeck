@@ -35,7 +35,7 @@ things yourself (pages, shortcuts, widgets) stay as you wrote them.
 | **Gaming** | The running (or last played) game with its artwork, FPS with 1 % and 0.1 % lows, frame time, CPU, GPU and RAM, quick toggles and your library to start another game. |
 | **Media** | A large player for whatever plays in Windows, with a live spectrum, your music apps and the audio output. When nothing plays, it offers to continue the last track. |
 | **Development** | Codex and Claude Code side by side: current task, approvals waiting for you and usage limits. Only useful if you use these tools. |
-| **Discord Stream** | The voice channel you are in, who is speaking, call time, quick join and mute buttons. Needs the [Discord integration](integrations.md#discord). |
+| **Discord Stream** | The voice channel you are in, who is speaking, call time, quick join and mute buttons, and **Stream to the panel** for a stream you popped out in Discord ([details](integrations.md#streams-on-the-panel)). Needs the [Discord integration](integrations.md#discord). |
 | **Standby** | A large clock with weather, appointments and a short status, and OLED protection. Shown after a while without activity. |
 
 The fixed views can be tuned in **Settings → Fixed pages**, for example which six values the Gaming view shows or
@@ -64,20 +64,30 @@ portrait changes and arranges the pages automatically again.
 
 | Widget | Notes |
 | --- | --- |
-| **Clock & date** | 12 or 24 hours, optional seconds |
+| **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, plain, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen) |
-| **Media** | Any Windows media session |
+| **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles |
-| **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down |
+| **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
 | **Windows** | Bring open programs to the front or move them to a screen |
-| **Timer** | Pomodoro and countdown, optionally with do not disturb |
-| **Games** | Installed games, the running game |
+| **Timer** | Pomodoro and countdown, optionally with do not disturb, or the [music sleep timer](#music-sleep-timer) |
+| **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
+| **Notes** | Several notes, saved as you type; a tap opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
+| **Checklist** | Several lists; tick, reorder and delete tasks, with a progress bar. On very small cards, the progress ring opens the list |
+| **Picture frame** | A folder or single pictures as a slideshow (fade, slide, zoom or none; in order or random). The pictures stay where they are |
+| **Drives** | Usage, free space, NVMe/SSD/HDD/USB, read and write speed, health, and temperature and remaining life where available; notice above a usage threshold |
+| **Batteries** | Battery level of wireless mice, keyboards, headsets and controllers that report one ([which devices](integrations.md#hardware-sensors)); notice below a threshold |
+| **Power plan** | The Windows power plans; one tap switches. Small cards show the active plan and open the choice |
+| **News** | Your own RSS and Atom feeds as a list, cards or ticker; **Add feed** right on the card ([news feeds](integrations.md#news-feeds)) |
+| **Markets** | Cryptocurrencies and, with a free key, shares, ETFs and indices, with history and price alerts; **Choose markets** on the card searches while you type, with live prices ([market prices](integrations.md#market-prices)); for watching only |
+| **GitHub** | Stars, downloads, issues, pull requests and builds of any repositories; starts with EmberDeck's repository, **+** adds more ([GitHub](integrations.md#github)) |
+| **Steam friends** | Who is online and what they play; needs a free Steam key ([Steam friends](integrations.md#steam-friends)) |
 | **OLED protection** | Blacks out another monitor |
 | **Notifications** | Recent notifications |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant) |
@@ -103,7 +113,9 @@ on the current page.
 
 1. Open **Settings** and tap **Customise layout**. EmberDeck switches to the Home view.
 2. **Move** a widget by dragging its title bar. **Resize** it from the corner at the bottom right. On touch, simply
-   drag; there is no need to hold first.
+   drag; there is no need to hold first. While you resize, the card snaps to the size it will get and shows its
+   content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
+   next to it (cards below move down). If there is no room, the frame turns red with **No room**.
 3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
    for example "lautstarke" or "sound"). If the new widget does not fit, EmberDeck puts it on a new page.
 4. **Page** adds a page. An empty page offers to delete it again.
@@ -123,8 +135,8 @@ message says why. Outside edit mode, widgets cannot be moved, so tapping a busy 
 **Custom widget** lets you build a widget without code:
 
 - **Blocks:** text, value, ring, bar, history graph, image, button and switch.
-- **Data:** sensors, media, Home Assistant, network, time, Discord, audio, the running game, EmberDeck itself and
-  simple formulas.
+- **Data:** sensors, media, Home Assistant, network, time, Discord, audio, the running game, EmberDeck itself,
+  **System** (drive usage and free space, battery level, power plan, sleep timer) and simple formulas.
 - **Rules:** change a colour or hide a block above or below a threshold.
 - **Actions:** on tap or long press, for example run a shortcut or toggle a Home Assistant entity.
 
@@ -189,9 +201,25 @@ and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by
 <kbd>Win</kbd>+<kbd>L</kbd>.
 
 **Settings → Hotkeys** turns global hotkeys on (they are off by default) and assigns key combinations, for example to
-mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views or show and
-hide EmberDeck. Combinations already used by Windows or other programs are flagged. Hotkeys can be turned off
-completely.
+mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views, show and
+hide EmberDeck, **Sleep timer 30 minutes on/off** or **Next power plan**. Combinations already used by Windows or other
+programs are flagged. Hotkeys can be turned off completely.
+
+## Game library
+
+**Library** in the Gaming view or on the **Games** widget opens the **Game library** with every game EmberDeck knows:
+installed games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games, games from the
+Windows games list and games you added yourself.
+
+- **Search**, filter (all, installed, available, favourites, hidden), sort (name, last played, play time, launcher)
+  and **Group by launcher**. A game listed by two sources is shown once.
+- Tap a game to start it. **Rename or hide** corrects a name or hides a tool that is not a game; hidden games can be
+  shown again under **Hidden**.
+- **Add a game yourself:** **Choose EXE**, or **Search folder** looks through one folder you choose, once. EmberDeck
+  never searches your drives on its own.
+- **Read the library again** picks up games you installed while EmberDeck was running.
+- With the optional Steam Web API key, Steam games you own but have not installed appear as **available** with
+  **Install** ([details](integrations.md#games-and-fps)).
 
 ## Audio, media and notifications
 
@@ -203,6 +231,18 @@ completely.
 - **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them
   one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
   **Settings → Notifications**.
+- **Spotify library (optional):** with the [Spotify connection](integrations.md#spotify), the button with the list
+  symbol in the Media view (**Open Spotify library**) shows the queue, playlists, liked songs, last played, search and
+  the playback devices. Without Spotify, the Media view works as before with every player.
+
+### Music sleep timer
+
+The moon button in the Media view, or a **Timer** widget set to **Music sleep timer**, pauses the music after a while:
+15, 30, 45, 60 or 90 minutes, an **Own duration** or **After this track**. While it runs you can pause it, add **10
+minutes longer** or stop it. **Fade out slowly** lowers the volume of the playing apps in the last minute and restores
+it afterwards. The timer works with every player that Windows' media controls reach. On small cards, one tap starts
+30 minutes and **+** (or a tap on the running timer) opens all choices; on the narrowest cards the single button
+opens them.
 
 ## Screens, touch and OLED protection
 

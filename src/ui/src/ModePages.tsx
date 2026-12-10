@@ -2,9 +2,9 @@
 // "Layout anpassen" applies to Start only. Cards are glass surfaces like the widgets on Start.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  Activity, AppWindow, Bell, Bot, ChevronRight, CloudSun, Cpu, Gauge, Headphones, LoaderCircle, MemoryStick,
+  Activity, AppWindow, Bell, Bot, ChevronRight, CloudSun, Cpu, Gauge, Headphones, LoaderCircle, MemoryStick, MonitorUp,
   Music2, Play, Radio, Rocket, ShieldCheck, Star, Wifi,
-  Thermometer,
+  Thermometer, LayoutGrid, Users,
 } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { MediaPage } from "./NowPlaying";
@@ -12,6 +12,10 @@ import { GlassSurface } from "./GlassSurface";
 import { RateGraph } from "./extraWidgets";
 import { CalendarWidget } from "./extraWidgets";
 import { GpuIcon } from "./DeckIcons";
+import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
+import { sortGames } from "./gameLibrary";
+import { FriendRow, useFriends } from "./SteamFriends";
+import { DiscordTextCard } from "./DiscordText";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "./hardware";
 import { usePingDemand } from "./pingDemand";
 import {
@@ -80,14 +84,14 @@ function Stat({ icon, label, value, unit, detail, history, tone = "" }: {
 }
 function GamingPage() {
   const { snapshot, run, toast, profile } = useDeck();
-  const [library, setLibrary] = useState<LibraryGame[] | null>(null);
   const [hero, setHero] = useState<string | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const running = snapshot.game;
-  useEffect(() => {
-    let live = true;
-    void run<LibraryGame[]>("games.library").then((list) => { if (live) setLibrary(Array.isArray(list) ? list : []); });
-    return () => { live = false; };
-  }, [run, running?.id]);
+  const { games: corrected } = useLibrary(running?.id ? 1 : 0);
+  const library: LibraryGame[] | null = corrected ? sortGames(corrected, "recent", profile.settings.games?.favorites ?? []) : null;
+  const launch = useLaunch();
+  // Friends get their own column next to the covers, only where three columns fit.
+  const friends = useFriends(!useNarrow(1400));
   const last = library?.[0];
   const game = running ? { id: running.id, title: running.title } : last ? { id: last.id, title: last.title } : null;
   useEffect(() => {
@@ -152,8 +156,10 @@ function GamingPage() {
         <span className="gaming-kicker">{running ? <><span className="live-dot" aria-hidden="true" />{t("Läuft gerade")}</> : last ? t("Zuletzt gespielt{v}", { v: last.lastPlayed ? " · " + ago(last.lastPlayed) : "" }) : library ? t("Keine Spiele gefunden") : t("Spiele werden gelesen …")}</span>
         <h1>{game?.title ?? "Gaming"}</h1>
       </div>
-      {!running && game && <button className="primary-button gaming-play" onClick={() => void run("games.launch", { id: game.id })}><Play size={30} fill="currentColor" />{t("Spielen")}</button>}
+      {!running && game && <button className="primary-button gaming-play" onClick={() => void launch(game)}><Play size={30} fill="currentColor" />{t("Spielen")}</button>}
+      <button className="secondary-button gaming-library-button" onClick={() => setLibraryOpen(true)}><LayoutGrid size={20} />{t("Bibliothek")}</button>
     </header>
+    {libraryOpen && <GamesLibraryDialog onClose={() => setLibraryOpen(false)} />}
     <section className="gaming-stats" aria-label={t("Leistung")} style={{ "--stat-count": stats.length } as CSSProperties}>
       {stats.map((stat) => statCards[stat]())}
     </section>
@@ -166,9 +172,14 @@ function GamingPage() {
       {recent.length > 0 && !narrow && (options.gamingLibrary ?? true) && <Card className="gaming-library" label={t("Weitere Spiele")}>
         {/* Large covers, swiped sideways; tapping one starts the game. */}
         <div className="gaming-library-list">
-          {recent.map((g) => <button key={g.id} aria-label={`${g.title} starten`} onClick={() => void run("games.launch", { id: g.id })}>
+          {recent.map((g) => <button key={g.id} aria-label={t("{title} starten", { title: g.title })} onClick={() => void launch(g)}>
             <GameCover game={g} /><span>{g.title}</span></button>)}
         </div>
+      </Card>}
+      {friends?.ready && friends.friends.some((f) => f.game || f.state !== "offline") && <Card className="gaming-friends" label={t("Steam-Freunde")}>
+        <span className="stat-label"><Users size={18} />{t("Freunde online")}</span>
+        <div className="friend-list">{friends.friends.filter((f) => f.game || f.state !== "offline").sort((a, b) => Number(!!b.game) - Number(!!a.game)).slice(0, 6)
+          .map((f) => <FriendRow key={f.id} friend={f} favorite={false} />)}</div>
       </Card>}
     </section>
   </div>;
@@ -220,10 +231,11 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
         })}</div> : <p className="muted">{t("Noch keine Kanäle. Über „Server & Kanäle“ einen wählen; lange drücken merkt ihn als Favorit.")}</p>}
         <div className="discord-page-actions">
           <button className="secondary-button" onClick={() => onOpen("discord")}><AppWindow size={18} />{t("Server & Kanäle")}</button>
-          <button className="secondary-button" aria-label={t("Discord-Fenster öffnen")} onClick={() => onOpen("discord")}><Headphones size={18} />{t("Discord-Fenster")}</button>
+          <button className="secondary-button" onClick={() => onOpen("discord-stream")}><MonitorUp size={18} />{t("Stream aufs Panel")}</button>
         </div>
       </Card>
-      {!narrow && (profile.settings.pages?.discordTiles ?? true) && <div className="discord-tiles">
+      {profile.settings.discordText && discord?.ready && <Card className="discord-text-card" label={t("Textkanäle")}><DiscordTextCard /></Card>}
+      {!narrow && !profile.settings.discordText && (profile.settings.pages?.discordTiles ?? true) && <div className="discord-tiles">
         <Card className="tile-card"><VolumeTile solo onOpen={() => onOpen("audio")} /></Card>
         <Card className="tile-card"><DndTile solo /></Card>
       </div>}

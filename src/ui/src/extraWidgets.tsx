@@ -10,12 +10,16 @@ import { rate, rateUnitLabel } from "./network";
 import { locale, t } from "./i18n";
 import { openGuidePage } from "./GuidePage";
 import { usePingDemand } from "./pingDemand";
+import { useCardSize } from "./featureHooks";
 
 /* ---------- Audio device switcher ---------- */
-export function AudioDevicesWidget({ widget }: { widget: Widget }) {
-  return <div className="audio-devices-widget">
+export function AudioDevicesWidget(_props: { widget: Widget }) {
+  // Microphones only on tall cards; measured on the card (not the stored raster size), so resizing shows the result.
+  const root = useRef<HTMLDivElement>(null);
+  const card = useCardSize(root);
+  return <div ref={root} className="audio-devices-widget">
     <AudioDevices flow="Render" />
-    {widget.h >= 4 && <><h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" /></>}
+    {card.height >= 360 && <><h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" /></>}
   </div>;
 }
 

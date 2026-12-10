@@ -8,6 +8,8 @@ import { hotkeyActions, type HotkeyAction } from "./hotkeys";
 import { powerActionIds } from "./power";
 import { uid } from "./profile";
 import { usePingDemand } from "./pingDemand";
+import { useDemand } from "./featureHooks";
+import { demandsOf } from "./custom";
 import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, usesPing, validCustom, validTemplate,
   type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
@@ -109,6 +111,10 @@ export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
   const [now, setNow] = useState(() => new Date());
   const usesTime = custom.blocks.some((b) => b.source?.kind === "time");
   usePingDemand(usesPing(custom));
+  const demands = demandsOf(custom);
+  useDemand("storage", demands.includes("storage"));
+  useDemand("batteries", demands.includes("batteries"));
+  useDemand("power", demands.includes("power"));
   useEffect(() => { if (!usesTime) return; const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, [usesTime]);
   const ctx: Context = { snapshot, notifications, pending: requests.filter((r) => !r.stale).length, dnd: profile.settings.dnd, now };
   // Graph history: one value per host update (about every 2 s), last 40.
@@ -127,7 +133,7 @@ export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
 }
 
 /* ===================================== Editor ===================================== */
-const sourceKinds = labels({ sensor: msg("Sensor"), media: msg("Medien"), ha: msg("Home Assistant"), network: msg("Netzwerk"), time: msg("Zeit"), discord: msg("Discord"), audio: msg("Audio"), game: msg("Spiel"), deck: msg("EmberDeck"), formula: msg("Formel") });
+const sourceKinds = labels({ sensor: msg("Sensor"), media: msg("Medien"), ha: msg("Home Assistant"), network: msg("Netzwerk"), time: msg("Zeit"), discord: msg("Discord"), audio: msg("Audio"), game: msg("Spiel"), deck: msg("EmberDeck"), system: msg("System"), formula: msg("Formel") });
 const sourceFields: Record<string, [string, string][]> = {
   media: [["title", msg("Titel")], ["artist", msg("Interpret")], ["album", msg("Album")], ["progress", msg("Fortschritt %")], ["playing", msg("Läuft (1/0)")]],
   network: [["down", msg("Download Mbit/s")], ["up", msg("Upload Mbit/s")], ["ping", msg("Ping ms")]],
@@ -136,6 +142,7 @@ const sourceFields: Record<string, [string, string][]> = {
   audio: [["volume", msg("Lautstärke %")], ["micMuted", msg("Mikro stumm (1/0)")]],
   game: [["title", msg("Laufendes Spiel")], ["fps", msg("FPS")], ["low1", msg("1 %-Low")]],
   deck: [["unread", msg("Ungelesene Mitteilungen")], ["pending", msg("Offene Freigaben")], ["dnd", msg("Nicht stören (1/0)")]],
+  system: [["storageUsed", msg("Laufwerk C: belegt %")], ["storageFree", msg("Laufwerk C: frei GB")], ["battery", msg("Niedrigster Akku %")], ["powerPlan", msg("Energiesparplan")], ["sleepLeft", msg("Sleep-Timer Minuten")]],
 };
 function defaultSource(kind: string): DataSource {
   if (kind === "sensor") return { kind: "sensor", id: "windows/cpu/load" };
