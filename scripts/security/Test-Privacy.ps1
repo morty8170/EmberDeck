@@ -33,9 +33,14 @@ if (Test-Path $allowFile) {
     foreach ($l in Get-Content -LiteralPath $allowFile -Encoding utf8) { if ($l -and -not $l.StartsWith('#')) { $parts = $l -split "`t"; if ($parts.Count -ge 2) { $allow += @{ path = $parts[0]; rule = $parts[1] } } } }
 }
 function CompressedNoise([byte[]]$bytes, [string]$text, $match, [bool]$utf16) {
-    $l = $match.Index; while ($l -gt 0 -and [int]$text[$l - 1] -ge 32 -and [int]$text[$l - 1] -le 126) { $l-- }
-    $r = $match.Index + $match.Length; while ($r -lt $text.Length -and [int]$text[$r] -ge 32 -and [int]$text[$r] -le 126) { $r++ }
-    if ($r - $l -ge 8) { return $false }
+    # The printable run is measured on the raw bytes: the ASCII decoder turns every byte above 127 into "?", which is
+    # printable and made random compressed bytes look like a long string. In UTF-16 a character is printable only with
+    # a zero high byte.
+    $step = if ($utf16) { 2 } else { 1 }
+    $printable = { param($i) $i -ge 0 -and $i + $step - 1 -lt $bytes.Length -and $bytes[$i] -ge 32 -and $bytes[$i] -le 126 -and (-not $utf16 -or $bytes[$i + 1] -eq 0) }
+    $l = $match.Index * $step; while (& $printable ($l - $step)) { $l -= $step }
+    $r = ($match.Index + $match.Length) * $step; while (& $printable $r) { $r += $step }
+    if (($r - $l) / $step -ge 8) { return $false }
     # Shannon entropy of the 512 bytes around the match; compressed or encrypted data is close to 8 bits per byte.
     $offset = if ($utf16) { $match.Index * 2 } else { $match.Index }
     $from = [Math]::Max(0, $offset - 256); $to = [Math]::Min($bytes.Length, $offset + 256)
