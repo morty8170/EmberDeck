@@ -6,6 +6,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-11
+
 ### Added
 
 - **The Discord community in the app.** **Settings → Help & info → Community** and the guide pages for the optional
@@ -351,7 +353,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.22.1...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.23.0
 [0.22.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.22.1
 [0.22.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.22.0
 [0.21.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.21.1
