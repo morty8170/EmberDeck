@@ -130,11 +130,42 @@ export function WidgetGrid({
       });
       layoutCallback.current(updated);
     });
+    // While a corner is dragged, GridStack lets the item follow the pointer freely but only snaps its placeholder to
+    // sizes that fit. The card itself follows the placeholder every frame, so its content already shows the variant it
+    // will have after release; a frame that runs past the snapped size (no room there) turns red with a short reason.
+    let frame = 0;
+    const blockedText = t("Kein Platz");
+    const follow = (item: HTMLElement) => {
+      const content = item.querySelector<HTMLElement>(":scope > .grid-stack-item-content");
+      const holder = root.current?.querySelector<HTMLElement>(":scope > .grid-stack-placeholder");
+      const target = holder?.querySelector<HTMLElement>(".placeholder-content") ?? holder;
+      if (content && holder && target && root.current) {
+        const snapped = target.getBoundingClientRect();
+        content.style.width = `${snapped.width}px`;
+        content.style.height = `${snapped.height}px`;
+        content.style.right = "auto";
+        content.style.bottom = "auto";
+        const pointer = item.getBoundingClientRect(), place = holder.getBoundingClientRect();
+        const cellW = root.current.clientWidth / cols, cellH = root.current.clientHeight / rows;
+        if (pointer.width - place.width > cellW * 0.6 || pointer.height - place.height > cellH * 0.6) item.setAttribute("data-blocked", blockedText);
+        else item.removeAttribute("data-blocked");
+      }
+      frame = requestAnimationFrame(() => follow(item));
+    };
+    instance.on("resizestart", (_event: Event, item: unknown) => { cancelAnimationFrame(frame); follow(item as HTMLElement); });
+    instance.on("resizestop", (_event: Event, item: unknown) => {
+      cancelAnimationFrame(frame);
+      const element = item as HTMLElement;
+      element.removeAttribute("data-blocked");
+      const content = element.querySelector<HTMLElement>(":scope > .grid-stack-item-content");
+      if (content) for (const key of ["width", "height", "right", "bottom"] as const) content.style[key] = "";
+    });
     const observer = new ResizeObserver(() => {
       if (root.current) instance.cellHeight(root.current.clientHeight / rows);
     });
     observer.observe(root.current);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       instance.destroy(false);
       grid.current = null;
@@ -263,9 +294,9 @@ export function WidgetGrid({
               <header className="widget-drag-handle" onContextMenu={event => event.preventDefault()}>
                 {!editing && ["media", "mixer", "discord", "agents", "notifications", "limits"].includes(widget.kind) ? (
                   <button className="widget-heading widget-open" aria-label={widget.kind === "discord" ? t("Discord-Fenster öffnen") : t("{name} öffnen", { name: label })} onClick={() => onOpenWidget(widget)}>
-                    {widget.kind === "media" ? <MediaAppIcon size={18}/> : widget.kind === "discord" ? <DiscordServerIcon size={18}/> : <WidgetIcon kind={widget.kind}/>}{label}
+                    {widget.kind === "media" ? <MediaAppIcon size={18}/> : widget.kind === "discord" ? <DiscordServerIcon size={18}/> : <WidgetIcon kind={widget.kind}/>}<span className="widget-heading-text">{label}</span>
                   </button>
-                ) : <span className="widget-heading"><WidgetIcon kind={widget.kind}/>{widget.config.title || spec.name}</span>}
+                ) : <span className="widget-heading" title={widget.config.title || spec.name}><WidgetIcon kind={widget.kind}/><span className="widget-heading-text">{widget.config.title || spec.name}</span></span>}
                 {editing ? (
                   <>
                     <GripHorizontal size={17} className="drag-grip" />

@@ -201,9 +201,71 @@ export const demoSecurity = () => ({
   reenableHint: false,
 });
 
+/** Newer widgets: drives, batteries, power plans, pictures, news, prices, a repository and friends (all invented). */
+export function demoFeatures() {
+  const t = now();
+  const avatar = (letter: string, a: string, b: string) => svg(`<defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="96" height="96" fill="url(#a)"/><text x="48" y="62" font-family="Segoe UI, sans-serif" font-size="42" font-weight="700" fill="#fff" text-anchor="middle">${letter}</text>`, 96, 96);
+  const series = (start: number, drift: number, n = 60, seed = 1) => Array.from({ length: n }, (_, i) => Math.round((start * (1 + drift * i / n + Math.sin(i / 4 + seed) * .012 + Math.sin(i / 11 + seed * 2) * .02)) * 100) / 100);
+  const pictures = games.map((g, i) => ({ url: g.hero, name: ["Harbour at dusk", "Forest path", "Night lake", "Autumn field", "Evening sky", "Old town"][i], date: t - i * 86_400_000 * 9 }));
+  return {
+    storage: { at: t, error: null, drives: [
+      { letter: "C:", label: "System", format: "NTFS", total: 1_000_204_886_016, free: 318_000_000_000, media: "nvme", model: "Demo NVMe 1TB", bus: "nvme", health: "healthy", temperature: 41, life: 97, read: 14_200_000, write: 2_900_000, ready: true },
+      { letter: "D:", label: "Games", format: "NTFS", total: 2_000_398_934_016, free: 164_000_000_000, media: "ssd", model: "Demo SSD 2TB", bus: "sata", health: "healthy", temperature: 36, life: 91, read: 0, write: 120_000, ready: true },
+      { letter: "E:", label: "Archive", format: "NTFS", total: 4_000_787_030_016, free: 2_610_000_000_000, media: "hdd", model: "Demo HDD 4TB", bus: "sata", health: "healthy", temperature: 33, life: null, read: 0, write: 0, ready: true },
+    ] },
+    batteries: { at: t, error: null, unsupported: [{ name: "Demo 2.4 GHz receiver", reason: "Herstellereigenes Protokoll, Akkustand nicht lesbar." }], devices: [
+      { id: "demo-mouse", name: "Demo Wireless Mouse", type: "mouse", connection: "receiver", level: 78, charging: false, connected: true, source: "Logitech HID++" },
+      { id: "demo-keyboard", name: "Demo Keyboard", type: "keyboard", connection: "bluetooth", level: 54, charging: null, connected: true, source: "Bluetooth" },
+      { id: "demo-headset", name: "Demo Headset", type: "headset", connection: "bluetooth", level: 17, charging: null, connected: true, source: "Bluetooth" },
+      { id: "demo-pad", name: "Demo Controller", type: "controller", connection: "wireless", level: 92, charging: true, connected: true, source: "Windows.Gaming.Input" },
+    ] },
+    powerPlan: { active: "381b4222-f694-41f0-9685-ff5bb260df2e", error: null, plans: [
+      { id: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "Balanced", builtIn: true },
+      { id: "a1841308-3541-4fab-bc81-f71556f20b4a", name: "Power saver", builtIn: true },
+      { id: "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", name: "High performance", builtIn: true },
+      { id: "0d3c1a2b-1111-4a2b-9c3d-123456789abc", name: "Quiet evening", builtIn: false },
+    ] },
+    photos: { found: true, missing: 0, items: pictures },
+    feeds: {
+      feeds: [{ id: "feed-city", title: "Sampletown Daily", ok: true, error: null, fetchedAt: t }, { id: "feed-tech", title: "Demo Tech Notes", ok: true, error: null, fetchedAt: t }],
+      items: [
+        ["feed-tech", "New open-source tool makes home dashboards easier to share", "A short look at how small screens next to the PC turn into useful control panels.", 0],
+        ["feed-city", "Weekend market returns to the old town square", "Local makers, music and food from Saturday morning until late evening.", 2],
+        ["feed-tech", "Five tips for a quieter, cooler gaming PC", "Fan curves, dust filters and power plans explained step by step.", 4],
+        ["feed-city", "Cycle path along the river opens next month", "The new route connects the station with the harbour district.", 6],
+        ["feed-tech", "Why small touch panels are having a moment", "From stream decks to info screens: what people put on a second display.", 9],
+        ["feed-city", "Library extends opening hours for the winter", "Reading rooms stay open until 10 pm on weekdays.", 14],
+      ].map(([feedId, title, summary, hours], i) => ({ id: `${feedId}:${i}`, feedId, title, link: "https://example.com/news/" + i, summary, image: i % 2 === 0 ? games[i % games.length].cover : null, published: t - (hours as number) * 3_600_000 - 600_000 })),
+    },
+    quotes: { at: t, errors: [], quotes: [
+      { kind: "crypto", symbol: "ember-coin", name: "Ember Coin", ticker: "EMB", price: 4212.38, currency: "EUR", changePercent: 3.42, chart: series(4070, .035, 60, 1), updated: t - 120_000, source: "CoinGecko", delayed: false, marketOpen: null },
+      { kind: "crypto", symbol: "spark-token", name: "Spark Token", ticker: "SPK", price: 1.0842, currency: "EUR", changePercent: -2.18, chart: series(1.11, -.024, 60, 3), updated: t - 120_000, source: "CoinGecko", delayed: false, marketOpen: null },
+      { kind: "stock", symbol: "SMPL", name: "Sample Corp", ticker: "SMPL", price: 187.26, currency: "USD", changePercent: 1.07, chart: series(185, .011, 40, 5), updated: t - 900_000, source: "Twelve Data", delayed: true, marketOpen: false, exchange: "Demo Exchange" },
+      { kind: "stock", symbol: "DMX", name: "Demo World Index", ticker: "DMX", price: 98.54, currency: "USD", changePercent: .38, chart: series(98, .004, 40, 7), updated: t - 900_000, source: "Twelve Data", delayed: true, marketOpen: false, exchange: "Demo Exchange" },
+    ] },
+    github: { at: t, rate: { authenticated: false, login: null, limit: 60, remaining: 52, reset: Math.floor(t / 1000) + 1800 }, repos: [{
+      repo: "demo-org/ember-tools", ok: true, name: "ember-tools", description: "Small tools for a second screen (demo repository).", url: "https://example.com/demo-org/ember-tools",
+      avatar: avatar("E", "#ff9a6b", "#d63d8f"), stars: 1284, forks: 86, watchers: 31, openIssues: 14, openPulls: 3, archived: false,
+      release: { tag: "v2.4.0", name: "Ember Tools 2.4", date: t - 4 * 86_400_000, url: "https://example.com/r", downloads: 3412, prerelease: false },
+      releases: [{ tag: "v2.4.0", date: t - 4 * 86_400_000, downloads: 3412 }, { tag: "v2.3.1", date: t - 30 * 86_400_000, downloads: 5120 }, { tag: "v2.3.0", date: t - 52 * 86_400_000, downloads: 4388 }, { tag: "v2.2.0", date: t - 90 * 86_400_000, downloads: 2970 }],
+      downloadsTotal: 15890, actions: { name: "Build", status: "completed", conclusion: "success", branch: "main", at: t - 3_600_000, url: "https://example.com/a" }, runs: { success: 9, failure: 1, running: 0 },
+      commits: [{ sha: "a1b2c3d", message: "Faster start on small panels", author: "demo-dev", date: t - 5_400_000, url: "https://example.com/c" }, { sha: "e4f5a6b", message: "Translate the settings", author: "demo-dev", date: t - 86_400_000, url: "https://example.com/c" }],
+      history: { since: "2026-09-01", points: Array.from({ length: 40 }, (_, i) => ({ date: new Date(t - (39 - i) * 86_400_000 * 2).toISOString().slice(0, 10), stars: Math.round(900 + i * 9.6 + Math.sin(i / 3) * 6), downloads: Math.round(9000 + i * 172) })) },
+    }] },
+    friends: { ready: true, error: null, at: t, friends: [
+      { id: "76561190000000001", name: "Nova", state: "online", game: "Skyline Drift", gameId: "1", lastOnline: null, visible: true, avatar: avatar("N", "#5b6cff", "#7ad7ff") },
+      { id: "76561190000000002", name: "Kestrel", state: "online", game: "Lantern Woods", gameId: "2", lastOnline: null, visible: true, avatar: avatar("K", "#1f9e74", "#9bf59b") },
+      { id: "76561190000000003", name: "Pixel Fox", state: "away", game: null, gameId: null, lastOnline: null, visible: true, avatar: avatar("P", "#ff7a59", "#ffcf6b") },
+      { id: "76561190000000004", name: "Juniper", state: "online", game: null, gameId: null, lastOnline: null, visible: true, avatar: avatar("J", "#d63d8f", "#ffb0d8") },
+      { id: "76561190000000005", name: "Marlow", state: "offline", game: null, gameId: null, lastOnline: t - 7_200_000, visible: true, avatar: avatar("M", "#8a8f98", "#cfd3da") },
+    ] },
+  };
+}
+
 /** Everything the shim needs, as plain JSON (it runs inside the page). */
 export function demoBundle() {
   return {
+    features: demoFeatures(),
     security: demoSecurity(),
     snapshot: demoSnapshot(false),
     gamingSnapshot: demoSnapshot(true),

@@ -1,7 +1,8 @@
 // "Hilfe & Info" in the settings: setup and tour again, single tour chapters, the community server, what's new, a
 // check of every connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, Play, RotateCcw, Wand2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, MessageSquarePlus, Play, RotateCcw, Wand2 } from "lucide-react";
+import { FeedbackDialog } from "../GitHubWidget";
 import { useDeck } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { applyStyle } from "../themes";
@@ -25,6 +26,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
   const { profile, snapshot, run, replace, update, app, version, toast } = useDeck();
   const [confirm, setConfirm] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   const chapters = chaptersFor(profile, snapshot);
   const done = new Set(profile.settings.onboarding?.tour?.done ?? []);
   const pending = chapters.filter((c) => !done.has(c.id));
@@ -80,7 +82,9 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
       : t("Fragen, Ideen oder ein Fehler? Auf dem EmberDeck-Server bei Discord kannst du direkt mitreden, und neue Versionen werden dort angekündigt.")}</p>
     <div className="help-actions">
       <button className="secondary-button" onClick={() => void run("system.open", { name: "community" })}><DiscordLogo size={18} />{t("Discord-Server öffnen")}</button>
+      <button className="secondary-button" onClick={() => setFeedback(true)}><MessageSquarePlus size={18} />{t("Fehler melden oder Funktion wünschen")}</button>
     </div>
+    {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
     <div className="section-divider" />
     <h3>{t("Neu in Version")}{" "}{latest.version}</h3>
     <ul className="whats-new">{latest.items.map((item) => <li key={item}>{item}</li>)}</ul>

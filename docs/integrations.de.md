@@ -1,10 +1,11 @@
-# Home Assistant, Discord und SteamGridDB verbinden
+# Home Assistant, Discord und Online-Dienste verbinden
 
 [English](integrations.md) · Deutsch
 
-Beide Verbindungen sind **freiwillig**. EmberDeck funktioniert ohne sie; Widgets, die eine fehlende Verbindung
-brauchen, sagen das, statt Werte zu erfinden. Diese Seite beschreibt Home Assistant, Discord und SteamGridDB. Wetter,
-Codex und Claude Code, Spiele und Sensoren stehen in der [englischen Anleitung](integrations.md).
+Alle Verbindungen sind **freiwillig**. EmberDeck funktioniert ohne sie; Widgets, die eine fehlende Verbindung
+brauchen, sagen das, statt Werte zu erfinden. Diese Seite beschreibt Home Assistant, Discord, SteamGridDB und die
+Online-Dienste GitHub, Nachrichten-Feeds, Kurse, Steam-Freunde und Spotify. Wetter, Codex und Claude Code, Spiele,
+Sensoren, Akkus und Laufwerke stehen in der [englischen Anleitung](integrations.md).
 
 **In der App:** Dieselbe Anleitung gibt es aufklappbar unter **Anleitung: Home Assistant verbinden** bzw.
 **Anleitung: Discord verbinden**: in der Ersteinrichtung (Schritt *Verbindungen*), unter **Einstellungen → Home
@@ -15,6 +16,17 @@ Schritten, den Feldern an der richtigen Stelle und dem Live-Status.
 
 - [Home Assistant](#home-assistant)
 - [Discord](#discord)
+- [SteamGridDB (Spielcover)](#steamgriddb-spielcover)
+- [GitHub](#github)
+- [Nachrichten-Feeds](#nachrichten-feeds)
+- [Kurse](#kurse)
+- [Steam-Freunde](#steam-freunde)
+- [Spotify](#spotify)
+
+Die Online-Dienste ab **GitHub** richtest du unter **Einstellungen → Integrationen → Online-Dienste (optional)** ein.
+Jede Karte zeigt ihren Stand, verlinkt die Seite, auf der du den Schlüssel erstellst, und hat **Speichern und prüfen**
+sowie **Entfernen** bzw. **Trennen und löschen**. Schlüssel und Tokens liegen in der
+Windows-Anmeldeinformationsverwaltung, nie im Profil, in einer Sicherung oder einem Export.
 
 ## Home Assistant
 
@@ -99,6 +111,36 @@ andere Dienste. **Entfernen** löscht die gespeicherte Anwendung; im Developer P
 *Console* installiert und hat er eine eigene Discord-Anwendung in Windows gespeichert, nutzt EmberDeck diese, bis du
 deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die Discord-Schnittstelle nicht steuern.
 
+### Streams aufs Panel
+
+Discord gibt Streams nicht an andere Programme weiter, aber ein Stream lässt sich in ein eigenes Fenster lösen, und
+dieses Fenster kann EmberDeck verschieben:
+
+1. In Discord den Stream öffnen und oben rechts **Pop-out** wählen.
+2. In der Ansicht Discord Stream von EmberDeck **Stream aufs Panel** antippen und das neue Fenster wählen. Auf dem
+   Dashboard-Monitor liegt es über EmberDeck und lässt die Menüleiste frei; auf jedem anderen Monitor füllt es diesen.
+   Minimierte oder maximierte Fenster werden vorher wiederhergestellt.
+3. **Stream zurücklegen** (unten links, solange ein Stream über dem Dashboard liegt, oder im selben Dialog) bringt das
+   Fenster an seinen alten Platz. Beim Beenden von EmberDeck passiert das auch.
+
+EmberDeck verschiebt nur das Fenster; es liest keine Discord-Zugänge und greift nicht in den Stream ein. Das
+Verschieben kann einem Spiel den Fokus nehmen.
+
+### Textkanäle
+
+**Was du bekommst (freiwillig):** Mit **Einstellungen → Integrationen → Discord-Textkanäle → Textkanäle in EmberDeck
+zeigen** bekommt die Ansicht Discord Stream eine Karte **Textkanäle**: deine Server und ihre Textkanäle, die letzten
+Nachrichten des gewählten Kanals, neue Nachrichten live und Erwähnungen als Mitteilung. Kanäle lassen sich als
+Schnellzugriff anheften.
+
+- **Nur lesen.** Die lokale Discord-Schnittstelle bietet Anwendungen wie deiner keinen Weg zum Senden; EmberDeck
+  schreibt also nie. **In Discord antworten** öffnet den Kanal in der Discord-App.
+- Discord erlaubt das Lesen von Nachrichten (`messages.read`) nur Anwendungen, bei denen du Entwickler oder **Tester**
+  bist. Lehnt Discord ab, sagt die Karte das, statt eine leere Liste zu zeigen. Discord kann diese Regeln ändern.
+- Beim Einschalten fragt Discord noch einmal um Erlaubnis; ausgeschaltet gilt wieder nur der Zugang für Sprachkanäle.
+- Nichts wird gespeichert: Nachrichten erscheinen, solange die Karte offen ist, und werden weder abgelegt noch
+  protokolliert noch weitergegeben.
+
 **Häufige Probleme:** Die Anwendung gehört zu einem anderen Discord-Konto als dem, das in der App angemeldet ist, oder
 das Client Secret wurde inzwischen neu erstellt. Dann im Developer Portal ein neues Secret erzeugen und erneut
 eintragen. Bis Version 0.19.0 konnte EmberDeck nach einem automatischen Update mit Adminrechten neu starten; dann
@@ -116,3 +158,108 @@ Epic-Games-Titel. Optional; Steam-Spiele haben ihre Bilder auch ohne.
 
 Fehlende Cover erscheinen danach nach und nach von selbst. Der Schlüssel liegt nur in der
 Windows-Anmeldeinformationsverwaltung; SteamGridDB erfährt nur die Namen der Spiele, für die ein Cover fehlt.
+
+## GitHub
+
+**Was du bekommst:** Das Widget **GitHub** für beliebige Repositories: Sterne, Forks, Beobachter, offene Issues und
+Pull Requests, die neueste Version, Downloads pro Version und gesamt, die letzten Commits und den Stand von GitHub
+Actions. Ein Tipp öffnet die Details mit **Übersicht**, **Issues**, **Pull Requests**, **Releases** und **Builds**.
+Ein neues Widget startet mit dem Repository von EmberDeck; **+** (**Repository hinzufügen**) auf der Karte fügt
+weitere hinzu, als `besitzer/name` oder GitHub-Link. **Fehler melden oder Funktion wünschen** unter **Einstellungen →
+Hilfe & Info** nutzt dieselbe Verbindung für EmberDeck selbst.
+
+**Ohne Konto:** Öffentliche Repositories gehen ohne Anmeldung. GitHub erlaubt dann 60 Abfragen pro Stunde für deinen
+Internetanschluss; EmberDeck merkt sich Antworten, aktualisiert im gewählten Abstand (höchstens alle 5 Minuten) und
+zeigt, wie viele Abfragen übrig sind und ab wann es neue gibt. Ist das Limit erreicht, bleibt der letzte bekannte
+Stand sichtbar und ist so gekennzeichnet.
+
+**Freiwilliges Token** für 5.000 Abfragen pro Stunde, private Repositories, **Meine Issues** und direktes Anlegen von
+Issues:
+
+1. Auf GitHub **Settings → Developer settings → Fine-grained tokens** öffnen (**Token auf GitHub erstellen** führt
+   dorthin).
+2. Die Repositories wählen. Für Issues *Issues: Read and write* geben, sonst reicht Lesen.
+3. Das Token unter **Einstellungen → Integrationen → GitHub-Token** einfügen und **Speichern und prüfen** wählen.
+
+**Verlauf:** GitHub liefert nur die aktuellen Downloadzahlen. EmberDeck speichert ab dem Tag, an dem du ein Repository
+hinzufügst, einen Wert pro Tag (in `github-history.json` im Datenordner von EmberDeck); der Downloadverlauf wächst
+also mit der Zeit. **Vollständigen Sterne-Verlauf laden** baut den Sterne-Verlauf einmalig und nur auf Wunsch aus den
+Daten von GitHub.
+
+**Fehlerberichte und Wünsche:** Das Issue-Formular im Widget und **Fehler melden oder Funktion wünschen** nutzen die
+Issue-Vorlagen des Repositories. EmberDeck zeigt zuerst eine Vorschau und weist darauf hin, dass Issues öffentlich
+sind. Ohne Token öffnet sich das Formular von GitHub vorausgefüllt im Browser; abgeschickt wird erst dort. Mit Token
+legt **Direkt auf GitHub anlegen** das Issue erst nach **Vorschau prüfen** an.
+
+## Nachrichten-Feeds
+
+**Was du bekommst:** Das Widget **Nachrichten** mit eigenen RSS- und Atom-Feeds als Liste, Karten oder Ticker, mit
+Kategorien, **Nur Ungelesenes**, **Alle als gelesen markieren** und auf Wunsch Vorschaubildern. **Feed hinzufügen**
+auf der Karte (oder **Feed-Adresse** in den Einstellungen des Widgets) nimmt eine RSS- oder Atom-Adresse; EmberDeck
+prüft sie vor dem Speichern.
+
+- EmberDeck holt die Feeds auf deinem PC im eingestellten Abstand (5 Minuten bis 24 Stunden, sonst alle 30 Minuten)
+  und nur, solange ein Widget **Nachrichten** sichtbar ist. Angefragt werden nur deine Feed-Adressen und, wenn
+  **Vorschaubilder** an ist, die Bilder der Einträge.
+- Feeds im eigenen Netzwerk (zum Beispiel ein eigener Feed-Reader unter `http://nas.local/…`) funktionieren. Links
+  und Bilder aus dem Internet können EmberDeck nie dazu bringen, Adressen in deinem Netzwerk anzusprechen.
+- Feed-Texte erscheinen als reiner Text; Skripte, Stile und eingebettete Inhalte werden entfernt. Links öffnen sich im
+  Browser.
+
+## Kurse
+
+**Was du bekommst:** Das Widget **Kurse** für Kryptowährungen sowie Aktien, ETFs und Indizes, mit Veränderung, Verlauf
+(1 Tag, 7 Tage, 30 Tage, 1 Jahr) und auf Wunsch Mitteilungen bei **Kurswarnung über** bzw. **Kurswarnung unter**. Nur
+zum Beobachten: kein Handel, kein Konto, keine Anlageberatung. **Kurse auswählen** auf der Karte öffnet die Suche:
+Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderung; **+** übernimmt einen Wert.
+
+- **Kryptowährungen** kommen von [CoinGecko](https://www.coingecko.com/): ohne Schlüssel höchstens alle 15 Minuten, mit
+  kostenlosem Demo-Schlüssel (**CoinGecko-Schlüssel (optional)**) alle 5 Minuten.
+- **Aktien, ETFs und Indizes** kommen von [Twelve Data](https://twelvedata.com/) und brauchen einen kostenlosen
+  Schlüssel (**Twelve-Data-Schlüssel**). Der kostenlose Plan gilt für die persönliche Nutzung und umfasst vor allem
+  US-Börsen; Kurse können verzögert sein. Das Widget nennt Quelle und Zeitpunkt jedes Werts und kennzeichnet
+  verzögerte Kurse und geschlossene Börsen.
+- Kurswarnungen werden nur geprüft, während das Widget aktualisiert; sie ersetzen keine Warnung deines Brokers.
+
+## Steam-Freunde
+
+**Was du bekommst:** Das Widget **Steam-Freunde** und auf breiten Bildschirmen eine Freundesspalte in der Ansicht
+Gaming: wer online, abwesend oder beschäftigt ist, wer was spielt, Avatare, Favoriten und Schnellaktionen, die das
+Steam-Profil oder den Chat in Steam öffnen.
+
+1. Auf [Steams Seite für Web-API-Schlüssel](https://steamcommunity.com/dev/apikey) einen kostenlosen Schlüssel anlegen
+   (als Domain genügt zum Beispiel `localhost`).
+2. Unter **Einstellungen → Integrationen → Steam-Web-API-Schlüssel** einfügen und **Speichern und prüfen** wählen. Die
+   SteamID liest EmberDeck aus dem Steam-Client auf diesem PC; sonst **SteamID64 (optional)** eintragen.
+3. In Steam unter **Profil → Privatsphäre** die Freundesliste auf *Öffentlich* stellen; sonst liefert Steams Web-API
+   keine Freunde.
+
+**Grenzen:** Freundesgruppen (Kategorien) gibt es nur im Steam-Client, nicht über Steams Web-API; EmberDeck bietet
+stattdessen Favoriten. Der Status wird jede Minute aktualisiert, solange das Widget sichtbar ist. Derselbe Schlüssel
+zeigt in der Spielebibliothek auch Steam-Spiele, die du besitzt, aber nicht installiert hast.
+
+## Spotify
+
+**Was du bekommst:** Die Medienansicht funktioniert mit jedem Player über die Windows-Mediensteuerung. Mit der
+freiwilligen Spotify-Verbindung fügt ein Herz neben dem laufenden Spotify-Titel (Medienansicht und Widget **Medien**)
+ihn zu den Lieblingssongs hinzu oder entfernt ihn, und **Spotify-Bibliothek öffnen** zeigt zusätzlich **Warteschlange**,
+**Playlists** mit Covern, **Lieblingssongs** (abspielen, einreihen, entfernen), **Zuletzt gehört**, die Suche und den
+Wechsel des Wiedergabegeräts.
+
+Spotify erlaubt das nur über eine selbst angelegte App:
+
+1. Im [Spotify-Entwicklerbereich](https://developer.spotify.com/dashboard) eine App mit **Web API** erstellen.
+2. Als **Redirect URI** genau `http://127.0.0.1:43819/callback` eintragen (EmberDeck zeigt die Adresse zum Kopieren).
+3. Die **Client-ID** der App unter **Einstellungen → Integrationen → Spotify** einfügen und **Mit Spotify verbinden**
+   wählen. Ein Client Secret ist nicht nötig. Spotify öffnet sich im Browser; dort zustimmen, danach verbindet sich
+   EmberDeck.
+
+**Sicherheit:** EmberDeck nutzt Spotifys Anmeldung für Apps ohne Secret (PKCE). Nur während der Anmeldung wartet es
+auf deinem PC unter `127.0.0.1:43819` auf die Antwort und nimmt nur die Antwort auf die eigene Anfrage an. Der
+Zugang (Refresh-Token) liegt in der Windows-Anmeldeinformationsverwaltung. **Trennen und löschen** entfernt ihn; in
+deinem Spotify-Konto kannst du der App den Zugriff zusätzlich entziehen.
+
+**Grenzen (von Spotify vorgegeben):** Apps im Entwicklungsmodus können höchstens 5 Personen nutzen, die du im
+Entwicklerbereich einträgst, und die Inhaberin oder der Inhaber der App braucht **Spotify Premium**. Abspielen,
+Warteschlange und Gerätewechsel brauchen Premium auch für das hörende Konto. Die Suche zeigt höchstens 10 Treffer je
+Art. Spotify hat seine Web-API für solche Apps 2026 geändert und kann sie wieder ändern.

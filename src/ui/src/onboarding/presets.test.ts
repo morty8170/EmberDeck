@@ -8,7 +8,7 @@ const none = new Set<Capability>();
 describe("dashboard presets", () => {
   it("has a small set with unique ids and a blank canvas", () => {
     expect(presets.length).toBeGreaterThanOrEqual(6);
-    expect(presets.length).toBeLessThanOrEqual(10);
+    expect(presets.length).toBeLessThanOrEqual(12);
     expect(new Set(presets.map((p) => p.id)).size).toBe(presets.length);
     expect(presetById("blank")!.pages[0]).toEqual([]);
   });

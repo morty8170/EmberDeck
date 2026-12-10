@@ -108,6 +108,14 @@ export const presets: DashboardPreset[] = [
     ]],
   },
   {
+    id: "daily", name: msg("Alltag"), tagline: msg("Analoguhr, Notizen, Checkliste und Bilderrahmen, dazu Laufwerke und Akkus im Blick."),
+    interests: ["productivity", "info"], pageNames: [msg("Alltag")],
+    pages: [[
+      s("clock", 0, 0, 4, 3, { config: { clockStyle: "analog", showDate: true } }), s("notes", 4, 0, 4, 3), s("checklist", 8, 0, 4, 3),
+      s("photos", 0, 3, 4, 3), s("storage", 4, 3, 4, 3), s("batteries", 8, 3, 4, 3),
+    ]],
+  },
+  {
     id: "minimal", name: msg("Minimal"), tagline: msg("Große Uhr, Wetter und Musik. Ruhig, viel Luft, wenig Ablenkung."),
     interests: ["info"], pageNames: [msg("Start")],
     pages: [[

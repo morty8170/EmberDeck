@@ -18,17 +18,20 @@ public sealed partial class GameService
         if (DateTimeOffset.UtcNow - _refreshed > TimeSpan.FromMinutes(1) || _games.Length == 0)
         {
             _refreshed = DateTimeOffset.UtcNow;
-            _games = [.. ReadSteam(), .. ReadEpic(), .. ReadLibrary(Path.Combine(_consoleRoot, "library.sqlite3"))];
+            _games = ReadAll();
         }
         return _games;
     }
+
+    /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after a minute.</summary>
+    public object Refresh() { _refreshed = default; return Library(); }
 
     public object Library() => Installed()
         .Where(g => !NotGames.Contains(g.Id) && Directory.Exists(g.InstallPath))
         .GroupBy(g => g.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
         .GroupBy(g => g.Title.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.First())
         .OrderByDescending(g => g.LastPlayed).ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase)
-        .Select(g => new { id = g.Id, title = g.Title, source = SourceName(g.Source), lastPlayed = g.LastPlayed > 0 ? g.LastPlayed : (long?)null })
+        .Select(g => new { id = g.Id, title = g.Title, source = SourceName(g.Source), lastPlayed = g.LastPlayed > 0 ? g.LastPlayed : (long?)null, manual = g.Source == "Manuell" })
         .ToArray();
 
     private static string SourceName(string source) => source.ToLowerInvariant() switch
@@ -46,6 +49,7 @@ public sealed partial class GameService
         string target;
         if (id.StartsWith("steam:", StringComparison.Ordinal)) target = "steam://rungameid/" + id[6..];
         else if (id.StartsWith("epic:", StringComparison.Ordinal)) target = "com.epicgames.launcher://apps/" + Uri.EscapeDataString(id[5..]) + "?action=launch&silent=true";
+        else if (id.StartsWith("ubisoft:", StringComparison.Ordinal) && id[8..].All(char.IsAsciiDigit)) target = $"uplay://launch/{id[8..]}/0";
         else target = MainExecutable(game) ?? throw new InvalidOperationException("Keine startbare Datei gefunden.");
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Directory.Exists(game.InstallPath) ? game.InstallPath : "" });
     }

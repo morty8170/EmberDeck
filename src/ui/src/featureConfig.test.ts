@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import {
+  batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, progressOf, seriesChange, sparkline, toggleNoteCheck,
+  usedPercent, validFeatureConfig, validFeedUrl, validRepo, validTimeZone, zonedParts, zoneOffset,
+} from "./featureConfig";
+import { defaultProfile, newWidget, validateProfile, widgetCatalog } from "./profile";
+import type { Widget, WidgetKind } from "./types";
+
+const kinds: WidgetKind[] = ["notes", "checklist", "photos", "storage", "batteries", "powerplan", "news", "markets", "github", "friends"];
+
+describe("new widget kinds", () => {
+  it("are in the catalog with sizes that fit the raster", () => {
+    for (const kind of kinds) {
+      const spec = widgetCatalog[kind];
+      expect(spec, kind).toBeTruthy();
+      expect(spec.minW).toBeLessThanOrEqual(spec.w);
+      expect(spec.minH).toBeLessThanOrEqual(spec.h);
+      expect(spec.w).toBeLessThanOrEqual(12);
+      expect(spec.h).toBeLessThanOrEqual(6);
+    }
+  });
+  it("load in a profile with their settings and survive export and import (JSON round trip)", () => {
+    const p = defaultProfile();
+    const page = p.layouts.standard[0];
+    page.widgets = [
+      { ...newWidget("notes", 0, 0), config: { notes: [{ id: "a", title: "Einkauf", text: "- [ ] Brot\n**fett**", updated: 1 }], noteSize: "l", notePaper: true } },
+      { ...newWidget("checklist", 4, 0), config: { lists: [{ id: "l", title: "Heute", items: [{ id: "i", text: "Gießen", done: true }] }], showDone: false } },
+      { ...newWidget("photos", 8, 0), config: { photoSource: { id: "0123456789abcdef", name: "Urlaub", kind: "folder" }, photoSeconds: 20, photoOrder: "date", photoTransition: "slide", photoFit: "contain", photoRound: false, photoInfo: true } },
+      { ...newWidget("storage", 0, 3), config: { storageDrives: ["C:", "D:"], storageWarn: 85, storageDetails: ["type", "temp"] } },
+      { ...newWidget("markets", 4, 3), config: { marketSymbols: [{ id: "m", kind: "crypto", symbol: "bitcoin", name: "Bitcoin", above: 100000 }], marketCurrency: "USD", marketRange: "30d" } },
+      { ...newWidget("github", 8, 3), config: { githubRepos: ["morty8170/EmberDeck"], githubShow: ["stars", "actions"], githubRefresh: 30 } },
+    ];
+    const roundTrip = validateProfile(JSON.parse(JSON.stringify(validateProfile(p))));
+    expect(roundTrip.layouts.standard[0].widgets.map((w) => w.kind)).toEqual(["notes", "checklist", "photos", "storage", "markets", "github"]);
+    expect(roundTrip.layouts.standard[0].widgets[0].config.notes?.[0].text).toContain("Brot");
+  });
+  it("refuses broken or foreign settings instead of loading them", () => {
+    const bad: [WidgetKind, Widget["config"]][] = [
+      ["notes", { notes: [{ id: "a", title: "x".repeat(61), text: "" }] }],
+      ["notes", { notes: [{ id: "a", title: "", text: "x".repeat(20_001) }] }],
+      ["checklist", { lists: [{ id: "l", title: "", items: [{ id: "i", text: "a", done: "yes" as unknown as boolean }] }] }],
+      ["photos", { photoSource: { id: "../../etc", name: "x", kind: "folder" } }],
+      ["photos", { photoSeconds: 1 }],
+      ["storage", { storageDrives: ["\\\\server\\share"] }],
+      ["news", { newsFeeds: [{ id: "f", url: "javascript:alert(1)" }] }],
+      ["news", { newsFeeds: [{ id: "f", url: "https://user:pass@example.com/feed" }] }], // trufflehog:ignore (artificial, must be refused)
+      ["markets", { marketSymbols: [{ id: "m", kind: "stock", symbol: "<script>" }] }],
+      ["github", { githubRepos: ["not a repo"] }],
+      ["friends", { friendFavorites: ["123"] }],
+      ["clock", { timeZone: "Mars/Olympus" }],
+      // A field of another kind (copied configuration) is refused.
+      ["clock", { notes: [] }],
+      ["notes", { clockStyle: "analog" }],
+    ];
+    for (const [kind, config] of bad) expect(validFeatureConfig(kind, config), `${kind} ${JSON.stringify(config).slice(0, 60)}`).toBe(false);
+    const p = defaultProfile();
+    p.layouts.standard[0].widgets = [{ ...newWidget("news", 0, 0), config: { newsFeeds: [{ id: "f", url: "file:///C:/x" }] } }];
+    expect(() => validateProfile(p)).toThrow();
+  });
+  it("accepts the clock and timer additions", () => {
+    expect(validFeatureConfig("clock", { clockStyle: "analog", clockFace: "ring", clockNumbers: "all", clockHands: "bold", timeZone: "Asia/Tokyo", zoneLabel: "Tokio" })).toBe(true);
+    expect(validFeatureConfig("timer", { timerMode: "sleep" })).toBe(true);
+    expect(validFeatureConfig("timer", { timerMode: "nap" as "sleep" })).toBe(false);
+  });
+});
+
+describe("address checks", () => {
+  it("feeds: http(s) only, no credentials", () => {
+    expect(validFeedUrl("https://example.com/feed.xml")).toBe(true);
+    expect(validFeedUrl("http://homeassistant.local:8080/rss")).toBe(true);
+    expect(validFeedUrl("ftp://example.com/feed")).toBe(false);
+    expect(validFeedUrl("https://a:b@example.com")).toBe(false); // trufflehog:ignore (artificial, must be refused)
+  });
+  it("repositories and time zones", () => {
+    expect(validRepo("morty8170/EmberDeck")).toBe(true);
+    expect(validRepo("-bad/repo")).toBe(false);
+    expect(validRepo("owner/repo.git")).toBe(false);
+    expect(validTimeZone("Europe/Berlin")).toBe(true);
+    expect(validTimeZone("Europe/Atlantis")).toBe(false);
+  });
+});
+
+describe("clock maths", () => {
+  it("places the hands", () => {
+    expect(handAngles(3, 0, 0)).toEqual({ hour: 90, minute: 0, second: 0 });
+    expect(handAngles(15, 30, 0).hour).toBe(105);
+    expect(handAngles(0, 0, 30).second).toBe(180);
+  });
+  it("reads a time zone and its offset", () => {
+    const date = new Date(Date.UTC(2026, 0, 15, 12, 0, 0));
+    expect(zonedParts(date, "UTC")).toMatchObject({ h: 12, m: 0 });
+    expect(zonedParts(date, "Asia/Kolkata")).toMatchObject({ h: 17, m: 30 });
+    expect(zoneOffset(undefined, date)).toBe("");
+  });
+});
+
+describe("notes", () => {
+  it("parses the small formatting subset as text, never as HTML", () => {
+    const lines = parseNote("# Titel\n- Punkt\n1. Erster\n- [x] Erledigt\n- [ ] Offen\n<b>kein html</b> und **fett**\n");
+    expect(lines.map((l) => l.kind)).toEqual(["heading", "bullet", "number", "check", "check", "text", "blank"]);
+    const text = lines[5];
+    expect(text.kind === "text" && text.spans.find((s) => s.bold)?.text).toBe("fett");
+    expect(text.kind === "text" && text.spans[0].text).toContain("<b>kein html</b>");
+  });
+  it("ticks the right line", () => {
+    const text = "- [ ] a\n- [ ] b\nfrei\n- [x] c";
+    expect(toggleNoteCheck(text, 1)).toBe("- [ ] a\n- [x] b\nfrei\n- [x] c");
+    expect(toggleNoteCheck(text, 2)).toBe("- [ ] a\n- [ ] b\nfrei\n- [ ] c");
+  });
+  it("formats the selection and prefixes lines", () => {
+    expect(formatSelection("hallo welt", 6, 10, "bold").text).toBe("hallo **welt**");
+    expect(formatSelection("a\nb", 0, 3, "bullet").text).toBe("- a\n- b");
+    expect(formatSelection("- a", 0, 3, "bullet").text).toBe("a");
+    expect(formatSelection("x", 1, 1, "italic", "kursiv").text).toBe("x*kursiv*");
+  });
+});
+
+describe("checklists, pictures, drives, batteries, prices", () => {
+  it("moves and counts", () => {
+    expect(moveItem([1, 2, 3], 0, 2)).toEqual([2, 3, 1]);
+    expect(moveItem([1, 2, 3], 0, 5)).toEqual([1, 2, 3]);
+    expect(progressOf([{ id: "a", text: "", done: true }, { id: "b", text: "", done: false }])).toEqual({ done: 1, total: 2 });
+  });
+  it("orders pictures", () => {
+    const items = [{ url: "b", name: "Bild 10", date: 1 }, { url: "a", name: "Bild 2", date: 3 }, { url: "c", name: "Bild 1", date: 2 }];
+    expect(orderPictures(items, "name").map((p) => p.name)).toEqual(["Bild 1", "Bild 2", "Bild 10"]);
+    expect(orderPictures(items, "date").map((p) => p.url)).toEqual(["a", "c", "b"]);
+    expect(orderPictures(items, "shuffle", 42).length).toBe(3);
+    expect(orderPictures(items, "shuffle", 42)).toEqual(orderPictures(items, "shuffle", 42));
+  });
+  it("formats sizes and bands", () => {
+    expect(bytes(512_000_000_000, "en")).toBe("512 GB");
+    expect(bytes(1_800_000_000_000, "de")).toBe("1,8 TB");
+    expect(bytes(null)).toBe("—");
+    expect(usedPercent({ total: 1000, free: 250 })).toBe(75);
+    expect(batteryBand(15)).toBe("low");
+    expect(batteryBand(35)).toBe("mid");
+    expect(batteryBand(80)).toBe("ok");
+    expect(batteryBand(null)).toBe("unknown");
+  });
+  it("computes chart change and sparkline points", () => {
+    expect(seriesChange([100, 110])).toEqual({ abs: 10, pct: 10 });
+    expect(seriesChange([5])).toBeNull();
+    expect(sparkline([1, 2, 3]).split(" ")).toHaveLength(3);
+    expect(sparkline([1])).toBe("");
+  });
+});

@@ -59,7 +59,7 @@ public sealed partial class DiscordConnection : IDisposable
             await FollowChannelAsync(voice?["id"]?.GetValue<string>());
             await AddAvatarsAsync(voice);
             await CheckCommunityAsync();
-            _state = JsonOptions.Node(new { ready = true, user = SelfWithAvatar(), voice, audio, community = _community, message = (string?)null });
+            _state = JsonOptions.Node(new { ready = true, user = SelfWithAvatar(), voice, audio, community = _community, message = (string?)null, text = TextState() });
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidDataException or HttpRequestException or JsonException)
         {
@@ -88,6 +88,12 @@ public sealed partial class DiscordConnection : IDisposable
                     return await RequestAsync("SELECT_VOICE_CHANNEL", new { channel_id = Snowflake(args["id"]), force = true, timeout = 10 });
                 case "leave":
                     return await RequestAsync("SELECT_VOICE_CHANNEL", new { channel_id = (string?)null });
+                case "textChannels":
+                    return TextChannels(await RequestAsync("GET_CHANNELS", new { guild_id = Snowflake(args["id"]) }));
+                case "messages":
+                    return await MessagesAsync(Snowflake(args["id"]));
+                case "watch":
+                    return await WatchTextAsync(args["id"] == null ? null : Snowflake(args["id"]));
                 case "mute":
                 case "deafen":
                     var audio = await RequestAsync("GET_VOICE_SETTINGS", new { });
@@ -158,6 +164,12 @@ public sealed partial class DiscordConnection : IDisposable
                     break;
                 case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_CHANNEL_SELECT":
                     VoiceChanged?.Invoke();
+                    break;
+                case "MESSAGE_CREATE" or "MESSAGE_UPDATE" or "MESSAGE_DELETE":
+                    OnTextEvent(evt!, data);
+                    break;
+                case "NOTIFICATION_CREATE":
+                    OnMention(data);
                     break;
             }
         }
@@ -331,24 +343,28 @@ public sealed partial class DiscordConnection : IDisposable
         _pipe?.Dispose(); _pipe = null;
         string id = Credential("discord-id") ?? throw new InvalidDataException("Discord-Anwendung in den Einstellungen unter Integrationen hinterlegen.");
         Snowflake(JsonValue.Create(id));
-        if (_application != id || _token == null || _tokenExpires <= DateTimeOffset.UtcNow.AddSeconds(60))
+        if (_application != id || _token == null || _tokenExpires <= DateTimeOffset.UtcNow.AddSeconds(60) || _tokenText != TextEnabled)
         {
             var saved = Credential("discord-rpc-token");
             var data = saved == null ? null : JsonNode.Parse(saved);
-            if (data?["application"]?.GetValue<string>() == id && data["expires"]?.GetValue<long>() > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60)
+            if (!TextEnabled && data?["application"]?.GetValue<string>() == id && data["expires"]?.GetValue<long>() > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60)
             {
                 _token = data["access"]?.GetValue<string>();
                 _tokenExpires = DateTimeOffset.FromUnixTimeSeconds(data["expires"]!.GetValue<long>());
+                _tokenText = false; _textGranted = false;
             }
             else
             {
                 string secret = Credential("discord-secret") ?? throw new InvalidDataException("Client Secret der Discord-Anwendung fehlt. In den Einstellungen unter Integrationen ergänzen.");
-                using var response = await _http.PostAsync("https://discord.com/api/oauth2/token", new FormUrlEncodedContent(new Dictionary<string, string>
-                {
-                    ["client_id"] = id, ["client_secret"] = secret, ["grant_type"] = "client_credentials",
-                    ["scope"] = "rpc rpc.voice.read rpc.voice.write",
-                }));
+                // Text channels (opt-in) ask for the reading scopes too; if Discord refuses them for this application,
+                // voice keeps working with the usual scopes and the refusal is shown.
+                var withText = TextEnabled;
+                var response = await TokenRequestAsync(id, secret, withText);
+                if (!response.IsSuccessStatusCode && withText) { response.Dispose(); withText = false; _textRefused = true; response = await TokenRequestAsync(id, secret, false); }
+                using var _ = response;
                 if (!response.IsSuccessStatusCode) throw new InvalidDataException("Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
+                _textGranted = withText; _tokenText = TextEnabled;
+                if (withText) _textRefused = false;
                 var token = JsonNode.Parse(await response.Content.ReadAsStringAsync());
                 _token = token?["access_token"]?.GetValue<string>();
                 int seconds = token?["expires_in"]?.GetValue<int>() ?? 0;
@@ -382,6 +398,10 @@ public sealed partial class DiscordConnection : IDisposable
             _subscribedChannel = null; ClearSpeaking();
             try { await RequestAsync("SUBSCRIBE", new { }, "VOICE_CHANNEL_SELECT"); }
             catch (InvalidDataException ex) { Log.Error("discord-subscribe", ex); }
+            _watchedText = null;
+            if (_textGranted)
+                try { await RequestAsync("SUBSCRIBE", new { }, "NOTIFICATION_CREATE"); }
+                catch (InvalidDataException ex) { Log.Error("discord-notifications", ex); }
         }
         catch { pipe.Dispose(); if (ReferenceEquals(_pipe, pipe)) _pipe = null; throw; }
     }

@@ -39,6 +39,18 @@ const synonymGroups: string[][] = [
   ["automatisch", "automatic", "auto", "modus", "modes", "ansicht", "view"],
   ["tastenkuerzel", "hotkey", "hotkeys", "shortcut", "tastatur", "keyboard"],
   ["partikel", "particles", "animation", "animationen", "bewegung", "motion"],
+  ["notiz", "notizen", "note", "notes", "zettel", "memo"],
+  ["checkliste", "checklist", "todo", "aufgabe", "aufgaben", "tasks", "erledigen"],
+  ["bilderrahmen", "foto", "fotos", "photo", "photos", "picture", "frame", "diashow", "slideshow", "galerie"],
+  ["laufwerk", "laufwerke", "drive", "drives", "ssd", "hdd", "nvme", "festplatte", "speicherplatz", "disk", "storage"],
+  ["akku", "akkus", "battery", "batteries", "maus", "mouse", "controller", "headset", "kabellos", "wireless"],
+  ["energieplan", "energiesparplan", "powerplan", "hoechstleistung", "ausbalanciert"],
+  ["nachrichten", "news", "rss", "atom", "feed", "feeds", "schlagzeilen", "ticker"],
+  ["kurse", "boerse", "aktie", "aktien", "etf", "krypto", "crypto", "bitcoin", "stocks", "markets", "finanzen", "watchlist"],
+  ["github", "repository", "repo", "issues", "release", "releases", "sterne", "stars", "actions", "feedback"],
+  ["freunde", "friends", "steam"],
+  ["sleep", "schlaf", "einschlafen", "sleeptimer"],
+  ["analog", "zeiger", "zifferblatt", "zeitzone", "timezone", "weltzeit"],
 ];
 const synonyms = new Map<string, Set<string>>();
 for (const group of synonymGroups) for (const word of group) synonyms.set(word, new Set([...(synonyms.get(word) ?? []), ...group]));

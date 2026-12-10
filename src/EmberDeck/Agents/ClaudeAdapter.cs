@@ -17,7 +17,9 @@ public sealed class ClaudeAdapter : IDisposable
     private JsonNode? _auth;
     private JsonNode? _account;
     private bool _observationEnabled, _statusLineEnabled;
-    internal static string ObservationPipe => "EmberDeck.Claude.Observe." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WindowsIdentity.GetCurrent().User!.Value)))[..24];
+    // A test copy with its own data folder gets its own channel: the installed EmberDeck already holds the user's one.
+    internal static string ObservationPipe => "EmberDeck.Claude.Observe." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WindowsIdentity.GetCurrent().User!.Value)))[..24]
+        + (AppPaths.Isolated ? "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(AppPaths.Root.ToLowerInvariant())))[..8] : "");
     public event Action? Changed;
     public static string? FindExecutable() => new[]
     {

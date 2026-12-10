@@ -16,7 +16,8 @@ export function installShim(demo: DemoBundle) {
     "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list"]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
-  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[] };
+  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[],
+    plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null } };
   w.__showcase = state;
   const emit = (data: unknown) => listeners.slice().forEach((fn) => { try { fn({ data }); } catch (e) { console.error(e); } });
   const t0 = Date.now();
@@ -43,6 +44,16 @@ export function installShim(demo: DemoBundle) {
     base.security = structuredClone(demo.security);
     base.security.checkedAt = new Date(t0 + 30_000).toISOString();
     base.security.components.forEach((c: any) => { if (c.lastBlocked === "") c.lastBlocked = new Date(t0 - 9 * 60_000).toISOString(); });
+    // Newer widgets: drives, batteries and power plans (demo values; the host's own readers never reach the page).
+    base.storage = structuredClone(demo.features.storage);
+    base.storage.drives[0].read = Math.round(14_000_000 + Math.sin(t / 2) * 6_000_000);
+    base.batteries = structuredClone(demo.features.batteries);
+    base.powerPlan = { ...structuredClone(demo.features.powerPlan), active: state.plan };
+    const s = state.sleep;
+    if (s) {
+      const left = s.paused ?? Math.max(0, (s.endsAt - Date.now()) / 1000);
+      base.sleepTimer = { active: true, mode: s.mode, paused: s.paused !== null, endsAt: s.paused === null ? s.endsAt : null, left: Math.round(left), total: s.total, fade: s.fade, fading: s.paused === null && s.fade > 0 && left <= s.fade };
+    }
     return base;
   };
   real.addEventListener("message", (e: MessageEvent) => {
@@ -89,6 +100,37 @@ export function installShim(demo: DemoBundle) {
       case "security.check": return snapshot().security;
       case "security.open": return { opened: true };
       case "project.pick": case "file.pick": case "icon.pick": case "icon.fromFile": case "background.pick": case "background.pickFolder": return null;
+      // Newer widgets: demo answers only; nothing reaches the internet, the disk or Windows settings.
+      case "photos.list": return demo.features.photos;
+      case "photos.info": return { name: demo.features.photos.items.find((p: any) => p.url === args?.url)?.name ?? "", taken: null };
+      case "photos.pickFolder": case "photos.pickFiles": case "games.pick": return null;
+      case "games.scanFolder": return { canceled: true };
+      case "games.owned": return { ready: false, games: [] };
+      case "feeds.read": return demo.features.feeds;
+      case "feeds.test": return { ok: true, title: "Demo feed", items: 12 };
+      case "markets.quotes": return demo.features.quotes;
+      case "markets.search": {
+        const q = String(args?.query ?? "").toLowerCase();
+        return { items: demo.features.quotes.quotes.filter((x: any) => x.kind === args?.kind && `${x.name} ${x.ticker ?? ""}`.toLowerCase().includes(q))
+          .map((x: any) => ({ kind: x.kind, symbol: x.symbol, name: x.name, detail: x.ticker })) };
+      }
+      case "github.repos": return demo.features.github;
+      case "github.check": return { ok: true, fullName: args?.repo };
+      case "github.details": return { items: [] };
+      case "github.stars": return { complete: false, reason: "Zu viele Sterne für den vollständigen Verlauf; EmberDeck sammelt ihn ab jetzt selbst." };
+      case "github.issueUrl": return { url: "https://example.com/issue" };
+      case "github.createIssue": return null;
+      case "steam.friends": return demo.features.friends;
+      case "integrations.status": return { github: demo.features.github.rate, markets: { coingecko: true, twelvedata: true }, steam: { key: true, steamId: "76561190000000000", detected: null },
+        spotify: { clientId: null, connected: false, user: null, premium: null, redirectUri: "http://127.0.0.1:43819/callback", signingIn: false }, discordText: { enabled: false } };
+      case "spotify.read": case "spotify.act": case "spotify.signIn": case "integrations.set": case "steam.open": case "discord.openChannel": case "games.install": return null;
+      case "power.plans": return { ...demo.features.powerPlan, active: state.plan };
+      case "power.setPlan": state.plan = args?.id ?? state.plan; return { ...demo.features.powerPlan, active: state.plan };
+      case "sleep.start": state.sleep = { endsAt: Date.now() + (args?.mode === "track" ? 184 : (args?.minutes ?? 30) * 60) * 1000, total: args?.mode === "track" ? 184 : (args?.minutes ?? 30) * 60, mode: args?.mode ?? "time", fade: args?.fade ?? 60, paused: null }; return snapshot().sleepTimer;
+      case "sleep.pause": if (state.sleep) state.sleep.paused = Math.max(0, (state.sleep.endsAt - Date.now()) / 1000); return snapshot().sleepTimer ?? {};
+      case "sleep.resume": if (state.sleep?.paused != null) { state.sleep.endsAt = Date.now() + state.sleep.paused * 1000; state.sleep.paused = null; } return snapshot().sleepTimer ?? {};
+      case "sleep.extend": if (state.sleep) state.sleep.endsAt += (args?.minutes ?? 10) * 60_000; return snapshot().sleepTimer ?? {};
+      case "sleep.cancel": state.sleep = null; return {};
       default: return true;
     }
   };

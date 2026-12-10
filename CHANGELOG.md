@@ -13,6 +13,74 @@ behaviour; a patch version (0.x.y) only fixes things.
   **Go to the Discord server** or **I'm already in** ends it, **Later** brings it back one last time after two weeks.
   With the optional Discord connection set up, EmberDeck checks on your PC whether your account is already on the
   server and then never shows the card; nothing is sent anywhere for this.
+- **Ten new widgets.** **Notes** (several notes, saved as you type, tick boxes with `- [ ]`), **Checklist** (several
+  lists, reorder, progress bar), **Picture frame** (a folder or single pictures as a slideshow with fade, slide or
+  zoom; the pictures stay where they are), **Drives** (usage, NVMe/SSD/HDD/USB, read and write speed, health, and
+  temperature and remaining life where the sensor reader provides them, with a warning threshold), **Batteries**
+  (wireless mice, keyboards, headsets and controllers, with a low-battery notice), **Power plan**, **News** (your own
+  RSS and Atom feeds as a list, cards or ticker), **Markets** (cryptocurrencies and, with a free key, shares, ETFs and
+  indices, with history and price alerts; for watching only), **GitHub** and **Steam friends**. All of them come in
+  small, medium, wide and tall sizes and in every theme.
+- **Analog clock:** the **Clock** widget can show a dial (classic, plain, ring or dots; all, four or no numbers;
+  classic, slim or bold hands; optional second hand). Every clock, digital or analog, can show its own time zone with
+  a place name, so several clocks make a world clock.
+- **Music sleep timer** in the media view and as a mode of the **Timer** widget: 15, 30, 45, 60 or 90 minutes, an own
+  duration or
+  **After this track**, pause, **10 minutes longer**, stop, and **Fade out slowly** in the last minute (the volume is
+  restored afterwards). Works with every player that Windows' media controls reach.
+- **Power plans:** see and switch Windows power plans in the **Power plan** widget and as a tile in the PC controls;
+  plans you create in Windows appear automatically.
+- **Wireless device batteries** from Bluetooth (the level Windows shows), controllers, Logitech receivers and cables
+  (HID++) and the PC's own battery. Devices that do not report a level are listed as not readable instead of getting
+  an estimated value.
+- **Game library:** **Library** in the Gaming view and on the **Games** widget opens a full library with GOG, EA app,
+  Ubisoft Connect, Battle.net, Rockstar Games and games from the Windows games list next to Steam and Epic Games.
+  Search, filters, sorting, grouping by launcher, favourites, renaming and hiding, duplicates merged, and **Add a game
+  yourself** by EXE or a one-time search of one folder. With the optional Steam key, owned but not installed Steam
+  games appear with **Install**.
+- **Optional online services** under **Settings → Integrations → Online services (optional)**: GitHub (public
+  repositories without an account, optional token), CoinGecko and Twelve Data keys, Steam Web API key, Spotify (own
+  app, PKCE sign-in) and Discord text channels (read-only). Keys and tokens are stored in the Windows Credential
+  Manager and can be removed at any time. See [optional integrations](docs/integrations.md).
+- **Spotify library** in the media view with the optional Spotify connection: queue, playlists, liked songs (add and
+  remove), last played, search and playback device. The media view keeps working without Spotify.
+- **Discord text channels (optional, read-only):** servers, text channels, the latest messages, live updates and
+  mentions in the Discord Stream view. Writing stays in Discord; **Reply in Discord** opens the channel there.
+- **Feedback from the app:** **Settings → Help & info → Report a bug or request a feature** fills EmberDeck's own
+  issue forms with a preview; without a GitHub token it opens GitHub's form in the browser.
+- **Everyday** template with analog clock, notes, checklist, picture frame, drives and batteries.
+- New hotkey actions **Sleep timer 30 minutes on/off** and **Next power plan**; the widget builder gets **System**
+  values (drive usage and free space, battery level, power plan, sleep timer); the settings and widget search know the
+  new widgets.
+- **Set up on the card:** the **Markets**, **GitHub** and **News** widgets offer **Choose markets**, **Add
+  repository** and **Add feed** right on the card (also when empty), without edit mode. The symbol search shows
+  results while you type, each with its current price and change, and the chosen symbols with their prices. A new
+  GitHub widget starts with EmberDeck's own repository.
+- **Liked songs in the player:** with the optional Spotify connection, a heart next to the playing Spotify track in
+  the Media view and on the **Media** widget adds it to or removes it from your liked songs; the liked list in the
+  Spotify library can remove songs too. While Spotify plays without a connection, the Media view offers **Connect
+  Spotify**.
+- **Stream to the panel:** **Stream to the panel** in the Discord Stream view puts a Discord stream that you popped out
+  over the dashboard (the menu bar stays free) or onto any monitor; **Put stream back** returns it.
+
+### Changed
+
+- Drives, batteries and power plans are only read while something on the screen shows them.
+- Widget titles that do not fit end with "…" instead of being cut off.
+- **Resizing a widget shows the result:** while you drag a corner, the card snaps to the size it will have and shows
+  its content as it will look after you let go. If there is no room, the frame turns red with **No room** instead of
+  showing a size that then jumps back.
+- Notes are written in a large editor over the whole screen instead of inside the card.
+- The **Media** widget no longer shows the weather by default while nothing plays. The idle card offers **Show weather
+  while nothing plays** (or **Choose a weather location**) as a one-tap switch.
+- The **Drives** widget uses its space better: compact rows with letter, bar and free space where full rows do not
+  fit, the ring only on narrow cards.
+
+### Fixed
+
+- The English **AI Development** widget said "Reset um 22:05"; it now says "Reset at 22:05".
+- Moving a Discord stream window to a monitor did nothing visible: the list also offered Discord's invisible overlay,
+  and minimised or maximised windows were not restored first.
 
 ## [0.22.1] - 2026-12-10
 

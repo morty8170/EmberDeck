@@ -1,0 +1,223 @@
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+
+namespace EmberDeck.Services;
+
+/// <summary>
+/// Picture frame widgets: the person picks a folder or some pictures; EmberDeck remembers only their paths under a
+/// random id (photos.json in the data folder) and serves the pictures read-only from https://photos.emberdeck.local/
+/// &lt;id&gt;/&lt;path&gt;. Nothing outside a chosen folder or the chosen files is reachable, and only the dashboard
+/// itself (referrer https://emberdeck.local/) gets pictures; large pictures are scaled down before they are sent.
+/// </summary>
+public sealed class PhotoService
+{
+    public const string Host = "photos.emberdeck.local";
+    internal static readonly string[] ImageTypes = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"];
+    private const long MaxFile = 60_000_000, SendAsIs = 6_000_000;
+    private const int MaxPictures = 5000, MaxEdge = 2560;
+    private readonly string _path;
+    private readonly object _gate = new();
+    private Dictionary<string, Source> _sources;
+    private CoreWebView2? _core;
+
+    /// <summary>A folder (top level and up to two levels of sub-folders) or a list of single files.</summary>
+    public sealed record Source(string? Folder, string[]? Files, string Name, DateTimeOffset Added);
+
+    public PhotoService(string? path = null)
+    {
+        _path = path ?? AppPaths.FilePath("photos.json");
+        _sources = Load(_path);
+    }
+
+    private static Dictionary<string, Source> Load(string path)
+    {
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, Source>>(File.ReadAllText(path), JsonOptions.Default) ?? [] : []; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { Log.Error("photos-load", ex); return []; }
+    }
+    private void Save()
+    {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(_path)!); File.WriteAllText(_path, JsonSerializer.Serialize(_sources, JsonOptions.Default)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("photos-save", ex); }
+    }
+
+    public void Attach(CoreWebView2 core)
+    {
+        _core = core;
+        core.AddWebResourceRequestedFilter($"https://{Host}/*", CoreWebView2WebResourceContext.Image);
+        core.WebResourceRequested += OnRequest;
+    }
+
+    public object? PickFolder(Window owner)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("Ordner mit Bildern für den Bilderrahmen", "Folder with pictures for the picture frame") };
+        if (dialog.ShowDialog(owner) != true) return null;
+        var folder = dialog.FolderName;
+        LauncherService.RequireDrivePath(folder, "Ordner");
+        var count = Pictures(folder).Take(MaxPictures).Count();
+        if (count == 0) throw new InvalidDataException("In diesem Ordner liegen keine Bilder.");
+        return Register(new Source(folder, null, Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), DateTimeOffset.UtcNow), "folder", count);
+    }
+
+    public object? PickFiles(Window owner)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = Loc.T("Bilder für den Bilderrahmen", "Pictures for the picture frame"), Multiselect = true,
+            Filter = Loc.T("Bilder", "Pictures") + "|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif",
+        };
+        if (dialog.ShowDialog(owner) != true) return null;
+        var files = dialog.FileNames.Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant())).Take(500).ToArray();
+        foreach (var file in files) LauncherService.RequireDrivePath(file, "Bild");
+        if (files.Length == 0) throw new InvalidDataException("Dieses Dateiformat wird nicht unterstützt.");
+        var name = files.Length == 1 ? Path.GetFileNameWithoutExtension(files[0]) : Loc.T($"{files.Length} Bilder", $"{files.Length} pictures");
+        return Register(new Source(null, files, name, DateTimeOffset.UtcNow), "files", files.Length);
+    }
+
+    private object Register(Source source, string kind, int count)
+    {
+        var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        lock (_gate) { _sources[id] = source; Save(); }
+        return new { id, name = source.Name, kind, count };
+    }
+
+    /// <summary>The pictures of a source in name order. found = false: the folder or every file is gone (moved,
+    /// renamed, other PC after an import); the widget then asks for a new choice instead of showing an empty frame.</summary>
+    public object List(string id)
+    {
+        Source? source;
+        lock (_gate) _sources.TryGetValue(id, out source);
+        if (source == null) return new { found = false, missing = 0, items = Array.Empty<object>() };
+        var files = source.Folder != null
+            ? (Directory.Exists(source.Folder) ? Pictures(source.Folder).Take(MaxPictures).ToArray() : [])
+            : source.Files!.Where(File.Exists).ToArray();
+        var missing = source.Files == null ? 0 : source.Files.Length - files.Length;
+        var root = source.Folder ?? "";
+        var items = files.Select(file =>
+        {
+            DateTimeOffset date;
+            try { date = File.GetLastWriteTimeUtc(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { date = DateTimeOffset.MinValue; }
+            var relative = source.Folder != null ? Path.GetRelativePath(root, file) : Array.IndexOf(source.Files!, file).ToString();
+            return new { url = Url(id, relative), name = Path.GetFileNameWithoutExtension(file), date = date.ToUnixTimeMilliseconds() };
+        }).ToArray();
+        return new { found = items.Length > 0, missing, items };
+    }
+
+    /// <summary>Date taken (EXIF), size in pixels and file name of one picture, for the optional caption.</summary>
+    public object? Info(string url)
+    {
+        var file = Resolve(url);
+        if (file == null) return null;
+        try
+        {
+            using var stream = File.OpenRead(file);
+            var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            DateTimeOffset? taken = null;
+            if (frame.Metadata is BitmapMetadata meta && DateTime.TryParse(meta.DateTaken, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var when)) taken = when;
+            return new { name = Path.GetFileNameWithoutExtension(file), taken = taken?.ToUnixTimeMilliseconds(), width = frame.PixelWidth, height = frame.PixelHeight };
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
+        { return new { name = Path.GetFileNameWithoutExtension(file), taken = (long?)null, width = 0, height = 0 }; }
+    }
+
+    /// <summary>Forgets chosen folders and files no widget of the saved profile uses any more (after 10 minutes, so a
+    /// fresh choice that is not applied yet survives).</summary>
+    public void Prune(string profileJson)
+    {
+        lock (_gate)
+        {
+            var unused = _sources.Where(kv => !profileJson.Contains(kv.Key, StringComparison.Ordinal) && DateTimeOffset.UtcNow - kv.Value.Added > TimeSpan.FromMinutes(10)).Select(kv => kv.Key).ToList();
+            if (unused.Count == 0) return;
+            foreach (var id in unused) _sources.Remove(id);
+            Save();
+        }
+    }
+
+    internal static string Url(string id, string relative) =>
+        $"https://{Host}/{id}/" + string.Join('/', relative.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
+
+    /// <summary>Maps a photos URL back to a file of a registered source, or null (unknown id, path outside the folder,
+    /// not a picture, missing).</summary>
+    internal string? Resolve(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !string.Equals(uri.Host, Host, StringComparison.OrdinalIgnoreCase)) return null;
+        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return null;
+        Source? source;
+        lock (_gate) _sources.TryGetValue(parts[0], out source);
+        if (source == null) return null;
+        var relative = string.Join(Path.DirectorySeparatorChar, parts.Skip(1).Select(Uri.UnescapeDataString));
+        string file;
+        if (source.Folder != null)
+        {
+            if (relative.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)) return null;
+            file = Path.GetFullPath(Path.Combine(source.Folder, relative));
+            if (!GameService.IsInside(file, source.Folder)) return null;
+        }
+        else
+        {
+            if (!int.TryParse(relative, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var index) || index < 0 || index >= source.Files!.Length) return null;
+            file = source.Files![index];
+        }
+        return ImageTypes.Contains(Path.GetExtension(file).ToLowerInvariant()) && File.Exists(file) ? file : null;
+    }
+
+    private static IEnumerable<string> Pictures(string folder)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
+        try { return Directory.EnumerateFiles(folder, "*", options).Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant())).Order(StringComparer.CurrentCultureIgnoreCase).ToList(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
+        // Only the dashboard shows pictures (a web wallpaper in its frame gets nothing).
+        var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
+        var file = referrer.StartsWith("https://emberdeck.local/", StringComparison.Ordinal) ? Resolve(e.Request.Uri) : null;
+        if (file == null) { e.Response = _core.Environment.CreateWebResourceResponse(null, 404, "Not Found", ""); return; }
+        var deferral = e.GetDeferral();
+        var core = _core;
+        _ = Task.Run(() => Encode(file)).ContinueWith(task => Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                var (bytes, type) = task.IsCompletedSuccessfully ? task.Result : (null, null);
+                e.Response = bytes == null
+                    ? core.Environment.CreateWebResourceResponse(null, 415, "Unsupported", "")
+                    : core.Environment.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK", $"Content-Type: {type}\nCache-Control: max-age=600");
+            }
+            catch (Exception ex) { Log.Error("photos-serve", ex); }
+            finally { deferral.Complete(); }
+        }), TaskScheduler.Default);
+    }
+
+    /// <summary>The picture as it goes to the dashboard: small files as they are; large ones scaled to at most 2560 px
+    /// (PNG when the source can be transparent, otherwise JPEG).</summary>
+    internal static (byte[]? Bytes, string? Type) Encode(string file)
+    {
+        try
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists || info.Length is <= 0 or > MaxFile) return (null, null);
+            var extension = info.Extension.ToLowerInvariant();
+            var type = extension switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", ".gif" => "image/gif", ".bmp" => "image/bmp", ".avif" => "image/avif", _ => null };
+            if (type == null) return (null, null);
+            var bytes = File.ReadAllBytes(file);
+            if (info.Length <= SendAsIs || extension is ".gif" or ".avif") return (bytes, type);
+            using var input = new MemoryStream(bytes);
+            var frame = BitmapDecoder.Create(input, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+            var scale = Math.Min(1.0, (double)MaxEdge / Math.Max(frame.PixelWidth, frame.PixelHeight));
+            BitmapSource bitmap = scale < 1 ? new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(scale, scale)) : frame;
+            var alpha = extension is ".png" or ".webp" && frame.Format.Masks.Count == 4;
+            BitmapEncoder encoder = alpha ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var output = new MemoryStream();
+            encoder.Save(output);
+            return (output.ToArray(), alpha ? "image/png" : "image/jpeg");
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or FileFormatException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or OutOfMemoryException)
+        { Log.Error("photos-encode", ex); return (null, null); }
+    }
+}

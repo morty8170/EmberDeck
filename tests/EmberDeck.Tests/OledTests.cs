@@ -3,6 +3,12 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
 
+/// <summary>Tests that open real windows on their own UI thread run alone: next to many parallel tests a slow CI
+/// machine needed longer than the overlay's five-second start limit.</summary>
+[CollectionDefinition("Desktop windows", DisableParallelization = true)]
+public sealed class DesktopWindowsCollection;
+
+[Collection("Desktop windows")]
 public sealed class OledTests
 {
     [Fact]

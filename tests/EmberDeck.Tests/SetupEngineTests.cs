@@ -124,6 +124,19 @@ public sealed class SetupEngineTests
     [InlineData("CN=Microsoft Corporation, O=Microsoft Corporation, C=US", false)]
     public void PawnIoMustBeSignedByItsAuthorExactly(string subject, bool expected) => Assert.Equal(expected, PawnIoDriver.NamazsoSubject(subject));
 
+    [Fact]
+    public void UninstallRemovesEveryCredentialTheAppWrites()
+    {
+        // "Delete settings and credentials" on uninstall has to know every "EmberDeck/<name>" entry the host stores.
+        var root = RepositoryRoot();
+        var iss = File.ReadAllText(Path.Combine(root, "installer", "EmberDeck.iss"));
+        var names = Directory.GetFiles(Path.Combine(root, "src", "EmberDeck"), "*.cs", SearchOption.AllDirectories)
+            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), "CredentialStore\\.Write\\(\"([a-z0-9-]+)\"").Select(m => m.Groups[1].Value))
+            .Distinct().ToArray();
+        Assert.Contains("github-token", names);
+        foreach (var name in names) Assert.Contains($"/delete:EmberDeck/{name}'", iss);
+    }
+
     private static string RepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

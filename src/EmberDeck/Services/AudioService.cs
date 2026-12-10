@@ -80,6 +80,42 @@ public sealed class AudioService
         [System.Runtime.InteropServices.PreserveSig] int SetDefaultEndpoint([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string deviceId, int role);
         [System.Runtime.InteropServices.PreserveSig] int SetEndpointVisibility([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string deviceId, int visible);
     }
+    /// <summary>Volumes of the app sessions that are playing on the default output (no system sounds), for the sleep
+    /// timer's fade-out; empty when Windows reports none.</summary>
+    public List<(string Id, float Volume)> PlayingSessions()
+    {
+        var result = new List<(string, float)>();
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var list = device.AudioSessionManager.Sessions;
+            for (var i = 0; i < list.Count; i++)
+            {
+                using var session = list[i];
+                if (session.GetProcessID == 0 || session.State != NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive) continue;
+                result.Add((session.GetSessionInstanceIdentifier, session.SimpleAudioVolume.Volume));
+            }
+        }
+        catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); }
+        return result;
+    }
+    /// <summary>Sets session volumes by id on the default output; sessions that ended meanwhile are skipped.</summary>
+    public void SetSessionVolumes(IReadOnlyDictionary<string, float> volumes)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var list = device.AudioSessionManager.Sessions;
+            for (var i = 0; i < list.Count; i++)
+            {
+                using var session = list[i];
+                if (volumes.TryGetValue(session.GetSessionInstanceIdentifier, out var volume)) session.SimpleAudioVolume.Volume = Math.Clamp(volume, 0, 1);
+            }
+        }
+        catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); }
+    }
     public void Set(JsonNode args)
     {
         using var enumerator = new MMDeviceEnumerator(); using var device = enumerator.GetDevice(args["deviceId"]!.GetValue<string>());

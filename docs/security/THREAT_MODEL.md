@@ -1,6 +1,6 @@
 # EmberDeck – Threat Model
 
-Stand 0.15.0. Grundlage für Audit, Härtung und Release-Gate (`scripts/security/Invoke-SecurityAudit.ps1`). Öffentlich, ohne vertrauliche Details.
+Stand 0.15.0, ergänzt um die optionalen Online-Dienste und Widgets nach 0.22.1. Grundlage für Audit, Härtung und Release-Gate (`scripts/security/Invoke-SecurityAudit.ps1`). Öffentlich, ohne vertrauliche Details.
 
 ## System und Vertrauensgrenzen
 
@@ -12,7 +12,10 @@ Stand 0.15.0. Grundlage für Audit, Härtung und Release-Gate (`scripts/security
  │   ├─ Startet Programme/Skripte/URLs (Shortcuts, Widget-Aktionen, Spiele)                            │  B3
  │   ├─ Liest/schreibt %LOCALAPPDATA%\EmberDeck (Profil, Sicherungen, Caches, HA-Token per DPAPI)      │  B4
  │   ├─ Netzwerk: Home Assistant (LAN, WebSocket), Open-Meteo, SteamGridDB, Ping 1.1.1.1               │  B5
+ │   │     optional: GitHub, Feeds, CoinGecko, Twelve Data, Steam Web API, Spotify (SafeHttp)           │  B5
+ │   ├─ Spotify-Anmeldung: Loopback-Listener 127.0.0.1:43819 nur während der Anmeldung                 │  B5
  │   ├─ Lokale Prozesse: Codex app-server (stdio), Claude Code CLI, Discord-RPC (Named Pipe)            │  B6
+ │   ├─ HID-Geräte (Logitech HID++, nur Akku-Abfragen), WMI/Storage, Energieverwaltung (powrprof)      │  B6
  │   └─ Liest flüchtigen HKLM-Wert des CPU-Dienstes                                                     │
  └────────────────────────────────────────────────────────────────────────────────────────────────────┘
  ┌──────── LocalSystem ────────┐   ┌──────── elevated (UAC) ────────┐   ┌──── Release-Kette ────┐
@@ -26,7 +29,8 @@ Stand 0.15.0. Grundlage für Audit, Härtung und Release-Gate (`scripts/security
 | Wert | Ort | Schutzbedarf |
 | --- | --- | --- |
 | Home-Assistant-Token (Vollzugriff auf das HA-Konto) | `ha-token.bin`, DPAPI, an HA-Adresse gebunden | hoch |
-| Weitere Zugangsdaten (SteamGridDB-Key, Discord-RPC-App) | Windows-Anmeldeinformationen (`EmberDeck/<name>`) | mittel |
+| Weitere Zugangsdaten (SteamGridDB-Key, Discord-RPC-App, optional GitHub-Token, CoinGecko-/Twelve-Data-/Steam-Schlüssel, Spotify-Refresh-Token) | Windows-Anmeldeinformationen (`EmberDeck/<name>`) | mittel (GitHub-Token mit Schreibrecht: hoch) |
+| Notizen, Checklisten, Bildordner | `profile.json`, `photos.json` | mittel (Privatsphäre) |
 | Fähigkeit, Programme/Skripte zu starten | Shortcuts, Widget-Aktionen | hoch (Codeausführung als Benutzer) |
 | KI-Agenten mit Datei-/Befehlszugriff (Codex, Claude) | lokale CLIs, Freigaben über EmberDeck | hoch |
 | Profil (Layouts, Shortcuts, Orte) | `profile.json`, Sicherungen | mittel (Privatsphäre) |
@@ -43,6 +47,9 @@ Stand 0.15.0. Grundlage für Audit, Härtung und Release-Gate (`scripts/security
 | Discord-RPC-Daten (Namen, Avatare), Spielebibliotheken (SQLite/JSON anderer Launcher) | UI-Anzeige, Spielstart | B6/B3 |
 | Ausgaben von Codex/Claude (Modellantworten, Freigabeanfragen) | Freigabedialoge, Mitteilungen | B6 |
 | Netzwerk (Open-Meteo, SteamGridDB, Ping, WebView2-Download im Setup) | Anzeige, Caches | B5/B8 |
+| RSS-/Atom-Feeds, GitHub-, Kurs-, Steam- und Spotify-Antworten (Texte, Links, Bildadressen, Weiterleitungen) | Anzeige, Bildabrufe, Links im Browser | B5/B3 |
+| Discord-Nachrichten fremder Personen (Text, Anhänge, Einbettungen) | Anzeige in der Textkanal-Karte | B6 |
+| Lokale Prozesse, die den Spotify-Rückrufport ansprechen | Spotify-Anmeldung | B5 |
 | Andere Prozesse desselben Benutzers | Datenordner, %TEMP%, CDP-Port bei `--inspect-ui` (nur Debug) | B4/B8 |
 | Andere Windows-Konten auf demselben PC | vorhersagbare Pipe-Namen, Programmordner außerhalb von „Programme“ | B6/B8 |
 | Fremde Projektordner (geklonte Repositorys) | Claude-Hintergrundaufgaben, Startordner von Programmen | B3/B6 |
@@ -65,3 +72,8 @@ Nicht im Modell: Angreifer mit Adminrechten auf dem PC (hat ohnehin alles), phys
 | T9 | Supply Chain (npm/NuGet/Actions) | Lockfiles, OSV-Scanner, npm audit, SHA-gepinnte Actions, minimale Workflow-Rechte, Dependabot |
 | T11 | Gefälschte FPS-Daten über eine fremde Pipe gleichen Namens | Die App nimmt Antworten nur an, wenn die Pipe LocalSystem oder den Administratoren gehört (ein normales Konto kann das nicht fälschen) |
 | T10 | Debug-Schnittstelle | `--inspect-ui` existiert nur in Debug-Builds (Release ignoriert den Schalter), bindet nur an 127.0.0.1 und nur auf ausdrücklichen Startparameter |
+| T12 | SSRF: Feed-Inhalte, Bildadressen oder Weiterleitungen bringen EmberDeck dazu, Router, Heimnetz oder diesen PC anzusprechen | Alle Online-Integrationen über `SafeHttp`: „nur öffentlich“-Clients prüfen jede Zieladresse nach DNS-Auflösung im `ConnectCallback` (auch nach Weiterleitungen; Loopback, private, Link-Local-, CGNAT-, Multicast- und Dokumentationsbereiche abgelehnt). Nur eine vom Menschen eingetragene lokale Feed-Adresse nutzt einen lokalen Client, ohne Weiterleitungen; Bilder aus Feeds immer nur öffentlich. Zeit- und Größenlimits je Antwort |
+| T13 | Feed-/XML-Angriffe (externe Entitäten, Entity-Expansion, HTML/Skript im Text) | XML ohne DTD-Verarbeitung und ohne Resolver, Größenlimit; Texte werden zu reinem Text, Links nur `http(s)`, Bilder serverseitig zu JPEG-Vorschauen neu kodiert (kein fremdes SVG/HTML in der UI); CSP der UI erlaubt keine fremden Abrufe |
+| T14 | Spotify-Anmeldung abgefangen oder untergeschoben (lokaler Prozess auf dem Rückrufport) | PKCE ohne Client-Secret, zufälliger `state` je Anmeldung, Listener nur auf 127.0.0.1 und nur während einer laufenden Anmeldung (höchstens 5 Minuten), nur der Pfad `/callback`; Refresh-Token im Credential Manager. Rest-Risiko: ein lokaler Prozess desselben Benutzers könnte den Port vorher belegen (dann schlägt die Anmeldung sichtbar fehl) |
+| T15 | Ungewollte Schreibaktionen bei GitHub oder Discord | GitHub-Issues nur nach Vorschau und Bestätigung, ohne Token nur als vorausgefülltes Formular im Browser; Discord-Textkanäle nur lesend (keine Sende-Befehle im Host-Vertrag), Kanäle öffnen über `discord://` |
+| T16 | Bilderrahmen liest beliebige Dateien | Host `photos.emberdeck.local` über `WebResourceRequested`: nur Anfragen mit Referer `https://emberdeck.local/` (kein Web-Wallpaper), keine CORS-Header; nur registrierte Quellen-IDs, Ordnerpfade kanonisiert und auf den gewählten Ordner begrenzt (kein `..`, keine absoluten Pfade), Einzelbilder nur per Index, nur Bildendungen; gewählte Ordner und Dateien ohne UNC-/Gerätepfade (`RequireDrivePath`); große Bilder neu kodiert |

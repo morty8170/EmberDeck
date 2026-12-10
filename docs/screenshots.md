@@ -35,8 +35,10 @@
 | **System monitor** | **Smart home** (needs Home Assistant) |
 | ![Media template with a large player, mixer and audio device](media/preset-media.webp) | ![AI and development template with tasks, limits and a focus timer](media/preset-ai.webp) |
 | **Media** | **AI & development** |
-| ![Minimal template with a large clock, weather and music](media/preset-minimal.webp) | ![Theme settings](media/settings-themes.webp) |
-| **Minimal** | Theme settings |
+| ![Minimal template with a large clock, weather and music](media/preset-minimal.webp) | ![Everyday template with analog clock, notes, checklist, picture frame, drives and batteries](media/preset-daily.webp) |
+| **Minimal** | **Everyday** |
+| ![Theme settings](media/settings-themes.webp) | |
+| Theme settings | |
 
 ## Themes
 

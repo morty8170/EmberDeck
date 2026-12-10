@@ -20,6 +20,16 @@ German.
 - [AI coding agents: Codex and Claude Code](#ai-coding-agents-codex-and-claude-code)
 - [Games and FPS](#games-and-fps)
 - [Hardware sensors](#hardware-sensors)
+- [GitHub](#github)
+- [News feeds](#news-feeds)
+- [Market prices](#market-prices)
+- [Steam friends](#steam-friends)
+- [Spotify](#spotify)
+
+The online services from **GitHub** onwards are set up under **Settings → Integrations → Online services
+(optional)**. Each card shows its state, has a link to the page where you create the key, a **Save and check** button
+and **Remove** or **Disconnect and delete**. Keys and tokens are stored in the Windows Credential Manager, never in the
+profile, a backup or an export.
 
 ## Home Assistant
 
@@ -106,6 +116,34 @@ through Discord's local connection on your PC (it checks that it belongs to your
 yours.) Screen sharing ("Go Live")
 cannot be controlled through Discord's interface.
 
+### Streams on the panel
+
+Discord does not hand streams to other programs, but a stream can be popped out into its own window, and EmberDeck can
+move that window:
+
+1. In Discord, open the stream and choose **Pop out** at the top right.
+2. In EmberDeck's Discord Stream view, tap **Stream to the panel** and pick the new window. On the dashboard's monitor
+   it lies over EmberDeck and leaves the menu bar free; on any other monitor it fills that monitor. Minimised or
+   maximised windows are restored first.
+3. **Put stream back** (bottom left while a stream lies over the dashboard, or in the same dialog) returns the window to
+   where it was. Closing EmberDeck does this too.
+
+EmberDeck only moves the window; it reads no Discord tokens and does not touch the stream itself. Moving a window can
+take the focus from a game.
+
+### Text channels
+
+**What you get (optional):** with **Settings → Integrations → Discord text channels → Show text channels in
+EmberDeck**, the Discord Stream view gets a **Text channels** card: your servers and their text channels, the latest
+messages of the chosen channel, new messages live and mentions as notifications. Channels can be pinned as quick access.
+
+- **Reading only.** Discord's local interface has no way to send messages for applications like yours, so EmberDeck
+  never writes. **Reply in Discord** opens the channel in the Discord app.
+- Discord only allows reading messages (`messages.read`) for applications whose developer or **tester** you are. If
+  Discord refuses, the card says so instead of showing an empty list. Discord's rules for this scope can change.
+- Switching the option on asks Discord once more for permission; switching it off goes back to the voice-only access.
+- Nothing is stored: messages are shown while the card is open and are not saved, logged or sent anywhere.
+
 ## AI coding agents: Codex and Claude Code
 
 **What you get:** the **Development** view, the **AI Development** and **Usage limits** widgets and
@@ -142,7 +180,17 @@ you started outside EmberDeck are shown but answered in the original session.
 **What you get:** the **Gaming** view and **Games** widget with your installed games, the running game,
 FPS with 1 % and 0.1 % lows and frame time.
 
-- **Library:** installed Steam and Epic Games titles appear automatically and can be started with a tap.
+- **Library:** installed games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games
+  appear automatically and can be started with a tap. Games without a launcher come from the Windows games list (the
+  one Game Bar keeps). **Library** in the Gaming view or on the **Games** widget opens the **Game library**: search,
+  filter (installed, available, favourites, hidden), sort (name, last played, play time, launcher), **Group by
+  launcher**, favourites, **Rename or hide** and **Read the library again**. A game that is listed twice (for example
+  by its launcher and by Windows) is shown once.
+- **Games EmberDeck does not find:** **Add a game yourself** → **Choose EXE**, or **Search folder** to look through one
+  folder you pick, once. EmberDeck never searches your drives by itself.
+- **Not installed games:** with the optional Steam Web API key (see [Steam friends](#steam-friends)), the library also
+  lists Steam games you own but have not installed, with **Install** (opens Steam's own install dialog). Other
+  launchers do not offer this to other programs.
 - **Running games** are also detected from Ubisoft Connect, the Windows games list (Battle.net, EA app, Xbox and
   others), typical game folders and unknown full-screen programs, also with anti-cheat. Browsers, video players and
   Wallpaper Engine are left out. You can add process names in **Settings → Automatic modes**.
@@ -174,3 +222,111 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   picked in the widget's settings.
 - **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
   PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics.
+- **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and
+  performance counters), read and write speed from Windows' disk counters. Temperature and remaining life need the
+  sensor reader above (installation for all users) and are left empty otherwise. Drives are only read while a
+  **Drives** widget or a built widget with drive values is visible.
+- **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
+  Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report
+  it to Windows, Logitech devices on LIGHTSPEED, Unifying or Bolt receivers and by cable (HID++ protocol), and the
+  battery of the PC itself. Devices with their own protocol (for example many Razer, Corsair or SteelSeries devices,
+  and some Logitech headsets) are listed as *Found, but not readable* instead of getting an estimated value. Older
+  Logitech devices that only report a voltage get a level from that voltage, marked with ≈. More manufacturers can be
+  added as separate readers later.
+- **Power plans** are read and switched through Windows' power management functions (the same as **Control Panel →
+  Power Options**). Plans you create there appear automatically; EmberDeck does not create, change or delete plans.
+
+## GitHub
+
+**What you get:** the **GitHub** widget for any repositories: stars, forks, watchers, open issues and pull requests,
+the latest release, downloads per version and in total, the latest commits and the state of GitHub Actions. A tap
+opens the details with **Overview**, **Issues**, **Pull Requests**, **Releases** and **Builds**. A new widget starts
+with EmberDeck's own repository; **+** (**Add repository**) on the card adds more, as `owner/name` or a GitHub link.
+**Report a bug or request a feature** in **Settings → Help & info** uses the same connection for EmberDeck itself.
+
+**Without an account:** public repositories work without signing in. GitHub then allows 60 requests per hour for
+your internet connection; EmberDeck caches answers, refreshes at the interval you choose (at least every 5 minutes)
+and shows the remaining requests and the reset time. When the limit is reached, the widget keeps the last known
+values and marks them.
+
+**Optional token** for 5,000 requests per hour, private repositories, **My issues** and creating issues directly:
+
+1. On GitHub open **Settings → Developer settings → Fine-grained tokens** (**Create a token on GitHub** opens it).
+2. Choose the repositories. For issues give *Issues: Read and write*; for everything else read access is enough.
+3. Paste the token under **Settings → Integrations → GitHub token** and choose **Save and check**.
+
+**History:** GitHub only reports the current download counts. EmberDeck stores one point per day from the day you
+add a repository (in `github-history.json` in EmberDeck's data folder), so the download history grows over time.
+**Load the complete star history** builds the star history from GitHub's own data, once and on request.
+
+**Bug reports and feature requests:** the issue composer on the widget and **Report a bug or request a feature** in
+**Help & info** use the repository's own issue templates. EmberDeck shows a preview first and warns that issues are
+public. Without a token it opens GitHub's form pre-filled in the browser, where you check and send it. With a token,
+**Create directly on GitHub** creates the issue only after **Check the preview**.
+
+## News feeds
+
+**What you get:** the **News** widget with your own RSS and Atom feeds as a list, cards or a ticker, with categories,
+**Unread only**, **Mark all as read** and optional preview pictures. **Add feed** on the card (or **Feed address** in
+the widget's settings) takes an RSS or Atom address; EmberDeck checks it before saving.
+
+- Feeds are fetched by EmberDeck on your PC at the interval you set (5 minutes to 24 hours, 30 minutes by default)
+  and only while a **News** widget is shown. Only the feed addresses you entered are contacted, plus the pictures of entries if
+  **Preview pictures** is on.
+- Feeds on your own network (for example a self-hosted reader at `http://nas.local/…`) work; links and pictures from
+  the internet can never make EmberDeck contact addresses in your network.
+- Feed text is shown as plain text; scripts, styles and embedded content are removed. Links open in your browser.
+
+## Market prices
+
+**What you get:** the **Markets** widget for cryptocurrencies and shares, ETFs and indices, with change, history
+(1 day, 7 days, 30 days, 1 year) and optional **Price alert above** / **Price alert below** notifications. It is for
+watching only: no trading, no account and no investment advice. **Choose markets** on the card opens the search:
+results appear while you type, each with its current price and change; **+** adds a symbol.
+
+- **Cryptocurrencies** come from [CoinGecko](https://www.coingecko.com/). Without a key, at most every 15 minutes;
+  with a free demo key (**CoinGecko key (optional)**) every 5 minutes.
+- **Shares, ETFs and indices** come from [Twelve Data](https://twelvedata.com/) and need a free key (**Twelve Data
+  key**). The free plan is for personal use and covers mainly US exchanges; prices can be delayed. The widget names the
+  source and the time of each value and marks delayed prices and closed markets.
+- Price alerts are checked only while the widget refreshes, so they are not a replacement for an exchange's own alerts.
+
+## Steam friends
+
+**What you get:** the **Steam friends** widget and, on wide screens, a friends column in the Gaming view: who is
+online, away or busy,
+who is playing what, avatars, favourites, and quick actions that open the friend's Steam profile or the chat in Steam.
+
+1. Create a free key on [Steam's Web API key page](https://steamcommunity.com/dev/apikey) (as domain, for example
+   `localhost` is enough).
+2. Paste it under **Settings → Integrations → Steam Web API key** and choose **Save and check**. EmberDeck reads your
+   SteamID from the Steam client on this PC; otherwise enter your **SteamID64**.
+3. In Steam, set **Profile → Privacy → Friends list** to *Public*; Steam's Web API returns no friends otherwise.
+
+**Limits:** friend groups (categories) live only in the Steam client and are not available through Steam's Web API,
+so EmberDeck offers favourites instead. Status updates every minute while the widget is visible. The same key also
+shows owned but not installed games in the [game library](#games-and-fps).
+
+## Spotify
+
+**What you get:** the media view keeps working with every player through Windows' media controls. With the optional
+Spotify connection, a heart next to the playing Spotify track (Media view and **Media** widget) adds it to or removes
+it from your liked songs, and **Open Spotify library** adds the queue, playlists with covers, **Liked songs** (play,
+queue, remove), **Last played**, search and switching the playback device.
+
+Spotify only allows this through an app you create yourself:
+
+1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard) create an app with **Web API**.
+2. Enter exactly this **Redirect URI**: `http://127.0.0.1:43819/callback` (EmberDeck shows it to copy).
+3. Paste the app's **Client ID** under **Settings → Integrations → Spotify** and choose **Connect with Spotify**. No
+   client secret is needed. Spotify opens in the browser; agree there and EmberDeck connects.
+
+**Security:** EmberDeck uses Spotify's sign-in for apps without a secret (PKCE). Only during sign-in it listens on
+`127.0.0.1:43819` on your own PC and accepts only the answer to its own request. The refresh token is stored in the
+Windows Credential Manager. **Disconnect and delete** removes it; you can also remove the app's access in your Spotify
+account.
+
+**Limits (set by Spotify):** apps in development mode can be used by at most 5 people whom you add in the dashboard,
+and the app owner needs **Spotify Premium**. Playing, the queue and switching devices need Premium for the listening
+account too. Search shows at most 10 results per kind. Spotify changed its Web API for such apps in 2026 and may change
+it again.

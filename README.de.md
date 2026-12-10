@@ -86,11 +86,12 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 | Bereich | Was du bekommst |
 | --- | --- |
 | **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster (im Hochformat 6 × 12, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, automatisches Speichern. |
-| **24 Widget-Arten** | Uhr, Wetter, Hardware-Sensoren, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer, Spiele, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, AI Development, Nutzungslimits und ein **Widget-Baukasten** für eigene. |
-| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
-| **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet installierte Steam- und Epic-Games-Titel. |
-| **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern. |
-| **Individualisierung** | Zehn Dashboard-Vorlagen, neun Themes in Hell und Dunkel, ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
+| **34 Widget-Arten** | Uhr (digital oder analog, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, AI Development, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
+| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Temperatur und Zustand, soweit das Laufwerk sie meldet), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
+| **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
+| **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern; ein Sleep-Timer pausiert die Musik (auf Wunsch langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists, Lieblingssongs und Geräten. |
+| **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
+| **Individualisierung** | Elf Dashboard-Vorlagen, neun Themes in Hell und Dunkel, ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
 | **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour, globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
 | **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur, mit Update-Bildschirm auf dem Panel statt Setup-Fenster; Einstellungen und Dashboards bleiben. |
 
@@ -104,9 +105,14 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 | --- | --- | --- |
 | [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
 | [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
-| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
+| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
 | [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel, Nutzungslimits | Die offiziellen CLI-Programme, installiert und angemeldet |
 | [Besseres Spiel-Artwork](docs/integrations.md#games-and-fps) | Cover und breite Bilder von SteamGridDB | Einen kostenlosen SteamGridDB-API-Schlüssel |
+| [GitHub](docs/integrations.de.md#github) | Sterne, Downloads je Release, Issues, Pull Requests und Actions-Builds beliebiger Repositories; Fehler oder Wünsche melden | Für öffentliche Repositories nichts; ein Token für mehr Abfragen, private Repositories und direktes Anlegen von Issues |
+| [Nachrichten](docs/integrations.de.md#nachrichten-feeds) | Schlagzeilen aus selbst hinzugefügten RSS- und Atom-Feeds | Feed-Adressen |
+| [Kurse](docs/integrations.de.md#kurse) | Kryptowährungen und Aktien mit Verlauf und Kurswarnung, nur zum Beobachten | Für Krypto nichts (ein kostenloser CoinGecko-Schlüssel aktualisiert öfter); ein kostenloser Twelve-Data-Schlüssel für Aktien |
+| [Steam-Freunde](docs/integrations.de.md#steam-freunde) | Wer online ist und was gespielt wird; Bibliothekseinträge für gekaufte, nicht installierte Spiele | Einen kostenlosen Steam-Web-API-Schlüssel und eine öffentliche Freundesliste |
+| [Spotify](docs/integrations.de.md#spotify) | Warteschlange, Playlists, Lieblingssongs, zuletzt gehört und Geräte in der Medienansicht | Eine eigene Spotify-App und Spotify Premium |
 
 ## Anpassen
 
@@ -157,8 +163,9 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
   (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, mit einer winzigen Claude-Anfrage alle
   15 Minuten; Cover deiner Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` alle
-  5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar). Die vollständige Liste:
-  [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
+  5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar).
+  Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
+  einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in
   Exporten, Logs oder Diagnoseberichten.
 - Jede Änderung durchläuft Secret-, Datenschutz-, Abhängigkeits- und statische Code-Prüfungen; Releases enthalten
@@ -177,6 +184,11 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
 - Hochformat-Anordnung und CPU-Temperatur bei AMD Ryzen sind neu und noch nicht an einem echten Hochformat-Panel bzw.
   AMD-Prozessor ausprobiert.
 - Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
+  Textkanäle lassen sich nur lesen; einen erlaubten Weg zum Senden bietet Discord für EmberDeck nicht.
+- Akkustände kommen nur von Geräten, die sie Windows melden (Bluetooth, Controller), oder die Logitechs HID++ sprechen;
+  andere Funkgeräte (etwa Razer, Corsair, SteelSeries) erscheinen als „nicht lesbar“, statt geschätzt zu werden.
+- Die neuen Widgets und Integrationen sind mit automatischen Layout-Tests und Demodaten geprüft; GitHub, Feeds, Kurse,
+  Steam, Spotify und Discord-Textkanäle brauchen noch Prüfungen mit echten Konten (siehe [BUGS.md](BUGS.md)).
 - Releases sind noch nicht signiert (ein öffentlich vertrauenswürdiges Zertifikat ist in Arbeit, noch ohne Termin). Mit
   eingeschalteter Intelligenter App-Steuerung kann Windows EmberDeck blockieren; das erklärt
   [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).

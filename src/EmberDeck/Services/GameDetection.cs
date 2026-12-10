@@ -53,7 +53,9 @@ public sealed partial class GameService
         if (DateTimeOffset.UtcNow - _detectRefreshed > TimeSpan.FromMinutes(1))
         {
             _detectRefreshed = DateTimeOffset.UtcNow;
-            _detectOnly = [.. ReadUbisoft(), .. ReadGameConfigStore()];
+            // Ubisoft and Windows-recognised games are part of the library now; Game Bar entries inside a launcher's
+            // folder are still known here, so their process is matched even when the library left them out.
+            _detectOnly = [.. ReadGameConfigStore().Where(g => !installed.Any(i => i.Id == g.Id))];
         }
         // Tools that Steam installs like games (Wallpaper Engine renders all the time) are never a running game.
         return [.. installed.Where(g => !NotGames.Contains(g.Id)), .. _detectOnly];

@@ -34,6 +34,18 @@ public partial class MainWindow : Window
     private readonly WindowService _windows = new();
     private readonly UpdateService _updates = new();
     private readonly SecurityCheck _security = new();
+    private readonly PhotoService _photos = new();
+    private readonly SleepTimerService _sleep;
+    private readonly DemandService _demand = new();
+    private readonly StorageService _storage = new();
+    private readonly PeripheralBatteryService _batteries = new();
+    private readonly FeedService _feeds = new();
+    private readonly MarketService _markets = new();
+    private readonly GitHubService _github = new();
+    private readonly SteamService _steam = new();
+    private readonly SpotifyService _spotify = new();
+    private DateTimeOffset _storageAt, _powerAt, _warningsAt;
+    private SensorReading[] _lastSensors = [];
     private TrayService? _tray;
     private readonly HomeAssistantService _ha;
     private readonly CodexAdapter _codex;
@@ -49,6 +61,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
+        _sleep = new(_media, _audio);
+        _sleep.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; var state = JsonOptions.Node(_sleep.Snapshot()); _snapshot["sleepTimer"] = state.DeepClone(); Emit("patch", new JsonObject { ["sleepTimer"] = state }); });
+        _sleep.Finished += paused => Dispatcher.BeginInvoke(() => _notifications.Add("sleep:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Medien", "Sleep-Timer abgelaufen",
+            paused > 0 ? "Die Wiedergabe wurde pausiert." : "Es lief keine Wiedergabe, die pausiert werden konnte.", "normal"));
         _requests.Changed += () => Dispatcher.BeginInvoke(() => Emit("requests", _requests.Read()));
         _notifications.Changed += () => Dispatcher.BeginInvoke(() => Emit("notifications", _notifications.Read()));
         // Security & compatibility: a finished check goes out at once and updates the notices about blocked parts;
@@ -67,6 +83,11 @@ public partial class MainWindow : Window
             Emit("patch", new JsonObject { ["discordSpeaking"] = speaking });
         });
         _discordConnection.VoiceChanged += () => Dispatcher.BeginInvoke(() => _ = PushDiscordAsync());
+        // Text channels (opt-in): new messages of the open channel go straight to the dashboard; mentions become notices.
+        _discordConnection.TextChanged += (evt, message) => Dispatcher.BeginInvoke(() => { if (!_closed) Emit("discordText", new JsonObject { ["evt"] = evt, ["message"] = message }); });
+        _discordConnection.Mentioned += (title, body) => Dispatcher.BeginInvoke(() => _notifications.Add("discord-mention:" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "Discord", title, body, "normal"));
+        _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
+        _games.SetManual(_profile);
         _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { var controls = _ha.ControlsSnapshot(); _snapshot["haControls"] = controls.DeepClone(); Emit("patch", new JsonObject { ["haControls"] = controls }); });
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { var update = _updates.Snapshot(); _snapshot["update"] = update.DeepClone(); Emit("patch", new JsonObject { ["update"] = update }); });
         Loaded += async (_, _) => await InitializeAsync();
@@ -87,6 +108,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true; _timer.Stop(); _spectrum.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
+            _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
         };
@@ -121,6 +143,7 @@ public partial class MainWindow : Window
             // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.
             core.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal)) e.Cancel = true; };
             _backgrounds.Attach(core);
+            _photos.Attach(core);
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
             core.DownloadStarting += (_, e) => e.Cancel = true;
@@ -165,6 +188,7 @@ public partial class MainWindow : Window
             // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
             ApplyTaskbar();
             var sensors = await Task.Run(_hardware.Read);
+            _lastSensors = sensors;
             _notifications.CheckSensors(sensors, _profile);
             var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(MonitorService.Read()), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
             try { state["audio"] = _audio.Read(); } catch (Exception ex) { state["audioError"] = "Windows-Audio ist nicht verfügbar."; Log.Error("audio", ex); }
@@ -180,6 +204,7 @@ public partial class MainWindow : Window
             state["activity"] = JsonOptions.Node(await Task.Run(ActivityService.Read));
             using var process = Process.GetCurrentProcess(); state["resources"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds });
             if (_security.Last is { } security) state["security"] = JsonOptions.Node(security);
+            await CollectOnDemandAsync(state, sensors);
             _snapshot = state; EmitState(state);
             if (_security.Due) _ = _security.TickAsync();
             if (DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(60)) _ = ConnectAgentsAsync();
@@ -188,6 +213,102 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Log.Error("poll", ex); }
         finally { _polling = false; if (_closed) _hardware.Dispose(); }
+    }
+    /// <summary>Sleep timer, and the data only collected while something shows it (demand.set): drives every 3 s, power
+    /// plans every 10 s, wireless batteries every 60 s (in the background, devices answer slowly). Warnings for full
+    /// drives and low batteries run on their own slow schedule.</summary>
+    private object? _storageLast, _powerLast;
+    private async Task CollectOnDemandAsync(JsonObject state, SensorReading[] sensors)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_sleep.Current.Active) state["sleepTimer"] = JsonOptions.Node(_sleep.Snapshot());
+        if (_demand.Active("storage"))
+        {
+            // WMI queries (storage management every 5 minutes, disk counters every 3 s) stay off the UI thread.
+            if (_storageLast == null || now - _storageAt > TimeSpan.FromSeconds(3)) { _storageLast = await Task.Run(() => _storage.Read(sensors)); _storageAt = now; }
+            state["storage"] = JsonOptions.Node(_storageLast);
+        }
+        else _storageLast = null;
+        if (_demand.Active("power"))
+        {
+            if (_powerLast == null || now - _powerAt > TimeSpan.FromSeconds(10)) { _powerLast = PowerPlanService.Read(); _powerAt = now; }
+            state["powerPlan"] = JsonOptions.Node(_powerLast);
+        }
+        else _powerLast = null;
+        var batteriesShown = _demand.Active("batteries");
+        if ((batteriesShown && _batteries.Due(TimeSpan.FromSeconds(60))) || (_batteries.NotifyWanted(_profile) && _batteries.Due(TimeSpan.FromMinutes(5))))
+            _ = Task.Run(async () =>
+            {
+                try { await _batteries.RefreshAsync(); }
+                catch (Exception ex) { Log.Error("batteries", ex); }
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (_closed) return;
+                    _batteries.CheckWarnings(_profile, _notifications);
+                    if (!_demand.Active("batteries")) return;
+                    var node = JsonOptions.Node(_batteries.Last);
+                    _snapshot["batteries"] = node.DeepClone();
+                    Emit("patch", new JsonObject { ["batteries"] = node });
+                });
+            });
+        if (batteriesShown && _snapshot["batteries"] is JsonNode known) state["batteries"] = known.DeepClone();
+        if (now - _warningsAt > TimeSpan.FromMinutes(10)) { _warningsAt = now; try { _storage.CheckWarnings(_profile, _notifications); } catch (Exception ex) { Log.Error("storage-warn", ex); } }
+    }
+    private object SetDemand(JsonNode args)
+    {
+        var topic = args["topic"]?.GetValue<string>() ?? "";
+        var enabled = args["enabled"]?.GetValue<bool>() == true;
+        var first = enabled && !_demand.Active(topic);
+        _demand.Set(topic, enabled);
+        // The first request does not wait for the next 2-second poll.
+        if (first) _ = Dispatcher.BeginInvoke(() => _ = PollAsync());
+        return true;
+    }
+    /// <summary>Opens a text channel in the Discord app itself (answering happens there).</summary>
+    private static object OpenDiscordChannel(JsonNode args)
+    {
+        var guild = DiscordConnection.Snowflake(args["guildId"]); var channel = DiscordConnection.Snowflake(args["channelId"]);
+        Process.Start(new ProcessStartInfo($"discord://-/channels/{guild}/{channel}") { UseShellExecute = true });
+        return true;
+    }
+    private static string[]? Labels(JsonNode args) => args["labels"]?.AsArray().Select(l => l?.GetValue<string>()).OfType<string>().Take(5).ToArray();
+    /// <summary>State of the optional internet integrations for "Einstellungen → Integrationen" (never the keys themselves).</summary>
+    private object IntegrationStatus() => new
+    {
+        github = _github.RateStatus(), markets = MarketService.Status(), steam = _steam.Status(), spotify = _spotify.Status(),
+        discordText = new { enabled = _discordConnection.TextEnabled },
+    };
+    /// <summary>Stores or removes the key of one integration; keys go only into the Windows credential store.</summary>
+    private async Task<object> SetIntegrationAsync(JsonNode args)
+    {
+        var remove = args["remove"]?.GetValue<bool>() == true;
+        switch (args["service"]?.GetValue<string>())
+        {
+            case "github": await _github.SetTokenAsync(remove ? null : args["key"]?.GetValue<string>()); break;
+            case "coingecko":
+            case "twelvedata":
+                {
+                    var name = args["service"]!.GetValue<string>() + "-key";
+                    var key = args["key"]?.GetValue<string>()?.Trim() ?? "";
+                    if (remove || key.Length == 0) CredentialStore.Delete(name);
+                    else if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace) || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) throw new InvalidDataException("Der Schlüssel hat ein unerwartetes Format.");
+                    else CredentialStore.Write(name, key);
+                    break;
+                }
+            case "steam": await _steam.ConfigureAsync(args); break;
+            case "spotify": _spotify.Configure(args); break;
+            default: throw new InvalidDataException("Unbekannte Integration.");
+        }
+        return IntegrationStatus();
+    }
+    private object SetPowerPlan(JsonNode args)
+    {
+        var state = PowerPlanService.Set(args["id"]!.GetValue<string>());
+        _powerLast = state; _powerAt = DateTimeOffset.UtcNow;
+        var node = JsonOptions.Node(state);
+        _snapshot["powerPlan"] = node.DeepClone();
+        Emit("patch", new JsonObject { ["powerPlan"] = node.DeepClone() });
+        return node;
     }
     // The full state is ~200 KB and mostly unchanged (Discord avatars, Home Assistant entities, agent sessions).
     // After the first full "snapshot" only changed top-level keys go out as "delta"; removed keys as null.
@@ -381,6 +502,42 @@ public partial class MainWindow : Window
                 "update.page" => _updates.OpenPage(),
                 "security.check" => JsonOptions.Node(await _security.RunAsync()),
                 "security.open" => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null },
+                "demand.set" => SetDemand(args),
+                "power.plans" => PowerPlanService.Read(),
+                "power.setPlan" => SetPowerPlan(args),
+                "batteries.refresh" => await _batteries.RefreshAsync(),
+                "photos.pickFolder" => _photos.PickFolder(this),
+                "photos.pickFiles" => _photos.PickFiles(this),
+                "photos.list" => await Task.Run(() => _photos.List(args["id"]!.GetValue<string>())),
+                "photos.info" => await Task.Run(() => _photos.Info(args["url"]!.GetValue<string>())),
+                "sleep.start" => await _sleep.StartAsync(args["mode"]?.GetValue<string>() ?? "time", args["minutes"]?.GetValue<double>() ?? 0, args["fade"]?.GetValue<int>() ?? 0),
+                "sleep.pause" => _sleep.Pause(),
+                "sleep.resume" => _sleep.Resume(),
+                "sleep.extend" => _sleep.Extend(args["minutes"]?.GetValue<double>() ?? 0),
+                "sleep.cancel" => _sleep.Cancel(),
+                "feeds.test" => await _feeds.TestAsync(args["url"]?.GetValue<string>() ?? ""),
+                "feeds.read" => await _feeds.ReadAsync(args),
+                "markets.search" => await _markets.SearchAsync(args["kind"]?.GetValue<string>() ?? "crypto", args["query"]?.GetValue<string>() ?? ""),
+                "markets.quotes" => await _markets.QuotesAsync(args),
+                "github.check" => await _github.CheckAsync(args["repo"]?.GetValue<string>() ?? ""),
+                "github.repos" => await _github.ReposAsync(args),
+                "github.details" => await _github.DetailsAsync(args["repo"]?.GetValue<string>() ?? "", args["part"]?.GetValue<string>() ?? ""),
+                "github.stars" => await _github.StarHistoryAsync(args["repo"]?.GetValue<string>() ?? ""),
+                "github.issueUrl" => new { url = GitHubService.IssueUrl(args["repo"]?.GetValue<string>() ?? "", args["title"]?.GetValue<string>() ?? "", args["body"]?.GetValue<string>() ?? "", args["template"]?.GetValue<string>(), Labels(args), (args["fields"] as JsonObject)?.Take(12).Where(kv => kv.Value is JsonValue).ToDictionary(kv => kv.Key, kv => kv.Value!.ToString())) },
+                "github.createIssue" => await _github.CreateIssueAsync(args["repo"]?.GetValue<string>() ?? "", args["title"]?.GetValue<string>() ?? "", args["body"]?.GetValue<string>() ?? "", Labels(args)),
+                "games.refresh" => await Task.Run(_games.Refresh),
+                "games.scanFolder" => GameService.ScanFolder(this),
+                "games.pick" => GameService.PickGame(this),
+                "games.owned" => await _steam.OwnedAsync(),
+                "games.install" => SteamService.Install(args["appId"]?.GetValue<string>() ?? ""),
+                "discord.openChannel" => OpenDiscordChannel(args),
+                "steam.friends" => await _steam.FriendsAsync(),
+                "steam.open" => SteamService.Open(args["action"]?.GetValue<string>() ?? "", args["id"]?.GetValue<string>()),
+                "spotify.signIn" => await _spotify.SignInAsync(),
+                "spotify.read" => await _spotify.ReadAsync(args["part"]?.GetValue<string>() ?? "", args["query"]?.GetValue<string>()),
+                "spotify.act" => await _spotify.ActAsync(args),
+                "integrations.status" => IntegrationStatus(),
+                "integrations.set" => await SetIntegrationAsync(args),
                 _ => throw new InvalidOperationException("Unbekannte EmberDeck-Aktion.")
             };
             Respond(id, result, null);
@@ -417,7 +574,7 @@ public partial class MainWindow : Window
             else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
         }
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _slots.DailyBackup(json); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _photos.Prune(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); _slots.DailyBackup(json); return true; }
     /// <summary>Installed font families (names only), for the interface and clock font choice.</summary>
     private static string[] Fonts() => System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).Where(n => n.Length is > 0 and <= 100 && n.IndexOfAny(['"', '\'', ';', '{', '}', '<', '>', '(', ')', '\\']) < 0).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
     private object ExportTheme(JsonNode node)
@@ -605,7 +762,15 @@ public partial class MainWindow : Window
         var mime = Path.GetExtension(dialog.FileName).ToLowerInvariant() switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", _ => throw new InvalidDataException("Unbekanntes Bildformat.") };
         return "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
     }
-    private object MoveDiscord(JsonNode args) { _discord.Move(args["id"]!.GetValue<string>(), args["monitorId"]!.GetValue<string>()); return true; }
+    private object MoveDiscord(JsonNode args)
+    {
+        var monitorId = args["monitorId"]!.GetValue<string>();
+        var target = MonitorService.Find(monitorId);
+        var onDashboard = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName == target.DeviceName;
+        var reserve = args["reserveBottom"]?.GetValue<double>() is { } value && double.IsFinite(value) ? (int)Math.Round(value) : 0;
+        _discord.Move(args["id"]!.GetValue<string>(), monitorId, onDashboard, reserve);
+        return new { onDashboard };
+    }
     private object RestoreDiscord() { _discord.Restore(); return true; }
     private object FocusWindow(JsonNode args) { _windows.Focus(args["id"]!.GetValue<string>()); return true; }
     private object MoveWindowTo(JsonNode args) { _windows.MoveTo(args["id"]!.GetValue<string>(), args["monitorId"]!.GetValue<string>()); return true; }

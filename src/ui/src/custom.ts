@@ -19,6 +19,7 @@ export type DataSource =
   | { kind: "audio"; field: "volume" | "micMuted" }
   | { kind: "game"; field: "title" | "fps" | "low1" }
   | { kind: "deck"; field: "unread" | "pending" | "dnd" }
+  | { kind: "system"; field: SystemField }
   | { kind: "formula"; expr: string; vars: Record<string, DataSource> };
 export type Action =
   | { kind: "deck"; action: HotkeyAction }
@@ -27,6 +28,21 @@ export type Action =
   | { kind: "ha"; entity: string; confirm?: boolean }
   | { kind: "url"; url: string; confirm?: boolean }
   | { kind: "power"; action: PowerAction };
+/** System values of the newer readers: system drive used % / free GB, the lowest wireless battery %, the active power
+ * plan and the minutes left on the sleep timer. */
+export const systemFields = ["storageUsed", "storageFree", "battery", "powerPlan", "sleepLeft"] as const;
+export type SystemField = (typeof systemFields)[number];
+/** Host readers a built widget needs while it is shown (drives, batteries, power plans are only read on demand). */
+export function demandsOf(custom: CustomWidget): ("storage" | "batteries" | "power")[] {
+  const fields = new Set<string>();
+  const visit = (source: DataSource | undefined): void => {
+    if (!source) return;
+    if (source.kind === "system") fields.add(source.field);
+    if (source.kind === "formula") Object.values(source.vars ?? {}).forEach(visit);
+  };
+  custom.blocks.forEach((b) => visit(b.source));
+  return [...(fields.has("storageUsed") || fields.has("storageFree") ? ["storage" as const] : []), ...(fields.has("battery") ? ["batteries" as const] : []), ...(fields.has("powerPlan") ? ["power" as const] : [])];
+}
 export interface Rule { op: ">" | "<" | "=" | "!="; value: string; color?: string; hide?: boolean }
 export interface Block {
   id: string;
@@ -109,6 +125,20 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
     }
     case "game": return source.field === "title" ? txt(s.game?.title ?? null) : num(source.field === "fps" ? s.fps?.value : s.fps?.low1 ?? null);
     case "deck": return source.field === "unread" ? num(ctx.notifications.filter((n) => !n.read).length) : source.field === "pending" ? num(ctx.pending) : { value: ctx.dnd ? 1 : 0, text: ctx.dnd ? t("an") : t("aus") };
+    case "system": {
+      if (source.field === "storageUsed" || source.field === "storageFree") {
+        const drive = s.storage?.drives.find((d) => d.ready && d.letter === "C:") ?? s.storage?.drives.find((d) => d.ready);
+        if (!drive || drive.total <= 0) return { value: null, text: null };
+        return num(source.field === "storageUsed" ? Math.round((drive.total - drive.free) / drive.total * 100) : Math.round(drive.free / 1e8) / 10);
+      }
+      if (source.field === "battery") {
+        const levels = (s.batteries?.devices ?? []).filter((d) => d.connected && d.level != null && d.type !== "pc").map((d) => d.level as number);
+        return num(levels.length ? Math.min(...levels) : null);
+      }
+      if (source.field === "powerPlan") return txt(s.powerPlan?.plans.find((p) => p.id === s.powerPlan?.active)?.name ?? null);
+      const sleep = s.sleepTimer;
+      return num(sleep?.active ? Math.ceil((sleep.paused || !sleep.endsAt ? sleep.left : Math.max(0, (sleep.endsAt - ctx.now.getTime()) / 1000)) / 60) : null);
+    }
     case "formula": {
       if (depth > 2) return { value: null, text: null };
       const vars: Record<string, number | null> = {};
@@ -190,6 +220,7 @@ function validSource(s: unknown, depth = 0): boolean {
     case "audio": return field("volume", "micMuted");
     case "game": return field("title", "fps", "low1");
     case "deck": return field("unread", "pending", "dnd");
+    case "system": return field(...systemFields);
     case "formula": return depth < 2 && str(x.expr, 200) && !!x.vars && typeof x.vars === "object" && Object.keys(x.vars as object).length <= 6
       && Object.entries(x.vars as object).every(([k, v]) => /^[A-Za-z_]\w{0,19}$/.test(k) && validSource(v, depth + 1));
     default: return false;

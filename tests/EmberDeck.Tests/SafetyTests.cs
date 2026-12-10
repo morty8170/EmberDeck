@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using EmberDeck.Agents;
 using EmberDeck.Services;
@@ -167,4 +169,41 @@ public sealed class SafetyTests : IDisposable
     [InlineData("https://user@cdn.discordapp.com/a.png", false)]
     public void DiscordIconsComeOnlyFromDiscordsCdn(string url, bool expected) => Assert.Equal(expected, DiscordConnection.IsDiscordCdn(new Uri(url)));
     public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
+}
+
+/// <summary>SSRF protection of the online integrations: private, loopback and link-local addresses (all artificial) must be refused.</summary>
+public sealed class SafeHttpTests
+{
+    [Theory]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("2a00:1450:4001:80b::200e", true)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("10.0.0.5", false)]
+    [InlineData("172.20.1.1", false)]
+    [InlineData("192.168.178.1", false)]
+    [InlineData("169.254.10.10", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("fd12:3456::1", false)]
+    [InlineData("::ffff:192.168.1.1", false)]
+    public void OnlyInternetAddressesArePublic(string address, bool expected) => Assert.Equal(expected, SafeHttp.IsPublic(IPAddress.Parse(address)));
+
+    [Fact]
+    public void LocalHostNamesAreRecognised()
+    {
+        Assert.True(SafeHttp.LooksLocal(new Uri("http://homeassistant.local:8123/feed")));
+        Assert.True(SafeHttp.LooksLocal(new Uri("http://nas/rss")));
+        Assert.True(SafeHttp.LooksLocal(new Uri("http://192.168.1.20/rss")));
+        Assert.True(SafeHttp.LooksLocal(new Uri("http://reader.home.arpa/rss")));
+        Assert.False(SafeHttp.LooksLocal(new Uri("https://example.com/rss")));
+        Assert.False(SafeHttp.LooksLocal(new Uri("https://home.arpa.example.com/rss")));
+    }
+
+    [Fact]
+    public async Task OversizedAnswersAreRefused()
+    {
+        using var content = new ByteArrayContent(new byte[2048]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => SafeHttp.ReadLimitedAsync(content, 1024));
+    }
 }

@@ -1,0 +1,273 @@
+// Layout matrix for the newer widgets: the REAL EmberDeck host (isolated --data-dir, demo data through shim.ts) renders
+// every new widget at its smallest, a medium, a wide, a tall and a large size, in landscape and portrait, at many screen
+// sizes (CSS pixels, so Windows scaling is covered as well: 1920 × 1080 at 150 % is 1280 × 720). Each card is checked for
+// content that does not fit (clipped), horizontal page scroll and touch targets below 40 px; screenshots go to
+// artifacts/qa/<language>. Run: scripts/showcase/Test-Layout.ps1 (no pictures are published from here).
+import { test, chromium, type Browser, type CDPSession, type Page } from "@playwright/test";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { installShim } from "./shim";
+import { demoBundle } from "./demo-data";
+import { defaultProfile, uid } from "../src/profile";
+import type { Profile, Widget, WidgetKind } from "../src/types";
+import { setLanguage, t } from "../src/i18n";
+
+const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9231";
+const lang = process.env.EMBERDECK_SHOWCASE_LANG === "de" ? "de" : "en";
+const out = path.resolve(process.env.EMBERDECK_QA_OUT ?? `../../artifacts/qa/${lang}`);
+const only = process.env.EMBERDECK_QA_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
+setLanguage(lang);
+const bundle = demoBundle();
+let browser: Browser, page: Page, cdp: CDPSession;
+let version = "";
+test.describe.configure({ mode: "serial" });
+
+type Slot = [WidgetKind, number, number, number, number, Widget["config"]?];
+const now = Date.now();
+const notes = { notes: [{ id: "n1", title: lang === "en" ? "Shopping" : "Einkauf", text: lang === "en" ? "# Weekend\n- [x] Coffee\n- [ ] Bread\n- **Fresh** basil\n1. Call back\nLonger line that should wrap neatly inside the card without running over its edge." : "# Wochenende\n- [x] Kaffee\n- [ ] Brot\n- **Frisches** Basilikum\n1. Zurückrufen\nLängere Zeile, die im Widget sauber umbrechen soll, ohne über den Rand zu laufen.", updated: now }, { id: "n2", title: lang === "en" ? "Ideas" : "Ideen", text: "…", updated: now }] };
+const lists = { lists: [{ id: "l1", title: lang === "en" ? "Today" : "Heute", items: [
+  { id: "i1", text: lang === "en" ? "Water the plants" : "Pflanzen gießen", done: true },
+  { id: "i2", text: lang === "en" ? "Back up the photos from the summer holiday" : "Fotos vom Sommerurlaub sichern", done: false },
+  { id: "i3", text: lang === "en" ? "Call the garage" : "Werkstatt anrufen", done: false },
+  { id: "i4", text: lang === "en" ? "Pay the electricity bill" : "Stromrechnung bezahlen", done: true },
+  { id: "i5", text: lang === "en" ? "Book train tickets" : "Zugtickets buchen", done: false },
+] }, { id: "l2", title: lang === "en" ? "Groceries" : "Einkauf", items: [] }] };
+const configs: Partial<Record<WidgetKind, Widget["config"]>> = {
+  notes, checklist: lists,
+  photos: { photoSource: { id: "0123456789abcdef", name: "Demo", kind: "folder" }, photoInfo: true },
+  news: { newsFeeds: [{ id: "feed-city", url: "https://example.com/city.xml", title: "Sampletown Daily", category: "City" }, { id: "feed-tech", url: "https://example.com/tech.xml", title: "Demo Tech Notes", category: "Tech" }] },
+  markets: { marketSymbols: [{ id: "m1", kind: "crypto", symbol: "ember-coin", name: "Ember Coin" }, { id: "m2", kind: "crypto", symbol: "spark-token", name: "Spark Token" }, { id: "m3", kind: "stock", symbol: "SMPL", name: "Sample Corp" }, { id: "m4", kind: "stock", symbol: "DMX", name: "Demo World Index" }] },
+  github: { githubRepos: ["demo-org/ember-tools"], githubShow: ["stars", "downloads", "release", "issues", "pulls", "actions", "commits"] },
+  storage: { storageDetails: ["type", "speed", "temp", "health"], storageWarn: 90 },
+};
+const w = (kind: WidgetKind, x: number, y: number, width: number, height: number, extra: Widget["config"] = {}): Slot => [kind, x, y, width, height, { ...(configs[kind] ?? {}), ...extra }];
+
+/** Layouts: smallest sizes, medium, wide strips, tall columns and large cards (each one Home page). */
+const layouts: Record<string, Slot[]> = {
+  small: [
+    w("notes", 0, 0, 2, 2), w("checklist", 2, 0, 2, 2), w("photos", 4, 0, 2, 2), w("storage", 6, 0, 2, 2), w("batteries", 8, 0, 2, 2), w("powerplan", 10, 0, 2, 2),
+    w("markets", 0, 2, 2, 2), w("github", 2, 2, 2, 2), w("clock", 4, 2, 2, 2, { clockStyle: "analog", showSeconds: true }), w("timer", 6, 2, 2, 2, { timerMode: "sleep" }), w("news", 8, 2, 4, 2),
+    w("friends", 0, 4, 3, 2), w("clock", 3, 4, 3, 2, { timeZone: "Asia/Tokyo" }), w("news", 6, 4, 6, 1, { newsLayout: "ticker" }),
+  ],
+  medium: [
+    w("notes", 0, 0, 4, 3), w("checklist", 4, 0, 4, 3), w("photos", 8, 0, 4, 3),
+    w("storage", 0, 3, 4, 3), w("batteries", 4, 3, 4, 3), w("news", 8, 3, 4, 3),
+  ],
+  medium2: [
+    w("markets", 0, 0, 4, 3), w("github", 4, 0, 4, 3), w("friends", 8, 0, 4, 3),
+    w("clock", 0, 3, 4, 3, { clockStyle: "analog", clockFace: "ring", timeZone: "America/New_York", zoneLabel: "New York" }), w("timer", 4, 3, 4, 3, { timerMode: "sleep" }), w("powerplan", 8, 3, 4, 3),
+  ],
+  wide: [
+    w("storage", 0, 0, 12, 2), w("news", 0, 2, 12, 2, { newsLayout: "cards" }), w("markets", 0, 4, 6, 2), w("batteries", 6, 4, 6, 2),
+  ],
+  tall: [
+    w("checklist", 0, 0, 3, 6), w("notes", 3, 0, 3, 6, { notePaper: true }), w("news", 6, 0, 3, 6), w("friends", 9, 0, 3, 6),
+  ],
+  large: [
+    w("github", 0, 0, 6, 6), w("clock", 6, 0, 6, 6, { clockStyle: "analog", clockFace: "classic", clockNumbers: "all", showSeconds: true }),
+  ],
+  large2: [
+    w("photos", 0, 0, 8, 6, { photoFit: "contain" }), w("markets", 8, 0, 4, 6),
+  ],
+};
+/** Screens in CSS pixels: panels, desktop sizes, portrait, bars and Windows scaling (W × H at S % = W/S × H/S). */
+const screens: [string, number, number][] = [
+  ["800x480", 800, 480], ["1024x600", 1024, 600], ["1280x720", 1280, 720], ["1280x800", 1280, 800], ["1920x1080", 1920, 1080],
+  ["480x800", 480, 800], ["600x1024", 600, 1024], ["720x1280", 720, 1280], ["800x1280", 800, 1280], ["1080x1920", 1080, 1920],
+  ["bar-1920x480", 1920, 480], ["bar-1280x400", 1280, 400],
+  ["1920x1080@125", 1536, 864], ["1920x1080@175", 1097, 617], ["1920x1080@200", 960, 540], ["1024x600@125", 819, 480],
+];
+
+async function native<T = unknown>(method: string, args: unknown = {}): Promise<T> {
+  return page.evaluate(({ method, args }) => new Promise((resolve, reject) => {
+    const bridge = (window as any).chrome.webview;
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => reject(new Error(`native ${method} timed out`)), 30_000);
+    const listener = (e: MessageEvent) => { if (e.data?.id !== id) return; clearTimeout(timer); bridge.removeEventListener("message", listener); if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.result); };
+    bridge.addEventListener("message", listener);
+    bridge.postMessage({ id, method, args });
+  }), { method, args }) as Promise<T>;
+}
+async function useProfile(profile: Profile) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.waitForTimeout(1200);
+    await native("profile.save", profile);
+    await page.reload();
+    await page.waitForSelector(".workspace", { timeout: 30_000 });
+    // No media session: the music island would sit over the top centre widgets (a known Home page limitation).
+    await page.evaluate(() => (window as any).__showcaseSetMedia?.(false));
+    await page.waitForTimeout(1200);
+    const saved = (await native<{ profile: Profile }>("init")).profile;
+    if (saved.layouts.standard[0].widgets.length === profile.layouts.standard[0].widgets.length && !(await page.locator(".setup").count())) return;
+  }
+  throw new Error("Test profile could not be applied.");
+}
+function profileFor(slots: Slot[], tweak?: (p: Profile) => void): Profile {
+  const p = defaultProfile();
+  p.layouts.standard = [{ id: uid(), name: "QA", widgets: slots.map(([kind, x, y, width, height, config]) => ({ id: uid(), kind, x, y, w: width, h: height, config: structuredClone(config ?? {}) })) }];
+  p.settings.language = lang;
+  p.settings.autoMode = false;
+  p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, seenVersion: version, community: { done: true } };
+  p.settings.weather = { enabled: true, name: "Sampletown", latitude: 50, longitude: 10, unit: "celsius" };
+  tweak?.(p);
+  return p;
+}
+
+type Finding = { layout: string; screen: string; kind: string; problem: string; detail: string };
+const findings: Finding[] = [];
+async function check(layout: string, screen: string) {
+  const result = await page.evaluate(() => {
+    const issues: { kind: string; problem: string; detail: string }[] = [];
+    const doc = document.documentElement;
+    if (doc.scrollWidth > innerWidth + 1) issues.push({ kind: "page", problem: "horizontal scroll", detail: `${doc.scrollWidth} > ${innerWidth}` });
+    for (const item of document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")) {
+      const kind = item.dataset.widgetKind ?? "?";
+      if (getComputedStyle(item).display === "none") continue;
+      const body = item.querySelector<HTMLElement>(".widget-body");
+      if (!body) continue;
+      const size = `${Math.round(item.getBoundingClientRect().width)}x${Math.round(item.getBoundingClientRect().height)}`;
+      if (body.scrollHeight > body.clientHeight + 2) issues.push({ kind, problem: "content taller than card", detail: `${size}: ${body.scrollHeight} > ${body.clientHeight}` });
+      if (body.scrollWidth > body.clientWidth + 2) issues.push({ kind, problem: "content wider than card", detail: `${size}: ${body.scrollWidth} > ${body.clientWidth}` });
+      const box = body.getBoundingClientRect();
+      for (const el of body.querySelectorAll<HTMLElement>("button, input, select, textarea, [role=button], [role=checkbox]")) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || getComputedStyle(el).visibility === "hidden") continue;
+        // Visible part only (inside the card); fully hidden by an inner scroll area does not count.
+        if (r.bottom < box.top || r.top > box.bottom || r.right < box.left || r.left > box.right) continue;
+        // A wide tap area (the whole note, a list row) stays easy to hit even when the card is flat.
+        if (Math.min(r.width, r.height) < 40 && Math.max(r.width, r.height) < 120 && !el.classList.contains("ticker-item")) issues.push({ kind, problem: "small touch target", detail: `${size}: ${Math.round(r.width)}x${Math.round(r.height)} ${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? el.tagName}` });
+      }
+      // Text that runs out of a one-line box without an ellipsis.
+      for (const el of body.querySelectorAll<HTMLElement>("strong, span, small, p, h4")) {
+        const cs = getComputedStyle(el);
+        if (cs.whiteSpace === "nowrap" && cs.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 2 && cs.overflow === "hidden")
+          issues.push({ kind, problem: "cut text", detail: `${size}: ${el.textContent?.trim().slice(0, 40)}` });
+      }
+    }
+    return issues;
+  });
+  for (const issue of result) findings.push({ layout, screen, ...issue });
+}
+
+test.beforeAll(async () => {
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  for (let i = 0; i < 40 && !page; i++) {
+    page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith("https://emberdeck.local/"))!;
+    if (!page) await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!page) throw new Error("EmberDeck page not found on the DevTools port.");
+  cdp = await page.context().newCDPSession(page);
+  await page.reload();
+  await page.waitForLoadState("domcontentloaded");
+  const info = await native<{ app?: { isolated?: boolean; version?: string } }>("init");
+  if (!info.app?.isolated) throw new Error("Refusing to run against a host that uses the real profile.");
+  version = info.app.version ?? "";
+  await page.context().addInitScript(installShim, bundle);
+  await page.reload();
+  await page.waitForFunction(() => Boolean((window as any).__showcase), undefined, { timeout: 20_000 });
+  // No media session: the music island would sit over the top centre widgets (a known Home page limitation).
+  await page.evaluate(() => (window as any).__showcaseSetMedia(false));
+  await fs.mkdir(out, { recursive: true });
+});
+test.afterAll(async () => {
+  await fs.writeFile(path.join(out, "report.json"), JSON.stringify(findings, null, 1));
+  const summary = new Map<string, number>();
+  for (const f of findings) summary.set(`${f.kind}: ${f.problem}`, (summary.get(`${f.kind}: ${f.problem}`) ?? 0) + 1);
+  await fs.writeFile(path.join(out, "summary.txt"), [...summary].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}\t${k}`).join("\n") + "\n");
+  await browser?.close();
+});
+
+for (const [name, slots] of Object.entries(layouts)) {
+  test(`layout ${name}`, async () => {
+    test.skip(!!only && !only.some((o) => name.startsWith(o)));
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await useProfile(profileFor(slots));
+    for (const [screen, width, height] of screens) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await page.waitForTimeout(900);
+      await check(name, screen);
+      await page.screenshot({ path: path.join(out, `${name}-${screen}.png`) });
+    }
+  });
+}
+
+/** The variant each new widget shows (class names of its root inside the card), to compare edit mode with the result. */
+async function variants() {
+  return page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
+    const root = item.querySelector<HTMLElement>(".widget-body > *");
+    const r = item.getBoundingClientRect();
+    return [item.dataset.widgetKind ?? "?", `${root?.className ?? "-"} @ ${Math.round(r.width)}x${Math.round(r.height)}`];
+  })));
+}
+/** Edit mode must show what the page shows afterwards: resize a card, release, press Done, compare variants. */
+test("edit drag", async () => {
+  test.skip(!!only && !only.includes("edit"));
+  const userPage = [w("photos", 0, 0, 3, 2), w("powerplan", 3, 0, 4, 2), w("storage", 7, 0, 3, 2), w("friends", 0, 2, 4, 3), w("media", 4, 2, 5, 3)];
+  for (const [screen, width, height] of [["1540x720", 1540, 720], ["1280x760", 1280, 760], ["1024x600", 1024, 600]] as const) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await useProfile(profileFor(userPage));
+    await page.waitForTimeout(1500);
+    const normal = await variants();
+    await page.screenshot({ path: path.join(out, `edit-${screen}-1-normal.png`) });
+    await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
+    await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
+    await page.waitForTimeout(1500);
+    const editing = await variants();
+    await page.screenshot({ path: path.join(out, `edit-${screen}-2-editing.png`) });
+    // Resize the power plan card one column wider and one row taller from its corner, as a person would.
+    const handle = page.locator('.grid-stack-item[data-widget-kind="powerplan"] .ui-resizable-se').first();
+    const box = (await handle.boundingBox())!;
+    const cell = await page.evaluate(() => { const g = document.querySelector<HTMLElement>(".grid-stack")!; return { w: g.clientWidth / 12, h: g.clientHeight / 6 }; });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + box.width / 2 + cell.w * 0.1 * i, box.y + box.height / 2 + cell.h * 0.1 * i);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, `edit-${screen}-3-dragging.png`) });
+    const dragging = await variants();
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    const released = await variants();
+    await page.screenshot({ path: path.join(out, `edit-${screen}-4-released.png`) });
+    await page.waitForTimeout(2000);
+    const settled = await variants();
+    await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+    await page.waitForTimeout(1500);
+    const done = await variants();
+    await page.screenshot({ path: path.join(out, `edit-${screen}-5-done.png`) });
+    for (const kind of Object.keys(done)) {
+      const variant = (v: Record<string, string>) => v[kind]?.split(" @ ")[0];
+      if (variant(normal) !== variant(editing)) findings.push({ layout: "edit", screen, kind, problem: "edit mode shows another variant", detail: `${normal[kind]} → ${editing[kind]}` });
+      if (variant(settled) !== variant(done)) findings.push({ layout: "edit", screen, kind, problem: "variant changes after Done", detail: `${settled[kind]} → ${done[kind]}` });
+      if (variant(released) !== variant(settled)) findings.push({ layout: "edit", screen, kind, problem: "variant changes after release", detail: `${released[kind]} → ${settled[kind]}` });
+      if (variant(dragging) !== variant(released)) findings.push({ layout: "edit", screen, kind, problem: "drag preview differs from result", detail: `${dragging[kind]} → ${released[kind]}` });
+    }
+    await fs.writeFile(path.join(out, `edit-${screen}.json`), JSON.stringify({ normal, editing, dragging, released, settled, done }, null, 1));
+  }
+});
+
+test("light theme and dialogs", async () => {
+  test.skip(!!only && !only.includes("themes"));
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await useProfile(profileFor(layouts.medium2, (p) => { p.settings.style = "winter"; p.settings.decor = { scheme: "light" }; }));
+  await page.waitForTimeout(1500);
+  await check("medium2-light", "1280x720");
+  await page.screenshot({ path: path.join(out, "medium2-light-1280x720.png") });
+  await useProfile(profileFor(layouts.medium, (p) => { p.settings.style = "sakura"; p.settings.decor = { scheme: "light" }; }));
+  await page.waitForTimeout(1500);
+  await check("medium-light", "1280x720");
+  await page.screenshot({ path: path.join(out, "medium-light-1280x720.png") });
+  // Setting up on the card: the symbol search with live prices while typing, and adding a repository.
+  await useProfile(profileFor(layouts.medium2));
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: t("Kurse auswählen"), exact: true }).first().click();
+  await page.getByRole("searchbox", { name: t("Symbol suchen") }).fill("em");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: path.join(out, "setup-markets-1280x720.png") });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: t("Repository hinzufügen"), exact: true }).first().click();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: path.join(out, "setup-github-1280x720.png") });
+  await page.keyboard.press("Escape");
+  void t;
+});

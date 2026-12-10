@@ -87,6 +87,36 @@ public sealed class MediaService
             : manager.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId.Contains(sourceMatch, StringComparison.OrdinalIgnoreCase));
         return session != null && await session.TryPlayAsync();
     }
+    /// <summary>Pauses every session that is playing right now (sleep timer); returns how many accepted.</summary>
+    public async Task<int> PauseAllAsync()
+    {
+        var count = 0;
+        foreach (var session in (await ManagerAsync()).GetSessions())
+            try
+            {
+                if (session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && await session.TryPauseAsync()) count++;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { Log.Error("media-pause", ex); }
+        return count;
+    }
+    /// <summary>The current track for the sleep timer: a key that changes with the track, whether it plays, and the
+    /// seconds left in it (null when the player reports no timeline).</summary>
+    public async Task<(string? Key, bool Playing, double? Left)> TrackAsync()
+    {
+        var session = (await ManagerAsync()).GetCurrentSession();
+        if (session == null) return (null, false, null);
+        var properties = await session.TryGetMediaPropertiesAsync();
+        var playing = session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        var timeline = session.GetTimelineProperties();
+        double? left = null;
+        if (timeline.EndTime > TimeSpan.Zero)
+        {
+            var reported = timeline.LastUpdatedTime;
+            var elapsed = playing && reported.Year > 2000 && reported <= DateTimeOffset.UtcNow ? (DateTimeOffset.UtcNow - reported).TotalSeconds : 0;
+            left = Math.Max(0, (timeline.EndTime - timeline.Position).TotalSeconds - elapsed);
+        }
+        return (session.SourceAppUserModelId + "|" + properties.Title + "|" + properties.Artist, playing, left);
+    }
     public async Task<bool> HasSessionAsync(string sourceMatch) =>
         (await ManagerAsync()).GetSessions().Any(s => s.SourceAppUserModelId.Contains(sourceMatch, StringComparison.OrdinalIgnoreCase));
     public async Task<bool> ControlAsync(JsonNode args)
