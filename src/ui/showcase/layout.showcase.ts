@@ -245,6 +245,43 @@ test("edit drag", async () => {
   }
 });
 
+/** Places of all cards (grid units) as GridStack has them. */
+async function places() {
+  return page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>(".grid-stack > .grid-stack-item[data-widget-kind]")].map((item) =>
+    [item.dataset.widgetKind ?? "?", `${item.getAttribute("gs-x")},${item.getAttribute("gs-y")} ${item.getAttribute("gs-w")}x${item.getAttribute("gs-h")}`])));
+}
+/** Widening a card next to another one pushes the neighbour aside, as before (user report). */
+test("edit push", async () => {
+  test.skip(!!only && !only.includes("push"));
+  const userPage = [w("photos", 0, 0, 3, 3), w("powerplan", 3, 0, 4, 3), w("markets", 7, 0, 2, 3), w("friends", 0, 3, 4, 3), w("media", 4, 3, 5, 3)];
+  for (const [screen, width, height] of [["1280x760", 1280, 760], ["1540x720", 1540, 720]] as const) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await useProfile(profileFor(userPage));
+    await page.waitForTimeout(1200);
+    await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
+    await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
+    await page.waitForTimeout(1200);
+    const before = await places();
+    const handle = page.locator('.grid-stack-item[data-widget-kind="powerplan"] .ui-resizable-se').first();
+    const box = (await handle.boundingBox())!;
+    const cellW = await page.evaluate(() => document.querySelector<HTMLElement>(".grid-stack")!.clientWidth / 12);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(box.x + box.width / 2 + cellW * 1.2 * i / 12, box.y + box.height / 2);
+    await page.waitForTimeout(400);
+    const during = await places();
+    await page.screenshot({ path: path.join(out, `push-${screen}-1-dragging.png`) });
+    await page.mouse.up();
+    await page.waitForTimeout(600);
+    const after = await places();
+    await page.screenshot({ path: path.join(out, `push-${screen}-2-released.png`) });
+    await fs.writeFile(path.join(out, `push-${screen}.json`), JSON.stringify({ before, during, after }, null, 1));
+    if (after.powerplan === before.powerplan) findings.push({ layout: "push", screen, kind: "powerplan", problem: "widening next to a card did not work", detail: `${before.powerplan} → ${after.powerplan}; markets ${before.markets} → ${after.markets}` });
+    await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+    await page.waitForTimeout(600);
+  }
+});
+
 test("light theme and dialogs", async () => {
   test.skip(!!only && !only.includes("themes"));
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });

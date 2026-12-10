@@ -68,8 +68,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Drives, batteries and power plans are only read while something on the screen shows them.
 - Widget titles that do not fit end with "…" instead of being cut off.
 - **Resizing a widget shows the result:** while you drag a corner, the card snaps to the size it will have and shows
-  its content as it will look after you let go. If there is no room, the frame turns red with **No room** instead of
-  showing a size that then jumps back.
+  its content as it will look after you let go. Widening a card into its neighbour moves the neighbour aside when there
+  is room next to it. If there is no room, the frame turns red with **No room** instead of showing a size that then
+  jumps back.
 - Notes are written in a large editor over the whole screen instead of inside the card.
 - The **Media** widget no longer shows the weather by default while nothing plays. The idle card offers **Show weather
   while nothing plays** (or **Choose a weather location**) as a one-tap switch.

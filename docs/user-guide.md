@@ -114,8 +114,8 @@ on the current page.
 1. Open **Settings** and tap **Customise layout**. EmberDeck switches to the Home view.
 2. **Move** a widget by dragging its title bar. **Resize** it from the corner at the bottom right. On touch, simply
    drag; there is no need to hold first. While you resize, the card snaps to the size it will get and shows its
-   content as it will look; a dashed frame follows your finger. If there is no room, the frame turns red with **No
-   room**.
+   content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
+   next to it (cards below move down). If there is no room, the frame turns red with **No room**.
 3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
    for example "lautstarke" or "sound"). If the new widget does not fit, EmberDeck puts it on a new page.
 4. **Page** adds a page. An empty page offers to delete it again.

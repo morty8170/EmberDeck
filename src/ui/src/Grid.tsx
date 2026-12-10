@@ -5,6 +5,7 @@ import "gridstack/dist/gridstack.min.css";
 import { widgetCatalog } from "./profile";
 import type { Orientation, Page, Widget } from "./types";
 import { PORTRAIT_COLUMNS, PORTRAIT_ROWS, portraitLayout, resolveOrientation, type Placement } from "./portrait";
+import { roomToTheRight } from "./gridPush";
 import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
@@ -147,6 +148,23 @@ export function WidgetGrid({
         content.style.bottom = "auto";
         const pointer = item.getBoundingClientRect(), place = holder.getBoundingClientRect();
         const cellW = root.current.clientWidth / cols, cellH = root.current.clientHeight / rows;
+        // Widened into a neighbour: move it aside to the right if there is room, then let GridStack try again.
+        const node = (item as HTMLElement & { gridstackNode?: GridStackNode }).gridstackNode;
+        if (node?.id && pointer.width - place.width > cellW * 0.6) {
+          const boxes = instance.engine.nodes.filter((n) => n.id).map((n) => ({ id: String(n.id), x: n.x ?? 0, y: n.y ?? 0, w: n.w ?? 1, h: n.h ?? 1 }));
+          const card = boxes.find((b) => b.id === String(node.id));
+          const moves = card ? roomToTheRight(boxes, card, Math.round(pointer.width / cellW), cols) : null;
+          if (moves) {
+            syncing.current = true;
+            try {
+              for (const move of moves) {
+                const el = instance.engine.nodes.find((n) => String(n.id) === move.id)?.el;
+                if (el) instance.update(el, { x: move.x });
+              }
+            } finally { syncing.current = false; }
+            delete (node as GridStackNode & { _lastTried?: unknown })._lastTried;
+          }
+        }
         if (pointer.width - place.width > cellW * 0.6 || pointer.height - place.height > cellH * 0.6) item.setAttribute("data-blocked", blockedText);
         else item.removeAttribute("data-blocked");
       }
