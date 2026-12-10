@@ -250,6 +250,7 @@ async function places() {
   return page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>(".grid-stack > .grid-stack-item[data-widget-kind]")].map((item) =>
     [item.dataset.widgetKind ?? "?", `${item.getAttribute("gs-x")},${item.getAttribute("gs-y")} ${item.getAttribute("gs-w")}x${item.getAttribute("gs-h")}`])));
 }
+const shrinkLog: string[] = [];
 /** Widening a card next to another one pushes the neighbour aside, as before (user report). */
 test("edit push", async () => {
   test.skip(!!only && !only.includes("push"));
@@ -277,9 +278,35 @@ test("edit push", async () => {
     await page.screenshot({ path: path.join(out, `push-${screen}-2-released.png`) });
     await fs.writeFile(path.join(out, `push-${screen}.json`), JSON.stringify({ before, during, after }, null, 1));
     if (after.powerplan === before.powerplan) findings.push({ layout: "push", screen, kind: "powerplan", problem: "widening next to a card did not work", detail: `${before.powerplan} → ${after.powerplan}; markets ${before.markets} → ${after.markets}` });
+    // Shrinking (user report): narrower and lower in small steps; the card while dragging (size, variant, picture) must
+    // match the result after release.
+    const card = async () => page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>('.grid-stack-item[data-widget-kind="powerplan"] > .grid-stack-item-content')!;
+      const r = content.getBoundingClientRect();
+      return `${content.querySelector(".widget-body > *")?.className} @ ${Math.round(r.width)}x${Math.round(r.height)} rows=${new Set([...content.querySelectorAll(".plan-list > button")].map((b) => Math.round(b.getBoundingClientRect().top))).size}`;
+    });
+    for (const [step, dx, dy] of [["a", -1.4, 0], ["b", -1.6, -1.3], ["c", 1.0, 0], ["d", 1.0, 0], ["e", 0.6, 1.2], ["f", -0.7, 0], ["g", -1.0, 0], ["h", -0.6, -1.0]] as const) {
+      const corner = (await page.locator('.grid-stack-item[data-widget-kind="powerplan"] .ui-resizable-se').first().boundingBox())!;
+      const cellH = await page.evaluate(() => document.querySelector<HTMLElement>(".grid-stack")!.clientHeight / 6);
+      await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++) await page.mouse.move(corner.x + corner.width / 2 + cellW * dx * i / 12, corner.y + corner.height / 2 + cellH * dy * i / 12);
+      await page.waitForTimeout(400);
+      const dragV = await card();
+      const dragShot = await page.locator('.grid-stack-item[data-widget-kind="powerplan"] > .grid-stack-item-content').first().screenshot();
+      await page.mouse.up();
+      await page.waitForTimeout(700);
+      const relV = await card();
+      const relShot = await page.locator('.grid-stack-item[data-widget-kind="powerplan"] > .grid-stack-item-content').first().screenshot();
+      await fs.writeFile(path.join(out, `shrink-${screen}-${step}-dragging.png`), dragShot);
+      await fs.writeFile(path.join(out, `shrink-${screen}-${step}-released.png`), relShot);
+      shrinkLog.push(`${screen} ${step}: ${dragV} | ${relV}`);
+      if (dragV !== relV) findings.push({ layout: "shrink", screen, kind: "powerplan", problem: "drag preview differs from result", detail: `${step}: ${dragV} → ${relV}` });
+    }
     await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
     await page.waitForTimeout(600);
   }
+  await fs.writeFile(path.join(out, "shrink.txt"), shrinkLog.join("\n") + "\n");
 });
 
 test("light theme and dialogs", async () => {
