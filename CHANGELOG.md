@@ -6,6 +6,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-11
+
 ### Added
 
 - **Model names in the hardware widget:** CPU, GPU and RAM show what they are, for example "Ryzen 7 7800X3D",
@@ -437,7 +439,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.25.0
 [0.24.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.24.0
 [0.23.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.23.0
 [0.22.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.22.1

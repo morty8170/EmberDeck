@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
-    <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets\EmberDeck.ico</ApplicationIcon><Version>0.24.0</Version><Product>EmberDeck</Product><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><!-- The release is published for win-x64: the lock file always pins that runtime graph too. --><RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets\EmberDeck.ico</ApplicationIcon><Version>0.25.0</Version><Product>EmberDeck</Product><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><!-- The release is published for win-x64: the lock file always pins that runtime graph too. --><RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\CpuSample.cs" Link="Services\CpuSample.cs" />
