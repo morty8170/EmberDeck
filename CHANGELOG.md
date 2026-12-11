@@ -6,6 +6,15 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- Spotify: **Liked songs** and **Recently played** only said "Spotify is not reachable right now". Spotify had blocked
+  these parts of the library for the app for about 12 hours, because EmberDeck checked whether the playing song is a
+  liked one with every player refresh (every 15-30 s, all day). The check now happens once per song (again after 10
+  minutes), library lists are kept for a minute instead of being asked for on every tab change, and during a pause
+  EmberDeck no longer asks Spotify at all. The library names the real reason and until when Spotify pauses, and shows
+  the last list it loaded meanwhile.
+
 ## [0.25.1] - 2026-12-11
 
 ### Fixed

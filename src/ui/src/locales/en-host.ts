@@ -284,6 +284,7 @@ export const enHost: Record<string, string> = {
   "Spotify lehnt den Zugang ab. Bitte neu verbinden.": "Spotify rejects the access. Please connect again.",
   "Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).": "Spotify does not allow this for your own app (Development Mode).",
   "Spotify bittet um eine kurze Pause.": "Spotify asks for a short break.",
+  "Spotify bittet um eine Pause: wieder möglich um {time} Uhr.": "Spotify asks for a break: possible again at {time}.",
   "Spotify antwortet mit Fehler {code}.": "Spotify answers with error {code}.",
   "Unbekannte Spotify-Ansicht.": "Unknown Spotify view.",
   "Unbekannter Spotify-Eintrag.": "Unknown Spotify item.",

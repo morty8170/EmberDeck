@@ -24,6 +24,11 @@ public sealed class SpotifyService : IDisposable
     private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(12));
     private readonly string _configPath = AppPaths.FilePath("spotify.json");
     private readonly Dictionary<string, string?> _covers = [];
+    /// <summary>Endpoints Spotify asked to leave alone (HTTP 429) and until when. Asking again during the pause can
+    /// make it longer, so EmberDeck waits for the time Spotify names in Retry-After.</summary>
+    private readonly Dictionary<string, DateTimeOffset> _paused = [];
+    private readonly SpotifyLists _lists = new();
+    private readonly LikedCache _liked = new();
     private string? _access; private DateTimeOffset _accessUntil;
     private string? _user;
     private bool? _premium;
@@ -164,8 +169,26 @@ public sealed class SpotifyService : IDisposable
         return _access!;
     }
 
+    /// <summary>How long Spotify wants a pause after HTTP 429: Retry-After (seconds or a date), 30 s when missing,
+    /// at least 5 s and at most a day.</summary>
+    internal static TimeSpan PauseFor(RetryConditionHeaderValue? retry, DateTimeOffset now)
+    {
+        var wait = retry?.Delta ?? (retry?.Date is { } date ? date - now : TimeSpan.FromSeconds(30));
+        return wait < TimeSpan.FromSeconds(5) ? TimeSpan.FromSeconds(5) : wait > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : wait;
+    }
+    /// <summary>The endpoint a pause applies to (path without query).</summary>
+    internal static string Endpoint(string path) => path.Split('?')[0];
+    /// <summary>What the person reads during a pause: short ones as before, longer ones with the time it ends.</summary>
+    internal static string PauseMessage(DateTimeOffset until, DateTimeOffset now) => until - now <= TimeSpan.FromMinutes(2)
+        ? "Spotify bittet um eine kurze Pause."
+        : $"Spotify bittet um eine Pause: wieder möglich um {until.ToLocalTime():HH:mm} Uhr.";
+
     private async Task<JsonNode?> CallAsync(HttpMethod method, string path, object? body = null)
     {
+        var endpoint = Endpoint(path);
+        lock (_paused)
+            if (_paused.TryGetValue(endpoint, out var pausedUntil) && pausedUntil > DateTimeOffset.UtcNow)
+                throw new InvalidDataException(PauseMessage(pausedUntil, DateTimeOffset.UtcNow));
         var token = await AccessAsync();
         using var request = new HttpRequestMessage(method, "https://api.spotify.com/v1/" + path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -181,7 +204,14 @@ public sealed class SpotifyService : IDisposable
         if (reason == "NO_ACTIVE_DEVICE" || response.StatusCode == HttpStatusCode.NotFound && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.");
         if (response.StatusCode == HttpStatusCode.Unauthorized) { _access = null; throw new InvalidDataException("Spotify lehnt den Zugang ab. Bitte neu verbinden."); }
         if (response.StatusCode == HttpStatusCode.Forbidden) throw new InvalidDataException("Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).");
-        if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new InvalidDataException("Spotify bittet um eine kurze Pause.");
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var wait = PauseFor(response.Headers.RetryAfter, now);
+            lock (_paused) _paused[endpoint] = now + wait;
+            Log.Error("spotify-pause", new InvalidDataException("Spotify 429"), $"{endpoint} {Math.Round(wait.TotalSeconds)}s");
+            throw new InvalidDataException(PauseMessage(now + wait, now));
+        }
         throw new InvalidDataException($"Spotify antwortet mit Fehler {(int)response.StatusCode}.");
     }
 
@@ -190,6 +220,9 @@ public sealed class SpotifyService : IDisposable
         try { _user = (await CallAsync(HttpMethod.Get, "me"))?["display_name"]?.GetValue<string>(); }
         catch (InvalidDataException) { }
     }
+
+    private Task<object> ListAsync(string part, Func<Task<List<object?>>> load) => _lists.GetAsync(part, load);
+    private void Outdated(string part) => _lists.Outdated(part);
 
     /// <summary>One part of the library for the Spotify panel.</summary>
     public async Task<object> ReadAsync(string part, string? query)
@@ -202,8 +235,14 @@ public sealed class SpotifyService : IDisposable
                     var item = player?["item"];
                     var liked = false;
                     if (item?["uri"]?.GetValue<string>() is { } uri && uri.StartsWith("spotify:track:", StringComparison.Ordinal))
-                        try { liked = (await CallAsync(HttpMethod.Get, "me/library/contains?uris=" + Uri.EscapeDataString(uri)))?.AsArray().FirstOrDefault()?.GetValue<bool>() == true; }
-                        catch (InvalidDataException) { }
+                    {
+                        // Asked once per track (and again after 10 minutes), not with every player refresh: checking it
+                        // every 15-30 s all day used up Spotify's allowance for the app (HTTP 429 for about 12 hours).
+                        if (_liked.Get(uri) is { } known) liked = known;
+                        else
+                            try { liked = (await CallAsync(HttpMethod.Get, "me/library/contains?uris=" + Uri.EscapeDataString(uri)))?.AsArray().FirstOrDefault()?.GetValue<bool>() == true; _liked.Set(uri, liked); }
+                            catch (InvalidDataException) { }
+                    }
                     return new { active = player != null, playing = player?["is_playing"]?.GetValue<bool>() == true, device = Device(player?["device"]), track = Track(item, await CoverAsync(item)), liked, premium = _premium, user = _user };
                 }
             case "queue":
@@ -214,27 +253,30 @@ public sealed class SpotifyService : IDisposable
                     return new { current = Track(queue?["currently_playing"], await CoverAsync(queue?["currently_playing"])), items };
                 }
             case "playlists":
+                return await ListAsync("playlists", async () =>
                 {
                     var list = await CallAsync(HttpMethod.Get, "me/playlists?limit=50");
                     var items = new List<object?>();
                     foreach (var p in list?["items"]?.AsArray() ?? [])
                         items.Add(new { uri = p?["uri"]?.GetValue<string>(), name = p?["name"]?.GetValue<string>(), owner = p?["owner"]?["display_name"]?.GetValue<string>(), count = p?["items"]?["total"]?.GetValue<int>() ?? p?["tracks"]?["total"]?.GetValue<int>(), cover = await CoverUrlAsync(p?["images"]) });
-                    return new { items };
-                }
+                    return items;
+                });
             case "liked":
+                return await ListAsync("liked", async () =>
                 {
                     var list = await CallAsync(HttpMethod.Get, "me/tracks?limit=50");
                     var items = new List<object?>();
                     foreach (var t in list?["items"]?.AsArray() ?? []) items.Add(Track(t?["track"], await CoverAsync(t?["track"])));
-                    return new { items };
-                }
+                    return items;
+                });
             case "recent":
+                return await ListAsync("recent", async () =>
                 {
                     var list = await CallAsync(HttpMethod.Get, "me/player/recently-played?limit=30");
                     var items = new List<object?>();
                     foreach (var t in list?["items"]?.AsArray() ?? []) items.Add(Track(t?["track"], await CoverAsync(t?["track"])));
-                    return new { items };
-                }
+                    return items;
+                });
             case "devices":
                 return new { items = (await CallAsync(HttpMethod.Get, "me/player/devices"))?["devices"]?.AsArray().Select(Device).ToArray() ?? [] };
             case "search":
@@ -279,7 +321,11 @@ public sealed class SpotifyService : IDisposable
             case "like":
             case "unlike":
                 if (!Valid(uri, "track", "episode")) throw new InvalidDataException("Unbekannter Spotify-Eintrag.");
-                await CallAsync(args["action"]!.GetValue<string>() == "like" ? HttpMethod.Put : HttpMethod.Delete, "me/library?uris=" + Uri.EscapeDataString(uri!)); return true;
+                var like = args["action"]!.GetValue<string>() == "like";
+                await CallAsync(like ? HttpMethod.Put : HttpMethod.Delete, "me/library?uris=" + Uri.EscapeDataString(uri!));
+                _liked.Set(uri!, like);
+                Outdated("liked");
+                return true;
             default: throw new InvalidDataException("Unbekannte Spotify-Aktion.");
         }
     }
@@ -319,4 +365,50 @@ public sealed class SpotifyService : IDisposable
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     public void Dispose() { _signIn?.Cancel(); _http.Dispose(); }
+}
+
+/// <summary>Whether a track is in the liked songs, remembered for <see cref="Fresh"/> (Spotify's "contains" check is
+/// limited per app; the heart refreshes every 15-30 s). Liking or removing here updates it at once.</summary>
+internal sealed class LikedCache(Func<DateTimeOffset>? clock = null)
+{
+    public static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
+    private readonly Dictionary<string, (bool Liked, DateTimeOffset At)> _known = [];
+    public bool? Get(string uri) { lock (_known) return _known.TryGetValue(uri, out var k) && _now() - k.At < Fresh ? k.Liked : null; }
+    public void Set(string uri, bool liked) { lock (_known) { if (_known.Count > 200) _known.Clear(); _known[uri] = (liked, _now()); } }
+}
+
+/// <summary>
+/// The last library lists that loaded (liked songs, recently played, playlists). A list younger than <see cref="Fresh"/>
+/// comes from memory, so switching tabs does not ask Spotify again. When loading fails (Spotify pauses the endpoint, no
+/// connection) and a list is known, that list comes back with the reason in <c>stale</c> and its time in <c>at</c>,
+/// instead of an empty page.
+/// </summary>
+internal sealed class SpotifyLists(Func<DateTimeOffset>? clock = null)
+{
+    public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(60);
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
+    private readonly Dictionary<string, (List<object?> Items, DateTimeOffset At, bool Current)> _lists = [];
+
+    public async Task<object> GetAsync(string part, Func<Task<List<object?>>> load)
+    {
+        (List<object?> Items, DateTimeOffset At, bool Current) known;
+        bool has;
+        lock (_lists) has = _lists.TryGetValue(part, out known);
+        if (has && known.Current && _now() - known.At < Fresh) return new { items = known.Items };
+        try
+        {
+            var items = await load();
+            lock (_lists) _lists[part] = (items, _now(), true);
+            return new { items };
+        }
+        catch (Exception ex) when (has && ex is InvalidDataException or HttpRequestException or TaskCanceledException)
+        {
+            return new { items = known.Items, stale = ex is InvalidDataException ? ex.Message : "Spotify ist gerade nicht erreichbar.", at = known.At };
+        }
+    }
+
+    /// <summary>A list changed by an action here (a song liked or removed) is loaded again next time; the old one stays
+    /// as the fallback.</summary>
+    public void Outdated(string part) { lock (_lists) if (_lists.TryGetValue(part, out var known)) _lists[part] = known with { Current = false }; }
 }

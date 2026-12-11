@@ -468,6 +468,7 @@ export const enFeatures: Record<string, string> = {
   "Freunde online": "Friends online",
   "Spotify-Bibliothek öffnen": "Open Spotify library",
   "Spotify ist gerade nicht erreichbar.": "Spotify is not reachable right now.",
+  "Gezeigt wird die Liste von {time} Uhr.": "Showing the list from {time}.",
   "{name} zur Warteschlange": "Add {name} to the queue",
   "{name} abspielen": "Play {name}",
   "Warteschlange": "Queue",

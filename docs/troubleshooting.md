@@ -210,6 +210,11 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
 - **Spotify "port is in use":** another program uses `127.0.0.1:43819`. Close it and connect again. "Invalid redirect
   URI": the redirect URI in the Spotify app must be exactly `http://127.0.0.1:43819/callback`. Playing, the queue and
   device switching need Spotify Premium.
+- **Spotify asks for a break:** Spotify limits how often an app in development mode may read some parts of your
+  library (liked songs, recently played, the heart). When the limit is used up, Spotify blocks those parts for a while,
+  sometimes for hours; the library then says until when (**Spotify bittet um eine Pause: wieder möglich um … Uhr**) and
+  shows the last list it loaded. Playing, the queue, playlists and devices keep working. Nothing to do but wait; asking
+  again during the pause would only make it longer, so EmberDeck waits by itself.
 
 ## Restore my dashboards or start over
 

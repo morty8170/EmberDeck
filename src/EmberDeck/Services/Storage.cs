@@ -40,7 +40,8 @@ public static class AppPaths
 public static class Log
 {
     private static readonly object Gate = new();
-    public static void Error(string area, Exception error)
+    /// <param name="detail">Optional short technical detail without personal data (e.g. an API path and a wait time).</param>
+    public static void Error(string area, Exception error, string? detail = null)
     {
         // Never log provider payloads, commands, credentials or user prompts.
         lock (Gate)
@@ -49,7 +50,10 @@ public static class Log
             {
                 var file = AppPaths.FilePath("emberdeck.log");
                 if (File.Exists(file) && new FileInfo(file).Length > 2_000_000) File.Move(file, file + ".1", true);
-                File.AppendAllText(file, JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult }) + Environment.NewLine);
+                var line = detail == null
+                    ? JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult })
+                    : JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult, detail = detail.Length > 120 ? detail[..120] : detail });
+                File.AppendAllText(file, line + Environment.NewLine);
             }
             catch (IOException) { }
         }

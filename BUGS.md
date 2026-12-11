@@ -31,7 +31,7 @@
 | Medium | Drive temperature and remaining life need the sensor reader | Without the installation for all users (or when the drive does not report them) both stay empty; usage, type, speed and health come from Windows and were checked on NVMe and SATA SSDs, not yet on a hard disk or a USB drive |
 | Medium | Steam friends, GitHub tokens, Twelve Data and parts of Spotify not tried with real accounts | The code follows the official interfaces; liking a song, playing from the library, device switching, the friends list and share prices still need a live check with an account. Checked live: the Spotify sign-in, the playing track, the heart's state and the library opening from the Media widget; reading a Discord text channel and following its new messages; GitHub without a token (a public repository, its releases, Actions and issue templates), RSS/Atom feeds and CoinGecko |
 | Low | The calmer theme motion (24 frames per second) measured on one PC | Load figures in the changelog come from the reference PC (3440 × 1440 window); a panel with another resolution or a slower graphics chip saves a different amount. Settings previews keep the display's rate |
-| Medium | Spotify limits set by Spotify | Own app in development mode: at most 5 people, the app owner needs Premium; playing, queue and device switching need Premium; search at most 10 results per kind. Spotify may change these rules |
+| Medium | Spotify limits set by Spotify | Own app in development mode: at most 5 people, the app owner needs Premium; playing, queue and device switching need Premium; search at most 10 results per kind. Spotify also limits how often such an app may read parts of the library (liked songs, recently played, the liked check, the profile); when that is used up it pauses them for hours (seen: about 12 h). EmberDeck waits for that time, shows the last list and the end of the pause; during a pause the heart shows "not liked". Spotify may change these rules |
 | Medium | Discord text channels only for applications you are a tester of, and read-only | Discord grants `messages.read` only to its own testers and developers; EmberDeck cannot send messages through the local interface and opens the channel in Discord instead |
 | Low | Steam friend groups are not available | Steam's Web API has no friend categories; EmberDeck offers favourites. The friends list must be public for the Web API |
 | Low | Market data coverage and delays | Twelve Data's free plan covers mainly US exchanges and may be delayed; CoinGecko without a key updates at most every 15 minutes. Price alerts are only checked while the widget refreshes |
@@ -41,6 +41,8 @@
 
 ## Fixed
 
+- Unreleased: Spotify liked songs and recently played only showed "not reachable": Spotify had paused them for about
+  12 hours because the heart asked "is this song liked?" with every player refresh; the real reason was hidden.
 - Unreleased (0.25.1): The tour of what's new froze on its last step behind a full-screen shade, because its card was
   placed off screen when the highlighted settings entry was scrolled out of view.
 - Unreleased: Epic Games games (for example Fortnite) were missing from the library and could not be started since

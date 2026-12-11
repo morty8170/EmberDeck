@@ -6,7 +6,7 @@ import { useDeck } from "./DeckContext";
 import { call } from "./bridge";
 import { Dialog } from "./dialogs";
 import { openSettings } from "./SteamFriends";
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 
 type Track = { uri?: string; name?: string; artists?: string; album?: string; cover?: string | null; duration?: number };
 type Playlist = { uri?: string; name?: string; owner?: string; count?: number; cover?: string | null };
@@ -96,22 +96,30 @@ export function SpotifyConnectHint({ source }: { source?: string }) {
 }
 
 type Part = "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
+/** A library list the host kept because Spotify did not answer: the reason and when the list was loaded. */
+type Stale = { stale?: string; at?: string };
+/** Shown above a kept list: why it is not fresh and from when it is. */
+function StaleNote({ data }: { data: Stale | null }) {
+  if (!data?.stale) return null;
+  const at = data.at ? new Date(data.at) : null;
+  return <p className="info-box">{t(data.stale)}{at && !Number.isNaN(at.getTime())
+    ? " " + t("Gezeigt wird die Liste von {time} Uhr.", { time: at.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : ""}</p>;
+}
 function usePart<T>(part: Part, active: boolean, query = "", stamp = 0) {
-  const { run } = useDeck();
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<(T & Stale) | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!active) return;
     if (part === "search" && !query.trim()) { setData(null); return; }
     let live = true;
     setError("");
-    const timer = window.setTimeout(() => void run<T>("spotify.read", { part, query }).then((r) => {
-      if (!live) return;
-      if (r === undefined) setError(t("Spotify ist gerade nicht erreichbar."));
-      setData(r ?? null);
-    }), part === "search" ? 400 : 0);
+    // The real reason (for example Spotify asking for a pause until a certain time) instead of a general text.
+    const timer = window.setTimeout(() => void call<T & Stale>("spotify.read", { part, query })
+      .then((r) => { if (live) setData(r ?? null); })
+      .catch((e: unknown) => { if (!live) return; setData(null); setError(e instanceof Error && e.message ? t(e.message) : t("Spotify ist gerade nicht erreichbar.")); }),
+      part === "search" ? 400 : 0);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [part, active, query, stamp, run]);
+  }, [part, active, query, stamp]);
   return { data, error };
 }
 
@@ -173,6 +181,7 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
       {tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={part === id} className={part === id ? "active" : ""} onClick={() => { setPart(id); setFilter(""); }}>{label}</button>)}
     </div>
     {(part === "playlists" || part === "liked") && <input type="search" className="sp-filter" value={filter} placeholder={t("Filtern …")} aria-label={t("Filtern")} onChange={(e) => setFilter(e.target.value)} />}
+    {(part === "playlists" || part === "liked" || part === "recent") && <StaleNote data={{ playlists, liked, recent }[part].data} />}
     {part === "queue" && (!queue.data ? (queue.error ? <p className="info-box warn">{queue.error}</p> : loading)
       : <div className="sp-list">
         {queue.data.current && <><h3>{t("Jetzt")}</h3><TrackRow track={queue.data.current} /></>}
