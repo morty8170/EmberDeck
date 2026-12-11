@@ -23,12 +23,26 @@ public static class MonitorService
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 1; }
     }
     public static MonitorInfo Find(string id) => Read().FirstOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Monitor ist nicht angeschlossen. Bitte erneut zuordnen.");
+    /// <summary>Puts the window exactly onto the monitor (physical pixels). Moving onto a monitor with another Windows
+    /// scaling makes Windows send WM_DPICHANGED during the move, and WPF then resizes the window by the scaling ratio:
+    /// on a portrait 1080 × 1920 panel at 125 % next to a 100 % main monitor the deck ended up wider than the screen.
+    /// So the bounds are checked afterwards and set again; the second time the window is already on the target monitor
+    /// and no scaling change happens.</summary>
     public static void Place(Window window, MonitorInfo screen)
     {
         window.WindowState = WindowState.Normal;
         var handle = new WindowInteropHelper(window).EnsureHandle();
-        SetWindowPos(handle, IntPtr.Zero, screen.X, screen.Y, screen.Width, screen.Height, 0x0010 | 0x0004);
+        for (var attempt = 0; attempt < 3 && !Fits(handle, screen); attempt++)
+            SetWindowPos(handle, IntPtr.Zero, screen.X, screen.Y, screen.Width, screen.Height, 0x0010 | 0x0004);
     }
+
+    /// <summary>Whether the window covers exactly this monitor (one pixel of tolerance).</summary>
+    public static bool Fits(IntPtr handle, MonitorInfo screen) =>
+        GetWindowRect(handle, out var r) && Covers(r.Left, r.Top, r.Right, r.Bottom, screen);
+
+    internal static bool Covers(int left, int top, int right, int bottom, MonitorInfo screen) =>
+        Math.Abs(left - screen.X) <= 1 && Math.Abs(top - screen.Y) <= 1
+        && Math.Abs(right - (screen.X + screen.Width)) <= 1 && Math.Abs(bottom - (screen.Y + screen.Height)) <= 1;
     public static uint? Brightness(string id, uint? value = null)
     {
         var screen = Find(id); var hMonitor = MonitorFromPoint(new PointNative { X = screen.X + screen.Width / 2, Y = screen.Y + screen.Height / 2 }, 2);
@@ -45,6 +59,8 @@ public static class MonitorService
     }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct DisplayDevice { public int Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description; public int Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceId; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key; }
     [StructLayout(LayoutKind.Sequential)] private struct PointNative { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct RectNative { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr handle, out RectNative rect);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct PhysicalMonitor { public IntPtr Handle; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevices(string name, uint index, ref DisplayDevice device, uint flags);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);

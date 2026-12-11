@@ -65,6 +65,9 @@ message opens the overview.
 - In EmberDeck open **Settings → Windows & monitor** and choose the screen. In the first-run setup, select the
   screen on the map and choose **Show on this screen**.
 - If the panel is unplugged while EmberDeck runs, EmberDeck minimises and returns when the panel is back.
+- **The deck is cut off at the edge** (seen on a portrait 1080 × 1920 panel with a different Windows scaling than the
+  main monitor): update to the latest version. EmberDeck now checks every two seconds that it covers exactly its
+  panel and puts itself back after a change of scaling, resolution or orientation.
 - USB panels sometimes need their own driver or a separate power supply; check the panel's manual.
 
 ## Touching the panel controls the wrong screen

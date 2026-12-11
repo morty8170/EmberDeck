@@ -190,6 +190,7 @@ public partial class MainWindow : Window
         {
             // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
             ApplyTaskbar();
+            KeepOnPanel();
             // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
             // (until 0.23 a hanging part froze everything and "Windows-Daten sind veraltet" appeared).
             var sensors = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
@@ -772,6 +773,25 @@ public partial class MainWindow : Window
             ApplyTaskbar();
         }
         catch (Exception ex) { Log.Error("display-restore", ex); }
+    }
+    /// <summary>
+    /// In full screen the deck covers exactly its panel. Windows can change the window behind EmberDeck's back: a new
+    /// scaling, resolution or orientation of a monitor (WPF then resizes the window by the scaling ratio), a monitor
+    /// that is reconnected. Every update checks the bounds and puts the window back, so the deck never sticks out of
+    /// the screen (seen on a portrait 1080 × 1920 panel at 125 %).
+    /// </summary>
+    private void KeepOnPanel()
+    {
+        try
+        {
+            var settings = _profile?["settings"];
+            if (_panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
+            var id = settings["displayId"]?.GetValue<string>();
+            if (MonitorService.Read().FirstOrDefault(m => m.Id == id) is not { } panel) return;
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero && !MonitorService.Fits(handle, panel)) MonitorService.Place(this, panel);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { LogOnce("display-keep", ex); }
     }
     /// <summary>No Windows taskbar on the panel (setting "Taskleiste auf dem Panel ausblenden", default on).</summary>
     private void ApplyTaskbar()
