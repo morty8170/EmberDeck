@@ -12,6 +12,52 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.25.0", [
+    "Epic-Games-Spiele wie Fortnite sind mit dem neuen Epic-Launcher wieder in der Bibliothek und starten.",
+    "Wünsche aus der Community: Modellnamen im Hardware-Widget, das Theme „Schlicht“, abschaltbare Audio-Insel und auf Wunsch OLED-Schutz im Standby.",
+    "Tippen aufs Touchpanel zieht den Mauszeiger nicht mehr weg; „OLED-Schutz beenden“ verdeckt keine Dialoge mehr.",
+  ], [
+    "Epic Games games such as Fortnite are back in the library and start again with Epic's new launcher.",
+    "Wished for in the community: model names in the hardware widget, the flat dark theme, an audio island you can turn off and, if you like, OLED protection in Standby.",
+    "Tapping the touch panel no longer pulls the mouse cursor away; “End OLED protection” no longer covers dialogs.",
+  ], {
+    de: {
+      added: [
+        "Modellnamen im Hardware-Widget: CPU, GPU und RAM zeigen etwa „Ryzen 7 7800X3D“, „RTX 4070“ oder „32 GB DDR5-6000“; kleinere Karten kürzen nach ganzen Wörtern. Lokal ausgelesen, abschaltbar mit „Modellnamen zeigen“.",
+        "Standby kann den OLED-Schutz einschalten („Auch OLED-Schutz einschalten“, standardmäßig aus): nicht, solange Musik oder ein Video läuft, etwas im Vollbild offen ist oder Gaming, Medien oder Discord zutrifft; jede Eingabe beendet ihn.",
+        "Neues Theme „Schlicht“: fast schwarze Karten mit feinem Rand, ein oranger Akzent, kein Glas und keine Effekte.",
+        "Die Audio-Insel lässt sich unter Einstellungen → Darstellung abschalten.",
+      ],
+      changed: [
+        "„OLED-Schutz beenden“ über der Menüleiste erscheint nur noch, wenn die Seite keine OLED-Kachel hat, und liegt nie über Dialogen oder den Einstellungen.",
+        "Der Hinweis auf dem schwarzen Bildschirm bleibt die ganze Zeit sichtbar, gedimmt und langsam wandernd, damit nichts einbrennt.",
+      ],
+      fixed: [
+        "Epic-Games-Spiele fehlten seit dem neuen Epic-Launcher in der Bibliothek und ließen sich nicht starten; ein noch gelistetes Spiel verschwand beim Start.",
+        "Tippen aufs Touchpanel zog den Mauszeiger dorthin; er sprang zurück, blieb aber unsichtbar.",
+        "Ein angetippter Spotify-Lieblingssong spielte allein statt mit den folgenden weiter.",
+        "Discord wurde abgelehnt, wenn EmberDeck und Discord beide mit Administratorrechten liefen.",
+      ],
+    },
+    en: {
+      added: [
+        "Model names in the hardware widget: CPU, GPU and RAM show for example “Ryzen 7 7800X3D”, “RTX 4070” or “32 GB DDR5-6000”; smaller cards shorten by whole words. Read locally, switch off with “Show model names”.",
+        "Standby can turn on OLED protection (“Also turn on OLED protection”, off by default): not while music or a video plays, something runs full screen or Gaming, Media or Discord applies; any input ends it.",
+        "New flat dark theme: near-black cards with a thin border, one orange accent, no glass and no effects.",
+        "The audio island can be switched off under Settings → Appearance.",
+      ],
+      changed: [
+        "“End OLED protection” above the menu bar only appears when the page has no OLED tile and never covers dialogs or the settings.",
+        "The hint on the black screen stays visible the whole time, dim and slowly drifting so nothing burns in.",
+      ],
+      fixed: [
+        "Epic Games games were missing from the library since Epic's new launcher and could not be started; a game still listed disappeared when started.",
+        "Tapping the touch panel pulled the mouse cursor onto it; it jumped back but stayed invisible.",
+        "A tapped Spotify liked song played alone instead of continuing with the following songs.",
+        "Discord was refused when EmberDeck and Discord both ran with administrator rights.",
+      ],
+    },
+  }),
   release("0.24.0", [
     "Deutlich weniger Rechenlast: ruhigere Theme-Animationen, Album-Cover werden nur noch einmal übertragen, und ein hängender Teil hält die Aktualisierung nicht mehr an.",
     "Verbundene Integrationen sehen verbunden aus: grüner Haken, „Ersetzen“ und „Entfernen“ statt leerer Felder; Spotify im Medien-Widget und Discord-Textkanäle mit einem Tipp in der Discord-Ansicht.",
