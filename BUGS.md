@@ -41,6 +41,7 @@
 
 ## Fixed
 
+- Unreleased: In the media view a long song title pushed the play controls below the edge of the player card.
 - Unreleased: Spotify liked songs and recently played only showed "not reachable": Spotify had paused them for about
   12 hours because the heart asked "is this song liked?" with every player refresh; the real reason was hidden.
 - Unreleased (0.25.1): The tour of what's new froze on its last step behind a full-screen shade, because its card was

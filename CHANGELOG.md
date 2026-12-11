@@ -8,6 +8,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- Media view: a long song title pushed the play controls below the edge of the player card. The title now also
+  follows the card's height, uses two lines where there is room and one line with "…" otherwise; the controls always
+  stay inside the card.
+
 - Spotify: **Liked songs** and **Recently played** only said "Spotify is not reachable right now". Spotify had blocked
   these parts of the library for the app for about 12 hours, because EmberDeck checked whether the playing song is a
   liked one with every player refresh (every 15-30 s, all day). The check now happens once per song (again after 10
