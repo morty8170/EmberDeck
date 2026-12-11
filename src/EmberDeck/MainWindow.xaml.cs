@@ -162,8 +162,11 @@ public partial class MainWindow : Window
     }
     private IntPtr SessionHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        const int QueryEndSession = 0x0011, EndSession = 0x0016;
+        const int QueryEndSession = 0x0011, EndSession = 0x0016, DpiChanged = 0x02E0, DisplayChange = 0x007E;
         if (message == QueryEndSession) { handled = true; return new IntPtr(1); }
+        // New scaling or resolution: check the full-screen bounds right away (after WPF has handled the message), not
+        // only with the next update.
+        if (message is DpiChanged or DisplayChange) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => KeepOnPanel());
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
         if (message == EndSession && wParam != IntPtr.Zero)
         {
@@ -190,13 +193,14 @@ public partial class MainWindow : Window
         {
             // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
             ApplyTaskbar();
-            KeepOnPanel();
+            var monitors = MonitorService.Read();
+            KeepOnPanel(monitors);
             // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
             // (until 0.23 a hanging part froze everything and "Windows-Daten sind veraltet" appeared).
             var sensors = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
             _lastSensors = sensors;
             _notifications.CheckSensors(sensors, _profile);
-            var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["hardwareNames"] = HardwareNames.Current is { } hardwareNames ? JsonOptions.Node(hardwareNames) : null, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(MonitorService.Read()), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
+            var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["hardwareNames"] = HardwareNames.Current is { } hardwareNames ? JsonOptions.Node(hardwareNames) : null, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(monitors), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
             try { state["audio"] = _audio.Read(); } catch (Exception ex) { state["audioError"] = "Windows-Audio ist nicht verfügbar."; Log.Error("audio", ex); }
             try { state["media"] = await _media.ReadAsync(); _mediaFailures = 0; }
             catch (Exception ex)
@@ -777,22 +781,36 @@ public partial class MainWindow : Window
     /// <summary>
     /// In full screen the deck covers exactly its panel. Windows can change the window behind EmberDeck's back: a new
     /// scaling, resolution or orientation of a monitor (WPF then resizes the window by the scaling ratio), a monitor
-    /// that is reconnected. Every update checks the bounds and puts the window back, so the deck never sticks out of
-    /// the screen (seen on a portrait 1080 × 1920 panel at 125 %).
+    /// that is reconnected. Checked right after such a change (window messages) and with every update as a safety net,
+    /// so the deck never sticks out of the screen (seen on a portrait 1080 × 1920 panel at 125 %). If Windows does not
+    /// accept the bounds, EmberDeck stops trying for this monitor layout instead of fighting Windows every two seconds,
+    /// and tries again once the monitors change.
     /// </summary>
-    private void KeepOnPanel()
+    private void KeepOnPanel(MonitorInfo[]? monitors = null)
     {
         try
         {
             var settings = _profile?["settings"];
-            if (_panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
+            if (_closed || _panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
             var id = settings["displayId"]?.GetValue<string>();
-            if (MonitorService.Read().FirstOrDefault(m => m.Id == id) is not { } panel) return;
+            monitors ??= MonitorService.Read();
+            if (monitors.FirstOrDefault(m => m.Id == id) is not { } panel) return;
             var handle = new WindowInteropHelper(this).Handle;
-            if (handle != IntPtr.Zero && !MonitorService.Fits(handle, panel)) MonitorService.Place(this, panel);
+            if (handle == IntPtr.Zero) return;
+            if (MonitorService.Fits(handle, panel)) { _placeGaveUpFor = null; return; }
+            var layout = MonitorService.Layout(monitors);
+            if (_placeGaveUpFor == layout) return;
+            MonitorService.Place(this, panel);
+            if (!MonitorService.Fits(handle, panel))
+            {
+                _placeGaveUpFor = layout;
+                LogOnce("display-keep", new InvalidOperationException("Windows nimmt die Vollbildgröße des Panels nicht an."));
+            }
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { LogOnce("display-keep", ex); }
     }
+    /// <summary>The monitor layout for which placing the window failed (see <see cref="KeepOnPanel"/>).</summary>
+    private string? _placeGaveUpFor;
     /// <summary>No Windows taskbar on the panel (setting "Taskleiste auf dem Panel ausblenden", default on).</summary>
     private void ApplyTaskbar()
     {

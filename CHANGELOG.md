@@ -10,8 +10,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 - The deck could stick out of its screen, for example cut off on the right on a portrait 1080 × 1920 panel. When the
   panel uses a different Windows scaling than the main monitor, Windows resized the window during the move onto it.
-  EmberDeck now checks that it covers exactly its panel after placing itself and every two seconds afterwards, and
-  puts itself back after a change of scaling, resolution or orientation. Reported in the community.
+  EmberDeck now checks that it covers exactly its panel after placing itself, right after Windows reports a new
+  scaling or resolution, and every two seconds as a safety net, and puts itself back. If Windows does not accept the
+  size, it stops trying until the monitors change instead of fighting Windows. Reported in the community.
 
 - Media view: a long song title pushed the play controls below the edge of the player card. The title now also
   follows the card's height, uses two lines where there is room and one line with "…" otherwise; the controls always

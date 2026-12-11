@@ -40,6 +40,11 @@ public static class MonitorService
     public static bool Fits(IntPtr handle, MonitorInfo screen) =>
         GetWindowRect(handle, out var r) && Covers(r.Left, r.Top, r.Right, r.Bottom, screen);
 
+    /// <summary>A fingerprint of the monitor arrangement (positions, sizes, scaling): changes when anything about the
+    /// screens changes, so a placement that failed is tried again then.</summary>
+    public static string Layout(IEnumerable<MonitorInfo> monitors) =>
+        string.Join("|", monitors.Select(m => $"{m.Id},{m.X},{m.Y},{m.Width},{m.Height},{m.Scale.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+
     internal static bool Covers(int left, int top, int right, int bottom, MonitorInfo screen) =>
         Math.Abs(left - screen.X) <= 1 && Math.Abs(top - screen.Y) <= 1
         && Math.Abs(right - (screen.X + screen.Width)) <= 1 && Math.Abs(bottom - (screen.Y + screen.Height)) <= 1;
