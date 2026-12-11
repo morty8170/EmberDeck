@@ -57,8 +57,9 @@ public sealed class CoverStoreTests
     }
 }
 
-/// <summary>Discord's local pipe must belong to this Windows account; the check compares the account itself, so it also
-/// works while EmberDeck runs with admin rights (right after an update Discord was refused until the next start).</summary>
+/// <summary>Discord's local pipe must belong to this Windows account; the check accepts the account itself and the default
+/// owner of the own token, so it works with and without admin rights (right after an update Discord was refused until
+/// the next start). On CI the tests run elevated, so the pipe below is owned by the Administrators group there.</summary>
 public sealed class DiscordPipeOwnerTests
 {
     [Fact]

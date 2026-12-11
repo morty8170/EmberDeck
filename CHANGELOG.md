@@ -6,6 +6,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- Since 0.24.0, Discord's local connection was refused when EmberDeck **and** Discord both ran with admin rights (0.23
+  accepted it). The check now accepts a connection that belongs to your Windows account or to EmberDeck's own
+  rights, so both the normal case after an update and this one work.
+
 ## [0.24.0] - 2026-12-11
 
 ### Added

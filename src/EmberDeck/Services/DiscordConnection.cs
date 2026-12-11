@@ -487,16 +487,17 @@ public sealed partial class DiscordConnection : IDisposable
     }
 
     /// <summary>
-    /// True when the pipe belongs to the signed-in Windows account. .NET's PipeOptions.CurrentUserOnly compares the pipe
-    /// owner with the token's default owner, which is the Administrators group whenever EmberDeck runs with admin rights
-    /// (for example right after an update): Discord, running normally, was then refused until the next start. The account
-    /// itself (user SID) is the same with and without admin rights, so that is what is compared here.
+    /// True when the pipe belongs to the signed-in Windows account: its owner is the account itself (user SID) or the
+    /// default owner of EmberDeck's own token. .NET's PipeOptions.CurrentUserOnly checks only the latter, which is the
+    /// Administrators group whenever EmberDeck runs with admin rights (for example right after an update): Discord,
+    /// running normally and owned by the account, was then refused until the next start. A program of another
+    /// standard account can create neither owner.
     /// </summary>
     internal static bool OwnedByThisAccount(PipeStream pipe)
     {
         var owner = pipe.GetAccessControl().GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) as System.Security.Principal.SecurityIdentifier;
         using var account = System.Security.Principal.WindowsIdentity.GetCurrent();
-        return owner != null && owner == account.User;
+        return owner != null && (owner == account.User || owner == account.Owner);
     }
 
     // Own and Console entries are never mixed: an own client id also requires an own secret.
