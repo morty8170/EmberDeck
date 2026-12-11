@@ -12,6 +12,26 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.25.1", [
+    "Die Neuheiten-Tour blieb am letzten Schritt hängen und verdunkelte alles; jetzt lässt sie sich bis zum Ende durchgehen.",
+    "Die Tour zeigt noch einmal alles aus 0.25: Modellnamen im Hardware-Widget, das Theme „Schlicht“, die abschaltbare Audio-Insel und den OLED-Schutz im Standby.",
+    "Mit 0.25 kamen außerdem: Epic-Games-Spiele mit dem neuen Launcher, der Mauszeiger bleibt beim Tippen aufs Panel stehen.",
+  ], [
+    "The tour of what's new got stuck on its last step and darkened everything; now it runs to the end.",
+    "The tour shows everything from 0.25 again: model names in the hardware widget, the flat dark theme, the audio island you can turn off and OLED protection in Standby.",
+    "Also new since 0.25: Epic Games games with the new launcher, and the mouse cursor stays put when you tap the panel.",
+  ], {
+    de: {
+      fixed: [
+        "Die Neuheiten-Tour blieb am letzten Schritt hinter einer bildschirmfüllenden Abdunklung hängen, weil ihre Karte außerhalb des Bildschirms lag; nur ein Neustart half. Die Karte bleibt jetzt immer sichtbar, und der markierte Eintrag wird ins Bild gescrollt.",
+      ],
+    },
+    en: {
+      fixed: [
+        "The tour of what's new got stuck on its last step behind a full-screen shade, because its card lay off screen; only a restart helped. The card now always stays visible and the highlighted entry is scrolled into view.",
+      ],
+    },
+  }),
   release("0.25.0", [
     "Epic-Games-Spiele wie Fortnite sind mit dem neuen Epic-Launcher wieder in der Bibliothek und starten.",
     "Wünsche aus der Community: Modellnamen im Hardware-Widget, das Theme „Schlicht“, abschaltbare Audio-Insel und auf Wunsch OLED-Schutz im Standby.",

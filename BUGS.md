@@ -41,6 +41,8 @@
 
 ## Fixed
 
+- Unreleased (0.25.1): The tour of what's new froze on its last step behind a full-screen shade, because its card was
+  placed off screen when the highlighted settings entry was scrolled out of view.
 - Unreleased: Epic Games games (for example Fortnite) were missing from the library and could not be started since
   Epic's new launcher; it keeps its game list per user and no longer writes the classic manifests. Starting a game
   that was still listed made it disappear with "Game not found".

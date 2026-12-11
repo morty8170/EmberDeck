@@ -25,6 +25,9 @@ const tours: Record<string, TourStep[]> = {
   ],
 };
 for (const steps of Object.values(tours)) for (const step of steps) localize(step, ["title", "text"]);
+// 0.25.1 fixes the end of the 0.25.0 tour (its card could end up off screen); it shows the whole 0.25 tour again, also
+// to people who saw the 0.25.0 notes. The same step objects: an update across both versions shows each step once.
+tours["0.25.1"] = tours["0.25.0"];
 
 /** Compares two versions like 0.23.0 (missing parts count as 0); negative when a is older. */
 export function compareVersions(a: string, b: string): number {
@@ -45,8 +48,13 @@ export function newsVersions(seen: string | undefined, current: string): string[
 /** The tour for an update from `seen` to `current`, or null when no version in between changed anything to find. */
 export function newsTour(seen: string | undefined, current: string): TourChapter | null {
   const versions = newsVersions(seen, current);
-  const steps = versions.flatMap((v) => tours[v]);
+  // Shared steps (a fix release repeating its feature release's tour) appear once; so does the closing
+  // "Später noch einmal" step that several versions end with.
+  const all = [...new Set(versions.flatMap((v) => tours[v]))];
+  const steps = all.filter((s, i) => all.findIndex((o) => o.title === s.title && o.text === s.text) === i);
   if (!steps.length) return null;
+  const closing = steps.findIndex((s) => s.enter === "settings-help");
+  if (closing >= 0 && closing < steps.length - 1) steps.push(steps.splice(closing, 1)[0]);
   return { id: `news-${current}`, name: t("Neu in {version}", { version: versions.length > 1 ? `${versions[0]}–${current}` : current }), summary: "", steps, exit: "start" };
 }
 

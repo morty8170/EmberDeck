@@ -6,6 +6,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- The tour of what's new could get stuck on its last step: the whole screen went dark and nothing could be tapped, so
+  EmberDeck had to be restarted. The step's card was placed off screen when the highlighted entry ("Help & info" at
+  the end of the settings list) was scrolled out of view. The card now always stays on screen and the highlighted
+  entry is scrolled into view. The 0.25 tour is offered again with this version.
+
 ## [0.25.0] - 2026-12-11
 
 ### Added

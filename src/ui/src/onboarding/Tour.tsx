@@ -22,6 +22,26 @@ function findTarget(selector?: string): HTMLElement | null {
   return null;
 }
 
+/** A highlight only counts while at least part of it is on screen; a target scrolled away (for example a settings
+ * entry below the fold) would otherwise leave a full-screen shade and push the card off screen. */
+export function onScreen(r: Rect | null, vw: number, vh: number): Rect | null {
+  if (!r || r.w <= 0 || r.h <= 0) return null;
+  return r.x + r.w > 0 && r.y + r.h > 0 && r.x < vw && r.y < vh ? r : null;
+}
+
+/** Where the card goes: below the target if there is room, otherwise above, otherwise inside it at the bottom;
+ * centred without a target. Always kept fully inside the window, so "Weiter", "Fertig" and "Beenden" stay reachable. */
+export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: number, cardH: number): { left: number; top: number; width: number } {
+  const clampLeft = (x: number) => Math.min(Math.max(16, x), Math.max(16, vw - cardW - 16));
+  const clampTop = (y: number) => Math.min(Math.max(16, y), Math.max(16, vh - cardH - 16));
+  if (!rect) return { left: clampLeft((vw - cardW) / 2), top: clampTop(vh / 2 - cardH / 2), width: cardW };
+  const left = clampLeft(rect.x + rect.w / 2 - cardW / 2);
+  if (vh - (rect.y + rect.h + 12) >= cardH + 16) return { left, top: clampTop(rect.y + rect.h + 12), width: cardW };
+  if (rect.y - 12 >= cardH + 16) return { left, top: clampTop(rect.y - 12 - cardH), width: cardW };
+  // Large target (whole dashboard): the card sits inside it, at the bottom.
+  return { left, top: clampTop(rect.y + rect.h - cardH - 24), width: cardW };
+}
+
 export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   run: TourRun;
   onAction: (action: TourAction) => void;
@@ -53,13 +73,14 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
 
   // Follow the target (it may appear a moment later, e.g. after a dialog opened, or move on resize).
   useLayoutEffect(() => {
-    let frame = 0, last = "", scrolled = false;
+    let frame = 0, last = "", scrolledTo: HTMLElement | null = null;
     const tick = () => {
       const el = findTarget(step?.target);
-      // A target inside a scrolling list (e.g. the last settings section) is brought into view once.
-      if (el && !scrolled) { scrolled = true; el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+      // A target inside a scrolling list (e.g. "Hilfe & Info" at the end of the settings list) is brought into view.
+      // Again whenever the element changes: a view that re-renders (settings overview → section list) replaces it.
+      if (el && el !== scrolledTo) { scrolledTo = el; el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
       const r = el?.getBoundingClientRect();
-      const next = r ? { x: r.left - PAD, y: r.top - PAD, w: r.width + PAD * 2, h: r.height + PAD * 2 } : null;
+      const next = onScreen(r ? { x: r.left - PAD, y: r.top - PAD, w: r.width + PAD * 2, h: r.height + PAD * 2 } : null, window.innerWidth, window.innerHeight);
       const sig = next ? `${Math.round(next.x)},${Math.round(next.y)},${Math.round(next.w)},${Math.round(next.h)}` : "none";
       if (sig !== last) { last = sig; setRect(next); }
       frame = window.setTimeout(tick, 200) as unknown as number;
@@ -106,17 +127,9 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
 
   if (!chapter || !step) return null;
   const vw = window.innerWidth, vh = window.innerHeight;
-  // Card next to the target: below if there is room, otherwise above; centred when nothing is highlighted.
+  // Card next to the target, always fully on screen (see placeCard).
   const cardW = Math.min(440, vw - 32), cardH = card.current?.offsetHeight ?? 260;
-  const style: React.CSSProperties = rect
-    ? (() => {
-      const left = Math.min(Math.max(16, rect.x + rect.w / 2 - cardW / 2), vw - cardW - 16);
-      if (vh - (rect.y + rect.h + 12) >= cardH + 16) return { left, top: rect.y + rect.h + 12, width: cardW };
-      if (rect.y - 12 >= cardH + 16) return { left, top: rect.y - 12 - cardH, width: cardW };
-      // Large target (whole dashboard): the card sits inside it, at the bottom.
-      return { left, top: Math.max(16, Math.min(vh - cardH - 16, rect.y + rect.h - cardH - 24)), width: cardW };
-    })()
-    : { left: (vw - cardW) / 2, top: Math.max(16, vh / 2 - cardH / 2), width: cardW };
+  const style: React.CSSProperties = placeCard(rect, vw, vh, cardW, cardH);
   const total = run.chapters.reduce((n, c) => n + c.steps.length, 0);
   const position = run.chapters.slice(0, run.chapter).reduce((n, c) => n + c.steps.length, 0) + run.step + 1;
   return <div className="tour" aria-live="polite">
