@@ -235,6 +235,15 @@
   radial-gradient(circle at 80% 8%, #ffffff70 0 .8px, transparent 1.4px), radial-gradient(circle at 8% 90%, #ffffff60 0 1px, transparent 1.6px); animation: p-glow calc(3s * var(--motion-slow)) ease-in-out infinite alternate; }
 .app[data-style=space][data-scheme=light] .surface-decor { filter: invert(.55) sepia(1) hue-rotate(220deg); }
 .app.reduce-motion .surface-decor { animation: none !important; }
+/* Schlicht (flat dark): near-black surfaces with a thin neutral border, no glass, glow, shadow or decoration. Only the
+   accent carries colour (curves, bars, favourites). Per-widget card styles chosen by hand still win ([data-card]). */
+.app[data-style=flat] .surface-decor { display: none !important; }
+.app[data-style=flat] .widget.glass-surface:not([data-card]),
+.app[data-style=flat] :is(.deck-dock, .dialog) {
+  background: var(--flat-card, #0f0e0e) !important; border: 1px solid var(--flat-edge, #ffffff21) !important; box-shadow: none !important; backdrop-filter: none !important; }
+.app[data-style=flat] .widget.glass-surface:not([data-card])::before { opacity: 0; }
+.app[data-style=flat][data-scheme=light] { --flat-card: #ffffff; --flat-edge: #0000001f; }
+.fx-layer[data-style=flat] .fx-ring { background: none; border-width: 1.5px; }
 
 /* ---------------- theme gallery ---------------- */
 .style-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }

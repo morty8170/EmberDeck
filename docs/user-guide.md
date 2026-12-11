@@ -66,7 +66,7 @@ portrait changes and arranges the pages automatically again.
 | --- | --- |
 | **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, plain, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
-| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card |
+| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
@@ -145,9 +145,11 @@ ask before they run for the first time.
 
 ## Themes and backgrounds
 
-**Settings → Themes** offers nine themes, each with a light and a dark variant: Ember (the default), Honey bear,
-Fireside evening, Neon horizon, Cat café, Winter magic, Cherry blossom, Deep sea and Starry night. A theme changes the
-whole interface: colours, the drawn background with gentle animation, particles, card decoration and touch feedback.
+**Settings → Themes** offers ten themes, each with a light and a dark variant: Ember (the default), Honey bear,
+Fireside evening, Neon horizon, Cat café, Winter magic, Cherry blossom, Deep sea, Starry night and Flat dark
+(**Schlicht**). A theme changes the whole interface: colours, the drawn background with gentle animation, particles,
+card decoration and touch feedback. Flat dark is the calm exception: near-black cards with a thin border, one orange
+accent, a black background and no glass, particles or decoration.
 
 <p align="center">
   <img src="media/theme-winter.webp" width="32%" alt="Overview in the Winter magic theme with a snowy forest">
@@ -183,6 +185,11 @@ by default; the first-run setup explains it in the last step and lets you switch
 
 You can turn each rule on or off, change their order and pick the view to return to. Choosing a view yourself pauses
 the automatic switching until your activity changes; it can be turned back on in the settings.
+
+**Also turn on OLED protection** (**Auch OLED-Schutz einschalten**, under the Standby rule, off by default) blacks out
+the other screen as well when Standby starts after the idle time, like the OLED tile. It waits while music or a video
+plays, while a game or another full-screen app is open (Windows reports full screen, presentation or "busy") and while
+the Gaming, Media or Discord view would apply. Any click, tap or key ends it.
 
 ## Shortcuts, PC actions and hotkeys
 
@@ -227,13 +234,15 @@ Windows games list and games you added yourself.
   microphones. With a mouse, the wheel over a fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
   repeat and seeking appear when the player supports them. While music plays, a small *audio island* at the top of
-  the Home and Gaming views gives quick access to the player.
+  the Home and Gaming views gives quick access to the player. If you already use your own dynamic island, switch it
+  off under **Settings → Appearance → Audio island** (**Audio-Insel**).
 - **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them
   one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
   **Settings → Notifications**.
 - **Spotify library (optional):** with the [Spotify connection](integrations.md#spotify), the button with the list
   symbol in the Media view (**Open Spotify library**) shows the queue, playlists, liked songs, last played, search and
-  the playback devices. Without Spotify, the Media view works as before with every player.
+  the playback devices. A song tapped in **Liked songs** plays on with the songs after it, as in the Spotify app.
+  Without Spotify, the Media view works as before with every player.
 
 ### Music sleep timer
 
@@ -256,17 +265,18 @@ opens them.
   turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**).
 
 - **Touch:** targets are at least 56 pixels. Swipe down from the top edge for notifications and up from the menu bar
-  for the views. In full screen, Windows' own edge swipes are disabled on the panel. Touching the panel leaves your
-  mouse pointer where it was.
+  for the views. In full screen, Windows' own edge swipes are disabled on the panel. Touching the deck leaves your
+  mouse pointer where it was, visible on the main monitor (**Mouse cursor stays on the main monitor**, on by default).
 - **Touch on the wrong screen:** Windows sometimes maps a touch panel to the main monitor. Use
   **Help & info → Assign touch to the screen**.
 - **Autostart** starts EmberDeck when you sign in, but only if the chosen panel is connected. If the panel is unplugged
   while EmberDeck runs, it minimises and comes back when the panel returns.
 - **OLED protection** blacks out *another* monitor, for example your main OLED screen while you listen to music.
   Click or tap the black screen, press <kbd>Esc</kbd> or the emergency hotkey
-  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> to end it. The black screen says so when it starts and
-  whenever the mouse moves, and while it runs the deck shows **End OLED protection** (**OLED-Schutz beenden**) above
-  the menu bar, whatever widgets are on the page. Removing the widget that started it ends it as well. Windows that
+  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> to end it. The black screen always says so in dim
+  text that drifts slowly across it (so nothing burns in) and gets brighter when the mouse moves. On the deck, tap the
+  OLED tile again; if the page has none, **End OLED protection** (**OLED-Schutz beenden**) appears above the menu bar
+  (it never covers dialogs or the settings). Removing the widget that started it ends it as well. Windows that
   open later, such as error messages, cannot cover the black screen: it moves back in front within half a second. If
   EmberDeck closes, the black screen goes with it; if EmberDeck stops responding, the black screen disappears by itself
   after five seconds. EmberDeck never blacks out the only active screen.

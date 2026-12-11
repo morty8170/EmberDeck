@@ -61,6 +61,7 @@ import { mixerSelection } from "./mixer";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
+import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
 import { autoTextScale, uid } from "./profile";
 import { NotificationBanner } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { locale, t, takeReopen } from "./i18n";
@@ -227,6 +228,17 @@ export default function App() {
   useEffect(() => {
     setPageIndex(0); setPageSwipe(undefined);
   }, [mode]);
+  // Standby option "Auch OLED-Schutz einschalten": once per standby phase, and only while nothing plays or runs full
+  // screen (oled.ts). Any input ends it (exitOnInput), which also ends the idle time and so the standby phase.
+  const standbyOled = useRef(false);
+  useEffect(() => {
+    if (mode !== "standby") { standbyOled.current = false; return; }
+    if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
+    const { target, tile } = oledTarget(profile, snapshot);
+    if (!target) return;
+    standbyOled.current = true;
+    void run("oled.toggle", { id: target.id, key: tile?.config.hotkey ?? 79, exitOnInput: true });
+  }, [mode, snapshot, profile, run]);
   useEffect(() => {
     const next = requests.find(
       (request) => !request.stale && !dismissed.current.has(request.key),
@@ -410,9 +422,7 @@ export default function App() {
       case "dnd": return update((p) => { p.settings.dnd = !p.settings.dnd; });
       case "oled": {
         // Same target as the OLED tile: the configured monitor, otherwise the only other one.
-        const tile = Object.values(profile.layouts).flat().flatMap((pg) => pg.widgets).find((w) => w.kind === "oled");
-        const eligible = snapshot.monitors.filter((m) => m.deviceName !== snapshot.dashboardDeviceName);
-        const target = tile?.config.monitorId ? eligible.find((m) => m.id === tile.config.monitorId) : eligible.length === 1 ? eligible[0] : undefined;
+        const { target, tile } = oledTarget(profile, snapshot);
         if (!snapshot.oledActive && !target) return toast(t("OLED-Schutz: kein Zielmonitor."));
         return send("oled.toggle", { id: target?.id, key: tile?.config.hotkey ?? 79, exitOnInput: tile?.config.exitOnInput ?? false });
       }
@@ -684,7 +694,7 @@ export default function App() {
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). */}
-      {!["media", "standby", "development", "discord"].includes(mode) && !editing && !(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <MediaIsland />}
+      {profile.settings.audioIsland !== false && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <MediaIsland />}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
@@ -812,8 +822,9 @@ export default function App() {
       <UpdateScreen />
       {powerDialog}
       {guide && <GuidePage topic={guide} onClose={() => setGuide(null)} />}
-      {/* While OLED protection blacks out another monitor, the way back is always here, whatever widgets exist. */}
-      {snapshot.oledActive && !editing && <div className="oled-banner" role="status">
+      {/* While OLED protection blacks out another monitor and no OLED tile is on screen, the way back is here. */}
+      {oledNoticeVisible({ active: snapshot.oledActive, editing, overlayOpen: panel !== null || !!widget || !!guide, mode,
+        widgets: page.widgets, gamingQuick: profile.settings.pages?.gamingQuick ?? true }) && <div className="oled-banner" role="status">
         <span>{t("OLED-Schutz aktiv: Der andere Bildschirm ist schwarz.")}</span>
         <button className="secondary-button" onClick={() => void run("oled.toggle", {})}>{t("OLED-Schutz beenden")}</button>
       </div>}

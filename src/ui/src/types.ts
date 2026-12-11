@@ -61,6 +61,8 @@ export type WidgetKind =
   | "friends";
 export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown", "powerplan"] as const;
 export type ControlTile = (typeof controlTiles)[number];
+/** PC controls widget without an own tile choice. */
+export const defaultControlTiles: ControlTile[] = ["volume", "oled", "mic", "dnd"];
 export interface WidgetConfig {
   title?: string;
   /** Audio mixer: "smart" (default, only apps people adjust) or every session; apps pinned or hidden on the widget. */
@@ -70,6 +72,8 @@ export interface WidgetConfig {
   /** PC controls: which tiles, in this order (default: volume, OLED, mic, do not disturb). */
   controlTiles?: ControlTile[];
   sensorIds?: string[];
+  /** System widget: processor, graphics card and memory by model name instead of CPU / GPU / RAM (missing = on). */
+  hardwareNames?: boolean;
   display?: "numbers" | "bars" | "graph";
   warning?: number;
   pollSeconds?: number;
@@ -187,7 +191,7 @@ export interface ThemeValues {
   decor?: Decor;
 }
 export interface Theme { id: string; name: string; values: ThemeValues }
-export const styleIds = ["ember", "bear", "cozy", "cyber", "cats", "winter", "sakura", "ocean", "space"] as const;
+export const styleIds = ["ember", "bear", "cozy", "cyber", "cats", "winter", "sakura", "ocean", "space", "flat"] as const;
 export type StyleId = (typeof styleIds)[number];
 export type Scheme = "dark" | "light";
 export const particleIds = ["none", "embers", "pollen", "motes", "data", "paws", "snow", "petals", "bubbles", "stars", "fireflies", "hearts", "leaves"] as const;
@@ -281,6 +285,8 @@ export interface Profile {
   securityHintDismissed?: boolean;
     /** Startup animation of the logo (missing = on). */
     splash?: boolean;
+    /** Audio island at the top centre while music plays (missing = on). */
+    audioIsland?: boolean;
     displayId: string;
     fullscreen: boolean;
     weather: {
@@ -528,6 +534,9 @@ export interface Snapshot {
   discordSpeaking?: string[];
   dashboardDeviceName?: string;
   cpuTemperatureIssue?: string | null;
+  /** Model names read locally once (host HardwareNames): processor from the registry, memory type and speed from WMI
+   * (e.g. "DDR5-6000"). The graphics card's name comes with its sensors. */
+  hardwareNames?: { cpu?: string | null; memory?: string | null } | null;
   time?: string;
   sensors: Sensor[];
   sensorError?: string;
@@ -545,7 +554,9 @@ export interface Snapshot {
   network?: { connected: boolean; name?: string; wireless?: boolean; linkMbps?: number | null; downBytes?: number | null; upBytes?: number | null; pingRouter?: number | null; pingInternet?: number | null; lossPercent?: number | null };
   codex: AgentState;
   claude: AgentState;
-  activity?: { foreground: string; idleSeconds: number; processes: string[] };
+  /** attention: what Windows reports for interruptions (SHQueryUserNotificationState): "busy" (an app wants no
+   * interruptions), "fullscreen" (Direct3D full screen), "presentation", "quiet" (focus or quiet time), "normal". */
+  activity?: { foreground: string; idleSeconds: number; processes: string[]; attention?: "normal" | "busy" | "fullscreen" | "presentation" | "quiet" | "unknown" };
   resources?: { workingSetMB: number; cpuSeconds: number };
   /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */
   update?: UpdateState;

@@ -261,7 +261,12 @@ public sealed class SpotifyService : IDisposable
         {
             case "play":
                 if (Valid(uri, "playlist", "album", "artist")) await CallAsync(HttpMethod.Put, "me/player/play", new { context_uri = uri });
-                else if (Valid(uri, "track", "episode")) await CallAsync(HttpMethod.Put, "me/player/play", new { uris = new[] { uri } });
+                else if (Valid(uri, "track", "episode"))
+                {
+                    // A song tapped in a list (liked songs) plays on with the songs after it, like in the Spotify app.
+                    var (list, offset) = PlayList(uri!, args["uris"] is JsonArray uris ? uris.Select(u => u is JsonValue v && v.TryGetValue<string>(out var s) ? s : null) : null, u => Valid(u, "track", "episode"));
+                    await CallAsync(HttpMethod.Put, "me/player/play", new { uris = list, offset = new { position = offset } });
+                }
                 else throw new InvalidDataException("Unbekannter Spotify-Eintrag.");
                 return true;
             case "queue":
@@ -278,6 +283,19 @@ public sealed class SpotifyService : IDisposable
             default: throw new InvalidDataException("Unbekannte Spotify-Aktion.");
         }
     }
+
+    /// <summary>The songs to play for a tapped song and where in them playback starts: the list it was tapped in (invalid
+    /// entries skipped), so "Next" continues with the following songs and "Previous" goes back. Longer lists are cut to
+    /// <see cref="MaxPlayList"/> songs from the tapped one on. Without a list, or when the song is not in it, only the
+    /// song itself.</summary>
+    internal static (string[] Uris, int Offset) PlayList(string uri, IEnumerable<string?>? list, Func<string?, bool> valid)
+    {
+        var items = list?.Where(valid).Select(u => u!).Take(500).ToList() ?? [];
+        var start = items.IndexOf(uri);
+        if (start < 0) return ([uri], 0);
+        return items.Count <= MaxPlayList ? (items.ToArray(), start) : (items.Skip(start).Take(MaxPlayList).ToArray(), 0);
+    }
+    internal const int MaxPlayList = 100;
 
     private static object? Device(JsonNode? d) => d == null ? null : new { id = d["id"]?.GetValue<string>(), name = d["name"]?.GetValue<string>(), type = d["type"]?.GetValue<string>(), active = d["is_active"]?.GetValue<bool>() == true, volume = d["volume_percent"]?.GetValue<int?>(), restricted = d["is_restricted"]?.GetValue<bool>() == true };
     private static object? Track(JsonNode? t, string? cover) => t == null ? null : new

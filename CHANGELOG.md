@@ -6,8 +6,36 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Model names in the hardware widget:** CPU, GPU and RAM show what they are, for example "Ryzen 7 7800X3D",
+  "RTX 4070" or "32 GB DDR5-6000". Smaller cards shorten the name by whole words, the smallest show CPU, GPU and RAM.
+  Read locally (registry and Windows' memory information); switch it off with **Show model names** (**Modellnamen
+  zeigen**) in the widget settings. Wished for in the community.
+- **Standby can turn on OLED protection:** **Also turn on OLED protection** (**Auch OLED-Schutz einschalten**) under
+  Settings → Automatic modes → Standby, off by default. It does not start while music or a video plays, while a game or
+  another full-screen app is open, or while the Gaming, Media or Discord view applies; any input ends it.
+- **Flat dark theme** (**Schlicht**): near-black cards with a thin border, one orange accent, a black background and
+  no glass, particles or decoration. Wished for in the community.
+- **The audio island can be switched off:** **Settings → Appearance → Audio island** (**Audio-Insel**), for people who
+  already run their own dynamic island. Wished for in the community.
+
+### Changed
+
+- OLED protection: **End OLED protection** (**OLED-Schutz beenden**) above the menu bar is now only the fallback when
+  the page has no OLED tile, and it never covers dialogs or the settings. The hint on the black screen stays visible
+  the whole time, dim and slowly drifting so nothing burns in, and brighter while the mouse moves.
+
 ### Fixed
 
+- **Epic Games:** since Epic's new launcher, Epic games such as Fortnite were missing from the game library and could
+  not be started (a game still listed disappeared with "Game not found"). EmberDeck now reads the new launcher's own
+  files as well as the classic ones and starts games with the full app ID the new launcher expects.
+- Tapping the touch panel no longer pulls the mouse cursor away from the main monitor. Before, it jumped onto the panel
+  and came back invisible; now touches on the deck do not move it at all, and where it still has to be moved back it
+  stays visible (**Mouse cursor stays on the main monitor**, on by default).
+- Spotify: a song tapped in **Liked songs** played alone; it now plays on with the songs after it, like in the Spotify
+  app.
 - Since 0.24.0, Discord's local connection was refused when EmberDeck **and** Discord both ran with admin rights (0.23
   accepted it). The check now accepts a connection that belongs to your Windows account or to EmberDeck's own
   rights, so both the normal case after an update and this one work.

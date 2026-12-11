@@ -23,6 +23,26 @@ public sealed class OledTests
         heartbeat.Beat(); Assert.False(heartbeat.Lost);
     }
 
+    /// <summary>The hint on the black screen starts in the middle, keeps moving and never leaves the screen.</summary>
+    [Fact]
+    public void HintDriftsAndStaysOnScreen()
+    {
+        var drift = new OledDrift();
+        var start = drift.Step(1920, 1080, 600, 110);
+        Assert.Equal((660d, 485d), start);
+        var seen = new HashSet<(double, double)> { start };
+        for (var i = 0; i < 5_000; i++)
+        {
+            var (x, y) = drift.Step(1920, 1080, 600, 110);
+            Assert.InRange(x, 0, 1320); Assert.InRange(y, 0, 970);
+            seen.Add((x, y));
+        }
+        Assert.True(seen.Count > 4_000, "the hint should not rest on the same place");
+        // A hint wider than the screen sticks to the left edge instead of moving off screen.
+        var narrow = new OledDrift(); narrow.Step(300, 200, 600, 110);
+        Assert.Equal(0, narrow.Step(300, 200, 600, 110).X);
+    }
+
     /// <summary>The black window runs on its own thread in this process (no second EmberDeck.exe that Windows application
     /// control could block). A failure on that thread comes back to the caller as a readable error instead of taking
     /// the process down, and the next attempt works the same way.</summary>

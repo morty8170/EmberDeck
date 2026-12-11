@@ -436,6 +436,8 @@ export function WidgetSettings({
           <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}
             options={[["bars", t("Werte & Balken")], ["numbers", t("Zahlenwerte")], ["graph", t("Verlauf")]] as const}
             onChange={(display) => setDraft({ ...draft, display })} />
+          <Toggle label={t("Modellnamen zeigen")} detail={t("Prozessor, Grafikkarte und Arbeitsspeicher mit Namen, etwa „Ryzen 7 7800X3D“, „RTX 4070“ oder „32 GB DDR5-6000“. Kleine Karten kürzen den Namen. Aus: nur CPU, GPU und RAM.")}
+            checked={draft.hardwareNames ?? true} onChange={(hardwareNames) => setDraft({ ...draft, hardwareNames: hardwareNames ? undefined : false })} />
           <div className="form-row">
             <Stepper label={t("Intervall")} unit="s" value={draft.pollSeconds ?? 2} min={2} max={60}
               onChange={(pollSeconds) => setDraft({ ...draft, pollSeconds: pollSeconds ?? 2 })} />
@@ -921,6 +923,12 @@ export function SettingsDialog({
                 label={t("Startanimation")}
                 detail={t("Das Logo baut sich beim Start von EmberDeck kurz auf (etwa 2 Sekunden, Tippen überspringt). Mit „Bewegung reduzieren“ erscheint nur das Logo.")}
               />
+              <Toggle
+                checked={profile.settings.audioIsland !== false}
+                onChange={(value) => update((p) => { p.settings.audioIsland = value; })}
+                label={t("Audio-Insel")}
+                detail={t("Während Musik läuft, zeigt eine kleine Pille oben in der Mitte Cover und Pegel; Tippen öffnet einen kompakten Player. Ausschalten, wenn du schon eine eigene Insel nutzt.")}
+              />
               <p className="muted">
                 {t("Glaseffekte folgen dem Liquid-Glass-Skill. Inhaltskarten bleiben ruhig und gut lesbar.")}</p>
             </>
@@ -993,7 +1001,7 @@ export function SettingsDialog({
                 checked={profile.settings.keepCursor ?? true}
                 onChange={(value) => setting("keepCursor", value)}
                 label={t("Mauszeiger bleibt auf dem Hauptmonitor")}
-                detail={t("Tippen auf das Touchdisplay zieht den Mauszeiger nicht mehr dorthin; er springt an seine vorige Stelle zurück.")}
+                detail={t("Tippen auf das Touchdisplay zieht den Mauszeiger nicht mehr dorthin; er bleibt sichtbar an seiner Stelle.")}
               />
               <Toggle
                 checked={profile.settings.hideTaskbar ?? true}
@@ -1469,8 +1477,12 @@ function ModeSettings() {
             <button aria-pressed={rules.discordVoice} onClick={() => set({ discordVoice: !rules.discordVoice })}>{t("Im Sprachkanal")}</button>
             <button aria-pressed={rules.discordForeground} onClick={() => set({ discordForeground: !rules.discordForeground })}>{t("Discord im Vordergrund")}</button>
           </div>}
-          {enabled && mode === "standby" && <Stepper label={t("Nach Inaktivität")} unit="min" value={Math.round(profile.settings.standbyAfter / 60)} min={1} max={240}
-            onChange={(minutes) => update((p) => { p.settings.standbyAfter = Math.min(86400, Math.max(60, (minutes ?? 10) * 60)); })} />}
+          {enabled && mode === "standby" && <>
+            <Stepper label={t("Nach Inaktivität")} unit="min" value={Math.round(profile.settings.standbyAfter / 60)} min={1} max={240}
+              onChange={(minutes) => update((p) => { p.settings.standbyAfter = Math.min(86400, Math.max(60, (minutes ?? 10) * 60)); })} />
+            <Toggle label={t("Auch OLED-Schutz einschalten")} checked={rules.standbyOled} onChange={(standbyOled) => set({ standbyOled })}
+              detail={t("Schwärzt nach der Inaktivität zusätzlich den anderen Bildschirm, wie die OLED-Kachel. Nicht, solange Musik oder ein Video läuft, ein Spiel oder eine andere Vollbild-App offen ist oder die Gaming-, Medien- oder Discord-Ansicht zutrifft. Jede Eingabe beendet ihn.")} />
+          </>}
         </section>;
       })}
     </div>

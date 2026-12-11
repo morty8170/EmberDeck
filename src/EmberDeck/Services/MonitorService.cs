@@ -160,6 +160,26 @@ internal sealed class OledSession
     }
 }
 
+/// <summary>Slow, endless movement of the hint on the black screen: starts in the middle, moves diagonally a few pixels
+/// per step and bounces off the edges, so the text never rests on the same pixels.</summary>
+public sealed class OledDrift
+{
+    /// <summary>Pixels per step (the overlay steps every 400 ms: about 5 px per second).</summary>
+    public const double Speed = 2;
+    private double _x = double.NaN, _y, _dx = Speed, _dy = Speed * 0.6;
+
+    public (double X, double Y) Step(double width, double height, double itemWidth, double itemHeight)
+    {
+        var maxX = Math.Max(0, width - itemWidth);
+        var maxY = Math.Max(0, height - itemHeight);
+        if (double.IsNaN(_x)) { _x = maxX / 2; _y = maxY / 2; return (_x, _y); }
+        _x += _dx; _y += _dy;
+        if (_x <= 0 || _x >= maxX) { _dx = -_dx; _x = Math.Clamp(_x, 0, maxX); }
+        if (_y <= 0 || _y >= maxY) { _dy = -_dy; _y = Math.Clamp(_y, 0, maxY); }
+        return (_x, _y);
+    }
+}
+
 /// <summary>The black window itself. Created, used and closed only on its <see cref="OledSession"/> thread.</summary>
 internal sealed class OledOverlay : Window
 {
@@ -171,6 +191,9 @@ internal sealed class OledOverlay : Window
     private uint _lastInput;
     private IntPtr _hotkeyWindow, _handle;
     private readonly System.Windows.Controls.TextBlock _hint;
+    private readonly System.Windows.Controls.Canvas _stage = new();
+    private readonly OledDrift _drift = new();
+    private static readonly System.Windows.Media.Brush Bright = Frozen(0x8a, 0x84, 0x88), Dim = Frozen(0x3a, 0x37, 0x39);
     private DateTime _hintUntil = DateTime.UtcNow.AddSeconds(10);
     private System.Windows.Point? _lastMouse;
     public OledOverlay(string monitorId, uint key, bool exitOnInput, OledHeartbeat heartbeat)
@@ -178,19 +201,20 @@ internal sealed class OledOverlay : Window
         _monitorId = monitorId; _exitOnInput = exitOnInput; _heartbeat = heartbeat;
         Background = System.Windows.Media.Brushes.Black; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         Topmost = true; ShowInTaskbar = false; ShowActivated = false; Cursor = System.Windows.Input.Cursors.None;
-        // How to get the screen back: shown for 10 s after the start and again whenever the mouse moves, so a screen
-        // turned black by accident never stays a mystery. Dim grey and only for moments: no burn-in risk.
+        // How to get the screen back: always on screen, so a screen turned black by accident never stays a mystery.
+        // Brighter for 10 s after the start and whenever the mouse moves, otherwise dim grey; it drifts slowly across
+        // the screen and bounces off the edges, so no pixel stays lit long enough to burn in.
         var letter = (char)key;
         _hint = new System.Windows.Controls.TextBlock
         {
             Text = Loc.English
-                ? $"OLED protection is on\nClick, press Esc or Ctrl+Alt+Shift+{letter} to end it.\nEmberDeck: menu bar → End OLED protection"
-                : $"OLED-Schutz ist aktiv\nKlicken, Esc oder Strg+Alt+Umschalt+{letter} beendet ihn.\nEmberDeck: Menüleiste → OLED-Schutz beenden",
-            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8a, 0x84, 0x88)),
-            FontSize = 22, TextAlignment = System.Windows.TextAlignment.Center, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center,
-            LineHeight = 34,
+                ? $"OLED protection is on\nClick, press Esc or Ctrl+Alt+Shift+{letter} to end it.\nOn the deck: tap the OLED tile"
+                : $"OLED-Schutz ist aktiv\nKlicken, Esc oder Strg+Alt+Umschalt+{letter} beendet ihn.\nAuf dem Deck: OLED-Kachel antippen",
+            Foreground = Bright, FontSize = 22, TextAlignment = System.Windows.TextAlignment.Center, LineHeight = 34,
         };
-        Content = _hint;
+        _stage.Children.Add(_hint);
+        Content = _stage;
+        Loaded += (_, _) => Place();
         MouseMove += (_, e) =>
         {
             var at = e.GetPosition(this);
@@ -201,9 +225,10 @@ internal sealed class OledOverlay : Window
         MouseRightButtonDown += (_, _) => Close();
         _timer.Tick += (_, _) =>
         {
-            var showHint = DateTime.UtcNow < _hintUntil;
-            _hint.Visibility = showHint ? Visibility.Visible : Visibility.Hidden;
-            Cursor = showHint ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.None;
+            var bright = DateTime.UtcNow < _hintUntil;
+            _hint.Foreground = bright ? Bright : Dim;
+            Cursor = bright ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.None;
+            Place();
             if (_heartbeat.Lost || !MonitorService.Read().Any(x => x.Id == _monitorId) || (_exitOnInput && LastInputTime() != _lastInput)) { Close(); return; }
             KeepOnTop();
         };
@@ -234,6 +259,22 @@ internal sealed class OledOverlay : Window
     {
         // HWND_TOPMOST; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
         if (_handle != IntPtr.Zero) SetWindowPos(_handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
+    }
+
+    /// <summary>Moves the hint one drift step inside the window.</summary>
+    private void Place()
+    {
+        _hint.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var (x, y) = _drift.Step(ActualWidth, ActualHeight, _hint.DesiredSize.Width, _hint.DesiredSize.Height);
+        System.Windows.Controls.Canvas.SetLeft(_hint, x);
+        System.Windows.Controls.Canvas.SetTop(_hint, y);
+    }
+
+    private static System.Windows.Media.Brush Frozen(byte r, byte g, byte b)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        brush.Freeze(); // shared between overlay threads
+        return brush;
     }
 
     private static uint LastInputTime() { var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input); return input.Time; }

@@ -187,7 +187,8 @@ FPS with 1 % and 0.1 % lows and frame time.
   one Game Bar keeps). **Library** in the Gaming view or on the **Games** widget opens the **Game library**: search,
   filter (installed, available, favourites, hidden), sort (name, last played, play time, launcher), **Group by
   launcher**, favourites, **Rename or hide** and **Read the library again**. A game that is listed twice (for example
-  by its launcher and by Windows) is shown once.
+  by its launcher and by Windows) is shown once. Epic Games: both the new per-user launcher (December 2026) and the
+  classic one are read from their local files; games start through the launcher.
 - **Games EmberDeck does not find:** **Add a game yourself** → **Choose EXE**, or **Search folder** to look through one
   folder you pick, once. EmberDeck never searches your drives by itself.
 - **Not installed games:** with the optional Steam Web API key (see [Steam friends](#steam-friends)), the library also
@@ -314,7 +315,7 @@ shows owned but not installed games in the [game library](#games-and-fps).
 **What you get:** the media view keeps working with every player through Windows' media controls. With the optional
 Spotify connection, a heart next to the playing Spotify track (Media view and **Media** widget) adds it to or removes
 it from your liked songs, and **Open Spotify library** adds the queue, playlists with covers, **Liked songs** (play,
-queue, remove), **Last played**, search and switching the playback device. On the **Media** widget these appear where
+queue, remove; a tapped song plays on with the ones after it), **Last played**, search and switching the playback device. On the **Media** widget these appear where
 the card has room: the heart from 240 px width, the library button from 320 px, and on large cards (640 px high) the
 next three tracks of the queue.
 

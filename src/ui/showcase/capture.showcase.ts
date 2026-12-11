@@ -64,6 +64,7 @@ async function privateStrings(real: any): Promise<Guard[]> {
   for (const m of [s.media, s.mediaLast]) { add("media", m?.title); add("media", m?.artist); add("media", m?.album); add("media", m?.source); add("media", m?.appName); }
   add("network", s.network?.name); add("monitor", s.dashboardDeviceName); add("game", s.game?.title);
   s.sensors?.forEach((x: any) => add("hardware", x.group));
+  add("hardware", s.hardwareNames?.cpu); add("hardware", s.hardwareNames?.memory);
   for (const a of [s.codex, s.claude]) { add("account", a?.account?.email); a?.sessions?.forEach((x: any) => { add("agent task", x.title); add("path", x.cwd); }); }
   add("discord", s.discord?.user?.username); add("discord", s.discord?.user?.global_name); add("discord", s.discord?.voice?.name);
   s.discord?.voice?.voice_states?.forEach((v: any) => { add("discord", v.nick); add("discord", v.user?.username); add("discord", v.user?.global_name); });

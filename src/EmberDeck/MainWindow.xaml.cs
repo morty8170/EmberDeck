@@ -100,6 +100,7 @@ public partial class MainWindow : Window
         {
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(SessionHook);
+            _cursorGuard.Dashboard = handle;
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
             if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
         };
@@ -194,7 +195,7 @@ public partial class MainWindow : Window
             var sensors = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
             _lastSensors = sensors;
             _notifications.CheckSensors(sensors, _profile);
-            var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(MonitorService.Read()), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
+            var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["hardwareNames"] = HardwareNames.Current is { } hardwareNames ? JsonOptions.Node(hardwareNames) : null, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(MonitorService.Read()), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
             try { state["audio"] = _audio.Read(); } catch (Exception ex) { state["audioError"] = "Windows-Audio ist nicht verfügbar."; Log.Error("audio", ex); }
             try { state["media"] = await _media.ReadAsync(); _mediaFailures = 0; }
             catch (Exception ex)

@@ -105,7 +105,10 @@ import type {
   Widget,
   WidgetKind,
 } from "./types";
+import { defaultControlTiles } from "./types";
 import { locale, t } from "./i18n";
+import { FitLabel } from "./FitLabel";
+import { hardwareLabels } from "./hardwareNames";
 
 const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   game: Gamepad2,
@@ -516,9 +519,9 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
         <div className="sensor-row" key={sensor.id}>
           {category && <Icon className="sensor-symbol" size={36} strokeWidth={1.5} aria-hidden="true" />}
           <div className="sensor-caption">
-            <span title={`${sensor.group} · ${t(sensor.name)}`}>
-              {category ?? t(sensor.name)}
-            </span>
+            {category
+              ? <FitLabel options={hardwareLabels(category, sensor, snapshot, widget.config.hardwareNames ?? true)} title={`${category} · ${sensor.group} · ${t(sensor.name)}`} />
+              : <span title={`${sensor.group} · ${t(sensor.name)}`}>{t(sensor.name)}</span>}
             <strong
               className={
                 sensor.value === null ? "unavailable" :
@@ -911,7 +914,7 @@ export function DndTile({ solo = false }: { solo?: boolean }) {
     onClick={() => update((p) => { p.settings.dnd = !p.settings.dnd; })} />;
 }
 /** PC controls: the chosen tiles in one card, arranged to fill it (settings icon → "Kacheln"). */
-export const defaultControlTiles: ControlTile[] = ["volume", "oled", "mic", "dnd"];
+export { defaultControlTiles };
 function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
   const tiles = widget.config.controlTiles ?? defaultControlTiles;
   const { tile, dialog } = usePowerTiles();

@@ -48,7 +48,7 @@ public sealed partial class GameService
         _launched = (id, DateTimeOffset.UtcNow); _scannedGames = default;
         string target;
         if (id.StartsWith("steam:", StringComparison.Ordinal)) target = "steam://rungameid/" + id[6..];
-        else if (id.StartsWith("epic:", StringComparison.Ordinal)) target = "com.epicgames.launcher://apps/" + Uri.EscapeDataString(id[5..]) + "?action=launch&silent=true";
+        else if (id.StartsWith("epic:", StringComparison.Ordinal)) target = game.LaunchUri ?? EpicLibrary.LaunchUri(null, null, id[5..]);
         else if (id.StartsWith("ubisoft:", StringComparison.Ordinal) && id[8..].All(char.IsAsciiDigit)) target = $"uplay://launch/{id[8..]}/0";
         else target = MainExecutable(game) ?? throw new InvalidOperationException("Keine startbare Datei gefunden.");
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Directory.Exists(game.InstallPath) ? game.InstallPath : "" });

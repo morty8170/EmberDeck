@@ -70,13 +70,13 @@ const agent = (name: string, plan: string, sessions: AgentState["sessions"], use
 /** Base values; the shim adds a small, smooth variation so graphs and numbers move like on a real PC. */
 export const sensorBase = [
   { id: "windows/cpu/load", name: "CPU gesamt", group: "CPU", kind: "Load", unit: "%", value: 23, wobble: 9 },
-  { id: "/gpu-demo/0/load/0", name: "GPU Core", group: "Graphics card", kind: "Load", unit: "%", value: 38, wobble: 12 },
-  { id: "/gpu-demo/0/load/3", name: "GPU Memory", group: "Graphics card", kind: "Load", unit: "%", value: 46, wobble: 2 },
-  { id: "/gpu-demo/0/temperature/0", name: "GPU Core", group: "Graphics card", kind: "Temperature", unit: "°C", value: 54, wobble: 3 },
+  { id: "/gpu-demo/0/load/0", name: "GPU Core", group: "NVIDIA GeForce RTX 4070", kind: "Load", unit: "%", value: 38, wobble: 12 },
+  { id: "/gpu-demo/0/load/3", name: "GPU Memory", group: "NVIDIA GeForce RTX 4070", kind: "Load", unit: "%", value: 46, wobble: 2 },
+  { id: "/gpu-demo/0/temperature/0", name: "GPU Core", group: "NVIDIA GeForce RTX 4070", kind: "Temperature", unit: "°C", value: 54, wobble: 3 },
   { id: "windows/ram/load", name: "RAM belegt", group: "RAM", kind: "Load", unit: "%", value: 47, wobble: 2 },
   { id: "windows/ram/used", name: "RAM belegt", group: "RAM", kind: "Data", unit: "GB", value: 15.1, wobble: .3 },
   { id: "windows/ram/total", name: "RAM gesamt", group: "RAM", kind: "Data", unit: "GB", value: 32, wobble: 0 },
-  { id: "/intelcpu/0/temperature/16", name: "CPU Package", group: "CPU", kind: "Temperature", unit: "°C", value: 51, wobble: 4 },
+  { id: "/intelcpu/0/temperature/16", name: "CPU Package", group: "Intel Core i7-14700K", kind: "Temperature", unit: "°C", value: 51, wobble: 4 },
 ];
 /** Values while the demo game runs (Gaming view). */
 export const sensorGaming: Record<string, number> = {
@@ -90,6 +90,8 @@ export function demoSnapshot(gaming = false): Snapshot {
     time: new Date().toISOString(),
     sensors: sensorBase.map(({ wobble: _w, ...s }) => ({ ...s, value: gaming && sensorGaming[s.id] != null ? sensorGaming[s.id] : s.value })),
     cpuTemperatureIssue: null,
+    // Invented but plausible PC: the hardware widget shows model names (hardwareNames.ts).
+    hardwareNames: { cpu: "Intel(R) Core(TM) i7-14700K", memory: "DDR5-6000" },
     game: gaming ? { id: game.id, title: game.title, source: "Demo", process: "skyline-drift", artwork: game.hero } : undefined,
     fps: gaming ? { value: 144, low1: 118, low01: 97, frameTime: 6.9, frames: Array.from({ length: 60 }, (_, i) => 6.9 + Math.sin(i / 3) * .6 + (i % 17 === 0 ? 2.4 : 0)), status: null, source: "service", needsPermission: false } : undefined,
     audio: {

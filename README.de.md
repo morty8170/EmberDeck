@@ -50,7 +50,7 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   wenn ein Spiel läuft, Medien bei Musik, Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist.
   Standardmäßig aus; jede Regel lässt sich ändern.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
-  Widgets ohne Code bauen und aus neun Themes in Hell und Dunkel wählen.
+  Widgets ohne Code bauen und aus zehn Themes in Hell und Dunkel wählen.
 - **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst, keine Telemetrie. Fehlende Werte werden als nicht verfügbar
   gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
 
@@ -91,7 +91,7 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
 | **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern; ein Sleep-Timer pausiert die Musik (auf Wunsch langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists, Lieblingssongs und Geräten. |
 | **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
-| **Individualisierung** | Elf Dashboard-Vorlagen, neun Themes in Hell und Dunkel, ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
+| **Individualisierung** | Elf Dashboard-Vorlagen, zehn Themes in Hell und Dunkel (darunter ein schlichtes, flaches ohne Glas), ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
 | **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour (und eine kurze zu den Neuheiten nach einem Update), globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
 | **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur, mit Update-Bildschirm auf dem Panel statt Setup-Fenster; Einstellungen und Dashboards bleiben. |
 

@@ -245,8 +245,8 @@ zeigt in der Spielebibliothek auch Steam-Spiele, die du besitzt, aber nicht inst
 **Was du bekommst:** Die Medienansicht funktioniert mit jedem Player über die Windows-Mediensteuerung. Mit der
 freiwilligen Spotify-Verbindung fügt ein Herz neben dem laufenden Spotify-Titel (Medienansicht und Widget **Medien**)
 ihn zu den Lieblingssongs hinzu oder entfernt ihn, und **Spotify-Bibliothek öffnen** zeigt zusätzlich **Warteschlange**,
-**Playlists** mit Covern, **Lieblingssongs** (abspielen, einreihen, entfernen), **Zuletzt gehört**, die Suche und den
-Wechsel des Wiedergabegeräts. Auf dem Widget **Medien** erscheint das, wo die Karte Platz hat: das Herz ab 240 px
+**Playlists** mit Covern, **Lieblingssongs** (abspielen, einreihen, entfernen; ein angetippter Song spielt mit den
+folgenden weiter), **Zuletzt gehört**, die Suche und den Wechsel des Wiedergabegeräts. Auf dem Widget **Medien** erscheint das, wo die Karte Platz hat: das Herz ab 240 px
 Breite, der Knopf für die Bibliothek ab 320 px und auf großen Karten (640 px hoch) die nächsten drei Titel der
 Warteschlange.
 

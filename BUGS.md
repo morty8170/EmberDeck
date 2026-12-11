@@ -13,7 +13,12 @@
 | Medium | Discord voice features need your own Discord application | Without it, no voice, mute or participant status is shown; the pop-out is experimental. Discord officially reserves its local interface for approved applications and may suspend an own application (the Developer Portal shows why) |
 | Low | Discord stream notification (someone starts "Go Live") not built | Checked: whether Discord reports stream starts over the local interface needs a live test; watching cannot be started from outside Discord, a stream window could only be moved and sized once opened, and only all of Discord can be muted |
 | Low | Theme editor colours, the mixer app choice and the in-app update screen tried in the browser preview and the showcase | The update screen and the non-elevated restart after an update need a real update from 0.20.0 to a later version to be seen end to end |
-| Medium | On Home pages the music island sits at the top centre, over widgets (for example the "Claude Code" title in the AI & development template, values in the system monitor) | On fixed views it was moved in 0.17; idea: only show it when no widget is at the top centre, or as part of the menu bar |
+| Medium | On Home pages the music island sits at the top centre, over widgets (for example the "Claude Code" title in the AI & development template, values in the system monitor) | On fixed views it was moved in 0.17; it can now be switched off (**Settings → Appearance → Audio island**). Idea: only show it when no widget is at the top centre, or as part of the menu bar |
+| Medium | Touching the deck no longer moves the mouse cursor (touch-promoted mouse input on the dashboard window is dropped) | Built and unit-tested; not yet tried on the real touch panel. Touches on other windows on the panel still move the cursor briefly; it then comes back visibly |
+| Medium | Notifications from other Windows apps (for example WhatsApp) cannot be shown on the deck | Windows hands its notification list (`UserNotificationListener`) only to packaged apps with an identity (signed MSIX); EmberDeck is a classic, unsigned desktop app. Possible once EmberDeck ships signed and packaged |
+| Low | Standby's optional OLED protection relies on what Windows reports | It waits for media sessions, playing audio, detected games and Windows' full-screen/presentation/busy state. A borderless game that Windows does not report and EmberDeck does not detect could be blacked out after the idle time; any input ends it |
+| Low | The new Epic Games launcher is read from its own local files | Their format (`installations.jsonl`, `library-cache.json`, `last-played.json`) is not documented and may change; checked against the real files on the reference PC with Fortnite. The classic launcher's manifests are still read too |
+| Low | Spotify liked songs play on only within the loaded list | The library loads the latest 50 liked songs; a tapped song plays on to the end of that list (Spotify has no public way to start the whole liked-songs collection at a position) |
 | Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800, not yet on a physical portrait panel | The automatic arrangement uses half or full width; fixed views (Gaming, Media …) keep their own responsive layout |
 | Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
 | Low | Only German and English; the English texts were translated without a native speaker's review | Feedback on wording is welcome; another language needs a catalog next to `src/ui/src/locales/en.ts` |
@@ -36,6 +41,14 @@
 
 ## Fixed
 
+- Unreleased: Epic Games games (for example Fortnite) were missing from the library and could not be started since
+  Epic's new launcher; it keeps its game list per user and no longer writes the classic manifests. Starting a game
+  that was still listed made it disappear with "Game not found".
+- Unreleased: Tapping the touch panel pulled the mouse cursor onto it; it jumped back after a moment but stayed
+  invisible until the real mouse moved.
+- Unreleased: While OLED protection was on, the notice **End OLED protection** lay above every dialog and the settings
+  and also appeared next to the OLED tile; the hint on the black screen vanished after 10 seconds.
+- Unreleased: A song tapped in Spotify **Liked songs** played alone instead of continuing with the following songs.
 - Unreleased: "Windows data is out of date. Checking the connection." stayed for good after a single gap of more than
   12 seconds; only the very first full update set the connection back. It now disappears with the next update.
 - Unreleased: A Windows media session that stopped answering (seen with Spotify) froze the regular update and the

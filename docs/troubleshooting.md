@@ -129,9 +129,10 @@ The other screen was blacked out by OLED protection (often switched on by accide
 ends it:
 
 - Click or tap the black screen, or press <kbd>Esc</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>.
-  The black screen shows these hints when it starts and whenever the mouse moves.
-- On the deck, tap **End OLED protection** (**OLED-Schutz beenden**) above the menu bar. It is there whatever widgets the
-  page has; removing the widget that started it also ends it.
+  The black screen always shows these hints in dim, slowly drifting text, brighter when the mouse moves.
+- On the deck, tap the OLED tile. If the page has no OLED tile, **End OLED protection** (**OLED-Schutz beenden**)
+  appears above the menu bar; removing the widget that started it also ends it.
+- Started by Standby (**Also turn on OLED protection**): any click, tap or key ends it.
 - If EmberDeck closes, the black screen goes with it; if EmberDeck stops responding, the black screen closes by itself
   after five seconds.
 

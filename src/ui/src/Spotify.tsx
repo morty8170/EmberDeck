@@ -156,7 +156,10 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
   const tabs: [Part, string][] = [["queue", t("Warteschlange")], ["playlists", t("Playlists")], ["liked", t("Lieblingssongs")], ["recent", t("Zuletzt gehört")], ["devices", t("Geräte")], ["search", t("Suche")]];
   const loading = <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
   const match = (text?: string) => !filter.trim() || (text ?? "").toLowerCase().includes(filter.trim().toLowerCase());
-  const playTrack = (track: Track) => void act({ action: "play", uri: track.uri }, t("{name} wird abgespielt.", { name: track.name ?? "" }));
+  // With a list (liked songs): Spotify plays on with the songs after the tapped one, as in the Spotify app.
+  const playTrack = (track: Track, list?: Track[]) => void act({ action: "play", uri: track.uri, ...(list ? { uris: list.map((x) => x.uri).filter(Boolean) } : {}) },
+    t("{name} wird abgespielt.", { name: track.name ?? "" }));
+  const likedShown = liked.data?.items.filter((tr) => match(`${tr.name} ${tr.artists}`)) ?? [];
   const queueTrack = (track: Track) => void act({ action: "queue", uri: track.uri }, t("{name} steht in der Warteschlange.", { name: track.name ?? "" }));
   return <Dialog wide title="Spotify" subtitle={t("Bibliothek und Warteschlange")} icon={<ListMusic size={22} />} onClose={onClose}>
     {player?.track && <div className="sp-now">
@@ -180,7 +183,7 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
       : <div className="sp-grid">{playlists.data.items.filter((p) => match(p.name)).map((p) => <button key={p.uri} className="sp-tile" onClick={() => void act({ action: "play", uri: p.uri }, t("{name} wird abgespielt.", { name: p.name ?? "" }))}>
         <Cover src={p.cover} /><strong>{p.name}</strong><small>{[p.owner, p.count != null ? t("{n} Titel", { n: p.count }) : null].filter(Boolean).join(" · ")}</small></button>)}</div>)}
     {part === "liked" && (!liked.data ? (liked.error ? <p className="info-box warn">{liked.error}</p> : loading)
-      : liked.data.items.length ? <div className="sp-list">{liked.data.items.filter((tr) => match(`${tr.name} ${tr.artists}`)).map((tr, i) => <TrackRow key={tr.uri ?? i} track={tr} onPlay={() => playTrack(tr)} onQueue={() => queueTrack(tr)}
+      : liked.data.items.length ? <div className="sp-list">{likedShown.map((tr, i) => <TrackRow key={tr.uri ?? i} track={tr} onPlay={() => playTrack(tr, likedShown)} onQueue={() => queueTrack(tr)}
         onUnlike={() => void act({ action: "unlike", uri: tr.uri }, t("Aus Lieblingssongs entfernt."))} />)}</div>
         : <p className="muted">{t("Noch keine Lieblingssongs. Mit dem Herz beim laufenden Titel hinzufügen.")}</p>)}
     {part === "recent" && (!recent.data ? (recent.error ? <p className="info-box warn">{recent.error}</p> : loading)

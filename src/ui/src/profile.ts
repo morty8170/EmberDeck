@@ -311,7 +311,7 @@ function validModeRules(rules: unknown): boolean {
   const modeList = (value: unknown) => Array.isArray(value) && value.length <= 5 && value.every((m) => typeof m === "string" && autoModeIds.includes(m));
   return (r.order === undefined || modeList(r.order))
     && (r.disabled === undefined || modeList(r.disabled))
-    && ["developmentAgents", "developmentEditors", "discordVoice", "discordForeground"].every((k) => r[k] === undefined || typeof r[k] === "boolean")
+    && ["developmentAgents", "developmentEditors", "discordVoice", "discordForeground", "standbyOled"].every((k) => r[k] === undefined || typeof r[k] === "boolean")
     && (r.developmentApps === undefined || (Array.isArray(r.developmentApps) && r.developmentApps.length <= 50 && r.developmentApps.every((a) => typeof a === "string" && a.length <= 100)))
     && (r.gamingExcluded === undefined || (Array.isArray(r.gamingExcluded) && r.gamingExcluded.length <= 500 && r.gamingExcluded.every((a) => typeof a === "string" && a.length <= 200)))
     && (r.fallback === undefined || (typeof r.fallback === "string" && (modes as readonly string[]).includes(r.fallback)));
@@ -372,6 +372,7 @@ export function validateProfile(value: unknown): Profile {
               c.sensorIds.some((x) => typeof x !== "string"))) ||
           (c.display !== undefined &&
             !["numbers", "bars", "graph"].includes(c.display)) ||
+          (c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean") ||
           (c.agent !== undefined && !["codex", "claude"].includes(c.agent)) ||
           (c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)) ||
           (c.warning !== undefined && !finite(c.warning, -1e12, 1e12)) ||
@@ -472,6 +473,7 @@ export function validateProfile(value: unknown): Profile {
     (s.autoAccent !== undefined && typeof s.autoAccent !== "boolean") ||
     (s.style !== undefined && !(styleIds as readonly string[]).includes(s.style)) || !validDecor(s.decor) ||
     (s.splash !== undefined && typeof s.splash !== "boolean") ||
+    (s.audioIsland !== undefined && typeof s.audioIsland !== "boolean") ||
     (s.discordText !== undefined && typeof s.discordText !== "boolean") ||
     (s.games !== undefined && !validGameSettings(s.games)) ||
     (s.hideTaskbar !== undefined && typeof s.hideTaskbar !== "boolean") ||

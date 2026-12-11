@@ -12,6 +12,8 @@ public sealed record GameEntry(string Id, string Title, string Source, string In
 {
     /// <summary>Unix seconds of the last session (Steam "LastPlayed"), 0 when unknown.</summary>
     public long LastPlayed { get; init; }
+    /// <summary>Launcher address that starts the game (Epic: namespace, catalog item and app name), null = default.</summary>
+    public string? LaunchUri { get; init; }
 }
 
 // Standalone game detection. Steam and Epic libraries are read directly from their local manifests.
@@ -203,22 +205,21 @@ public sealed partial class GameService : IDisposable
         return new("steam:" + id, name, "Steam", Path.Combine(steamApps, "common", dir), "[]", "") { LastPlayed = long.TryParse(Field("LastPlayed"), out var last) ? last : 0 };
     }
 
+    /// <summary>Epic Games: the new launcher (since December 2026, per user under %LOCALAPPDATA%\com.epicgames.eglv2) and
+    /// the classic one (manifests under ProgramData). The new launcher moved the classic manifests away when it took over,
+    /// so both are read; the same game from both counts once.</summary>
     private static GameEntry[] ReadEpic()
     {
-        var games = new List<GameEntry>();
+        var games = EpicLibrary.Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "com.epicgames.eglv2")).ToList();
         try
         {
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
-            if (!Directory.Exists(folder)) return [];
+            if (!Directory.Exists(folder)) return games.ToArray();
             foreach (var file in Directory.EnumerateFiles(folder, "*.item"))
             {
                 try
                 {
-                    var item = JsonNode.Parse(File.ReadAllText(file));
-                    var name = item?["DisplayName"]?.GetValue<string>(); var location = item?["InstallLocation"]?.GetValue<string>();
-                    var exe = item?["LaunchExecutable"]?.GetValue<string>() ?? "";
-                    if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(location) || string.IsNullOrWhiteSpace(exe)) continue; // DLC/content entries have no launch executable
-                    games.Add(new("epic:" + (item?["AppName"]?.GetValue<string>() ?? name), name, "Epic Games", location, JsonSerializer.Serialize(new[] { exe }), ""));
+                    if (EpicLibrary.ParseClassicManifest(File.ReadAllText(file)) is { } game && !games.Any(g => g.Id == game.Id)) games.Add(game);
                 }
                 catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException) { }
             }

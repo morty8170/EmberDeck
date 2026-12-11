@@ -145,6 +145,19 @@ export const themePacks: ThemePack[] = [
     scene: "space", particles: "stars", logo: "planet", glyph: "star", mascot: true,
     values: { radius: 20, gap: 12, transparency: .76, backgroundBrightness: 1, backgroundTint: .8, backgroundDim: .1 },
   },
+  {
+    // Wished for in the community: near-black cards with thin light borders, one orange accent, no glass, glow or
+    // particles. The cards stay calm surfaces; the flat look comes from themefx.css ([data-style=flat]).
+    id: "flat", name: msg("Schlicht"), tagline: msg("Flach und dunkel: fast schwarze Karten mit feinem Rand, ein oranger Akzent, kein Glas und keine Effekte."),
+    scheme: "dark",
+    palettes: {
+      dark: dark(.115, .985, 45, .004, ["#3a3634", "#1c1a19", "#0e0d0d", "#050505"]),
+      light: light(.965, .995, .22, 45, .004, ["#ffffff", "#ebe9e7", "#d9d6d3", "#f5f4f3"]),
+    },
+    accent: { dark: "#ff8a1f", light: "#bf5408" }, accents: ["#ff8a1f", "#ffb020", "#ff5a36", "#4aa8ff", "#4ade80"],
+    scene: "black", particles: "none", logo: "deck", glyph: "spark", mascot: false,
+    values: { radius: 16, gap: 10, transparency: 1, backgroundBrightness: 1, backgroundTint: 0, backgroundDim: 0, cardStyle: "outline" },
+  },
 ];
 for (const pack of themePacks) localize(pack, ["name", "tagline"]);
 

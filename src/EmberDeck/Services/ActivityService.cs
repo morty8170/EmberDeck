@@ -17,8 +17,26 @@ public static class ActivityService
         var idleSeconds = unchecked((uint)Environment.TickCount - input.Time) / 1000;
         var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var process in Process.GetProcesses()) using (process) { try { processes.Add(process.ProcessName); } catch (InvalidOperationException) { } }
-        return new { foreground, idleSeconds, processes = processes.ToArray() };
+        return new { foreground, idleSeconds, processes = processes.ToArray(), attention = Attention() };
     }
+
+    /// <summary>What Windows says about interruptions right now (the same check it uses before showing toasts): a game or
+    /// video in full screen, a presentation, or an app that asked not to be disturbed. Standby's optional OLED protection
+    /// waits while one of these applies.</summary>
+    internal static string Attention(int? state = null)
+    {
+        if (state == null) { if (SHQueryUserNotificationState(out var value) != 0) return "unknown"; state = value; }
+        return state switch
+        {
+            2 => "busy",          // QUNS_BUSY: full-screen app or "do not disturb" app
+            3 => "fullscreen",    // QUNS_RUNNING_D3D_FULL_SCREEN
+            4 => "presentation",  // QUNS_PRESENTATION_MODE
+            6 => "quiet",         // QUNS_QUIET_TIME
+            1 or 5 or 7 => "normal", // NOT_PRESENT (locked/screensaver), ACCEPTS_NOTIFICATIONS, APP
+            _ => "unknown",
+        };
+    }
+    [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
     [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput input);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

@@ -14,6 +14,15 @@ public sealed class TouchCursorTests
         Assert.Equal(expected, TouchCursorGuard.IsPenOrTouch((nuint)extraInfo));
 
     [Theory]
+    [InlineData(true, true, 10, 10, true)]    // touch on the dashboard: dropped, the cursor stays put
+    [InlineData(true, true, 10, 20, false)]   // touch on another window: Windows handles it (restore afterwards)
+    [InlineData(true, false, 10, 10, false)]  // real mouse is never dropped
+    [InlineData(false, true, 10, 10, false)]  // setting off
+    [InlineData(true, true, 0, 0, false)]     // dashboard window not known yet
+    public void DropsOnlyTouchOnTheDashboard(bool enabled, bool touch, long dashboard, long root, bool expected) =>
+        Assert.Equal(expected, TouchCursorGuard.Swallows(enabled, touch, new IntPtr(dashboard), new IntPtr(root)));
+
+    [Theory]
     [InlineData("""{"settings":{}}""", true)]
     [InlineData("""{"settings":{"keepCursor":false}}""", false)]
     [InlineData("""{"settings":{"keepCursor":true}}""", true)]

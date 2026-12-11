@@ -50,7 +50,7 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   game runs, Media while music plays, Development while AI coding agents work, Standby when you step away. Off by
   default; every rule can be changed.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
-  without code, and choose from nine themes in light and dark.
+  without code, and choose from ten themes in light and dark.
 - **Local and honest.** No account, no cloud service, no telemetry. Values that are not available are shown as
   unavailable, never made up. Smart home, AI agents and Discord are optional add-ons, not requirements.
 
@@ -91,7 +91,7 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
 | **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, switches between headset and speakers with one tap, and pauses the music with a sleep timer (optionally fading out). Optional Spotify extension with queue, playlists, liked songs and devices. |
 | **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
-| **Personalisation** | Eleven dashboard templates, nine themes with light and dark variants, a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. |
+| **Personalisation** | Eleven dashboard templates, ten themes with light and dark variants (among them a flat dark one without glass), a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. |
 | **Comfort** | English or German interface, a forgiving search in the settings and the widget library, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour (and a short one of what's new after an update), global hotkeys, runs from the notification area instead of the taskbar, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
 | **Updates** | Installs new releases from GitHub by itself after a short countdown (or only reports them, if you prefer), only with a valid release signature, with an update screen on the panel instead of a setup window; settings and dashboards stay. |
 

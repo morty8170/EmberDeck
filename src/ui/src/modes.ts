@@ -23,6 +23,8 @@ export interface ModeRules {
   gamingExcluded: string[];
   /** View shown when no rule applies. */
   fallback: Mode;
+  /** Standby also turns on OLED protection (only while nothing plays or runs full screen, see oled.ts). */
+  standbyOled: boolean;
 }
 export const defaultModeRules: ModeRules = {
   order: [...autoModes],
@@ -34,6 +36,7 @@ export const defaultModeRules: ModeRules = {
   discordForeground: true,
   gamingExcluded: [],
   fallback: "standard",
+  standbyOled: false,
 };
 export function modeRules(settings: Profile["settings"]): ModeRules {
   const rules = { ...defaultModeRules, ...settings.modeRules };
