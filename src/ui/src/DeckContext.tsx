@@ -119,7 +119,11 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         setConnected(true);
       }),
       // Partial updates pushed right after media/Discord changes (no full snapshot needed).
-      subscribe<Partial<Snapshot>>("patch", (patch) => setSnapshot((s) => ({ ...s, ...patch }))),
+      subscribe<Partial<Snapshot>>("patch", (patch) => {
+        setSnapshot((s) => ({ ...s, ...patch }));
+        lastSnapshot.current = Date.now();
+        setConnected(true);
+      }),
       // Regular 2-second update with only the changed keys; null removes a key (e.g. no game running any more).
       subscribe<Record<string, unknown>>("delta", (delta) => {
         setSnapshot((s) => {
@@ -131,6 +135,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           return next as unknown as Snapshot;
         });
         lastSnapshot.current = Date.now();
+        // Data flows again after a gap: the "out of date" banner goes away (until 0.23 it stayed for good, because
+        // only the very first full snapshot set the connection back).
+        setConnected(true);
       }),
       subscribe<PendingRequest[]>("requests", setRequests),
       subscribe<Notification[]>("notifications", setNotifications),

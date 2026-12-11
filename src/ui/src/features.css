@@ -47,7 +47,12 @@
 .np-spotify-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .np-spotify-row .sp-heart { width: 48px; min-width: 48px; height: 48px; }
 .sp-connect-hint { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
-.media-buttons .media-heart { width: 44px; min-width: 44px; height: 44px; }
+.media-buttons .media-heart, .media-buttons .media-library { width: 44px; min-width: 44px; height: 44px; }
+/* Large media cards: the next titles of Spotify's queue under the transport. */
+.sp-next { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid #ffffff14; }
+.sp-next > small { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.sp-next-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.sp-next-row .sp-cover { width: 40px; height: 40px; border-radius: 8px; }
 .icon-button.active { color: var(--accent); }
 .zone-current { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .zone-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 210px; overflow-y: auto; margin-top: 8px; }
@@ -476,15 +481,29 @@
 /* ---------- Discord text channels ---------- */
 .discord-text-card .mode-card-body { display: flex; flex-direction: column; min-height: 0; }
 .discord-text { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+/* Text channels on: the messages get most of the column (the call state and quick join need less). */
+.discord-side:has(> .discord-text-card:not(.off)) { grid-template-rows: minmax(0, .4fr) minmax(0, .85fr) minmax(0, 1.6fr); }
+.discord-text > .stat-label { min-width: 0; white-space: nowrap; overflow: hidden; }
+.discord-text > .stat-label small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Text channels switched off: a slim card with the switch, above the volume and do-not-disturb tiles. */
+.discord-side:has(> .discord-text-card.off) { grid-template-rows: minmax(0, .42fr) minmax(0, .8fr) minmax(132px, .6fr) minmax(0, .6fr); }
+.discord-text.off { justify-content: flex-start; gap: 6px; overflow: hidden; }
+.discord-text.off .discord-text-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.discord-text.off .discord-text-actions { display: inline-flex; align-items: center; gap: 6px; }
+.discord-text.off .muted { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 900px) { .discord-side:has(> .discord-text-card.off) { grid-template-rows: minmax(0, 1fr) minmax(110px, auto); } }
 .discord-text .stat-label small { color: var(--muted); font-weight: 500; margin-left: 6px; }
 .discord-text-favorites { display: flex; flex-wrap: wrap; gap: 6px; }
 .discord-text-favorites button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 22px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; }
 .discord-text-favorites small { color: var(--muted); }
 .discord-text-favorites svg { color: var(--accent); }
-.discord-servers.compact { display: flex; flex-wrap: wrap; gap: 6px; }
-.discord-servers.compact button { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; }
+/* Server icons scroll inside the text card (many servers) and keep their compact size (the voice list's min-height
+   of 96 px made them tall tiles that pushed everything else out of the card). */
+.discord-servers.compact { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; flex: 0 1 auto; min-height: 56px; max-height: 45%; overflow-y: auto; }
+.discord-servers.compact button { width: 48px; height: 48px; min-height: 0; flex: 0 0 48px; padding: 0; display: grid; place-items: center; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; }
+.discord-text > .stat-label, .discord-text > .discord-text-favorites { flex-shrink: 0; }
 .discord-servers.compact button[aria-selected=true] { border-color: var(--accent); }
-.discord-text-channels { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; max-height: 260px; }
+.discord-text-channels { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; max-height: 260px; flex: 1 1 auto; }
 .discord-text-channel { display: flex; align-items: center; gap: 4px; }
 .discord-text-channel > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-radius: 10px; background: none; border: 0; color: #e9dfe2; text-align: left; }
 .discord-text-channel > button:first-child:active { background: #ffffff0d; }
@@ -538,10 +557,31 @@
 .online-services { display: flex; flex-direction: column; gap: 12px; }
 .service-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 18px; background: #221e25; border: 1px solid #4a4148; }
 .service-card header { display: flex; align-items: center; gap: 12px; }
-.service-card header span:last-child { display: flex; flex-direction: column; }
+.service-card header > span:last-child { display: flex; flex-direction: column; align-items: flex-start; }
 .service-card header small { color: var(--muted); font-size: 12px; }
 .service-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: #2a252b; border: 1px solid #51464e; color: var(--accent); flex-shrink: 0; }
 .service-card .text-button { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.service-card.connected { border-color: color-mix(in srgb, #7bd88f 45%, #4a4148); }
+/* Connected integrations: a clear state instead of an empty input (see ServiceStatus.tsx). */
+.service-state { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.service-state.ok { color: #7bd88f; font-weight: 600; }
+.connected-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, #7bd88f 14%, #1d1a1f); border: 1px solid color-mix(in srgb, #7bd88f 45%, transparent); margin: 2px 0 6px; }
+.connected-banner-icon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #7bd88f; color: #102214; flex-shrink: 0; }
+.connected-banner-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.connected-banner-text strong { font-size: calc(15px * var(--font-scale)); }
+.connected-banner-text small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.connected-banner-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.saved-secret { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: #1d1a1f; border: 1px solid #4a4148; }
+.saved-secret-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: #2a252b; color: #7bd88f; flex-shrink: 0; }
+.saved-secret-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 180px; }
+.saved-secret-text small { color: var(--muted); font-size: 12px; }
+.saved-secret-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.saved-secret-actions .secondary-button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+:root[data-scheme="light"] .connected-banner { background: color-mix(in srgb, #2f9e4f 12%, #ffffff); border-color: color-mix(in srgb, #2f9e4f 40%, transparent); }
+:root[data-scheme="light"] .connected-banner-icon { background: #2f9e4f; color: #fff; }
+:root[data-scheme="light"] .service-state.ok, :root[data-scheme="light"] .saved-secret-icon { color: #23803f; }
+:root[data-scheme="light"] .saved-secret { background: #f4f0f2; border-color: #d9cfd4; }
+:root[data-scheme="light"] .saved-secret-icon { background: #e9e2e6; }
 .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
 .steps code { font-family: Consolas, "Cascadia Mono", monospace; background: #1d1a1f; padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
 

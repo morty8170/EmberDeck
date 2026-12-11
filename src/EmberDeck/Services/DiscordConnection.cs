@@ -375,10 +375,15 @@ public sealed partial class DiscordConnection : IDisposable
         }
         for (int i = 0; i < 10; i++)
         {
-            // CurrentUserOnly: the connection is refused unless the pipe belongs to this Windows account, so a program of
-            // another account that creates "discord-ipc-N" first never receives the access token sent below.
-            var candidate = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            try { await candidate.ConnectAsync(100); _pipe = candidate; break; }
+            // The connection is used only when the pipe belongs to this Windows account, so a program of another account
+            // that creates "discord-ipc-N" first never receives the access token sent below (see OwnedByThisAccount).
+            var candidate = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous);
+            try
+            {
+                await candidate.ConnectAsync(100);
+                if (OwnedByThisAccount(candidate)) { _pipe = candidate; break; }
+                candidate.Dispose(); Log.Error("discord-pipe-owner", new UnauthorizedAccessException("discord-ipc pipe of another account"));
+            }
             catch (UnauthorizedAccessException ex) { candidate.Dispose(); Log.Error("discord-pipe-owner", ex); }
             catch (Exception ex) when (ex is TimeoutException or IOException) { candidate.Dispose(); }
         }
@@ -479,6 +484,19 @@ public sealed partial class DiscordConnection : IDisposable
             return null;
         }
         return operation == 1 ? JsonNode.Parse(bytes) : null;
+    }
+
+    /// <summary>
+    /// True when the pipe belongs to the signed-in Windows account. .NET's PipeOptions.CurrentUserOnly compares the pipe
+    /// owner with the token's default owner, which is the Administrators group whenever EmberDeck runs with admin rights
+    /// (for example right after an update): Discord, running normally, was then refused until the next start. The account
+    /// itself (user SID) is the same with and without admin rights, so that is what is compared here.
+    /// </summary>
+    internal static bool OwnedByThisAccount(PipeStream pipe)
+    {
+        var owner = pipe.GetAccessControl().GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) as System.Security.Principal.SecurityIdentifier;
+        using var account = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return owner != null && owner == account.User;
     }
 
     // Own and Console entries are never mixed: an own client id also requires an own secret.

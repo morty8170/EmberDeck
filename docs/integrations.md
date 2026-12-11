@@ -133,9 +133,11 @@ take the focus from a game.
 
 ### Text channels
 
-**What you get (optional):** with **Settings → Integrations → Discord text channels → Show text channels in
-EmberDeck**, the Discord Stream view gets a **Text channels** card: your servers and their text channels, the latest
-messages of the chosen channel, new messages live and mentions as notifications. Channels can be pinned as quick access.
+**What you get (optional):** with **Turn on text channels** on the Discord view's **Text channels** card (or
+**Settings → Integrations → Discord text channels → Show text channels in EmberDeck**), the card shows your servers
+and their text channels, the latest messages of the chosen channel, new messages live and mentions as notifications.
+Channels can be pinned as quick access. Right after switching it on, Discord signs in again with the reading
+permission; EmberDeck asks for a list again by itself if that first request fails, and **Try again** reloads channels.
 
 - **Reading only.** Discord's local interface has no way to send messages for applications like yours, so EmberDeck
   never writes. **Reply in Discord** opens the channel in the Discord app.
@@ -312,7 +314,9 @@ shows owned but not installed games in the [game library](#games-and-fps).
 **What you get:** the media view keeps working with every player through Windows' media controls. With the optional
 Spotify connection, a heart next to the playing Spotify track (Media view and **Media** widget) adds it to or removes
 it from your liked songs, and **Open Spotify library** adds the queue, playlists with covers, **Liked songs** (play,
-queue, remove), **Last played**, search and switching the playback device.
+queue, remove), **Last played**, search and switching the playback device. On the **Media** widget these appear where
+the card has room: the heart from 240 px width, the library button from 320 px, and on large cards (640 px high) the
+next three tracks of the queue.
 
 Spotify only allows this through an app you create yourself:
 

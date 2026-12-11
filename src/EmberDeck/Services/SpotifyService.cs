@@ -37,7 +37,20 @@ public sealed class SpotifyService : IDisposable
             catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { return null; }
         }
     }
-    public object Status() => new { clientId = ClientId, connected = CredentialStore.HasOwn("spotify-refresh"), user = _user, premium = _premium, redirectUri = RedirectUri, signingIn = _signIn != null };
+    private bool _profileAsked;
+    /// <summary>State for the settings (never the token). After a restart the account name is asked for once in the
+    /// background, so "Verbunden" shows whose account it is again.</summary>
+    public object Status()
+    {
+        var connected = CredentialStore.HasOwn("spotify-refresh");
+        if (connected && _user == null && !_profileAsked) { _profileAsked = true; _ = Task.Run(ProfileQuietlyAsync); }
+        return new { clientId = ClientId, connected, user = _user, premium = _premium, redirectUri = RedirectUri, signingIn = _signIn != null };
+    }
+    private async Task ProfileQuietlyAsync()
+    {
+        try { await ProfileAsync(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException) { Log.Error("spotify-profile", ex); }
+    }
 
     public object Configure(JsonNode args)
     {
@@ -48,7 +61,7 @@ public sealed class SpotifyService : IDisposable
             return Status();
         }
         var id = args["clientId"]?.GetValue<string>()?.Trim() ?? "";
-        if (!(id.Length == 32 && id.All(char.IsAsciiHexDigit))) throw new InvalidDataException("Die Client-ID der Spotify-App hat 32 Zeichen (0â€“9, aâ€“f).");
+        if (!(id.Length == 32 && id.All(char.IsAsciiHexDigit))) throw new InvalidDataException("Die Client-ID der Spotify-App hat 32 Zeichen (0–9, a–f).");
         File.WriteAllText(_configPath, new JsonObject { ["clientId"] = id.ToLowerInvariant() }.ToJsonString());
         CredentialStore.Delete("spotify-refresh"); _access = null;
         return Status();
@@ -83,12 +96,12 @@ public sealed class SpotifyService : IDisposable
                 var target = line?.Split(' ') is [ "GET", var path, ..] ? path : null;
                 if (target == null || !target.StartsWith("/callback?", StringComparison.Ordinal)) { await RespondAsync(stream, 404, "", cancel.Token); continue; }
                 var query = System.Web.HttpUtility.ParseQueryString(target[(target.IndexOf('?') + 1)..]);
-                if (query["state"] != state) { await RespondAsync(stream, 400, Loc.T("UngÃ¼ltige Anfrage.", "Invalid request."), cancel.Token); continue; }
+                if (query["state"] != state) { await RespondAsync(stream, 400, Loc.T("Ungültige Anfrage.", "Invalid request."), cancel.Token); continue; }
                 code = query["code"]; error = query["error"] ?? (code == null ? "missing" : null);
                 await RespondAsync(stream, 200, error == null ? Loc.T("Spotify ist mit EmberDeck verbunden. Dieses Fenster kann geschlossen werden.", "Spotify is connected to EmberDeck. You can close this window.")
                     : Loc.T("Anmeldung abgebrochen. Dieses Fenster kann geschlossen werden.", "Sign-in cancelled. You can close this window."), cancel.Token);
             }
-            if (error != null) throw new InvalidDataException(error == "access_denied" ? "Anmeldung bei Spotify abgelehnt." : "Spotify hat die Anmeldung nicht bestÃ¤tigt.");
+            if (error != null) throw new InvalidDataException(error == "access_denied" ? "Anmeldung bei Spotify abgelehnt." : "Spotify hat die Anmeldung nicht bestätigt.");
             using var response = await _http.PostAsync("https://accounts.spotify.com/api/token", new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "authorization_code", ["code"] = code!, ["redirect_uri"] = RedirectUri, ["client_id"] = clientId, ["code_verifier"] = verifier,
@@ -131,7 +144,7 @@ public sealed class SpotifyService : IDisposable
         if (!response.IsSuccessStatusCode || data?["access_token"]?.GetValue<string>() is not { } access)
         {
             if (data?["error"]?.GetValue<string>() == "invalid_grant") { CredentialStore.Delete("spotify-refresh"); throw new InvalidDataException("Die Spotify-Anmeldung ist abgelaufen. Bitte neu verbinden."); }
-            throw new InvalidDataException("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prÃ¼fen.");
+            throw new InvalidDataException("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.");
         }
         _access = access;
         _accessUntil = DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(data["expires_in"]?.GetValue<int>() ?? 3600, 60, 86_400) - 60);
@@ -164,10 +177,10 @@ public sealed class SpotifyService : IDisposable
         var data = bytes.Length == 0 ? null : JsonNode.Parse(bytes);
         if (response.IsSuccessStatusCode) return data;
         var reason = data?["error"]?["reason"]?.GetValue<string>();
-        if (reason == "PREMIUM_REQUIRED" || (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal))) { _premium = false; throw new InvalidDataException("Steuern Ã¼ber Spotify braucht Spotify Premium."); }
-        if (reason == "NO_ACTIVE_DEVICE" || response.StatusCode == HttpStatusCode.NotFound && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Kein aktives Spotify-GerÃ¤t. Spotify einmal Ã¶ffnen und abspielen.");
+        if (reason == "PREMIUM_REQUIRED" || (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal))) { _premium = false; throw new InvalidDataException("Steuern über Spotify braucht Spotify Premium."); }
+        if (reason == "NO_ACTIVE_DEVICE" || response.StatusCode == HttpStatusCode.NotFound && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.");
         if (response.StatusCode == HttpStatusCode.Unauthorized) { _access = null; throw new InvalidDataException("Spotify lehnt den Zugang ab. Bitte neu verbinden."); }
-        if (response.StatusCode == HttpStatusCode.Forbidden) throw new InvalidDataException("Diese Funktion erlaubt Spotify fÃ¼r die eigene App nicht (Development Mode).");
+        if (response.StatusCode == HttpStatusCode.Forbidden) throw new InvalidDataException("Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).");
         if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new InvalidDataException("Spotify bittet um eine kurze Pause.");
         throw new InvalidDataException($"Spotify antwortet mit Fehler {(int)response.StatusCode}.");
     }
@@ -256,7 +269,7 @@ public sealed class SpotifyService : IDisposable
                 await CallAsync(HttpMethod.Post, "me/player/queue?uri=" + Uri.EscapeDataString(uri!)); return true;
             case "device":
                 var device = args["id"]?.GetValue<string>();
-                if (device == null || device.Length is 0 or > 100 || !device.All(char.IsAsciiLetterOrDigit)) throw new InvalidDataException("Unbekanntes GerÃ¤t.");
+                if (device == null || device.Length is 0 or > 100 || !device.All(char.IsAsciiLetterOrDigit)) throw new InvalidDataException("Unbekanntes Gerät.");
                 await CallAsync(HttpMethod.Put, "me/player", new { device_ids = new[] { device }, play = args["play"]?.GetValue<bool>() == true }); return true;
             case "like":
             case "unlike":

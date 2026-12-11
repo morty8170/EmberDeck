@@ -81,6 +81,7 @@ import { labels, languages, locale, localize, msg, reopenAfterLanguageChange, t 
 import { IntegrationGuide } from "./IntegrationGuide";
 import { FeatureSettings } from "./FeatureSettings";
 import { OnlineServices } from "./Integrations";
+import { ConnectedBanner, SavedSecret, SecretField } from "./ServiceStatus";
 
 /** True on 7-10" panels (up to 1100 px wide or 650 px high): dialogs go full screen. */
 export function useCompactScreen() {
@@ -750,6 +751,9 @@ export function SettingsDialog({
     return () => { live = false; };
   }, [tab, displayId, run]);
   const [reset, setReset] = useState(false);
+  // Home Assistant: a working connection is shown as such; address and token fields only for changing it.
+  const haConnected = snapshot.haStatus === "Verbunden";
+  const [haEdit, setHaEdit] = useState(false);
   useEffect(() => {
     void run<{
       autostartEnabled: boolean;
@@ -1192,9 +1196,20 @@ export function SettingsDialog({
           {current === "ha" && (
             <>
               <h3>{t("Nur die Meldungen, die zählen")}</h3>
+              {haConnected && <ConnectedBanner title={t("Home Assistant ist verbunden")} detail={ha.url || undefined} />}
               <p className="muted">
-                {t("Status:")}{" "}{t(snapshot.haStatus)}{t(". Deine Automationen in Home Assistant entscheiden, was wichtig ist, und senden das Ereignis „emberdeck_notification“. EmberDeck zeigt es als Mitteilung an und ändert keine Automationen.")}</p>
-              {snapshot.haStatus !== "Verbunden" && <IntegrationGuide topic="ha" />}
+                {!haConnected && <>{t("Status:")}{" "}{t(snapshot.haStatus)}{". "}</>}{t("Deine Automationen in Home Assistant entscheiden, was wichtig ist, und senden das Ereignis „emberdeck_notification“. EmberDeck zeigt es als Mitteilung an und ändert keine Automationen.")}</p>
+              {!haConnected && <IntegrationGuide topic="ha" />}
+              {haConnected && !haEdit ? (
+                <SavedSecret label={t("Verbindung und Token gespeichert")} detail={t("Der Token liegt mit Windows DPAPI verschlüsselt nur für dein Konto auf diesem PC.")}
+                  onReplace={() => setHaEdit(true)} replaceLabel={t("Verbindung ändern")}
+                  onRemove={async () => {
+                    if (await run("ha.forget")) {
+                      setHa({ ...ha, enabled: false, token: "" });
+                      toast(t("Verbindung getrennt und Token von diesem PC gelöscht."));
+                    }
+                  }} removeLabel={t("Trennen")} />
+              ) : <>
               <Toggle
                 label={t("Home Assistant verbinden")}
                 checked={ha.enabled}
@@ -1220,6 +1235,7 @@ export function SettingsDialog({
                   onChange={(e) => setHa({ ...ha, token: e.target.value })}
                 />
               </label>
+              </>}
               <label className="field">
                 {t("Zusätzlich jede Zustandsänderung melden (optional, eine Entitäts-ID pro Zeile)")}<textarea
                   value={ha.entities}
@@ -1241,11 +1257,12 @@ export function SettingsDialog({
                   });
                   if (result) {
                     setHa({ ...ha, token: "" });
+                    setHaEdit(false);
                     toast(t("Home-Assistant-Einstellungen gespeichert."));
                   }
                 }}
               >
-                {t("Verbindung speichern")}</button>
+                {haConnected && !haEdit ? t("Speichern") : t("Verbindung speichern")}</button>
               <button
                 className="secondary-button"
                 disabled={snapshot.haStatus !== "Verbunden"}
@@ -1254,16 +1271,18 @@ export function SettingsDialog({
                 }}
               >
                 {t("Testmeldung senden")}</button>
-              <button
+              {(!haConnected || haEdit) && <button
                 className="secondary-button"
                 onClick={async () => {
                   if (await run("ha.forget")) {
                     setHa({ ...ha, enabled: false, token: "" });
+                    setHaEdit(false);
                     toast(t("Verbindung getrennt und Token von diesem PC gelöscht."));
                   }
                 }}
               >
-                {t("Token löschen und trennen")}</button>
+                {t("Token löschen und trennen")}</button>}
+              {haEdit && <button className="secondary-button" onClick={() => { setHaEdit(false); setHa({ ...ha, token: "" }); }}>{t("Abbrechen")}</button>}
               {!!snapshot.haCheck?.length && (
                 <div className="info-box">
                   <strong>{t("Abgleich beim Verbinden")}</strong>
@@ -1652,10 +1671,10 @@ function BackgroundSlider({ setting, label, min, max }: { setting: BackgroundSet
 }
 type IntegrationStatus ={ games: { steamGridDb: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
 function IntegrationSettings() {
-  const { run, toast } = useDeck();
+  const { run, toast, snapshot } = useDeck();
   const [status, setStatus] = useState<IntegrationStatus>();
-  const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
+  const discordUser = snapshot.discord?.ready ? (snapshot.discord.user as { global_name?: string; username?: string } | undefined) : undefined;
   useEffect(() => {
     void run<{ integrations?: IntegrationStatus }>("settings.read").then(result => setStatus(result?.integrations));
   }, [run]);
@@ -1668,21 +1687,26 @@ function IntegrationSettings() {
   }
   return <section className="integration-settings">
     <h3>{t("Spiele & Artwork")}</h3>
-    <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, danach von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
-    <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
-    <button className="secondary-button" onClick={() => openGuidePage("steamgriddb")}><BookOpen size={16} />{t("Anleitung: Spielcover von SteamGridDB")}</button>
-    <label className="field">{t("SteamGridDB-API-Schlüssel")}<input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)}
-        placeholder={status?.games.steamGridDb ? t("Gespeichert · zum Ersetzen neu eingeben") : t("Nicht hinterlegt")}/>
-    </label>
-    <div className="button-row">
-      <button className="primary-button" disabled={busy || !apiKey.trim()} onClick={() => void save<IntegrationStatus["games"]>("games.configure", { apiKey }, t("SteamGridDB-Schlüssel gespeichert."), games => { setApiKey(""); setStatus(s => s && { ...s, games }); })}>{t("Schlüssel speichern")}</button>
-      {status?.games.steamGridDb && <button className="secondary-button" disabled={busy} onClick={() => void save<IntegrationStatus["games"]>("games.configure", { remove: true }, t("SteamGridDB-Schlüssel entfernt."), games => setStatus(s => s && { ...s, games }))}>{t("Entfernen")}</button>}
-    </div>
+    {!status ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p> : <>
+      {status.games.steamGridDb && <ConnectedBanner title={t("SteamGridDB ist eingerichtet")} detail={t("Fehlende Spielcover kommen von SteamGridDB.")} />}
+      <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, danach von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
+      {!status.games.steamGridDb && <>
+        <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
+        <button className="secondary-button" onClick={() => openGuidePage("steamgriddb")}><BookOpen size={16} />{t("Anleitung: Spielcover von SteamGridDB")}</button>
+      </>}
+      <SecretField label={t("SteamGridDB-API-Schlüssel")} saved={status.games.steamGridDb} busy={busy} saveLabel={t("Schlüssel speichern")}
+        onSave={(apiKey) => void save<IntegrationStatus["games"]>("games.configure", { apiKey }, t("SteamGridDB-Schlüssel gespeichert."), games => setStatus(s => s && { ...s, games }))}
+        onRemove={() => void save<IntegrationStatus["games"]>("games.configure", { remove: true }, t("SteamGridDB-Schlüssel entfernt."), games => setStatus(s => s && { ...s, games }))} />
+    </>}
     <div className="section-divider" />
     <h3>{t("Discord-Anwendung")}</h3>
+    {snapshot.discord?.ready && <ConnectedBanner title={t("Discord ist verbunden")} detail={discordUser ? t("Angemeldet als {name}", { name: discordUser.global_name ?? discordUser.username ?? "" }) : undefined} />}
     <p className="muted">{t("Für Sprachkanäle, Stummschaltung und Kanalwechsel braucht die lokale Discord-Schnittstelle eine eigene Anwendung aus dem Discord Developer Portal (Client-ID und Client Secret).")}</p>
-    <p className="muted"><small>{status?.discord.configured ? t("Eigene Anwendung hinterlegt.") : status?.discord.consoleFallback ? t("Derzeit wird die vorhandene Console-Anbindung mitbenutzt.") : t("Noch keine Anwendung hinterlegt.")}</small></p>
-    <IntegrationGuide topic="discord" />
+    {!snapshot.discord?.ready && snapshot.discord?.message && status?.discord.configured && <p className="info-box" role="status">{t(snapshot.discord.message)}</p>}
+    {!status?.discord.configured && <>
+      <p className="muted"><small>{status?.discord.consoleFallback ? t("Derzeit wird die vorhandene Console-Anbindung mitbenutzt.") : t("Noch keine Anwendung hinterlegt.")}</small></p>
+      <IntegrationGuide topic="discord" />
+    </>}
     <DiscordApplicationFields status={status?.discord} onStatus={discord => setStatus(s => s && { ...s, discord })} />
   </section>;
 }
@@ -1692,19 +1716,23 @@ export function DiscordApplicationFields({ status, onStatus }: { status?: Integr
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   async function save(args: unknown, done: string) {
     setBusy(true);
     try {
       const result = await run<IntegrationStatus["discord"]>("discord.configure", args);
-      if (result !== undefined) { setClientSecret(""); onStatus?.(result); toast(done); }
+      if (result !== undefined) { setClientSecret(""); setEditing(false); onStatus?.(result); toast(done); }
     } finally { setBusy(false); }
   }
+  // A saved application is shown as such; the two fields appear only for a new or replacing one.
+  if (status?.configured && !editing) return <SavedSecret label={t("Eigene Discord-Anwendung hinterlegt")} detail={t("Client-ID und Client Secret liegen in der Windows-Anmeldeinformationsverwaltung.")} busy={busy}
+    onReplace={() => setEditing(true)} onRemove={() => void save({ remove: true }, t("Discord-Anwendung entfernt."))} />;
   return <>
     <label className="field">{t("Client-ID")}<input inputMode="numeric" autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value.replace(/\D/g, ""))}/></label>
     <label className="field">{t("Client Secret")}<input type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)}/></label>
     <div className="button-row">
       <button className="primary-button" disabled={busy || !clientId || !clientSecret.trim()} onClick={() => void save({ clientId, clientSecret }, t("Discord-Anwendung gespeichert."))}>{t("Discord verbinden")}</button>
-      {status?.configured && <button className="secondary-button" disabled={busy} onClick={() => void save({ remove: true }, t("Discord-Anwendung entfernt."))}>{t("Entfernen")}</button>}
+      {status?.configured && <button className="secondary-button" disabled={busy} onClick={() => { setEditing(false); setClientSecret(""); }}>{t("Abbrechen")}</button>}
     </div>
   </>;
 }

@@ -24,7 +24,8 @@
 | Low | Switching the installation type (all users ↔ just me) | The setup keeps the existing type; switching needs an uninstall first |
 | Medium | Wireless device batteries only for devices that report a level | Bluetooth (the level Windows shows), controllers through Windows, Logitech receivers and cables (HID++) and the PC battery. Devices with their own protocol (many Razer, Corsair, SteelSeries devices, some Logitech headsets) are listed as not readable. On the reference PC a Logitech receiver and headset were found but did not answer over HID++ (device asleep or own protocol), so no real level from a peripheral has been seen yet. The HID++ answers are tested with recorded bytes; Bluetooth batteries and controllers were not tried with a real device. Older Logitech devices that only report a voltage get a level from the voltage, marked with ≈ |
 | Medium | Drive temperature and remaining life need the sensor reader | Without the installation for all users (or when the drive does not report them) both stay empty; usage, type, speed and health come from Windows and were checked on NVMe and SATA SSDs, not yet on a hard disk or a USB drive |
-| Medium | Spotify, Steam friends, GitHub tokens, Twelve Data and Discord text channels not tried with real accounts | The code follows the official interfaces; sign-in, liked songs, device switching, the friends list, share prices and reading Discord messages still need a live check with an account. GitHub without a token (a public repository, its releases, Actions and issue templates), RSS/Atom feeds and CoinGecko were checked live |
+| Medium | Steam friends, GitHub tokens, Twelve Data and parts of Spotify not tried with real accounts | The code follows the official interfaces; liking a song, playing from the library, device switching, the friends list and share prices still need a live check with an account. Checked live: the Spotify sign-in, the playing track, the heart's state and the library opening from the Media widget; reading a Discord text channel and following its new messages; GitHub without a token (a public repository, its releases, Actions and issue templates), RSS/Atom feeds and CoinGecko |
+| Low | The calmer theme motion (24 frames per second) measured on one PC | Load figures in the changelog come from the reference PC (3440 × 1440 window); a panel with another resolution or a slower graphics chip saves a different amount. Settings previews keep the display's rate |
 | Medium | Spotify limits set by Spotify | Own app in development mode: at most 5 people, the app owner needs Premium; playing, queue and device switching need Premium; search at most 10 results per kind. Spotify may change these rules |
 | Medium | Discord text channels only for applications you are a tester of, and read-only | Discord grants `messages.read` only to its own testers and developers; EmberDeck cannot send messages through the local interface and opens the channel in Discord instead |
 | Low | Steam friend groups are not available | Steam's Web API has no friend categories; EmberDeck offers favourites. The friends list must be public for the Web API |
@@ -35,6 +36,21 @@
 
 ## Fixed
 
+- Unreleased: "Windows data is out of date. Checking the connection." stayed for good after a single gap of more than
+  12 seconds; only the very first full update set the connection back. It now disappears with the next update.
+- Unreleased: A Windows media session that stopped answering (seen with Spotify) froze the regular update and the
+  media buttons; every media request now has a 3-second limit, and every slow part of the update has its own limit.
+- Unreleased: The interface process grew and slowed down over hours (on the reference PC about 1 GB and half a CPU
+  core after 1.5 hours), so lists and checks seemed to load forever; causes were the theme motion at the display's
+  rate behind the glass cards and the album cover resent inside every media update.
+- Unreleased: Connecting Spotify reported "Windows action did not answer in time" when the browser sign-in took longer
+  than 90 seconds; Spotify messages had broken umlauts.
+- Unreleased: Discord was refused after an update while EmberDeck ran with admin rights (pipe owner compared with the
+  Administrators group instead of the account) and came back only after the next start.
+- Unreleased: Discord text channel lists stayed empty for good after one failed request; the switched-off message
+  pointed to the wrong settings.
+- Unreleased: Connected integrations (Home Assistant, SteamGridDB, the Discord application, online services) looked
+  like they still needed setting up, because a saved key showed only as an empty input field.
 - Unreleased: A window that opened while OLED protection was on (for example a Windows error message) appeared above
   the black screen and stayed there; the black screen now moves back in front within half a second.
 - Unreleased: OLED protection failed with "An Application Control policy has blocked this file" when Smart App

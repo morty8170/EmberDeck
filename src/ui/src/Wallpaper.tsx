@@ -62,6 +62,8 @@ export function useImageColor(src: string | null | undefined) {
       try { setColor(dominantColor(context.getImageData(0, 0, 48, 48).data)); } catch { setColor(null); }
     };
     image.onerror = () => { if (live) setColor(null); };
+    // Album covers come from the host's cover store, which allows the dashboard to read their pixels (CORS).
+    if (src.startsWith("https://cover.emberdeck.local/")) image.crossOrigin = "anonymous";
     image.src = src;
     return () => { live = false; };
   }, [src]);

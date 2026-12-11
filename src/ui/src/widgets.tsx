@@ -73,7 +73,8 @@ import { SleepTimerWidget } from "./SleepTimer";
 import { BatteriesWidget, PowerPlanTile, PowerPlanWidget, StorageWidget } from "./SystemWidgets";
 import { MarketsWidget, NewsWidget } from "./InfoWidgets";
 import { GitHubWidget } from "./GitHubWidget";
-import { SpotifyHeart } from "./Spotify";
+import { SpotifyHeart, SpotifyLibraryButton, SpotifyNext, useSpotifyConnected } from "./Spotify";
+import { spotifyExtras } from "./layoutRules";
 import { FriendsWidget } from "./SteamFriends";
 import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
 import { sortGames } from "./gameLibrary";
@@ -576,13 +577,14 @@ export function useMediaPosition(media: { playing?: boolean; position?: number; 
 function MediaCard({ widget }: { widget: Widget }) {
   const probe = useRef<HTMLSpanElement>(null);
   const card = useCardSize(probe);
-  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} />}</>;
+  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} size={card} />}</>;
 }
 /** Paused media keeps its controls this long before an idle media card turns to the weather. */
 const MEDIA_IDLE_MS = 120_000;
-export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; widget?: Widget } = {}) {
+export function MediaWidget({ expanded = false, widget, size }: { expanded?: boolean; widget?: Widget; size?: { width: number; height: number } } = {}) {
   const { snapshot, run, profile, update } = useDeck();
   const raw = snapshot.media;
+  const spotifyConnected = useSpotifyConnected();
   // Optimistic play/pause: show the new state immediately; the player's confirmation replaces it.
   const [pending, setPending] = useState<{ playing: boolean; until: number } | null>(null);
   useEffect(() => { setPending(null); }, [raw?.playing, raw?.title]);
@@ -622,6 +624,8 @@ export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; 
     if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
     void run("media.control", {action});
   };
+  const spotify = /spotify/i.test(media.source ?? "");
+  const extras = spotifyExtras(size, expanded);
   return <div className={expanded ? "media-player media-player-large" : "media-player media-player-small"}>
     <div className="media-record">
       <div className="media-art">{media.cover ? <img src={media.cover} alt={t("Albumcover")}/> : <Music2 size={52}/>}</div>
@@ -641,8 +645,10 @@ export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; 
       <button className="icon-button" disabled={!media.controls?.next} aria-label={t("Nächster Titel")} onClick={() => control("next")}><SkipForward size={24}/></button>
       {expanded && <button className="icon-button" disabled={!media.controls?.repeat} aria-label={t("Wiederholung umschalten")}
         aria-pressed={!!media.repeat && media.repeat !== "None"} onClick={() => control("repeat")}><Repeat2 size={21}/></button>}
-      {/spotify/i.test(media.source ?? "") && <SpotifyHeart title={media.title} size={20} className="media-heart" />}
+      {spotify && extras.heart && <SpotifyHeart title={media.title} size={20} className="media-heart" />}
+      {spotify && spotifyConnected && extras.library && <SpotifyLibraryButton className="media-library" />}
     </div>
+    {spotify && spotifyConnected && extras.next && <SpotifyNext title={media.title} />}
   </div>;
 }
 export const formatTime = (seconds: number) =>

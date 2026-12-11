@@ -234,7 +234,7 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
           <button className="secondary-button" onClick={() => onOpen("discord-stream")}><MonitorUp size={18} />{t("Stream aufs Panel")}</button>
         </div>
       </Card>
-      {profile.settings.discordText && discord?.ready && <Card className="discord-text-card" label={t("Textkanäle")}><DiscordTextCard /></Card>}
+      {discord?.ready && <Card className={`discord-text-card ${profile.settings.discordText ? "" : "off"}`} label={t("Textkanäle")}><DiscordTextCard /></Card>}
       {!narrow && !profile.settings.discordText && (profile.settings.pages?.discordTiles ?? true) && <div className="discord-tiles">
         <Card className="tile-card"><VolumeTile solo onOpen={() => onOpen("audio")} /></Card>
         <Card className="tile-card"><DndTile solo /></Card>

@@ -300,6 +300,9 @@ opens them.
 - **Manual**: when an update is available, a small card on the dashboard offers **Update now**, **Details** and
   **Later**. **Later** hides it until the next version.
 - Test copies with their own data folder (`--data-dir`) do not update themselves; they show the notice and the link.
+- After an update a **New in EmberDeck** card sums up the version once. When the version adds something or moves a
+  menu, **Show what's new** starts a short tour to those places (skipped versions are shown together); versions with
+  fixes only have no tour. **Settings → Help & info → Tour of what's new** repeats it.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 
@@ -337,6 +340,6 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Home Assistant | Address, token, entities, test |
 | Notifications | Sources, pop-ups, sound, do not disturb |
 | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, community server on Discord, what's new (summary and every change), updates, connection check, diagnostic report, reset, data folder, licences |
+| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report, reset, data folder, licences |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

@@ -102,7 +102,8 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
       { name: "Gaming", id: "gaming", primary: "Mikro stumm", dialog: null },
       { name: "Development", id: "development", primary: "Claude Code öffnen", dialog: "AI Development Center" },
       { name: "Medien", id: "media", primary: "Nächster Titel", dialog: null },
-      { name: "Discord Stream", id: "discord", primary: "Discord-Fenster öffnen", dialog: "Discord auf deinem Deck" },
+      // The fixed Discord view has no widget heading; its way to the Discord dialog is "Server & Kanäle".
+      { name: "Discord Stream", id: "discord", primary: "Server & Kanäle", dialog: "Discord auf deinem Deck" },
       { name: "Standby", id: "standby", primary: "OLED-Schutz", dialog: null },
     ];
     for (const [width, height] of [[1280,720],[1024,600],[800,480]]) {

@@ -7,7 +7,7 @@ import type { Profile, Snapshot } from "../types";
 import { capabilitiesFrom } from "./presets";
 import { localize, msg } from "../i18n";
 
-export type TourAction = "start" | "edit" | "leave-edit" | "settings" | "settings-themes" | "settings-help" | "close-dialogs" | "views";
+export type TourAction = "start" | "edit" | "leave-edit" | "settings" | "settings-themes" | "settings-help" | "settings-integrations" | "close-dialogs" | "views" | "mode-discord" | "mode-media";
 export interface TourStep {
   /** Control to highlight; missing or not found = centred card. */
   target?: string;

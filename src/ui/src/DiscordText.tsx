@@ -29,16 +29,31 @@ export function DiscordTextCard() {
   const list = useRef<HTMLDivElement>(null);
   const favorites = profile.settings.discordTextFavorites ?? [];
   const ready = !!discord?.ready && enabled;
+  const [channelsFailed, setChannelsFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  // Right after switching text channels on, Discord signs in again with the reading permission; a request in that
+  // moment fails. A failed list is asked for again (until 0.23 it stayed empty for good: "wird nicht geladen").
   useEffect(() => {
     if (!ready || servers) return;
-    void run<{ guilds: Server[] }>("discord.action", { action: "servers" }).then((r) => setServers(r?.guilds ?? []));
+    let live = true, timer = 0, attempts = 0;
+    const load = () => void run<{ guilds: Server[] }>("discord.action", { action: "servers" }).then((r) => {
+      if (!live) return;
+      if (r?.guilds) setServers(r.guilds);
+      else if (attempts++ < 6) timer = window.setTimeout(load, 2500);
+      else setServers([]);
+    });
+    load();
+    return () => { live = false; window.clearTimeout(timer); };
   }, [ready, servers, run]);
   useEffect(() => {
     if (!ready || !server) return;
-    let live = true; setChannels(null);
-    void run<{ channels: Channel[] }>("discord.action", { action: "textChannels", id: server }).then((r) => { if (live) setChannels(r?.channels ?? []); });
+    let live = true; setChannels(null); setChannelsFailed(false);
+    void run<{ channels: Channel[] }>("discord.action", { action: "textChannels", id: server }).then((r) => {
+      if (!live) return;
+      if (r?.channels) setChannels(r.channels); else { setChannels([]); setChannelsFailed(true); }
+    });
     return () => { live = false; };
-  }, [ready, server, run]);
+  }, [ready, server, run, retry]);
   useEffect(() => {
     if (!ready || !channel) return;
     let live = true; setMessages(null); setError(""); setFresh(new Set());
@@ -69,7 +84,18 @@ export function DiscordTextCard() {
     if (next.length) p.settings.discordTextFavorites = next; else delete p.settings.discordTextFavorites;
   });
   const sorted = useMemo(() => messages ?? [], [messages]);
-  if (!enabled || !discord?.ready) return null;
+  if (!discord?.ready) return null;
+  // Off (the default): one tap switches reading on, instead of a card that silently stays empty.
+  if (!enabled) return <div className="discord-text off">
+    <div className="discord-text-head">
+      <span className="stat-label"><MessageSquareText size={18} />{t("Textkanäle")}</span>
+      <span className="discord-text-actions">
+        <button className="primary-button" onClick={() => update((p) => { p.settings.discordText = true; })}>{t("Textkanäle einschalten")}</button>
+        <button className="text-button" onClick={() => openSettingsTab("integrations")}>{t("Mehr dazu")}</button>
+      </span>
+    </div>
+    <p className="muted">{t("Nachrichten deiner Server hier mitlesen und bei Erwähnungen benachrichtigt werden. Schreiben geht nur in Discord selbst.")}</p>
+  </div>;
   if (discord.text?.refused) return <div className="discord-text refused">
     <span className="stat-label"><MessageSquareText size={18} />{t("Textkanäle")}</span>
     <p className="muted">{t("Discord erlaubt dieser Anwendung keine Textkanäle (Bereich messages.read). Das geht nur für Anwendungen, bei denen du als Tester eingetragen bist.")}</p>
@@ -85,6 +111,7 @@ export function DiscordTextCard() {
           {servers.map((s) => <button key={s.id} role="option" aria-selected={s.id === server} onClick={() => setServer(s.id)} title={s.name}><GuildBadge name={s.name} icon={s.icon} /></button>)}
         </div>}
       {server && (channels === null ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Kanäle werden geladen …")}</p>
+        : channelsFailed ? <p className="info-box warn">{t("Discord hat die Kanäle gerade nicht geliefert.")} <button className="text-button" onClick={() => setRetry((n) => n + 1)}>{t("Erneut versuchen")}</button></p>
         : !channels.length ? <p className="muted">{t("Keine Textkanäle sichtbar.")}</p>
         : <div className="discord-text-channels">{channels.map((c) => <div key={c.id} className="discord-text-channel">
           <button onClick={() => setChannel({ id: c.id, name: c.name, guildId: server })}><Hash size={16} /><span>{c.name}</span></button>

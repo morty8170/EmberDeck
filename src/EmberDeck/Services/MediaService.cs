@@ -1,10 +1,15 @@
+using Windows.Foundation;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 
 namespace EmberDeck.Services;
 
-public sealed class MediaService
+public sealed class MediaService(CoverStore? covers = null)
 {
+    /// <summary>Longest wait for one answer of the Windows media control. A player that hangs (seen with Spotify) must
+    /// not stop the 2-second update or the play buttons: the read fails visibly and the next one starts afresh.</summary>
+    internal static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(3);
+    private readonly CoverStore _covers = covers ?? new CoverStore();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _observed;
     private string? _coverKey, _cover;
@@ -14,14 +19,41 @@ public sealed class MediaService
     /// <summary>Raised when Windows reports a playback, track or timeline change (any thread).</summary>
     public event Action? Changed;
 
+    /// <summary>One answer of the Windows media control with a time limit; after a timeout the session manager is set
+    /// up again on the next read (a stuck one keeps not answering).</summary>
+    private async Task<T> AnswerAsync<T>(IAsyncOperation<T> operation)
+    {
+        try { return await operation.AsTask().WaitAsync(AnswerTimeout); }
+        catch (TimeoutException)
+        {
+            try { operation.Cancel(); } catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+            Reset();
+            throw new TimeoutException("Die Windows-Mediensteuerung antwortet gerade nicht.");
+        }
+    }
+
+    private void Reset()
+    {
+        if (_observed != null)
+        {
+            _observed.PlaybackInfoChanged -= OnSessionChanged;
+            _observed.MediaPropertiesChanged -= OnSessionChanged;
+            _observed.TimelinePropertiesChanged -= OnSessionChanged;
+        }
+        if (_manager != null) _manager.CurrentSessionChanged -= OnCurrentSessionChanged;
+        _observed = null; _manager = null;
+    }
+
     private async Task<GlobalSystemMediaTransportControlsSessionManager> ManagerAsync()
     {
         if (_manager != null) return _manager;
-        _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-        _manager.CurrentSessionChanged += (_, _) => { Observe(); Changed?.Invoke(); };
+        var manager = await AnswerAsync(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+        _manager = manager;
+        manager.CurrentSessionChanged += OnCurrentSessionChanged;
         Observe();
-        return _manager;
+        return manager;
     }
+    private void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args) { Observe(); Changed?.Invoke(); }
 
     // Follow the current session so play/pause and track changes are pushed instead of polled.
     private void Observe()
@@ -48,7 +80,7 @@ public sealed class MediaService
         var sessions = manager.GetSessions();
         var session = manager.GetCurrentSession();
         if (session == null) return JsonOptions.Node(new { available = false });
-        var properties = await session.TryGetMediaPropertiesAsync();
+        var properties = await AnswerAsync(session.TryGetMediaPropertiesAsync());
         var playback = session.GetPlaybackInfo(); var timeline = session.GetTimelineProperties(); var controls = playback.Controls;
         var key = session.SourceAppUserModelId + properties.Title + properties.Artist;
         // Players (Spotify in particular) send title and artist first and the cover a moment later. Without a cover the
@@ -61,11 +93,13 @@ public sealed class MediaService
             _coverKey = key; _cover = null; _coverAttempt = now;
             if (properties.Thumbnail != null)
             {
-                using var stream = await properties.Thumbnail.OpenReadAsync();
+                using var stream = await AnswerAsync(properties.Thumbnail.OpenReadAsync());
                 if (stream.Size is > 0 and < 3_000_000 && stream.ContentType is "image/png" or "image/jpeg" or "image/webp")
                 {
-                    using var reader = new DataReader(stream.GetInputStreamAt(0)); await reader.LoadAsync((uint)stream.Size);
-                    var bytes = new byte[stream.Size]; reader.ReadBytes(bytes); _cover = $"data:{stream.ContentType};base64,{Convert.ToBase64String(bytes)}";
+                    using var reader = new DataReader(stream.GetInputStreamAt(0)); await AnswerAsync(reader.LoadAsync((uint)stream.Size));
+                    var bytes = new byte[stream.Size]; reader.ReadBytes(bytes);
+                    // Only the address goes to the dashboard; the picture itself is served once by the cover store.
+                    _cover = _covers.Add(bytes, stream.ContentType);
                 }
             }
         }
@@ -85,7 +119,7 @@ public sealed class MediaService
         var manager = await ManagerAsync();
         var session = sourceMatch == null ? manager.GetCurrentSession()
             : manager.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId.Contains(sourceMatch, StringComparison.OrdinalIgnoreCase));
-        return session != null && await session.TryPlayAsync();
+        return session != null && await AnswerAsync(session.TryPlayAsync());
     }
     /// <summary>Pauses every session that is playing right now (sleep timer); returns how many accepted.</summary>
     public async Task<int> PauseAllAsync()
@@ -94,9 +128,9 @@ public sealed class MediaService
         foreach (var session in (await ManagerAsync()).GetSessions())
             try
             {
-                if (session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && await session.TryPauseAsync()) count++;
+                if (session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && await AnswerAsync(session.TryPauseAsync())) count++;
             }
-            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { Log.Error("media-pause", ex); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or TimeoutException) { Log.Error("media-pause", ex); }
         return count;
     }
     /// <summary>The current track for the sleep timer: a key that changes with the track, whether it plays, and the
@@ -105,7 +139,7 @@ public sealed class MediaService
     {
         var session = (await ManagerAsync()).GetCurrentSession();
         if (session == null) return (null, false, null);
-        var properties = await session.TryGetMediaPropertiesAsync();
+        var properties = await AnswerAsync(session.TryGetMediaPropertiesAsync());
         var playing = session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         var timeline = session.GetTimelineProperties();
         double? left = null;
@@ -125,12 +159,12 @@ public sealed class MediaService
         var session = manager.GetCurrentSession() ?? throw new InvalidOperationException("Keine Mediensitzung aktiv.");
         return args["action"]?.GetValue<string>() switch
         {
-            "toggle" => await session.TryTogglePlayPauseAsync(),
-            "next" => await session.TrySkipNextAsync(),
-            "previous" => await session.TrySkipPreviousAsync(),
-            "seek" => await session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(Math.Clamp(args["position"]!.GetValue<double>(), 0, session.GetTimelineProperties().EndTime.TotalSeconds)).Ticks),
-            "shuffle" => await session.TryChangeShuffleActiveAsync(!(session.GetPlaybackInfo().IsShuffleActive ?? false)),
-            "repeat" => await session.TryChangeAutoRepeatModeAsync(session.GetPlaybackInfo().AutoRepeatMode == Windows.Media.MediaPlaybackAutoRepeatMode.List ? Windows.Media.MediaPlaybackAutoRepeatMode.None : Windows.Media.MediaPlaybackAutoRepeatMode.List),
+            "toggle" => await AnswerAsync(session.TryTogglePlayPauseAsync()),
+            "next" => await AnswerAsync(session.TrySkipNextAsync()),
+            "previous" => await AnswerAsync(session.TrySkipPreviousAsync()),
+            "seek" => await AnswerAsync(session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(Math.Clamp(args["position"]!.GetValue<double>(), 0, session.GetTimelineProperties().EndTime.TotalSeconds)).Ticks)),
+            "shuffle" => await AnswerAsync(session.TryChangeShuffleActiveAsync(!(session.GetPlaybackInfo().IsShuffleActive ?? false))),
+            "repeat" => await AnswerAsync(session.TryChangeAutoRepeatModeAsync(session.GetPlaybackInfo().AutoRepeatMode == Windows.Media.MediaPlaybackAutoRepeatMode.List ? Windows.Media.MediaPlaybackAutoRepeatMode.None : Windows.Media.MediaPlaybackAutoRepeatMode.List)),
             _ => throw new InvalidOperationException("Unbekannte Medienaktion.")
         };
     }

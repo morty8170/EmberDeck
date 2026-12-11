@@ -1,4 +1,5 @@
 import { msg } from "./i18n";
+import { timeoutFor } from "./layoutRules";
 
 type WebView = {
   postMessage: (data: unknown) => void;
@@ -56,7 +57,7 @@ export function call<T = unknown>(
           ),
         );
       },
-      method === "request.answer" ? 600_000 : 90_000,
+      timeoutFor(method),
     );
     pending.set(id, {
       resolve: resolve as (value: unknown) => void,

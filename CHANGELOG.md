@@ -6,6 +6,54 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Tour of what's new after an update.** For a version that adds something or moves a menu, the **New in EmberDeck**
+  card offers **Show what's new**: a short tour points at the new places on the dashboard. Versions with fixes only have
+  no tour, and skipped versions are shown together. **Settings → Help & info → Tour of what's new** repeats it.
+- **Spotify on the Media widget**, where it fits: with the optional Spotify connection the card shows the heart from
+  240 px width, a button for the Spotify library (queue, playlists, liked songs, devices) from 320 px, and large cards
+  the next three tracks. Before, these were only in the media view.
+- **Discord text channels can be turned on in the Discord view** with **Turn on text channels**, instead of only in
+  the settings.
+- **Help & info** lists the optional online services (Spotify, GitHub, markets, Steam friends) in the status check.
+
+### Changed
+
+- **Connected integrations look connected.** A saved key or token is now a row saying what is saved, with **Replace**
+  and **Remove**, instead of an empty input field. Home Assistant shows **Home Assistant is connected** with its
+  address and **Change connection** / **Disconnect**; SteamGridDB, the Discord application and Spotify show their state
+  the same way.
+- **Calmer theme motion, much less load.** The background scene, particles and mascot move at 24 frames per second
+  instead of the display's rate; at that rate every frame repainted and blurred the whole dashboard behind the glass
+  cards. Measured on the reference PC in a 3440 × 1440 window: interface and GPU process from about 75 % to about 21 %
+  of a CPU core each when idle, and from 85 % / 75 % to about 22 % / 20 % while music plays (four-minute average).
+  The interface's memory stayed level during that test instead of growing about 7 MB a minute.
+- **Album covers are sent once.** The dashboard gets a short local address for the cover instead of the picture
+  (about 140 KB) inside every media update, which happened several times a minute and twice per change. Measured while
+  music played: from about 1.3 MB to about 1 KB of media updates per 12 seconds.
+- Every slow part of the regular update (sensors, media, game detection, activity) has a time limit; a part that
+  hangs keeps its last value and is written to the log instead of stopping the whole update.
+- Discord text channels get more room in the Discord view when they are on, and long channel and server names stay on
+  one line.
+
+### Fixed
+
+- **"Windows data is out of date. Checking the connection." stayed for good** after a single gap of more than 12
+  seconds, even when data flowed again; it now disappears with the next update.
+- A Windows media session that stopped answering (seen with Spotify) froze the whole update and the media buttons
+  ("Windows action did not answer in time"); every media request now gives up after 3 seconds and the next one starts
+  afresh.
+- Connecting Spotify ended with "Windows action did not answer in time" when the sign-in in the browser took longer
+  than 90 seconds, although EmberDeck still finished it in the background.
+- Spotify messages showed broken umlauts ("UngÃ¼ltige …") and were not translated into English.
+- **Discord disappeared after an update** and came back only with the next start: while EmberDeck ran with admin
+  rights, the check that Discord's local connection belongs to your Windows account compared it with the
+  Administrators group and refused it. It now compares with your account itself.
+- Discord text channels: a server or channel list that failed once (for example right after turning text channels on,
+  while Discord signs in again) stayed empty for good; it is now asked for again, with **Try again** for channels. The
+  message for switched-off text channels pointed to "the Discord settings" instead of EmberDeck's integrations.
+
 ## [0.23.0] - 2026-12-11
 
 ### Added

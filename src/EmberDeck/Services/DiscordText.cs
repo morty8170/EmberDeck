@@ -53,7 +53,7 @@ public sealed partial class DiscordConnection
 
     private async Task<object> MessagesAsync(string channel)
     {
-        if (!_textGranted) throw new InvalidDataException(_textRefused ? "Discord erlaubt dieser Anwendung keine Textkanäle (Bereich messages.read)." : "Textkanäle sind in den Discord-Einstellungen ausgeschaltet.");
+        if (!_textGranted) throw new InvalidDataException(_textRefused ? "Discord erlaubt dieser Anwendung keine Textkanäle (Bereich messages.read)." : "Textkanäle sind in EmberDeck ausgeschaltet (Einstellungen → Integrationen → Discord-Textkanäle).");
         var data = await RequestAsync("GET_CHANNEL", new { channel_id = channel });
         var self = _user?["id"]?.GetValue<string>();
         var missing = new List<string>();

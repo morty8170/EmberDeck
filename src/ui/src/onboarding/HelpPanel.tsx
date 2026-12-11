@@ -1,7 +1,9 @@
 // "Hilfe & Info" in the settings: setup and tour again, single tour chapters, the community server, what's new, a
 // check of every connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, MessageSquarePlus, Play, RotateCcw, Wand2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, MessageSquarePlus, Play, RotateCcw, Sparkles, Wand2 } from "lucide-react";
+import { useIntegrations } from "../Integrations";
+import { hasNewsTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
 import { useDeck } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
@@ -18,12 +20,19 @@ import { summaryText } from "../security";
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
 
-export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
+export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: {
   onRerunSetup: () => void;
   onStartTour: (chapterIds?: string[]) => void;
   onOpenTab: (tab: string) => void;
+  /** The tour of this version's new things (only versions that have one). */
+  onNewsTour?: () => void;
 }) {
   const { profile, snapshot, run, replace, update, app, version, toast } = useDeck();
+  const online = useIntegrations();
+  const onlineOn = online ? [
+    online.spotify.connected && "Spotify", online.github.authenticated && "GitHub", online.steam.key && t("Steam-Freunde"),
+    (online.markets.coingecko || online.markets.twelvedata) && t("Kurse"),
+  ].filter((x): x is string => !!x) : [];
   const [confirm, setConfirm] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [feedback, setFeedback] = useState(false);
@@ -57,6 +66,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
     ["Codex", caps.has("codex") ? "ok" : "off", caps.has("codex") ? t("Verbunden.") : t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")],
     ["Claude Code", caps.has("claude") ? "ok" : "off", caps.has("claude") ? t("Installiert.") : t("Nicht gefunden. Nach der Installation erscheint es automatisch.")],
     ["Discord", caps.has("discord") ? "ok" : "off", caps.has("discord") ? t("Verbunden.") : (snapshot.discord?.message ? t(snapshot.discord.message) : t("Discord-Desktop starten.")), "integrations"],
+    [t("Online-Dienste"), onlineOn.length ? "ok" : "off", onlineOn.length ? t("Eingerichtet: {list}.", { list: onlineOn.join(", ") }) : t("Optional: GitHub, Kurse, Steam-Freunde und Spotify."), "integrations"],
     // Windows protection: a warning only for a part Windows actually blocks; the details are one tap away.
     [t("Windows-Schutz"), snapshot.security?.summary === "blocked" ? "warn" : snapshot.security?.summary === "attention" ? "off" : "ok",
       summaryText(snapshot.security)[0] + (snapshot.security ? "." : ""), "security"],
@@ -68,6 +78,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
     <div className="help-actions">
       <button className="primary-button" onClick={() => onStartTour(resume ? pending.map((c) => c.id) : undefined)}><Play size={18} />{resume || (done.size && pending.length) ? t("Tour fortsetzen") : t("Tour starten")}</button>
       <button className="secondary-button" onClick={onRerunSetup}><Wand2 size={18} />{t("Einrichtung erneut starten")}</button>
+      {onNewsTour && hasNewsTour(version) && <button className="secondary-button" onClick={onNewsTour}><Sparkles size={18} />{t("Neuheiten-Tour ({version})", { version })}</button>}
     </div>
     <p className="muted">{t("Einzelne Bereiche erklären lassen:")}</p>
     <div className="help-chapters">

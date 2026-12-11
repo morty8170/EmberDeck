@@ -20,13 +20,15 @@ public partial class MainWindow : Window
     private readonly DiscordConnection _discordConnection = new();
     private readonly TouchCursorGuard _cursorGuard = new();
     private readonly FpsService _fps;
-    private readonly MusicService _music = new();
+    // Album covers go to the dashboard as short addresses served by this store, not as data URIs in every update.
+    private readonly CoverStore _covers = new();
+    private readonly MusicService _music;
     private readonly BackgroundService _backgrounds = new();
     private readonly ProfileSlots _slots = new();
     private readonly HotkeyService _hotkeys;
     private bool _discordProbe;
     private readonly AudioService _audio = new();
-    private readonly MediaService _media = new();
+    private readonly MediaService _media;
     private readonly WeatherService _weather = new();
     private readonly OledService _oled = new();
     private readonly DiscordService _discord = new();
@@ -61,8 +63,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
+        _media = new(_covers); _music = new(_covers);
         _sleep = new(_media, _audio);
-        _sleep.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; var state = JsonOptions.Node(_sleep.Snapshot()); _snapshot["sleepTimer"] = state.DeepClone(); Emit("patch", new JsonObject { ["sleepTimer"] = state }); });
+        _sleep.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; Patch(new JsonObject { ["sleepTimer"] = JsonOptions.Node(_sleep.Snapshot()) }); });
         _sleep.Finished += paused => Dispatcher.BeginInvoke(() => _notifications.Add("sleep:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Medien", "Sleep-Timer abgelaufen",
             paused > 0 ? "Die Wiedergabe wurde pausiert." : "Es lief keine Wiedergabe, die pausiert werden konnte.", "normal"));
         _requests.Changed += () => Dispatcher.BeginInvoke(() => Emit("requests", _requests.Read()));
@@ -78,9 +81,7 @@ public partial class MainWindow : Window
         _discordConnection.SpeakingChanged += () => Dispatcher.BeginInvoke(() =>
         {
             if (_closed) return;
-            var speaking = _discordConnection.Speaking();
-            _snapshot["discordSpeaking"] = speaking.DeepClone();
-            Emit("patch", new JsonObject { ["discordSpeaking"] = speaking });
+            Patch(new JsonObject { ["discordSpeaking"] = _discordConnection.Speaking() });
         });
         _discordConnection.VoiceChanged += () => Dispatcher.BeginInvoke(() => _ = PushDiscordAsync());
         // Text channels (opt-in): new messages of the open channel go straight to the dashboard; mentions become notices.
@@ -88,8 +89,8 @@ public partial class MainWindow : Window
         _discordConnection.Mentioned += (title, body) => Dispatcher.BeginInvoke(() => _notifications.Add("discord-mention:" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "Discord", title, body, "normal"));
         _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
         _games.SetManual(_profile);
-        _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { var controls = _ha.ControlsSnapshot(); _snapshot["haControls"] = controls.DeepClone(); Emit("patch", new JsonObject { ["haControls"] = controls }); });
-        _updates.Changed += () => Dispatcher.BeginInvoke(() => { var update = _updates.Snapshot(); _snapshot["update"] = update.DeepClone(); Emit("patch", new JsonObject { ["update"] = update }); });
+        _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
+        _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
         _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => Close());
@@ -144,6 +145,7 @@ public partial class MainWindow : Window
             core.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal)) e.Cancel = true; };
             _backgrounds.Attach(core);
             _photos.Attach(core);
+            _covers.Attach(core);
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
             core.DownloadStarting += (_, e) => e.Cancel = true;
@@ -187,21 +189,33 @@ public partial class MainWindow : Window
         {
             // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
             ApplyTaskbar();
-            var sensors = await Task.Run(_hardware.Read);
+            // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
+            // (until 0.23 a hanging part froze everything and "Windows-Daten sind veraltet" appeared).
+            var sensors = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
             _lastSensors = sensors;
             _notifications.CheckSensors(sensors, _profile);
             var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(MonitorService.Read()), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
             try { state["audio"] = _audio.Read(); } catch (Exception ex) { state["audioError"] = "Windows-Audio ist nicht verfügbar."; Log.Error("audio", ex); }
-            try { state["media"] = await _media.ReadAsync(); } catch (Exception ex) { state["mediaError"] = "Windows-Mediensteuerung ist nicht verfügbar."; Log.Error("media", ex); } if (state["media"] is JsonNode playingNow) _music.Remember(playingNow); state["mediaLast"] = _music.Last;
+            try { state["media"] = await _media.ReadAsync(); _mediaFailures = 0; }
+            catch (Exception ex)
+            {
+                // A short hiccup keeps the last known track; only a lasting failure shows the error.
+                if (++_mediaFailures < 3 && _snapshot["media"] is JsonNode known) state["media"] = known.DeepClone();
+                else state["mediaError"] = ex is TimeoutException ? "Die Windows-Mediensteuerung antwortet gerade nicht." : "Windows-Mediensteuerung ist nicht verfügbar.";
+                LogOnce("media", ex);
+            }
+            if (state["media"] is JsonNode playingNow) _music.Remember(playingNow); state["mediaLast"] = _music.Last;
             // Off the UI thread: frames may come from the EmberDeck service over a local pipe.
-            var (running, fps) = await Task.Run(() => { var game = _games.Running(_fps.Presenting); return (game, game == null ? null : _fps.Measure(game.Pids)); });
+            var (running, fps) = await BoundedAsync("game", _gameRead is { IsCompleted: false } ? _gameRead
+                : _gameRead = Task.Run<(RunningGame?, FrameReading?)>(() => { var game = _games.Running(_fps.Presenting); return (game, game == null ? null : _fps.Measure(game.Pids)); }), (null, null));
             if (running != null) state["game"] = JsonOptions.Node(running.Info);
             state["fps"] = JsonOptions.Node(new { value = fps?.Fps, low1 = fps?.Low1, low01 = fps?.Low01, frameTime = fps?.FrameTime, frames = fps?.Frames.Select(f => Math.Round(f, 1)), status = _fps.Status, needsPermission = _fps.NeedsPermission, source = _fps.Source });
             state["discord"] = _discordConnection.Snapshot();
             state["discordSpeaking"] = _discordConnection.Speaking();
             try { state["network"] = JsonOptions.Node(_network.Read()); } catch (Exception ex) when (ex is System.Net.NetworkInformation.NetworkInformationException or InvalidOperationException) { Log.Error("network", ex); }
             if (!_discordProbe) _ = ProbeDiscordAsync();
-            state["activity"] = JsonOptions.Node(await Task.Run(ActivityService.Read));
+            var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);
+            state["activity"] = activity == null ? _snapshot["activity"]?.DeepClone() : JsonOptions.Node(activity);
             using var process = Process.GetCurrentProcess(); state["resources"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds });
             if (_security.Last is { } security) state["security"] = JsonOptions.Node(security);
             await CollectOnDemandAsync(state, sensors);
@@ -213,6 +227,29 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Log.Error("poll", ex); }
         finally { _polling = false; if (_closed) _hardware.Dispose(); }
+    }
+    private Task<SensorReading[]>? _sensorRead;
+    private Task<(RunningGame? Game, FrameReading? Fps)>? _gameRead;
+    private Task<object?>? _activityRead;
+    private int _mediaFailures;
+    /// <summary>Waits at most 8 s for a slow part of the update. A part that takes longer keeps running in the background
+    /// (the next update waits for that same run instead of starting a second one) and this update uses the fallback.</summary>
+    private static async Task<T> BoundedAsync<T>(string part, Task<T> task, T fallback)
+    {
+        try { return await task.WaitAsync(TimeSpan.FromSeconds(8)); }
+        catch (TimeoutException ex) { LogOnce("poll-slow-" + part, ex); return fallback; }
+    }
+    private static readonly Dictionary<string, DateTimeOffset> LoggedAt = [];
+    /// <summary>Logs a recurring problem at most every 10 minutes per area, so a hanging part shows up in the log
+    /// without filling it.</summary>
+    private static void LogOnce(string area, Exception ex)
+    {
+        lock (LoggedAt)
+        {
+            if (LoggedAt.TryGetValue(area, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromMinutes(10)) return;
+            LoggedAt[area] = DateTimeOffset.UtcNow;
+        }
+        Log.Error(area, ex);
     }
     /// <summary>Sleep timer, and the data only collected while something shows it (demand.set): drives every 3 s, power
     /// plans every 10 s, wireless batteries every 60 s (in the background, devices answer slowly). Warnings for full
@@ -246,9 +283,7 @@ public partial class MainWindow : Window
                     if (_closed) return;
                     _batteries.CheckWarnings(_profile, _notifications);
                     if (!_demand.Active("batteries")) return;
-                    var node = JsonOptions.Node(_batteries.Last);
-                    _snapshot["batteries"] = node.DeepClone();
-                    Emit("patch", new JsonObject { ["batteries"] = node });
+                    Patch(new JsonObject { ["batteries"] = JsonOptions.Node(_batteries.Last) });
                 });
             });
         if (batteriesShown && _snapshot["batteries"] is JsonNode known) state["batteries"] = known.DeepClone();
@@ -306,8 +341,7 @@ public partial class MainWindow : Window
         var state = PowerPlanService.Set(args["id"]!.GetValue<string>());
         _powerLast = state; _powerAt = DateTimeOffset.UtcNow;
         var node = JsonOptions.Node(state);
-        _snapshot["powerPlan"] = node.DeepClone();
-        Emit("patch", new JsonObject { ["powerPlan"] = node.DeepClone() });
+        Patch(new JsonObject { ["powerPlan"] = node.DeepClone() });
         return node;
     }
     // The full state is ~200 KB and mostly unchanged (Discord avatars, Home Assistant entities, agent sessions).
@@ -331,9 +365,32 @@ public partial class MainWindow : Window
         foreach (var key in _sent.Keys.Where(k => !state.ContainsKey(k)).ToList()) { _sent.Remove(key); delta[key] = null; }
         Emit("delta", delta);
     }
+    /// <summary>Pushes changed top-level keys right away ("patch") and records them as sent, so the next 2-second update
+    /// does not send the same values a second time (until 0.23 every media push was repeated by the next poll). Keys
+    /// whose value did not change are left out; when nothing changed, nothing is sent.</summary>
+    private void Patch(JsonObject patch)
+    {
+        if (_closed) return;
+        var changed = new JsonObject();
+        foreach (var key in patch.Select(p => p.Key).ToList())
+        {
+            var value = patch[key];
+            patch.Remove(key);
+            _snapshot[key] = value?.DeepClone();
+            if (_fullSent)
+            {
+                var json = value?.ToJsonString() ?? "null";
+                if (_sent.TryGetValue(key, out var old) && old == json) continue;
+                _sent[key] = json;
+            }
+            changed[key] = value;
+        }
+        if (changed.Count > 0) Emit("patch", changed);
+    }
     // Fast paths: media and Discord changes are pushed as a partial snapshot ("patch") right away
     // instead of waiting for the next 2-second poll.
     private bool _mediaPushing, _mediaPushAgain;
+    private DateTimeOffset _mediaPushedAt;
     private int _coverRetries;
     private string? _coverTrack;
     private async Task PushMediaAsync()
@@ -345,11 +402,14 @@ public partial class MainWindow : Window
         {
             do
             {
-                _mediaPushAgain = false;
+                // Players report timeline changes in bursts; at most about three reads per second reach the dashboard.
+                var wait = _mediaPushedAt + TimeSpan.FromMilliseconds(300) - DateTimeOffset.UtcNow;
+                if (wait > TimeSpan.Zero) await Task.Delay(wait);
+                if (_closed) return;
+                _mediaPushAgain = false; _mediaPushedAt = DateTimeOffset.UtcNow;
                 JsonNode media;
-                try { media = await _media.ReadAsync(); } catch (Exception ex) { Log.Error("media-push", ex); return; } _music.Remember(media);
-                _snapshot["media"] = media.DeepClone();
-                Emit("patch", new JsonObject { ["media"] = media, ["mediaLast"] = _music.Last });
+                try { media = await _media.ReadAsync(); } catch (Exception ex) { LogOnce("media-push", ex); return; } _music.Remember(media);
+                Patch(new JsonObject { ["media"] = media.DeepClone(), ["mediaLast"] = _music.Last });
                 // A new track without its cover yet: look again shortly (up to five times) instead of waiting for the poll.
                 var track = media["title"]?.ToString() + "|" + media["artist"]?.ToString();
                 if (track != _coverTrack) { _coverTrack = track; _coverRetries = 0; }
@@ -387,9 +447,7 @@ public partial class MainWindow : Window
             {
                 _discordPushAgain = false;
                 var state = await _discordConnection.ReadAsync();
-                var speaking = _discordConnection.Speaking();
-                _snapshot["discord"] = state.DeepClone(); _snapshot["discordSpeaking"] = speaking.DeepClone();
-                Emit("patch", new JsonObject { ["discord"] = state, ["discordSpeaking"] = speaking });
+                Patch(new JsonObject { ["discord"] = state, ["discordSpeaking"] = _discordConnection.Speaking() });
             } while (_discordPushAgain && !_closed);
         }
         catch (Exception ex) { Log.Error("discord-push", ex); }
@@ -557,9 +615,7 @@ public partial class MainWindow : Window
     /// again loses its notice; a notice the person deleted stays deleted for this version.</summary>
     private void PublishSecurity(SecurityCheck.Report report)
     {
-        var node = JsonOptions.Node(report);
-        _snapshot["security"] = node?.DeepClone();
-        Emit("patch", new JsonObject { ["security"] = node });
+        Patch(new JsonObject { ["security"] = JsonOptions.Node(report) });
         foreach (var component in report.Components)
         {
             var prefix = $"security:{component.Id}:";
@@ -661,7 +717,7 @@ public partial class MainWindow : Window
     private object SetAudio(JsonNode args) { _audio.Set(args); PushAudio(); return true; }
     private void PushAudio()
     {
-        try { var audio = _audio.Read(); _snapshot["audio"] = audio.DeepClone(); Emit("patch", new JsonObject { ["audio"] = audio }); }
+        try { Patch(new JsonObject { ["audio"] = _audio.Read() }); }
         catch (Exception ex) { Log.Error("audio-push", ex); }
     }
     private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(args["deviceId"]!.GetValue<string>()); PushAudio(); return true; }

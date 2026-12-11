@@ -6,8 +6,9 @@ namespace EmberDeck.Services;
 /// Music apps on this PC (desktop and Store), the last track that played, and "resume": when nothing is
 /// running, the app of the last track is started minimised and told to play once its media session appears.
 /// </summary>
-public sealed class MusicService
+public sealed class MusicService(CoverStore? covers = null)
 {
+    private readonly CoverStore _covers = covers ?? new CoverStore();
     private sealed record MusicApp(string Id, string Name, string[] Exes, string? StoreApp, string SessionMatch, string Arguments = "");
     private static string Local(string path) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), path);
     private static string Roaming(string path) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), path);
@@ -31,22 +32,28 @@ public sealed class MusicService
     private readonly Dictionary<string, string?> _icons = [];
     private JsonNode? _last;
     private string? _lastKey;
+    private bool _loaded;
 
-    public MusicService()
+    /// <summary>The file keeps the cover as data URI; in memory and towards the dashboard it is a cover-store address.</summary>
+    private void Load()
     {
+        if (_loaded) return;
+        _loaded = true;
         try { if (File.Exists(_lastPath)) _last = JsonNode.Parse(File.ReadAllText(_lastPath)); }
         catch (Exception ex) when (ex is IOException or JsonException) { _last = null; }
+        if (_last is JsonObject last && last["cover"]?.GetValue<string>() is { } saved) last["cover"] = _covers.AddDataUri(saved);
         _lastKey = Key(_last);
     }
 
-    /// <summary>The last track that played (title, artist, album, cover, source app, app id), or null.</summary>
-    public JsonNode? Last => _last?.DeepClone();
+    /// <summary>The last track that played (title, artist, album, cover address, source app, app id), or null.</summary>
+    public JsonNode? Last { get { Load(); return _last?.DeepClone(); } }
 
     private static string? Key(JsonNode? media) => media == null ? null : $"{media["source"]}|{media["title"]}|{media["artist"]}";
 
     /// <summary>Remembers a playing track; written to disk only when the track changes.</summary>
     public void Remember(JsonNode media)
     {
+        Load();
         if (media["available"]?.GetValue<bool>() != true || media["playing"]?.GetValue<bool>() != true) return;
         var title = media["title"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(title)) return;
@@ -56,7 +63,9 @@ public sealed class MusicService
         var app = Catalog.FirstOrDefault(a => source.Contains(a.SessionMatch, StringComparison.OrdinalIgnoreCase));
         _last = JsonOptions.Node(new { title, artist = media["artist"]?.GetValue<string>(), album = media["album"]?.GetValue<string>(), cover = media["cover"]?.GetValue<string>(), source, app = app?.Id, appName = app?.Name, at = DateTimeOffset.UtcNow });
         _lastKey = key;
-        try { File.WriteAllText(_lastPath, _last.ToJsonString()); }
+        var saved = _last.DeepClone();
+        saved["cover"] = _covers.DataUri(_last["cover"]?.GetValue<string>());
+        try { File.WriteAllText(_lastPath, saved.ToJsonString()); }
         catch (IOException ex) { Log.Error("media-last", ex); }
     }
 
@@ -94,6 +103,7 @@ public sealed class MusicService
     /// <summary>Play: a running session plays on; otherwise the last track's app is started and told to play.</summary>
     public async Task<bool> ResumeAsync(MediaService media)
     {
+        Load();
         if (await media.PlayAsync(null)) return true;
         var appId = _last?["app"]?.GetValue<string>() ?? Catalog.FirstOrDefault(a => Installed(a, out _))?.Id;
         var app = Catalog.FirstOrDefault(a => a.Id == appId) ?? throw new InvalidOperationException("Keine Musik-App gefunden.");

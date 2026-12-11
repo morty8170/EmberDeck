@@ -12,6 +12,62 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.24.0", [
+    "Deutlich weniger Rechenlast: ruhigere Theme-Animationen, Album-Cover werden nur noch einmal übertragen, und ein hängender Teil hält die Aktualisierung nicht mehr an.",
+    "Verbundene Integrationen sehen verbunden aus: grüner Haken, „Ersetzen“ und „Entfernen“ statt leerer Felder; Spotify im Medien-Widget und Discord-Textkanäle mit einem Tipp in der Discord-Ansicht.",
+    "Nach einem Update mit neuen Funktionen zeigt eine kurze, freiwillige Tour, wo das Neue zu finden ist.",
+  ], [
+    "Much less computing load: calmer theme motion, album covers are sent only once, and a hanging part no longer stops the update.",
+    "Connected integrations look connected: a green tick, “Replace” and “Remove” instead of empty fields; Spotify on the Media widget and Discord text channels with one tap in the Discord view.",
+    "After an update with new features, a short optional tour shows where to find what's new.",
+  ], {
+    de: {
+      added: [
+        "Neuheiten-Tour nach Updates: Die Karte „Neu in EmberDeck“ bietet bei Versionen mit neuen Funktionen oder geänderten Menüs „Neuheiten zeigen“ an; reine Fehlerbehebungen haben keine Tour. Wiederholbar unter Einstellungen → Hilfe & Info.",
+        "Spotify im Medien-Widget, wo es passt: Herz ab 240 px Breite, Knopf für die Spotify-Bibliothek ab 320 px, auf großen Karten die nächsten drei Titel.",
+        "Discord-Textkanäle lassen sich direkt in der Discord-Ansicht mit „Textkanäle einschalten“ einschalten.",
+        "Hilfe & Info zeigt im Funktionsstatus auch die optionalen Online-Dienste.",
+      ],
+      changed: [
+        "Verbundene Integrationen zeigen ihren Zustand: Ein gespeicherter Schlüssel ist eine Zeile mit „Ersetzen“ und „Entfernen“ statt eines leeren Felds; Home Assistant, SteamGridDB, die Discord-Anwendung und Spotify zeigen „verbunden“ deutlich.",
+        "Hintergrund, Partikel und Maskottchen bewegen sich mit 24 Bildern pro Sekunde statt mit der Bildrate des Monitors: auf dem Referenz-PC rund ein Viertel der Last.",
+        "Album-Cover gehen als kurze lokale Adresse an das Dashboard statt als Bild in jeder Medien-Aktualisierung.",
+        "Jeder langsame Teil der regelmäßigen Aktualisierung hat eine Zeitgrenze; Hänger landen im Log.",
+        "Discord-Textkanäle bekommen mehr Platz in der Discord-Ansicht.",
+      ],
+      fixed: [
+        "„Windows-Daten sind veraltet. Verbindung wird geprüft.“ blieb nach einer einzigen Pause für immer stehen.",
+        "Eine hängende Windows-Mediensitzung (etwa bei Spotify) legte Aktualisierung und Medientasten lahm.",
+        "Die Oberfläche wurde über Stunden langsamer und Listen luden scheinbar endlos.",
+        "Spotify verbinden meldete „Windows-Aktion hat nicht rechtzeitig geantwortet“, wenn die Anmeldung im Browser länger als 90 Sekunden dauerte; Spotify-Meldungen hatten kaputte Umlaute.",
+        "Discord fehlte nach einem Update bis zum nächsten Start, wenn EmberDeck mit Administratorrechten lief.",
+        "Listen der Discord-Textkanäle blieben nach einer fehlgeschlagenen Anfrage leer.",
+      ],
+    },
+    en: {
+      added: [
+        "Tour of what's new after updates: for versions with new features or changed menus, the “New in EmberDeck” card offers “Show what's new”; fix-only versions have no tour. Repeat it under Settings → Help & info.",
+        "Spotify on the Media widget where it fits: the heart from 240 px width, a Spotify library button from 320 px, the next three tracks on large cards.",
+        "Discord text channels can be turned on right in the Discord view with “Turn on text channels”.",
+        "Help & info also lists the optional online services in the status check.",
+      ],
+      changed: [
+        "Connected integrations show their state: a saved key is a row with “Replace” and “Remove” instead of an empty field; Home Assistant, SteamGridDB, the Discord application and Spotify show “connected” clearly.",
+        "Background, particles and mascot move at 24 frames per second instead of the monitor's rate: about a quarter of the load on the reference PC.",
+        "Album covers reach the dashboard as a short local address instead of a picture inside every media update.",
+        "Every slow part of the regular update has a time limit; hangs are written to the log.",
+        "Discord text channels get more room in the Discord view.",
+      ],
+      fixed: [
+        "“Windows data is out of date. Checking the connection.” stayed for good after a single gap.",
+        "A hanging Windows media session (for example with Spotify) froze the update and the media buttons.",
+        "The interface slowed down over hours and lists seemed to load forever.",
+        "Connecting Spotify reported “Windows action did not answer in time” when the browser sign-in took longer than 90 seconds; Spotify messages had broken umlauts.",
+        "Discord was missing after an update until the next start when EmberDeck ran with administrator rights.",
+        "Discord text channel lists stayed empty after one failed request.",
+      ],
+    },
+  }),
   release("0.23.0", [
     "Zehn neue Widgets: Notizen, Checkliste, Bilderrahmen, Laufwerke, Akkus, Energieplan, Nachrichten, Kurse, GitHub und Steam-Freunde. Dazu eine analoge Uhr mit Zeitzonen und ein Einschlaftimer für Musik.",
     "Spielebibliothek mit GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und selbst hinzugefügten Spielen; optionale Online-Dienste wie GitHub, Kurse, Steam-Freunde, Spotify (mit Herz für Lieblingssongs) und Discord-Textkanäle.",

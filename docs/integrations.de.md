@@ -128,10 +128,12 @@ Verschieben kann einem Spiel den Fokus nehmen.
 
 ### Textkanäle
 
-**Was du bekommst (freiwillig):** Mit **Einstellungen → Integrationen → Discord-Textkanäle → Textkanäle in EmberDeck
-zeigen** bekommt die Ansicht Discord Stream eine Karte **Textkanäle**: deine Server und ihre Textkanäle, die letzten
-Nachrichten des gewählten Kanals, neue Nachrichten live und Erwähnungen als Mitteilung. Kanäle lassen sich als
-Schnellzugriff anheften.
+**Was du bekommst (freiwillig):** Mit **Textkanäle einschalten** auf der Karte **Textkanäle** der Discord-Ansicht
+(oder **Einstellungen → Integrationen → Discord-Textkanäle → Textkanäle in EmberDeck zeigen**) zeigt die Karte deine
+Server und ihre Textkanäle, die letzten Nachrichten des gewählten Kanals, neue Nachrichten live und Erwähnungen als
+Mitteilung. Kanäle lassen sich als Schnellzugriff anheften. Direkt nach dem Einschalten meldet sich Discord mit der
+Leseberechtigung neu an; schlägt die erste Anfrage dabei fehl, fragt EmberDeck selbst noch einmal, und **Erneut
+versuchen** lädt die Kanäle neu.
 
 - **Nur lesen.** Die lokale Discord-Schnittstelle bietet Anwendungen wie deiner keinen Weg zum Senden; EmberDeck
   schreibt also nie. **In Discord antworten** öffnet den Kanal in der Discord-App.
@@ -244,7 +246,9 @@ zeigt in der Spielebibliothek auch Steam-Spiele, die du besitzt, aber nicht inst
 freiwilligen Spotify-Verbindung fügt ein Herz neben dem laufenden Spotify-Titel (Medienansicht und Widget **Medien**)
 ihn zu den Lieblingssongs hinzu oder entfernt ihn, und **Spotify-Bibliothek öffnen** zeigt zusätzlich **Warteschlange**,
 **Playlists** mit Covern, **Lieblingssongs** (abspielen, einreihen, entfernen), **Zuletzt gehört**, die Suche und den
-Wechsel des Wiedergabegeräts.
+Wechsel des Wiedergabegeräts. Auf dem Widget **Medien** erscheint das, wo die Karte Platz hat: das Herz ab 240 px
+Breite, der Knopf für die Bibliothek ab 320 px und auf großen Karten (640 px hoch) die nächsten drei Titel der
+Warteschlange.
 
 Spotify erlaubt das nur über eine selbst angelegte App:
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Heart, Info, ListMusic, ListPlus, LoaderCircle, Monitor, Play, Search, Smartphone, Speaker, Laptop, Music2 } from "lucide-react";
 import { useDeck } from "./DeckContext";
+import { call } from "./bridge";
 import { Dialog } from "./dialogs";
 import { openSettings } from "./SteamFriends";
 import { t } from "./i18n";
@@ -56,6 +57,35 @@ export function SpotifyHeart({ title, className = "", size = 22 }: { title?: str
         }
       } finally { setBusy(false); }
     }}><Heart size={size} fill={liked ? "currentColor" : "none"} /></button>;
+}
+/** The next titles of Spotify's queue, for large media cards. Quiet: when Spotify does not answer, it simply stays
+ * away (no error toast every minute); the Spotify library shows the reason. */
+export function SpotifyNext({ title, count = 3 }: { title?: string; count?: number }) {
+  const [items, setItems] = useState<Track[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => void call<{ items: Track[] }>("spotify.read", { part: "queue" })
+      .then((r) => { if (live) setItems(r?.items?.slice(0, count) ?? null); })
+      .catch(() => { if (live) setItems(null); });
+    load();
+    const timer = window.setInterval(load, 60_000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [title, count]);
+  if (!items?.length) return null;
+  return <div className="sp-next" role="group" aria-label={t("Als Nächstes")}>
+    <small>{t("Als Nächstes")}</small>
+    {items.map((track, i) => <div key={(track.uri ?? "") + i} className="sp-next-row">
+      <Cover src={track.cover} /><span className="sp-text"><strong>{track.name}</strong><small>{track.artists}</small></span>
+    </div>)}
+  </div>;
+}
+/** Opens the Spotify library (queue, playlists, liked songs, devices) from a media card. */
+export function SpotifyLibraryButton({ className = "" }: { className?: string }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className={`icon-button ${className}`} aria-label={t("Spotify-Bibliothek öffnen")} title={t("Spotify-Bibliothek")} onClick={() => setOpen(true)}><ListMusic size={20} /></button>
+    {open && <SpotifyLibrary onClose={() => setOpen(false)} />}
+  </>;
 }
 /** While Spotify plays without a connected account: a short way to the optional connection (liked songs, queue …). */
 export function SpotifyConnectHint({ source }: { source?: string }) {

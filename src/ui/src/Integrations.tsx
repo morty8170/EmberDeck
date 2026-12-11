@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, ExternalLink, GitBranch, LoaderCircle, LogIn, MessageSquareText, Music2, Settings2, TrendingUp, Trash2, Users } from "lucide-react";
 import { useDeck } from "./DeckContext";
+import { ConnectedBanner, SavedSecret, SecretField, ServiceState } from "./ServiceStatus";
 import { Toggle } from "./dialogs";
 import { openSettingsTab } from "./IntegrationGuide";
 import { setSpotifyStatus } from "./Spotify";
@@ -40,23 +41,16 @@ export function IntegrationStatusLine({ topic }: { topic: "github" | "markets" |
   return <p className="integration-line"><span>{text}</span><button className="text-button" onClick={() => openSettingsTab("integrations")}><Settings2 size={15} />{t("Integrationen")}</button></p>;
 }
 
-function Card({ icon, title, state, children }: { icon: ReactNode; title: string; state: string; children: ReactNode }) {
-  return <section className="service-card">
-    <header><span className="service-icon">{icon}</span><span><strong>{title}</strong><small>{state}</small></span></header>
+function Card({ icon, title, state, ok = false, children }: { icon: ReactNode; title: string; state: string; ok?: boolean; children: ReactNode }) {
+  return <section className={`service-card ${ok ? "connected" : ""}`}>
+    <header><span className="service-icon">{icon}</span><span><strong>{title}</strong><ServiceState ok={ok}>{state}</ServiceState></span></header>
     {children}
   </section>;
 }
 function KeyField({ label, saved, placeholder, onSave, onRemove, busy, type = "password" }: {
   label: string; saved: boolean; placeholder?: string; onSave: (value: string) => void; onRemove?: () => void; busy: boolean; type?: string;
 }) {
-  const [value, setValue] = useState("");
-  return <>
-    <label className="field">{label}<input type={type} autoComplete="off" spellCheck={false} value={value} placeholder={saved ? t("Gespeichert · zum Ersetzen neu eingeben") : placeholder ?? t("Nicht hinterlegt")} onChange={(e) => setValue(e.target.value)} /></label>
-    <div className="button-row">
-      <button className="primary-button" disabled={busy || !value.trim()} onClick={() => { onSave(value.trim()); setValue(""); }}>{busy ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}{t("Speichern und prüfen")}</button>
-      {saved && onRemove && <button className="secondary-button" disabled={busy} onClick={onRemove}><Trash2 size={16} />{t("Entfernen")}</button>}
-    </div>
-  </>;
+  return <SecretField label={label} saved={saved} placeholder={placeholder} onSave={onSave} onRemove={onRemove} busy={busy} type={type} />;
 }
 
 export function OnlineServices() {
@@ -71,13 +65,14 @@ export function OnlineServices() {
   };
   const [steamId, setSteamId] = useState("");
   const [clientId, setClientId] = useState("");
+  const [editClientId, setEditClientId] = useState(false);
   if (!status) return <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
   const reset = status.github.reset ? new Date(status.github.reset * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "";
   return <div className="online-services">
     <h3>{t("Online-Dienste (optional)")}</h3>
     <p className="muted">{t("Alles hier ist freiwillig. Ohne Einrichtung arbeitet EmberDeck wie gewohnt; ein fehlender Dienst betrifft nur sein eigenes Widget.")}</p>
 
-    <Card icon={<GitBranch size={20} />} title="GitHub" state={status.github.authenticated ? t("Mit Token{login}", { login: status.github.login ? ` · ${status.github.login}` : "" }) : t("Ohne Anmeldung")}>
+    <Card icon={<GitBranch size={20} />} title="GitHub" ok={status.github.authenticated} state={status.github.authenticated ? t("Verbunden mit Token{login}", { login: status.github.login ? ` · ${status.github.login}` : "" }) : t("Ohne Anmeldung")}>
       <p className="muted">{t("Öffentliche Repositories gehen ohne Anmeldung (60 Abfragen pro Stunde). Ein eigenes Token erlaubt 5.000, private Repositories und direktes Anlegen von Issues.")}</p>
       <ol className="steps">
         <li>{t("Auf GitHub ein „Fine-grained token“ erstellen.")}</li>
@@ -89,7 +84,7 @@ export function OnlineServices() {
       {status.github.limit != null && <small className="muted">{t("Noch {remaining} von {limit} Abfragen, neu ab {time}.", { remaining: status.github.remaining ?? "?", limit: status.github.limit, time: reset })}</small>}
     </Card>
 
-    <Card icon={<TrendingUp size={20} />} title={t("Kurse")} state={[status.markets.coingecko ? "CoinGecko ✓" : "CoinGecko", status.markets.twelvedata ? "Twelve Data ✓" : "Twelve Data"].join(" · ")}>
+    <Card icon={<TrendingUp size={20} />} title={t("Kurse")} ok={status.markets.coingecko || status.markets.twelvedata} state={[status.markets.coingecko ? "CoinGecko ✓" : "CoinGecko", status.markets.twelvedata ? "Twelve Data ✓" : "Twelve Data"].join(" · ")}>
       <p className="muted">{t("Kryptowährungen kommen von CoinGecko: ohne Schlüssel höchstens alle 15 Minuten, mit kostenlosem Demo-Schlüssel alle 5 Minuten. Aktien, ETFs und Indizes kommen von Twelve Data und brauchen einen kostenlosen Schlüssel (persönliche Nutzung, im kostenlosen Plan vor allem US-Börsen). Nur zum Beobachten, keine Anlageberatung.")}</p>
       <button className="text-button" onClick={() => open("https://www.coingecko.com/en/api/pricing")}><ExternalLink size={15} />{t("CoinGecko-Demo-Schlüssel")}</button>
       <KeyField label={t("CoinGecko-Schlüssel (optional)")} saved={status.markets.coingecko} busy={busy === "coingecko"} onSave={(key) => void set("coingecko", { key }, t("CoinGecko-Schlüssel gespeichert."))} onRemove={() => void set("coingecko", { remove: true }, t("CoinGecko-Schlüssel entfernt."))} />
@@ -97,7 +92,7 @@ export function OnlineServices() {
       <KeyField label={t("Twelve-Data-Schlüssel")} saved={status.markets.twelvedata} busy={busy === "twelvedata"} onSave={(key) => void set("twelvedata", { key }, t("Twelve-Data-Schlüssel gespeichert."))} onRemove={() => void set("twelvedata", { remove: true }, t("Twelve-Data-Schlüssel entfernt."))} />
     </Card>
 
-    <Card icon={<Users size={20} />} title={t("Steam-Freunde")} state={status.steam.key ? t("Eingerichtet") : t("Nicht eingerichtet")}>
+    <Card icon={<Users size={20} />} title={t("Steam-Freunde")} ok={status.steam.key} state={status.steam.key ? t("Eingerichtet") : t("Nicht eingerichtet")}>
       <ol className="steps">
         <li>{t("Bei Steam einen Web-API-Schlüssel anlegen (als Domain genügt z. B. „localhost“).")}</li>
         <li>{t("In Steam unter Profil → Privatsphäre die Freundesliste auf „Öffentlich“ stellen.")}</li>
@@ -110,17 +105,25 @@ export function OnlineServices() {
       <KeyField label={t("Steam-Web-API-Schlüssel")} saved={status.steam.key} busy={busy === "steam"} onSave={(key) => void set("steam", { key }, t("Steam-Schlüssel gespeichert."))} onRemove={() => void set("steam", { remove: true }, t("Steam-Zugang entfernt."))} />
     </Card>
 
-    <Card icon={<Music2 size={20} />} title="Spotify" state={status.spotify.connected ? t("Verbunden{user}", { user: status.spotify.user ? ` · ${status.spotify.user}` : "" }) : status.spotify.clientId ? t("App eingetragen, nicht verbunden") : t("Nicht eingerichtet")}>
+    <Card icon={<Music2 size={20} />} title="Spotify" ok={status.spotify.connected} state={status.spotify.connected ? t("Verbunden{user}", { user: status.spotify.user ? ` · ${status.spotify.user}` : "" }) : status.spotify.clientId ? t("App eingetragen, nicht verbunden") : t("Nicht eingerichtet")}>
+      {status.spotify.connected && <ConnectedBanner title={t("Spotify ist verbunden")}
+        detail={[status.spotify.user, status.spotify.premium === false ? t("ohne Premium: nur lesen") : null].filter(Boolean).join(" · ") || undefined} />}
       <p className="muted">{t("Erweitert die Medienansicht um Warteschlange, Playlists, Lieblingssongs und Geräte. Die Windows-Mediensteuerung funktioniert auch ohne. Spotify verlangt dafür eine eigene App und für die App Spotify Premium; höchstens 5 Personen können eine solche App nutzen.")}</p>
-      <ol className="steps">
-        <li>{t("Im Spotify-Entwicklerbereich eine App erstellen (Web API).")}</li>
-        <li>{t("Als Redirect URI genau diese Adresse eintragen:")} <code>{status.spotify.redirectUri}</code></li>
-        <li>{t("Die Client-ID der App hier eintragen und verbinden. Ein Client Secret ist nicht nötig.")}</li>
-      </ol>
-      <button className="text-button" onClick={() => open("https://developer.spotify.com/dashboard")}><ExternalLink size={15} />{t("Spotify-Entwicklerbereich")}</button>
-      <label className="field">{t("Client-ID")}<input autoComplete="off" spellCheck={false} value={clientId} maxLength={32} placeholder={status.spotify.clientId ?? ""} onChange={(e) => setClientId(e.target.value.trim())} /></label>
+      {!status.spotify.connected && <>
+        <ol className="steps">
+          <li>{t("Im Spotify-Entwicklerbereich eine App erstellen (Web API).")}</li>
+          <li>{t("Als Redirect URI genau diese Adresse eintragen:")} <code>{status.spotify.redirectUri}</code></li>
+          <li>{t("Die Client-ID der App hier eintragen und verbinden. Ein Client Secret ist nicht nötig.")}</li>
+        </ol>
+        <button className="text-button" onClick={() => open("https://developer.spotify.com/dashboard")}><ExternalLink size={15} />{t("Spotify-Entwicklerbereich")}</button>
+      </>}
+      {status.spotify.clientId && !editClientId
+        ? <SavedSecret label={t("Spotify-App eingetragen")} detail={t("Client-ID …{end}", { end: status.spotify.clientId.slice(-4) })} busy={!!busy}
+          onReplace={() => { setClientId(""); setEditClientId(true); }} replaceLabel={t("Ändern")} />
+        : <label className="field">{t("Client-ID")}<input autoComplete="off" spellCheck={false} value={clientId} maxLength={32} placeholder={t("32 Zeichen aus dem Spotify-Entwicklerbereich")} onChange={(e) => setClientId(e.target.value.trim())} /></label>}
       <div className="button-row">
-        {clientId && <button className="secondary-button" disabled={!!busy} onClick={() => { void set("spotify", { clientId }, t("Client-ID gespeichert.")); setClientId(""); }}><Check size={16} />{t("Client-ID speichern")}</button>}
+        {clientId && <button className="secondary-button" disabled={!!busy} onClick={() => { void set("spotify", { clientId }, t("Client-ID gespeichert.")); setClientId(""); setEditClientId(false); }}><Check size={16} />{t("Client-ID speichern")}</button>}
+        {editClientId && <button className="secondary-button" disabled={!!busy} onClick={() => { setClientId(""); setEditClientId(false); }}>{t("Abbrechen")}</button>}
         {status.spotify.clientId && <button className="primary-button" disabled={!!busy} onClick={async () => {
           setBusy("spotify");
           toast(t("Spotify öffnet sich im Browser. Dort zustimmen; danach verbindet sich EmberDeck."));
@@ -131,7 +134,7 @@ export function OnlineServices() {
       </div>
     </Card>
 
-    <Card icon={<MessageSquareText size={20} />} title={t("Discord-Textkanäle")} state={profile.settings.discordText ? t("An") : t("Aus")}>
+    <Card icon={<MessageSquareText size={20} />} title={t("Discord-Textkanäle")} ok={!!profile.settings.discordText} state={profile.settings.discordText ? t("An") : t("Aus")}>
       <p className="muted">{t("Zeigt Textkanäle, neue Nachrichten und Erwähnungen über die lokale Discord-Schnittstelle der eigenen Discord-Anwendung. Schreiben geht nur in Discord selbst: EmberDeck öffnet dafür den Kanal. Discord erlaubt das Mitlesen nur Anwendungen, bei denen du Tester bist; lehnt Discord ab, steht das im Discord-Widget.")}</p>
       <Toggle label={t("Textkanäle in EmberDeck zeigen")} checked={profile.settings.discordText ?? false}
         onChange={(on) => update((p) => { if (on) p.settings.discordText = true; else delete p.settings.discordText; })} />

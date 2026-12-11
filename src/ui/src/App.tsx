@@ -27,6 +27,7 @@ import { setHotkeyStatus } from "./hotkeys";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
 import {Wallpaper, useImageColor} from "./Wallpaper";
+import {startDecorThrottle} from "./decorThrottle";
 import {appearanceFor} from "./themes";
 import {paletteVars, resolveDecor} from "./themePacks";
 import {readableAccent} from "./color";
@@ -37,7 +38,8 @@ import {particlePreviewEvent} from "./ThemeSettings";
 import {Setup} from "./onboarding/Setup";
 import {Tour, type TourRun} from "./onboarding/Tour";
 import {HelpPanel} from "./onboarding/HelpPanel";
-import {chapterById, chaptersFor, firstTour, type TourAction} from "./onboarding/tourChapters";
+import {chapterById, chaptersFor, firstTour, type TourAction, type TourChapter} from "./onboarding/tourChapters";
+import {isNewsChapter, newsTour} from "./onboarding/newsTour";
 import {needsSetup, showWhatsNew} from "./onboarding/state";
 import {communityDone, communityLater, communityOfferDue, communityProgress} from "./onboarding/community";
 import {releaseFor} from "./onboarding/whatsNew";
@@ -185,9 +187,11 @@ export default function App() {
     ? ({ "--shift-x": `${((standbyTick.getMinutes() * 7) % 13) - 6}px`, "--shift-y": `${((standbyTick.getMinutes() * 5) % 9) - 4}px` } as CSSProperties)
     : undefined;
   const nightDim = mode === "standby" && (standbyTick.getHours() >= 22 || standbyTick.getHours() < 7);
-  // Background motion runs as plain CSS animation (measured: 60 fps costs no more GPU than the former
-  // 6-fps stepping since the glass textures are cached, and it looks smooth). Paused while gaming,
-  // in standby and with reduced motion; a hidden window does not render at all.
+  // Background motion is CSS animation stepped at 24 frames per second (decorThrottle.ts): at the display's rate every
+  // frame repainted and re-blurred the whole dashboard behind the glass cards (measured with 0.23 on a 3440 × 1440
+  // window: renderer ~75 % and GPU ~75 % of a core; stepped ~18 % each). Paused while gaming, in standby and with
+  // reduced motion; a hidden window does not render at all.
+  useEffect(() => startDecorThrottle(24), []);
   const wallpaperPaused = mode === "gaming" || mode === "standby" || !!snapshot.game || profile.settings.reducedMotion;
   const pages = profile.layouts[mode];
   const safePageIndex = Math.min(pageIndex, pages.length - 1);
@@ -354,9 +358,12 @@ export default function App() {
     if (action === "leave-edit") setEditing(false);
     if (action === "settings") openSettings("");
     if (action === "settings-themes") openSettings("themes");
-    if (action === "settings-help") openSettings("help");
+    if (action === "settings-help") { setEditing(false); openSettings("help"); }
+    if (action === "settings-integrations") { setEditing(false); openSettings("integrations"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
     if (action === "views") setPanel("views");
+    if (action === "mode-discord" || action === "mode-media") { setPanel(null); setSettingsTab(""); setEditing(false); selectMode(action === "mode-discord" ? "discord" : "media"); }
+    if (action === "start") setEditing(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
   const startTour = (ids?: string[]) => {
@@ -368,10 +375,19 @@ export default function App() {
     setPanel(null); setSettingsTab(""); setHint(null); setEditing(false);
     setTourRun({ chapters: list, chapter: at, step: resume && list[at]?.id === resume.chapter ? Math.min(resume.step, list[at].steps.length - 1) : 0 });
   };
+  // What's new as a tour (onboarding/newsTour.ts): from the version seen last up to this one, or this version alone.
+  const newsChapter = version ? newsTour(profile.settings.onboarding?.seenVersion, version) : null;
+  const startNewsTour = (chapter: TourChapter) => {
+    setPanel(null); setSettingsTab(""); setHint(null); setEditing(false);
+    setTourRun({ chapters: [chapter], chapter: 0, step: 0 });
+  };
   const saveTour = (doneIds: string[], resume?: { chapter: string; step: number }) => update((p) => {
     const tour = p.settings.onboarding?.tour ?? { done: [] };
     p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [...new Set([...tour.done, ...doneIds])].slice(-30), dismissed: tour.dismissed, resume } };
   });
+  // The what's-new tour leaves the regular tour's progress alone: its chapter "news-<version>" is no chapter name of
+  // the regular tour, and saving it would make the stored onboarding state invalid (which then drops all of it).
+  const isNewsRun = (run: TourRun | null) => !!run?.chapters.length && run.chapters.every((c) => isNewsChapter(c.id));
   // Global hotkeys: the host registers the bindings and reports each press; what happens is decided here.
   const hotkeySettings = profile.settings.hotkeys;
   const hotkeyKey = JSON.stringify(hotkeySettings?.enabled ? hotkeySettings.bindings : {});
@@ -682,6 +698,7 @@ export default function App() {
       {panel === "settings" && (
         <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { setPanel(null); setSettingsTab(""); }}
           help={<HelpPanel onOpenTab={(tab) => setSettingsTab(tab)} onStartTour={startTour}
+            onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) startNewsTour(chapter); }}
             onRerunSetup={() => void startRerun()} />}
           actions={
             <div className="settings-actions">
@@ -778,9 +795,16 @@ export default function App() {
       {hint === "news" && !tourRun && !setupOpen && <div className="hint-card" role="dialog" aria-label={t("Neu in Version {version}", { version: version })}>
         <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
         <ul>{releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
+        {/* Versions that changed menus or added something to find offer a short, optional tour; fix releases do not. */}
+        {newsChapter && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
         <div className="hint-card-actions">
           <button className="secondary-button" onClick={() => { setHint(null); markSeen(); }}>{t("Schließen")}</button>
-          <button className="primary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Mehr ansehen")}</button>
+          {newsChapter
+            ? <>
+              <button className="secondary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Alle Neuerungen")}</button>
+              <button className="primary-button" onClick={() => { setHint(null); markSeen(); startNewsTour(newsChapter); }}>{t("Neuheiten zeigen")}</button>
+            </>
+            : <button className="primary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Mehr ansehen")}</button>}
         </div>
       </div>}
       {autoUpdate && <AutoUpdateCard latest={snapshot.update!.latest!} onInstall={installUpdate}
@@ -815,8 +839,8 @@ export default function App() {
         </div>
       </div>}
       {tourRun && <Tour run={tourRun} onAction={tourAction} onMove={setTourRun}
-        onPause={(at, doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step }); toast(t("Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.")); }}
-        onEnd={(doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); saveTour(doneIds); if (doneIds.length) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.")); }} />}
+        onPause={(at, doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!isNewsRun(at)) saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step }); toast(t("Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.")); }}
+        onEnd={(doneIds) => { const news = isNewsRun(tourRun); setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!news) saveTour(doneIds); if (doneIds.length && !news) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.")); }} />}
       {setupOpen && <Setup onCancelRerun={cancelRerun} onFinish={(offerTour) => { rerunBackup.current = null; setPanel(null); setEditing(false); if (offerTour) setHint("tour"); }} />}
       {loadError && <LoadErrorDialog reason={loadError} />}
     </div>
