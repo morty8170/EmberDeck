@@ -779,51 +779,6 @@ behaviour; a patch version (0.x.y) only fixes things.
   older scroll position, so its top entry was cut in half. The **Notifications** widget cut its last entry at the
   card's edge; it now shows only entries that fit (on low cards without the source line).
 - The German download button in the README broke onto two lines.
-
-### Security
-
-- The internal picture addresses of the dashboard (picture frame, album covers, game covers, program icons) are never
-  looked up in the network any more. Before, only picture loads were answered inside EmberDeck; another kind of
-  request for these names went out as a name lookup in the home network. Now every request for them stays inside
-  EmberDeck: pictures are served as before, anything else is refused.
-- Updates: once EmberDeck is code-signed, the updater also requires the installer to carry a valid Windows signature of
-  exactly the publisher of the running version, in addition to the signed checksum list. EmberDeck is not code-signed
-  yet, so nothing changes until then.
-- Setup for all users: from before the Windows permission prompt until the installation ends, other programs running
-  under your account can no longer place or change files in the setup's temporary engine folder, where the elevated
-  installer writes its progress.
-
-- The downloaded update installer stays locked against changes until it has finished, including the moment Windows
-  restarts it with administrator rights after the permission prompt.
-- The elevated update installer no longer writes its log into EmberDeck's user-writable update folder, and the setup no
-  longer gives the elevated installer a log path in a folder it created beforehand.
-- The CPU temperature driver's installer (PawnIO) now runs from the installer's own protected temporary folder, after
-  its checksum is checked there, instead of next to the download in your temp folder.
-- Signed releases can be made mandatory once the code-signing certificate exists (`scripts/release/code-signing.json`);
-  until then nothing changes.
-- The update check reads GitHub's answer with a size limit as it arrives instead of loading it completely first; the
-  setup's WebView2 download has a size limit and its temporary folder is removed also after a failure, and a leftover
-  empty WebView2 registry entry no longer counts as installed. An installed pre-release counts as older than the final
-  version of the same number.
-- The setup checks the signer of the WebView2 and PawnIO downloads by the certificate's name attributes instead of
-  splitting its subject text, so a crafted organisation name with commas cannot pass as Microsoft or the PawnIO author.
-- EmberDeck only stores Windows credentials under the names the uninstaller knows, so "delete my data" always removes
-  all of them.
-- The protection against requests into the home network also recognises IPv6 addresses that carry a local IPv4
-  address (NAT64 as in IPv6-only networks and some mobile hotspots, 6to4, the old IPv4-compatible form) and refuses
-  Teredo. Discord avatars and activity pictures now load only from public addresses, like the other online services.
-- Weather, place search, SteamGridDB answers and Discord's access token are now read with a size limit as they
-  arrive, also when the server does not say how large the answer is, and no online service can make EmberDeck keep
-  more than 16 MB of one answer in memory.
-- WebView2 settings from environment variables (`WEBVIEW2_*`, for example a debugging port set for development) are
-  ignored by the published app, so they cannot open a way for other programs to control the interface.
-- The EmberDeck service answers FPS requests only about programs of the asking account's own Windows session.
-- Program icons are no longer read from network or device paths (opening one could log in to another computer).
-- The confirmation before a shortcut or action chain runs is now EmberDeck's own window with fixed fields: kind,
-  program with its full path, the complete arguments, start folder and whether it came from an imported profile,
-  instead of the raw profile text whose wording and order the profile decided. Hidden and direction-changing
-  characters stay visible, characters outside plain ASCII are highlighted, and umlauts in labels are readable again.
-- Games added by hand that come with an imported profile now ask once before they start, like imported shortcuts.
 - Automatic modes: a moment without a foreground window counted as a program called "Idle".
 - Games found by Windows in a drive root or a collection folder could make every program from there count as that game.
 - Full screen now covers panels smaller than 800 × 480 pixels at their Windows scaling: portrait panels such as
@@ -890,6 +845,50 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Home Assistant (optional): with the token of a user without administrator rights, the whole connection failed again
   and again because Home Assistant refused EmberDeck's notification event. Switches, calendars and rules now stay
   connected, and one notification explains that notifications from Home Assistant need an administrator's token.
+
+### Security
+
+- The internal picture addresses of the dashboard (picture frame, album covers, game covers, program icons) are never
+  looked up in the network any more. Before, only picture loads were answered inside EmberDeck; another kind of
+  request for these names went out as a name lookup in the home network. Now every request for them stays inside
+  EmberDeck: pictures are served as before, anything else is refused.
+- Updates: once EmberDeck is code-signed, the updater also requires the installer to carry a valid Windows signature of
+  exactly the publisher of the running version, in addition to the signed checksum list. EmberDeck is not code-signed
+  yet, so nothing changes until then.
+- Setup for all users: from before the Windows permission prompt until the installation ends, other programs running
+  under your account can no longer place or change files in the setup's temporary engine folder, where the elevated
+  installer writes its progress.
+- The downloaded update installer stays locked against changes until it has finished, including the moment Windows
+  restarts it with administrator rights after the permission prompt.
+- The elevated update installer no longer writes its log into EmberDeck's user-writable update folder, and the setup no
+  longer gives the elevated installer a log path in a folder it created beforehand.
+- The CPU temperature driver's installer (PawnIO) now runs from the installer's own protected temporary folder, after
+  its checksum is checked there, instead of next to the download in your temp folder.
+- Signed releases can be made mandatory once the code-signing certificate exists (`scripts/release/code-signing.json`);
+  until then nothing changes.
+- The update check reads GitHub's answer with a size limit as it arrives instead of loading it completely first; the
+  setup's WebView2 download has a size limit and its temporary folder is removed also after a failure, and a leftover
+  empty WebView2 registry entry no longer counts as installed. An installed pre-release counts as older than the final
+  version of the same number.
+- The setup checks the signer of the WebView2 and PawnIO downloads by the certificate's name attributes instead of
+  splitting its subject text, so a crafted organisation name with commas cannot pass as Microsoft or the PawnIO author.
+- EmberDeck only stores Windows credentials under the names the uninstaller knows, so "delete my data" always removes
+  all of them.
+- The protection against requests into the home network also recognises IPv6 addresses that carry a local IPv4
+  address (NAT64 as in IPv6-only networks and some mobile hotspots, 6to4, the old IPv4-compatible form) and refuses
+  Teredo. Discord avatars and activity pictures now load only from public addresses, like the other online services.
+- Weather, place search, SteamGridDB answers and Discord's access token are now read with a size limit as they
+  arrive, also when the server does not say how large the answer is, and no online service can make EmberDeck keep
+  more than 16 MB of one answer in memory.
+- WebView2 settings from environment variables (`WEBVIEW2_*`, for example a debugging port set for development) are
+  ignored by the published app, so they cannot open a way for other programs to control the interface.
+- The EmberDeck service answers FPS requests only about programs of the asking account's own Windows session.
+- Program icons are no longer read from network or device paths (opening one could log in to another computer).
+- The confirmation before a shortcut or action chain runs is now EmberDeck's own window with fixed fields: kind,
+  program with its full path, the complete arguments, start folder and whether it came from an imported profile,
+  instead of the raw profile text whose wording and order the profile decided. Hidden and direction-changing
+  characters stay visible, characters outside plain ASCII are highlighted, and umlauts in labels are readable again.
+- Games added by hand that come with an imported profile now ask once before they start, like imported shortcuts.
 
 ## [0.25.2] - 2026-12-12
 
