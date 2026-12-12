@@ -107,9 +107,6 @@ import { lastInputWasTouch } from "./inputKind";
 import { ConfirmDialog } from "./ConfirmDialog";
 /** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-/** Quick accent colours of a single widget with a name to read out (a hex code is no name). */
-const accentNames = labels({ "#ffb47a": msg("Orange"), "#76d1ca": msg("Türkis"), "#7fbcff": msg("Hellblau"), "#c5a5ff": msg("Lavendel"),
-  "#f2a3c2": msg("Rosa"), "#b5d77b": msg("Hellgrün"), "#ff9c87": msg("Koralle"), "#ff5fd2": msg("Magenta") });
 import { settingIndex } from "./settingsSearch";
 import { SecurityPanel } from "./SecurityPanel";
 import { securityHint } from "./security";
@@ -126,6 +123,8 @@ import { activeModes, detectMode, modeRules, type AutoMode, type ModeRules } fro
 import { ModeTriggerFields } from "./ModeTriggerSettings";
 import { ChainAudioSteps } from "./ChainAudioSteps";
 import { labels, languages, locale, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
+import { hourLabel, num } from "./numberFormat";
+import { colorName, widgetAccents } from "./colorName";
 import { IntegrationGuide } from "./IntegrationGuide";
 import { HaCertificate, type CertificatePin } from "./HaCertificate";
 import { FeatureSettings } from "./FeatureSettings";
@@ -155,11 +154,14 @@ export function Dialog({
   backdropClassName = "",
   icon,
   headerExtra,
+  closable = true,
 }: {
   /** Extra class on the backdrop, which carries the layer (e.g. "approval-backdrop": above every other dialog). */
   backdropClassName?: string;
   /** Controls in the title bar, left of the close button (e.g. the search of the settings). */
   headerExtra?: ReactNode;
+  /** false for a decision that has to be made (unreadable profile): no X, Escape and a tap beside it do nothing. */
+  closable?: boolean;
   /** Symbol of the window (mixer, the playing app, the Discord server …); without it the EmberDeck mark. */
   icon?: ReactNode;
   title: string;
@@ -174,7 +176,7 @@ export function Dialog({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  closeRef.current = closable ? onClose : () => undefined;
   const opened = useRef(performance.now());
   const titleId = useId(), subtitleId = useId();
   useEffect(() => {
@@ -224,7 +226,7 @@ export function Dialog({
       onMouseDown={(event) => {
         // A tap on the backdrop closes, but not in the first moment: the second tap of a double tap on the button
         // that opened the dialog would otherwise close it again before anyone sees it.
-        if (event.target === event.currentTarget && performance.now() - opened.current > 450) onClose();
+        if (closable && event.target === event.currentTarget && performance.now() - opened.current > 450) onClose();
       }}
     >
       <GlassSurface
@@ -245,13 +247,13 @@ export function Dialog({
             {subtitle && <p id={subtitleId}>{subtitle}</p>}
           </div>
           {headerExtra}
-          <button
+          {closable && <button
             className="icon-button"
             aria-label={t("Schließen")}
             onClick={onClose}
           >
             <X size={21} />
-          </button>
+          </button>}
         </header>
         <div className="dialog-content"><DialogBoundary>{children}</DialogBoundary></div>
       </GlassSurface>
@@ -596,7 +598,7 @@ export function WidgetSettings({
                   </span>
                   {/* Without administrator rights many CPU clock and core sensors have no value: say why instead of "—". */}
                   {sensor.value === null ? <span className="muted" title={t("Dieser Sensor liefert ohne Administratorrechte (bzw. ohne den EmberDeck-Dienst) keinen Wert.")}>{t("kein Wert")}</span>
-                    : <span>{sensor.value.toFixed(1)}{" "}{sensor.unit}</span>}
+                    : <span>{num(sensor.value, 1)}{" "}{sensor.unit}</span>}
                 </label>
               ))}
           </div>
@@ -666,9 +668,9 @@ export function WidgetSettings({
           <span className="field-label">{t("Akzentfarbe")}</span>
           <div className="widget-style-row" role="group" aria-label={t("Akzentfarbe dieses Widgets")}>
             <button className="secondary-button" aria-pressed={!draft.accent} onClick={() => setDraft({ ...draft, accent: undefined })}>{t("Wie Theme")}</button>
-            {Object.entries(accentNames).map(([color, name]) =>
+            {widgetAccents.map((color) => { const name = colorName(color); return (
               <button key={color} className="accent-dot" style={{ background: color }} aria-label={name} title={name} aria-pressed={draft.accent === color}
-                onClick={() => setDraft({ ...draft, accent: color })} />)}
+                onClick={() => setDraft({ ...draft, accent: color })} />); })}
             <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
           </div>
         </div>
@@ -769,9 +771,11 @@ export function ChoiceList<T extends string>({ label, value, options, onChange }
   );
 }
 /** Touch replacement for number inputs: − value +. `value === undefined` shows "Aus" when allowed. */
-export function Stepper({ label, value, min, max, step = 1, unit = "", onChange, offLabel, start }: {
+export function Stepper({ label, value, min, max, step = 1, unit = "", onChange, offLabel, start, format }: {
   label: string; value: number | undefined; min: number; max: number; step?: number; unit?: string;
   onChange: (value: number | undefined) => void; offLabel?: string; start?: number;
+  /** Shows the value in its own form (e.g. a clock time) instead of "value unit". */
+  format?: (value: number) => string;
 }) {
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n / step) * step));
   const off = value === undefined;
@@ -780,7 +784,7 @@ export function Stepper({ label, value, min, max, step = 1, unit = "", onChange,
       <span className="field-label">{label}</span>
       <div className="stepper" role="group" aria-label={label}>
         <button aria-label={t("{label} verringern", { label })} disabled={!off && value! <= min && !offLabel} onClick={() => onChange(off ? clamp(start ?? min) : value! <= min && offLabel ? undefined : clamp(value! - step))}><Minus size={22} /></button>
-        <output aria-live="polite">{off ? offLabel : `${value}${unit ? " " + unit : ""}`}</output>
+        <output aria-live="polite">{off ? offLabel : format ? format(value!) : `${value}${unit ? " " + unit : ""}`}</output>
         <button aria-label={t("{label} erhöhen", { label: label })} disabled={!off && value! >= max} onClick={() => onChange(off ? clamp(start ?? min) : clamp(value! + step))}><Plus size={22} /></button>
       </div>
     </div>
@@ -874,13 +878,13 @@ function HostDiagnostics({ version }: { version: string }) {
         <dt>{t("Windows-Host RAM")}</dt>
         <dd>
           {snapshot.resources
-            ? `${snapshot.resources.workingSetMB.toFixed(1)} MB`
+            ? `${num(snapshot.resources.workingSetMB, 1)} MB`
             : t("Nicht verfügbar")}
         </dd>
         <dt>{t("Windows-Host CPU-Zeit")}</dt>
         <dd>
           {snapshot.resources
-            ? `${snapshot.resources.cpuSeconds.toFixed(1)} s`
+            ? `${num(snapshot.resources.cpuSeconds, 1)} s`
             : t("Nicht verfügbar")}
         </dd>
         <dt>Codex</dt>
@@ -1172,8 +1176,8 @@ export function SettingsDialog({
               checked={profile.settings.evening?.enabled ?? false}
               onChange={(enabled) => update((p) => { p.settings.evening = { from: 21, to: 7, brightness: 0.55, ...p.settings.evening, enabled }; })} />
             {profile.settings.evening?.enabled && <div className="form-row">
-              <Stepper label={t("Ab")} unit="Uhr" value={profile.settings.evening.from} min={0} max={23} onChange={(from) => update((p) => { p.settings.evening = { ...p.settings.evening!, from: from ?? 21 }; })} />
-              <Stepper label={t("Bis")} unit="Uhr" value={profile.settings.evening.to} min={0} max={23} onChange={(to) => update((p) => { p.settings.evening = { ...p.settings.evening!, to: to ?? 7 }; })} />
+              <Stepper label={t("Ab")} format={(hour) => hourLabel(hour, profile.settings.clock24 !== false)} value={profile.settings.evening.from} min={0} max={23} onChange={(from) => update((p) => { p.settings.evening = { ...p.settings.evening!, from: from ?? 21 }; })} />
+              <Stepper label={t("Bis")} format={(hour) => hourLabel(hour, profile.settings.clock24 !== false)} value={profile.settings.evening.to} min={0} max={23} onChange={(to) => update((p) => { p.settings.evening = { ...p.settings.evening!, to: to ?? 7 }; })} />
               <Stepper label={t("Helligkeit")} unit="%" value={Math.round(profile.settings.evening.brightness * 100)} min={20} max={100} step={5} onChange={(v) => update((p) => { p.settings.evening = { ...p.settings.evening!, brightness: (v ?? 55) / 100 }; })} />
             </div>}
           </>}
@@ -1673,9 +1677,9 @@ function ModeSettings() {
             <div className="mode-rule-title"><strong>{modeLabels[mode]}</strong><small>{modeHints[mode]}{active[mode] && enabled ? t(" · trifft gerade zu") : ""}</small></div>
             <div className="mode-rule-move">
               <button className="icon-button" aria-label={t("{v} höher", { v: modeLabels[mode] })} disabled={index === 0} onClick={() => move(mode, -1)}><ArrowUp size={20} /></button>
-              <button className="icon-button" aria-label={`${modeLabels[mode]} tiefer`} disabled={index === rules.order.length - 1} onClick={() => move(mode, 1)}><ArrowDown size={20} /></button>
+              <button className="icon-button" aria-label={t("{v} tiefer", { v: modeLabels[mode] })} disabled={index === rules.order.length - 1} onClick={() => move(mode, 1)}><ArrowDown size={20} /></button>
             </div>
-            <label className="mode-switch"><input type="checkbox" role="switch" aria-label={`${modeLabels[mode]} automatisch`} checked={enabled}
+            <label className="mode-switch"><input type="checkbox" role="switch" aria-label={t("{v} automatisch", { v: modeLabels[mode] })} checked={enabled}
               onChange={(e) => set({ disabled: e.target.checked ? rules.disabled.filter((m) => m !== mode) : [...rules.disabled, mode] })} /></label>
           </div>
           {enabled && mode === "gaming" && <>
@@ -2010,7 +2014,8 @@ function DockSettings() {
       disabled={item === "settings" || (items.includes(item) ? items.length <= 2 : items.length >= 7)}/>)}
   </section>;
 }
-export function WeatherLocation() {
+/** `coordinatesAfterPlace` (setup): the coordinate fields only appear once a place is chosen; the settings keep them. */
+export function WeatherLocation({ coordinatesAfterPlace = false }: { coordinatesAfterPlace?: boolean } = {}) {
   const { update, run } = useDeckActions();
   const profile = useProfile();
   const weather = profile.settings.weather;
@@ -2039,7 +2044,7 @@ export function WeatherLocation() {
     <h3>{t("Dein Wetter")}</h3>
     {/* Without a place the coordinates are 0/0 (a point in the Atlantic): the switch only works once one is chosen. */}
     <Toggle label={t("Wetter abrufen")} checked={weather.enabled && placeChosen(weather)} disabled={!weather.enabled && !placeChosen(weather)}
-      detail={placeChosen(weather) ? undefined : t("Erst einen Ort suchen oder Koordinaten eintragen.")}
+      detail={placeChosen(weather) ? undefined : coordinatesAfterPlace ? t("Erst einen Ort suchen.") : t("Erst einen Ort suchen oder Koordinaten eintragen.")}
       onChange={enabled => update(p => {p.settings.weather.enabled = enabled && placeChosen(p.settings.weather);})}/>
     <label className="field">{t("Ortsname")}<input role="combobox" aria-autocomplete="list" aria-expanded={places.length > 0} aria-controls="weather-places"
         aria-activedescendant={active >= 0 ? "place-"+places[active]?.id : undefined} value={query} autoComplete="off"
@@ -2059,9 +2064,9 @@ export function WeatherLocation() {
     </div>
     <ChoiceChips label={t("Einheit")} value={weather.unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
       onChange={(unit) => update(p => {p.settings.weather.unit = unit;})} />
-    <details><summary>{t("Koordinaten")}</summary><div className="form-row">
+    {(!coordinatesAfterPlace || placeChosen(weather)) && <details><summary>{t("Koordinaten")}</summary><div className="form-row">
       {(["latitude","longitude"] as const).map(key => <label className="field" key={key}>{key === "latitude" ? t("Breitengrad") : t("Längengrad")}
         <input type="number" step=".0001" value={weather[key]} onChange={e => update(p => {p.settings.weather[key] = Number(e.target.value);})}/></label>)}
-    </div></details><p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
+    </div></details>}<p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
   </section>;
 }

@@ -71,6 +71,17 @@ Von unten nach oben (`z-index` in `styles.css`): Dashboard und Widgets (0–5, n
 
 Die Oberfläche ist deutsch, Englisch kommt aus `src/ui/src/locales/en.ts`. Feste Begriffe: **Widget** (eine Karte im Raster), **Seite** (ein Raster einer Ansicht), **Ansicht** (Standard, Gaming, Entwicklung, Medien, Discord, Standby), **Leiste** (untere Menüleiste), **Layout anpassen** (Bearbeitungsmodus), **KI-Center**, **Meldungen**, **Hilfe & Info**, **Profil** (gespeicherter Gesamtzustand). Bedienelemente in Doku und Hilfetexten werden wörtlich zitiert.
 
+Glossar für Begriffe, die mehrfach vorkommen (Deutsch → Englisch):
+
+| Begriff | Englisch | Gilt für |
+| --- | --- | --- |
+| KI-Center | AI Center | Leistenknopf, Fenster mit Codex und Claude Code, Widget im Katalog, Seitenname der Vorlage; nicht „Agent-Center“ oder „AI Development Center“ |
+| Kontolimits | Account limits | 5-Stunden- und Wochenfenster eines KI-Kontos; nicht „Accountlimits“ |
+| Nutzungslimits | Usage limits | Widget mit den Kontolimits |
+| Ton aus | Deafen | Discord-Knopf (Aktion, kein Zustand); aktiv mit durchgestrichenem Kopfhörer |
+
+Zahlen und Uhrzeiten folgen der Sprache: `num()` und `hourLabel()` in `numberFormat.ts` statt `toFixed()` oder „Uhr“ als Einheit.
+
 ## Hintergründe und Material
 
 `Backgrounds.tsx` bietet acht unterschiedliche statische SVG-Motive: Dämmerung (`dusk`), Berge (`peaks`), Dünen (`dunes`), Nebel (`mist`), Seide (`silk`), Lichtbögen (`arcs`), Geometrie (`facets`) und Graphit (`graphite`). Die Galerie zeigt große Vorschauen; die Farbstimmung folgt dem gewählten Akzent. Acht Akzentvorgaben sind direkt auswählbar.

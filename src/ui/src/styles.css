@@ -12,6 +12,8 @@
   --card-radius: 22px;
   --glass-opacity: 0.78;
   --surface: #242025;
+  /* Input fields everywhere (dialogs, setup, guide pages): a little darker than the surface, in every theme. */
+  --field-bg: oklch(from var(--surface) calc(l - .05) c h);
   --muted: #bcb3bd;
   --line: #49414a;
   /* One scale for everything above the dashboard (lowest first). Notification banners and hint cards stay below
@@ -2883,7 +2885,7 @@ summary {
 }
 
 /* Touch shell and shared optical glass material. Text is above the refracted backdrop. */
-:root { color: #f3f5fa; --surface: #142031; --muted: #b6c0d0; --line: #ffffff20; }
+:root { color: #f3f5fa; --muted: #b6c0d0; --line: #ffffff20; }
 .app { background: #0b111c; padding: 14px; gap: 12px; }
 .dashboard-wallpaper { position: absolute; inset: 0; z-index: -2; overflow: hidden; pointer-events: none;
   /* Own compositor layer: a step of the background motion repaints only this layer, never the cards' layout or paint. */
@@ -2941,7 +2943,7 @@ summary {
 .settings-tabs { max-height: calc(100dvh - 190px); overflow-y: auto; padding-right: 6px; }
 .settings-tabs > button { min-height: 56px; padding: 12px; font-size: calc(14px * var(--font-scale)); }
 .field { font-size: calc(15px * var(--font-scale)); }
-input:not([type=range]):not([type=checkbox]):not([type=color]), select { min-height: 56px; font-size: calc(15px * var(--font-scale)); background-color: #111f31; border-color: #ffffff25; }
+input:not([type=range]):not([type=checkbox]):not([type=color]), select { min-height: 56px; font-size: calc(15px * var(--font-scale)); background-color: var(--field-bg); border-color: #ffffff25; }
 input[type=range] { min-height: 56px; }
 .background-gallery { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin: 18px 0 24px; }
 .background-choice { display: flex; flex-direction: column; min-width: 0; text-align: left; gap: 6px; padding: 8px 8px 12px; border: 1px solid #ffffff22; border-radius: 18px; background: #111b2a; }
@@ -3411,7 +3413,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .app:has(.pending-float) .banner-layer { top: 88px; }
 .notification-banner {
   pointer-events: auto; position: relative; width: min(560px, 100%);
-  display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start;
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: start;
   padding: 13px 16px 14px 13px; border-radius: 24px;
   /* Opaque: the app disables native backdrop blur, so any transparency lets widget text bleed through. */
   background: linear-gradient(180deg, #34333b, #2a2930);
@@ -3445,6 +3447,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .banner-actions:focus-within { position: static; width: auto; height: auto; clip-path: none; grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 4px; }
 .banner-actions button { min-height: 44px; padding: 0 14px; border-radius: 12px; background: #ffffff14; border: 1px solid #ffffff22; color: #fff; font-size: calc(14px * var(--font-scale)); }
 .banner-actions .banner-open { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+/* Visible X (hides; the message stays in the list): a small mark with a 44 px touch area that does not make the banner taller. */
+.banner-close { width: 44px; height: 44px; margin: -9px -10px -9px -6px; display: grid; place-items: center; border-radius: 14px; color: #ffffffb8; cursor: pointer; }
+.banner-close:hover, .banner-close:focus-visible { color: #fff; background: #ffffff14; }
 
 .notification-stack { display: flex; flex-direction: column; gap: 8px; }
 .swipe-hint { margin: -4px 0 2px; }
@@ -3558,7 +3563,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .discord-quick > button.favorite { color: #ffe3a3; border-color: #ffd16640; }
 /* Dialogs in the dashboard look: warm surfaces instead of navy, larger touch text. */
 .app .dialog.glass-surface { background: linear-gradient(140deg, #ffffff0a, transparent 60%), #1f1c22f2; border: 1px solid #51464e; }
-.app .dialog input:not([type=checkbox]):not([type=range]):not([type=color]), .app .dialog select, .app .dialog textarea { background: #17151a !important; border: 1px solid #4a4148 !important; color: #f4ece8; border-radius: 14px; min-height: 52px; font-size: calc(15px * var(--font-scale)); }
+.app .dialog input:not([type=checkbox]):not([type=range]):not([type=color]), .app .dialog select, .app .dialog textarea { background: var(--field-bg) !important; border: 1px solid #4a4148 !important; color: #f4ece8; border-radius: 14px; min-height: 52px; font-size: calc(15px * var(--font-scale)); }
 .app .dialog .field { color: #d9ccd4; font-size: calc(14px * var(--font-scale)); }
 .app .settings-tabs > button.active { background: color-mix(in srgb, var(--accent) 18%, #2a252b); color: #fff; }
 .app .info-box { background: #2a252b; border-color: #51464e; }

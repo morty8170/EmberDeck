@@ -102,7 +102,7 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
       const m = s.media;
       if (!m?.available) return { value: null, text: null };
       if (source.field === "progress") return num(m.duration ? Math.round((m.position ?? 0) / m.duration * 100) : null);
-      if (source.field === "playing") return { value: m.playing ? 1 : 0, text: m.playing ? t("läuft") : "pausiert" };
+      if (source.field === "playing") return { value: m.playing ? 1 : 0, text: m.playing ? t("läuft") : t("pausiert") };
       return txt(m[source.field] ?? null);
     }
     case "ha": {
@@ -126,13 +126,13 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
       const v = s.discord?.voice;
       if (source.field === "channel") return txt(v?.name ?? null);
       if (source.field === "members") return num(v ? v.voice_states?.length ?? 0 : null);
-      if (source.field === "muted") return { value: s.discord?.audio?.mute ? 1 : 0, text: s.discord?.audio?.mute ? "stumm" : "an" };
+      if (source.field === "muted") return { value: s.discord?.audio?.mute ? 1 : 0, text: s.discord?.audio?.mute ? t("stumm") : t("an") };
       const names = (s.discordSpeaking ?? []).map((id) => v?.voice_states?.find((m) => m.user.id === id)).filter(Boolean).map((m) => m!.nick || m!.user.global_name || m!.user.username);
-      return { value: names.length, text: names.join(", ") || "niemand" };
+      return { value: names.length, text: names.join(", ") || t("niemand") };
     }
     case "audio": {
       const out = s.audio?.devices.find((d) => d.active && d.flow === "Render"), mics = microphones(s.audio?.devices), mic = mics.devices.length > 0;
-      return source.field === "volume" ? num(out ? Math.round(out.volume * 100) : null) : { value: mic ? (mics.muted ? 1 : 0) : null, text: mic ? (mics.muted ? "stumm" : "an") : null };
+      return source.field === "volume" ? num(out ? Math.round(out.volume * 100) : null) : { value: mic ? (mics.muted ? 1 : 0) : null, text: mic ? (mics.muted ? t("stumm") : t("an")) : null };
     }
     case "game": return source.field === "title" ? txt(s.game?.title ?? null) : num(source.field === "fps" ? s.fps?.value : s.fps?.low1 ?? null);
     case "deck": return source.field === "unread" ? num(ctx.notifications.filter((n) => !n.read).length) : source.field === "pending" ? num(ctx.pending) : { value: ctx.dnd ? 1 : 0, text: ctx.dnd ? t("an") : t("aus") };

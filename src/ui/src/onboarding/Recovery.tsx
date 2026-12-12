@@ -40,7 +40,9 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
   const restore = (day: string) => take(() => run<Profile>("backups.read", { day }), (count) => count
     ? t("Sicherung vom {day} wiederhergestellt; {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { day, count })
     : t("Sicherung vom {day} wiederhergestellt.", { day: day }));
-  return <Dialog title={t("Profil konnte nicht gelesen werden")} subtitle={t("Bis du dich entscheidest, speichert EmberDeck nichts.")} onClose={() => undefined}>
+  // A decision is needed: no X, Escape or tap beside it, and the default dashboard behind it stays dark.
+  return <Dialog title={t("Profil konnte nicht gelesen werden")} subtitle={t("Bis du dich entscheidest, speichert EmberDeck nichts.")} onClose={() => undefined}
+    closable={false} backdropClassName="blocking-backdrop" className="recovery-dialog">
     <p className="info-box">{t(reason)}</p>
     <h3>{t("Sicherung wiederherstellen")}</h3>
     {backups === null ? <p className="muted">{t("Sicherungen werden gesucht …")}</p>
@@ -73,7 +75,8 @@ export function LoadErrorDialog({ reason }: { reason: string }) {
 /** The interface could not finish its start ("init" failed). The saved profile is probably fine, so this offers no
  * backups and no "Start over" – only loading the interface again. Until then nothing is saved. */
 export function InitErrorDialog({ reason }: { reason: string }) {
-  return <Dialog title={t("EmberDeck konnte nicht vollständig starten")} subtitle={t("Bis zum Neuladen speichert EmberDeck nichts, damit dein Profil nicht überschrieben wird.")} onClose={() => undefined}>
+  return <Dialog title={t("EmberDeck konnte nicht vollständig starten")} subtitle={t("Bis zum Neuladen speichert EmberDeck nichts, damit dein Profil nicht überschrieben wird.")} onClose={() => undefined}
+    closable={false} backdropClassName="blocking-backdrop" className="recovery-dialog">
     <p className="info-box">{t(reason)}</p>
     <div className="help-actions">
       <button className="primary-button" onClick={() => window.location.reload()}><RefreshCw size={18} />{t("Erneut laden")}</button>

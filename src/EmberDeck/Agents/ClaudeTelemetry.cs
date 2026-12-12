@@ -61,7 +61,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
             {
                 var window = Limits["rateLimits"]?[key];
                 if (window?["usedPercent"]?.GetValue<double>() >= 100)
-                    Notify(id, "limit:" + key + ":" + window["resetsAt"], key == "primary" ? "5-Stunden-Limit erreicht" : "Wochenlimit erreicht", "Claude meldet 100 % Nutzung. Resetzeit im Agent-Center.", "high", accountEvent: true);
+                    Notify(id, "limit:" + key + ":" + window["resetsAt"], key == "primary" ? "5-Stunden-Limit erreicht" : "Wochenlimit erreicht", "Claude meldet 100 % Nutzung. Resetzeit im KI-Center.", "high", accountEvent: true);
             }
             return session;
         }
@@ -159,7 +159,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
         {
             var window = Limits["rateLimits"]?[key];
             if (window?["usedPercent"]?.GetValue<double>() >= 100)
-                Notify("account", "limit:" + key + ":" + window["resetsAt"], key == "primary" ? "5-Stunden-Limit erreicht" : "Wochenlimit erreicht", "Claude meldet 100 % Nutzung. Resetzeit im Agent-Center.", "high", accountEvent: true);
+                Notify("account", "limit:" + key + ":" + window["resetsAt"], key == "primary" ? "5-Stunden-Limit erreicht" : "Wochenlimit erreicht", "Claude meldet 100 % Nutzung. Resetzeit im KI-Center.", "high", accountEvent: true);
         }
         return true;
     }

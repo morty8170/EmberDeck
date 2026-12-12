@@ -331,6 +331,14 @@
 - Unreleased: A damaged or briefly locked `photos.json` emptied all picture frame sources.
 - Unreleased: A Home Assistant state list over 8 MB caused an endless retry loop; switch states stayed visible after
   disconnecting; reconfiguring could let the old connection loop overwrite the new one.
+- Unreleased: In the setup the marked screen was not used after **Next**; the summary said "Not chosen yet" and
+  EmberDeck stayed on the old monitor.
+- Unreleased: German words in the English interface ("21 Uhr", "Aus", screen-reader names of accent colours, sliders,
+  mode buttons and builder values); accent colours were read out as hex codes.
+- Unreleased: The German interface showed decimal points in RAM, data rates and sensor values ("15.3 GB").
+- Unreleased: The unreadable-profile dialog showed an X that did nothing, and the dashboard behind it looked usable.
+- Unreleased: Input fields in the setup and on guide pages were navy next to the warm dialogs.
+- Unreleased: The English Discord button **Deafen** read "Deafened", like a state.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.

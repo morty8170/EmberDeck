@@ -74,7 +74,7 @@ import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
 import { autoTextScale, uid } from "./profile";
-import { NotificationBanner } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
+import { NotificationBanner, deleteWithUndo } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { locale, t, takeReopen } from "./i18n";
 import { openSettingsEvent } from "./IntegrationGuide";
 import { GuidePage, openGuideEvent, type GuidePageTopic } from "./GuidePage";
@@ -889,7 +889,7 @@ export default function App() {
           onHide={() => setPopup((current) => (current?.id === popup.id ? null : current))}
           onDelete={() => {
             setPopup((current) => (current?.id === popup.id ? null : current));
-            void run("notifications.delete", { id: popup.id });
+            deleteWithUndo(() => void run("notifications.delete", { id: popup.id }), toast);
           }}
           onOpen={() => {
             setPopup(null);

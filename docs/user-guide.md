@@ -59,7 +59,7 @@ with many small tiles is arranged at their smallest widths so that every widget 
 does not fit, edit mode lists it with **Settings** (**Einstellen**), so it can be removed or moved to another page.
 
 **Orientation** (**Ausrichtung**) is **Automatic** by default (by the window shape). **Landscape** or **Portrait** fix
-it, for example for a panel that is rotated later. You find it in the first-run setup and under
+it, for example for a panel that is rotated later. You find it in the first-run setup (screen step) and under
 **Settings → Pages & profiles**, together with **Rearrange portrait** (**Hochformat neu anordnen**), which drops your
 portrait changes and arranges the pages automatically again.
 
@@ -95,7 +95,7 @@ portrait changes and arranges the pages automatically again.
 | **Notifications** | Recent notifications |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
-| **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too |
+| **AI Center**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too |
 | **Custom widget** | See [the widget builder](#the-widget-builder) |
 
 If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values. Widgets
@@ -307,7 +307,8 @@ Windows games list and games you added yourself.
   off under **Settings → Appearance → Audio island** (**Audio-Insel**).
 - **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them
   one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
-  **Settings → Notifications**.
+  **Settings → Notifications**. A pop-up stays while the mouse is over it; its **X** (or a swipe up) hides it and keeps
+  it in the list, a swipe to the right deletes it, and **Undo** in the message at the bottom brings it back.
 - **Spotify library (optional):** with the [Spotify connection](integrations.md#spotify), the button with the list
   symbol in the Media view (**Open Spotify library**) shows the queue, playlists, liked songs, last played, search and
   the playback devices. A song tapped in **Liked songs** plays on with the songs after it, as in the Spotify app.

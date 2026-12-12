@@ -68,7 +68,7 @@ message opens the overview.
 
 - In Windows **Settings → System → Display**, the panel must be set to **Extend these displays**, not *Duplicate*.
 - In EmberDeck open **Settings → Windows & monitor** and choose the screen. In the first-run setup, select the
-  screen on the map and choose **Show on this screen**.
+  screen on the map and press **Next**.
 - If the panel is unplugged while EmberDeck runs, EmberDeck minimises and returns when the panel is back. Started by
   hand without its panel, EmberDeck waits in the notification area and says so once in a Windows notification
   (**Panel not found**); click it to show the deck on the current screen and choose another one.
