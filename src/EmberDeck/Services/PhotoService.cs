@@ -59,8 +59,7 @@ public sealed class PhotoService
     public void Attach(CoreWebView2 core)
     {
         _core = core;
-        core.AddWebResourceRequestedFilter($"https://{Host}/*", CoreWebView2WebResourceContext.Image);
-        core.WebResourceRequested += OnRequest;
+        PictureHost.Attach(core, Host, OnRequest);
     }
 
     public object? PickFolder(Window owner)
@@ -210,7 +209,8 @@ public sealed class PhotoService
 
     private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
-        if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
+        if (_core == null || PictureHost.Serves(e.Request.Uri, Host, e.ResourceContext) is not { } picture) return;
+        if (!picture) { PictureHost.Refuse(_core, e, "photos-serve"); return; }
         // Only the dashboard shows pictures (a web wallpaper in its frame gets nothing).
         var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
         var file = UiSecurity.IsDashboardReferrer(referrer) ? Resolve(e.Request.Uri) : null;

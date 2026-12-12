@@ -754,6 +754,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Security
 
+- The internal picture addresses of the dashboard (picture frame, album covers, game covers, program icons) are never
+  looked up in the network any more. Before, only picture loads were answered inside EmberDeck; another kind of
+  request for these names went out as a name lookup in the home network. Now every request for them stays inside
+  EmberDeck: pictures are served as before, anything else is refused.
 - Updates: once EmberDeck is code-signed, the updater also requires the installer to carry a valid Windows signature of
   exactly the publisher of the running version, in addition to the signed checksum list. EmberDeck is not code-signed
   yet, so nothing changes until then.
