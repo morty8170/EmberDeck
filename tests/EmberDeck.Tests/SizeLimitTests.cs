@@ -5,6 +5,23 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
 
+/// <summary>The crashed interface is reloaded at most three times in five minutes.</summary>
+public sealed class RestartBudgetTests
+{
+    [Fact]
+    public void Three_restarts_in_five_minutes_then_it_stops_until_the_window_has_passed()
+    {
+        var budget = new RestartBudget(3, TimeSpan.FromMinutes(5));
+        var start = new DateTime(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
+        Assert.True(budget.TryUse(start));
+        Assert.True(budget.TryUse(start.AddMinutes(1)));
+        Assert.True(budget.TryUse(start.AddMinutes(2)));
+        Assert.False(budget.TryUse(start.AddMinutes(3)));
+        Assert.False(budget.TryUse(start.AddMinutes(4.9)));
+        Assert.True(budget.TryUse(start.AddMinutes(5)));
+    }
+}
+
 /// <summary>Interface errors reach the log, cleaned and limited.</summary>
 public sealed class UiErrorLogTests
 {

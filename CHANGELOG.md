@@ -31,6 +31,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- If the embedded browser behind the interface crashed (for example after a graphics driver reset or a WebView2
+  update), the deck stayed empty until EmberDeck was restarted. It now loads the interface again by itself, or
+  replaces the browser when its main process ended; after three attempts in five minutes it stops and explains what
+  to do. The kind of failure is written to `emberdeck.log`.
 - An error in a single widget (for example an unusual answer from a weather or GitHub service) emptied the whole
   interface until EmberDeck was restarted. Now only that widget, card or dialog shows "This widget could not be
   shown" with **Try again**; if the interface as a whole fails, it offers **Load again**. Such errors are written to

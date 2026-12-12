@@ -128,39 +128,90 @@ public partial class MainWindow : Window
     {
         try
         {
-#if DEBUG
-            // UI tests (scripts/Test-UI.ps1) drive a Debug build over the DevTools protocol on 127.0.0.1. Release builds
-            // ignore the switch: an open debugging port would let any local program control the interface.
-            var debugArg = _args.FirstOrDefault(x => x.StartsWith("--inspect-ui=", StringComparison.Ordinal));
-#else
-            string? debugArg = null;
-#endif
-            var options = new CoreWebView2EnvironmentOptions();
-            if (debugArg != null && int.TryParse(debugArg.Split('=')[1], out var port) && port is >= 1024 and <= 65535) options.AdditionalBrowserArguments = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port;
-            var environment = await CoreWebView2Environment.CreateAsync(null, AppPaths.FilePath("webview"), options);
-            await Browser.EnsureCoreWebView2Async(environment);
-            var core = Browser.CoreWebView2;
-            core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.AreDevToolsEnabled = debugArg != null;
-            core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;
-            core.SetVirtualHostNameToFolderMapping("emberdeck.local", Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.DenyCors);
-            core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://emberdeck.local/", StringComparison.Ordinal)) e.Cancel = true; };
-            // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.
-            core.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal)) e.Cancel = true; };
-            _backgrounds.Attach(core);
-            _photos.Attach(core);
-            _covers.Attach(core);
-            core.NewWindowRequested += (_, e) => e.Handled = true;
-            core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
-            core.DownloadStarting += (_, e) => e.Cancel = true;
-            core.WebMessageReceived += OnMessage;
-            ApplyUiScale();
-            core.Navigate("https://emberdeck.local/index.html");
+            await SetUpWebViewAsync();
             RestoreDisplay(); _timer.Start(); await PollAsync();
             _ = ConnectAgentsAsync();
             var haPath = AppPaths.FilePath("home-assistant.json");
             if (File.Exists(haPath)) _ha.Configure(JsonNode.Parse(File.ReadAllText(haPath))!, null);
         }
         catch (Exception ex) { Log.Error("startup", ex); MessageBox.Show(ex.Message, Loc.T("EmberDeck konnte nicht starten", "EmberDeck could not start")); }
+    }
+    /// <summary>The WebView part of the start (environment, safety rules, served folders, message handler, page). Also
+    /// used after the browser process ended, for the new control; timers, agents and Home Assistant are not started again.</summary>
+    private async Task SetUpWebViewAsync()
+    {
+#if DEBUG
+        // UI tests (scripts/Test-UI.ps1) drive a Debug build over the DevTools protocol on 127.0.0.1. Release builds
+        // ignore the switch: an open debugging port would let any local program control the interface.
+        var debugArg = _args.FirstOrDefault(x => x.StartsWith("--inspect-ui=", StringComparison.Ordinal));
+#else
+        string? debugArg = null;
+#endif
+        var options = new CoreWebView2EnvironmentOptions();
+        if (debugArg != null && int.TryParse(debugArg.Split('=')[1], out var port) && port is >= 1024 and <= 65535) options.AdditionalBrowserArguments = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port;
+        var environment = await CoreWebView2Environment.CreateAsync(null, AppPaths.FilePath("webview"), options);
+        await Browser.EnsureCoreWebView2Async(environment);
+        var core = Browser.CoreWebView2;
+        core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.AreDevToolsEnabled = debugArg != null;
+        core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;
+        core.SetVirtualHostNameToFolderMapping("emberdeck.local", Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.DenyCors);
+        core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://emberdeck.local/", StringComparison.Ordinal)) e.Cancel = true; };
+        // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.
+        core.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal)) e.Cancel = true; };
+        _backgrounds.Attach(core);
+        _photos.Attach(core);
+        _covers.Attach(core);
+        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+        core.DownloadStarting += (_, e) => e.Cancel = true;
+        core.WebMessageReceived += OnMessage;
+        core.ProcessFailed += OnProcessFailed;
+        ApplyUiScale();
+        core.Navigate("https://emberdeck.local/index.html");
+    }
+
+    // ---------- WebView2 crashes: the deck runs unattended, so it heals itself (a few times) ----------
+    private readonly RestartBudget _webViewRestarts = new(3, TimeSpan.FromMinutes(5));
+    private bool _recovering, _restartNoticeShown;
+    private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        var kind = e.ProcessFailedKind;
+        Log.Error("webview-failed", new InvalidOperationException(kind.ToString()), $"{kind} reason={e.Reason} exit={e.ExitCode}");
+        // A crashed renderer or a hanging page: load the page again. The browser process ended: the control cannot be
+        // used again and is replaced. Other processes (GPU, utilities, a wallpaper frame) recover on their own.
+        if (kind is not (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive or CoreWebView2ProcessFailedKind.BrowserProcessExited)) return;
+        var browserGone = kind == CoreWebView2ProcessFailedKind.BrowserProcessExited;
+        Dispatcher.BeginInvoke(async () => await RecoverWebViewAsync(browserGone));
+    }
+    private async Task RecoverWebViewAsync(bool browserGone)
+    {
+        if (_closed || _recovering) return;
+        if (!_webViewRestarts.TryUse(DateTime.UtcNow))
+        {
+            // Crashing again and again (graphics driver, memory): stop trying and say so once; the tray icon stays.
+            if (_restartNoticeShown) return;
+            _restartNoticeShown = true;
+            Log.Error("webview-gave-up", new InvalidOperationException("WebView2"), "3 restarts in 5 min");
+            MessageBox.Show(this, Loc.T("Die Oberfläche von EmberDeck ist mehrmals kurz hintereinander abgestürzt (zum Beispiel nach einem Grafiktreiber-Fehler). EmberDeck versucht es vorerst nicht weiter. Bitte EmberDeck über das Symbol im Infobereich beenden und neu starten.",
+                "EmberDeck's interface crashed several times in a row (for example after a graphics driver error). EmberDeck stops trying for now. Please quit EmberDeck from its notification area icon and start it again."), "EmberDeck");
+            return;
+        }
+        _recovering = true;
+        try
+        {
+            // The page asks for everything again ("init"); the next update then sends a full snapshot.
+            _fullSent = false;
+            if (!browserGone && Browser.CoreWebView2 != null) { Browser.CoreWebView2.Reload(); return; }
+            var old = Browser;
+            if (old.Parent is not System.Windows.Controls.Panel parent) return;
+            parent.Children.Remove(old);
+            try { old.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Log.Error("webview-dispose", ex); }
+            Browser = new Microsoft.Web.WebView2.Wpf.WebView2 { DefaultBackgroundColor = old.DefaultBackgroundColor };
+            parent.Children.Add(Browser);
+            await SetUpWebViewAsync();
+        }
+        catch (Exception ex) { Log.Error("webview-recover", ex); }
+        finally { _recovering = false; }
     }
     private IntPtr SessionHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
