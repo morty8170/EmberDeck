@@ -140,8 +140,10 @@ you create your own (free) Discord application once:
 
 **Security:** the Client ID and secret are stored in the Windows Credential Manager. EmberDeck talks to Discord only
 through Discord's local connection on your PC (it checks that it belongs to your Windows account) and to
-`discord.com` to get its access token. It never uses a personal Discord token, and nothing is sent to other services.
-**Remove** deletes the stored application; you can also delete the application in the Developer Portal.
+`discord.com` to get its access token, and only while the Discord app is running. It never uses a personal Discord
+token, and nothing is sent to other services. If Discord keeps refusing the application, EmberDeck waits longer
+between attempts (up to 10 minutes); saving the connection again tries at once. **Remove** deletes the stored
+application; you can also delete the application in the Developer Portal.
 
 **Limits:** without an application, EmberDeck can open Discord but shows no voice state. (If the game launcher
 *Console* is installed and has its own Discord application stored in Windows, EmberDeck uses that one until you enter
@@ -286,11 +288,13 @@ FPS with 1 % and 0.1 % lows and frame time.
 - **FPS** come from Windows graphics events. With the installation **for all users**, the EmberDeck service measures
   them for every account. With **just for me**, unlock FPS once (**Enable** in the setup, Help & info or the
   Gaming view); it takes effect after you sign in to Windows again.
-- **Artwork:** Steam games use Steam's public images. With an optional free [SteamGridDB](https://www.steamgriddb.com/)
-  API key (**Settings → Integrations**, or the guide page **Guide: game covers from SteamGridDB**) EmberDeck fetches
-  covers and wide artwork for more games: sign in on steamgriddb.com with Steam, create a key under
-  **Profile → Preferences → API** and paste it. The key is stored in the Windows Credential Manager; SteamGridDB only
-  learns the names of games that lack a cover.
+- **Artwork:** Steam games use the pictures in Steam's local cache, then Steam's public images. With an optional free
+  [SteamGridDB](https://www.steamgriddb.com/) API key (**Settings → Integrations**, or the guide page
+  **Guide: game covers from SteamGridDB**) EmberDeck fetches covers and wide artwork for more games: sign in on
+  steamgriddb.com with Steam, create a key under **Profile → Preferences → API** and paste it. The key is stored in the
+  Windows Credential Manager. With your key, SteamGridDB learns the titles of games from other launchers (and their
+  SteamGridDB IDs), and the app IDs of Steam games only when Steam itself has no picture for them. Pictures that were
+  found stay on this PC and are not asked for again.
 
 ## Hardware sensors
 

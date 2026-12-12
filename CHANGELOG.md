@@ -257,12 +257,19 @@ behaviour; a patch version (0.x.y) only fixes things.
   the arrow keys (5 s), Home and End.
 - Discord: a followed text channel keeps receiving new messages after a quiet reconnect; cached avatars are limited in
   memory and deleted after 90 days without use.
+- Discord (optional): EmberDeck first looks for the running Discord app and only then asks discord.com for access, so
+  a closed Discord costs no request. When Discord keeps refusing the application (wrong client ID or secret, another
+  account), each new attempt waits longer, up to 10 minutes; saving the Discord connection again tries at once.
 - **Batteries** widget: when one source fails (for example Bluetooth), the widget names it instead of its devices
   silently missing; disconnected devices no longer warn from their last level.
 - **Picture frame**: large photos are scaled while they are read (much less memory); in folders with more than 5000
   pictures the frame says that it shows 5000.
 - Game artwork comes first from Steam's own cache on this PC; SteamGridDB covers are only taken for a matching title;
   old artwork of games no longer installed is cleaned up after 30 days.
+- Game artwork (optional SteamGridDB key): Steam games now take Steam's own public pictures before SteamGridDB, which
+  is asked only for Steam games Steam has no picture for and for games of other launchers. The settings and
+  documentation said SteamGridDB only learned the names of games without a cover, while it was asked for nearly every
+  installed Steam game; they now say what SteamGridDB learns.
 - Network widget: shows the adapter Windows uses for the internet (not the one with the fastest link, for example
   with a VPN); "network total" no longer counts virtual adapters twice.
 - Sleep timer: "after this track" says when the track length is unknown (up to 1 hour); if EmberDeck ends during a
@@ -560,6 +567,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The protection against requests into the home network also recognises IPv6 addresses that carry a local IPv4
   address (NAT64 as in IPv6-only networks and some mobile hotspots, 6to4, the old IPv4-compatible form) and refuses
   Teredo. Discord avatars and activity pictures now load only from public addresses, like the other online services.
+- Weather, place search, SteamGridDB answers and Discord's access token are now read with a size limit as they
+  arrive, also when the server does not say how large the answer is, and no online service can make EmberDeck keep
+  more than 16 MB of one answer in memory.
 - WebView2 settings from environment variables (`WEBVIEW2_*`, for example a debugging port set for development) are
   ignored by the published app, so they cannot open a way for other programs to control the interface.
 - The EmberDeck service answers FPS requests only about programs of the asking account's own Windows session.

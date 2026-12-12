@@ -19,10 +19,10 @@ public sealed class WeatherService
         string url = "https://geocoding-api.open-meteo.com/v1/search?name=" + Uri.EscapeDataString(name) + "&count=6&language=" + (language == "en" ? "en" : "de") + "&format=json";
         try
         {
-            var data = JsonNode.Parse(await _http.GetStringAsync(url));
+            var data = JsonNode.Parse(await LimitedAsync(url));
             return data?["results"]?.DeepClone() ?? new JsonArray();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException)
         { Log.Error("weather-search", ex); throw new InvalidDataException(ServiceErrors.Describe(ex, "Open-Meteo")); }
     }
     /// <summary>Weather for the place, cached for 15 minutes. When a refresh fails, the last weather of the same place
@@ -40,7 +40,7 @@ public sealed class WeatherService
         if (_key == key && _cached != null && DateTimeOffset.UtcNow - _updated < Fresh) return _cached.DeepClone();
         var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit={unit}&forecast_days=5&timezone=auto");
         JsonNode response;
-        try { response = JsonNode.Parse(await _http.GetStringAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort."); }
+        try { response = JsonNode.Parse(await LimitedAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort."); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException)
         {
             Log.Error("weather", ex);
@@ -54,4 +54,15 @@ public sealed class WeatherService
         _cached = JsonOptions.Node(new { provider = "Open-Meteo", attribution = "Wetterdaten: Open-Meteo · CC BY 4.0", updatedAt = _updated, data = response });
         return _cached.DeepClone();
     }
+
+    /// <summary>Open-Meteo's answer, read as it arrives and at most 2 MB (a forecast has a few kilobytes); the time limit
+    /// also covers reading.</summary>
+    private async Task<byte[]> LimitedAsync(string url)
+    {
+        using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+        using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        response.EnsureSuccessStatusCode();
+        return await SafeHttp.ReadLimitedAsync(response.Content, MaxAnswer, limit.Token);
+    }
+    internal const int MaxAnswer = 2_000_000;
 }

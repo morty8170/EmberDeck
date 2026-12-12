@@ -6,7 +6,8 @@ using System.Windows.Media.Imaging;
 namespace EmberDeck.Services;
 
 // Installed-game library for the Gaming widget: list, square cover art and launching.
-// Cover order: SteamGridDB square grid (own key) -> official Steam cover -> the game's own EXE icon.
+// Cover order: Steam's local cache -> official Steam cover -> SteamGridDB grid (own key) -> the game's own EXE icon.
+// SteamGridDB is asked for Steam games only when Steam has no picture, and for games of other launchers.
 public sealed partial class GameService
 {
     // Steam tools that are installed like games but are not games.
@@ -185,7 +186,7 @@ public sealed partial class GameService
     }
 
     /// <summary>Wide artwork for the Gaming page (cached on disk, 720 px high), or null.
-    /// Order: SteamGridDB hero (own key) -> Steam library hero -> Steam header.</summary>
+    /// Order: Steam's local cache -> Steam library hero -> Steam header -> SteamGridDB hero (own key).</summary>
     public async Task<string?> HeroAsync(string id)
     {
         var game = Installed().FirstOrDefault(g => g.Id == id);
@@ -204,6 +205,11 @@ public sealed partial class GameService
                 await File.WriteAllBytesAsync(file, localJpeg);
                 return "data:image/jpeg;base64," + Convert.ToBase64String(localJpeg);
             }
+            // Steam games: Steam's own public pictures next; SteamGridDB only when Steam has none, and for other games.
+            if (steamId != null && await SavedAsync([
+                    $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_hero.jpg",
+                    $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/header.jpg"]) is { } steam)
+                return steam;
             var urls = new List<string>();
             if (GridKey() is { } key)
             {
@@ -214,38 +220,46 @@ public sealed partial class GameService
                     foreach (var image in (await GridAsync(key, path))?["data"]?.AsArray().Take(2) ?? [])
                         if (image?["url"]?.GetValue<string>() is { } url) urls.Add(url);
             }
-            if (steamId != null)
-            {
-                urls.Add($"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_hero.jpg");
-                urls.Add($"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/header.jpg");
-            }
-            foreach (var url in urls)
-            {
-                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-                // The time limit also covers reading the picture (the client's own ends with the headers).
-                using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
-                using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 12_000_000) continue;
-                if (response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
-                byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 12_000_000, limit.Token); } catch (InvalidDataException) { continue; }
-                if (bytes.Length is 0 or > 12_000_000 || Thumbnail(bytes, 720) is not { } jpeg) continue;
-                Directory.CreateDirectory(_cache);
-                await File.WriteAllBytesAsync(file, jpeg);
-                return "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
-            }
+            if (await SavedAsync(urls) is { } grid) return grid;
             MarkMissing("hero:" + id);
             return null;
+
+            async Task<string?> SavedAsync(List<string> candidates)
+            {
+                foreach (var url in candidates)
+                {
+                    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
+                    // The time limit also covers reading the picture (the client's own ends with the headers).
+                    using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+                    using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+                    if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 12_000_000) continue;
+                    if (response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
+                    byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 12_000_000, limit.Token); } catch (InvalidDataException) { continue; }
+                    if (bytes.Length is 0 or > 12_000_000 || Thumbnail(bytes, 720) is not { } jpeg) continue;
+                    Directory.CreateDirectory(_cache);
+                    await File.WriteAllBytesAsync(file, jpeg);
+                    return "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
+                }
+                return null;
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or InvalidDataException)
         { Log.Error("game-hero", ex); return null; }
         finally { _coverGate.Release(); }
     }
 
-    private async Task<byte[]?> DownloadCoverAsync(GameEntry game)
+    internal async Task<byte[]?> DownloadCoverAsync(GameEntry game)
     {
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
         if (steamId != null && SteamRoot() is { } steamRoot && LocalSteamArt(steamRoot, steamId, "library_600x900_2x", "library_600x900") is { } local)
             return await File.ReadAllBytesAsync(local);
+        // Steam games: Steam's own public pictures next. SteamGridDB only when Steam has none, and for other games, so
+        // it does not learn the whole Steam library.
+        if (steamId != null && await FirstAsync([
+                $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_600x900_2x.jpg",
+                $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_600x900.jpg",
+                $"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/header.jpg"]) is { } steam)
+            return steam;
         var urls = new List<string>();
         if (GridKey() is { } key)
         {
@@ -263,23 +277,22 @@ public sealed partial class GameService
                     if (urls.Count > 0) break;
                 }
         }
-        if (steamId != null)
+        return await FirstAsync(urls);
+
+        async Task<byte[]?> FirstAsync(List<string> candidates)
         {
-            urls.Add($"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_600x900_2x.jpg");
-            urls.Add($"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_600x900.jpg");
-            urls.Add($"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/header.jpg");
+            foreach (var url in candidates)
+            {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
+                using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+                using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 8_000_000) continue;
+                if (response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
+                byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 8_000_000, limit.Token); } catch (InvalidDataException) { continue; }
+                if (bytes.Length is > 0 and < 8_000_000) return bytes;
+            }
+            return null;
         }
-        foreach (var url in urls)
-        {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-            using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
-            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 8_000_000) continue;
-            if (response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
-            byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 8_000_000, limit.Token); } catch (InvalidDataException) { continue; }
-            if (bytes.Length is > 0 and < 8_000_000) return bytes;
-        }
-        return null;
     }
 
     /// <summary>Largest picture (in pixels) that is decoded for a thumbnail. A small, highly compressed file (a news

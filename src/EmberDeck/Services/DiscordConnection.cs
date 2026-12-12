@@ -21,6 +21,13 @@ public sealed partial class DiscordConnection : IDisposable
     private NamedPipeClientStream? _pipe;
     private DateTimeOffset _retry, _tokenExpires;
     private string? _token, _application;
+    // Refusals in a row (wrong client id or secret, another account, Discord throttling): each one waits longer.
+    private int _refusals;
+    /// <summary>Name of Discord's local pipes plus a number 0-9 (tests use their own name).</summary>
+    internal string PipePrefix { get; init; } = "discord-ipc-";
+    internal int Refusals => _refusals;
+    internal DateTimeOffset RetryAt => _retry;
+    internal bool Connected => _pipe?.IsConnected == true;
     private JsonNode _state = JsonOptions.Node(new { ready = false, message = "Discord wird geprüft." });
     private JsonNode? _user;
 
@@ -61,15 +68,28 @@ public sealed partial class DiscordConnection : IDisposable
             await AddAvatarsAsync(voice);
             await CheckCommunityAsync();
             _state = JsonOptions.Node(new { ready = true, user = SelfWithAvatar(), voice, audio, community = _community, message = (string?)null, text = TextState() });
+            _refusals = 0;
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidDataException or HttpRequestException or JsonException)
         {
             _pipe?.Dispose(); _pipe = null; _subscribedChannel = null; ClearSpeaking();
-            _retry = DateTimeOffset.UtcNow.AddSeconds(30);
+            // Discord closed or busy: again in 30 s (looking for the pipe asks nobody). A refusal waits longer each time.
+            if (ex is InvalidDataException) _refusals++;
+            _retry = DateTimeOffset.UtcNow + RetryDelay(ex is InvalidDataException ? _refusals : 0, Random.Shared.NextDouble());
             _state = JsonOptions.Node(new { ready = false, message = ex is InvalidDataException ? ex.Message : "Die lokale Discord-Verbindung ist momentan nicht erreichbar." });
         }
         finally { _gate.Release(); }
         return _state.DeepClone();
+    }
+
+    /// <summary>Wait before the next automatic attempt: 30 s; after refusals in a row 30 s, 1, 2, 4, 8 and at most 10
+    /// minutes, each shortened by up to a fifth at random (<paramref name="random"/> 0-1). Saving the connection again
+    /// or switching text channels starts from the beginning.</summary>
+    internal static TimeSpan RetryDelay(int refusals, double random)
+    {
+        if (refusals <= 1) return TimeSpan.FromSeconds(30);
+        var seconds = Math.Min(30 * Math.Pow(2, refusals - 1), 600);
+        return TimeSpan.FromSeconds(seconds * (1 - 0.2 * Math.Clamp(random, 0, 1)));
     }
 
     public async Task<object?> ActionAsync(JsonNode args)
@@ -392,53 +412,8 @@ public sealed partial class DiscordConnection : IDisposable
         _pipe?.Dispose(); _pipe = null;
         string id = Credential("discord-id") ?? throw new InvalidDataException("Discord-Anwendung in den Einstellungen unter Integrationen hinterlegen.");
         Snowflake(JsonValue.Create(id));
-        if (_application != id || _token == null || _tokenExpires <= DateTimeOffset.UtcNow.AddSeconds(60) || _tokenText != TextEnabled)
-        {
-            // A saved RPC token exists only from the Console registration (EmberDeck itself never stores one): read it only
-            // while that fallback is in use, own applications always get a fresh token from their client secret.
-            var saved = !CredentialStore.HasOwn("discord-id") ? Credential("discord-rpc-token") : null;
-            var data = saved == null ? null : JsonNode.Parse(saved);
-            if (!TextEnabled && data?["application"]?.GetValue<string>() == id && data["expires"]?.GetValue<long>() > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60)
-            {
-                _token = data["access"]?.GetValue<string>();
-                _tokenExpires = DateTimeOffset.FromUnixTimeSeconds(data["expires"]!.GetValue<long>());
-                _tokenText = false; _textGranted = false;
-            }
-            else
-            {
-                string secret = Credential("discord-secret") ?? throw new InvalidDataException("Client Secret der Discord-Anwendung fehlt. In den Einstellungen unter Integrationen ergänzen.");
-                // Text channels (opt-in) ask for the reading scopes too; if Discord refuses them for this application,
-                // voice keeps working with the usual scopes and the refusal is shown.
-                var withText = TextEnabled;
-                var response = await TokenRequestAsync(id, secret, withText);
-                if (!response.IsSuccessStatusCode && withText) { response.Dispose(); withText = false; _textRefused = true; response = await TokenRequestAsync(id, secret, false); }
-                using var _ = response;
-                if (!response.IsSuccessStatusCode) throw new InvalidDataException("Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
-                _textGranted = withText; _tokenText = TextEnabled;
-                if (withText) _textRefused = false;
-                var token = JsonNode.Parse(await response.Content.ReadAsStringAsync());
-                _token = token?["access_token"]?.GetValue<string>();
-                int seconds = token?["expires_in"]?.GetValue<int>() ?? 0;
-                if (string.IsNullOrEmpty(_token) || seconds is < 1 or > 31_536_000) throw new InvalidDataException("Discord meldet keinen gültigen Zugang.");
-                _tokenExpires = DateTimeOffset.UtcNow.AddSeconds(seconds);
-            }
-            _application = id;
-        }
-        for (int i = 0; i < 10; i++)
-        {
-            // The connection is used only when the pipe belongs to this Windows account, so a program of another account
-            // that creates "discord-ipc-N" first never receives the access token sent below (see OwnedByThisAccount).
-            var candidate = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous);
-            try
-            {
-                await candidate.ConnectAsync(100);
-                if (OwnedByThisAccount(candidate)) { _pipe = candidate; break; }
-                candidate.Dispose(); Log.Error("discord-pipe-owner", new UnauthorizedAccessException("discord-ipc pipe of another account"));
-            }
-            catch (UnauthorizedAccessException ex) { candidate.Dispose(); Log.Error("discord-pipe-owner", ex); }
-            catch (Exception ex) when (ex is TimeoutException or IOException) { candidate.Dispose(); }
-        }
-        if (_pipe == null) throw new IOException("Discord Desktop ist nicht geöffnet.");
+        // Discord first: without a running Discord client nothing is asked at discord.com.
+        _pipe = await OpenPipeAsync() ?? throw new IOException("Discord Desktop ist nicht geöffnet.");
         var pipe = _pipe;
         try
         {
@@ -451,6 +426,8 @@ public sealed partial class DiscordConnection : IDisposable
                 // Discord answers a refused handshake with an ERROR frame before it closes the pipe: keep its reason.
                 if (ready?["evt"]?.GetValue<string>() == "ERROR") throw new InvalidDataException(RpcErrorMessage(ready["data"], closed: false) ?? "Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
             } while (ready?["evt"]?.GetValue<string>() != "READY");
+            // The access token only now: Discord runs and accepted this client id (a refused id costs no token request).
+            await EnsureTokenAsync(id);
             _ = ReadLoopAsync(pipe);
             var auth = await RequestAsync("AUTHENTICATE", new { access_token = _token });
             _user = auth?["user"]?.DeepClone();
@@ -468,7 +445,62 @@ public sealed partial class DiscordConnection : IDisposable
         catch { pipe.Dispose(); if (ReferenceEquals(_pipe, pipe)) _pipe = null; throw; }
     }
 
-    private async Task ReadLoopAsync(NamedPipeClientStream pipe)
+    /// <summary>The first of Discord's pipes (0-9) that belongs to this Windows account, or null when Discord is not running.</summary>
+    private async Task<NamedPipeClientStream?> OpenPipeAsync()
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            // The connection is used only when the pipe belongs to this Windows account, so a program of another account
+            // that creates "discord-ipc-N" first never receives the access token sent later (see OwnedByThisAccount).
+            var candidate = new NamedPipeClientStream(".", PipePrefix + i, PipeDirection.InOut, PipeOptions.Asynchronous);
+            try
+            {
+                await candidate.ConnectAsync(100);
+                if (OwnedByThisAccount(candidate)) return candidate;
+                candidate.Dispose(); Log.Error("discord-pipe-owner", new UnauthorizedAccessException("discord-ipc pipe of another account"));
+            }
+            catch (UnauthorizedAccessException ex) { candidate.Dispose(); Log.Error("discord-pipe-owner", ex); }
+            catch (Exception ex) when (ex is TimeoutException or IOException) { candidate.Dispose(); }
+        }
+        return null;
+    }
+
+    /// <summary>An access token for the application, kept until shortly before it expires.</summary>
+    private async Task EnsureTokenAsync(string id)
+    {
+        if (_application == id && _token != null && _tokenExpires > DateTimeOffset.UtcNow.AddSeconds(60) && _tokenText == TextEnabled) return;
+        // A saved RPC token exists only from the Console registration (EmberDeck itself never stores one): read it only
+        // while that fallback is in use, own applications always get a fresh token from their client secret.
+        var saved = !CredentialStore.HasOwn("discord-id") ? Credential("discord-rpc-token") : null;
+        var data = saved == null ? null : JsonNode.Parse(saved);
+        if (!TextEnabled && data?["application"]?.GetValue<string>() == id && data["expires"]?.GetValue<long>() > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60)
+        {
+            _token = data["access"]?.GetValue<string>();
+            _tokenExpires = DateTimeOffset.FromUnixTimeSeconds(data["expires"]!.GetValue<long>());
+            _tokenText = false; _textGranted = false;
+        }
+        else
+        {
+            string secret = Credential("discord-secret") ?? throw new InvalidDataException("Client Secret der Discord-Anwendung fehlt. In den Einstellungen unter Integrationen ergänzen.");
+            // Text channels (opt-in) ask for the reading scopes too; if Discord refuses them for this application,
+            // voice keeps working with the usual scopes and the refusal is shown.
+            var withText = TextEnabled;
+            var response = await TokenRequestAsync(id, secret, withText);
+            if (!response.IsSuccessStatusCode && withText) { response.Dispose(); withText = false; _textRefused = true; response = await TokenRequestAsync(id, secret, false); }
+            using var _ = response;
+            if (!response.IsSuccessStatusCode) throw new InvalidDataException("Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
+            _textGranted = withText; _tokenText = TextEnabled;
+            if (withText) _textRefused = false;
+            var token = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 100_000));
+            _token = token?["access_token"]?.GetValue<string>();
+            int seconds = token?["expires_in"]?.GetValue<int>() ?? 0;
+            if (string.IsNullOrEmpty(_token) || seconds is < 1 or > 31_536_000) throw new InvalidDataException("Discord meldet keinen gültigen Zugang.");
+            _tokenExpires = DateTimeOffset.UtcNow.AddSeconds(seconds);
+        }
+        _application = id;
+    }
+
+    private async Task ReadLoopAsync(Stream pipe)
     {
         try
         {
@@ -509,9 +541,9 @@ public sealed partial class DiscordConnection : IDisposable
         finally { _pending.TryRemove(nonce, out _); }
     }
 
-    private async Task WriteAsync(uint operation, object data)
+    private async Task WriteAsync(uint operation, object data, Stream? target = null)
     {
-        var pipe = _pipe ?? throw new IOException("Discord ist nicht verbunden.");
+        var pipe = target ?? _pipe ?? throw new IOException("Discord ist nicht verbunden.");
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(data), header = new byte[8];
         BinaryPrimitives.WriteUInt32LittleEndian(header, operation);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), bytes.Length);
@@ -525,7 +557,9 @@ public sealed partial class DiscordConnection : IDisposable
         finally { _write.Release(); }
     }
 
-    private async Task<JsonNode?> FrameAsync(NamedPipeClientStream pipe, CancellationToken token)
+    /// <summary>One frame of Discord's local protocol: an 8-byte header (operation, length) and JSON. 1 = message,
+    /// 2 = close (with Discord's reason), 3 = ping (answered with 4 on the same stream); other operations are skipped.</summary>
+    internal async Task<JsonNode?> FrameAsync(Stream pipe, CancellationToken token)
     {
         byte[] header = new byte[8];
         await pipe.ReadExactlyAsync(header, token);
@@ -543,7 +577,7 @@ public sealed partial class DiscordConnection : IDisposable
         }
         if (operation == 3)
         {
-            await WriteAsync(4, JsonNode.Parse(bytes) ?? new JsonObject());
+            await WriteAsync(4, JsonNode.Parse(bytes) ?? new JsonObject(), pipe);
             return null;
         }
         return operation == 1 ? JsonNode.Parse(bytes) : null;
@@ -588,7 +622,7 @@ public sealed partial class DiscordConnection : IDisposable
                 if (secret.Length is < 8 or > 256) throw new InvalidDataException("Client Secret fehlt oder ist ungültig.");
                 CredentialStore.Write("discord-id", id); CredentialStore.Write("discord-secret", secret);
             }
-            _pipe?.Dispose(); _pipe = null; _token = null; _application = null; _retry = default; _subscribedChannel = null; ClearSpeaking();
+            _pipe?.Dispose(); _pipe = null; _token = null; _application = null; _retry = default; _refusals = 0; _subscribedChannel = null; ClearSpeaking();
             _state = JsonOptions.Node(new { ready = false, message = "Discord wird geprüft." });
         }
         finally { _gate.Release(); }

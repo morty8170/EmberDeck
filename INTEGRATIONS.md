@@ -105,7 +105,7 @@ Je Pipe-Verbindung liest eine Aufgabe dauerhaft alle Rahmen: Antworten werden ü
 
 ## Ab 0.7.0
 
-- Spiel-Artwork: `games.hero` liefert ein breites Titelbild. Reihenfolge: SteamGridDB-Hero (nur mit eigenem API-Schlüssel, der im Windows-Anmeldeinformationsspeicher liegt), sonst Steams `library_hero.jpg`, sonst `header.jpg`. Bilder werden verkleinert im lokalen Cache gehalten.
+- Spiel-Artwork: `games.hero` liefert ein breites Titelbild. Reihenfolge: lokaler Steam-Cache, Steams `library_hero.jpg`, `header.jpg`, erst danach SteamGridDB-Hero (nur mit eigenem API-Schlüssel, der im Windows-Anmeldeinformationsspeicher liegt). Cover (`games.cover`) und das Artwork des laufenden Spiels folgen derselben Regel: SteamGridDB erfährt Steam-App-IDs nur, wenn Steam kein Bild hat, und Titel nur für Spiele anderer Launcher. Bilder werden verkleinert im lokalen Cache gehalten.
 - FPS: ETW-Sitzung `EmberDeck-FPS` (DXGI Ereignis 42, D3D9 Ereignis 1, DxgKrnl 168/184/252). Windows verlangt Administratorrechte oder die Gruppe „Leistungsprotokollbenutzer“ (S-1-5-32-559). `fps.permit` fügt das angemeldete Konto per UAC-bestätigtem PowerShell-Aufruf hinzu; wirksam nach erneutem Anmelden. Ohne Berechtigung zeigt die Oberfläche den Grund, keine geschätzten Werte.
 - Musik-Apps: `media.apps` listet installierte Apps, `media.launch` startet eine davon (Desktop-Apps minimiert), `media.resume` spielt die laufende Sitzung weiter oder startet die App des letzten Titels und schickt ihr nach Erscheinen der Mediensitzung „Wiedergabe“ (bis 20 s). Der letzte Titel liegt lokal in `media-last.json`.
 - Randgesten: Das EmberDeck-Fenster setzt `PKEY_EdgeGesture_DisableTouchWhenFullscreen`; Windows-Randwische (Taskleiste, Infocenter) sind nur im Vollbild von EmberDeck aus.

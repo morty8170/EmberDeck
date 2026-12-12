@@ -18,7 +18,8 @@ public sealed record GameEntry(string Id, string Title, string Source, string In
 
 // Standalone game detection. Steam and Epic libraries are read directly from their local manifests.
 // A Console library is only an optional extra source. Artwork order: local Console cache, local Steam
-// library cache, SteamGridDB (own API key in Windows credentials), public Steam store header.
+// library cache, public Steam picture, SteamGridDB (own API key in Windows credentials; for Steam games only
+// when Steam has no picture).
 public sealed partial class GameService : IDisposable
 {
     private const long MaxArtwork = 2_500_000;
@@ -129,7 +130,7 @@ public sealed partial class GameService : IDisposable
         _ = Task.Run(async () =>
         {
             try { if (!await FetchAsync(game)) _failed[game.Id] = DateTimeOffset.UtcNow; }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or JsonException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
             { _failed[game.Id] = DateTimeOffset.UtcNow; Log.Error("game-artwork", ex); }
             finally { _fetching.TryRemove(game.Id, out _); }
         });
@@ -138,6 +139,8 @@ public sealed partial class GameService : IDisposable
     private async Task<bool> FetchAsync(GameEntry game)
     {
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
+        // Steam games: Steam's own public picture first; SteamGridDB only when Steam has none, and for other games.
+        if (steamId != null && await SavedAsync([$"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_hero.jpg"])) return true;
         var urls = new List<string>();
         if (GridKey() is { } key)
         {
@@ -157,30 +160,39 @@ public sealed partial class GameService : IDisposable
                 if (urls.Count > 0) break;
             }
         }
-        if (steamId != null) urls.Add($"https://cdn.cloudflare.steamstatic.com/steam/apps/{steamId}/library_hero.jpg");
-        foreach (var url in urls)
+        return await SavedAsync(urls);
+
+        async Task<bool> SavedAsync(List<string> candidates)
         {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-            // The time limit also covers reading the picture (the client's own ends with the headers).
-            using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
-            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxArtwork) continue;
-            var ext = response.Content.Headers.ContentType?.MediaType switch { "image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp", _ => null };
-            if (ext == null) continue;
-            byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, MaxArtwork, limit.Token); } catch (InvalidDataException) { continue; }
-            if (bytes.Length is 0 or > (int)MaxArtwork) continue;
-            Directory.CreateDirectory(_cache);
-            await File.WriteAllBytesAsync(CacheBase(game.Id) + ext, bytes);
-            return true;
+            foreach (var url in candidates)
+            {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
+                // The time limit also covers reading the picture (the client's own ends with the headers).
+                using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+                using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxArtwork) continue;
+                var ext = response.Content.Headers.ContentType?.MediaType switch { "image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp", _ => null };
+                if (ext == null) continue;
+                byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, MaxArtwork, limit.Token); } catch (InvalidDataException) { continue; }
+                if (bytes.Length is 0 or > (int)MaxArtwork) continue;
+                Directory.CreateDirectory(_cache);
+                await File.WriteAllBytesAsync(CacheBase(game.Id) + ext, bytes);
+                return true;
+            }
+            return false;
         }
-        return false;
     }
+
+    /// <summary>Largest SteamGridDB answer that is read (a list of pictures has a few kilobytes).</summary>
+    internal const int MaxGridAnswer = 2_000_000;
 
     private async Task<JsonNode?> GridAsync(string key, string path, bool checking = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://www.steamgriddb.com/api/v2/" + path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        using var response = await _http.SendAsync(request);
+        // Read as it arrives, at most MaxGridAnswer; the time limit also covers reading.
+        using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
         if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
         {
             // A refused stored key stops all further requests with it (a key being checked is simply not saved).
@@ -188,7 +200,7 @@ public sealed partial class GameService : IDisposable
             throw checking ? new InvalidDataException("SteamGridDB lehnt den API-Schlüssel ab.") : new InvalidOperationException("SteamGridDB lehnt den API-Schlüssel ab.");
         }
         if (checking && !response.IsSuccessStatusCode) throw new InvalidDataException($"SteamGridDB antwortet mit Fehler {(int)response.StatusCode}. Der Schlüssel wurde nicht gespeichert.");
-        return response.IsSuccessStatusCode ? JsonNode.Parse(await response.Content.ReadAsStringAsync()) : null;
+        return response.IsSuccessStatusCode ? JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, MaxGridAnswer, limit.Token)) : null;
     }
 
     // ---------- Libraries ----------

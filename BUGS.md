@@ -63,6 +63,8 @@
 - Unreleased: The mixer did not list apps that Windows plays on another output than the default one.
 - Unreleased: Spotify error answers that were not JSON showed a parser message instead of the last list.
 - Unreleased: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
+- Unreleased: The settings and documentation said SteamGridDB only learned games without a cover, while it was asked
+  for nearly every installed Steam game; Steam games now use Steam's own pictures first.
 - Unreleased: Falling back to the previous profile version happened silently, and two saves later the unreadable file
   was gone; now it is announced and the file is kept.
 - Unreleased: A profile saved just under 2 MB could be unreadable at the next start (the indented file is larger).

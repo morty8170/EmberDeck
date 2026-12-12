@@ -20,12 +20,12 @@ const titles: Record<GuidePageTopic, string> = {
 const intros: Record<GuidePageTopic, string> = {
   discord: msg("Optional. Für Sprachkanal, Mitglieder, Stummschaltung und Kanalwechsel braucht EmberDeck eine eigene, kostenlose Discord-Anwendung. Das dauert etwa drei Minuten; ohne sie öffnet EmberDeck Discord nur."),
   ha: msg("Optional. Für Lichter, Schalter, Szenen und Termine braucht EmberDeck die Adresse deines Home Assistant und einen Zugangstoken. Das dauert etwa zwei Minuten."),
-  steamgriddb: msg("Optional. Cover für Spiele ohne eigenes Bild im Steam-Ordner lädt EmberDeck von SteamGridDB. Dafür brauchst du einen kostenlosen API-Schlüssel; das dauert etwa eine Minute."),
+  steamgriddb: msg("Optional. Cover für Spiele, für die Steam kein Bild hat (etwa aus anderen Launchern), lädt EmberDeck von SteamGridDB. Dafür brauchst du einen kostenlosen API-Schlüssel; das dauert etwa eine Minute."),
 };
 const notes: Record<GuidePageTopic, string> = {
   discord: msg("Client-ID und Secret liegen nur in der Windows-Anmeldeinformationsverwaltung; dein persönlicher Discord-Zugang wird nie verwendet. Hinweis: Discord gibt seine lokale Schnittstelle offiziell nur für freigeschaltete Anwendungen frei. Die eigene Anwendung für das eigene Konto ist ein üblicher Weg, eine Sperre der Anwendung durch Discord lässt sich aber nicht ausschließen; im Developer Portal steht dann der Grund."),
   ha: msg("Der Token wird verschlüsselt nur auf diesem PC gespeichert. Löschen kannst du ihn jederzeit unter Einstellungen → Home Assistant und in Home Assistant selbst."),
-  steamgriddb: msg("Der Schlüssel liegt nur in der Windows-Anmeldeinformationsverwaltung. SteamGridDB erfährt nur die Namen der Spiele, für die ein Cover fehlt."),
+  steamgriddb: msg("Der Schlüssel liegt nur in der Windows-Anmeldeinformationsverwaltung. SteamGridDB erfährt mit deinem Schlüssel die Titel deiner Spiele aus anderen Launchern und die Nummern der Steam-Spiele, für die Steam selbst kein Bild hat."),
 };
 
 /** Opens a guide page from anywhere (widgets, settings, setup). */

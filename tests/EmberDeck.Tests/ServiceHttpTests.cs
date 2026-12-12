@@ -234,6 +234,73 @@ public sealed class ServiceHttpTests
         Assert.False(JsonOptions.Node(GameService.Status())["invalidKey"]!.GetValue<bool>());
     }
 
+    private static HttpResponseMessage Picture() =>
+        new(HttpStatusCode.OK) { Content = new ByteArrayContent(Convert.FromBase64String(Png)) { Headers = { ContentType = new("image/png") } } };
+
+    [Fact]
+    public async Task SteamGamesAskSteamFirstAndSteamGridDbOnlyWhenSteamHasNoPicture()
+    {
+        // SteamGridDB learns a Steam game only when Steam itself has no picture for it; other launchers' games by title.
+        var steamHasIt = true;
+        var http = new FakeHttp(request => Answer(request.RequestUri!.Host switch
+        {
+            "cdn.cloudflare.steamstatic.com" => steamHasIt ? Picture() : FakeHttp.Text("missing", "text/plain", HttpStatusCode.NotFound),
+            "www.steamgriddb.com" => request.RequestUri.AbsolutePath.Contains("/search/", StringComparison.Ordinal)
+                ? FakeHttp.Json(new { success = true, data = new[] { new { id = 77, name = "Lantern Woods" } } })
+                : FakeHttp.Json(new { success = true, data = new[] { new { url = "https://cdn2.steamgriddb.com/grid/a.png" } } }),
+            "cdn2.steamgriddb.com" => Picture(),
+            _ => FakeHttp.Text("unexpected", "text/plain", HttpStatusCode.NotFound),
+        }));
+        using var scope = new FakeScope(http);
+        scope.Secrets["steamgriddb-key"] = new string('k', 32);
+        using var games = new GameService();
+        var steamGame = new GameEntry("steam:999999901", "Test Game", "Steam", @"C:\missing", "[]", "");
+        Assert.NotNull(await games.DownloadCoverAsync(steamGame));
+        Assert.Equal(0, http.Count("steamgriddb.com"));
+
+        steamHasIt = false;
+        Assert.NotNull(await games.DownloadCoverAsync(steamGame));
+        Assert.Contains(http.Requests, r => r.Contains("www.steamgriddb.com/api/v2/grids/steam/999999901", StringComparison.Ordinal));
+
+        var other = new GameEntry("epic:lantern", "Lantern Woods", "Epic", @"C:\missing", "[]", "");
+        Assert.NotNull(await games.DownloadCoverAsync(other));
+        Assert.Contains(http.Requests, r => r.Contains("www.steamgriddb.com/api/v2/search/autocomplete/", StringComparison.Ordinal));
+        Assert.Contains(http.Requests, r => r.Contains("grids/game/77", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ASteamGridDbAnswerOverTwoMegabytesIsNotRead()
+    {
+        // No Content-Length: the limit applies while reading.
+        var http = new FakeHttp(_ => Answer(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Filler(GameService.MaxGridAnswer + 100_000)) }));
+        using var scope = new FakeScope(http);
+        using var games = new GameService();
+        Assert.Equal("Antwort ist zu groß.", (await Assert.ThrowsAsync<InvalidDataException>(() => games.ConfigureAsync(new JsonObject { ["apiKey"] = new string('k', 32) }))).Message);
+        Assert.False(scope.Secrets.ContainsKey("steamgriddb-key"));
+    }
+
+    /// <summary>A body of the given length that does not say its length (no Content-Length).</summary>
+    internal sealed class Filler(long length) : Stream
+    {
+        private long _left = length;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var n = (int)Math.Min(count, _left);
+            Array.Fill(buffer, (byte)' ', offset, n);
+            _left -= n;
+            return n;
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     /* ---------------- Feeds: headlines first, pictures after ---------------- */
     private const string Png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
