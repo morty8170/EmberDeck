@@ -1,7 +1,9 @@
 // What a profile carries that belongs to this PC or to the person, not to the layout. One list for both directions:
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
 import { modes, type Profile, type ShortcutStep } from "./types";
+import type { Action, CustomWidget, DataSource } from "./custom";
 import { msg } from "./i18n";
+import { shareableUrl } from "./widgetShare";
 
 /** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place. */
 export const deviceSettings = ["displayId", "fullscreen", "hotkeys", "gameProcesses", "weather"] as const;
@@ -45,12 +47,38 @@ function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(sh
   return shortcut;
 }
 
+/** An action of a built widget or a long press, for sharing: a web link keeps only scheme, host and path (the same rule
+ * as the widget export, widgetShare.ts), a Home Assistant entity is emptied (the button stays; it asks before it runs
+ * after an import anyway). Undefined drops an address that cannot be read as http(s). */
+function shareableAction(action: Action | undefined): Action | undefined {
+  if (action?.kind === "ha") action.entity = "";
+  if (action?.kind === "url") {
+    const link = shareableUrl(action.url);
+    if (!link) return undefined;
+    action.url = link.url;
+  }
+  return action;
+}
+function clearSource(source: DataSource | undefined): void {
+  if (source?.kind === "ha") source.entity = "";
+  if (source?.kind === "formula") Object.values(source.vars ?? {}).forEach(clearSource);
+}
+function clearCustom(custom: CustomWidget | undefined): void {
+  for (const block of custom?.blocks ?? []) {
+    clearSource(block.source);
+    const action = shareableAction(block.action), long = shareableAction(block.longAction);
+    if (action) block.action = action; else delete block.action;
+    if (long) block.longAction = long; else delete block.longAction;
+  }
+}
+
 /**
  * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
  * left out are the device settings above (weather place, monitor id, hotkeys, game processes), program paths, arguments
  * and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses (they can contain access
- * parameters), GitHub repositories, Steam and Discord favourites, Home Assistant entities, the game library settings
- * and an own background picture or video (its file is not part of the export anyway).
+ * parameters), GitHub repositories, Steam and Discord favourites, Home Assistant entities (also in built widgets, their
+ * templates and long-press actions, whose web links keep only scheme, host and path), the game library settings and an
+ * own background picture or video (its file is not part of the export anyway).
  */
 export function shareableProfile(profile: Profile): Profile {
   const p = structuredClone(profile);
@@ -74,6 +102,10 @@ export function shareableProfile(profile: Profile): Profile {
         const c = w.config;
         delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
         delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession;
+        clearCustom(c.custom);
+        const long = shareableAction(c.longPress);
+        if (long) c.longPress = long; else delete c.longPress;
       }
+  for (const template of s.widgetTemplates ?? []) clearCustom(template.custom);
   return p;
 }

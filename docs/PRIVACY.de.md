@@ -119,8 +119,10 @@ das Update angekommen ist; davon wird nichts gesendet.
 - Profilexport: Layouts, Darstellung, Shortcuts. Ohne Token und ohne Home-Assistant-Verbindung. Mit **Persönliches
   weglassen** (Standard) zusätzlich ohne Wetterort, Monitor-ID, Tastenkürzel, Spieleprozesse, Programmpfade, Argumente
   und Adressen der Shortcuts, Notizen, Checklisten, Bilderrahmen-Ordner, Feed-Adressen, GitHub-Repositories, Steam- und
-  Discord-Favoriten, Home-Assistant-Entitäten, Spielebibliothek-Einstellungen und eigenen Hintergrund. Ausgeschaltet ist
-  der Export eine vollständige Kopie des Profils mit all diesen Werten.
+  Discord-Favoriten, Home-Assistant-Entitäten (auch in Baukasten-Widgets, Widget-Vorlagen und Lang-Drücken-Aktionen),
+  Spielebibliothek-Einstellungen und eigenen Hintergrund; Webadressen in Baukasten-Widgets, Vorlagen und
+  Lang-Drücken-Aktionen behalten nur Schema, Host und Pfad. Ausgeschaltet ist der Export eine vollständige Kopie des
+  Profils mit all diesen Werten.
 - Diagnosebericht (Hilfe & Info, Sicherheit & Kompatibilität): nur Zustände und Anzahlen, keine Zugangsdaten, Inhalte,
   Pfade oder Namen. Er enthält den Zustand des Windows-Schutzes (Intelligente App-Steuerung, SmartScreen, Code-Signatur,
   welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen, und für Kompatibilitätsfragen

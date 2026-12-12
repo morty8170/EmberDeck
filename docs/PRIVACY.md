@@ -112,8 +112,10 @@ The downloaded installer, its checksum list and a small note of which version an
 - **Profile export:** layouts, appearance, shortcuts. Without tokens and without the Home Assistant connection. With
   **Leave out personal data** (default) also without weather location, monitor id, hotkeys, game processes, program
   paths, arguments and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses, GitHub
-  repositories, Steam and Discord favourites, Home Assistant entities, game library settings and an own background.
-  Switched off, the export is a complete copy of the profile with all of these.
+  repositories, Steam and Discord favourites, Home Assistant entities (also in built widgets, widget templates and
+  long-press actions), game library settings and an own background; web addresses in built widgets, templates and
+  long-press actions keep only scheme, host and path. Switched off, the export is a complete copy of the profile with
+  all of these.
 - **Diagnostic report** (Help & info, Security & compatibility): only states and counts, no credentials, contents,
   paths or names. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
   EmberDeck parts are blocked and when), without program or folder names, and for compatibility questions the Windows

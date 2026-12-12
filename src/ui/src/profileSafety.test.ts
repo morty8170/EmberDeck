@@ -6,6 +6,7 @@ import { autosaveAllowed } from "./loadState";
 import { keepDeviceSettings, shareableProfile } from "./profileShare";
 import { modes, type Profile } from "./types";
 import { setAppRepository } from "./appRepository";
+import type { CustomWidget } from "./custom";
 
 const copy = (p: Profile) => JSON.parse(JSON.stringify(p)) as Profile;
 
@@ -120,5 +121,36 @@ describe("export for sharing", () => {
     expect(() => validateProfile(copy(shared))).not.toThrow();
     expect(p.settings.weather.name).toBe("Zuhause"); // the profile itself is unchanged
     for (const mode of modes) expect(shared.layouts[mode].length).toBe(p.layouts[mode].length);
+  });
+  it("also cleans built widgets, their templates and long-press actions like the widget export", () => {
+    const p = defaultProfile();
+    const custom = (): CustomWidget => ({ layout: "row", blocks: [
+      { id: "b1", type: "button", label: "Licht", action: { kind: "ha", entity: "light.probe_room" } },
+      { id: "b2", type: "button", label: "Kamera", action: { kind: "url", url: "https://cam.example.com/view?token=PROBETOKEN#live" }, longAction: { kind: "url", url: "https://user:PROBEPASS@nas:5001/admin" } },
+      { id: "b3", type: "value", label: "Temperatur", source: { kind: "ha", entity: "sensor.probe_temp" } },
+      { id: "b4", type: "value", label: "Mittel", source: { kind: "formula", expr: "a", vars: { a: { kind: "ha", entity: "sensor.probe_inner" } } } },
+      { id: "b5", type: "button", label: "Stumm", action: { kind: "deck", action: "micMute" } },
+    ] });
+    const built = { ...newWidget("custom", 0, 0), w: 4, h: 3 };
+    built.config.custom = custom();
+    const clock = { ...newWidget("clock", 4, 0), w: 4, h: 3 };
+    clock.config.longPress = { kind: "url", url: "https://router.example.com/admin?key=PROBEKEY" };
+    const light = { ...newWidget("clock", 8, 0), w: 4, h: 3 };
+    light.config.longPress = { kind: "ha", entity: "switch.probe_fan" };
+    p.layouts.standard[0].widgets = [built, clock, light];
+    p.settings.widgetTemplates = [{ id: "t1", name: "Vorlage", custom: custom() }];
+    const shared = shareableProfile(p);
+    const text = JSON.stringify(shared);
+    for (const secret of ["light.probe_room", "sensor.probe_temp", "sensor.probe_inner", "switch.probe_fan", "PROBETOKEN", "PROBEPASS", "PROBEKEY", "#live"])
+      expect(text).not.toContain(secret);
+    const blocks = shared.layouts.standard[0].widgets[0].config.custom!.blocks;
+    expect(blocks[0].action).toEqual({ kind: "ha", entity: "" });                       // the button stays
+    expect(blocks[1].action).toEqual({ kind: "url", url: "https://cam.example.com/view" });
+    expect(blocks[1].longAction).toEqual({ kind: "url", url: "https://nas:5001/admin" });
+    expect(blocks[4].action).toEqual({ kind: "deck", action: "micMute" });
+    expect(shared.layouts.standard[0].widgets[1].config.longPress).toEqual({ kind: "url", url: "https://router.example.com/admin" });
+    expect(shared.settings.widgetTemplates![0].custom.blocks[1].action).toEqual({ kind: "url", url: "https://cam.example.com/view" });
+    expect(() => validateProfile(copy(shared))).not.toThrow();
+    expect(JSON.stringify(p)).toContain("PROBETOKEN"); // the profile itself is unchanged
   });
 });
