@@ -6,9 +6,12 @@ import { ConfirmActions, Dialog } from "./dialogs";
 import { blockLabels } from "./custom";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
 import { t } from "./i18n";
-import { powerTitles, sourceFields, sourceKinds } from "./CustomWidget";
+import { sourceFields, sourceKinds } from "./CustomWidget";
+import { powerTitles as powerTitleOf } from "./power";
 import type { PreviewAction, PreviewSource, WidgetImport } from "./widgetShare";
 
+/** PC action names by id; an id from a file may be unknown. */
+const powerTitles: Record<string, string | undefined> = powerTitleOf;
 /** PC actions that run without asking (any input wakes the screens); all others ask first, wherever they start. */
 const immediatePower = new Set(["displayoff"]);
 

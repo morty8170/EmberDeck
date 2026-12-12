@@ -388,6 +388,7 @@ export function WidgetLibrary({
               </span>
               <strong>{spec.name}</strong>
               <span>{spec.description}</span>
+              {spec.needs && <span className="library-needs">{t("Optional: {what}", { what: spec.needs })}</span>}
               {!ok && (canAddPage
                 ? <span className="library-fit new-page" title={t("Kommt auf eine neue Seite")}><FilePlus2 size={18} aria-hidden="true" /><span className="sr-only">{t("Kommt auf eine neue Seite")}</span></span>
                 : <span className="library-fit">{t("Braucht mindestens {minW} × {minH}", { minW: Math.ceil(spec.minW / rasterSize(raster).scale), minH: spec.minH })}</span>)}

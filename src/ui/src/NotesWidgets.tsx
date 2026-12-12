@@ -105,12 +105,14 @@ export function NotesWidget({ widget }: { widget: Widget }) {
         {notes.map((n) => <button key={n.id} role="tab" aria-selected={n.id === note.id} className={n.id === note.id ? "active" : ""} onClick={() => { flush(); setActive(n.id); setEditing(false); }}>{n.title || t("Ohne Überschrift")}</button>)}
         {notes.length < limits.notes && <button className="notes-add" aria-label={t("Neue Notiz")} onClick={add}><Plus size={17} /></button>}
       </div>}
-      <div className="note-read" role="button" tabIndex={0} aria-label={t("{title} bearbeiten", { title: note.title || t("Notiz") })}
-        onClick={() => setEditing(true)} onKeyDown={(e) => { if (e.key === "Enter") setEditing(true); }}>
+      {/* The text is no button (its ticks are controls of their own): a tap on it still opens the editor, keyboard and
+          screen reader use the pencil. */}
+      <div className="note-read" onClick={() => setEditing(true)}>
         {small && <strong className="note-small-title">{note.title}</strong>}
         {note.text.trim() ? <NoteView text={note.text} onToggle={(i) => updateNote({ ...note, text: toggleNoteCheck(note.text, i), updated: Date.now() })} />
           : <p className="muted note-placeholder"><Pencil size={15} /> {t("Tippen zum Schreiben")}</p>}
       </div>
+      <button className="icon-button small note-edit" aria-label={t("{title} bearbeiten", { title: note.title || t("Notiz") })} onClick={() => setEditing(true)}><Pencil size={17} /></button>
       {/* Writing happens in a large editor over the whole screen, not squeezed into the card. */}
       {editing && <Dialog wide className="note-dialog" title={note.title || t("Notiz")} subtitle={t("Speichert von selbst")} icon={<StickyNote size={22} />} onClose={done}>
         {notes.length > 1 && <div className="notes-tabs note-dialog-tabs" role="tablist" aria-label={t("Notizen")}>

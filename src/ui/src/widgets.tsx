@@ -934,15 +934,17 @@ function MixerChooser({ widget, onClose }: { widget: Widget; onClose: () => void
   </div>;
 }
 /** Large touch tile: the single switch widgets and the PC controls use the same look. */
-export function DeckTile({ icon: Icon, title, state, pressed, disabled = false, onClick, solo = false, label, level, className = "" }: {
+export function DeckTile({ icon: Icon, title, short, state, pressed, disabled = false, onClick, solo = false, label, level, className = "" }: {
   icon: ComponentType<{ size?: number; strokeWidth?: number }>; title: string; state: string; pressed?: boolean; disabled?: boolean;
   onClick: () => void; solo?: boolean; label?: string; level?: number; className?: string;
+  /** Shorter wordings of the title for narrow tiles (one line each, longest first) instead of a word broken in two. */
+  short?: string[];
 }) {
   return (
-    <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={label} disabled={disabled} onClick={onClick}>
+    <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={label ?? (short?.length ? `${title}, ${state}` : undefined)} disabled={disabled} onClick={onClick}>
       <span className="deck-tile-inner">
         <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
-        <span className="deck-tile-text"><strong>{title}</strong><small>{state}</small></span>
+        <span className="deck-tile-text"><strong>{short?.length ? <FitLabel options={[title, ...short]} /> : title}</strong><small>{state}</small></span>
       </span>
       {level !== undefined && <span className="deck-tile-level" aria-hidden="true"><span style={{ width: `${Math.round(level * 100)}%` }} /></span>}
     </button>

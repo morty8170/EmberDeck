@@ -109,6 +109,11 @@
 .notes-empty strong { font-size: calc(15px * var(--font-scale)); }
 .notes-empty span { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .note-read { flex: 1; min-height: 0; overflow-y: auto; cursor: text; border-radius: 12px; padding: 4px 2px; outline-offset: 2px; }
+/* Edit button in the corner; the text can scroll out from under it. */
+.notes-widget { position: relative; }
+.notes-widget .note-read { padding-bottom: 46px; }
+.notes-widget .icon-button.small.note-edit { position: absolute; right: 0; bottom: 0; z-index: 1; width: 44px; min-width: 44px; height: 44px;
+  background: #2a252be6; border: 1px solid #51464e; color: var(--accent); }
 .note-small-title { display: block; margin-bottom: 4px; font-size: calc(14px * var(--font-scale)); }
 .note-view { display: flex; flex-direction: column; gap: 3px; font-size: calc(var(--note-size, 15px) * var(--font-scale)); line-height: 1.45; color: #f3ebe7; overflow-wrap: break-word; }
 .note-view p, .note-view h4 { margin: 0; }
@@ -171,8 +176,31 @@
 .check-tool-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .check-tool-buttons > button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
 .checklist-sheet { display: flex; flex-direction: column; gap: 12px; }
-.checklist-widget.small .check-item { min-height: 40px; font-size: calc(14px * var(--font-scale)); }
+.checklist-widget.small .check-item { min-height: 44px; font-size: calc(14px * var(--font-scale)); }
 @container deck-widget (max-height: 320px) { .checklist-widget .check-tools { display: none; } }
+
+/* ---------- text floor in widget cards: nothing below 12 px ----------
+   Units next to large numbers (em) and small captions scaled with the card down to 7.5 px on 800 x 480 panels. Each
+   rule keeps its own scaling and only gets a lower limit; where 12 px do not fit, the card's container queries hide
+   the text instead (as on the tiles). */
+.app .widget :is(.cw-number, .cw-ring-text, .cw-bar-head) small { font-size: max(12px, .5em); }
+.app .widget .cw-label { font-size: max(12px, calc(clamp(11px, 3.2cqh, 15px) * var(--font-scale))); }
+.app .widget .limit-ring strong { font-size: max(12px, calc(var(--ring) * .3)); }
+.app .widget .limit-ring strong small { font-size: max(12px, .55em); }
+.app .limits-age { font-size: max(12px, calc(11px * var(--font-scale))); }
+.app .widget .fader > output small { font-size: max(12px, .62em); }
+.app .widget .sensor-list:not(.graphs) .sensor-caption strong small { font-size: max(12px, .55em); }
+.app .widget .sensor-list:not(.graphs) .sensor-caption > .fit-label { font-size: max(12px, 1em); }
+.app .widget .sensor-source { font-size: max(12px, calc(9px * var(--font-scale))); }
+.app .widget .forecast span { font-size: max(12px, calc(clamp(11px, 3cqw, 16px) * var(--font-scale))); }
+.app .widget .net-rate small { font-size: max(12px, calc(clamp(11px, 2.6cqw, 14px) * var(--font-scale))); }
+.app .widget .oled-content > .oled-hint { font-size: max(12px, calc(clamp(11px, 2.6cqw, 15px) * var(--font-scale))); }
+.app .widget :is(.battery-tiny, .game-library-head) small { font-size: max(12px, .833em); }
+.app .widget :is(.gh-footer, .gh-footer small, .market-footer, .market-error) { font-size: 12px; }
+/* A single price on a 2 x 2 card: the 12 px source line would push the price out, so it goes a little earlier. */
+@container deck-widget (max-height: 200px) { .app .widget .markets-widget.single .market-footer { display: none; } }
+/* Light themes: the warning red of a low battery turned pale on the light card (2.4:1); a dark red reads at 5:1. */
+:root[data-scheme="light"] .app .widget :is(.battery-tiny.band-low, .band-low .battery-value, .battery-chip.band-low) { color: #b3261e /* keep-color */; }
 
 /* ---------- picture frame ---------- */
 .photo-frame { height: 100%; position: relative; min-height: 0; }
@@ -557,7 +585,7 @@
 
 /* ---------- game library ---------- */
 .game-library-head { display: flex; align-items: center; gap: 8px; }
-.game-library-all { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 40px; }
+.game-library-all { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 .library-open-empty { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 auto; }
 .game-tile.favorite .game-tile-title svg { color: var(--accent); margin-right: 3px; vertical-align: -1px; }
 .gaming-library-button { min-height: 56px; display: inline-flex; align-items: center; gap: 8px; }

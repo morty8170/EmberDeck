@@ -6,13 +6,13 @@ import type { Snapshot } from "./types";
 import { ChoiceChips, ConfirmActions, Dialog } from "./dialogs";
 import { RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
-import { powerActionIds } from "./power";
+import { powerActionIds, powerTitles } from "./power";
 import { uid } from "./profile";
 import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
 import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
-import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, usesPing, validCustom,
+import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, isOnOffSource, markImportedCustom, readSource, usesPing, validCustom,
   type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
 import { useApplyAudioProfile } from "./AudioProfilesPanel";
@@ -21,7 +21,6 @@ import { WidgetImportPreview } from "./WidgetImportPreview";
 
 export const deckActionEvent = "emberdeck:action";
 
-export const powerTitles: Record<string, string> = labels({ lock: msg("Sperren"), sleep: msg("Energiesparen"), displayoff: msg("Bildschirme aus"), hibernate: msg("Ruhezustand"), logoff: msg("Abmelden"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
 const confirmPower = new Set(["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"]);
 
 /** Runs an action of a block (or a widget's long press). Returns a power action that still needs confirmation. */
@@ -99,7 +98,7 @@ function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Contex
   if (hide) return null;
   const style = { "--block-color": color ?? block.color ?? "var(--accent)" } as CSSProperties;
   const shown = formatReading(block, reading);
-  const unit = reading.value != null && block.unit ? <small>{block.unit}</small> : null;
+  const unit = reading.value != null && !reading.textual && block.unit ? <small>{block.unit}</small> : null;
   const fraction = reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1);
   const cls = `cw-block cw-${block.type} cw-size-${block.size ?? "m"}`;
   const label = block.label && <span className="cw-label">{block.label}</span>;
@@ -243,21 +242,27 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
       {powerActionIds.map((id) => <option key={id} value={id}>{powerTitles[id]}</option>)}</select>}
   </div>;
 }
-function RulesEditor({ rules, onChange }: { rules: Rule[]; onChange: (r: Rule[]) => void }) {
+function RulesEditor({ rules, onOff = false, onChange }: { rules: Rule[]; onOff?: boolean; onChange: (r: Rule[]) => void }) {
+  const setValue = (i: number, value: string) => onChange(rules.map((r, j) => j === i ? { ...r, value } : r));
   return <div className="cw-rules">
     {rules.map((rule, i) => <div key={i} className="cw-rule">
       <span>{t("Wenn Wert")}</span>
       <select aria-label={t("Vergleich")} value={rule.op} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, op: e.target.value as Rule["op"] } : r))}>
         <option value=">">{t("größer als")}</option><option value="<">{t("kleiner als")}</option><option value="=">{t("gleich")}</option><option value="!=">{t("ungleich")}</option>
       </select>
-      <input aria-label={t("Vergleichswert")} value={rule.value} maxLength={60} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, value: e.target.value } : r))} />
+      {/* 1/0 sources compare numbers, so the rule does not depend on the interface language. */}
+      {onOff && (rule.value === "1" || rule.value === "0")
+        ? <select aria-label={t("Vergleichswert")} value={rule.value} onChange={(e) => setValue(i, e.target.value)}>
+          <option value="1">{t("an (1)")}</option><option value="0">{t("aus (0)")}</option>
+        </select>
+        : <input aria-label={t("Vergleichswert")} value={rule.value} maxLength={60} onChange={(e) => setValue(i, e.target.value)} />}
       <select aria-label={t("Folge")} value={rule.hide ? "hide" : "color"} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, hide: e.target.value === "hide" || undefined, color: e.target.value === "hide" ? undefined : r.color ?? "#ff9b8f" } : r))}>
         <option value="color">{t("Farbe")}</option><option value="hide">{t("ausblenden")}</option>
       </select>
       {!rule.hide && <input type="color" aria-label={t("Farbe")} value={rule.color ?? "#ff9b8f"} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, color: e.target.value } : r))} />}
       <button className="icon-button small" aria-label={t("Regel entfernen")} onClick={() => onChange(rules.filter((_, j) => j !== i))}><X size={16} /></button>
     </div>)}
-    {rules.length < 6 && <button className="secondary-button" onClick={() => onChange([...rules, { op: ">", value: "80", color: "#ff9b8f" }])}><Plus size={16} />{t("Regel")}</button>}
+    {rules.length < 6 && <button className="secondary-button" onClick={() => onChange([...rules, onOff ? { op: "=", value: "1", color: "#ff9b8f" } : { op: ">", value: "80", color: "#ff9b8f" }])}><Plus size={16} />{t("Regel")}</button>}
   </div>;
 }
 const numericTypes: BlockType[] = ["value", "ring", "bar", "graph"];
@@ -351,7 +356,7 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
           <input type="color" aria-label={t("Farbe des Bausteins")} value={block.color ?? profile.settings.accent} onChange={(e) => setBlock({ color: e.target.value })} /></div>
         {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Beim Tippen")} value={block.action} onChange={(action) => setBlock({ action })} />}
         {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Lang drücken")} value={block.longAction} onChange={(longAction) => setBlock({ longAction })} />}
-        {block.type !== "image" && <><h4>{t("Regeln")}</h4><RulesEditor rules={block.rules ?? []} onChange={(rules) => setBlock({ rules: rules.length ? rules : undefined })} /></>}
+        {block.type !== "image" && <><h4>{t("Regeln")}</h4><RulesEditor rules={block.rules ?? []} onOff={isOnOffSource(block.source)} onChange={(rules) => setBlock({ rules: rules.length ? rules : undefined })} /></>}
         {block.action && <p className="muted">{t("Aktion:")}{" "}{actionLabel(block.action, profile.shortcuts, profile.settings.audioProfiles)}</p>}
       </div>
     </div>}

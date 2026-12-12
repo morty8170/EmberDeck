@@ -349,6 +349,14 @@
 - Unreleased: The unreadable-profile dialog showed an X that did nothing, and the dashboard behind it looked usable.
 - Unreleased: Input fields in the setup and on guide pages were navy next to the warm dialogs.
 - Unreleased: The English Discord button **Deafen** read "Deafened", like a state.
+- Unreleased: The **AI Center** widget pushed its open button out of the card in its standard size.
+- Unreleased: PC actions broke long German names in the middle of a word ("Energiespar-en"); on 800 × 480 panels the
+  group's tiles were only 28 px high.
+- Unreleased: Widget texts went down to 7.5 px on small panels; timer presets, checklist rows and **Library** in the
+  games widget were 40 px high.
+- Unreleased: Custom widget: titles and names made of digits ("1999", "007") showed as numbers ("1.999", "7"); state
+  words and action labels were German in the English interface.
+- Unreleased: Ticks in a note sat inside a button (screen readers announced them as part of it).
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.
