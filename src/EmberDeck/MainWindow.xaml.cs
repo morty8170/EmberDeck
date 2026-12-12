@@ -65,10 +65,12 @@ public partial class MainWindow : Window
     private bool _polling, _closed;
     private bool _agentProbe;
     private DateTimeOffset _lastAgentProbe;
-    private JsonNode _snapshot = new JsonObject();
+    // What the interface sees and what goes out for it (snapshot, delta, patch).
+    private readonly StatePublisher _publisher;
     private JsonNode? _profile;
     public MainWindow(string[] args)
     {
+        _publisher = new(Emit);
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
         _media = new(_covers); _music = new(_covers);

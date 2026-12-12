@@ -88,7 +88,7 @@ public partial class MainWindow
         try
         {
             // The page asks for everything again ("init"); the next update then sends a full snapshot.
-            _fullSent = false;
+            _publisher.ResendFull();
             if (!browserGone && Browser.CoreWebView2 != null) { Browser.CoreWebView2.Reload(); return; }
             var old = Browser;
             if (old.Parent is not System.Windows.Controls.Panel parent) return;

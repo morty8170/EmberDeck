@@ -31,7 +31,7 @@ public partial class MainWindow
             method = message["method"]?.GetValue<string>();
             object? result = method switch
             {
-                "init" => new { profile = _profile, snapshot = _snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom },
+                "init" => new { profile = _profile, snapshot = _publisher.Snapshot,requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom },
                 "profile.preserve" => new { file = _profiles.Preserve() },
                 "profile.backup.read" => _profiles.ReadBackup(),
                 "ui.error" => _uiErrors.Record(args),
@@ -138,7 +138,7 @@ public partial class MainWindow
                 "update.check" => await _updates.CheckAsync(),
                 // "automatic": started by the countdown of mode "auto"; the host checks for a running game again right
                 // before the installer would start (a game may have started during the download).
-                "update.install" => await _updates.InstallAsync(args["automatic"]?.GetValue<bool>() == true, () => _snapshot["game"] != null),
+                "update.install" => await _updates.InstallAsync(args["automatic"]?.GetValue<bool>() == true, () => _publisher.Snapshot["game"] != null),
                 "update.page" => _updates.OpenPage(),
                 "app.uninstall" => await UninstallAsync(args["deleteData"]?.GetValue<bool>() == true),
                 "security.check" => JsonOptions.Node(await _security.RunAsync()),

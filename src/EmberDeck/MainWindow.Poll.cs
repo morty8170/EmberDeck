@@ -25,7 +25,7 @@ public partial class MainWindow
     private async Task PollAsync()
     {
         if (_polling || _closed) return; _polling = true;
-        var pollStart = _generation;
+        var pollStart = _publisher.Generation;
         try
         {
             // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
@@ -55,7 +55,7 @@ public partial class MainWindow
             var carried = new List<string>();
             void Part(string key, string area, long version, bool always, Func<JsonNode?> build)
             {
-                if (!always && !_carry.Due(key, version, DateTimeOffset.UtcNow) && _snapshot is JsonObject previous && previous.ContainsKey(key)) { carried.Add(key); return; }
+                if (!always && !_carry.Due(key, version, DateTimeOffset.UtcNow) && _publisher.Snapshot.ContainsKey(key)) { carried.Add(key); return; }
                 try { state[key] = build(); _carry.Built(key, version, DateTimeOffset.UtcNow); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + area, ex); state[key] = null; }
             }
@@ -68,13 +68,13 @@ public partial class MainWindow
             // Current() reads Windows again only after a reported change or every 30 s (safety net), else the cached state.
             var audio = await BoundedAsync("audio", _audioRead is { IsCompleted: false } ? _audioRead : _audioRead = Task.Run<JsonNode?>(() => _audio.Current()), null);
             if (audio != null) state["audio"] = audio;
-            else if (_snapshot["audio"] is JsonNode lastAudio && !Stale("audio")) state["audio"] = lastAudio.DeepClone();
+            else if (_publisher.Snapshot["audio"] is JsonNode lastAudio && !Stale("audio")) state["audio"] = lastAudio.DeepClone();
             else state["audioError"] = "Windows-Audio ist nicht verfügbar.";
             try { state["media"] = await _media.ReadAsync(); _mediaFailures = 0; }
             catch (Exception ex)
             {
                 // A short hiccup keeps the last known track; only a lasting failure shows the error.
-                if (++_mediaFailures < 3 && _snapshot["media"] is JsonNode known) state["media"] = known.DeepClone();
+                if (++_mediaFailures < 3 && _publisher.Snapshot["media"] is JsonNode known) state["media"] = known.DeepClone();
                 else state["mediaError"] = ex is TimeoutException ? "Die Windows-Mediensteuerung antwortet gerade nicht." : "Windows-Mediensteuerung ist nicht verfügbar.";
                 Log.Error("media", ex);
             }
@@ -98,22 +98,19 @@ public partial class MainWindow
             {
                 var network = await BoundedAsync("network", _networkRead is { IsCompleted: false } ? _networkRead : _networkRead = Task.Run<object?>(_network.Read), null);
                 if (network != null) state["network"] = JsonOptions.Node(network);
-                else if (_snapshot["network"] is JsonNode lastNetwork && !Stale("network")) state["network"] = lastNetwork.DeepClone();
+                else if (_publisher.Snapshot["network"] is JsonNode lastNetwork && !Stale("network")) state["network"] = lastNetwork.DeepClone();
             }
             // Discord's voice state comes by events; it is read again only while something needs it (every 30 s).
             if (!_discordProbe && HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted())) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);
-            state["activity"] = activity == null ? _snapshot["activity"]?.DeepClone() : JsonOptions.Node(activity);
+            state["activity"] = activity == null ? _publisher.Snapshot["activity"]?.DeepClone() : JsonOptions.Node(activity);
             if (Stale("activity")) state["activityStale"] = true;
             using var process = Process.GetCurrentProcess(); state["resources"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds });
             if (_security.Last is { } security) state["security"] = JsonOptions.Node(security);
             if (_security.LastError is { } securityError) state["securityError"] = securityError;
             await CollectOnDemandAsync(state, sensors);
-            // A push (media, audio, Discord, Home Assistant) that arrived while this update was reading is newer than
-            // what the update read: keep it instead of sending the older value back.
-            KeepNewerPatches(state, _snapshot, _patchedAt, pollStart);
-            var unchanged = PollCarry.Carry(state, _snapshot, carried);
-            _snapshot = state; EmitState(state, unchanged);
+            // Pushes that arrived while this update was reading stay (they are newer than what it read).
+            _publisher.Publish(state, pollStart, carried);
             if (_security.Due) _security.TickAsync().Forget("security-check");
             // Agents only while something shows them or an own task runs (no Codex/Claude process every minute otherwise).
             if (AgentSchedule.ProbeDue(DateTimeOffset.UtcNow, _lastAgentProbe, _demand.Active("agents"), _codex.HasActiveWork() || _claude.HasActiveWork())) ConnectAgentsAsync().Forget("agents-connect");
@@ -131,33 +128,12 @@ public partial class MainWindow
     private Task<JsonNode?>? _audioRead;
     private MonitorInfo[] _lastMonitors = [];
     private int _mediaFailures;
-    /// <summary>Waits at most 8 s for a slow part of the update. A part that takes longer keeps running in the background
-    /// (the next update waits for that same run instead of starting a second one) and this update uses the fallback; a
-    /// part that throws uses the fallback too. Both are logged at most every 10 minutes per part.</summary>
-    private async Task<T> BoundedAsync<T>(string part, Task<T> task, T fallback)
-    {
-        try { var value = await task.WaitAsync(PartLimit); _fallbacks.Record(part, true); return value; }
-        catch (TimeoutException ex) { Log.Warn("poll-slow-" + part, ex); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + part, ex); }
-        _fallbacks.Record(part, false);
-        return fallback;
-    }
-    internal static readonly TimeSpan PartLimit = TimeSpan.FromSeconds(8);
-    private readonly PollParts _fallbacks = new();
-    /// <summary>True after three updates in a row that had to use the fallback for this part: its value is then marked
-    /// as old instead of passing for current.</summary>
-    private bool Stale(string part) => _fallbacks.Stale(part);
-    /// <summary>A quick part of the update that may throw: logged (at most every 10 minutes), the update goes on.</summary>
-    private static T? Try<T>(string part, Func<T> read, T? fallback)
-    {
-        try { return read(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + part, ex); return fallback; }
-    }
-    private static void Try(string part, Action action)
-    {
-        try { action(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + part, ex); }
-    }
+    // Time limits, fallbacks and logging of the parts of the update: PollGuard.
+    private readonly PollGuard _guard = new();
+    private Task<T> BoundedAsync<T>(string part, Task<T> task, T fallback) => _guard.BoundedAsync(part, task, fallback);
+    private bool Stale(string part) => _guard.Stale(part);
+    private static T? Try<T>(string part, Func<T> read, T? fallback) => PollGuard.Try(part, read, fallback);
+    private static void Try(string part, Action action) => PollGuard.Try(part, action);
     /// <summary>Sleep timer, and the data only collected while something shows it (demand.set): drives every 3 s, power
     /// plans every 10 s, wireless batteries every 60 s (in the background, devices answer slowly). Warnings for full
     /// drives and low batteries run on their own slow schedule.</summary>
@@ -205,7 +181,7 @@ public partial class MainWindow
                     Patch(new JsonObject { ["batteries"] = JsonOptions.Node(_batteries.Last) });
                 });
             });
-        if (batteriesShown && _snapshot["batteries"] is JsonNode known) state["batteries"] = known.DeepClone();
+        if (batteriesShown && _publisher.Snapshot["batteries"] is JsonNode known) state["batteries"] = known.DeepClone();
         if (now - _warningsAt > TimeSpan.FromMinutes(10)) { _warningsAt = now; try { _storage.CheckWarnings(_profile, _notifications); } catch (Exception ex) { Log.Error("storage-warn", ex); } }
     }
     private object SetDemand(JsonNode args)

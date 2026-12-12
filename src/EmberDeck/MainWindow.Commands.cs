@@ -66,7 +66,7 @@ public partial class MainWindow
     /// <summary>Saves the troubleshooting report (states and counts only, see DiagnosticReport) where the person picks.</summary>
     private object ExportDiagnostics()
     {
-        var report = DiagnosticReport.Build(_snapshot, _profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true));
+        var report = DiagnosticReport.Build(_publisher.Snapshot,_profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true));
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Loc.T("EmberDeck-Diagnose", "EmberDeck diagnostics") + "|*.json", FileName = $"EmberDeck-{Loc.T("Diagnose", "Diagnostics")}-{DateTime.Now:yyyy-MM-dd-HHmm}.json" };
         if (dialog.ShowDialog(this) != true) return new { saved = (string?)null };
         File.WriteAllText(dialog.FileName, report.ToJsonString(JsonOptions.Pretty));
@@ -75,7 +75,7 @@ public partial class MainWindow
     /// <summary>The same report on the clipboard, for pasting into a support thread (nothing is sent anywhere).</summary>
     private bool CopyDiagnostics()
     {
-        System.Windows.Clipboard.SetText(DiagnosticReport.Build(_snapshot, _profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true)).ToJsonString(JsonOptions.Pretty));
+        System.Windows.Clipboard.SetText(DiagnosticReport.Build(_publisher.Snapshot,_profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true)).ToJsonString(JsonOptions.Pretty));
         return true;
     }
     private object? ExportProfile(JsonNode node)
