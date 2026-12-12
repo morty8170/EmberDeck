@@ -12,6 +12,7 @@ import { cleanup, click, getByRole, render, settle, type } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { modeRules } from "../modes";
 import { dockLabels, modeLabels, type Monitor, type Place } from "../types";
+import { setLanguage } from "../i18n";
 import { HostDiagnostics } from "./HostDiagnostics";
 import { ModeSettings } from "./ModeSettings";
 import { DockSettings, ShortcutSettings } from "./DashboardSettings";
@@ -93,9 +94,23 @@ describe("shortcuts and menu bar (DashboardSettings)", () => {
     expect(getByRole("heading", "Deine Menüleiste")).toBeTruthy();
     const items = fakeDeck.profile.settings.dockItems;
     expect([...document.querySelectorAll(".dock-order strong")].map((label) => label.textContent)).toEqual(items.map((item) => dockLabels[item]));
-    await click(getByRole("button", `${dockLabels[items[0]]} weiter nach rechts`));
+    await click(getByRole("button", `${dockLabels[items[0]]} weiter nach unten`));
     expect(fakeDeck.profile.settings.dockItems.slice(0, 2)).toEqual([items[1], items[0]]);
     expect((getByRole("switch", dockLabels.settings) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("names the order buttons in the direction of their arrows, in English too", async () => {
+    const [first, second] = fakeDeck.profile.settings.dockItems;
+    setLanguage("en");
+    try {
+      await render(<DockSettings />);
+      // The list runs top to bottom (top = left in the bar); the arrows point up and down.
+      expect(getByRole("button", `Move ${dockLabels[second]} up`)).toBeTruthy();
+      expect(getByRole("button", `Move ${dockLabels[first]} down`)).toBeTruthy();
+      expect(document.querySelector('.dock-order [aria-label*="weiter"]')).toBeNull();
+    } finally {
+      setLanguage("de");
+    }
   });
 });
 

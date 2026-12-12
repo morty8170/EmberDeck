@@ -193,7 +193,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await expect.poll(()=>page.evaluate(()=>(window as any).fixtureProfile.settings.weather.latitude)).toBe(52.52);
     await page.getByRole("button",{name:"Menüleiste",exact:true}).click();
     await page.getByRole("switch",{name:"Medien",exact:true}).check();
-    await page.getByRole("button",{name:"Medien weiter nach links",exact:true}).click();
+    await page.getByRole("button",{name:"Medien weiter nach oben",exact:true}).click();
     await page.getByRole("button",{name:"Schließen",exact:true}).click();
     await expect(page.getByRole("navigation",{name:"Hauptaktionen"}).getByRole("button",{name:"Medien",exact:true})).toBeVisible();
     await page.reload();

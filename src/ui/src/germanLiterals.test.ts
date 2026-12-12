@@ -38,6 +38,9 @@ function literals(file: string): string[] {
 // is checked, not only German-looking ones, because short words like "Uhr", "Aus" or "Akzent" slip past the heuristic
 // above. Words that are the same in both languages (units, product names) are listed.
 const textProps = /\b(aria-label|aria-description|aria-valuetext|title|placeholder|alt|label|unit|offLabel)=(?:"([^"\n]*)"|\{\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`)\s*\})/g;
+// The same props put together with + (`{name + " weiter nach links"}`): the joined literal stays untranslated as well.
+const textPropExpressions = /\b(aria-label|aria-description|aria-valuetext|title|placeholder|alt|label|unit|offLabel)=\{([^{}\n]*)\}/g;
+const joinedLiteral = /\+\s*(?:"([^"\n]*)"|'([^'\n]*)')|(?:"([^"\n]*)"|'([^'\n]*)')\s*\+/g;
 const neutral = new Set(["s", "ms", "min", "GB", "MB", "KB", "CPU", "GPU", "RAM", "VRAM", "Frametime", "GitHub", "Spotify",
   "Wallpaper", "Engine", "Theme", "Tour", "Download", "Upload"]);
 const neutralProps: RegExp[] = [/^Sprache · Language$/, /^\[\{"type"/]; // the language picker is bilingual; a JSON example
@@ -53,12 +56,18 @@ function fixedText(template: string): string {
 }
 function propLiterals(code: string): string[] {
   const src = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
-  return [...src.matchAll(textProps)].flatMap((m) => {
+  const plain = [...src.matchAll(textProps)].flatMap((m) => {
     const value = m[2] ?? m[3] ?? m[4] ?? m[5] ?? "";
     const words = fixedText(value).match(/[A-Za-zÄÖÜäöüß]{2,}/g) ?? [];
     if (neutralProps.some((re) => re.test(value)) || words.every((w) => neutral.has(w))) return [];
     return [`${m[1]}=${value}`];
   });
+  const joined = [...src.matchAll(textPropExpressions)].flatMap((m) => [...m[2].matchAll(joinedLiteral)].flatMap((j) => {
+    const value = (j[1] ?? j[2] ?? j[3] ?? j[4] ?? "").trim();
+    const words = value.match(/[A-Za-zÄÖÜäöüß]{2,}/g) ?? [];
+    return words.every((w) => neutral.has(w)) ? [] : [`${m[1]}=${value}`];
+  }));
+  return [...plain, ...joined];
 }
 
 describe("German outside the catalog", () => {
@@ -80,6 +89,8 @@ describe("German outside the catalog", () => {
     expect(propLiterals('<Stepper unit="Uhr" offLabel="Aus" />')).toEqual(["unit=Uhr", "offLabel=Aus"]);
     expect(propLiterals("<button aria-label={`Akzent ${color}`} />")).toEqual(["aria-label=Akzent ${color}"]);
     expect(propLiterals("<button aria-label={`${label} verringern`} />")).toEqual(["aria-label=${label} verringern"]);
+    expect(propLiterals('<button aria-label={dockLabels[item] + " weiter nach links"} />')).toEqual(["aria-label=weiter nach links"]);
     expect(propLiterals('<Stepper unit="ms" label="CPU" offLabel={t("Aus")} aria-label={t("{v} tiefer", { v })} />')).toEqual([]);
+    expect(propLiterals('<b title={name + " · " + size + " MB"} aria-label={t("{name} weiter nach oben", { name: dockLabels[item] })} />')).toEqual([]);
   });
 });

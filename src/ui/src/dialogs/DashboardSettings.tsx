@@ -184,8 +184,8 @@ export function DockSettings() {
     <h3>{t("Deine Menüleiste")}</h3><p className="muted">{t("Wähle bis zu sieben Ziele. Oben in der Liste steht links in der Leiste.")}</p>
     <div className="dock-preview" aria-hidden="true">{items.map(item => <span key={item}>{dockLabels[item]}</span>)}</div>
     <div className="dock-order">{items.map((item, index) => <div key={item}><span className="order-rank">{index + 1}</span><strong>{dockLabels[item]}</strong>
-      <button className="secondary-button" aria-label={dockLabels[item] + " weiter nach links"} disabled={index === 0} onClick={() => move(item,-1)}><ArrowUp size={20}/></button>
-      <button className="secondary-button" aria-label={dockLabels[item] + " weiter nach rechts"} disabled={index === items.length-1} onClick={() => move(item,1)}><ArrowDown size={20}/></button>
+      <button className="secondary-button" aria-label={t("{name} weiter nach oben", { name: dockLabels[item] })} disabled={index === 0} onClick={() => move(item,-1)}><ArrowUp size={20}/></button>
+      <button className="secondary-button" aria-label={t("{name} weiter nach unten", { name: dockLabels[item] })} disabled={index === items.length-1} onClick={() => move(item,1)}><ArrowDown size={20}/></button>
     </div>)}</div>
     {(Object.keys(dockLabels) as DockItem[]).map(item => <Toggle key={item} label={dockLabels[item]}
       checked={items.includes(item)} onChange={() => toggle(item)}

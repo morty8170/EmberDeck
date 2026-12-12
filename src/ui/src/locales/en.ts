@@ -94,6 +94,8 @@ export const en: Record<string, string> = {
   "{name} nach vorn": "Move {name} forward",
   "{name} öffnen": "Open {name}",
   "{name} stummschalten": "Mute {name}",
+  "{name} weiter nach oben": "Move {name} up",
+  "{name} weiter nach unten": "Move {name} down",
   "{name}: {percent} Prozent genutzt": "{name}: {percent} percent used",
   "{name}: hell oder dunkel": "{name}: light or dark",
   "{name}: Stummschaltung aufheben": "{name}: unmute",

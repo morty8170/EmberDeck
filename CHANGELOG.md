@@ -609,6 +609,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The network widget showed very small rates as "< 0,01" with a German decimal comma in the English interface.
 - Notification banners said "jetzt" instead of "now" in the English interface; a few host messages (weather, media,
   Home Assistant, GitHub, Claude) appeared in German there too.
+- Menu bar settings: the buttons that reorder the entries told screen readers "left" and "right" in German, also in the
+  English interface, although their arrows move the entry up and down the list. They now say "Move … up/down".
 - Picture frame: a folder holding no supported pictures (for example only HEIC or TIFF photos) was reported as moved or
   renamed; the frame now says that the pictures have a format it cannot show and lists the supported ones.
 - Portrait screens: AI Development and Home switches get one more row, so the session button and the third and fourth
