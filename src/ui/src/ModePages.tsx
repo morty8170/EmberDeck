@@ -1,6 +1,6 @@
 // Fixed pages for every view except Start. They are designed for their purpose instead of being a widget grid;
 // "Layout anpassen" applies to Start only. Cards are glass surfaces like the widgets on Start.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Activity, AppWindow, Bell, Bot, ChevronRight, CloudSun, Cpu, Gauge, Headphones, LoaderCircle, MemoryStick, MonitorUp,
   Music2, Play, Radio, Rocket, ShieldCheck, Star, Wifi,
@@ -73,11 +73,14 @@ function useHistory(value: number | null | undefined, length = 40) {
   }, [value, length]);
   return history.current;
 }
+/** Graphs on the Gaming page are drawn again only when their values changed (a running game sends a new update every
+ * two seconds, often with the same frame times). */
+const StableRateGraph = memo(RateGraph, (a, b) => a.values.length === b.values.length && a.values.every((v, i) => v === b.values[i]));
 function Stat({ icon, label, value, unit, detail, history, tone = "" }: {
   icon: ReactNode; label: string; value: string; unit?: string; detail?: string; history?: number[]; tone?: string;
 }) {
   return <Card className={`stat-card ${tone}`} label={label}>
-    {history && <RateGraph values={history} />}
+    {history && <StableRateGraph values={history} />}
     <span className="stat-label">{icon}{label}</span>
     <strong className={`stat-value ${value === "—" ? "none" : ""}`}>{value}{unit && value !== "—" && <small>{unit}</small>}</strong>
     <span className="stat-detail">{detail ?? " "}</span>
@@ -129,7 +132,7 @@ function GamingPage() {
   const degrees = (v: number | null | undefined) => v == null ? "—" : String(Math.round(v));
   const statCards: Record<GamingStat, () => ReactNode> = {
     fps: () => <Card key="fps" className="stat-card fps" label={t("Bilder pro Sekunde")}>
-      {fpsHistory.length > 1 && <RateGraph values={fpsHistory} />}
+      {fpsHistory.length > 1 && <StableRateGraph values={fpsHistory} />}
       <span className="stat-label"><Gauge size={18} />FPS</span>
       <strong className={`stat-value ${running && fps?.value != null ? "" : "none"}`}>{running && fps?.value != null ? fps.value : "—"}</strong>
       <span className="stat-detail">{!running ? t("Startet mit dem Spiel") : fps?.low1 != null ? t("1 %: {low1} · 0,1 %: {low01}", { low1: Math.round(fps.low1), low01: Math.round(fps.low01 ?? 0) }) : fps?.status ? t(fps.status) : t("Hauptbildschirm")}</span>

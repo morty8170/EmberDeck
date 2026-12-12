@@ -132,9 +132,10 @@ Windows settings, an app that starts playing) show up right away.
    with Escape, the X or a tap beside it; **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the
    bottom of the window. Notes, checklists and builder widgets with content are removed only after a second tap. A
    copy or a moved widget that had to be made smaller to fit says so.
-6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>. Undo starts with each
-   editing session; changes from before (an accent colour, a note) stay. **Discard** (**Verwerfen**, second tap
-   confirms) brings back the Home pages as they were when you started editing.
+6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>. They cover the changes made
+   since edit mode was opened; changes from before (an accent colour, a note) stay, and changes EmberDeck makes by
+   itself are never undone. **Discard** (**Verwerfen**, second tap confirms) brings back the Home pages as they were
+   when you started editing.
 7. **Done** locks the layout again. Everything is saved automatically.
 
 If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a
@@ -180,9 +181,10 @@ the theme's colours; every colour can be reset on its own. Save the result as yo
 
 **Settings → Backgrounds** uses one of the drawn scenes or your own picture or GIF, a video, a slideshow from a folder
 or a Wallpaper Engine item (optional: subscribed Workshop items and your own projects; video and web wallpapers play
-live, scene wallpapers show their preview). Wallpaper Engine installed while EmberDeck runs is found when you open the
-choice. Web wallpapers may not fetch data from the internet or your network; for one that shows online data (weather,
-news), tick **Allow online access for this web background**. Brightness, tint,
+live, scene wallpapers show their preview; while a game runs, in Standby and with reduced motion videos pause, a web
+wallpaper shows its preview and a GIF its first frame). Wallpaper Engine installed while EmberDeck runs is found when
+you open the choice. Web wallpapers may not fetch data from the internet or your network; for one that shows online
+data (weather, news), tick **Allow online access for this web background**. Brightness, tint,
 dimming and blur are adjustable. **Appearance** sets the language, display size, text size, spacing, corner radius,
 card style (glass, solid, no fill or outline only), fonts and reduced motion or transparency.
 

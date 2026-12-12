@@ -6,7 +6,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Notification, PendingRequest, Profile, Snapshot, Weather, Widget } from "./types";
 
 const deck = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
-vi.mock("./DeckContext", () => ({ useDeck: () => deck.value }));
+// The split hooks of DeckContext (actions, profile, live data by selector …) read the same fake.
+vi.mock("./DeckContext", () => {
+  const value = () => deck.value as { profile: Profile; snapshot: Snapshot; notifications: Notification[]; requests: PendingRequest[] };
+  return {
+    useDeck: () => deck.value,
+    useDeckActions: () => deck.value,
+    useProfile: () => value().profile,
+    useHistory: () => ({ past: [], present: value().profile, future: [] }),
+    useSaving: () => "",
+    useDeckStatus: () => ({ ready: true, connected: true, version: "", app: null, loadError: "", initError: "" }),
+    useInbox: () => ({ requests: value().requests, notifications: value().notifications }),
+    useToastState: () => ({ message: "", messageAction: null, toasts: [] }),
+    useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(value().snapshot),
+    useSnapshotOf: () => value().snapshot,
+    useSnapshotStore: () => ({ get: () => value().snapshot, subscribe: () => () => undefined, set: () => undefined }),
+  };
+});
 
 import { defaultProfile, newWidget } from "./profile";
 import { MediaWidget, WidgetContent } from "./widgets";

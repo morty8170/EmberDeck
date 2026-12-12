@@ -55,6 +55,7 @@ export function Splash({ ready, enabled, onDone }: { ready: boolean; enabled: bo
   state.current.ready = ready; state.current.enabled = enabled;
   const [reduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches || safe(() => localStorage.getItem(MOTION_KEY) === "1", false));
   const done = useRef(onDone); done.current = onDone;
+  const resume = useRef<() => void>(() => undefined);
 
   // Draws the frame at time t (seconds). Pure function of t, so every frame is reproducible.
   const draw = (t: number) => {
@@ -97,12 +98,17 @@ export function Splash({ ready, enabled, onDone }: { ready: boolean; enabled: bo
         if (mark.current && !reduced) mark.current.style.transform = `scale(${1 + .05 * k})`;
         if (k >= 1) { done.current(); return; }
       }
+      // Revealed and the waiting hint shown, but the dashboard is not there yet: nothing changes until it is, so no
+      // frames are drawn meanwhile (until 0.25 the same styles were set on every frame); "ready" resumes the loop.
+      if (s.exitAt === Infinity && !s.ready && (reduced || s.skipped || t >= 3.5)) { frame = 0; return; }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    resume.current = () => { if (!frame) frame = requestAnimationFrame(tick); };
+    return () => { resume.current = () => undefined; cancelAnimationFrame(frame); };
     // Runs once; later props are read through the ref.
   }, []);
+  useEffect(() => { if (ready) resume.current(); }, [ready]);
 
   const skip = () => {
     const s = state.current;

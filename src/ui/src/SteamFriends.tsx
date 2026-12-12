@@ -2,7 +2,7 @@
 // links (profile, chat); nothing is sent on anyone's behalf.
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Gamepad2, LoaderCircle, MessageCircle, Star, TriangleAlert, UserRound, Users } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
 import { useElementSize, useWidgetEdit } from "./featureHooks";
@@ -21,7 +21,7 @@ export function friendsNote(data: Pick<FriendsResult, "stale" | "partial" | "at"
 }
 
 export function useFriends(active = true) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [data, setData] = useState<FriendsResult | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -43,7 +43,7 @@ function Avatar({ friend }: { friend: Friend }) {
 }
 
 export function FriendRow({ friend, favorite, onFavorite, narrow = false }: { friend: Friend; favorite: boolean; onFavorite?: () => void; narrow?: boolean }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   // Narrow, tall cards: the whole row opens the profile (no room for three 44 px buttons next to the name).
   if (narrow) return <button className={`friend-row narrow ${friend.state === "offline" && !friend.game ? "offline" : ""}`}
     aria-label={`${t("Steam-Profil von {name} öffnen", { name: friend.name })}. ${stateLabel(friend)}`} onClick={() => void run("steam.open", { action: "profile", id: friend.id })}>

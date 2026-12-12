@@ -4,7 +4,7 @@
 // opens fixed pages by name (LauncherService.WebTarget), never a URL sent from here.
 import type { ReactNode } from "react";
 import { BookOpen, ExternalLink } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { language, msg, t } from "./i18n";
 import { openGuidePage } from "./GuidePage";
 
@@ -50,7 +50,7 @@ export function openSettingsTab(tab: string) {
 }
 
 export function IntegrationGuide({ topic, place = "settings", children }: { topic: GuideTopic; place?: GuidePlace; children?: ReactNode }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const page = `guide-${topic}${language() === "de" ? "-de" : ""}`;
   return <details className="integration-guide">
     <summary><BookOpen size={18} aria-hidden="true" />{topic === "ha" ? t("Anleitung: Home Assistant verbinden") : t("Anleitung: Discord verbinden")}</summary>

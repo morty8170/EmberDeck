@@ -3,7 +3,7 @@ import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, Lightbulb, LoaderCircle, MonitorUp,
   Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { AudioDevices, Empty } from "./widgets";
 import type { Widget } from "./types";
 import { rate, rateUnitLabel } from "./network";
@@ -57,7 +57,8 @@ function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaCo
   </button>;
 }
 export function HomeControlsWidget({ widget }: { widget: Widget }) {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("haControls", "haStatus");
   const [pending, setPending] = useState<Record<string, number>>({});
   const [open, setOpen] = useState<string | null>(null);
   const selected = widget.config.haEntities ?? [];
@@ -93,7 +94,8 @@ export function RateGraph({ values }: { values: number[] }) {
 }
 /** Download and upload large with their recent history; ping (and loss, if any) below. */
 export function NetworkWidget() {
-  const { snapshot, profile } = useDeck();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("network");
   const net = snapshot.network;
   usePingDemand();
   useDemand("network");
@@ -144,7 +146,8 @@ function loadTimer(id: string): TimerState {
 }
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function TimerWidget({ widget }: { widget: Widget }) {
-  const { update, run, profile } = useDeck();
+  const { update, run } = useDeckActions();
+  const profile = useProfile();
   const [state, setState] = useState<TimerState>(() => loadTimer(widget.id));
   const [now, setNow] = useState(Date.now());
   const save = (next: TimerState) => { setState(next); try { localStorage.setItem(timerKey(widget.id), JSON.stringify(next)); } catch { /* ignore */ } };
@@ -200,7 +203,8 @@ const dayLabel = (date: Date) => {
   return diff === 0 ? t("Heute") : diff === 1 ? t("Morgen") : date.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "short" });
 };
 export function CalendarWidget() {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("haControls", "haStatus");
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
   const [now, setNow] = useState(Date.now());
@@ -251,7 +255,8 @@ export function CalendarWidget() {
 /* ---------- Window switcher ---------- */
 type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
 export function WindowsWidget() {
-  const { run, snapshot, toast } = useDeck();
+  const { run, toast } = useDeckActions();
+  const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
   const [windows, setWindows] = useState<WindowEntry[] | null>(null);
   useEffect(() => {
     let live = true;

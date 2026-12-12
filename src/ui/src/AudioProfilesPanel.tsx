@@ -3,7 +3,7 @@
 // host applies them ("audio.profile").
 import { useEffect, useRef, useState } from "react";
 import { Check, Play, RefreshCw, Save, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { Dialog } from "./dialogs";
 import { uid } from "./profile";
 import { msg, t } from "./i18n";
@@ -15,7 +15,7 @@ import {
 
 /** Applies a profile and says what happened (also which devices were missing or which apps had no sound). */
 export function useApplyAudioProfile() {
-  const { run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
   return async (profile: AudioProfile) => {
     const result = await run<AudioProfileResult>("audio.profile", audioProfilePayload(profile));
     if (result === undefined) return false;
@@ -26,7 +26,7 @@ export function useApplyAudioProfile() {
 
 /** Applies the profile of a view when the dashboard switches to that view (automatically or by hand); not at start. */
 export function useAudioProfileForMode(mode: Mode) {
-  const { profile } = useDeck();
+  const profile = useProfile();
   const apply = useApplyAudioProfile();
   const last = useRef<Mode | null>(null);
   const target = audioProfileForMode(profile.settings.audioProfiles, mode);
@@ -47,7 +47,7 @@ const summary = (p: AudioProfile) => [
 
 /** Profile chips for the large mixer: tap applies, "Verwalten" opens the list. */
 export function AudioProfilesSection() {
-  const { profile } = useDeck();
+  const profile = useProfile();
   const apply = useApplyAudioProfile();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState("");
@@ -69,7 +69,9 @@ const partsOf = (p: AudioProfile): CaptureParts => ({ output: !!p.output, input:
 
 /** List of the saved profiles and a new one from the current state. */
 export function AudioProfilesDialog({ onClose }: { onClose: () => void }) {
-  const { profile, snapshot, update, toast } = useDeck();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("audio");
+  const { update, toast } = useDeckActions();
   const apply = useApplyAudioProfile();
   const list = profile.settings.audioProfiles ?? [];
   const [name, setName] = useState("");

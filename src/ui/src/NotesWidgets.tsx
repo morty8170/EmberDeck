@@ -2,7 +2,7 @@
 // travels with profiles, exports and the daily backups. Typing saves by itself shortly after the last key press.
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, Heading1, Italic, Keyboard, List, ListChecks, ListTodo, Pencil, Plus, RotateCcw, StickyNote, Trash2, X } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { Dialog, ConfirmActions } from "./dialogs";
 import type { Widget } from "./types";
 import { formatSelection, limits, moveItem, newId, parseNote, progressOf, toggleNoteCheck, type Checklist, type ChecklistItem, type Note, type NoteSpan } from "./featureConfig";
@@ -39,7 +39,7 @@ function NoteView({ text, onToggle }: { text: string; onToggle: (index: number) 
 function NoteEditor({ note, onChange, onDone, onDelete, autoFocus = true }: {
   note: Note; onChange: (note: Note) => void; onDone: () => void; onDelete?: () => void; autoFocus?: boolean;
 }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const area = useRef<HTMLTextAreaElement>(null);
   const [confirm, setConfirm] = useState(false);
   const apply = (format: "bold" | "italic" | "bullet" | "check" | "heading") => {
@@ -140,7 +140,7 @@ function ItemRow({ item, editing, first, last, onToggle, onText, onMove, onDelet
 }
 
 function AddItem({ onAdd, full, autoFocus = false }: { onAdd: (text: string) => void; full: boolean; autoFocus?: boolean }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const add = () => { const value = text.trim(); if (!value) return; onAdd(value); setText(""); input.current?.focus(); };

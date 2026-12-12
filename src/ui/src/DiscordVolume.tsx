@@ -3,7 +3,7 @@
 // send "newest wins" (latestWins.ts); the host checks every value again before it reaches Discord.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Mic, MicOff, Volume2 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { throttleLatest, type Throttled } from "./latestWins";
 import { t } from "./i18n";
 import type { DiscordVoiceMember } from "./types";
@@ -29,7 +29,7 @@ function VolumeSlider({ label, value, max, onChange, disabled }: { label: string
 const memberName = (m: DiscordVoiceMember) => m.nick || m.user.global_name || m.user.username;
 
 export function DiscordVolumes({ audio, members, self }: { audio: Audio | undefined; members: DiscordVoiceMember[]; self?: string }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const send = useMemo(() => ({
     input: throttleLatest((value: number) => void run("discord.action", { action: "inputVolume", value })),
     output: throttleLatest((value: number) => void run("discord.action", { action: "outputVolume", value })),

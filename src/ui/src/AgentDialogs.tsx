@@ -14,7 +14,7 @@ import {
   Square,
   TerminalSquare,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeck, useDeckActions } from "./DeckContext";
 import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
 import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
 import type { PendingRequest, Widget } from "./types";
@@ -851,7 +851,7 @@ function ExternalApprovalNote({ request }: { request: PendingRequest }) {
 /** "Freigaben externer Claude-Sitzungen am Panel beantworten": off by default; switching it on asks once more and says
  * what it does. Changes Claude's own settings (one PermissionRequest hook), like the observation itself. */
 function ExternalApprovalsSetting({ enabled }: { enabled: boolean }) {
-  const { run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const apply = async (on: boolean) => {

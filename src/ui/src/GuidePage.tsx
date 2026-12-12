@@ -4,7 +4,7 @@
 // Opened from widgets, the settings and the setup with openGuide(topic); App renders the page.
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, Check, ExternalLink, Gamepad2, House, X } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { DiscordLogo } from "./DeckIcons";
 import { DiscordApplicationFields } from "./dialogs";
 import { language, msg, t } from "./i18n";
@@ -42,7 +42,8 @@ function Step({ index, title, done, children }: { index: number; title: string; 
 }
 
 export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: () => void }) {
-  const { snapshot, run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
+  const snapshot = useSnapshotOf("discord", "haStatus");
   const [status, setStatus] = useState<Status>();
   const [apiKey, setApiKey] = useState("");
   const [url, setUrl] = useState(""), [token, setToken] = useState("");

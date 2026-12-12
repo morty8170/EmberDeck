@@ -2,7 +2,7 @@
 // at the dashboard's real size, scaled down to the box and inert (no taps, no focus). Theme changes apply
 // immediately because the preview inherits the app's theme variables.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useDeck } from "../DeckContext";
+import { useProfile } from "../DeckContext";
 import { useOrientation, WidgetGrid } from "../Grid";
 import { widgetCatalog } from "../profile";
 import type { Page } from "../types";
@@ -22,7 +22,7 @@ function useDashboardSize() {
 }
 
 export function LivePreview({ pages, label }: { pages: Page[]; label: string }) {
-  const { profile } = useDeck();
+  const profile = useProfile();
   const box = useRef<HTMLDivElement>(null);
   const windowSize = useDashboardSize();
   // A forced orientation that differs from this window (portrait chosen while the setup runs in landscape, for a
@@ -68,7 +68,7 @@ export function usePresetPages(preset: DashboardPreset | undefined, caps: Set<Ca
 
 /** Small schematic of a preset's first page, drawn from its data (positions, widget icons). */
 export function PresetSketch({ preset }: { preset: DashboardPreset }) {
-  const { profile } = useDeck();
+  const profile = useProfile();
   const portrait = useOrientation(profile.settings.orientation) === "portrait";
   const slots = preset.pages[0];
   // In portrait the sketch shows the automatic portrait arrangement the page will get.

@@ -2,7 +2,7 @@
 // text channels. Keys and tokens go only into the Windows credential store (host); the dashboard never gets them back.
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, ExternalLink, GitBranch, LoaderCircle, LogIn, MessageSquareText, Music2, Settings2, TrendingUp, Trash2, Users } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile } from "./DeckContext";
 import { ConnectedBanner, SavedSecret, SecretField, ServiceState } from "./ServiceStatus";
 import { Toggle } from "./dialogs";
 import { openSettingsTab } from "./IntegrationGuide";
@@ -21,7 +21,7 @@ let cached: Integrations | null = null;
 const listeners = new Set<(value: Integrations) => void>();
 function publish(value: Integrations) { cached = value; listeners.forEach((l) => l(value)); setSpotifyStatus(value.spotify); }
 export function useIntegrations() {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [value, setValue] = useState<Integrations | null>(cached);
   useEffect(() => {
     listeners.add(setValue);
@@ -54,7 +54,8 @@ function KeyField({ label, saved, placeholder, onSave, onRemove, busy, type = "p
 }
 
 export function OnlineServices() {
-  const { run, toast, profile, update } = useDeck();
+  const { run, toast, update } = useDeckActions();
+  const profile = useProfile();
   const status = useIntegrations();
   const open = useOpenLink();
   const [busy, setBusy] = useState("");

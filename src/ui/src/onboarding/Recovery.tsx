@@ -2,7 +2,7 @@
 // so the unreadable file is never silently replaced by defaults.
 import { useEffect, useState } from "react";
 import { FileUp, History, RefreshCw, UserRound, Wand2 } from "lucide-react";
-import { useDeck } from "../DeckContext";
+import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { loadRepairedProfile, markImportedActions, profileErrorText } from "../profile";
 import type { Profile } from "../types";
@@ -14,7 +14,7 @@ type Slots = { active: string; items: { id: string; name: string; auto?: boolean
 
 /** Every way back in one place: the previous version of the file, the daily backups, the other profiles and a file. */
 export function LoadErrorDialog({ reason }: { reason: string }) {
-  const { run, replace, clearLoadError, toast } = useDeck();
+  const { run, replace, clearLoadError, toast } = useDeckActions();
   const [backups, setBackups] = useState<{ id: string }[] | null>(null);
   const [slots, setSlots] = useState<Slots["items"]>([]);
   useEffect(() => {

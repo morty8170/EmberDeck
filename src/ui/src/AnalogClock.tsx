@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Widget } from "./types";
 import { handAngles, zonedParts, zoneOffset } from "./featureConfig";
-import { useDeck } from "./DeckContext";
+import { useProfile } from "./DeckContext";
 import { locale, t } from "./i18n";
 
 const numerals = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -59,7 +59,7 @@ export function AnalogFace({ date, config, showSeconds }: { date: Date; config: 
 export const msUntilNextTick = (now: number, step: number) => step - (now % step) + 5;
 
 export function AnalogClock({ widget }: { widget: Widget }) {
-  const { profile } = useDeck();
+  const profile = useProfile();
   const showSeconds = widget.config.showSeconds ?? false;
   const showDate = widget.config.showDate ?? true;
   const zone = widget.config.timeZone;

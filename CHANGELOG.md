@@ -43,8 +43,7 @@ behaviour; a patch version (0.x.y) only fixes things.
   temperature and mode, play/pause, skip, volume). Only what the device reports is offered, every value is checked
   before Home Assistant is called, and garage doors, gates, doors and locks are never offered.
 - Edit mode: **Discard** in the menu bar brings back the Home pages as they were when editing began (a second tap
-  confirms). Undo now starts with each editing session, so it no longer also takes back an accent colour or a note
-  changed before.
+  confirms).
 - Widget settings: **Position and size** moves and resizes a widget in steps (column, row, width, height), with the
   keyboard or by tapping instead of dragging, also in portrait. A place that is taken, past the edge or below the
   widget's smallest size is refused with a reason.
@@ -298,6 +297,29 @@ behaviour; a patch version (0.x.y) only fixes things.
   hidden; they load once when it is visible again.
 - The live frequency bars of the Media view and the audio island are drawn directly instead of re-rendering the whole
   page about 20 times a second, which takes less processor time while music plays.
+- The dashboard does less work for each update from Windows (every two seconds): only widgets and windows whose data
+  changed are drawn again. Before, every update redrew every widget and an open settings window, even when only the
+  clock time had changed. Sensor cards redraw only when one of their own values changes.
+- Calmer theme motion costs less: the drawn background under the cards moves in 8 steps per second (it moves a few
+  pixels per second, so it looks the same), the interface no longer searches all animations 24 times a second, and
+  nothing is stepped at all while the motion is paused. The motion now also pauses by itself on battery and after five
+  minutes without input at the PC; **Settings → Themes** says so.
+- On a PC whose frame rate stays low with the glass cards, the cards switch to simple glass (a soft blur without the
+  light refraction) by themselves; **Settings → Themes** says so and offers **Use full glass**.
+- While a game runs, pulsing dots, the spinning cover and card decoration stand still, values that change every two
+  seconds jump instead of gliding, and the Gaming page redraws its graphs only when their values changed.
+- The light reflex that follows the mouse over a card is drawn at most once per frame and not at all with reduced
+  motion.
+- While the EmberDeck window is minimised or hidden, the ping and the readers for drives, batteries and power plans
+  pause and the theme motion stops; they resume at once when the window shows again.
+- Undo and Redo in edit mode cover only the changes made since edit mode was opened. Before, they could also take back
+  older settings and changes EmberDeck had made by itself (which it then made again), and up to 31 copies of the
+  profile stayed in memory all the time.
+- Messages at the bottom stack up to three instead of replacing each other, the same message shows once with a counter
+  (×3), and a message with a button (for example **Details**) is not pushed out by plain ones.
+- When the Windows part of EmberDeck does not answer at the start, the interface tries three times for 15 seconds each
+  and then shows the start error with **Load again**; before, it waited 90 seconds without a word. The start animation no
+  longer redraws while it waits.
 
 ### Fixed
 
@@ -342,6 +364,13 @@ behaviour; a patch version (0.x.y) only fixes things.
   the window; it now shows the latest call and the thread total separately.
 - The command-line self-test no longer writes the Claude account e-mail and limits into its report, and no longer
   overwrites the open approvals of a running EmberDeck.
+- A Wallpaper Engine web wallpaper kept running while a game ran, in Standby and with reduced motion; it now shows its
+  preview picture meanwhile and starts again afterwards. Animated GIF backgrounds stand still on their first frame, and
+  video backgrounds also pause while the window is hidden.
+- A newly chosen slideshow folder for the background only showed after a restart (the old file names were looked up
+  in the new folder); a picture that cannot be loaded now leaves the slideshow instead of staying empty.
+- Live data from Windows with an unexpected shape (for example a field missing after a partial update) no longer
+  empties the interface: the value falls back to "not available" and the rest keeps working.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

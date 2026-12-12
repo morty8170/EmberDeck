@@ -4,7 +4,7 @@
 // checks it against the device again; sliders send "newest wins".
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, Minus, Pause, Plus, Power, SkipBack, SkipForward, Square } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { Dialog } from "./dialogs";
 import { throttleLatest } from "./latestWins";
 import { fineControls, stepTemperature, type HaControl } from "./haControls";
@@ -43,7 +43,7 @@ function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: s
 const hvacLabel = (mode: string) => ({ off: t("Aus"), heat: t("Heizen"), cool: t("Kühlen"), heat_cool: t("Heizen und Kühlen"), auto: t("Automatisch"), dry: t("Entfeuchten"), fan_only: t("Nur Lüfter") } as Record<string, string>)[mode] ?? mode;
 
 export function HaFineControlSheet({ control, onClose }: { control: HaControl; onClose: () => void }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const fine = fineControls(control);
   const call = (action: string, value?: number | string) => run("ha.call", { entity: control.id, action, value });
   // One "newest wins" sender per slider kind; dropped when the sheet closes.

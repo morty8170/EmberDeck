@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
-import { useDeck } from "../DeckContext";
+import { useDeck, useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
 import { DiscordApplicationFields, Toggle, WeatherLocation } from "../dialogs";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { applyScheme, applyStyle } from "../themes";
@@ -59,7 +59,10 @@ export function Setup({ onFinish, onCancelRerun }: {
   /** A re-run from the help was cancelled: the caller restores the profile from before the re-run. */
   onCancelRerun: () => void;
 }) {
-  const { profile, update, replace, snapshot, version, app, toast } = useDeck();
+  const { update, replace, toast } = useDeckActions();
+  const profile = useProfile();
+  const { version, app } = useDeckStatus();
+  const { snapshot } = useDeck();
   const heading = useRef<HTMLHeadingElement>(null);
   const o = profile.settings.onboarding ?? {};
   const path = o.path ?? "custom";
@@ -150,7 +153,8 @@ function WelcomeChoices({ onQuick, onCustom, rerun }: { onQuick: () => void; onC
 
 /** First choice of the setup: the interface language (preselected from the installer or the Windows language). */
 function LanguageChoice() {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   return <div className="setup-language">
     <Segmented label="Sprache · Language" value={profile.settings.language ?? "de"} options={languages.map((l) => [l.id, l.name] as const)}
       onChange={(language) => update((p) => { p.settings.language = language; })} />
@@ -171,7 +175,10 @@ function WelcomeArt() {
 }
 
 function DisplayStep({ monitors }: { monitors: MonitorInfo[] }) {
-  const { profile, update, run, snapshot, app, toast } = useDeck();
+  const { update, run, toast } = useDeckActions();
+  const profile = useProfile();
+  const { app } = useDeckStatus();
+  const snapshot = useSnapshotOf("dashboardDeviceName");
   const recommended = recommendedMonitor(monitors);
   const [selected, setSelected] = useState(profile.settings.displayId || recommended?.id || "");
   const [busy, setBusy] = useState(false);
@@ -227,7 +234,8 @@ function InterestStep({ chosen, onChange }: { chosen: Interest[]; onChange: (lis
 function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
   options: DashboardPreset[]; selected: DashboardPreset; onSelect: (id: string) => void; rerun: boolean; apply?: "replace" | "add"; onApply: (a: "replace" | "add") => void;
 }) {
-  const { snapshot, profile } = useDeck();
+  const profile = useProfile();
+  const { snapshot } = useDeck();
   const caps = useMemo(() => capabilitiesFrom(snapshot, profile.settings), [snapshot, profile.settings]);
   const pages = usePresetPages(selected, caps);
   const missing = presetNeeds(selected).filter((need) => !caps.has(need));
@@ -251,7 +259,9 @@ function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
 }
 
 function DesignStep({ preset }: { preset: DashboardPreset }) {
-  const { profile, update, snapshot } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
+  const { snapshot } = useDeck();
   const s = profile.settings;
   const d = resolveDecor(s.style, s.decor);
   const caps = useMemo(() => capabilitiesFrom(snapshot, s), [snapshot, s]);
@@ -280,7 +290,8 @@ function DesignStep({ preset }: { preset: DashboardPreset }) {
 
 /** Raster of the Home pages: by screen shape, or fixed landscape / portrait (for a panel that is turned later). */
 function OrientationChoice() {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   return <Segmented label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"}
     options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
     onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />;
@@ -294,7 +305,9 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 }
 
 function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: DashboardPreset }) {
-  const { snapshot, app, run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
+  const { app } = useDeckStatus();
+  const snapshot = useSnapshotOf("claude", "codex", "cpuTemperatureIssue", "fps", "sensors");
   const needs = new Set(presetNeeds(preset));
   const wants = (interest: Interest, ...caps: string[]) => chosen.includes(interest) || caps.some((c) => needs.has(c as never));
   const [games, setGames] = useState<number | null>(null);
@@ -340,7 +353,8 @@ function StatusCard({ icon: Icon, title, lines, action }: { icon: typeof Bot; ti
 }
 
 function HomeAssistantCard() {
-  const { snapshot, run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
+  const snapshot = useSnapshotOf("haStatus");
   const [url, setUrl] = useState(""), [token, setToken] = useState(""), [busy, setBusy] = useState(false);
   const connected = snapshot.haStatus === "Verbunden";
   const save = async () => {
@@ -366,7 +380,8 @@ function HomeAssistantCard() {
 
 /** Discord needs an own (free) Discord application; the fields only appear when someone opens the guide. */
 function DiscordCard() {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("discord");
   const ready = !!snapshot.discord?.ready;
   return <div className="integration-card">
     <h3><MessageCircle size={20} />Discord</h3>
@@ -381,7 +396,9 @@ function DiscordCard() {
 }
 
 function SummaryStep({ preset, chosen, path, onEdit }: { preset: DashboardPreset; chosen: Interest[]; path: "quick" | "custom"; onEdit: (step: SetupStep) => void }) {
-  const { profile, snapshot, run, update } = useDeck();
+  const { run, update } = useDeckActions();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("haStatus", "monitors");
   const s = profile.settings;
   const d = resolveDecor(s.style, s.decor);
   const monitor = snapshot.monitors.find((m) => m.id === s.displayId);

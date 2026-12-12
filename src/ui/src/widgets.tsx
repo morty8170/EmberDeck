@@ -62,7 +62,7 @@ import { appGroups, appKey, micMuteCalls, microphones, mixerAppNames, mixerApps 
 import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
 import { CustomWidgetView } from "./CustomWidget";
 import { AudioProfilesSection } from "./AudioProfilesPanel";
-import { useDeck } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
+import { useDeck, useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
 import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
 import { openGuidePage as openGuide } from "./GuidePage";
 import { AnalogClock } from "./AnalogClock";
@@ -81,7 +81,7 @@ import { FriendsWidget } from "./SteamFriends";
 import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
 import { sortGames } from "./gameLibrary";
 
-import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
+import {processorTemperature,graphicsTemperature,defaultSensorIds,sameCardSensors} from "./hardware";
 import { forecastStart, weatherStaleNote } from './weather';
 import { fitVoiceGrid, type VoiceLayout } from "./voice";
 import { DiscordVolumes } from "./DiscordVolume";
@@ -254,7 +254,7 @@ const playedAgo = (seconds: number) => {
 };
 // Covers are loaded lazily per game and kept for the session (see artworkCache.ts; the backend caches them on disk).
 export function GameCover({ game }: { game: LibraryGame }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [src, setSrc] = useState(coverCache.get(game.id));
   const generation = coverCache.generation;
   useEffect(() => {
@@ -272,7 +272,7 @@ export function GameCover({ game }: { game: LibraryGame }) {
   </span>;
 }
 export function GameLibrary() {
-  const { profile } = useDeck();
+  const profile = useProfile();
   const [stamp, setStamp] = useState(0);
   const { games: all } = useLibrary(stamp);
   const launchGame = useLaunch();
@@ -304,7 +304,7 @@ export function GameLibrary() {
   </div>;
 }
 function GameWidget() {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("game");
   const game = snapshot.game;
   if (!game) return <GameLibrary />;
   return <div className="game-card">
@@ -319,7 +319,7 @@ export function ClockWidget({ widget }: { widget: Widget }) {
 }
 function DigitalClock({ widget }: { widget: Widget }) {
   const seconds = widget.config.showSeconds ?? false;
-  const hour12 = useDeck().profile.settings.clock24 === false;
+  const hour12 = useProfile().settings.clock24 === false;
   const zone = widget.config.timeZone;
   const [now, setNow] = useState(new Date());
   useEffect(() => {
@@ -364,7 +364,8 @@ export function weatherLabel(code: number) {
   return t("Gewitter");
 }
 export function WeatherWidget() {
-  const { profile, run } = useDeck();
+  const { run } = useDeckActions();
+  const profile = useProfile();
   const [weather, setWeather] = useState<Weather>();
   const [error, setError] = useState(false);
   const config = profile.settings.weather;
@@ -477,7 +478,11 @@ function Sparkline({ values }: { values: number[] }) {
   );
 }
 function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
-  const { snapshot } = useDeck();
+  // Numbers and bars render again only when one of their own values changed (a 2-second update usually changes a few
+  // sensors, not those of every card); the graph adds a point on every update, so it follows each one.
+  const graph = widget.config.display === "graph";
+  const snapshot = useSnapshot((s) => ({ sensors: s.sensors, hardwareNames: s.hardwareNames }),
+    graph ? (a, b) => a.sensors === b.sensors && a.hardwareNames === b.hardwareNames : sameCardSensors(widget.config.sensorIds));
   const [sensors, setSensors] = useState<Sensor[]>([]);
   const last = useRef(0);
   const samples = useRef<Record<string, number[]>>({});
@@ -925,7 +930,8 @@ export function MicTile({ solo = false }: { solo?: boolean }) {
     }} />;
 }
 export function DndTile({ solo = false }: { solo?: boolean }) {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   const on = profile.settings.dnd;
   return <DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on}
     onClick={() => update((p) => { p.settings.dnd = !p.settings.dnd; })} />;
@@ -1016,10 +1022,10 @@ export function AgentBadge({ session }: { session?: AgentSession }) {
   );
 }
 export function AgentWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
-  const { snapshot, requests } = useDeck();
+  const { requests } = useInbox();
   useDemand("agents");
   const provider = widget.config.agent ?? "codex";
-  const state = snapshot[provider];
+  const state = useSnapshot((s) => s[provider]);
   const fresh = limitsFreshness(provider, state.limitsAt);
   const session = state.sessions.find(s => s.id === widget.config.pinnedSession)
     ?? state.sessions.find(s => (s.owned || provider === "claude") && ["running","waiting","starting"].includes(s.status))
@@ -1043,7 +1049,8 @@ export function AgentWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =>
   </div>;
 }
 export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?: boolean; onOpen?: () => void; group?: string }) {
-  const { profile, run } = useDeck();
+  const { run } = useDeckActions();
+  const profile = useProfile();
   // The widget shows as many shortcuts as fit (tiles of at least 104 x 60 px); "Alle" only
   // appears when some do not fit.
   const box = useRef<HTMLDivElement>(null);
@@ -1105,7 +1112,8 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
   );
 }
 export function OledWidget({ widget, compact = false }: { widget: Widget; compact?: boolean }) {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("dashboardDeviceName", "monitors", "oledActive");
   const eligible = snapshot.monitors.filter(m => m.deviceName !== snapshot.dashboardDeviceName);
   const target = widget.config.monitorId ? eligible.find(m => m.id === widget.config.monitorId)
     : snapshot.dashboardDeviceName && eligible.length === 1 ? eligible[0] : undefined;
@@ -1203,7 +1211,8 @@ export function VoiceGrid({ members, speaking, self, fit = false }: { members: D
 }
 /** Logo of the server whose voice channel you are in; the Discord logo outside a call or for a server without one. */
 export function DiscordServerIcon({ size = 24 }: { size?: number }) {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("discord");
   const guild = snapshot.discord?.ready ? snapshot.discord.voice?.guild_id ?? "" : "";
   const [icon, setIcon] = useState<string | null>(null);
   useEffect(() => {
@@ -1217,7 +1226,9 @@ export function DiscordServerIcon({ size = 24 }: { size?: number }) {
   return icon ? <img className="server-logo" src={icon} alt="" width={size} height={size} draggable={false} /> : <DiscordLogo size={size} />;
 }
 export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean; onOpen?: () => void } = {}) {
-  const { snapshot, run, profile, update, toast } = useDeck();
+  const { run, update, toast } = useDeckActions();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("discord", "discordSpeaking");
   const discord = snapshot.discord;
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -1389,7 +1400,7 @@ export function LimitGauge({ window, label, short, at }: { window: RateWindow | 
   </div>;
 }
 export function LimitsWidget({ widget }: { widget: Widget }) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("codex", "claude");
   useDemand("agents");
   const agents = ([["codex", "Codex"], ["claude", "Claude"]] as const).filter(([key]) => !widget.config.limitsAgent || widget.config.limitsAgent === key);
   // Flat cards: one row per agent (name | ring 5 h | ring week). Taller cards: agents side by side
@@ -1412,7 +1423,7 @@ export function LimitsWidget({ widget }: { widget: Widget }) {
   </div>;
 }
 export function NotificationsWidget({ onOpen }: { onOpen?: () => void }) {
-  const { notifications, requests } = useDeck();
+  const { notifications, requests } = useInbox();
   const waiting = requests.filter(request => !request.stale);
   if (waiting.length) return (
     <button className="waiting-requests" onClick={onOpen}>
