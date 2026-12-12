@@ -70,7 +70,7 @@ portrait changes and arranges the pages automatically again.
 | **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, plain, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally) |
-| **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen) |
+| **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap |
@@ -300,17 +300,24 @@ opens them.
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
   favourites and Home Assistant devices; switched off, the export is a complete backup for yourself. An import keeps
   this PC's panel monitor, full screen, hotkeys, game processes and weather location and says so.
-- EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place. Before restoring, the
-  current state is saved as the profile "Before restoring …", and the message offers **Undo**.
+- EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place. Each one is the state at
+  the end of a day you used EmberDeck (made at the first save of the next day). Before restoring, the current state is
+  saved as the profile "Before restoring …", and the message offers **Undo**. **Restore default layouts** also keeps
+  the current state as an automatic profile first.
 - **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
   first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
   **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles.
 - A profile, backup or import with values this version does not know (for example from a newer version) still opens:
   unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
-- If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. It offers the
-  latest backups or a fresh start instead. If the interface itself could not finish starting, it saves nothing and
-  offers **Load again**.
+  A setting that is missing altogether gets its default; a message about an invalid profile names the view, page,
+  widget and field. A profile saved by a newer version says so once at start.
+- If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
+  previous version of the file can be read, it loads that one, says so and keeps the unreadable file. Otherwise it
+  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. If the
+  interface itself could not finish starting, it saves nothing and offers **Load again**.
+- If saving fails (for example a full disk), **Settings** in the menu bar shows a red mark until a save works again;
+  EmberDeck tries again every 30 seconds.
 
 ## Updates
 

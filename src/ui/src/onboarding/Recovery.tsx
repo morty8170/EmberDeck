@@ -1,39 +1,67 @@
 // Shown when the saved profile exists but cannot be read. Nothing is saved until the person picks a way out,
 // so the unreadable file is never silently replaced by defaults.
 import { useEffect, useState } from "react";
-import { History, RefreshCw, Wand2 } from "lucide-react";
+import { FileUp, History, RefreshCw, UserRound, Wand2 } from "lucide-react";
 import { useDeck } from "../DeckContext";
 import { Dialog } from "../dialogs";
-import { loadRepairedProfile } from "../profile";
+import { loadRepairedProfile, markImportedActions, profileErrorText } from "../profile";
 import type { Profile } from "../types";
 import { firstRunProfile } from "./state";
+import { displaySlotName } from "../slotNames";
 import { language, t } from "../i18n";
 
+type Slots = { active: string; items: { id: string; name: string; auto?: boolean }[] };
+
+/** Every way back in one place: the previous version of the file, the daily backups, the other profiles and a file. */
 export function LoadErrorDialog({ reason }: { reason: string }) {
   const { run, replace, clearLoadError, toast } = useDeck();
   const [backups, setBackups] = useState<{ id: string }[] | null>(null);
-  useEffect(() => { void run<{ id: string }[]>("backups.list").then((list) => setBackups(Array.isArray(list) ? list : [])); }, [run]);
+  const [slots, setSlots] = useState<Slots["items"]>([]);
+  useEffect(() => {
+    void run<{ id: string }[]>("backups.list").then((list) => setBackups(Array.isArray(list) ? list : []));
+    void run<Slots>("profiles.list").then((list) => setSlots(list ? list.items.filter((item) => item.id !== list.active) : []));
+  }, [run]);
   // The unreadable file is copied to a name that is never rotated before anything replaces it.
   const preserve = async () => { const kept = await run<{ file: string | null }>("profile.preserve"); return kept !== undefined; };
-  const restore = async (day: string) => {
-    const saved = await run<Profile>("backups.read", { day });
+  /** Reads a state, keeps the unreadable file, then loads the state tolerantly. A file from elsewhere asks before its
+   *  actions run, like any import. */
+  const take = async (read: () => Promise<Profile | undefined>, done: (repairs: number) => string, imported = false) => {
+    const saved = await read();
     if (!saved || !(await preserve())) return;
     try {
       const { profile, repairs } = loadRepairedProfile(saved);
-      if (!replace(profile)) return;
+      if (!replace(imported ? markImportedActions(profile) : profile)) return;
       clearLoadError();
-      toast(repairs.length
-        ? t("Sicherung vom {day} wiederhergestellt; {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { day, count: repairs.length })
-        : t("Sicherung vom {day} wiederhergestellt.", { day: day }));
+      toast(done(repairs.length));
     }
-    catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: t((error as Error).message) })); }
+    catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); }
   };
+  const repaired = (text: string, count: number) => count ? `${text} ${t("{count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count })}` : text;
+  const restore = (day: string) => take(() => run<Profile>("backups.read", { day }), (count) => count
+    ? t("Sicherung vom {day} wiederhergestellt; {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { day, count })
+    : t("Sicherung vom {day} wiederhergestellt.", { day: day }));
   return <Dialog title={t("Profil konnte nicht gelesen werden")} subtitle={t("Bis du dich entscheidest, speichert EmberDeck nichts.")} onClose={() => undefined}>
     <p className="info-box">{t(reason)}</p>
     <h3>{t("Sicherung wiederherstellen")}</h3>
     {backups === null ? <p className="muted">{t("Sicherungen werden gesucht …")}</p>
-      : backups.length ? <div className="help-actions">{backups.slice(0, 5).map((b) => <button key={b.id} className="secondary-button" onClick={() => void restore(b.id)}><History size={18} />{t("Stand vom")}{" "}{b.id}</button>)}</div>
-      : <p className="muted">{t("Keine automatische Sicherung vorhanden.")}</p>}
+      : <div className="help-actions">
+        <button className="secondary-button" onClick={() => void take(() => run<Profile>("profile.backup.read"), (count) => repaired(t("Vorversion wiederhergestellt."), count))}>
+          <History size={18} />{t("Vorversion (letztes Speichern davor)")}</button>
+        {backups.slice(0, 14).map((b) => <button key={b.id} className="secondary-button" onClick={() => void restore(b.id)}><History size={18} />{t("Stand vom")}{" "}{b.id}</button>)}
+      </div>}
+    {backups?.length === 0 && <p className="muted">{t("Keine automatische Sicherung vorhanden.")}</p>}
+    {slots.length > 0 && <>
+      <h3>{t("Anderes Profil übernehmen")}</h3>
+      <p className="muted">{t("Lädt eine Kopie dieses Profils als aktuelle Einrichtung; das Profil selbst bleibt.")}</p>
+      <div className="help-actions">{slots.map((slot) => <button key={slot.id} className="secondary-button"
+        onClick={() => void take(() => run<Profile>("profiles.read", { id: slot.id }), (count) => repaired(t("Profil „{name}“ übernommen.", { name: displaySlotName(slot) }), count))}>
+        <UserRound size={18} />{displaySlotName(slot)}</button>)}</div>
+    </>}
+    <h3>{t("Aus Datei")}</h3>
+    <div className="help-actions">
+      <button className="secondary-button" onClick={() => void take(() => run<Profile>("profile.import"), (count) => repaired(t("Profil aus der Datei übernommen. Shortcuts fragen vor dem ersten Start nach.") , count), true)}>
+        <FileUp size={18} />{t("Datei importieren …")}</button>
+    </div>
     <h3>{t("Neu beginnen")}</h3>
     <p className="muted">{t("Startet die Einrichtung mit einem neuen Profil. Die nicht lesbare Datei wird vorher als „profile.unreadable-…json“ im Datenordner aufbewahrt.")}</p>
     <div className="help-actions">

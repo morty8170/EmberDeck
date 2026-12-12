@@ -67,31 +67,75 @@ public sealed class ProfileStore(string? directory = null)
     /// UI must not treat the start as a first run (that would replace the file); it offers recovery instead.
     /// </summary>
     public string? Unreadable { get; private set; }
+    /// <summary>Set by <see cref="Read"/> when profile.json could not be read and the previous version
+    /// (profile.backup.json) was loaded instead: the time that version was saved. The unreadable file has then been
+    /// kept as profile.unreadable-…json, and the interface says once that an older state is shown.</summary>
+    public DateTime? RecoveredFrom { get; private set; }
+    /// <summary>Largest profile accepted for saving (UTF-8 bytes of the JSON the interface sends; sizeLimits.ts).</summary>
+    public const int MaxSaveBytes = 2_000_000;
+    /// <summary>Largest profile file read back. The file is written indented, which can make it several times larger
+    /// than the JSON that passed <see cref="MaxSaveBytes"/>; a saved profile must never become unreadable by that.</summary>
+    public const int MaxFileBytes = 8_000_000;
     public JsonNode? Read()
     {
-        Unreadable = null;
+        Unreadable = null; RecoveredFrom = null;
         string? error = null;
         foreach (var name in new[] { "profile.json", "profile.backup.json" })
-            try { var path = Path.Combine(_directory, name); if (File.Exists(path)) return Validate(File.ReadAllText(path)); }
+            try
+            {
+                var path = Path.Combine(_directory, name);
+                if (!File.Exists(path)) continue;
+                var profile = Validate(File.ReadAllText(path), MaxFileBytes);
+                if (error != null)
+                {
+                    // Falling back must not stay silent, and the file that failed (perhaps from a newer version) must
+                    // survive the next two saves, which rotate profile.json into profile.backup.json and overwrite it.
+                    try { Preserve(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("profile-preserve", ex); }
+                    RecoveredFrom = File.GetLastWriteTime(path);
+                }
+                return profile;
+            }
             catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
             { Log.Error("profile-read", ex); error ??= ex is InvalidDataException ? ex.Message : "Die Profildatei ist beschädigt oder nicht lesbar."; }
         Unreadable = error;
         return null;
+    }
+    /// <summary>The previous version (profile.backup.json) for the recovery dialog, checked like a saved profile.</summary>
+    public JsonNode ReadBackup()
+    {
+        var path = Path.Combine(_directory, "profile.backup.json");
+        if (!File.Exists(path)) throw new InvalidDataException("Keine Vorversion vorhanden.");
+        try { return Validate(File.ReadAllText(path), MaxFileBytes); }
+        catch (JsonException) { throw new InvalidDataException("Die Profildatei ist beschädigt oder nicht lesbar."); }
     }
     /// <summary>Copies the current profile file to a name that is never rotated, before it is replaced on purpose.</summary>
     public string? Preserve()
     {
         var path = Path.Combine(_directory, "profile.json");
         if (!File.Exists(path)) return null;
-        var target = Path.Combine(_directory, $"profile.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+        // Two copies within one second (the automatic one at start and the one before a repair) get their own names.
+        var stamp = $"profile.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}";
+        var target = Path.Combine(_directory, stamp + ".json");
+        for (var n = 2; File.Exists(target); n++) target = Path.Combine(_directory, $"{stamp}-{n}.json");
         File.Copy(path, target, false);
         return Path.GetFileName(target);
     }
     public void Save(string json)
     {
         var parsed = Validate(json); Directory.CreateDirectory(_directory);
+        // Which version wrote the profile: a later start of an older version can say so (settings.savedBy).
+        if (parsed["settings"] is JsonObject settings) settings["savedBy"] = AppInfo.Version;
+        var text = parsed.ToJsonString(JsonOptions.Pretty);
+        // The limit for reading applies to what is really written, so a saved profile can always be read again.
+        if (Encoding.UTF8.GetByteCount(text) > MaxFileBytes) throw new InvalidDataException("Profil ist zu groß zum Speichern.");
         var path = Path.Combine(_directory, "profile.json"); var temp = path + ".tmp";
-        File.WriteAllText(temp, parsed.ToJsonString(JsonOptions.Pretty));
+        // Straight to the disk before the swap: after a power cut profile.json is the old or the new state, not empty.
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(Encoding.UTF8.GetBytes(text));
+            stream.Flush(true);
+        }
         if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
     }
     /// <summary>Profile setting "uiScale" (1–2) zooms the whole interface like Windows display scaling.
@@ -107,12 +151,47 @@ public sealed class ProfileStore(string? directory = null)
         try { return profile?["settings"]?["keepCursor"] is not JsonValue value || !value.TryGetValue<bool>(out var keep) || keep; }
         catch (InvalidOperationException) { return true; }
     }
-    public static JsonNode Validate(string json)
+    public static JsonNode Validate(string json, int maxBytes = MaxSaveBytes)
     {
-        if (Encoding.UTF8.GetByteCount(json) > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
+        if (Encoding.UTF8.GetByteCount(json) > maxBytes) throw new InvalidDataException(maxBytes == MaxSaveBytes ? "Profil überschreitet 2 MB." : "Profil überschreitet 8 MB.");
         var node = JsonNode.Parse(json, documentOptions: new() { MaxDepth = 32 });
         if (node is not JsonObject || node["version"] is not JsonValue version || !version.TryGetValue<int>(out var number) || number != 1 || node["layouts"] is not JsonObject) throw new InvalidDataException("Ungültiges Profilformat oder unbekannte Profilversion.");
         return node;
+    }
+}
+/// <summary>Small configuration files: written completely or not at all, and read tolerantly.</summary>
+public static class AtomicFile
+{
+    /// <summary>Writes to "&lt;file&gt;.tmp" (straight to the disk) and then replaces the file, so a power cut or crash
+    /// leaves either the old or the new content, never half a file.</summary>
+    public static void WriteAllBytes(string path, byte[] bytes)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var temp = path + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            stream.Write(bytes);
+        File.Move(temp, path, true);
+    }
+    public static void WriteAllText(string path, string text) => WriteAllBytes(path, Encoding.UTF8.GetBytes(text));
+
+    /// <summary>A JSON object file, or null when it is missing. A damaged file (cut off, not an object, the literal null)
+    /// is moved aside as "&lt;file&gt;.broken" and treated as missing, so the feature can be set up again in the
+    /// interface instead of failing for good.</summary>
+    public static JsonObject? TryReadJson(string path, string area)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            if (JsonNode.Parse(File.ReadAllText(path)) is JsonObject value) return value;
+            throw new InvalidDataException(); // not a JSON object (only logged by type)
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
+        {
+            Log.Error(area + "-broken", ex);
+            try { File.Move(path, path + ".broken", true); }
+            catch (Exception move) when (move is IOException or UnauthorizedAccessException) { Log.Error(area + "-broken", move); }
+            return null;
+        }
     }
 }
 public static class Secrets

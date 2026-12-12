@@ -20,9 +20,9 @@ public sealed class NotificationCenter
         _deletedPath = Path.Combine(Path.GetDirectoryName(_path)!, "notifications-deleted.json");
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         try { _items = JsonSerializer.Deserialize<List<DeckNotification>>(File.ReadAllText(_path), JsonOptions.Default) ?? []; }
-        catch (Exception ex) when (ex is IOException or JsonException) { _items = []; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _items = []; }
         try { _deleted = File.Exists(_deletedPath) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(_deletedPath)) ?? [] : []; }
-        catch (Exception ex) when (ex is IOException or JsonException) { _deleted = []; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _deleted = []; }
         _deletedSet = [.. _deleted];
     }
     public void Add(string id, string source, string title, string message, string priority = "normal")
@@ -32,7 +32,7 @@ public sealed class NotificationCenter
             if (_deletedSet.Contains(id) || _items.Any(x => x.Id == id)) return;
             _items.Insert(0, new(id, source, title, message, priority, DateTimeOffset.UtcNow));
             if (_items.Count > 200) _items.RemoveRange(200, _items.Count - 200);
-            Save();
+            SaveQuietly();
         }
         Changed?.Invoke();
     }
@@ -47,7 +47,7 @@ public sealed class NotificationCenter
             _items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal));
             _items.Insert(0, new(prefix + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), source, title, message, priority, DateTimeOffset.UtcNow));
             if (_items.Count > 200) _items.RemoveRange(200, _items.Count - 200);
-            Save();
+            SaveQuietly();
         }
         Changed?.Invoke();
     }
@@ -56,7 +56,7 @@ public sealed class NotificationCenter
 
     public void DeletePrefix(string prefix)
     {
-        lock (_gate) { if (_items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal)) == 0) return; Save(); }
+        lock (_gate) { if (_items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal)) == 0) return; SaveQuietly(); }
         Changed?.Invoke();
     }
     public void CheckSensors(SensorReading[] readings, JsonNode? profile)
@@ -107,13 +107,19 @@ public sealed class NotificationCenter
     {
         foreach (var id in ids) if (_deletedSet.Add(id)) _deleted.Add(id);
         if (_deleted.Count > DeletedLimit) { foreach (var old in _deleted.Take(_deleted.Count - DeletedLimit)) _deletedSet.Remove(old); _deleted.RemoveRange(0, _deleted.Count - DeletedLimit); }
-        try { File.WriteAllText(_deletedPath, JsonSerializer.Serialize(_deleted)); }
-        catch (IOException ex) { Log.Error("notifications-deleted", ex); }
+        try { AtomicFile.WriteAllText(_deletedPath, JsonSerializer.Serialize(_deleted)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("notifications-deleted", ex); }
     }
     private void Save()
     {
-        string temporary = _path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(_items, JsonOptions.Default));
-        File.Move(temporary, _path, true);
+        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(_items, JsonOptions.Default));
+    }
+    /// <summary>For notifications that services add (updates, security check, hardware, Discord): a full disk, a locked
+    /// file or missing rights must never reach the service. The entry is still shown (Changed) and is only missing
+    /// after a restart.</summary>
+    private void SaveQuietly()
+    {
+        try { Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("notifications-save", ex); }
     }
 }

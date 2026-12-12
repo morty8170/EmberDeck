@@ -48,6 +48,7 @@ import {
   uid,
   loadRepairedProfile,
   markImportedActions,
+  placeChosen,
   widgetCatalog,
 } from "./profile";
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "./profileShare";
@@ -1287,15 +1288,20 @@ export function SettingsDialog({
               <div className="section-divider" />
               {reset ? (
                 <div className="info-box">
-                  {t("Standardlayout wiederherstellen? Deine Shortcuts und Verbindungseinstellungen bleiben erhalten.")}<div className="button-row">
+                  {t("Standardlayout wiederherstellen? Alle Seiten und Widgets samt ihren Inhalten (etwa Notizen) werden ersetzt; der jetzige Stand wird vorher als Profil gesichert. Shortcuts und Verbindungseinstellungen bleiben erhalten.")}<div className="button-row">
                     <button
                       className="danger-button"
-                      onClick={() => {
+                      onClick={async () => {
+                        // Like the resets in Hilfe & Info: the current state is kept as an automatic profile first;
+                        // nothing is replaced if that fails.
+                        setReset(false);
+                        const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
+                        if (!saved) return;
                         const layouts = defaultProfile().layouts;
                         update((p) => {
                           p.layouts = layouts;
                         });
-                        setReset(false);
+                        toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile."));
                       }}
                     >
                       {t("Layouts zurücksetzen")}</button>
@@ -1911,7 +1917,10 @@ export function WeatherLocation() {
   }
   return <section>
     <h3>{t("Dein Wetter")}</h3>
-    <Toggle label={t("Wetter abrufen")} checked={weather.enabled} onChange={enabled => update(p => {p.settings.weather.enabled = enabled;})}/>
+    {/* Without a place the coordinates are 0/0 (a point in the Atlantic): the switch only works once one is chosen. */}
+    <Toggle label={t("Wetter abrufen")} checked={weather.enabled && placeChosen(weather)} disabled={!weather.enabled && !placeChosen(weather)}
+      detail={placeChosen(weather) ? undefined : t("Erst einen Ort suchen oder Koordinaten eintragen.")}
+      onChange={enabled => update(p => {p.settings.weather.enabled = enabled && placeChosen(p.settings.weather);})}/>
     <label className="field">{t("Ortsname")}<input role="combobox" aria-autocomplete="list" aria-expanded={places.length > 0} aria-controls="weather-places"
         aria-activedescendant={active >= 0 ? "place-"+places[active]?.id : undefined} value={query} autoComplete="off"
         placeholder={t("Ort oder Postleitzahl eingeben")} onChange={e => {setQuery(e.target.value); setSearch(true);}}

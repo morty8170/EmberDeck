@@ -3,18 +3,21 @@ import { useEffect, useState } from "react";
 import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { ChoiceChips, ConfirmActions, Dialog, Toggle } from "./dialogs";
-import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, type HotkeyAction } from "./hotkeys";
-import { loadRepairedProfile } from "./profile";
+import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, typedCharacter, type HotkeyAction } from "./hotkeys";
+import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profile";
+import { displaySlotName } from "./slotNames";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { defaultGamingStats } from "./ModePages";
 import { labels, locale, msg, t } from "./i18n";
 const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
 
 export function HotkeySettings() {
-  const { profile, update } = useDeck();
+  const { profile, update, toast } = useDeck();
   const settings = profile.settings.hotkeys ?? defaultHotkeys;
   const [recording, setRecording] = useState<HotkeyAction | null>(null);
   const [status, setStatus] = useState(hotkeyStatus);
+  // A Ctrl+Alt combination that types a character on this keyboard layout (AltGr: "€", "µ", "@"): warned when recorded.
+  const [typed, setTyped] = useState<Partial<Record<HotkeyAction, string>>>({});
   useEffect(() => {
     const listener = (event: Event) => setStatus((event as CustomEvent<Record<string, string>>).detail);
     window.addEventListener(hotkeyStatusEvent, listener);
@@ -34,6 +37,9 @@ export function HotkeySettings() {
       for (const [action, value] of Object.entries(bindings)) if (value === combo) delete bindings[action as HotkeyAction];
       bindings[recording] = combo;
       change({ ...settings, bindings });
+      const character = typedCharacter(event);
+      setTyped((old) => ({ ...old, [recording]: character ?? undefined }));
+      if (character) toast(t("{combo} tippt auf diesem Tastaturlayout „{character}“. Solange das Kürzel aktiv ist, lässt sich das Zeichen nicht mehr eingeben.", { combo: comboLabel(combo), character }));
       setRecording(null);
     };
     window.addEventListener("keydown", onKey, true);
@@ -54,6 +60,7 @@ export function HotkeySettings() {
             onClick={() => setRecording(recording === action ? null : action)}>
             {recording === action ? t("Tasten drücken … (Esc bricht ab)") : combo ? comboLabel(combo) : "—"}
           </button>
+          {combo && typed[action] && <small className="hotkey-state">{t("tippt auf diesem Layout „{character}“", { character: typed[action]! })}</small>}
           {state && <small className="hotkey-state">{state === "ok" ? <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
           {combo && <button className="icon-button small" aria-label={t("{action} entfernen", { action: hotkeyActions[action] })}
             onClick={() => { const bindings = { ...settings.bindings }; delete bindings[action]; change({ ...settings, bindings }); }}><X size={16} /></button>}
@@ -77,6 +84,31 @@ export function FormatSettings() {
     <ChoiceChips label={t("Netzwerk")} value={profile.settings.rateUnit ?? "mbit"} columns={2}
       options={[["mbit", t("Mbit/s · wie dein Tarif")], ["mbyte", t("MB/s · wie Downloads")]] as const}
       onChange={(v) => update((p) => { p.settings.rateUnit = v; })} />
+    <PingTargetSetting />
+  </>;
+}
+
+const pingPresets = ["1.1.1.1", "8.8.8.8", "9.9.9.9"];
+/** Where the internet ping goes (network widget, gaming ping): a known address or an own one, never a host name. */
+function PingTargetSetting() {
+  const { profile, update } = useDeck();
+  const target = profile.settings.pingTarget ?? "1.1.1.1";
+  const preset = pingPresets.includes(target);
+  const [own, setOwn] = useState(preset ? "" : target);
+  const [custom, setCustom] = useState(!preset);
+  const ownValid = validPingTarget(own.trim());
+  const set = (value: string) => update((p) => { if (value === "1.1.1.1") delete p.settings.pingTarget; else p.settings.pingTarget = value; });
+  return <>
+    <ChoiceChips label={t("Ping-Ziel")} value={custom ? "custom" : target} columns={2}
+      options={[["1.1.1.1", "Cloudflare · 1.1.1.1"], ["8.8.8.8", "Google · 8.8.8.8"], ["9.9.9.9", "Quad9 · 9.9.9.9"], ["custom", t("Eigene Adresse")]] as const}
+      onChange={(v) => { if (v === "custom") { setCustom(true); return; } setCustom(false); set(v); }} />
+    {custom && <div className="theme-actions">
+      <input value={own} maxLength={45} placeholder={t("IP-Adresse, z. B. 8.8.4.4")} aria-label={t("Eigenes Ping-Ziel")} aria-invalid={own.trim() !== "" && !ownValid}
+        onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ownValid) set(own.trim()); }} />
+      <button className="secondary-button" disabled={!ownValid} onClick={() => set(own.trim())}><Check size={18} />{t("Übernehmen")}</button>
+    </div>}
+    {custom && own.trim() !== "" && !ownValid && <p className="muted" role="alert">{t("Nur eine IP-Adresse (IPv4 oder IPv6), kein Name.")}</p>}
+    <p className="muted">{t("Der Ping misst die Antwortzeit ins Internet. Antwortet die Adresse in deinem Netz nicht, steht die Verbindung sonst fälschlich als gestört da.")}</p>
   </>;
 }
 
@@ -107,7 +139,7 @@ export function ProfileSlotsSettings() {
       if ((await run("profiles.confirm", { id, profile: loaded })) === undefined) { undo(); return; }
       toast(repairs.length ? t("Profil gewechselt; {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count: repairs.length }) : t("Profil gewechselt."));
       load();
-    } catch (error) { toast(t("Dieses Profil ist nicht lesbar: {message}", { message: t((error as Error).message) })); }
+    } catch (error) { toast(t("Dieses Profil ist nicht lesbar: {message}", { message: profileErrorText(error) })); }
     finally { setBusy(false); }
   };
   // Restoring replaces pages, themes and shortcuts: the current state is kept as an automatic profile first, and the
@@ -117,7 +149,7 @@ export function ProfileSlotsSettings() {
     if (!old) return;
     let loaded: Profile;
     try { loaded = loadRepairedProfile(old).profile; }
-    catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: t((error as Error).message) })); return; }
+    catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); return; }
     const saved = await run<Slots>("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
     if (!saved) return;
     setSlots(saved);
@@ -132,18 +164,18 @@ export function ProfileSlotsSettings() {
         {renaming?.id === slot.id
           ? <input value={renaming.name} maxLength={40} autoFocus aria-label={t("Profilname")} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
             onKeyDown={(e) => { if (e.key === "Enter") void run<Slots>("profiles.rename", renaming).then((s) => { if (s) setSlots(s); setRenaming(null); }); }} />
-          : <strong>{slot.name}</strong>}
+          : <strong>{displaySlotName(slot)}</strong>}
         {slot.auto && <small>{t("automatisch")}</small>}
         {slot.id === slots.active ? <small>{t("Aktiv")}</small>
           : <button className="secondary-button" disabled={busy} onClick={() => void switchTo(slot.id)}>{t("Wechseln")}</button>}
-        <button className="icon-button small" aria-label={`${slot.name} umbenennen`} onClick={() => setRenaming({ id: slot.id, name: slot.name })}><Pencil size={16} /></button>
-        {slot.id !== slots.active && <button className="icon-button small" aria-label={t("{name} löschen", { name: slot.name })}
+        <button className="icon-button small" aria-label={t("{name} umbenennen", { name: displaySlotName(slot) })} onClick={() => setRenaming({ id: slot.id, name: slot.name })}><Pencil size={16} /></button>
+        {slot.id !== slots.active && <button className="icon-button small" aria-label={t("{name} löschen", { name: displaySlotName(slot) })}
           onClick={() => setDeleting(slot)}><Trash2 size={16} /></button>}
       </div>)}
     </div>}
     <p className="muted">{t("Vor dem Zurücksetzen, einer neuen Einrichtung oder einer Wiederherstellung legt EmberDeck ein automatisches Profil an; die fünf neuesten bleiben.")}</p>
     {/* Deleting takes a whole setup (perhaps another person's) and cannot be undone: ask first. */}
-    {deleting && <Dialog title={t("Profil „{name}“ löschen?", { name: deleting.name })} subtitle={t("Seiten, Themes und Shortcuts dieses Profils gehen verloren.")} onClose={() => setDeleting(null)}>
+    {deleting && <Dialog title={t("Profil „{name}“ löschen?", { name: displaySlotName(deleting) })} subtitle={t("Seiten, Themes und Shortcuts dieses Profils gehen verloren.")} onClose={() => setDeleting(null)}>
       <ConfirmActions danger label={t("Löschen")} onCancel={() => setDeleting(null)}
         onConfirm={() => { const id = deleting.id; setDeleting(null); void run<Slots>("profiles.delete", { id }).then((s) => s && setSlots(s)); }} />
     </Dialog>}
@@ -154,10 +186,10 @@ export function ProfileSlotsSettings() {
     </div>
     <div className="section-divider" />
     <h3>{t("Automatische Sicherungen")}</h3>
-    <p className="muted">{t("EmberDeck sichert dein Profil einmal am Tag und hebt 14 Tage auf.")}</p>
+    <p className="muted">{t("Jede Sicherung ist der Stand am Ende eines Tages, an dem du EmberDeck benutzt hast; 14 Tage bleiben.")}</p>
     {backups.length ? <div className="backup-list">{backups.slice(0, 14).map((b) => <button key={b.id} className="secondary-button" onClick={() => void restore(b.id)}>
       <History size={16} />{new Date(b.id).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>
-      : <p className="muted">{t("Noch keine Sicherung. Die erste entsteht beim nächsten Speichern.")}</p>}
+      : <p className="muted">{t("Noch keine Sicherung. Die erste entsteht beim ersten Speichern an einem neuen Tag.")}</p>}
   </>;
 }
 

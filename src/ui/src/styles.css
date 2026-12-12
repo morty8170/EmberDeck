@@ -397,6 +397,8 @@ h1 {
   display: grid;
   place-items: center;
 }
+/* Saving failed: red, so it is not mistaken for pending approvals. */
+.badge.save-failed { background: #ff6b6b; color: #1a0606; }
 .unread-dot {
   position: absolute;
   top: 8px;

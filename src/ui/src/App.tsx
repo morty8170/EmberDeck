@@ -704,6 +704,8 @@ export default function App() {
                 <Icon size={23}/><span>{dockLabels[item]}</span>
                 {item === "agents" && pending > 0 && <span className="badge">{pending}</span>}
                 {item === "notifications" && notifications.some(n => !n.read) && <span className="unread-dot"/>}
+                {/* Saving fails (full disk, rights): stays visible until a save works again, not only while editing. */}
+                {item === "settings" && saving === "Nicht gespeichert" && <span className="badge save-failed" role="status" title={t("Nicht gespeichert")} aria-label={t("Nicht gespeichert")}>!</span>}
               </button>;
             })}
           </GlassSurface>

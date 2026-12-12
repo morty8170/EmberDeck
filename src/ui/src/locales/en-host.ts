@@ -299,4 +299,9 @@ export const enHost: Record<string, string> = {
   "Discord liefert für diesen Kanal keine neuen Nachrichten.": "Discord delivers no new messages for this channel.",
   "Der Schlüssel hat ein unerwartetes Format.": "The key has an unexpected format.",
   "Unbekannte Integration.": "Unknown integration.",
+  "Die Profildatei ist beschädigt oder nicht lesbar.": "The profile file is damaged or cannot be read.",
+  "Keine Vorversion vorhanden.": "There is no previous version.",
+  "Profil ist zu groß zum Speichern.": "The profile is too large to save.",
+  "Profil überschreitet 8 MB.": "The profile exceeds 8 MB.",
+  "Diese Sicherung ist beschädigt.": "This backup is damaged.",
 };
