@@ -224,6 +224,7 @@ export const enHost: Record<string, string> = {
   "{count} Erwähnungen – zuletzt: {body}": "{count} mentions – latest: {body}",
   // FPS permission (MainWindow.PermitFpsAsync)
   "Windows nennt das angemeldete Konto nicht.": "Windows does not report the signed-in account.",
+  "Windows konnte die Freigabe nicht anfragen.": "Windows could not ask for the permission.",
   "Ungültige Konto-ID.": "Invalid account ID.",
   "Windows hat dieses Konto nicht in die Gruppe „Leistungsprotokollbenutzer“ aufgenommen (bei manchen Microsoft- oder Arbeitskonten). Alternative: EmberDeck für alle Benutzer installieren, dann misst der EmberDeck-Dienst die FPS ohne diese Gruppe.": "Windows did not add this account to the group \"Performance Log Users\" (happens with some Microsoft or work accounts). Alternative: install EmberDeck for all users; the EmberDeck service then measures FPS without this group.",
   // Panel found on another port or graphics card (MainWindow.NoticeMovedPanel, source "Windows")

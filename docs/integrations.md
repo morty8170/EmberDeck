@@ -285,7 +285,12 @@ FPS with 1 % and 0.1 % lows and frame time.
   Wallpaper Engine are left out. You can add process names in **Settings → Automatic modes**.
 - **FPS** come from Windows graphics events. With the installation **for all users**, the EmberDeck service measures
   them for every account. With **just for me**, unlock FPS once (**Enable** in the setup, Help & info or the
-  Gaming view); it takes effect after you sign in to Windows again.
+  Gaming view); it takes effect after you sign in to Windows again. EmberDeck first explains what happens: after
+  **Ask Windows** and the Windows permission prompt, your account joins the Windows group *Performance Log Users*,
+  which may record Windows performance data and event traces. EmberDeck checks that the account really joined and says
+  so (or why not). The membership stays after uninstalling; remove it with
+  `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator, or in Computer
+  Management.
 - **Artwork:** Steam games use Steam's public images. With an optional free [SteamGridDB](https://www.steamgriddb.com/)
   API key (**Settings → Integrations**, or the guide page **Guide: game covers from SteamGridDB**) EmberDeck fetches
   covers and wide artwork for more games: sign in on steamgriddb.com with Steam, create a key under

@@ -17,6 +17,7 @@ import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
 import { languages, msg, t } from "../i18n";
+import { useFpsPermit } from "../FpsPermit";
 
 const interestIcons: Record<Interest, typeof Gamepad2> = { gaming: Gamepad2, monitor: Gauge, media: Music2, smarthome: House, ai: Bot, communication: MessageCircle, productivity: Zap, info: CloudSun };
 const stepTitles: Record<SetupStep, [string, string]> = {
@@ -305,7 +306,8 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 }
 
 function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: DashboardPreset }) {
-  const { run, toast } = useDeckActions();
+  const { run } = useDeckActions();
+  const fpsPermit = useFpsPermit();
   const { app } = useDeckStatus();
   const snapshot = useSnapshotOf("claude", "codex", "cpuTemperatureIssue", "fps", "sensors");
   const needs = new Set(presetNeeds(preset));
@@ -335,10 +337,11 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
   const fpsLine: [boolean, string] = fps?.status == null ? [true, t("FPS in Spielen werden gemessen.")]
     : fps.needsPermission ? [false, t("Für FPS braucht Windows einmalig deine Freigabe; sie gilt ab der nächsten Anmeldung.")] : [false, fps.status];
   if (wants("gaming")) cards.push(<StatusCard key="games" icon={Gamepad2} title={t("Spiele")} lines={[[!!games, games === null ? t("Bibliothek wird gelesen …") : games ? t("{games} Spiele gefunden.", { games: games }) : t("Keine Spielebibliothek gefunden (Steam, Epic, GOG, Xbox …).")], fpsLine]}
-    action={fps?.needsPermission ? <button className="secondary-button" onClick={async () => { if (await run("fps.permit")) toast(t("Windows fragt nach der Freigabe. Nach dem nächsten Ab- und Anmelden misst EmberDeck die FPS.")); }}>{t("FPS freischalten")}</button> : undefined} />);
+    action={fps?.needsPermission ? <button className="secondary-button" onClick={fpsPermit.ask}>{t("FPS freischalten")}</button> : undefined} />);
   return <div className="integration-grid">
     <div className="integration-card wide"><WeatherLocation /></div>
     {cards}
+    {fpsPermit.dialog}
     {!cards.length && <p className="setup-note">{t("Für deine Auswahl ist keine weitere Verbindung nötig. Home Assistant, Discord und mehr kannst du jederzeit unter Einstellungen ergänzen, dort jeweils mit Schritt-für-Schritt-Anleitung.")}</p>}
   </div>;
 }

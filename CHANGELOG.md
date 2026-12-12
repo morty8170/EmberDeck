@@ -322,6 +322,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - When the Windows part of EmberDeck does not answer at the start, the interface tries three times for 15 seconds each
   and then shows the start error with **Load again**; before, it waited 90 seconds without a word. The start animation no
   longer redraws while it waits.
+- **Enable FPS** (installation just for you) first explains which Windows group your account joins, what the group may
+  do and that the membership stays after uninstalling (and how to remove it), and asks Windows only after **Ask
+  Windows**. Afterwards it says whether it worked: granted, declined, or Windows has not answered yet.
 
 ### Fixed
 

@@ -59,6 +59,8 @@
   failed a second time from disk before it was downloaded again.
 - Unreleased: Cancelling the setup during the driver download left the download in the temp folder; failed clean-ups
   and optional steps of the setup left no trace (now a short error log without personal data).
+- Unreleased: **Enable FPS** said nothing when the Windows prompt was declined or could not be shown, and reported
+  success when Windows had not answered within a minute.
 - Unreleased: **Mute mic** only muted the default microphone; a different communications microphone (used by Discord
   or Teams) stayed open while the tile showed muted.
 - Unreleased: The live frequency bars stayed flat after the default output changed, until they were hidden once.
