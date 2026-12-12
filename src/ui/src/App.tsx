@@ -4,13 +4,11 @@ import {
   ShieldAlert,
   Bot,
   Check,
-  Code2,
   Gamepad2,
   LayoutDashboard,
   Activity,
   Zap,
   Minimize2,
-  Moon,
   Music2,
   Pencil,
   Plus,
@@ -22,7 +20,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot, useSnapshotOf, useSnapshotStore, useToastState } from "./DeckContext";
+import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot, useSnapshotStore } from "./DeckContext";
 import { call, nativeAvailable, subscribe } from "./bridge";
 import { setHotkeyStatus } from "./hotkeys";
 import { useOrientation, WidgetGrid } from "./Grid";
@@ -81,60 +79,16 @@ import { openSettingsEvent } from "./IntegrationGuide";
 import { GuidePage, openGuideEvent, type GuidePageTopic } from "./GuidePage";
 import { HintCard } from "./HintCard";
 import { QuitDialog } from "./QuitDialog";
+import { HardwareDialog } from "./shell/HardwareDialog";
+import { modeIcons, type Panel } from "./shell/panels";
+import { ToastHost } from "./shell/ToastHost";
 
-const modeIcons = {
-  standard: LayoutDashboard,
-  gaming: Gamepad2,
-  development: Code2,
-  media: Music2,
-  discord: DiscordLogo,
-  standby: Moon,
-};
-type Panel =
-  | "claude"
-  | "shortcuts"
-  | "views"
-  | "hardware"
-  | "media"
-  | "settings"
-  | "library"
-  | "agents"
-  | "notifications"
-  | "audio"
-  | "discord"
-  | "discord-stream"
-  | null;
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
 const StableWidgetGrid = memo(WidgetGrid);
 const StableModePage = memo(ModePage);
 const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
-
-/** The short messages at the bottom (DeckContext toast, up to three, the same one with a counter); renders on its own
- * when a message comes or goes. */
-function ToastHost() {
-  const { toasts } = useToastState();
-  const { dismissToast } = useDeckActions();
-  if (!toasts.length) return null;
-  return (
-    <div className="toast-stack" role="status">
-      {toasts.map((item) => (
-        <div key={item.id} className={`toast glass ${item.action ? "with-action" : ""}`}>
-          <span>{t(item.text)}{item.count > 1 && <small className="toast-count"> ×{item.count}</small>}</span>
-          {item.action && <button className="toast-action" onClick={() => { item.action!.run(); dismissToast(item.id); }}>{item.action.label}</button>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Sensor status dialog (menu "Sensorstatus"): reads the sensors itself, so only it follows the 2-second updates. */
-function HardwareDialog({ onClose }: { onClose: () => void }) {
-  useDemand("sensors");
-  const snapshot = useSnapshotOf("sensorsAt", "cpuTemperatureIssue", "sensors", "sensorError");
-  return <Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={onClose}>{snapshot.sensorError&&<p className="info-box warn" role="status">{t(snapshot.sensorError)}</p>}<h3>{t("CPU-Temperatur")}</h3>{snapshot.sensorsAt&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.sensorsAt).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>;
-}
 
 export default function App() {
   const { update, undo, redo, run, toast, replace, setEditing: setEditingHistory } = useDeckActions();
