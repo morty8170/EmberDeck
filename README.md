@@ -162,7 +162,8 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 
 - Everything runs on your PC. There is no EmberDeck server, account, telemetry or advertising.
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
-  or Codex, with a tiny Claude request every 15 minutes; covers of your Steam games), from a network latency check (a ping to
+  or Codex, checked only while shown; a tiny Claude request on **Refresh** or, if you switch it on, every 15 minutes;
+  covers of your Steam games), from a network latency check (a ping to
   `1.1.1.1` every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off).
   News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
   and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).

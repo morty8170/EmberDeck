@@ -4123,6 +4123,11 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .app .limit-text small { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: calc(clamp(12px, 2.6cqw, 15px) * var(--font-scale)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app .limit-text small svg { flex-shrink: 0; opacity: .8; }
 .app .limit-label-short { display: none; }
+/* Old limits stay visible but dimmed, with their time in the corner (out of the layout flow, so no card grows). */
+.app .limits-agent, .development-limits { position: relative; }
+.app .limits-agent.stale .limits-gauges, .development-limits.stale .rate-limit { opacity: .62; }
+.app .limits-age { position: absolute; top: 4px; right: 10px; font-size: calc(11px * var(--font-scale)); line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.development-limits .limits-age { top: 1px; right: 0; }
 /* Tall and narrow: agents stacked. */
 @container deck-widget (max-aspect-ratio: 1/1) {
   .app .limits-widget { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); }
@@ -4133,6 +4138,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .limits-widget { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); gap: 8px; }
   .app .limits-agent { flex-direction: row; align-items: center; gap: 12px; padding: 5px 12px; }
   .app .limits-agent h4 { flex: 0 0 auto; width: 3.4em; text-align: left; }
+  .app .limits-agent .limits-age { display: none; }
   .app .limits-gauges { flex: 1 1 auto; height: 100%; }
   .app .limit-gauge { --ring: clamp(28px, calc((100cqh - 64px) / 2 - 10px), 76px); flex-direction: row; justify-content: flex-start; gap: 10px; }
   .app .limits-widget.single .limit-gauge { --ring: clamp(28px, calc(100cqh - 84px), 96px); }

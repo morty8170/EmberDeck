@@ -21,11 +21,19 @@ public sealed class ClaudeAdapter : IDisposable
     internal static string ObservationPipe => "EmberDeck.Claude.Observe." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WindowsIdentity.GetCurrent().User!.Value)))[..24]
         + (AppPaths.Isolated ? "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(AppPaths.Root.ToLowerInvariant())))[..8] : "");
     public event Action? Changed;
-    public static string? FindExecutable() => new[]
-    {
+    public static string? FindExecutable() => AgentProcesses.Find(
+    [
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe")
-    }.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(x => Path.Combine(x, "claude.exe"))).FirstOrDefault(File.Exists);
+    ], Environment.GetEnvironmentVariable("PATH"), "claude.exe");
+    // The 2-second snapshot asks for the installation; the PATH is searched again at most every 5 minutes, on
+    // "Aktualisieren" and when a start finds nothing.
+    private readonly ExecutableCache _executable = new(FindExecutable, TimeSpan.FromMinutes(5));
+    /// <summary>"Claude-Limits automatisch aktualisieren" (setting, default off): only then do the host's automatic
+    /// probes spend a request of the person's Claude plan; "Aktualisieren" always works.</summary>
+    public bool AutoLimits { get; set; }
+    /// <summary>"Jede Antwort beobachteter Claude-Sitzungen melden" (default off: only turns of a minute or longer).</summary>
+    public bool NotifyEveryTurn { get => _telemetry.NotifyEveryTurn; set => _telemetry.NotifyEveryTurn = value; }
     public ClaudeAdapter(RequestBroker broker, NotificationCenter notifications) : this(broker, notifications, ObservationPipe) { }
     internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe)
     {
@@ -34,12 +42,14 @@ public sealed class ClaudeAdapter : IDisposable
     }
     public JsonNode Snapshot()
     {
+        var installed = _executable.Get() != null;
         lock (_gate) return JsonOptions.Node(new
         {
-            installed = FindExecutable() != null, auth = _auth?.DeepClone(), account = _account?.DeepClone(),
+            installed, auth = _auth?.DeepClone(), account = _account?.DeepClone(),
             status = _observationEnabled ? "Lokale Hooks eingerichtet" : _auth?["loggedIn"]?.GetValue<bool>() == true ? "CLI angemeldet" : "CLI nicht angemeldet",
             integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
             telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
+            limitsProbing = Volatile.Read(ref _probing) == 1, limitsAuto = AutoLimits,
             sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(x => x.DeepClone()).ToArray()
         });
     }
@@ -48,20 +58,29 @@ public sealed class ClaudeAdapter : IDisposable
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", "Configure-Claude.ps1"), "-BridgeDirectory", Path.Combine(AppPaths.Root, "claude-bridge"), "-PipeName", ObservationPipe }) start.ArgumentList.Add(arg);
         if (!enabled) start.ArgumentList.Add("-Disable");
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); await errors;
-        if (process.ExitCode != 0) throw new InvalidOperationException("Claude-Anbindung konnte nicht konfiguriert werden. Bestehende Einstellungen prüfen.");
-        var result = JsonNode.Parse(await output)!;
-        ReadObservationSettings(); Changed?.Invoke(); return result;
+        // A script that hangs is ended after 15 s, so it can no longer write the settings after the error was shown.
+        AgentProcesses.Result run;
+        try { run = await AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(15)); }
+        catch (TimeoutException) { throw new InvalidOperationException("Claude-Anbindung konnte nicht konfiguriert werden. Bestehende Einstellungen prüfen."); }
+        if (run.ExitCode != 0) throw new InvalidOperationException("Claude-Anbindung konnte nicht konfiguriert werden. Bestehende Einstellungen prüfen.");
+        var result = JsonNode.Parse(run.Output)!;
+        ReadObservationSettings(true); Changed?.Invoke(); return result;
     }
-    /// <summary>Reads whether EmberDeck's hooks are in Claude's settings; true when only the pre-0.15 form is there.</summary>
-    private bool ReadObservationSettings()
+    private DateTime _settingsStamp = DateTime.MinValue;
+    private bool _settingsLegacy;
+    /// <summary>Reads whether EmberDeck's hooks are in Claude's settings; true when only an older form is there. The file
+    /// is read again only when its time stamp changed (or <paramref name="force"/>).</summary>
+    private bool ReadObservationSettings(bool force = false)
     {
+        var settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
+        DateTime stamp;
+        try { stamp = File.Exists(settingsPath) ? File.GetLastWriteTimeUtc(settingsPath) : DateTime.MinValue; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stamp = DateTime.MaxValue; }
+        if (!force && stamp == _settingsStamp && stamp != DateTime.MaxValue) return _settingsLegacy;
+        _settingsStamp = stamp;
         var enabled = false; var lineEnabled = false; var legacy = false;
         try
         {
-            var settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
             if (File.Exists(settingsPath))
             {
                 var settings = JsonNode.Parse(File.ReadAllText(settingsPath));
@@ -77,6 +96,8 @@ public sealed class ClaudeAdapter : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { Log.Error("claude-settings", ex); }
         lock (_gate) { _observationEnabled = enabled; _statusLineEnabled = lineEnabled; }
+        // An older form stays "legacy" until a rewrite succeeded (the next read after it sees the new time stamp).
+        _settingsLegacy = legacy;
         return legacy;
     }
     /// <summary>Forms of the observer command: the current one, the one until 0.25 (without an execution policy) and the
@@ -98,27 +119,36 @@ public sealed class ClaudeAdapter : IDisposable
         ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", hookScript, "-PipeName", pipe, .. failClosed ? new[] { "-FailClosed" } : []];
     internal static string HookCommand(string hookScript, string pipe, bool failClosed) =>
         "\"" + AppPaths.PowerShell + "\" " + string.Join(' ', HookArguments(hookScript, pipe, failClosed).Select(a => a.StartsWith('-') || a == "Bypass" ? a : "\"" + a + "\""));
-    public async Task RefreshAsync()
+    private DateTimeOffset _authAt = DateTimeOffset.MinValue;
+    private bool _authFailed;
+    /// <summary>How long a successful "claude auth status" is trusted: the sign-in only changes through
+    /// "claude auth login/logout". It is asked again on start, when the KI-Center opens, on "Aktualisieren" and after an
+    /// error (<paramref name="force"/> or a failed last check).</summary>
+    internal static readonly TimeSpan AuthLifetime = TimeSpan.FromMinutes(20);
+    internal static bool AuthDue(DateTimeOffset now, DateTimeOffset checkedAt, bool lastFailed, bool force) => force || lastFailed || now - checkedAt >= AuthLifetime;
+    public async Task RefreshAsync(bool force = false)
     {
-        if (ReadObservationSettings())
+        if (ReadObservationSettings(force))
         {
             try { await ConfigureObservationAsync(true); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException or JsonException) { Log.Error("claude-settings-migrate", ex); }
         }
-        var executable = FindExecutable(); if (executable == null) return;
-        var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var executable = _executable.Get(renew: force); if (executable == null) return;
+        if (!AuthDue(DateTimeOffset.UtcNow, _authAt, _authFailed, force)) return;
+        var start = new ProcessStartInfo(executable) { CreateNoWindow = true };
         start.ArgumentList.Add("auth"); start.ArgumentList.Add("status");
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); await errors;
+        _authAt = DateTimeOffset.UtcNow; _authFailed = true;
+        // A CLI that hangs (e.g. on the network) is ended after 15 s instead of piling up a process per check.
+        var run = await AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(15));
         try
         {
-            var status = JsonNode.Parse(await output);
+            var status = JsonNode.Parse(run.Output);
             lock (_gate)
             {
                 _auth = JsonOptions.Node(new { loggedIn = status?["loggedIn"]?.GetValue<bool>() ?? false, authMethod = status?["authMethod"]?.GetValue<string>() ?? "none" });
                 _account = status?["loggedIn"]?.GetValue<bool>() == true ? JsonOptions.Node(new { type = status["authMethod"]?.GetValue<string>(), email = status["email"]?.GetValue<string>(), planType = status["subscriptionType"]?.GetValue<string>() }) : null;
             }
+            _authFailed = false;
         }
         catch (JsonException ex) { Log.Error("claude-auth", ex); }
         Changed?.Invoke();
@@ -131,10 +161,12 @@ public sealed class ClaudeAdapter : IDisposable
         "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput",
     };
     private readonly Dictionary<string, Process> _runs = [];
+    /// <summary>A task EmberDeck started headless is still running.</summary>
+    internal bool HasActiveWork() { lock (_gate) return _runs.Count > 0; }
 
     public string Launch(JsonNode args)
     {
-        var executable = FindExecutable() ?? throw new FileNotFoundException("Claude Code ist nicht installiert.");
+        var executable = _executable.Get() ?? _executable.Get(renew: true) ?? throw new FileNotFoundException("Claude Code ist nicht installiert.");
         var cwd = args["cwd"]?.GetValue<string>() ?? ""; var prompt = args["prompt"]?.GetValue<string>() ?? "";
         var model = args["model"]?.GetValue<string>() ?? "";
         var terminal = args["terminal"]?.GetValue<bool>() == true;
@@ -210,6 +242,8 @@ public sealed class ClaudeAdapter : IDisposable
         start.Environment.Remove("CLAUDECODE"); start.Environment.Remove("CLAUDE_CODE_ENTRYPOINT");
         var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         process.Start();
+        // Ends with EmberDeck, also after a crash: a task nobody can see or approve any more must not keep running.
+        ChildProcessJob.Shared.Assign(process);
         lock (_gate) _runs[id] = process;
         Changed?.Invoke();
         _ = Task.Run(async () =>
@@ -298,13 +332,18 @@ public sealed class ClaudeAdapter : IDisposable
     {
         // A --data-dir test copy (tests, showcase) never spends the person's Claude usage on this request.
         if (AppPaths.TestCopy) return false;
+        // Automatic probes only with "Claude-Limits automatisch aktualisieren" (the host also asks only while a limits or
+        // agent widget or the KI-Center is shown); "Aktualisieren" (force) always works.
+        if (!force && !AutoLimits) return false;
         if (!force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromMinutes(15)) return false;
         if (force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromSeconds(30)) return false;
         if (Interlocked.Exchange(ref _probing, 1) == 1) return false;
         var mcp = Path.Combine(AppPaths.Root, "claude-limits-mcp.json");
+        Process? process = null;
+        Changed?.Invoke();
         try
         {
-            var executable = FindExecutable();
+            var executable = _executable.Get();
             lock (_gate) if (executable == null || _auth?["loggedIn"]?.GetValue<bool>() != true) return false;
             _limitsProbe = DateTimeOffset.UtcNow;
             File.WriteAllText(mcp, """{"mcpServers":{}}""");
@@ -317,7 +356,8 @@ public sealed class ClaudeAdapter : IDisposable
             foreach (var arg in new[] { "-p", "--output-format", "stream-json", "--verbose", "--model", "haiku", "--tools", "", "--setting-sources", "",
                 "--strict-mcp-config", "--mcp-config", mcp, "--system-prompt", "Reply with one character.", "--no-session-persistence" }) start.ArgumentList.Add(arg);
             start.Environment.Remove("CLAUDECODE"); start.Environment.Remove("CLAUDE_CODE_ENTRYPOINT");
-            using var process = Process.Start(start)!;
+            process = Process.Start(start)!;
+            ChildProcessJob.Shared.Assign(process);
             _ = process.StandardError.ReadToEndAsync();
             await process.StandardInput.WriteAsync("."); process.StandardInput.Close();
             var applied = false;
@@ -335,7 +375,13 @@ public sealed class ClaudeAdapter : IDisposable
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception)
         { Log.Error("claude-limits", ex); return false; }
-        finally { try { File.Delete(mcp); } catch (IOException) { } Interlocked.Exchange(ref _probing, 0); }
+        finally
+        {
+            // A probe that timed out is ended with its children instead of staying in the background.
+            if (process != null) { AgentProcesses.Kill(process); process.Dispose(); }
+            try { File.Delete(mcp); } catch (IOException) { }
+            Interlocked.Exchange(ref _probing, 0); Changed?.Invoke();
+        }
     }
 
     public bool Interrupt(string id)

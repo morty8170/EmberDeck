@@ -20,9 +20,13 @@ import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } 
 import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { locale, t } from "./i18n";
+import { useDemand } from "./featureHooks";
+import { limitsFreshness } from "./agentLimits";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
-  const { snapshot, run, toast } = useDeck();
+  const { snapshot, run, toast, profile, update } = useDeck();
+  // While the KI-Center is open the host keeps checking the agents (otherwise only on start and "Aktualisieren").
+  useDemand("agents");
   const [provider, setProvider] = useState<"codex" | "claude">(initialProvider);
   const [sessionId, setSessionId] = useState("");
   const [cwd, setCwd] = useState(snapshot[initialProvider].sessions[0]?.cwd ?? "");
@@ -37,9 +41,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
   }, []);
   const state = snapshot[provider];
   const session = state.sessions.find((s) => s.id === sessionId);
-  const stale = state.limitsAt
-    ? Date.now() - Date.parse(state.limitsAt) > 180_000
-    : true;
+  const { stale } = limitsFreshness(provider, state.limitsAt, now);
   const start = async () => {
     if (busy) return;
     setBusy(true);
@@ -241,7 +243,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                 <p className="info-box">
                   {t("Kontext:")}{" "}{session.context.usedPercent == null ? t("Nicht verfügbar") : t("{percent} % genutzt", { percent: session.context.usedPercent.toLocaleString(locale(), {maximumFractionDigits: 1}) })}
                   {session.context.size != null && t(" · {value} Tokens Fenstergröße", { value: session.context.size.toLocaleString(locale()) })}
-                  {now - Date.parse(session.context.updatedAt) > 180_000 && " · veraltet"}
+                  {now - Date.parse(session.context.updatedAt) > 180_000 && t(" · veraltet")}
                 </p>
               )}
               {provider === "claude" && session.updatedAt && (
@@ -277,10 +279,18 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               <button className="text-button" disabled={busy} onClick={() => void configureClaude()}>{t("Anbindung entfernen")}</button>
             </div>
           )}
+          {provider === "claude" && state.observationEnabled && (
+            <Toggle checked={profile.settings.claudeTurnNotices === true}
+              onChange={(on) => update((p) => { p.settings.claudeTurnNotices = on; })}
+              label={t("Jede Antwort beobachteter Sitzungen melden")}
+              detail={t("Sonst nur Antworten nach mindestens einer Minute. Rückfragen und Fehler werden immer gemeldet.")} />
+          )}
             <div className="account-limits">
               <h4>
                 {t("Accountlimits")}{" "}
-                {stale && (
+                {state.limitsProbing ? (
+                  <span className="muted">{t("· wird abgefragt …")}</span>
+                ) : stale && (
                   <span className="muted">
                     {t("· Daten fehlen oder sind veraltet")}</span>
                 )}
@@ -294,8 +304,14 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                 label={t("Woche")}
               />
               <small>
-                {t("Accountlimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits werden beim Start, alle 15 Minuten und mit „Aktualisieren“ über eine Mini-Anfrage der CLI gelesen und bei jeder EmberDeck-Sitzung mitgeliefert.")}
+                {t("Accountlimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
               </small>
+              {provider === "claude" && (
+                <Toggle checked={profile.settings.claudeLimitsAuto === true}
+                  onChange={(on) => update((p) => { p.settings.claudeLimitsAuto = on; })}
+                  label={t("Claude-Limits automatisch aktualisieren")}
+                  detail={t("Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo, solange ein Limits- oder Agent-Widget oder dieses Center offen ist.")} />
+              )}
               {state.limitsAt && <p className="muted"><small>{t("Stand:")}{" "}{new Date(state.limitsAt).toLocaleString(locale())}</small></p>}
             </div>
           {provider === "claude" && session?.owned && !session.headless && (

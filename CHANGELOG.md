@@ -12,8 +12,23 @@ behaviour; a patch version (0.x.y) only fixes things.
   location, monitor, hotkeys, game processes, program paths and addresses of shortcuts, notes, checklists, picture
   folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
   complete backup.
+- AI Center (optional Claude Code): **Refresh Claude limits automatically** and **Report every answer of observed
+  sessions**, both off by default.
 
 ### Changed
+
+- Codex and Claude Code (optional) are only checked every minute while an agent or limits widget or the AI Center is
+  on screen or a task you started is running; otherwise only on start, when the AI Center opens and on **Refresh**.
+  Before, EmberDeck started the Codex app server and `claude auth status` every minute, also during games. The Claude
+  sign-in is asked at most every 20 minutes, and a missing Codex no longer writes an error to the log every minute.
+  Codex installed through npm is now found.
+- The Claude usage check (a tiny request on your Claude plan) now only runs by itself when you switch it on; **Refresh**
+  always works, and the AI Center shows while it is checking. Old limit values are dimmed in the widgets and show
+  their time ("As of 14:05"); the AI Center uses the same rule instead of calling Claude limits old after 3 minutes.
+- Finished answers of Claude sessions you run outside EmberDeck only become a notification after a turn of a minute or
+  longer; questions and errors are always reported.
+- Helper processes EmberDeck starts for Codex and Claude Code end together with EmberDeck, also after a crash, and a
+  command-line tool that hangs is ended after its time limit instead of staying in the background.
 
 - A profile, backup, other profile or import with values this version does not know (for example from a newer
   version) now opens: unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their

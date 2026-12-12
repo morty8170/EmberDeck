@@ -47,12 +47,30 @@ public sealed class CodexAdapter : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { }
     }
-    public static string? FindExecutable()
+    public static string? FindExecutable() => FindExecutable(Environment.GetEnvironmentVariable("PATH"),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+    /// <summary>The official installer's location, codex.exe on the PATH, and an npm installation. npm only puts a
+    /// "codex.cmd" shim on the PATH, which is never started (cmd.exe would re-parse the arguments); the codex.exe inside
+    /// the npm package (folder of this PC's architecture) is used instead.</summary>
+    internal static string? FindExecutable(string? path, string localAppData, string appData)
     {
-        var candidates = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(x => Path.Combine(x, "codex.exe"))
-            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenAI", "Codex", "bin", "codex.exe"));
-        return candidates.FirstOrDefault(File.Exists);
+        var official = Path.Combine(localAppData, "Programs", "OpenAI", "Codex", "bin", "codex.exe");
+        return AgentProcesses.Find([], path, "codex.exe") ?? (File.Exists(official) ? official : null) ?? NpmExecutable(Path.Combine(appData, "npm", "node_modules", "@openai", "codex"));
     }
+    private static string? NpmExecutable(string package)
+    {
+        if (!Directory.Exists(package)) return null;
+        var target = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
+        // Older packages carry all platforms in vendor/, newer ones a per-platform package (@openai/codex-win32-*).
+        var roots = new List<string> { package };
+        var platforms = Path.Combine(package, "node_modules", "@openai");
+        try { if (Directory.Exists(platforms)) roots.AddRange(Directory.GetDirectories(platforms, "codex-win32-*")); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return roots.Select(root => Path.Combine(root, "vendor", target, "codex", "codex.exe")).FirstOrDefault(File.Exists);
+    }
+    private readonly ExecutableCache _executable = new(FindExecutable, TimeSpan.FromMinutes(5));
+    /// <summary>Whether the Codex CLI was found (cached; <paramref name="renew"/> searches again).</summary>
+    public bool Installed(bool renew = false) => _executable.Get(renew) != null;
     public JsonNode Snapshot()
     {
         lock (_stateGate) return JsonOptions.Node(new { status = Status, connectionId = _connectionId, account = _account?.DeepClone(), limits = _limits?.DeepClone(), limitsAt = _limitsAt, models = _models?.DeepClone(), sessions = _sessions.Values.Select(x => x.DeepClone()).ToArray() });
@@ -63,12 +81,13 @@ public sealed class CodexAdapter : IDisposable
         try
         {
             if (_process is { HasExited: false } && Status == "Verbunden") return;
-            var executable = FindExecutable() ?? throw new FileNotFoundException("Codex CLI ist nicht installiert oder nicht im PATH.");
+            var executable = _executable.Get() ?? _executable.Get(renew: true) ?? throw new FileNotFoundException("Codex CLI ist nicht installiert oder nicht im PATH.");
             _process?.Dispose(); _connectionId = Guid.NewGuid().ToString("N");_pausedConnection=null;
             lock (_stateGate) { _loaded.Clear(); _openTurns.Clear(); }
             var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
             start.ArgumentList.Add("app-server"); start.ArgumentList.Add("--listen"); start.ArgumentList.Add("stdio://");
             _process = Process.Start(start) ?? throw new IOException("Codex App Server konnte nicht gestartet werden.");
+            ChildProcessJob.Shared.Assign(_process);
             var process = _process; var connection = _connectionId;
             _ = ReadLoopAsync(process, connection); _ = DrainErrorsAsync(process);
             await CallAsync("initialize", new { clientInfo = new { name = "emberdeck", title = "EmberDeck", version = "0.1.0" }, capabilities = new { experimentalApi = true } });

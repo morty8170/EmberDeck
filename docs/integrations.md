@@ -1,7 +1,8 @@
 # Optional integrations
 
 EmberDeck works without any of these. Each integration can be set up and removed at any time, and widgets that need
-a missing integration say so instead of showing invented values. During the first-run setup, presets replace such
+a missing integration say so instead of showing invented values. None of them contacts an online service before you
+set it up or switch it on. During the first-run setup, presets replace such
 widgets with a fitting alternative.
 
 **Settings → Help & info → Check connections** shows the
@@ -177,8 +178,22 @@ default execution policy; a policy enforced by Group Policy still takes preceden
 **Codex retries:** when Codex reports an error it will retry itself, the task stays **running** and the error is only
 shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.
 
-**Usage refresh:** to keep the Claude usage display current, EmberDeck sends a minimal request (".", small model, no
-tools) through your Claude Code CLI every 15 minutes while the dashboard is open.
+**When EmberDeck checks the agents:** on start, when you open the **AI Center**, on **Refresh**, and every minute only
+while an **AI Development** or **Usage limits** widget or the AI Center is on screen or a task you started from
+EmberDeck is running. Otherwise no Codex or Claude Code process runs in the background. The Claude sign-in state is
+asked at most every 20 minutes (and at once after an error); a CLI that hangs is ended after 15 seconds. Codex
+installed through npm is found as well (EmberDeck starts the `codex.exe` inside the npm package, never the `codex.cmd`
+shim).
+
+**Usage refresh (optional, off by default):** Claude usage values arrive with every task EmberDeck runs and with the
+status line, and **Refresh** in the AI Center reads them through a minimal request (".", small model, no tools). With
+**Refresh Claude limits automatically** (AI Center, Claude) EmberDeck sends that request every 15 minutes while a
+limits or agent widget or the AI Center is open. Each such request counts against your Claude plan. Values older
+than their usual refresh interval are dimmed and show their time ("As of 14:05").
+
+**Notifications of observed sessions:** a finished answer in a Claude session you run outside EmberDeck becomes a
+notification only after a turn of a minute or longer; **Report every answer of observed sessions** (AI Center,
+Claude) reports every one. Questions and errors are always reported.
 
 **Limits:** Claude desktop does not provide usage data itself; the values come from the CLI. Approvals of sessions
 you started outside EmberDeck are shown but answered in the original session.

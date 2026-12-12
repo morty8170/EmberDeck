@@ -66,7 +66,8 @@ import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, 
 import { openGuidePage as openGuide } from "./GuidePage";
 import { AnalogClock } from "./AnalogClock";
 import { zoneOffset } from "./featureConfig";
-import { useCardSize } from "./featureHooks";
+import { useCardSize, useDemand } from "./featureHooks";
+import { limitsFreshness } from "./agentLimits";
 import { ChecklistWidget, NotesWidget } from "./NotesWidgets";
 import { PhotoFrame } from "./PhotoFrame";
 import { SleepTimerWidget } from "./SleepTimer";
@@ -994,8 +995,10 @@ export function AgentBadge({ session }: { session?: AgentSession }) {
 }
 export function AgentWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
   const { snapshot, requests } = useDeck();
+  useDemand("agents");
   const provider = widget.config.agent ?? "codex";
   const state = snapshot[provider];
+  const fresh = limitsFreshness(provider, state.limitsAt);
   const session = state.sessions.find(s => s.id === widget.config.pinnedSession)
     ?? state.sessions.find(s => (s.owned || provider === "claude") && ["running","waiting","starting"].includes(s.status))
     ?? state.sessions.find(s => s.owned || provider === "claude");
@@ -1009,10 +1012,11 @@ export function AgentWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =>
       {session?.step && <p className="development-step">{stepLabel(session.step)}</p>}
       <div className="development-output">{session?.output?.slice(-1800) || (session ? t("Die nächste Antwort erscheint hier.") : t("Aufgabe im KI-Center öffnen oder eine vorhandene Sitzung fortsetzen."))}</div>
     </div>
-    <div className="development-limits"><RateLimit window={state.limits?.rateLimits?.primary} label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}/>
-      <RateLimit window={state.limits?.rateLimits?.secondary} label={t("Woche")}/></div>
+    <div className={`development-limits${fresh.stale && fresh.at ? " stale" : ""}`}><RateLimit window={state.limits?.rateLimits?.primary} label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}/>
+      <RateLimit window={state.limits?.rateLimits?.secondary} label={t("Woche")}/>
+      {fresh.stale && fresh.at && <small className="limits-age">{t("Stand {time}", { time: fresh.at })}</small>}</div>
     <button className={pending.length ? "primary-button" : "secondary-button"} onClick={onOpen}>
-      {pending.length ? pending.length + " offene Anfrage" + (pending.length === 1 ? "" : "n") : t("Sitzungen öffnen")}<ChevronRight size={20}/>
+      {pending.length ? (pending.length === 1 ? t("1 offene Anfrage") : t("{n} offene Anfragen", { n: pending.length })) : t("Sitzungen öffnen")}<ChevronRight size={20}/>
     </button>
   </div>;
 }
@@ -1356,14 +1360,19 @@ export function LimitGauge({ window, label, short }: { window: RateWindow | unde
 }
 export function LimitsWidget({ widget }: { widget: Widget }) {
   const { snapshot } = useDeck();
+  useDemand("agents");
   const agents = ([["codex", "Codex"], ["claude", "Claude"]] as const).filter(([key]) => !widget.config.limitsAgent || widget.config.limitsAgent === key);
   // Flat cards: one row per agent (name | ring 5 h | ring week). Taller cards: agents side by side
   // (or stacked when narrow) with the text under larger rings. Sizes follow the card (container queries).
   return <div className={`limits-widget ${agents.length === 1 ? "single" : ""}`}>
     {agents.map(([key, name]) => {
       const limits = snapshot[key].limits?.rateLimits;
-      return <section key={key} className="limits-agent" aria-label={`${name} Nutzungslimits`}>
+      // Old values stay visible, dimmed and with their time ("Stand 14:05"), instead of looking current.
+      const fresh = limitsFreshness(key, snapshot[key].limitsAt);
+      const old = fresh.stale && fresh.at ? t("Stand {time}", { time: fresh.at }) : undefined;
+      return <section key={key} className={`limits-agent${old ? " stale" : ""}`} aria-label={t("{name} Nutzungslimits", { name }) + (old ? " · " + old : "")} title={old}>
         <h4>{name}</h4>
+        {old && <small className="limits-age" aria-hidden="true">{fresh.at}</small>}
         <div className="limits-gauges">
           <LimitGauge window={limits?.primary} label={t("5 Std.")} short="5 h" />
           <LimitGauge window={limits?.secondary} label={t("Woche")} short="Wo." />
@@ -1377,7 +1386,7 @@ export function NotificationsWidget({ onOpen }: { onOpen?: () => void }) {
   const waiting = requests.filter(request => !request.stale);
   if (waiting.length) return (
     <button className="waiting-requests" onClick={onOpen}>
-      <Bell/><span>{waiting.length === 1 ? t("Eine offene Anfrage") : waiting.length + " offene Anfragen"}</span><ChevronRight/>
+      <Bell/><span>{waiting.length === 1 ? t("Eine offene Anfrage") : t("{n} offene Anfragen", { n: waiting.length })}</span><ChevronRight/>
     </button>
   );
   const items = notifications.slice(0, 3);

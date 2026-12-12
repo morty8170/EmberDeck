@@ -56,7 +56,8 @@ public sealed class ClaudeTests : IDisposable
     public void HooksTrackLifecycleAndDeduplicateNotificationsPerTurn()
     {
         var notifications = Notifications;
-        var telemetry = new ClaudeTelemetry(notifications);
+        // Every turn reported (setting); the default filter for quick turns is covered in AgentProcessTests.
+        var telemetry = new ClaudeTelemetry(notifications) { NotifyEveryTurn = true };
         telemetry.Apply(Payload(), false, true);
         telemetry.Apply(Payload("UserPromptSubmit"), false, true);
         Assert.Equal("running", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());

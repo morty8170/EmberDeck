@@ -11,6 +11,10 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
     public JsonNode? Limits { get; private set; }
     public DateTimeOffset? LimitsAt { get; private set; }
     public DateTimeOffset? UpdatedAt { get; private set; }
+    /// <summary>Observed sessions report a finished answer only after a turn of at least this long, unless every turn is
+    /// wanted: in the terminal the person usually watches the answer arrive. Questions and errors are always reported.</summary>
+    public static readonly TimeSpan LongTurn = TimeSpan.FromSeconds(60);
+    public bool NotifyEveryTurn { get; set; }
 
     public JsonNode Apply(JsonNode input, bool statusLine, bool observed)
     {
@@ -68,6 +72,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
                 break;
             case "UserPromptSubmit":
                 session["turnNumber"] = ++turn;
+                session["turnStartedAt"] = now;
                 session["status"] = "running";
                 session["error"] = null;
                 if (Text(input["prompt"]) is { Length: > 0 } prompt) session["title"] = Clip(prompt, 200);
@@ -83,7 +88,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
                 session["status"] = "completed";
                 // Native sessions build their output from the stream; keep earlier turns there.
                 if (session["headless"]?.GetValue<bool>() != true) session["output"] = Clip(Text(input["last_assistant_message"]), 16000);
-                Notify(id, $"{turn}:stop", "Claude-Antwort beendet", cwd);
+                if (TurnWorthNotice(session, now)) Notify(id, $"{turn}:stop", "Claude-Antwort beendet", cwd);
                 break;
             case "StopFailure":
                 session["status"] = "error";
@@ -102,6 +107,12 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
         }
         return session;
     }
+
+    /// <summary>EmberDeck's own sessions always report the end of an answer; observed ones only after a long turn (or a
+    /// turn whose start was not seen), unless every turn is wanted.</summary>
+    private bool TurnWorthNotice(JsonNode session, DateTimeOffset now) =>
+        NotifyEveryTurn || session["owned"]?.GetValue<bool>() == true
+        || session["turnStartedAt"] is not JsonValue started || !started.TryGetValue<DateTimeOffset>(out var at) || now - at >= LongTurn;
 
     /// <summary>Account limits from a CLI "rate_limit_event" (stream-json); utilization is 0..1.</summary>
     public bool ApplyRateLimitEvent(JsonNode? info)

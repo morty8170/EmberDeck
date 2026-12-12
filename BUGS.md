@@ -58,6 +58,14 @@
   Claude settings allowed ran without asking.
 - Unreleased: A Codex error that Codex retries itself marked the task as failed, and the idle check then stopped the
   Codex app server in the middle of the task.
+- Unreleased: The Codex app server and `claude auth status` were started every minute, also in games and without any
+  agent view; without Codex an error went to the log every minute.
+- Unreleased: The Claude usage check spent a request on the Claude plan every 15 minutes without being asked for, and
+  limits counted as old after 3 minutes in the AI Center but never in the widgets.
+- Unreleased: Codex installed through npm was shown as not installed.
+- Unreleased: A hanging Claude command-line call stayed in the background after its time limit, and helper processes
+  (Codex app server, background Claude tasks) kept running after an EmberDeck crash.
+- Unreleased: Every answer of an observed Claude session became a notification.
 - Unreleased: A crash of the embedded browser (WebView2) left the deck empty until a restart, without a log entry.
 - Unreleased: An error in one widget emptied the whole interface (no dock, no settings) until a restart, and interface
   errors left no trace in the log.
