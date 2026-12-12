@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="docs/assets/download-de.png" width="300" alt="EmberDeck für Windows herunterladen"></a>
+  <a href="../../releases/latest"><img src="docs/assets/download-de.png" width="340" alt="EmberDeck für Windows herunterladen"></a>
 </p>
 
 <p align="center">

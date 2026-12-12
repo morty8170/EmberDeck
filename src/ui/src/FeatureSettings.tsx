@@ -57,7 +57,7 @@ function ClockSettings({ draft, setDraft }: Props) {
     {analog && <>
       <div className="clock-preview" aria-hidden="true"><AnalogFace date={new Date(2026, 0, 1, 10, 9, 36)} config={draft} showSeconds={draft.showSeconds ?? false} /></div>
       <ChoiceChips label={t("Zifferblatt")} value={draft.clockFace ?? "classic"} columns={4}
-        options={[["classic", t("Klassisch")], ["minimal", t("Schlicht")], ["ring", t("Ring")], ["dots", t("Punkte")]] as const}
+        options={[["classic", t("Klassisch")], ["minimal", t("Minimal")], ["ring", t("Ring")], ["dots", t("Punkte")]] as const}
         onChange={(clockFace) => setDraft({ ...draft, clockFace: clockFace === "classic" ? undefined : clockFace })} />
       <ChoiceChips label={t("Zahlen")} value={draft.clockNumbers ?? ((draft.clockFace ?? "classic") === "classic" ? "quarters" : "none")} columns={3}
         options={[["all", t("Alle")], ["quarters", t("12, 3, 6, 9")], ["none", t("Keine")]] as const}

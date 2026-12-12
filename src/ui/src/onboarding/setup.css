@@ -88,8 +88,10 @@
 /* Presets */
 .preset-step, .design-step { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 1.6fr); gap: 16px; }
 .design-step { grid-template-columns: minmax(330px, 1fr) minmax(0, 1.45fr); }
-.preset-list { min-height: 0; overflow-y: auto; display: grid; gap: 8px; align-content: start; padding-right: 4px; scrollbar-width: thin; }
-.preset-list button { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 76px; padding: 8px 12px 8px 8px; border-radius: 16px; text-align: left; background: #ffffff09; border: 1px solid #ffffff18; }
+/* A column of cards that each take their content's height (as grid rows they were sized too low, so the last line of a
+   description ran over the card's edge). */
+.preset-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; scrollbar-width: thin; }
+.preset-list button { flex: none; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 76px; padding: 8px 12px 8px 8px; border-radius: 16px; text-align: left; background: #ffffff09; border: 1px solid #ffffff18; }
 .preset-list button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .preset-list strong { display: flex; align-items: center; gap: 8px; font-size: calc(15px * var(--font-scale)); }
 .preset-list strong .preset-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

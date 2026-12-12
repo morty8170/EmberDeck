@@ -59,7 +59,7 @@
 }
 .sensor-caption strong small {
   font-size: calc(10px * var(--font-scale));
-  color: #9da2ad;
+  color: var(--muted);
   margin-left: 5px;
   font-weight: 400;
 }
@@ -78,7 +78,7 @@
 }
 .sensor-source {
   font-size: calc(9px * var(--font-scale));
-  color: #9499a4;
+  color: var(--muted);
   display: block;
   margin-top: auto;
   padding-top: 3px;
@@ -299,7 +299,7 @@
   align-items: center;
   gap: 5px;
   font-size: calc(9px * var(--font-scale));
-  color: #a6bbaa;
+  color: var(--muted);
   white-space: nowrap;
   margin-left: auto;
 }
@@ -314,7 +314,7 @@
   background: var(--accent);
 }
 .agent-badge.saved {
-  color: #989fa9;
+  color: var(--muted);
 }
 .agent-badge.saved .status-dot {
   background: #858e9a;
@@ -483,15 +483,20 @@
 .notification-preview {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 8px;
   height: 100%;
-  /* "safe": when the list is taller than the card, cut the last entry, never the first one under the title. */
+  /* "safe": when the list is taller than the card, never move the first entry up under the title. An entry that does
+     not fit completely wraps into a second column outside the card (hidden), instead of being cut at the card's edge. */
   justify-content: safe center;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow: hidden;
 }
 .notification-preview > div {
   display: flex;
   gap: 9px;
   align-items: flex-start;
+  width: 100%;
 }
 .notification-preview > div > .status-dot {
   margin-top: 7px;
@@ -546,7 +551,7 @@
 }
 .weather-now span {
   font-size: calc(10px * var(--font-scale));
-  color: #b0b8c5;
+  color: var(--muted);
 }
 .forecast {
   display: grid;
@@ -561,7 +566,7 @@
 }
 .forecast span {
   font-size: calc(9px * var(--font-scale));
-  color: #99a5b6;
+  color: var(--muted);
 }
 .forecast strong {
   font-size: calc(16px * var(--font-scale));

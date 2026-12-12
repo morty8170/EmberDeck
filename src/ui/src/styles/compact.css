@@ -136,9 +136,13 @@
     gap: 3px;
   }
   .notification-preview {
-    gap: 10px;
+    gap: 8px;
   }
   .notification-preview > div:nth-child(n + 3) {
+    display: none;
+  }
+  /* Two whole entries instead of one and a cut one: the source line goes first. */
+  .notification-preview small {
     display: none;
   }
 }

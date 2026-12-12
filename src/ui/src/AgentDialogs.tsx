@@ -325,7 +325,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                 <Toggle checked={profile.settings.claudeLimitsAuto === true}
                   onChange={(on) => update((p) => { p.settings.claudeLimitsAuto = on; })}
                   label={t("Claude-Limits automatisch aktualisieren")}
-                  detail={t("Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo, solange ein Limits- oder Agent-Widget oder dieses Center offen ist.")} />
+                  detail={t("Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo, solange ein Limits- oder Agent-Widget, die Ansicht Development oder dieses Center offen ist.")} />
               )}
               {state.limitsAt && <p className="muted"><small>{t("Stand:")}{" "}{new Date(state.limitsAt).toLocaleString(locale())}</small></p>}
             </div>

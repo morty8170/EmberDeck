@@ -240,8 +240,8 @@ preview are listed with a note, and from 21 files on the rest is counted ("… 5
 shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.
 
 **When EmberDeck checks the agents:** on start, when you open the **AI Center**, on **Refresh**, and every minute only
-while an **AI Center** or **Usage limits** widget or the AI Center window is on screen or a task you started from
-EmberDeck is running. Otherwise no Codex or Claude Code process runs in the background. The Claude sign-in state is
+while an **AI Center** or **Usage limits** widget, the **Development** view or the AI Center window is on screen or a
+task you started from EmberDeck is running. Otherwise no Codex or Claude Code process runs in the background. The Claude sign-in state is
 asked at most every 20 minutes (and at once after an error); a CLI that hangs is ended after 15 seconds. Codex
 installed through npm is found as well (EmberDeck starts the `codex.exe` inside the npm package, never the `codex.cmd`
 shim).
@@ -249,8 +249,9 @@ shim).
 **Usage refresh (optional, off by default):** Claude usage values arrive with every task EmberDeck runs and with the
 status line, and **Refresh** in the AI Center reads them through a minimal request (".", small model, no tools). With
 **Refresh Claude limits automatically** (AI Center, Claude) EmberDeck sends that request every 15 minutes while a
-limits or agent widget or the AI Center is open. Each such request counts against your Claude plan. Values older
-than their usual refresh interval are dimmed and show their time ("As of 14:05").
+limits or agent widget, the **Development** view or the AI Center is open. Each such request counts against your
+Claude plan. Values older than their usual refresh interval are dimmed and show their time ("As of 14:05"), in the
+widgets, the AI Center and the **Development** view alike.
 
 **Pace forecast:** each usage window also shows whether it lasts until its reset at the current pace: **Lasts until
 reset**, **Tight until reset** or **Full in ~1 h 20 min**. EmberDeck works this out from the share already used and

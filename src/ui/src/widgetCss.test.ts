@@ -26,6 +26,16 @@ describe("widget stylesheet", () => {
     }
   });
 
+  it("shows only notification entries that fit whole, never one cut at the card's edge", () => {
+    // Measured with demo data (Edge, 1280 x 720 to 800 x 480): the last entry ran 12 px past the list into the card's
+    // padding. Entries that do not fit wrap into a hidden second column; low cards drop the source line first.
+    const list = bodies(".notification-preview").join();
+    expect(list).toMatch(/flex-wrap:\s*wrap/);
+    expect(list).toMatch(/overflow:\s*hidden/);
+    expect(bodies(".notification-preview > div").join()).toMatch(/width:\s*100%/);
+    expect(css).toMatch(/@container \(height < 230px\) \{[^@]*\.notification-preview small \{\s*display: none;/);
+  });
+
   it("keeps the AI Development button at the bottom and lets the other parts give way", () => {
     expect(bodies(".app .widget .development-card > button").join()).toMatch(/flex:\s*none/);
     expect(css).toMatch(/@container deck-widget \(max-height: 330px\) \{ \.app \.widget \.development-task \{ display: none; \} \}/);

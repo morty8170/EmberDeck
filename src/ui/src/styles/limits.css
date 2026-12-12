@@ -16,15 +16,18 @@
 .app .limit-gauge.critical .limit-ring strong { color: #ffb0a6; }
 .app .limit-gauge.empty .limit-ring strong { color: #a99fa7; }
 .app .limit-ring strong { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--ring) * .3); font-weight: 700; font-variant-numeric: tabular-nums; color: #fff8f1; line-height: 1; }
-.app .limit-ring strong small { font-size: .55em; font-weight: 600; margin-left: 1px; color: #d9ccd4; }
+.app .limit-ring strong small { font-size: .55em; font-weight: 600; margin-left: 1px; color: var(--muted); }
 .app .limit-text { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
 .app .limit-text > span { font-size: calc(clamp(13px, 3cqw, 17px) * var(--font-scale)); font-weight: 600; color: #e9dfe2; white-space: nowrap; }
 .app .limit-text small { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: calc(clamp(12px, 2.6cqw, 15px) * var(--font-scale)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app .limit-text small svg { flex-shrink: 0; opacity: .8; }
 .app .limit-label-short { display: none; }
-/* Old limits stay visible but dimmed, with their time in the corner (out of the layout flow, so no card grows). */
-.app .limits-agent, .development-limits { position: relative; }
-.app .limits-agent.stale .limits-gauges, .development-limits.stale .rate-limit { opacity: .62; }
+/* Old limits stay visible but dimmed, with their time in the corner (out of the layout flow, so no card grows). Only the
+   rings and meters fade; the numbers turn secondary-text grey instead, so they keep 4.5:1 (see-through text fell to
+   2.2:1 on light cards). */
+.app .limits-agent, .development-limits, .agent-card-limits { position: relative; }
+.app .limits-agent.stale .limit-ring svg, .development-limits.stale .meter, .agent-card-limits.stale .limit-ring svg { opacity: .5; }
+.app .limits-agent.stale :is(.limit-ring strong, .limit-text > span), .development-limits.stale .limit-value, .agent-card-limits.stale :is(.limit-ring strong, .limit-text > span) { color: var(--muted); }
 .app .limits-age { position: absolute; top: 4px; right: 10px; line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
 .development-limits .limits-age { top: 1px; right: 0; }
 /* Tall and narrow: agents stacked. */

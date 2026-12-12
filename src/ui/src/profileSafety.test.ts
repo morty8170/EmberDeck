@@ -126,7 +126,7 @@ describe("export for sharing", () => {
     const p = defaultProfile();
     const custom = (): CustomWidget => ({ layout: "row", blocks: [
       { id: "b1", type: "button", label: "Licht", action: { kind: "ha", entity: "light.probe_room" } },
-      { id: "b2", type: "button", label: "Kamera", action: { kind: "url", url: "https://cam.example.com/view?token=PROBETOKEN#live" }, longAction: { kind: "url", url: "https://user:PROBEPASS@nas:5001/admin" } },
+      { id: "b2", type: "button", label: "Kamera", action: { kind: "url", url: "https://cam.example.com/view?token=PROBETOKEN#live" }, longAction: { kind: "url", url: "https://user:PROBEPASS@example.com:5001/admin" } },
       { id: "b3", type: "value", label: "Temperatur", source: { kind: "ha", entity: "sensor.probe_temp" } },
       { id: "b4", type: "value", label: "Mittel", source: { kind: "formula", expr: "a", vars: { a: { kind: "ha", entity: "sensor.probe_inner" } } } },
       { id: "b5", type: "button", label: "Stumm", action: { kind: "deck", action: "micMute" } },
@@ -146,7 +146,7 @@ describe("export for sharing", () => {
     const blocks = shared.layouts.standard[0].widgets[0].config.custom!.blocks;
     expect(blocks[0].action).toEqual({ kind: "ha", entity: "" });                       // the button stays
     expect(blocks[1].action).toEqual({ kind: "url", url: "https://cam.example.com/view" });
-    expect(blocks[1].longAction).toEqual({ kind: "url", url: "https://nas:5001/admin" });
+    expect(blocks[1].longAction).toEqual({ kind: "url", url: "https://example.com:5001/admin" });
     expect(blocks[4].action).toEqual({ kind: "deck", action: "micMute" });
     expect(shared.layouts.standard[0].widgets[1].config.longPress).toEqual({ kind: "url", url: "https://router.example.com/admin" });
     expect(shared.settings.widgetTemplates![0].custom.blocks[1].action).toEqual({ kind: "url", url: "https://cam.example.com/view" });

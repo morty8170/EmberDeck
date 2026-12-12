@@ -10,8 +10,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 - Profile export: **Leave out personal data** (on by default) makes a file you can share without your weather
   location, monitor, hotkeys, game processes, program paths and addresses of shortcuts, notes, checklists, picture
-  folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
-  complete backup.
+  folders, feed addresses, repositories, favourites and Home Assistant devices, also those in built widgets, widget
+  templates and long-press actions, whose web addresses keep only scheme, host and path. Switched off, the export
+  stays a complete backup.
 - **Settings → Help & info → Remove EmberDeck completely**: EmberDeck first takes back, for your Windows account, what
   it changed (taskbar setting, autostart, Claude Code hooks), optionally deletes settings, dashboards and saved
   credentials, and then starts the uninstaller. This also works when Windows asks for another administrator's password,
@@ -462,6 +463,15 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Widget builder: rules for on/off values (playing, muted, do not disturb) offer **on (1)** and **off (0)**.
 - Light themes: notification previews in widgets use the theme's secondary text colour, and a low battery shows in a
   darker red that stays readable.
+- Secondary text (times, units, sources, states) follows each theme and keeps a contrast of at least 4.5:1 on its
+  cards: darker in light themes, brighter in the dark themes with a picture behind the glass (strongest in **Winter
+  magic**). Weather hours, sensor units, the sensor source, mixer and widget builder units, price changes, Steam
+  friends in a game and minimised windows use it too; old usage limits fade their rings, not their numbers. Measured
+  with demo data at 1280 × 720: 41 widget texts below 4.5:1 across the ten themes instead of 176 (Honey bear 6 instead
+  of 53); the rest are texts in the accent colour, the faded avatars of muted Discord members and a few small units.
+- Setup: the screen, template, "how to take over" and theme choices are one Tab stop each; the arrow keys, Home and
+  End choose.
+- The **Clock: Analog** dial "Plain" is called **Minimal**.
 
 ### Fixed
 
@@ -743,6 +753,22 @@ behaviour; a patch version (0.x.y) only fixes things.
   numbers ("1.999", "7"), and texts like "0x10" were read as numbers. State words (playing, paused, muted, nobody) and
   PC action names were German in the English interface; a text rule such as "= pausiert" now also matches after a
   language change.
+- Light themes: in **Integrations** and **Home Assistant** the rows for a saved key or token and "… is connected" were
+  dark boxes with dark text, together with **Replace**, **Remove** and **Disconnect**.
+- Messages at start (profile repaired, profile from the previous version) came in the language of the last session
+  instead of the profile's language.
+- **Development** view: the agent cards did not keep the agents up to date (their limits froze) and showed old limits
+  as current; they now refresh like the widgets and show old values dimmed with "As of …". The approval button read
+  "2 Approvaln open" in English.
+- Spotify library: while Spotify did not answer, an error message came every 15 seconds; the tabs already say why.
+- A dashboard without Spotify wrote a Spotify error to the log at start.
+- The **Flat dark** theme was called "Plain" in the English interface.
+- A **Shortcuts** widget showing a group without shortcuts (renamed, or its last shortcut deleted) was an empty card;
+  it now says so and leads to the shortcut settings.
+- Setup: the description of the recommended template ran over the card's edge. **Settings**: the section list kept an
+  older scroll position, so its top entry was cut in half. The **Notifications** widget cut its last entry at the
+  card's edge; it now shows only entries that fit (on low cards without the source line).
+- The German download button in the README broke onto two lines.
 
 ### Security
 

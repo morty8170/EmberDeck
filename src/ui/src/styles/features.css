@@ -377,8 +377,9 @@
 .market-values { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 .market-values strong { font-size: calc(15px * var(--font-scale)); }
 .market-change { font-size: max(12px, calc(12px * var(--font-scale))); color: var(--muted); display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
-.market-change.up { color: #7fd18a; }
-.market-change.down { color: #ef6a5e; }
+/* Light enough for 4.5:1 on the glass cards (#ef6a5e gave 3.7:1); light themes turn them darker by the same step. */
+.market-change.up { color: #a3e8ab; }
+.market-change.down { color: #ff9b8f; }
 .market-spark { width: 78px; height: 30px; }
 .market-spark polyline { fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .market-spark.up polyline { stroke: #7fd18a; }
@@ -474,7 +475,7 @@
 .friend-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .friend-text strong { font-size: calc(14px * var(--font-scale)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .friend-text small { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.friend-text small.ingame { color: #b7d86b; }
+.friend-text small.ingame { color: #c9e68f; }
 .friends-widget.small { justify-content: center; align-items: center; }
 .friends-count { display: flex; align-items: baseline; gap: 4px 6px; flex-wrap: wrap; justify-content: center; }
 .friends-count strong { font-size: calc(22px * var(--font-scale)); }
@@ -625,11 +626,8 @@
 .saved-secret-text small { color: var(--muted); font-size: 12px; }
 .saved-secret-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .saved-secret-actions .secondary-button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
-:root[data-scheme="light"] .connected-banner { background: color-mix(in srgb, #2f9e4f 12%, #ffffff); border-color: color-mix(in srgb, #2f9e4f 40%, transparent); }
-:root[data-scheme="light"] .connected-banner-icon { background: #2f9e4f; color: #fff; }
-:root[data-scheme="light"] .service-state.ok, :root[data-scheme="light"] .saved-secret-icon { color: #23803f; }
-:root[data-scheme="light"] .saved-secret { background: #f4f0f2; border-color: #d9cfd4; }
-:root[data-scheme="light"] .saved-secret-icon { background: #e9e2e6; }
+/* No light overrides here: the colour step (themableColors.ts) turns these dark colours into the light theme's; light
+   literals in a light-scheme rule would be turned dark again (unreadable dark boxes). */
 .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
 .steps code { font-family: Consolas, "Cascadia Mono", monospace; background: #1d1a1f; padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
 

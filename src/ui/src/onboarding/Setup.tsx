@@ -212,6 +212,8 @@ function DisplayStep({ monitors, beforeNext }: { monitors: MonitorInfo[]; before
   const [selected, setSelected] = useState(profile.settings.displayId || recommended?.id || "");
   // Off on a first run (fullscreen is false until a screen was chosen); a re-run keeps a window chosen before.
   const [windowed, setWindowed] = useState(!!profile.settings.displayId && !profile.settings.fullscreen);
+  // One Tab stop for the screens, arrow keys choose (radioGroup.ts).
+  const screens = useRadioGroup(monitors.map((m) => m.id), selected);
   const bounds = useMemo(() => {
     const xs = monitors.flatMap((m) => [m.x, m.x + m.width]), ys = monitors.flatMap((m) => [m.y, m.y + m.height]);
     return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
@@ -231,8 +233,8 @@ function DisplayStep({ monitors, beforeNext }: { monitors: MonitorInfo[]; before
     return () => { beforeNext.current = null; };
   });
   return <div className="display-step">
-    <div className="monitor-map" role="radiogroup" aria-label={t("Bildschirm für EmberDeck")} style={{ aspectRatio: `${bounds.w} / ${bounds.h}` }}>
-      {monitors.map((m) => <button key={m.id} role="radio" aria-checked={selected === m.id} className={selected === m.id ? "active" : ""}
+    <div className="monitor-map" role="radiogroup" aria-label={t("Bildschirm für EmberDeck")} style={{ aspectRatio: `${bounds.w} / ${bounds.h}` }} onKeyDown={screens.onKeyDown}>
+      {monitors.map((m, index) => <button key={m.id} role="radio" aria-checked={selected === m.id} tabIndex={screens.tabIndex(index)} className={selected === m.id ? "active" : ""}
         aria-label={`${monitorName(m)}, ${m.width} × ${m.height}${m.primary ? t(", Hauptbildschirm") : ""}`}
         style={{ left: `${((m.x - bounds.x) / bounds.w) * 100}%`, top: `${((m.y - bounds.y) / bounds.h) * 100}%`, width: `${(m.width / bounds.w) * 100}%`, height: `${(m.height / bounds.h) * 100}%` }}
         onClick={() => setSelected(m.id)}>
@@ -273,9 +275,12 @@ function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
   const caps = useMemo(() => capabilitiesFrom(snapshot, profile.settings), [snapshot, profile.settings]);
   const pages = usePresetPages(selected, caps);
   const missing = presetNeeds(selected).filter((need) => !caps.has(need));
+  // One Tab stop per group, arrow keys choose (radioGroup.ts).
+  const presets = useRadioGroup(options.map((p) => p.id), selected.id);
+  const applies = useRadioGroup(["add", "replace"] as const, apply);
   return <div className="preset-step">
-    <div className="preset-list" role="radiogroup" aria-label={t("Dashboard-Vorlagen")}>
-      {options.map((p, i) => <button key={p.id} role="radio" aria-checked={p.id === selected.id} className={p.id === selected.id ? "active" : ""} onClick={() => onSelect(p.id)}>
+    <div className="preset-list" role="radiogroup" aria-label={t("Dashboard-Vorlagen")} onKeyDown={presets.onKeyDown}>
+      {options.map((p, i) => <button key={p.id} role="radio" aria-checked={p.id === selected.id} tabIndex={presets.tabIndex(i)} className={p.id === selected.id ? "active" : ""} onClick={() => onSelect(p.id)}>
         <PresetSketch preset={p} />
         <span><strong><span className="preset-name">{p.name}</span>{i === 0 && <em>{t("Empfohlen")}</em>}</strong><small>{p.tagline}</small></span>
       </button>)}
@@ -285,9 +290,9 @@ function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
       {/* The list shortens descriptions; the chosen one is shown in full here. */}
       <p className="preset-tagline">{selected.tagline}</p>
       {missing.length > 0 && <p className="setup-note">{t("Ohne {needs} zeigt die Vorlage an dieser Stelle ein anderes Widget. Verbinden kannst du es im Schritt „Verbindungen“.", { needs: missing.map((m) => capabilityLabels[m]).join(t(" und ")) })}</p>}
-      {rerun && <div className="setup-row" role="radiogroup" aria-label={t("Wie übernehmen")}>
-        <button role="radio" aria-checked={apply === "add"} className={`setup-chip ${apply === "add" ? "active" : ""}`} onClick={() => onApply("add")}>{t("Als neue Seiten hinzufügen")}</button>
-        <button role="radio" aria-checked={apply === "replace"} className={`setup-chip ${apply === "replace" ? "active" : ""}`} onClick={() => onApply("replace")}>{t("Start-Seiten ersetzen")}</button>
+      {rerun && <div className="setup-row" role="radiogroup" aria-label={t("Wie übernehmen")} onKeyDown={applies.onKeyDown}>
+        <button role="radio" aria-checked={apply === "add"} tabIndex={applies.tabIndex(0)} className={`setup-chip ${apply === "add" ? "active" : ""}`} onClick={() => onApply("add")}>{t("Als neue Seiten hinzufügen")}</button>
+        <button role="radio" aria-checked={apply === "replace"} tabIndex={applies.tabIndex(1)} className={`setup-chip ${apply === "replace" ? "active" : ""}`} onClick={() => onApply("replace")}>{t("Start-Seiten ersetzen")}</button>
       </div>}
       {rerun && <p className="setup-note">{t("Vor dem Übernehmen wird dein jetziges Dashboard als Profil gesichert (Einstellungen → Seiten & Profile).")}</p>}
     </div>
@@ -304,11 +309,13 @@ function DesignStep({ preset, orientation }: { preset: DashboardPreset; orientat
   const caps = useMemo(() => capabilitiesFrom(snapshot, s), [snapshot, s]);
   const pages = usePresetPages(preset, caps);
   const density = densities.find((x) => x.gap === s.gap && x.radius === s.radius)?.id;
+  // One Tab stop for the themes, arrow keys choose (radioGroup.ts).
+  const themes = useRadioGroup(themePacks.map((pack) => pack.id), d.pack.id);
   return <div className="design-step">
     <div className="design-controls">
       {orientation && <OrientationChoice />}
-      <div className="theme-chips" role="radiogroup" aria-label="Theme">
-        {themePacks.map((pack) => <button key={pack.id} role="radio" aria-checked={d.pack.id === pack.id} className={d.pack.id === pack.id ? "active" : ""}
+      <div className="theme-chips" role="radiogroup" aria-label="Theme" onKeyDown={themes.onKeyDown}>
+        {themePacks.map((pack, index) => <button key={pack.id} role="radio" aria-checked={d.pack.id === pack.id} tabIndex={themes.tabIndex(index)} className={d.pack.id === pack.id ? "active" : ""}
           onClick={() => update((p) => applyStyle(p.settings, pack.id, d.pack.id === pack.id ? d.scheme : pack.scheme))}>
           <span className="theme-thumb"><BackgroundArt id={pack.scene} scheme={d.pack.id === pack.id ? d.scheme : pack.scheme} /></span>{pack.name}
         </button>)}

@@ -57,7 +57,8 @@
 .windows-widget { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .window-tile { display: flex; gap: 6px; }
 .window-focus { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; text-align: left; background: #2a252b; border: 1px solid #51464e; border-radius: 14px; }
-.window-tile.minimized .window-focus { opacity: .75; }
+/* Minimised: the icon fades, the text stays readable (it says "minimiert"; see-through text fell below 4.5:1). */
+.window-tile.minimized .window-icon { opacity: .6; }
 .window-icon { width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; }
 .window-icon img { width: 32px; height: 32px; object-fit: contain; }
 .window-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
