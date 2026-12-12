@@ -44,6 +44,11 @@
 
 ## Fixed
 
+- Unreleased: A Discord pop-out stayed "always on top" after EmberDeck ended unexpectedly; many Discord mentions created
+  one notification each.
+- Unreleased: Games without artwork were looked up on every start; a short network outage hid covers until a restart.
+- Unreleased: Own Wallpaper Engine projects were missing, and Wallpaper Engine installed later was only found after a
+  restart.
 - Unreleased: Full screen did not cover panels below 800 × 480 at their scaling (portrait 600 × 1024, bar panels, small
   panels at high scaling); the window-mode minimum size stayed active.
 - Unreleased: **Screens off** waited for every window on the PC and could freeze the dashboard on a hanging program.

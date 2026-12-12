@@ -177,6 +177,8 @@ export const enHost: Record<string, string> = {
   "CPU-Temperatur und FPS fehlen, weil Windows den EmberDeck-Dienst nicht startet. Alles andere funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "CPU temperature and FPS are missing because Windows does not start the EmberDeck service. Everything else works. More under Settings → Security & compatibility.",
   "Windows blockiert einen EmberDeck-Baustein": "Windows blocks an EmberDeck component",
   "Einzelne Funktionen können fehlen, der Rest funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "Some features may be missing; the rest works. More under Settings → Security & compatibility.",
+  // Discord mentions of one channel in a row (MentionGroups)
+  "{count} Erwähnungen – zuletzt: {body}": "{count} mentions – latest: {body}",
   // FPS permission (MainWindow.PermitFpsAsync)
   "Windows nennt das angemeldete Konto nicht.": "Windows does not report the signed-in account.",
   "Ungültige Konto-ID.": "Invalid account ID.",

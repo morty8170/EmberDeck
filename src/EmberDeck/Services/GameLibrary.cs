@@ -23,8 +23,32 @@ public sealed partial class GameService
         return _games;
     }
 
-    /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after a minute.</summary>
-    public object Refresh() { _refreshed = default; return Library(); }
+    /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after a minute. Artwork that was not
+    /// found is looked for again as well.</summary>
+    public object Refresh() { _refreshed = default; ForgetMissingArtwork(); return Library(); }
+
+    // ---------- Negative cache for artwork: a game without cover or hero is not asked for again on every start ----------
+    /// <summary>How long "no artwork found" is remembered. Only a definite miss (every source answered without a picture)
+    /// is remembered; a network error is not, so a short outage never hides covers.</summary>
+    internal static readonly TimeSpan ArtworkMissingFor = TimeSpan.FromHours(24);
+    internal static bool StillMissing(DateTime markedUtc, DateTime nowUtc) => nowUtc >= markedUtc && nowUtc - markedUtc < ArtworkMissingFor;
+    private static string ArtworkFolder => Path.Combine(AppPaths.Root, "artwork");
+    private bool RecentlyMissing(string key)
+    {
+        var marker = CacheBase(key) + ".none";
+        return File.Exists(marker) && StillMissing(File.GetLastWriteTimeUtc(marker), DateTime.UtcNow);
+    }
+    private void MarkMissing(string key)
+    {
+        try { Directory.CreateDirectory(_cache); File.WriteAllText(CacheBase(key) + ".none", ""); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-artwork-marker", ex); }
+    }
+    /// <summary>Forgets every "no artwork" marker ("Neu einlesen", a new SteamGridDB key).</summary>
+    internal static void ForgetMissingArtwork()
+    {
+        try { if (Directory.Exists(ArtworkFolder)) foreach (var marker in Directory.EnumerateFiles(ArtworkFolder, "*.none")) File.Delete(marker); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-artwork-marker", ex); }
+    }
 
     public object Library() => Installed()
         .Where(g => !NotGames.Contains(g.Id) && Directory.Exists(g.InstallPath))
@@ -64,6 +88,7 @@ public sealed partial class GameService
         var icon = CacheBase("icon:" + id) + ".png";
         if (File.Exists(icon) && DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && !CredentialStore.HasOwn("steamgriddb-key"))
             return "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(icon));
+        if (RecentlyMissing("cover:" + id)) return null;
         await _coverGate.WaitAsync();
         try
         {
@@ -80,6 +105,7 @@ public sealed partial class GameService
                 await File.WriteAllBytesAsync(icon, png);
                 return "data:image/png;base64," + Convert.ToBase64String(png);
             }
+            MarkMissing("cover:" + id);
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
@@ -95,6 +121,7 @@ public sealed partial class GameService
         if (game == null) return null;
         var file = CacheBase("hero:" + id) + ".jpg";
         if (File.Exists(file)) return "data:image/jpeg;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
+        if (RecentlyMissing("hero:" + id)) return null;
         await _coverGate.WaitAsync();
         try
         {
@@ -126,6 +153,7 @@ public sealed partial class GameService
                 await File.WriteAllBytesAsync(file, jpeg);
                 return "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
             }
+            MarkMissing("hero:" + id);
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)

@@ -21,6 +21,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   the same either way.
 - A new profile starts with **Reduce motion** on when Windows' animation effects are off, and with a 12-hour clock
   where the region uses one. Existing profiles are not changed.
+- Wallpaper Engine (optional): your own projects (made or imported in Wallpaper Engine) appear next to the subscribed
+  Workshop items, and Wallpaper Engine installed while EmberDeck runs is found when you open the choice.
 
 ### Changed
 
@@ -120,6 +122,13 @@ behaviour; a patch version (0.x.y) only fixes things.
   even when adding the account to "Performance Log Users" failed (seen with some Microsoft and work accounts). The
   account is now added by its ID, the membership is checked, and a failure says so and points to the installation for
   all users.
+- Discord (optional, text channels): many mentions in a short time created one notification each. Mentions from the
+  same channel within half an hour now update one notification with a count.
+- Discord (optional): if EmberDeck ended unexpectedly while a Discord pop-out was moved onto the panel, the window stayed
+  "always on top". The next start puts it back to normal.
+- Game library: games without artwork were looked up again on every start, while a short network outage left covers
+  empty until EmberDeck restarted. A game without artwork is now only looked up again after a day (or with **Read
+  again**, or a new SteamGridDB key), and a cover that failed to load is tried again after ten minutes.
 
 ## [0.25.2] - 2026-12-12
 

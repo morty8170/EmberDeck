@@ -167,7 +167,9 @@ the theme's colours; every colour can be reset on its own. Save the result as yo
 `*.emberdeck-theme.json`, and give each view its own theme (for example a darker one for Standby).
 
 **Settings → Backgrounds** uses one of the drawn scenes or your own picture or GIF, a video, a slideshow from a folder
-or a Wallpaper Engine item (video and web wallpapers play live, scene wallpapers show their preview). Brightness, tint,
+or a Wallpaper Engine item (optional: subscribed Workshop items and your own projects; video and web wallpapers play
+live, scene wallpapers show their preview). Wallpaper Engine installed while EmberDeck runs is found when you open the
+choice. Brightness, tint,
 dimming and blur are adjustable. **Appearance** sets the language, display size, text size, spacing, corner radius,
 card style (glass, solid, no fill or outline only), fonts and reduced motion or transparency.
 

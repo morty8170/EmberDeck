@@ -366,7 +366,7 @@ export const en: Record<string, string> = {
   "Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home, auf einem eigenen kleinen Bildschirm.": "Your touch dashboard for performance, music, games and smart home, on its own small screen.",
   "Dein Wetter": "Your weather",
   "Dein Wetter, dein Standort": "Your weather, your location",
-  "Deine abonnierten Hintergründe aus dem Steam Workshop.": "Your subscribed backgrounds from the Steam Workshop.",
+  "Deine abonnierten Hintergründe aus dem Steam Workshop und deine eigenen Wallpaper-Engine-Projekte.": "Your subscribed backgrounds from the Steam Workshop and your own Wallpaper Engine projects.",
   "Deine Auswahl gilt bis sich deine Aktivität ändert.": "Your choice stays until your activity changes.",
   "Deine Freigabe ist gefragt": "Your approval is needed",
   "Deine installierten Spiele zum Starten, beim Spielen das laufende Spiel.": "Your installed games to start; while playing, the running game.",

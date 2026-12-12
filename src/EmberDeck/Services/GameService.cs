@@ -41,6 +41,7 @@ public sealed partial class GameService : IDisposable
         if (args["remove"]?.GetValue<bool>() == true || key.Length == 0) CredentialStore.Delete("steamgriddb-key");
         else if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace)) throw new InvalidDataException("SteamGridDB-API-Schlüssel ist ungültig.");
         else CredentialStore.Write("steamgriddb-key", key);
+        ForgetMissingArtwork(); // another source now: look for missing artwork again
         return Status();
     }
 

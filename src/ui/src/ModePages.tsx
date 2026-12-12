@@ -25,6 +25,7 @@ import {
 } from "./widgets";
 import type { GamingStat, Mode, Widget } from "./types";
 import { locale, t } from "./i18n";
+import { heroCache } from "./artworkCache";
 /** Stats on the Gaming page unless chosen otherwise in the settings. */
 export const defaultGamingStats: GamingStat[] = ["fps", "cpu", "gpu", "ram"];
 
@@ -58,7 +59,6 @@ export function ModePage({ mode, onOpen }: { mode: Mode; onOpen: PanelOpener }) 
 }
 
 /* ===================================== Gaming ===================================== */
-const heroCache = new Map<string, string | null>();
 const ago = (seconds: number) => {
   const days = Math.floor((Date.now() / 1000 - seconds) / 86_400);
   return days <= 0 ? t("heute") : days === 1 ? t("gestern") : t("vor {days} Tagen", { days: days });

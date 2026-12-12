@@ -34,6 +34,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
 | `webview\` | Cache and storage of the embedded interface (WebView2) | Your Windows user profile |
 | `backgrounds.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
+| `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
 
 If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.consolelauncher`), EmberDeck reads its game
 library and artwork cache (read-only) and can reuse the Discord application it stored in the Windows Credential Manager,

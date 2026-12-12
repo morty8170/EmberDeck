@@ -88,7 +88,8 @@ public partial class MainWindow : Window
         _discordConnection.VoiceChanged += () => Dispatcher.BeginInvoke(() => _ = PushDiscordAsync());
         // Text channels (opt-in): new messages of the open channel go straight to the dashboard; mentions become notices.
         _discordConnection.TextChanged += (evt, message) => Dispatcher.BeginInvoke(() => { if (!_closed) Emit("discordText", new JsonObject { ["evt"] = evt, ["message"] = message }); });
-        _discordConnection.Mentioned += (title, body) => Dispatcher.BeginInvoke(() => _notifications.Add("discord-mention:" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "Discord", title, body, "normal"));
+        // One notice per channel: further mentions there replace it with a count (MentionGroups).
+        _discordConnection.Mentioned += (key, title, body) => Dispatcher.BeginInvoke(() => _notifications.Replace("discord-mention:" + key + ":", "Discord", title, body, "normal"));
         _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
         _games.SetManual(_profile);
         _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
@@ -161,8 +162,8 @@ public partial class MainWindow : Window
         core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;
         core.SetVirtualHostNameToFolderMapping("emberdeck.local", Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.DenyCors);
         core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://emberdeck.local/", StringComparison.Ordinal)) e.Cancel = true; };
-        // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.
-        core.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal)) e.Cancel = true; };
+        // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe, Workshop or own projects), nothing from outside.
+        core.FrameNavigationStarting += (_, e) => { if (!BackgroundService.IsWallpaperFrame(e.Uri)) e.Cancel = true; };
         _backgrounds.Attach(core);
         _photos.Attach(core);
         _covers.Attach(core);
@@ -559,7 +560,7 @@ public partial class MainWindow : Window
                 "background.pick" => _backgrounds.Pick(this, args["kind"]?.GetValue<string>() ?? "image"),
                 "background.pickFolder" => _backgrounds.PickFolder(this),
                 "background.folder" => _backgrounds.Slides(),
-                "wallpaper.list" => await Task.Run(_backgrounds.Wallpapers),
+                "wallpaper.list" => await _backgrounds.WallpapersAsync(),
                 "fonts.list" => Fonts(),
                 "theme.export" => ExportTheme(args),
                 "json.export" => ExportJson(args),

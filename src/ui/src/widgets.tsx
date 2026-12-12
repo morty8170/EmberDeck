@@ -107,6 +107,7 @@ import type {
 } from "./types";
 import { defaultControlTiles } from "./types";
 import { locale, t } from "./i18n";
+import { coverCache } from "./artworkCache";
 import { FitLabel } from "./FitLabel";
 import { hardwareLabels } from "./hardwareNames";
 
@@ -246,20 +247,20 @@ const playedAgo = (seconds: number) => {
   const days = Math.floor((Date.now() / 1000 - seconds) / 86_400);
   return days <= 0 ? t("Heute gespielt") : days === 1 ? t("Gestern gespielt") : days < 30 ? t("Vor {days} Tagen", { days: days }) : new Date(seconds * 1000).toLocaleDateString(locale(), { month: "short", year: "numeric" });
 };
-// Covers are loaded lazily per game and kept for the session (the backend caches them on disk).
-const coverCache = new Map<string, string | null>();
+// Covers are loaded lazily per game and kept for the session (see artworkCache.ts; the backend caches them on disk).
 export function GameCover({ game }: { game: LibraryGame }) {
   const { run } = useDeck();
   const [src, setSrc] = useState(coverCache.get(game.id));
+  const generation = coverCache.generation;
   useEffect(() => {
-    if (coverCache.has(game.id)) return;
+    if (coverCache.has(game.id)) { setSrc(coverCache.get(game.id)); return; }
     let live = true;
     void run<string | null>("games.cover", { id: game.id }).then((value) => {
       coverCache.set(game.id, value ?? null);
       if (live) setSrc(value ?? null);
     });
     return () => { live = false; };
-  }, [game.id, run]);
+  }, [game.id, run, generation]);
   const icon = src?.startsWith("data:image/png");
   return <span className={`game-cover ${icon ? "is-icon" : ""} ${src === undefined ? "loading" : ""}`}>
     {src ? <img src={src} alt="" draggable={false} /> : <span className="game-initials">{game.title.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>}
