@@ -6,6 +6,9 @@
 .setup, .setup *, .help-chapters { scrollbar-color: #ffffff2e transparent; }
 .setup { position: fixed; inset: 0; z-index: var(--z-setup); display: grid; place-items: stretch; padding: clamp(10px, 1.6vw, 22px);
   background: #0c0b0ee6; backdrop-filter: blur(10px) saturate(1.1); color: #f3eff1; animation: setup-in .32s ease-out; }
+/* A dialog opened from a step (the FPS explanation): on the guide's layer above the setup, so it is seen, takes the
+   focus and answers Escape (overlayStack.ts). Dialogs default to --z-dialog, far below the setup. */
+.dialog-backdrop.setup-backdrop { z-index: var(--z-guide); }
 .setup-frame { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; gap: clamp(8px, 1.4vh, 16px); max-width: 1500px; width: 100%; margin: 0 auto; }
 .setup-head { display: flex; align-items: center; gap: 14px; min-height: 48px; }
 .setup-step-count { color: #b6adb4; font-size: calc(14px * var(--font-scale)); }

@@ -59,7 +59,7 @@ Aus den Hexwerten berechnete WCAG-Kontraste auf `#242025`: Haupttext 14,94:1, Se
 
 ### Ebenen
 
-Von unten nach oben (`z-index` in `src/ui/src/styles/`, Skala in `base.css`): Dashboard und Widgets (0–5, nur innerhalb des Rasters), OLED-Hinweis (15), Dialog-Hintergrund und Dialoge (20), Nachtabdunklung (30), Meldungsbanner (45), Freigabe-Anfragen der KI (50), schwebende Hinweise (60), Toasts (80), Einrichtung (1500), Anleitungsseiten (1600, über der Einrichtung, aus der sie sich öffnen lassen), Update-Bildschirm (2000). Neue Ebenen ordnen sich hier ein; Freigaben und Updates liegen über allem, was Bedienung nur anzeigt.
+Von unten nach oben (`z-index` in `src/ui/src/styles/`, Skala in `base.css`): Dashboard und Widgets (0–5, nur innerhalb des Rasters), OLED-Hinweis (15), Dialog-Hintergrund und Dialoge (20), Nachtabdunklung (30), Meldungsbanner (45), Freigabe-Anfragen der KI (50), schwebende Hinweise (60), Toasts (80), Einrichtung (1500), Anleitungsseiten und Dialoge, die ein Einrichtungsschritt öffnet (1600, über der Einrichtung; FPS-Erklärung über `backdropClassName="setup-backdrop"`), Update-Bildschirm (2000). Neue Ebenen ordnen sich hier ein; Freigaben und Updates liegen über allem, was Bedienung nur anzeigt.
 
 ### Bestätigungen
 
