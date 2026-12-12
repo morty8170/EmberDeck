@@ -13,6 +13,10 @@ internal static class Repository
         throw new InvalidOperationException("Repository root not found.");
     }
     public static string Read(string path) => File.ReadAllText(Path.Combine(Root, path));
+    /// <summary>The host window's code as one text: MainWindow is a partial class over MainWindow.xaml.cs and
+    /// MainWindow.*.cs (bridge, poll, window behaviour …).</summary>
+    public static string ReadMainWindow() => string.Join("\n",
+        Directory.GetFiles(Path.Combine(Root, "src", "EmberDeck"), "MainWindow.*.cs").Order(StringComparer.Ordinal).Select(File.ReadAllText));
 }
 
 /// <summary>Build settings, CI and the release build script: warnings stay errors, coverage can be measured,

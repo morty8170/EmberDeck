@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { setLanguage } from "./i18n";
+import { setLanguage, t } from "./i18n";
 import { en } from "./locales/en";
 import { enHost } from "./locales/en-host";
 import { displaySlotName } from "./slotNames";
@@ -42,6 +42,12 @@ describe("host texts", () => {
   });
   it("lists only internal texts that still exist", () => {
     expect([...internal].filter((text) => !texts.includes(text))).toEqual([]);
+  });
+  it("translates an invalid request with its field name", () => {
+    // Built from a prefix and the field in Services/Arg.cs, so the scan above does not see it.
+    expect(readFileSync(join(host, "Services", "Arg.cs"), "utf8")).toContain('new("Ungültige Anfrage: " + field)');
+    setLanguage("en");
+    expect(t("Ungültige Anfrage: sessionId")).toBe("Invalid request: sessionId");
   });
 });
 

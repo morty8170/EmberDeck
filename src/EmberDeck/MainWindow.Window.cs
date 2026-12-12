@@ -1,0 +1,229 @@
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using EmberDeck.Services;
+using Microsoft.Win32;
+
+namespace EmberDeck;
+
+// Window behaviour: window messages, the panel (full screen, taskbar, placement), hiding and showing, closing,
+// display changes and standby.
+public partial class MainWindow
+{
+    private IntPtr SessionHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int QueryEndSession = 0x0011, EndSession = 0x0016, DpiChanged = 0x02E0, DisplayChange = 0x007E;
+        // Windows signs out, restarts or an installer closes apps: the window is closed right after WM_ENDSESSION, with
+        // no time to wait. The interface saves what it still holds back already now (see CloseFlush).
+        if (message == QueryEndSession) { handled = true; Dispatcher.BeginInvoke(() => Emit("flush", null)); return new IntPtr(1); }
+        // New scaling or resolution: check the full-screen bounds right away (after WPF has handled the message), not
+        // only with the next update.
+        if (message is DpiChanged or DisplayChange) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => KeepOnPanel());
+        if (message == DisplayPower.WmPowerBroadcast && DisplayPower.Read(wParam, lParam) is { } screensOn)
+        {
+            _displayOff = !screensOn;
+            Dispatcher.BeginInvoke(UpdateDeckVisibility);
+        }
+        if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
+        if (message == EndSession && wParam != IntPtr.Zero)
+        {
+            handled = true;
+            Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
+        }
+        return IntPtr.Zero;
+    }
+    private FocusGuard? _focus;
+    private object ApplyDisplay(JsonNode args) { _oled.Stop(); _focus?.SetPanel(Arg.Flag(args, "fullscreen")); if (Arg.Flag(args, "fullscreen")) { MonitorService.Place(this, MonitorService.Find(Arg.Str(args, "id"))); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
+    private bool _panelMissing;
+    /// <summary>
+    /// Puts the window back on the configured panel. If the panel is gone (unplugged, switched off), the
+    /// window is minimised instead of landing on the main monitor, and comes back once the panel is there.
+    /// </summary>
+    private void RestoreDisplay()
+    {
+        try
+        {
+            var settings = _profile?["settings"];
+            if (settings?["fullscreen"]?.GetValue<bool>() != true) { ApplyTaskbar(); return; }
+            var id = settings["displayId"]?.GetValue<string>() ?? "";
+            if (MonitorService.Resolve(id, MonitorService.Read()) is not { } panel)
+            {
+                if (!_panelMissing) { _panelMissing = true; HideDeck(); NoticeMissingPanel(); }
+                return;
+            }
+            if (_panelMissing) { _panelMissing = false; ShowActivated = false; Reveal(); }
+            NoticeMovedPanel(id, panel);
+            ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
+            ApplyTaskbar();
+        }
+        catch (Exception ex) { Log.Error("display-restore", ex); }
+    }
+    /// <summary>
+    /// In full screen the deck covers exactly its panel. Windows can change the window behind EmberDeck's back: a new
+    /// scaling, resolution or orientation of a monitor (WPF then resizes the window by the scaling ratio), a monitor
+    /// that is reconnected. Checked right after such a change (window messages) and with every update as a safety net,
+    /// so the deck never sticks out of the screen (seen on a portrait 1080 × 1920 panel at 125 %). If Windows does not
+    /// accept the bounds, EmberDeck stops trying for this monitor layout instead of fighting Windows every two seconds,
+    /// and tries again once the monitors change.
+    /// </summary>
+    private void KeepOnPanel(MonitorInfo[]? monitors = null)
+    {
+        try
+        {
+            // The embedded browser creates its child windows late and anew after a restart: keep their focus style.
+            _focus?.Apply();
+            var settings = _profile?["settings"];
+            if (_closed || _panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
+            var id = settings["displayId"]?.GetValue<string>();
+            monitors ??= MonitorService.Read();
+            if (MonitorService.Resolve(id, monitors) is not { } panel) return;
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero) return;
+            if (MonitorService.Fits(handle, panel)) { _placeGaveUpFor = null; return; }
+            var layout = MonitorService.Layout(monitors);
+            if (_placeGaveUpFor == layout) return;
+            MonitorService.Place(this, panel);
+            if (!MonitorService.Fits(handle, panel))
+            {
+                _placeGaveUpFor = layout;
+                Log.Error("display-keep", new InvalidOperationException("Windows nimmt die Vollbildgröße des Panels nicht an."));
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Error("display-keep", ex); }
+    }
+    /// <summary>The monitor layout for which placing the window failed (see <see cref="KeepOnPanel"/>).</summary>
+    private string? _placeGaveUpFor;
+    /// <summary>No Windows taskbar on the panel (setting "Taskleiste auf dem Panel ausblenden", default on).</summary>
+    private void ApplyTaskbar()
+    {
+        var settings = _profile?["settings"];
+        var enabled = settings?["fullscreen"]?.GetValue<bool>() == true && settings["hideTaskbar"]?.GetValue<bool>() != false && !_panelMissing;
+        TaskbarService.Apply(new WindowInteropHelper(this).Handle, enabled);
+    }
+    private async Task<object> ToggleOledAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(Arg.Str(args, "id"), new WindowInteropHelper(this).Handle, Arg.UInt(args, "key", 0x4F), Arg.Flag(args, "exitOnInput")); return _oled.Active; }
+    private object Minimize() { HideDeck(); return true; }
+    /// <summary>Hotkey and notification-area icon: hide EmberDeck or bring it back without stealing focus from a game.</summary>
+    private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }
+    /// <summary>Setting "Auch in der Taskleiste anzeigen" (default off): EmberDeck lives in the notification area.</summary>
+    private bool TaskbarButton => _profile?["settings"]?["taskbarButton"]?.GetValue<bool>() == true;
+    private bool DeckHidden => !IsVisible || WindowState == WindowState.Minimized;
+    /// <summary>Without a taskbar button a minimised window would shrink to a small bar above the taskbar, so it is
+    /// hidden instead; the notification-area icon, the hotkey or starting EmberDeck again bring it back.</summary>
+    private void HideDeck() { if (TaskbarButton) WindowState = WindowState.Minimized; else Hide(); }
+    private void Reveal() { if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; }
+    private bool _started, _displayOff, _deckWasHidden;
+    private IntPtr _displayPower;
+    /// <summary>Hidden deck (notification area, minimised) or screens Windows turned off: the update runs every 10 s and
+    /// the page is told it is hidden (the embedded browser reports document.hidden), so its timers, demand readers, ping
+    /// and decoration rest. Showing it again makes it visible and updates at once. On battery the update runs every 5 s.</summary>
+    private void UpdateDeckVisibility()
+    {
+        if (_closed || !_started) return;
+        var hidden = DeckHidden || _displayOff;
+        var interval = HostSchedule.PollInterval(hidden, OnBattery());
+        if (_timer.Interval != interval) _timer.Interval = interval;
+        var visibility = hidden ? Visibility.Hidden : Visibility.Visible;
+        if (Browser.Visibility != visibility) Browser.Visibility = visibility;
+        if (_deckWasHidden && !hidden) PollAsync().Forget("poll");
+        _deckWasHidden = hidden;
+    }
+    private static bool OnBattery()
+    {
+        try { return System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline; }
+        // Windows cannot tell the power state: treated as mains power (the normal 2-second pace), checked again next time.
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+    /// <summary>The panel stays free: Explorer re-creates its taskbars after a restart or display change, and Windows can
+    /// change the window's bounds (see <see cref="KeepOnPanel"/>). Every 2 s, independent of the update's pace.</summary>
+    private void KeepPlaced()
+    {
+        if (_closed) return;
+        Try("taskbar", ApplyTaskbar);
+        // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
+        var monitors = Try("monitors", () => MonitorService.Read(), null);
+        if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
+    }
+    public void ShowDeck(bool activate)
+    {
+        ShowActivated = activate; Reveal(); RestoreDisplay();
+        if (activate) Activate();
+    }
+    private EventWaitHandle? _showSignal;
+    private RegisteredWaitHandle? _showWait;
+    /// <summary>Starting EmberDeck while it already runs (Start menu, desktop) brings the running deck back.</summary>
+    public void ListenForShow(string name)
+    {
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, name, out var created);
+        if (!created) { _showSignal.Dispose(); _showSignal = null; return; }
+        _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(() => { if (!_closed) ShowDeck(true); }), null, Timeout.Infinite, false);
+    }
+    private object DragWindow()
+    {
+        // DragMove needs the left mouse button still down; a short tap or an ended touch reaches the host after release.
+        try { DragMove(); }
+        catch (InvalidOperationException) { /* expected (button already up): the window stays where it is, nothing to report */ }
+        return true;
+    }
+    private object CloseWindow() { Close(); return true; }
+    /// <summary>Every close (quit button, tray icon, update or uninstaller, Alt+F4) first lets the interface save what it
+    /// still holds back: this close is cancelled, "flush" goes out, and the window closes on the answer
+    /// ("profile.flushed") or after 1.5 s (CloseFlush). Application.Shutdown (Windows signing out) ignores the cancel.</summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || !_closeFlush.Begin(!_closed && Browser.CoreWebView2 != null, out var wait)) return;
+        e.Cancel = true;
+        if (wait == null) return;
+        Emit("flush", null);
+        CloseAfterAsync(wait).Forget("close-flush");
+    }
+    private async Task CloseAfterAsync(Task wait) { await wait; if (!_closed) Close(); }
+    private object Flushed() { _closeFlush.Answered(); return true; }
+    // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
+    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall(); Emit("monitors", MonitorService.Read()); });
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync());
+        // Charger plugged in or pulled: the update's pace follows (5 s on battery).
+        else if (e.Mode == PowerModes.StatusChange) Dispatcher.BeginInvoke(UpdateDeckVisibility);
+    }
+    /// <summary>Back from standby or hibernation: everything that may not have survived is checked in one place. The
+    /// window goes back onto its panel, the agents reconnect, a failed update check is tried again soon, the cursor
+    /// guard's mouse hook is set again (Windows may have dropped it), a frame-rate measurement that ended is started
+    /// again, and the interface must answer within five seconds, otherwise it is reloaded (or replaced when its browser
+    /// process is gone).</summary>
+    private async Task ResumeAsync()
+    {
+        if (_closed) return;
+        RestoreDisplay(); if (AgentsWanted()) ConnectAgentsAsync().Forget("agents-connect"); _updates.Resumed();
+        _cursorGuard.Reinstall();
+        try { if (_fps.Revive()) Log.Error("resume-fps", new InvalidOperationException("FPS-Messung nach dem Standby neu gestartet.")); }
+        catch (Exception ex) { Log.Error("resume-fps", ex); }
+        if (Browser.CoreWebView2 is not { } core || _recovering) return;
+        try { await core.ExecuteScriptAsync("1").WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (TimeoutException ex) { Log.Error("resume-webview", ex); await RecoverWebViewAsync(browserGone: false); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { Log.Error("resume-webview", ex); await RecoverWebViewAsync(browserGone: true); }
+    }
+    private bool _missingPanelNoticed;
+    /// <summary>Started by hand while the saved panel is missing: the deck hides in the notification area, and a Windows
+    /// notification says why, once per run (clicking it shows the deck here, where another screen can be chosen).
+    /// The autostart stays closed without its panel and never gets here.</summary>
+    private void NoticeMissingPanel()
+    {
+        if (_missingPanelNoticed || _tray == null) return;
+        _missingPanelNoticed = true;
+        _tray.Notify(Loc.T("Panel nicht gefunden", "Panel not found"),
+            Loc.T("Der eingestellte Bildschirm ist nicht angeschlossen. EmberDeck wartet im Infobereich und erscheint, sobald er wieder da ist. Klicken, um EmberDeck hier anzuzeigen und einen anderen Bildschirm zu wählen.",
+                "The chosen screen is not connected. EmberDeck waits in the notification area and appears once it is back. Click to show EmberDeck here and choose another screen."),
+            () => ShowDeck(true));
+    }
+    private string? _movedPanelNoticed;
+    /// <summary>The saved panel was found under another device path (other port or graphics card): say so once.</summary>
+    private void NoticeMovedPanel(string savedId, MonitorInfo panel)
+    {
+        if (panel.Id == savedId || _movedPanelNoticed == panel.Id) return;
+        _movedPanelNoticed = panel.Id;
+        _notifications.Add("display-moved:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Windows", "Panel wiedergefunden",
+            "Das Panel hängt jetzt an einem anderen Anschluss oder einer anderen Grafikkarte. EmberDeck hat es am Modell erkannt und zeigt das Dashboard wieder dort.", "normal");
+    }
+}

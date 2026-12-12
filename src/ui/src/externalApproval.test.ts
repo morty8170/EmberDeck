@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isExternalRequest, needsSecondTap, revealHidden } from "./externalApproval";
+import { mainWindowSource } from "./test/hostSource";
 import type { PendingRequest } from "./types";
 
 const request = (connectionId: string, payload: Record<string, unknown>): PendingRequest =>
@@ -41,7 +42,7 @@ describe("approvals of external Claude sessions", () => {
     expect(dialogs).toContain('run("claude.approvals", { enabled: on })');
     // Switching on asks first; switching off works at once.
     expect(dialogs).toMatch(/if \(on\) setAsking\(true\); else void apply\(false\)/);
-    const host = readFileSync(join(__dirname, "..", "..", "EmberDeck", "MainWindow.xaml.cs"), "utf8");
-    expect(host).toContain('"claude.approvals" => await _claude.ConfigureApprovalsAsync(args["enabled"]!.GetValue<bool>())');
+    const host = mainWindowSource();
+    expect(host).toContain('{ "claude.approvals", async args => await _claude.ConfigureApprovalsAsync(Arg.Bool(args, "enabled")) }');
   });
 });

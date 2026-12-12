@@ -32,11 +32,11 @@ public sealed class LogDetailTests
     [Fact]
     public void Only_command_shaped_names_reach_the_log()
     {
-        Assert.Equal("games.cover", MainWindow.CommandName("games.cover", new IOException()));
-        Assert.Equal("unbekannt", MainWindow.CommandName("games.cover", new InvalidOperationException("Unbekannte EmberDeck-Aktion.")));
-        Assert.Equal("unbekannt", MainWindow.CommandName("D:\\data\\file.txt", new IOException()));
-        Assert.Equal("unbekannt", MainWindow.CommandName("hello world", new IOException()));
-        Assert.Equal("unbekannt", MainWindow.CommandName(null, new IOException()));
+        Assert.Equal("games.cover", BridgeDispatcher.CommandName("games.cover", new IOException()));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName("games.cover", new InvalidOperationException("Unbekannte EmberDeck-Aktion.")));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName("D:\\data\\file.txt", new IOException()));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName("hello world", new IOException()));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName(null, new IOException()));
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class LogDetailTests
         var snapshot = new System.Text.Json.Nodes.JsonObject { ["media"] = "new track", ["audio"] = "pushed before" };
         var state = new System.Text.Json.Nodes.JsonObject { ["media"] = "old track", ["audio"] = "read now", ["sensors"] = 1 };
         var patchedAt = new Dictionary<string, long> { ["media"] = 6, ["audio"] = 4 };
-        MainWindow.KeepNewerPatches(state, snapshot, patchedAt, since: 5);
+        StatePublisher.KeepNewerPatches(state, snapshot, patchedAt, since: 5);
         Assert.Equal("new track", state["media"]!.GetValue<string>());
         Assert.Equal("read now", state["audio"]!.GetValue<string>());
         Assert.Equal(1, state["sensors"]!.GetValue<int>());

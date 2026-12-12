@@ -54,17 +54,19 @@ public sealed class PollIsolationTests
     public void Every_part_of_the_update_is_isolated_and_slow_reads_run_in_the_background()
     {
         // Structural: PollAsync needs the window, WebView2 and real Windows readers.
-        var main = Repository.Read("src/EmberDeck/MainWindow.xaml.cs");
-        var bounded = main[main.IndexOf("private async Task<T> BoundedAsync<T>", StringComparison.Ordinal)..];
+        var main = Repository.ReadMainWindow();
+        var guard = Repository.Read("src/EmberDeck/Services/PollGuard.cs");
+        var bounded = guard[guard.IndexOf("public async Task<T> BoundedAsync<T>", StringComparison.Ordinal)..];
         Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error(\"poll-fail-\" + part, ex); }", bounded[..800]);
+        Assert.Contains("_guard.BoundedAsync(part, task, fallback)", main);
         Assert.Contains("BoundedAsync(\"audio\"", main);
         Assert.Contains("BoundedAsync(\"network\"", main);
         Assert.Contains("BoundedAsync(\"storage\"", main);
         Assert.DoesNotContain("state[\"audio\"] = _audio.Read()", main);
         Assert.Contains("Try(\"sensor-warnings\"", main);
         Assert.Contains("_demand.Active(\"network\") || _network.Wanted(", main);
-        Assert.Contains("\"games.cover\" => await Task.Run(", main);
-        Assert.Contains("\"games.hero\" => await Task.Run(", main);
+        Assert.Contains("{ \"games.cover\", async args => await Task.Run(", main);
+        Assert.Contains("{ \"games.hero\", async args => await Task.Run(", main);
         Assert.Contains("await GameService.ScanFolderAsync(this)", main);
         Assert.Contains("await Task.Run(() => source.CopyTo(target, true));", Repository.Read("src/EmberDeck/Services/BackgroundService.cs"));
     }

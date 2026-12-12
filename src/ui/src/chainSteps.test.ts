@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { addAudioStep, audioSteps, parseChain } from "./chainSteps";
 import { defaultProfile, validateProfile } from "./profile";
+import { mainWindowSource } from "./test/hostSource";
 import type { Shortcut } from "./types";
 
 const profiles = [{ id: "p-headset", name: "Headset" }, { id: "p-quiet", name: "Leise" }];
@@ -46,7 +47,7 @@ describe("audio profile step of an action chain", () => {
     const host = readFileSync(join(__dirname, "../../EmberDeck/Services/LauncherService.cs"), "utf8");
     expect(host).toMatch(/IsAudioStep\(JsonNode step\) => Str\(step\["type"\]\) == "audio"/);
     expect(host).toContain('Str(step["target"])');
-    const window = readFileSync(join(__dirname, "../../EmberDeck/MainWindow.xaml.cs"), "utf8");
+    const window = mainWindowSource();
     expect(window).toMatch(/AudioProfile\.Saved\(_profile, id\)/);
     expect(window).toMatch(/ApplyAudioStepAsync\(JsonNode profile\) => await AudioWorkAsync\(\(\) => _audio\.ApplyProfileResult\(profile\)\)/);
   });

@@ -1,0 +1,176 @@
+using System.Windows.Interop;
+using EmberDeck.Services;
+using Microsoft.Web.WebView2.Core;
+
+namespace EmberDeck;
+
+// The bridge to the interface: incoming commands (fixed allowlist), answers and events.
+public partial class MainWindow
+{
+    /// <summary>The commands the interface may send, each with its handler: the host's allowlist (BridgeDispatcher runs
+    /// them; src/ui/src/bridgeContract.test.ts reads these entries).</summary>
+    private BridgeCommands Commands() => new()
+    {
+        { "init", _ => new { profile = _profile, snapshot = _publisher.Snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom } },
+        { "profile.preserve", _ => new { file = _profiles.Preserve() } },
+        { "profile.backup.read", _ => _profiles.ReadBackup() },
+        { "ui.error", args => _uiErrors.Record(args) },
+        { "diagnostics.export", _ => ExportDiagnostics() },
+        { "diagnostics.copy", _ => CopyDiagnostics() },
+        { "settings.read", _ => ReadSettings() },
+        { "project.pick", _ => PickProject() },
+        { "icon.pick", args => PickIcon(args) },
+        { "file.pick", args => PickFile(args) },
+        { "icon.fromFile", args => IconFromFile(args) },
+        { "notification.sound", _ => PlaySound() },
+        { "profile.save", args => SaveProfile(args) },
+        { "profile.flushed", _ => Flushed() },
+        { "profile.export", args => ExportProfile(args) },
+        { "profile.import", _ => ImportProfile() },
+        { "background.pick", async args => await _backgrounds.PickAsync(this, Arg.Str(args, "kind", "image")) },
+        { "background.pickFolder", _ => _backgrounds.PickFolder(this) },
+        { "background.folder", _ => _backgrounds.Slides() },
+        { "wallpaper.list", async _ => await _backgrounds.WallpapersAsync() },
+        { "wallpaper.online", args => _backgrounds.SetOnline(args) },
+        { "fonts.list", _ => Fonts() },
+        { "theme.export", args => ExportTheme(args) },
+        { "json.export", args => ExportJson(args) },
+        { "json.import", args => ImportJson(args) },
+        { "theme.import", _ => ImportTheme() },
+        { "hotkeys.set", args => _hotkeys.Set(args["bindings"]) },
+        { "power.action", args => PowerService.Run(Arg.Str(args, "action"), new WindowInteropHelper(this).Handle) },
+        { "profiles.list", _ => _slots.List() },
+        { "profiles.create", args => _slots.Create(Arg.Str(args, "name", ""), Arg.Node(args, "profile").ToJsonString(), args["auto"] is JsonValue auto && auto.TryGetValue<bool>(out var automatic) && automatic) },
+        { "profiles.switch", args => _slots.Switch(Arg.Str(args, "id"), Arg.Node(args, "profile").ToJsonString()) },
+        // The UI took the target over: save it as profile.json first, then make it the active slot.
+        { "profiles.confirm", args => SaveProfile(Arg.Node(args, "profile")) is not null ? _slots.Confirm(Arg.Str(args, "id")) : null },
+        { "profiles.rename", args => _slots.Rename(Arg.Str(args, "id"), Arg.Str(args, "name", "")) },
+        { "profiles.delete", args => _slots.Delete(Arg.Str(args, "id")) },
+        { "profiles.unusedIds", args => ProfileSlots.Unused(args["ids"], new ProfileReferences().Collect(_profile?.ToJsonString() ?? "")) },
+        { "backups.list", _ => _slots.Backups() },
+        { "backups.read", args => _slots.Backup(Arg.Str(args, "day")) },
+        { "profiles.read", args => _slots.Read(Arg.Str(args, "id")) },
+        { "audio.set", args => SetAudio(args) },
+        { "cursor.touch", _ => TouchEnded() },
+        { "audio.default", args => SetDefaultAudio(args) },
+        { "audio.profile", async args => await ApplyAudioProfileAsync(args) },
+        { "media.control", async args => await ControlMediaAsync(args) },
+        { "audio.spectrum", args => SetSpectrum(args) },
+        { "media.source", async args => await _media.PreferAsync(Arg.OptStr(args, "source")) },
+        { "network.ping", args => SetPing(args) },
+        { "weather.search", async args => await _weather.SearchAsync(Arg.Str(args, "name", ""), Loc.English ? "en" : "de") },
+        { "weather.read", async args => await _weather.ReadAsync(args) },
+        { "shortcut.run", async args => await RunShortcutAsync(args) },
+        { "codex.connect", async _ => await ConnectCodexAsync() },
+        { "codex.start", async args => await _codex.StartAsync(args) },
+        { "codex.interrupt", async args => await InterruptAsync(args) },
+        { "codex.archive", async args => await ArchiveCodexAsync(args) }, // no button: the host end-to-end tests clean up their test sessions with it
+        { "claude.launch", args => _claude.Launch(args) },
+        { "claude.interrupt", args => _claude.Interrupt(Arg.Str(args, "sessionId")) },
+        { "claude.observe", async args => await _claude.ConfigureObservationAsync(Arg.Bool(args, "enabled")) },
+        { "claude.approvals", async args => await _claude.ConfigureApprovalsAsync(Arg.Bool(args, "enabled")) },
+        { "agents.refresh", async _ => await RefreshAgentsAsync() },
+        { "request.answer", async args => await AnswerAsync(args) },
+        { "requests.dismissStale", _ => DismissStale() },
+        { "notifications.delete", args => DeleteNotification(args) },
+        { "notifications.read", _ => MarkNotifications() },
+        { "notification.add", args => AddNotification(args) },
+        { "ha.configure", async args => await ConfigureHaAsync(args) },
+        { "ha.test", async _ => await _ha.TestAsync() },
+        { "ha.forget", async _ => await ForgetHaAsync() },
+        { "ha.certificate", async args => await HomeAssistantService.CertificateAsync(Arg.Str(args, "url", "")) },
+        { "ha.trust", async args => await TrustHaCertificateAsync(args) },
+        { "ha.toggle", async args => await _ha.ToggleAsync(Arg.Str(args, "entity")) },
+        { "ha.call", async args => await _ha.CallAsync(args) },
+        { "ha.events", async args => await _ha.EventsAsync(Arg.Int(args, "days", 7)) },
+        { "ha.watch", args => WatchEntities(args) },
+        { "ha.controls", _ => _ha.ControlsSnapshot() },
+        { "display.apply", args => ApplyDisplay(args) },
+        { "display.brightness", async args => await (Arg.OptUInt(args, "value") is { } brightness
+            ? MonitorService.BrightnessChanges.SetAsync(Arg.Str(args, "id"), brightness)
+            : Task.Run(() => MonitorService.Brightness(Arg.Str(args, "id")))).WaitAsync(TimeSpan.FromSeconds(5)) },
+        { "oled.toggle", async args => await ToggleOledAsync(args) },
+        { "autostart.set", args => SetAutostart(args) },
+        { "system.open", args => OpenSystem(args) },
+        { "system.keyboard", _ => OpenKeyboard() },
+        { "discord.action", async args => await DiscordActionAsync(args) },
+        { "discord.configure", async args => await ConfigureDiscordAsync(args) },
+        { "games.configure", async args => await _games.ConfigureAsync(args) },
+        { "games.library", async _ => await Task.Run(_games.Library) },
+        { "games.cover", async args => await Task.Run(() => _games.CoverAsync(Arg.Str(args, "id"))) },
+        { "games.hero", async args => await Task.Run(() => _games.HeroAsync(Arg.Str(args, "id"))) },
+        { "media.apps", _ => _music.Apps() },
+        { "media.launch", args => _music.Launch(Arg.Str(args, "id")) },
+        { "media.resume", async _ => await ResumeMusicAsync() },
+        { "fps.permit", async _ => await FpsPermission.RequestAsync() },
+        { "games.launch", async args => await LaunchGameAsync(args) },
+        { "discord.windows", _ => _discord.Windows() },
+        { "windows.list", _ => _windows.List() },
+        { "windows.focus", args => FocusWindow(args) },
+        { "windows.move", args => MoveWindowTo(args) },
+        { "discord.move", args => MoveDiscord(args) },
+        { "discord.restore", _ => RestoreDiscord() },
+        { "window.minimize", _ => Minimize() },
+        { "window.toggle", _ => ToggleWindow() },
+        { "window.drag", _ => DragWindow() },
+        { "window.keyboard", args => new { protectedFocus = _focus?.SetKeyboard(Arg.Flag(args, "needed")) ?? false } },
+        { "window.close", _ => CloseWindow() },
+        { "update.check", async _ => await _updates.CheckAsync() },
+        // "automatic": started by the countdown of mode "auto"; the host checks for a running game again right
+        // before the installer would start (a game may have started during the download).
+        { "update.install", async args => await _updates.InstallAsync(Arg.Flag(args, "automatic"), () => _publisher.Snapshot["game"] != null) },
+        { "update.page", _ => _updates.OpenPage() },
+        { "app.uninstall", async args => await UninstallAsync(Arg.Flag(args, "deleteData")) },
+        { "security.check", async _ => JsonOptions.Node(await _security.RunAsync()) },
+        { "security.open", _ => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null } },
+        { "demand.set", args => SetDemand(args) },
+        { "power.plans", _ => PowerPlanService.Read() },
+        { "power.setPlan", args => SetPowerPlan(args) },
+        { "photos.pickFolder", _ => _photos.PickFolder(this) },
+        { "photos.pickFiles", _ => _photos.PickFiles(this) },
+        { "photos.list", async args => await Task.Run(() => _photos.List(Arg.Str(args, "id"))) },
+        { "photos.info", async args => await Task.Run(() => _photos.Info(Arg.Str(args, "url"))) },
+        { "sleep.start", async args => await _sleep.StartAsync(Arg.Str(args, "mode", "time"), Arg.Number(args, "minutes", 0), Arg.Int(args, "fade", 0)) },
+        { "sleep.pause", _ => _sleep.Pause() },
+        { "sleep.resume", _ => _sleep.Resume() },
+        { "sleep.extend", args => _sleep.Extend(Arg.Number(args, "minutes", 0)) },
+        { "sleep.cancel", _ => _sleep.Cancel() },
+        { "feeds.test", async args => await _feeds.TestAsync(Arg.Str(args, "url", "")) },
+        { "feeds.read", async args => await _feeds.ReadAsync(args) },
+        { "feeds.images", async args => await _feeds.ImagesAsync(args) },
+        { "markets.search", async args => await _markets.SearchAsync(Arg.Str(args, "kind", "crypto"), Arg.Str(args, "query", "")) },
+        { "markets.quotes", async args => await _markets.QuotesAsync(args) },
+        { "github.check", async args => await _github.CheckAsync(Arg.Str(args, "repo", "")) },
+        { "github.repos", async args => await _github.ReposAsync(args) },
+        { "github.details", async args => await _github.DetailsAsync(Arg.Str(args, "repo", ""), Arg.Str(args, "part", "")) },
+        { "github.stars", async args => await _github.StarHistoryAsync(Arg.Str(args, "repo", "")) },
+        { "github.issueUrl", args => new { url = GitHubService.IssueUrl(Arg.Str(args, "repo", ""), Arg.Str(args, "title", ""), Arg.Str(args, "body", ""), Arg.OptStr(args, "template"), Labels(args), (args["fields"] as JsonObject)?.Take(12).Where(kv => kv.Value is JsonValue).ToDictionary(kv => kv.Key, kv => kv.Value!.ToString())) } },
+        { "github.createIssue", async args => await _github.CreateIssueAsync(Arg.Str(args, "repo", ""), Arg.Str(args, "title", ""), Arg.Str(args, "body", ""), Labels(args)) },
+        { "games.refresh", async _ => await Task.Run(_games.Refresh) },
+        { "games.scanFolder", async _ => await GameService.ScanFolderAsync(this) },
+        { "games.pick", _ => GameService.PickGame(this) },
+        { "games.owned", async _ => await _steam.OwnedAsync() },
+        { "games.install", args => SteamService.Install(Arg.Str(args, "appId", "")) },
+        { "discord.openChannel", args => OpenDiscordChannel(args) },
+        { "steam.friends", async _ => await _steam.FriendsAsync() },
+        { "steam.open", args => SteamService.Open(Arg.Str(args, "action", ""), Arg.OptStr(args, "id")) },
+        { "spotify.signIn", async _ => await _spotify.SignInAsync() },
+        { "spotify.read", async args => await _spotify.ReadAsync(Arg.Str(args, "part", ""), Arg.OptStr(args, "query")) },
+        { "spotify.act", async args => await _spotify.ActAsync(args) },
+        { "integrations.status", _ => IntegrationStatus() },
+        { "integrations.set", async args => await SetIntegrationAsync(args) },
+    };
+    private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            // Only the dashboard's own page; a message from anywhere else (another origin, a frame) is not even read.
+            // With the message, the dispatcher checks origin and size once more before parsing it (BridgeDispatcher.Admit).
+            if (!UiSecurity.IsTrustedSource(e.Source)) return;
+            await _bridge.ReceiveAsync(e.Source, e.WebMessageAsJson);
+        }
+        catch (Exception ex) { _bridge.Fail(null, null, ex); }
+    }
+    private void Emit(string name, object? data) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = name, data }, JsonOptions.Default)); }
+    private void Respond(string? id, object? result, string? error) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result, error }, JsonOptions.Default)); }
+}

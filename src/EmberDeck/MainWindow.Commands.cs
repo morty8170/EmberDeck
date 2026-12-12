@@ -1,0 +1,183 @@
+using System.Diagnostics;
+using System.Windows.Interop;
+using EmberDeck.Services;
+using Microsoft.Win32;
+
+namespace EmberDeck;
+
+// Commands of the interface that work on files, dialogs and Windows: profile, themes, diagnostics, pickers, system,
+// windows and uninstall.
+public partial class MainWindow
+{
+    private object SetPowerPlan(JsonNode args)
+    {
+        var state = PowerPlanService.Set(Arg.Str(args, "id"));
+        _powerLast = state; _powerAt = DateTimeOffset.UtcNow;
+        var node = JsonOptions.Node(state);
+        Patch(new JsonObject { ["powerPlan"] = node.DeepClone() });
+        return node;
+    }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); ApplyAgentSettings(); return true; }
+    /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
+    /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
+    private void PruneUnused(string json)
+    {
+        if (!_references.Due(DateTime.UtcNow) || _references.Collect(json) is not { } saved) return;
+        _backgrounds.Prune(saved);
+        _photos.Prune(saved);
+    }
+    /// <summary>Installed font families (names only), for the interface and clock font choice.</summary>
+    private static string[] Fonts() => System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).Where(n => n.Length is > 0 and <= 100 && n.IndexOfAny(['"', '\'', ';', '{', '}', '<', '>', '(', ')', '\\']) < 0).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
+    private object ExportTheme(JsonNode node)
+    {
+        var json = node.ToJsonString(JsonOptions.Pretty); if (json.Length > 200_000) throw new InvalidDataException("Theme ist zu groß.");
+        var name = string.Concat((node["name"]?.GetValue<string>() ?? "Theme").Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "EmberDeck-Theme|*.emberdeck-theme.json", FileName = (name.Length > 0 ? name : "Theme") + ".emberdeck-theme.json" };
+        if (dialog.ShowDialog(this) != true) return false;
+        File.WriteAllText(dialog.FileName, json); return true;
+    }
+    // Widget builder templates as files (*.emberdeck-widget.json).
+    private object ExportJson(JsonNode args)
+    {
+        if (Arg.OptStr(args, "kind") != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
+        var json = args["data"]?.ToJsonString(JsonOptions.Pretty) ?? throw new InvalidDataException("Keine Daten.");
+        if (json.Length > 600_000) throw new InvalidDataException("Vorlage ist zu groß.");
+        var name = string.Concat(Arg.Str(args, "name", "Widget").Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "EmberDeck-Widget|*.emberdeck-widget.json", FileName = (name.Length > 0 ? name : "Widget") + ".emberdeck-widget.json" };
+        if (dialog.ShowDialog(this) != true) return false;
+        File.WriteAllText(dialog.FileName, json); return true;
+    }
+    private object? ImportJson(JsonNode args)
+    {
+        if (Arg.OptStr(args, "kind") != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Widget|*.json" };
+        if (dialog.ShowDialog(this) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > 600_000) throw new InvalidDataException("Vorlage überschreitet 600 KB.");
+        return JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 16 });
+    }
+    private object? ImportTheme()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Theme|*.json" };
+        if (dialog.ShowDialog(this) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > 200_000) throw new InvalidDataException("Theme überschreitet 200 KB.");
+        return JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 8 });
+    }
+    private object TouchEnded() { _cursorGuard.TouchEnded(); return true; }
+    /// <summary>Saves the troubleshooting report (states and counts only, see DiagnosticReport) where the person picks.</summary>
+    private object ExportDiagnostics()
+    {
+        var report = DiagnosticReport.Build(_publisher.Snapshot,_profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true));
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Loc.T("EmberDeck-Diagnose", "EmberDeck diagnostics") + "|*.json", FileName = $"EmberDeck-{Loc.T("Diagnose", "Diagnostics")}-{DateTime.Now:yyyy-MM-dd-HHmm}.json" };
+        if (dialog.ShowDialog(this) != true) return new { saved = (string?)null };
+        File.WriteAllText(dialog.FileName, report.ToJsonString(JsonOptions.Pretty));
+        return new { saved = Path.GetFileName(dialog.FileName) };
+    }
+    /// <summary>The same report on the clipboard, for pasting into a support thread (nothing is sent anywhere).</summary>
+    private bool CopyDiagnostics()
+    {
+        System.Windows.Clipboard.SetText(DiagnosticReport.Build(_publisher.Snapshot,_profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true)).ToJsonString(JsonOptions.Pretty));
+        return true;
+    }
+    private object? ExportProfile(JsonNode node)
+    {
+        ProfileStore.Validate(node.ToJsonString());
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Loc.T("EmberDeck-Profil", "EmberDeck profile") + "|*.emberdeck.json", FileName = "EmberDeck.emberdeck.json" };
+        if (dialog.ShowDialog(this) != true) return false;
+        File.WriteAllText(dialog.FileName, node.ToJsonString(JsonOptions.Pretty)); return true;
+    }
+    private object? ImportProfile()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("EmberDeck-Profil", "EmberDeck profile") + "|*.json" };
+        if (dialog.ShowDialog(this) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
+        return ProfileStore.Validate(File.ReadAllText(dialog.FileName));
+    }
+    private async Task<object> LaunchGameAsync(JsonNode args) { await _games.LaunchAsync(Arg.Str(args, "id")); return true; }
+    private object DeleteNotification(JsonNode args)
+    {
+        _notifications.Delete(Arg.OptStr(args, "id"));
+        return true;
+    }
+    private object MarkNotifications() { _notifications.MarkRead(); return true; }
+    private object AddNotification(JsonNode args) { var timer = Arg.OptStr(args, "source") == "Timer"; _notifications.Add(Arg.Str(args, "id"), timer ? "Timer" : "Hardware", Arg.Str(args, "title"), Arg.Str(args, "message"), timer ? "normal" : "high"); return true; }
+    /// <summary>A test copy with its own --data-dir must never take over the Windows autostart entry of the real one.</summary>
+    private static bool AutostartAvailable => !AppPaths.Isolated;
+    private static object SetAutostart(JsonNode args)
+    {
+        if (!AutostartAvailable) throw new InvalidOperationException("Portable Kopien und Kopien mit eigenem Datenordner ändern den Windows-Autostart nicht (er gehört der installierten Version).");
+        LauncherService.Autostart(Arg.Bool(args, "enabled")); return true;
+    }
+    private static object OpenSystem(JsonNode args) { LauncherService.OpenSystem(Arg.Str(args, "name")); return true; }
+    private static object OpenKeyboard() { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "osk.exe")) { UseShellExecute = true }); return true; }
+    private static object PlaySound() { System.Media.SystemSounds.Asterisk.Play(); return true; }
+    private static object ReadSettings()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+        var ha = AtomicFile.TryReadJson(AppPaths.FilePath("home-assistant.json"), "ha-config");
+        return new { autostartEnabled = key?.GetValue("EmberDeck") is string, autostartAvailable = AutostartAvailable, ha, integrations = new { games = GameService.Status(), discord = DiscordConnection.Status() } };
+    }
+    private object? PickProject() { var dialog = new OpenFolderDialog { Title = Loc.T("Projektordner wählen", "Choose project folder") }; return dialog.ShowDialog(this) == true ? dialog.FolderName : null; }
+    private object? PickFile(JsonNode args)
+    {
+        var kind = Arg.OptStr(args, "kind");
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = (kind == "script" ? Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk" : Loc.T("Programme und Verknüpfungen", "Programs and shortcuts") + "|*.exe;*.lnk;*.url;*.bat;*.cmd") + "|" + Loc.T("Alle Dateien", "All files") + "|*.*", DereferenceLinks = false };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+    private static object? IconFromFile(JsonNode args) => LauncherService.IconFromFile(Arg.Str(args, "path", ""));
+    /// <summary>A picture for a shortcut icon (scaled to 256 px) or a widget builder image (args.size, at most 1024 px).</summary>
+    private object? PickIcon(JsonNode args)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("Rasterbilder", "Raster images") + "|*.png;*.jpg;*.jpeg;*.webp" };
+        if (dialog.ShowDialog(this) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > IconImage.MaxSource) throw new InvalidDataException("Bild überschreitet 20 MB.");
+        var size = args["size"] is JsonValue value && value.TryGetValue<int>(out var edge) ? edge : IconImage.DefaultEdge;
+        return IconImage.DataUrl(File.ReadAllBytes(dialog.FileName), Path.GetExtension(dialog.FileName), size);
+    }
+    private object MoveDiscord(JsonNode args)
+    {
+        var monitorId = Arg.Str(args, "monitorId");
+        var target = MonitorService.Find(monitorId);
+        var onDashboard = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName == target.DeviceName;
+        var reserve = Arg.OptNumber(args, "reserveBottom") is { } value && double.IsFinite(value) ? (int)Math.Round(value) : 0;
+        _discord.Move(Arg.Str(args, "id"), monitorId, onDashboard, reserve);
+        return new { onDashboard };
+    }
+    private object RestoreDiscord() { _discord.Restore(); return true; }
+    private object FocusWindow(JsonNode args) { _windows.Focus(Arg.Str(args, "id")); return true; }
+    private object MoveWindowTo(JsonNode args) { _windows.MoveTo(Arg.Str(args, "id"), Arg.Str(args, "monitorId")); return true; }
+    private object SetSpectrum(JsonNode args) { _spectrum.Request(Arg.Flag(args, "enabled")); return true; }
+    /// <summary>The interface shows a ping (network widget, gaming ping tile, built widget) and renews this request;
+    /// without it EmberDeck sends no pings at all.</summary>
+    private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Request(Arg.Flag(args, "enabled")); return true; }
+    /// <summary>
+    /// "EmberDeck vollständig entfernen": takes back, as the signed-in user, what EmberDeck changed (autostart, Claude
+    /// hooks; the taskbar setting on exit; with <paramref name="deleteData"/> credentials and, after the uninstall, the
+    /// data folder), then runs Inno's uninstaller and exits. Declined at the Windows prompt: nothing is removed and what
+    /// was taken back already is put back.
+    /// </summary>
+    private async Task<object> UninstallAsync(bool deleteData)
+    {
+        var uninstaller = SelfRemoval.Available ? SelfRemoval.Uninstaller(AppContext.BaseDirectory) : null;
+        if (uninstaller == null) throw new InvalidOperationException("Diese Kopie wurde nicht mit dem Setup installiert. Bitte den Programmordner von Hand löschen.");
+        var hooks = _claude.Snapshot()["observationEnabled"]?.GetValue<bool>() == true;
+        var autostart = SelfRemoval.RemoveAutostart(AppContext.BaseDirectory);
+        try { await _claude.ConfigureObservationAsync(false); } catch (Exception ex) { Log.Error("uninstall-claude", ex); }
+        try { Process.Start(SelfRemoval.UninstallerStart(uninstaller))?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223 || AppControl.Blocked(ex))
+        {
+            if (autostart != null) SelfRemoval.RestoreAutostart(autostart);
+            if (hooks) try { await _claude.ConfigureObservationAsync(true); } catch (Exception restore) { Log.Error("uninstall-claude", restore); }
+            if (AppControl.Blocked(ex)) { AppControl.Record("uninstaller", ex); throw new InvalidOperationException("Windows hat den Deinstaller blockiert (Smart App Control oder eine andere Windows-Richtlinie). Es wurde nichts entfernt."); }
+            return new { started = false };
+        }
+        if (deleteData)
+        {
+            foreach (var name in CredentialStore.Own) CredentialStore.Delete(name);
+            try { SelfRemoval.StartCleanup(Path.Combine(AppContext.BaseDirectory, "EmberDeck.exe"), AppPaths.Root); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("uninstall-cleanup", ex); }
+        }
+        // The uninstaller closes this window anyway; closing now lets it go on at once (Closed gives the taskbar back).
+        _ = Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
+        return new { started = true };
+    }
+}
