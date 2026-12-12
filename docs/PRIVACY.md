@@ -29,7 +29,6 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `notifications.json` | Notification history (title, text, source). With **Discord text channels** on, mentions and direct messages that Discord reports arrive here as notifications with Discord's title (usually the sender) and up to 300 characters of text | Your Windows user profile, plain text |
 | `pending-requests.json` | Open and outdated approvals from Codex or Claude Code: agent, session, project, kind of request, time and a short summary (commands and file paths, at most about 2,000 characters). The full request (for example the content of a file to be written) stays in memory only; after a restart a request is only shown as outdated | Your Windows user profile, plain text |
 | `codex-managed.json` | The last 50 Codex tasks started from EmberDeck: title, project folder, status, plan, token counts, errors and the last output (up to 12,000 characters), so they are still listed after a restart | Your Windows user profile, plain text |
-| `prompt-<id>.txt` | The text of a Claude Code task started in a terminal; the start script reads and deletes it right away | Your Windows user profile, plain text, short-lived |
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Backup of your Claude Code settings, made each time EmberDeck adds or removes its hooks; only the three newest are kept | Your Windows user profile |
 | `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials | Your Windows user profile |
 | `updates\` | The installer, checksum list and signature of an update you started and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
@@ -55,7 +54,11 @@ Only with your consent does EmberDeck write outside its folder:
 
 - `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (set up in the AI centre).
   A backup is made first (`settings.json.emberdeck-<time>.bak`; only the three newest are kept, because the file can
-  hold credentials); removing the connection removes only EmberDeck's entries.
+  hold credentials); removing the connection removes only EmberDeck's entries. Only if you switch on **Answer
+  approvals of external Claude sessions on the panel** (off by default) is one more hook added: it sends the session
+  ID, project folder, tool name and the tool's input (for example the command) of a permission request to EmberDeck on
+  this PC, through a pipe only your Windows account can open. Such a request is kept in `pending-requests.json` like
+  any other approval; nothing else from Claude (no transcript, no prompt) is passed on.
 - Windows autostart (`HKCU\…\Run`), if you turn it on.
 - Installation for all users: the EmberDeck service (LocalSystem). It reads the CPU temperature and, while EmberDeck
   asks for it, counts the frames per second of running programs from Windows graphics events. It passes only process
@@ -72,8 +75,8 @@ Only with your consent does EmberDeck write outside its folder:
 | `cdn.discordapp.com` | Discord icons and avatars | Requests for public images |
 | `cdn.cloudflare.steamstatic.com` | Game library with Steam games | Steam app IDs, to fetch public cover images |
 | `www.steamgriddb.com` | Game library, only with your own key | Game IDs and your SteamGridDB key |
-| Anthropic, through the installed Claude Code CLI | Claude Code signed in and the dashboard open | Every 15 minutes a minimal request (".", small model, no tools) only to refresh the usage display; tasks you start yourself with your text |
-| Codex, through the installed CLI's local app server | Codex connected | The same as normal Codex use |
+| Anthropic, through the installed Claude Code CLI | Claude Code signed in: when you tap **Refresh** in the AI Center, and only with **Refresh Claude limits automatically** switched on (off by default) every 15 minutes while a limits or agent widget or the AI Center is open | A minimal request (".", small model, no tools) only to refresh the usage display; tasks you start yourself with your text |
+| Codex, through the installed CLI's local app server | Codex installed and signed in: on start, on **Refresh**, and every minute only while an agent or limits widget or the AI Center is on screen or an own task runs | The same as normal Codex use |
 | `api.github.com` | About every 12 hours while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | When a new version is installed: by itself in the update mode **Automatic** (default), otherwise when you tap **Update now** | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
 | `api.github.com`, `github.com`, `avatars.githubusercontent.com` | A **GitHub** widget is shown, or you use **Report a bug or request a feature** | Requests for the repositories you entered (with your token, if you stored one). An issue is only created after your preview and confirmation; without a token GitHub's form opens in your browser |

@@ -4132,6 +4132,11 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .app .limit-text small { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: calc(clamp(12px, 2.6cqw, 15px) * var(--font-scale)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app .limit-text small svg { flex-shrink: 0; opacity: .8; }
 .app .limit-label-short { display: none; }
+/* Old limits stay visible but dimmed, with their time in the corner (out of the layout flow, so no card grows). */
+.app .limits-agent, .development-limits { position: relative; }
+.app .limits-agent.stale .limits-gauges, .development-limits.stale .rate-limit { opacity: .62; }
+.app .limits-age { position: absolute; top: 4px; right: 10px; font-size: calc(11px * var(--font-scale)); line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.development-limits .limits-age { top: 1px; right: 0; }
 /* Tall and narrow: agents stacked. */
 @container deck-widget (max-aspect-ratio: 1/1) {
   .app .limits-widget { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); }
@@ -4142,6 +4147,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .limits-widget { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); gap: 8px; }
   .app .limits-agent { flex-direction: row; align-items: center; gap: 12px; padding: 5px 12px; }
   .app .limits-agent h4 { flex: 0 0 auto; width: 3.4em; text-align: left; }
+  .app .limits-agent .limits-age { display: none; }
   .app .limits-gauges { flex: 1 1 auto; height: 100%; }
   .app .limit-gauge { --ring: clamp(28px, calc((100cqh - 64px) / 2 - 10px), 76px); flex-direction: row; justify-content: flex-start; gap: 10px; }
   .app .limits-widget.single .limit-gauge { --ring: clamp(28px, calc(100cqh - 84px), 96px); }
@@ -4307,6 +4313,15 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .approval-summary code { display: block; padding: 10px 12px; border-radius: 12px; background: #110f13; color: #ffd9b3; font-size: calc(16px * var(--font-scale)); white-space: pre-wrap; word-break: break-word; max-height: 30vh; overflow: auto; }
 .approval-summary p { margin: 0; color: #e9dfe2; font-size: calc(15px * var(--font-scale)); }
 .approval-summary small { color: var(--muted); font-size: calc(13px * var(--font-scale)); word-break: break-all; }
+/* Change preview of file approvals: old lines red, new lines green, scrollable and limited in height. */
+.approval-diff { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.approval-diff-file { display: flex; flex-direction: column; gap: 6px; }
+.approval-diff-file strong { font-size: calc(13px * var(--font-scale)); color: #e9dfe2; word-break: break-all; }
+.approval-diff pre { margin: 0; max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: #110f13; font-size: calc(13px * var(--font-scale)); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.approval-diff .diff-add { color: #9fe0a8; background: #2f8f4a1f; }
+.approval-diff .diff-del { color: #ffaaa0; background: #c4413a1f; }
+.approval-diff .diff-hunk { color: var(--muted); }
+.approval-diff .diff-same { color: #cfc4c9; }
 .app .approval-dialog .dialog-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .app .approval-dialog .dialog-actions button { min-height: 64px; font-size: calc(17px * var(--font-scale)); justify-content: center; border-radius: 18px; }
 .app .approval-dialog .text-button { margin-top: 10px; min-height: 48px; }

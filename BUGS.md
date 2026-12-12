@@ -6,7 +6,9 @@
 | --- | --- | --- |
 | Medium | OLED protection across two monitors and different scaling (DPI) only tried on one setup | Touch works on a real panel; other panels, scaling factors and monitor combinations are not checked yet |
 | Medium | Claude Desktop does not provide status line data | Account limits, reset times and context come from the separately signed-in Claude Code CLI; without its data the values stay unavailable or old |
-| Medium | Interactive Claude Code CLI approvals not yet tried live | Observation and session isolation are tested; the actual way back of a permission request still needs a live check |
+| Low | The limit forecast is a straight-line estimate, and there is no daily token statistic | It assumes the pace so far continues; no forecast in the first 5 % of a window, values older than 30 minutes are marked uncertain. A daily token count for Claude would need its transcripts, which EmberDeck deliberately does not read |
+| Medium | Approvals of external Claude sessions (optional, off by default) not yet tried with a real Claude session | Hook, pipe, fallbacks and the script are tested with test pipes and a test settings file. Whether Claude shows its terminal dialog while the hook waits (and ends the hook when you answer there) is not checked live yet; in the worst case the terminal waits up to 2 minutes before asking. Codex sessions started outside EmberDeck cannot be answered on the panel |
+| Medium | Interactive Claude Code CLI approvals not yet tried live | Observation, session isolation, the answer through the hook and the terminal start's argument passing are tested with test pipes; the actual way back of a permission request, and that Claude shows its own terminal dialog when EmberDeck gives no decision, still need a live check |
 | Medium | Media transport actions not tried with every player | Media control uses Windows media sessions; players that do not report their controls cannot be controlled |
 | Medium | Home Assistant not tried against a real installation in the published tests | The connection is tested against a local test server (sign-in, refused token, back-off, live subscription with `subscribe_entities`, service results, calendars) and with fixtures; no smart home events are claimed as verified. Entities added in Home Assistant after connecting appear after the next connection |
 | Medium | MCP form/URL elicitation not fully supported | Only a visible decline or cancel; never accepted automatically |
@@ -122,6 +124,28 @@
   Claude settings allowed ran without asking.
 - Unreleased: A Codex error that Codex retries itself marked the task as failed, and the idle check then stopped the
   Codex app server in the middle of the task.
+- Unreleased: The Codex app server and `claude auth status` were started every minute, also in games and without any
+  agent view; without Codex an error went to the log every minute.
+- Unreleased: The Claude usage check spent a request on the Claude plan every 15 minutes without being asked for, and
+  limits counted as old after 3 minutes in the AI Center but never in the widgets.
+- Unreleased: Codex installed through npm was shown as not installed.
+- Unreleased: A hanging Claude command-line call stayed in the background after its time limit, and helper processes
+  (Codex app server, background Claude tasks) kept running after an EmberDeck crash.
+- Unreleased: Every answer of an observed Claude session became a notification.
+- Unreleased: The Claude terminal start split tasks with quotation marks apart (Windows PowerShell 5.1) and failed on
+  long tasks; terminal sessions stayed "running" after the terminal was closed.
+- Unreleased: A terminal approval that ran out of time or met a closed EmberDeck was declined instead of leaving the
+  decision to Claude's own dialog.
+- Unreleased: An approval whose Claude hook had already ended stayed open and its answer was reported as delivered.
+- Unreleased: Every Claude tool call waited for EmberDeck's observation hooks (about half a second each), and tasks
+  started from EmberDeck started a PowerShell for every status event.
+- Unreleased: Expected rejections of other Claude sessions filled the log (91 % of all lines).
+- Unreleased: The Codex context window showed the thread's token total instead of the current use.
+- Unreleased: Codex approvals settled elsewhere stayed open on the panel; unsupported Codex requests were declined
+  silently.
+- Unreleased: Agent session lists grew until a restart; agent changes waited for the next 2-second update.
+- Unreleased: The command-line self-test wrote the Claude account e-mail into its report and overwrote the open
+  approvals of a running EmberDeck.
 - Unreleased: A crash of the embedded browser (WebView2) left the deck empty until a restart, without a log entry.
 - Unreleased: An error in one widget emptied the whole interface (no dock, no settings) until a restart, and interface
   errors left no trace in the log.

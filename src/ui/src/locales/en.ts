@@ -1,5 +1,6 @@
 // English for the interface texts (German source text -> English). Every t()/msg() text in the code needs an
 // entry here; src/i18n.test.ts checks that and that the {placeholders} match.
+import { enAgents } from "./en-agents";
 import { enFeatures } from "./en-features";
 
 export const en: Record<string, string> = {
@@ -14,7 +15,27 @@ export const en: Record<string, string> = {
   " · trifft gerade zu": " · applies right now",
   " (du)": " (you)",
   " Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis; der Countdown beginnt deshalb nur, wenn gerade jemand am PC ist.": " With an installation for all users, Windows asks for permission, so the countdown only starts while someone is at the PC.",
-  " Claude-Limits werden beim Start, alle 15 Minuten und mit „Aktualisieren“ über eine Mini-Anfrage der CLI gelesen und bei jeder EmberDeck-Sitzung mitgeliefert.": " Claude limits are read at start, every 15 minutes and with “Refresh” through a tiny CLI request, and come along with every EmberDeck session.",
+  " Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.": " Claude limits come along with every EmberDeck session and the status line; “Refresh” reads them through a tiny CLI request.",
+  " · veraltet": " · out of date",
+  "· wird abgefragt …": "· checking …",
+  "Claude-Limits automatisch aktualisieren": "Refresh Claude limits automatically",
+  "Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo, solange ein Limits- oder Agent-Widget oder dieses Center offen ist.": "A tiny request on your Claude plan every 15 minutes while a limits or agent widget or this center is open.",
+  "Jede Antwort beobachteter Sitzungen melden": "Report every answer of observed sessions",
+  "Sonst nur Antworten nach mindestens einer Minute. Rückfragen und Fehler werden immer gemeldet.": "Otherwise only answers after at least one minute. Questions and errors are always reported.",
+  "Stand {time}": "As of {time}",
+  "1 offene Anfrage": "1 open request",
+  "{n} offene Anfragen": "{n} open requests",
+  "{name} Nutzungslimits": "{name} usage limits",
+  "Letzter Turn": "Latest turn",
+  "Thread gesamt: {value} Tokens": "Thread total: {value} tokens",
+  "Tokens": "tokens",
+  "Änderungsvorschau": "Change preview",
+  "… {n} weitere Zeilen in den Details": "… {n} more lines in the details",
+  "… 1 weitere Datei, nur in den Details": "… 1 more file, only in the details",
+  "… {n} weitere Dateien, nur in den Details": "… {n} more files, only in the details",
+  "Keine Vorschau – Inhalt nur in den Details": "No preview – content only in the details",
+  "Datei ohne Pfadangabe": "File without a path",
+  "{input} Eingabe · {output} Ausgabe (Tokens)": "{input} input · {output} output (tokens)",
   " löschen": " delete",
   " Mit http:// geht er unverschlüsselt durchs Netzwerk; https:// verwenden, wenn Home Assistant es anbietet.": " With http:// it travels through the network unencrypted; use https:// if Home Assistant offers it.",
   " und ": " and ",
@@ -1833,4 +1854,6 @@ export const en: Record<string, string> = {
   "Profil {n}": "Profile {n}",
   // Newer widgets and integrations (0.23): kept in their own file to stay readable.
   ...enFeatures,
+  // AI area: limit forecast and approvals for external Claude sessions.
+  ...enAgents,
 };

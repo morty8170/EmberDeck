@@ -721,3 +721,22 @@
   [aria-pressed="true"], [role="switch"][aria-checked="true"], .sleep-button.on, .sleep-tiny.on, .np-small.on { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 /* ---- end of Windows contrast themes ---- */
+
+/* ---- Pace forecast of the usage limits: mark on the ring, short warning line ---- */
+.app .limit-ring .forecast-mark { stroke: #fff8f1; opacity: .75; }
+.app .limit-gauge.forecast-tight .limit-ring .forecast-mark { stroke: #f0b45c; opacity: 1; }
+.app .limit-text small.limit-forecast { font-size: calc(clamp(11px, 2.3cqw, 13px) * var(--font-scale)); }
+.limit-forecast.tight { color: #f0b45c; }
+.limit-forecast.full { color: #ffb0a6; }
+.limit-block > small.limit-forecast.ok { color: var(--muted); }
+@container deck-widget (max-height: 229px) {
+  .app .limit-text small.limit-forecast { display: none; }
+}
+/* Approval preview: files beyond the listed ones are counted, never silently left out. */
+.approval-diff .approval-diff-more { margin: 0; font-size: calc(13px * var(--font-scale)); font-weight: 600; color: #f0b45c; }
+/* Approvals of external Claude sessions (opt-in): session and project above the request, the confirmation inline. */
+.approval-external { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
+.approval-external .mono { word-break: break-all; }
+.external-approvals-setting { display: flex; flex-direction: column; gap: 10px; }
+.external-approvals-setting .info-box { display: flex; flex-direction: column; gap: 8px; }
+.external-approvals-setting .info-box p { margin: 0; }

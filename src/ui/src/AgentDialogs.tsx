@@ -20,9 +20,15 @@ import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } 
 import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { locale, t } from "./i18n";
+import { useDemand } from "./featureHooks";
+import { codexContextTokens, limitsFreshness } from "./agentLimits";
+import { changePreview, omittedFiles } from "./approvalPreview";
+import { isExternalRequest, needsSecondTap, revealHidden, secondTapMs } from "./externalApproval";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
-  const { snapshot, run, toast } = useDeck();
+  const { snapshot, run, toast, profile, update } = useDeck();
+  // While the KI-Center is open the host keeps checking the agents (otherwise only on start and "Aktualisieren").
+  useDemand("agents");
   const [provider, setProvider] = useState<"codex" | "claude">(initialProvider);
   const [sessionId, setSessionId] = useState("");
   const [cwd, setCwd] = useState(snapshot[initialProvider].sessions[0]?.cwd ?? "");
@@ -37,9 +43,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
   }, []);
   const state = snapshot[provider];
   const session = state.sessions.find((s) => s.id === sessionId);
-  const stale = state.limitsAt
-    ? Date.now() - Date.parse(state.limitsAt) > 180_000
-    : true;
+  const { stale } = limitsFreshness(provider, state.limitsAt, now);
   const start = async () => {
     if (busy) return;
     setBusy(true);
@@ -174,6 +178,12 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                 <dd className="mono">{session.id}</dd>
                 <dt>{t("Modell")}</dt>
                 <dd>{session.model || t("Vom Agenten nicht gemeldet")}</dd>
+                {session.usage && (
+                  <>
+                    <dt>{t("Letzter Turn")}</dt>
+                    <dd>{t("{input} Eingabe · {output} Ausgabe (Tokens)", { input: session.usage.inputTokens.toLocaleString(locale()), output: session.usage.outputTokens.toLocaleString(locale()) })}</dd>
+                  </>
+                )}
                 {session.startedAt && (
                   <>
                     <dt>{t("Sitzungsdauer")}</dt>
@@ -210,15 +220,15 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               ) : null}
               {session.tokenUsage?.modelContextWindow && (
                 <p className="info-box">
+                  {/* Context use comes from the latest call; the thread total adds up every call and is shown apart. */}
                   {t("Kontextfenster:")}{" "}
-                  {session.tokenUsage.total?.totalTokens?.toLocaleString(
-                    locale(),
-                  ) ?? "—"}{" "}
+                  {codexContextTokens(session.tokenUsage)?.toLocaleString(locale()) ?? "—"}{" "}
                   /{" "}
-                  {session.tokenUsage.modelContextWindow.toLocaleString(
-                    locale(),
-                  )}{" "}
-                  Tokens
+                  {session.tokenUsage.modelContextWindow.toLocaleString(locale())}{" "}
+                  {t("Tokens")}
+                  {session.tokenUsage.total?.totalTokens != null && (
+                    <small className="muted">{" · "}{t("Thread gesamt: {value} Tokens", { value: session.tokenUsage.total.totalTokens.toLocaleString(locale()) })}</small>
+                  )}
                 </p>
               )}
               {session.output && (
@@ -241,7 +251,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                 <p className="info-box">
                   {t("Kontext:")}{" "}{session.context.usedPercent == null ? t("Nicht verfügbar") : t("{percent} % genutzt", { percent: session.context.usedPercent.toLocaleString(locale(), {maximumFractionDigits: 1}) })}
                   {session.context.size != null && t(" · {value} Tokens Fenstergröße", { value: session.context.size.toLocaleString(locale()) })}
-                  {now - Date.parse(session.context.updatedAt) > 180_000 && " · veraltet"}
+                  {now - Date.parse(session.context.updatedAt) > 180_000 && t(" · veraltet")}
                 </p>
               )}
               {provider === "claude" && session.updatedAt && (
@@ -277,25 +287,42 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               <button className="text-button" disabled={busy} onClick={() => void configureClaude()}>{t("Anbindung entfernen")}</button>
             </div>
           )}
+          {provider === "claude" && state.observationEnabled && (
+            <Toggle checked={profile.settings.claudeTurnNotices === true}
+              onChange={(on) => update((p) => { p.settings.claudeTurnNotices = on; })}
+              label={t("Jede Antwort beobachteter Sitzungen melden")}
+              detail={t("Sonst nur Antworten nach mindestens einer Minute. Rückfragen und Fehler werden immer gemeldet.")} />
+          )}
+          {provider === "claude" && state.observationEnabled && <ExternalApprovalsSetting enabled={state.approvalsEnabled === true} />}
             <div className="account-limits">
               <h4>
                 {t("Accountlimits")}{" "}
-                {stale && (
+                {state.limitsProbing ? (
+                  <span className="muted">{t("· wird abgefragt …")}</span>
+                ) : stale && (
                   <span className="muted">
                     {t("· Daten fehlen oder sind veraltet")}</span>
                 )}
               </h4>
               <RateLimit
                 window={state.limits?.rateLimits?.primary}
+                at={state.limitsAt}
                 label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}
               />
               <RateLimit
                 window={state.limits?.rateLimits?.secondary}
+                at={state.limitsAt}
                 label={t("Woche")}
               />
               <small>
-                {t("Accountlimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits werden beim Start, alle 15 Minuten und mit „Aktualisieren“ über eine Mini-Anfrage der CLI gelesen und bei jeder EmberDeck-Sitzung mitgeliefert.")}
+                {t("Accountlimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
               </small>
+              {provider === "claude" && (
+                <Toggle checked={profile.settings.claudeLimitsAuto === true}
+                  onChange={(on) => update((p) => { p.settings.claudeLimitsAuto = on; })}
+                  label={t("Claude-Limits automatisch aktualisieren")}
+                  detail={t("Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo, solange ein Limits- oder Agent-Widget oder dieses Center offen ist.")} />
+              )}
               {state.limitsAt && <p className="muted"><small>{t("Stand:")}{" "}{new Date(state.limitsAt).toLocaleString(locale())}</small></p>}
             </div>
           {provider === "claude" && session?.owned && !session.headless && (
@@ -433,6 +460,14 @@ export function RequestDialog({
     const focus = window.setTimeout(() => neutral.current?.focus(), 0);
     return () => { window.clearTimeout(arm); window.clearTimeout(focus); };
   }, []);
+  // External Claude sessions (opt-in): "Erlauben" for tools that change something needs a second tap.
+  const external = isExternalRequest(request);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    const reset = window.setTimeout(() => setConfirming(false), secondTapMs);
+    return () => window.clearTimeout(reset);
+  }, [confirming]);
   const questions = (request.payload.questions ?? []) as Question[];
   const answer = async (choice: string) => {
     if (busy) return;
@@ -460,6 +495,11 @@ export function RequestDialog({
     answer: t("Antwort senden"),
   };
   const summary = describeRequest(request);
+  // Invisible and direction-changing characters are shown as markers instead of hiding or reordering the command.
+  const detail = summary?.detail ? revealHidden(summary.detail) : null;
+  const reason = summary?.reason ? revealHidden(summary.reason) : null;
+  const preview = changePreview(request);
+  const omitted = omittedFiles(request);
   return (
     <Dialog
       title={
@@ -480,12 +520,30 @@ export function RequestDialog({
           <span>{request.method}</span>
         </div>
       </div>
+      {external && <ExternalApprovalNote request={request} />}
       {summary && <div className="approval-summary">
         <span className="approval-action">{summary.title}</span>
-        {summary.detail && <code>{summary.detail}</code>}
-        {summary.reason && <p>{summary.reason}</p>}
+        {detail && <code>{detail.text}</code>}
+        {reason && <p>{reason.text}</p>}
+        {(detail?.hidden || reason?.hidden) && <p className="error-box">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
         {summary.where && <small>{t("in")}{" "}{summary.where}</small>}
       </div>}
+      {(preview.length > 0 || omitted > 0) && (
+        <div className="approval-diff" aria-label={t("Änderungsvorschau")}>
+          {preview.map((f, i) => (
+            <div key={i} className="approval-diff-file">
+              <strong className="mono">{f.path ?? t("Datei ohne Pfadangabe")}</strong>
+              {f.noPreview ? <small className="muted">{t("Keine Vorschau – Inhalt nur in den Details")}</small> : <pre>
+                {f.lines.map((line, j) => (
+                  <span key={j} className={`diff-${line.kind}`}>{line.kind === "add" ? "+ " : line.kind === "del" ? "- " : "  "}{line.text}{"\n"}</span>
+                ))}
+              </pre>}
+              {f.more > 0 && <small className="muted">{t("… {n} weitere Zeilen in den Details", { n: f.more })}</small>}
+            </div>
+          ))}
+          {omitted > 0 && <p className="approval-diff-more">{omitted === 1 ? t("… 1 weitere Datei, nur in den Details") : t("… {n} weitere Dateien, nur in den Details", { n: omitted })}</p>}
+        </div>
+      )}
       {request.stale ? (
         <p className="error-box">
           {t("Diese Anfrage ist veraltet. Im ursprünglichen Agenten prüfen. Es wurde keine automatische Zustimmung erteilt.")}</p>
@@ -523,7 +581,7 @@ export function RequestDialog({
         <p className="info-box">
           {t("Diese MCP-Anfrage benötigt eine Oberfläche, die das angeforderte Formular oder die Verifikation unterstützt. Hier sind nur Ablehnen und Abbrechen verfügbar.")}</p>
       )}
-      <details open={!questions.length && !summary}>
+      <details open={(!questions.length && !summary) || omitted > 0 || preview.some((f) => f.noPreview)}>
         <summary>{t("Genaue Aktion und betroffene Daten")}</summary>
         <pre className="request-payload">
           {JSON.stringify(request.payload, null, 2)}
@@ -553,6 +611,7 @@ export function RequestDialog({
             onClick={(event) => {
               // A click from a pointer reports detail > 0; keyboard activation reports 0.
               if (!approvalClickAllowed(choice, armed, pressed.current, event.detail > 0)) return;
+              if (choice === "accept" && needsSecondTap(request) && !confirming) { setConfirming(true); return; }
               void answer(choice);
             }}
           >
@@ -561,7 +620,7 @@ export function RequestDialog({
             ) : choice === "accept" ? (
               <Check size={16} />
             ) : null}
-            {choiceLabels[choice] ?? choice}
+            {choice === "accept" && confirming ? t("Wirklich erlauben?") : choiceLabels[choice] ?? choice}
           </button>
         ))}
       </div>
@@ -774,4 +833,46 @@ export function StreamReturnButton() {
 }
 function MonitorIcon() {
   return <TerminalSquare size={20} />;
+}
+
+/** What an approval of an external Claude session (terminal, IDE) is about: session, project, and what happens without
+ * a decision. Only one-time decisions; nothing is remembered for later. */
+function ExternalApprovalNote({ request }: { request: PendingRequest }) {
+  const title = typeof request.payload.session_title === "string" && request.payload.session_title.trim() ? revealHidden(request.payload.session_title).text : null;
+  const cwd = typeof request.payload.cwd === "string" ? request.payload.cwd : request.project;
+  return <div className="info-box approval-external" role="note">
+    <strong>{t("Externe Claude-Sitzung (Terminal oder IDE)")}</strong>
+    {title && <span>{t("Sitzung: {title}", { title })}</span>}
+    <span className="mono">{t("Projekt: {path}", { path: cwd || t("Projekt nicht gemeldet") })}</span>
+    <small>{t("Nur einmalig. Ohne Entscheidung innerhalb von 2 Minuten, nach einer Entscheidung im Terminal oder wenn EmberDeck schließt, fragt Claude selbst.")}</small>
+  </div>;
+}
+
+/** "Freigaben externer Claude-Sitzungen am Panel beantworten": off by default; switching it on asks once more and says
+ * what it does. Changes Claude's own settings (one PermissionRequest hook), like the observation itself. */
+function ExternalApprovalsSetting({ enabled }: { enabled: boolean }) {
+  const { run, toast } = useDeck();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const apply = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const result = await run("claude.approvals", { enabled: on });
+      if (result) toast(on ? t("Freigaben externer Claude-Sitzungen eingeschaltet. Gilt für neu gestartete Claude-Sitzungen.") : t("Freigaben externer Claude-Sitzungen ausgeschaltet."));
+    } finally { setBusy(false); setAsking(false); }
+  };
+  return <div className="external-approvals-setting">
+    <Toggle checked={enabled} disabled={busy}
+      onChange={(on) => { if (on) setAsking(true); else void apply(false); }}
+      label={t("Freigaben externer Claude-Sitzungen am Panel beantworten")}
+      detail={t("Standardmäßig aus. Claude im Terminal oder in der IDE fragt dann hier: einmalig erlauben oder ablehnen. Ohne Entscheidung fragt Claude nach 2 Minuten selbst.")} />
+    {asking && !enabled && <div className="info-box" role="alertdialog" aria-label={t("Freigaben externer Claude-Sitzungen einschalten?")}>
+      <strong>{t("Freigaben externer Claude-Sitzungen einschalten?")}</strong>
+      <p>{t("Wer am Panel steht, kann damit Befehle und Dateiänderungen deiner Claude-Sitzungen erlauben. EmberDeck trägt dafür einen Hook in deine Claude-Einstellungen ein; „Anbindung entfernen“ nimmt ihn wieder heraus.")}</p>
+      <div className="dialog-actions">
+        <button className="secondary-button" disabled={busy} onClick={() => setAsking(false)}>{t("Abbrechen")}</button>
+        <button className="primary-button" disabled={busy} onClick={() => void apply(true)}>{busy ? <LoaderCircle size={16} className="spin" /> : null}{t("Einschalten")}</button>
+      </div>
+    </div>}
+  </div>;
 }

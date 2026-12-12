@@ -106,7 +106,7 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 | [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Licht dimmen, Rollläden, Thermostate und Lautsprecher einstellen (geprüft gegen das, was das Gerät meldet), Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
 | [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
 | [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt, Lautstärke für Mikrofon, Lautsprecher und einzelne Teilnehmer; einen Stream im Pop-out-Fenster aufs Panel holen; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
-| [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel, Nutzungslimits | Die offiziellen CLI-Programme, installiert und angemeldet |
+| [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel (auf Wunsch auch für Claude-Sitzungen im eigenen Terminal), Nutzungslimits mit Prognose bis zum Reset | Die offiziellen CLI-Programme, installiert und angemeldet |
 | [Besseres Spiel-Artwork](docs/integrations.md#games-and-fps) | Cover und breite Bilder von SteamGridDB | Einen kostenlosen SteamGridDB-API-Schlüssel |
 | [GitHub](docs/integrations.de.md#github) | Sterne, Downloads je Release, Issues, Pull Requests und Actions-Builds beliebiger Repositories; Fehler oder Wünsche melden | Für öffentliche Repositories nichts; ein Token für mehr Abfragen, private Repositories und direktes Anlegen von Issues |
 | [Nachrichten](docs/integrations.de.md#nachrichten-feeds) | Schlagzeilen aus selbst hinzugefügten RSS- und Atom-Feeds | Feed-Adressen |
@@ -163,9 +163,10 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
 
 - Alles läuft auf deinem PC. Es gibt keinen EmberDeck-Server, kein Konto, keine Telemetrie und keine Werbung.
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
-  (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, mit einer winzigen Claude-Anfrage alle
-  15 Minuten; Cover deiner Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein
-  gewähltes Ping-Ziel alle 5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar).
+  (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine
+  winzige Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner
+  Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein gewähltes Ping-Ziel alle
+  5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar).
   Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
   einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in

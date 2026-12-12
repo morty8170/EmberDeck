@@ -321,6 +321,10 @@ export interface Profile {
     /** Discord text channels (read-only over the local interface, opt-in) and the channels pinned for quick access. */
     discordText?: boolean;
     discordTextFavorites?: { id: string; name: string; guildId: string; guildName: string }[];
+    /** "Claude-Limits automatisch aktualisieren": automatic limit probes (a small request on the person's Claude plan). Off by default. */
+    claudeLimitsAuto?: boolean;
+    /** Every finished answer of an observed Claude session becomes a notification (default: only turns of a minute or longer). */
+    claudeTurnNotices?: boolean;
     /** Game library: favourites, hidden or renamed entries and games added by hand (see gameLibrary.ts). */
     games?: import("./gameLibrary").GameSettings;
     /** Discord voice channels pinned for one-tap joining in the Discord widget. */
@@ -479,8 +483,18 @@ export interface AgentSession {
   updatedAt?: string;
   telemetryAt?: string;
   context?: { usedPercent: number | null; size: number | null; updatedAt: string };
-  tokenUsage?: { total?: { totalTokens: number }; modelContextWindow?: number };
+  /** Codex: `last` is the latest model call (context use), `total` the sum over the whole thread. */
+  tokenUsage?: { last?: TokenBreakdown; total?: TokenBreakdown; modelContextWindow?: number };
+  /** Claude task started by EmberDeck: tokens of its latest turn (from the result event; no costs). */
+  usage?: { inputTokens: number; outputTokens: number };
   plan?: { step: string; status: string }[];
+}
+export interface TokenBreakdown {
+  totalTokens: number;
+  inputTokens?: number;
+  cachedInputTokens?: number;
+  outputTokens?: number;
+  reasoningOutputTokens?: number;
 }
 export interface RateWindow {
   usedPercent: number;
@@ -492,12 +506,18 @@ export interface AgentState {
   connectionId?: string;
   installed?: boolean;
   observationEnabled?: boolean;
+  /** Claude: the opt-in approval hook for external sessions is in Claude's settings. */
+  approvalsEnabled?: boolean;
   statusLineEnabled?: boolean;
   telemetryAt?: string;
   auth?: { loggedIn: boolean; authMethod: string };
   account?: { type: string; email?: string; planType?: string };
   limits?: { rateLimits?: { primary?: RateWindow; secondary?: RateWindow } };
   limitsAt?: string;
+  /** Claude: a limit probe is running right now. */
+  limitsProbing?: boolean;
+  /** Claude: "Claude-Limits automatisch aktualisieren" is on. */
+  limitsAuto?: boolean;
   models?: {
     id: string;
     model: string;

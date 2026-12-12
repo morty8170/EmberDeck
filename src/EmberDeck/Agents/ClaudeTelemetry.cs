@@ -4,6 +4,10 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Agents;
 
+/// <summary>A hook event EmberDeck turns away as expected (a session it does not own or know, another project): answered
+/// without an error in the log, because hooks of other sessions reach EmberDeck all the time.</summary>
+public sealed class ClaudeSessionRejectedException(string message) : InvalidOperationException(message);
+
 // Only documented hook/statusLine fields are consumed. No transcripts or credentials are read.
 internal sealed class ClaudeTelemetry(NotificationCenter notifications)
 {
@@ -11,6 +15,10 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
     public JsonNode? Limits { get; private set; }
     public DateTimeOffset? LimitsAt { get; private set; }
     public DateTimeOffset? UpdatedAt { get; private set; }
+    /// <summary>Observed sessions report a finished answer only after a turn of at least this long, unless every turn is
+    /// wanted: in the terminal the person usually watches the answer arrive. Questions and errors are always reported.</summary>
+    public static readonly TimeSpan LongTurn = TimeSpan.FromSeconds(60);
+    public bool NotifyEveryTurn { get; set; }
 
     public JsonNode Apply(JsonNode input, bool statusLine, bool observed)
     {
@@ -20,13 +28,14 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
         cwd = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cwd));
         if (!Sessions.TryGetValue(id, out var session))
         {
-            if (!observed || !Directory.Exists(cwd)) throw new InvalidOperationException("Unbekannte Claude-Sitzung.");
+            if (!observed || !Directory.Exists(cwd)) throw new ClaudeSessionRejectedException("Unbekannte Claude-Sitzung.");
             session = JsonOptions.Node(new { id, title = Path.GetFileName(cwd), cwd, status = "idle", owned = false, startedAt = DateTimeOffset.UtcNow, turnNumber = 0 });
             Sessions[id] = session;
+            Prune(DateTimeOffset.UtcNow);
         }
         if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Text(session["cwd"]))), cwd, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Projektzuordnung stimmt nicht überein.");
-        if (!observed && session["owned"]?.GetValue<bool>() != true) throw new InvalidOperationException("Claude-Sitzung wird nur beobachtet.");
+            throw new ClaudeSessionRejectedException("Projektzuordnung stimmt nicht überein.");
+        if (!observed && session["owned"]?.GetValue<bool>() != true) throw new ClaudeSessionRejectedException("Claude-Sitzung wird nur beobachtet.");
         // Managed sessions already have their own permission-capable hooks. Do not apply global hooks twice.
         if (observed && !statusLine && session["owned"]?.GetValue<bool>() == true) return session;
         var now = DateTimeOffset.UtcNow;
@@ -68,6 +77,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
                 break;
             case "UserPromptSubmit":
                 session["turnNumber"] = ++turn;
+                session["turnStartedAt"] = now;
                 session["status"] = "running";
                 session["error"] = null;
                 if (Text(input["prompt"]) is { Length: > 0 } prompt) session["title"] = Clip(prompt, 200);
@@ -83,7 +93,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
                 session["status"] = "completed";
                 // Native sessions build their output from the stream; keep earlier turns there.
                 if (session["headless"]?.GetValue<bool>() != true) session["output"] = Clip(Text(input["last_assistant_message"]), 16000);
-                Notify(id, $"{turn}:stop", "Claude-Antwort beendet", cwd);
+                if (TurnWorthNotice(session, now)) Notify(id, $"{turn}:stop", "Claude-Antwort beendet", cwd);
                 break;
             case "StopFailure":
                 session["status"] = "error";
@@ -102,6 +112,31 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
         }
         return session;
     }
+
+    public const int MaxSessions = 50;
+    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
+    private static bool Active(JsonNode session) => session["status"]?.GetValue<string>() is "starting" or "running" or "waiting";
+    private static DateTimeOffset LastSeen(JsonNode session) =>
+        (session["updatedAt"] ?? session["startedAt"]) is JsonValue value && value.TryGetValue<DateTimeOffset>(out var at) ? at : DateTimeOffset.MinValue;
+    /// <summary>Keeps the session list bounded over days of uptime: sessions that are not working any more go after 24
+    /// hours, and beyond 50 entries the oldest inactive ones go first. Active sessions always stay.</summary>
+    public void Prune(DateTimeOffset now)
+    {
+        foreach (var (id, session) in Sessions.ToArray())
+            if (!Active(session) && now - LastSeen(session) > SessionLifetime) Sessions.Remove(id);
+        foreach (var (id, _) in Sessions.Where(pair => !Active(pair.Value)).OrderBy(pair => LastSeen(pair.Value)).Take(Math.Max(0, Sessions.Count - MaxSessions)).ToArray())
+            Sessions.Remove(id);
+    }
+
+    /// <summary>End of a turn of a task EmberDeck runs headless: its status comes from stream-json, not from hooks.</summary>
+    public void NotifyTaskEnd(string id, string turnKey, bool failed, string message) =>
+        Notify(id, turnKey + (failed ? ":error" : ":stop"), failed ? "Claude-Fehler" : "Claude-Antwort beendet", message, failed ? "high" : "normal");
+
+    /// <summary>EmberDeck's own sessions always report the end of an answer; observed ones only after a long turn (or a
+    /// turn whose start was not seen), unless every turn is wanted.</summary>
+    private bool TurnWorthNotice(JsonNode session, DateTimeOffset now) =>
+        NotifyEveryTurn || session["owned"]?.GetValue<bool>() == true
+        || session["turnStartedAt"] is not JsonValue started || !started.TryGetValue<DateTimeOffset>(out var at) || now - at >= LongTurn;
 
     /// <summary>Account limits from a CLI "rate_limit_event" (stream-json); utilization is 0..1.</summary>
     public bool ApplyRateLimitEvent(JsonNode? info)

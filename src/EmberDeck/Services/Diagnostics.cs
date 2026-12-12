@@ -21,18 +21,27 @@ public static class Diagnostics
         await Check("audio", () => Task.FromResult<object>(new AudioService().Read()));
         await Check("media", async () => await new MediaService().ReadAsync());
         await Check("sensors", async () => await Task.Run<object>(() => { using var hardware = new HardwareService(); hardware.Read(); Thread.Sleep(500); return hardware.Read(); }));
-        await Check("codex", async () =>
+        // The agent checks keep their requests and notifications in a temporary folder: they must never overwrite the
+        // running EmberDeck's open approvals (pending-requests.json) or notifications.
+        var scratch = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "EmberDeck.SelfTest." + Guid.NewGuid().ToString("N"))).FullName;
+        try
         {
-            // Own broker in a temp folder: the check must not touch the real pending requests.
-            var broker = new RequestBroker(DiagnosticsFolder()); using var codex = new CodexAdapter(broker, new NotificationCenter()); await codex.ConnectAsync();
-            var snapshot = codex.Snapshot(); var sessions = snapshot["sessions"]?.AsArray().Count ?? 0;
-            return new { status = snapshot["status"]?.GetValue<string>(), authType = snapshot["account"]?["type"]?.GetValue<string>(), sessionCount = sessions, limitsAvailable = snapshot["limits"] != null, limits = snapshot["limits"]?.DeepClone() };
-        });
-        await Check("claude", async () => { using var claude = new ClaudeAdapter(new RequestBroker(DiagnosticsFolder()), new NotificationCenter(), "EmberDeck.Claude.Diagnostics." + Guid.NewGuid().ToString("N")); await claude.RefreshAsync(); return claude.Snapshot(); });
+            await Check("codex", async () =>
+            {
+                var broker = new RequestBroker(scratch); using var codex = new CodexAdapter(broker, new NotificationCenter(scratch), scratch); await codex.ConnectAsync();
+                var snapshot = codex.Snapshot(); var sessions = snapshot["sessions"]?.AsArray().Count ?? 0;
+                return new { status = snapshot["status"]?.GetValue<string>(), authType = snapshot["account"]?["type"]?.GetValue<string>(), sessionCount = sessions, limitsAvailable = snapshot["limits"] != null, limits = snapshot["limits"]?.DeepClone() };
+            });
+            await Check("claude", async () =>
+            {
+                using var claude = new ClaudeAdapter(new RequestBroker(scratch), new NotificationCenter(scratch), "EmberDeck.Claude.Diagnostics." + Guid.NewGuid().ToString("N"));
+                await claude.RefreshAsync(force: true);
+                return ClaudeAdapter.SelfTestSummary(claude.Snapshot());
+            });
+        }
+        finally { try { Directory.Delete(scratch, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         using var process = Process.GetCurrentProcess();
         checks["process"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds, measuredAt = DateTimeOffset.UtcNow });
         return checks;
     }
-
-    private static string DiagnosticsFolder() => Path.Combine(Path.GetTempPath(), "EmberDeck-diagnostics-" + Environment.ProcessId);
 }

@@ -105,7 +105,7 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 | [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, dim lights, move blinds, set thermostats and speaker volume (checked against what each device reports), see appointments, get household notifications | Your Home Assistant address and a long-lived access token |
 | [Weather](docs/integrations.md#weather) | Current conditions, hourly and daily forecast (Open-Meteo) | A location you choose |
 | [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join, microphone, speaker and per-member volume; a popped-out stream onto the panel; optionally read text channels and mentions (writing stays in Discord) | Discord desktop app and your own free Discord application |
-| [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Task status, approvals on the panel, usage limits | The official CLI tools, installed and signed in |
+| [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Task status, approvals on the panel (optionally also for Claude sessions in your own terminal), usage limits with a forecast until the reset | The official CLI tools, installed and signed in |
 | [Better game art](docs/integrations.md#games-and-fps) | Covers and wide artwork from SteamGridDB | A free SteamGridDB API key |
 | [GitHub](docs/integrations.md#github) | Stars, downloads per release, issues, pull requests and Actions builds of any repository; report bugs or wishes | Nothing for public repositories; a token for more requests, private repositories and creating issues directly |
 | [News](docs/integrations.md#news-feeds) | Headlines from RSS and Atom feeds you add | Feed addresses |
@@ -162,7 +162,8 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 
 - Everything runs on your PC. There is no EmberDeck server, account, telemetry or advertising.
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
-  or Codex, with a tiny Claude request every 15 minutes; covers of your Steam games), from a network latency check (a ping to
+  or Codex, checked only while shown; a tiny Claude request on **Refresh** or, if you switch it on, every 15 minutes;
+  covers of your Steam games), from a network latency check (a ping to
   `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off).
   News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
   and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).

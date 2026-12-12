@@ -1,7 +1,8 @@
 # Optional integrations
 
 EmberDeck works without any of these. Each integration can be set up and removed at any time, and widgets that need
-a missing integration say so instead of showing invented values. During the first-run setup, presets replace such
+a missing integration say so instead of showing invented values. None of them contacts an online service before you
+set it up or switch it on. During the first-run setup, presets replace such
 widgets with a fitting alternative.
 
 **Settings → Help & info → Check connections** shows the
@@ -202,20 +203,63 @@ removes only EmberDeck's entries. Uninstalling EmberDeck always removes them as 
 after a reinstall, connect again.
 
 **Approvals:** when a task started from EmberDeck wants to run a command or change files, the panel shows exactly what
-will happen, and a large **Approval waiting** button stays visible until you decide. If the
-connection is lost, the request is declined, never approved automatically: for tasks EmberDeck runs in the background
-this also holds when EmberDeck is closed or cannot handle the request, so Claude Code does not fall back to rules in
-your own Claude settings. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
+will happen, and a large **Approval waiting** button stays visible until you decide. Nothing is ever approved
+automatically. For tasks EmberDeck runs in the background, a lost connection, no answer within 9 minutes, a closed
+EmberDeck or a request it cannot handle declines the request, so Claude Code does not fall back to rules in your own
+Claude settings. For a task started in the Claude terminal, EmberDeck gives no decision in these cases and Claude asks
+in the terminal itself. When the request is answered or cancelled elsewhere (for example in the terminal), the card
+on the panel is marked out of date, and an answer that can no longer reach Claude is reported as failed. The terminal
+start passes your task to Claude Code directly (at most 30,000 characters; longer tasks run without the terminal), and
+closing the terminal ends the session on the panel. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
 default execution policy; a policy enforced by Group Policy still takes precedence.
+
+**What Codex asks for:** Codex tasks run in Codex's "ask when needed" mode with write access to the project folder.
+Codex then runs commands inside the project folder in its own sandbox **without asking**, and only asks for approval
+when a command needs more (network access, writing outside the project). How strictly that sandbox works on your
+Windows version is up to Codex. Requests EmberDeck does not support (for example extra permissions) are declined and
+shown as a notification. When Codex reports that a request was settled elsewhere, its card is marked out of date.
+File approvals show the changed lines (old in red, new in green) above the full details; files without a readable
+preview are listed with a note, and from 21 files on the rest is counted ("… 5 more files, only in the details").
 
 **Codex retries:** when Codex reports an error it will retry itself, the task stays **running** and the error is only
 shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.
 
-**Usage refresh:** to keep the Claude usage display current, EmberDeck sends a minimal request (".", small model, no
-tools) through your Claude Code CLI every 15 minutes while the dashboard is open.
+**When EmberDeck checks the agents:** on start, when you open the **AI Center**, on **Refresh**, and every minute only
+while an **AI Development** or **Usage limits** widget or the AI Center is on screen or a task you started from
+EmberDeck is running. Otherwise no Codex or Claude Code process runs in the background. The Claude sign-in state is
+asked at most every 20 minutes (and at once after an error); a CLI that hangs is ended after 15 seconds. Codex
+installed through npm is found as well (EmberDeck starts the `codex.exe` inside the npm package, never the `codex.cmd`
+shim).
 
-**Limits:** Claude desktop does not provide usage data itself; the values come from the CLI. Approvals of sessions
-you started outside EmberDeck are shown but answered in the original session.
+**Usage refresh (optional, off by default):** Claude usage values arrive with every task EmberDeck runs and with the
+status line, and **Refresh** in the AI Center reads them through a minimal request (".", small model, no tools). With
+**Refresh Claude limits automatically** (AI Center, Claude) EmberDeck sends that request every 15 minutes while a
+limits or agent widget or the AI Center is open. Each such request counts against your Claude plan. Values older
+than their usual refresh interval are dimmed and show their time ("As of 14:05").
+
+**Pace forecast:** each usage window also shows whether it lasts until its reset at the current pace: **Lasts until
+reset**, **Tight until reset** or **Full in ~1 h 20 min**. EmberDeck works this out from the share already used and
+the time elapsed in the window, with the values it already has (no extra requests). On the rings a small mark shows
+where the use will be at the reset, and a line appears when it gets tight. It is a straight-line estimate: in the
+first 5 % of a window there is no forecast, and values older than 30 minutes are marked "forecast uncertain".
+
+**Notifications of observed sessions:** a finished answer in a Claude session you run outside EmberDeck becomes a
+notification only after a turn of a minute or longer; **Report every answer of observed sessions** (AI Center,
+Claude) reports every one. Questions and errors are always reported.
+
+**Approvals of external Claude sessions (optional, off by default):** with **Answer approvals of external Claude
+sessions on the panel** (AI Center, Claude, needs **Connect local Claude**) a Claude session you started yourself in a
+terminal or an IDE asks on the panel too when it wants permission. Switching it on asks once more and adds one hook
+to your Claude settings (**Remove connection** takes it out again); it applies to Claude sessions started afterwards.
+The approval shows **External Claude session (terminal or IDE)** with the session, the project folder and the full
+command; invisible or direction-changing characters are marked as ⟦U+…⟧. You can only **Allow** once or **Decline**,
+never "always"; tools that can change something need a second tap (**Really allow?**). If you do not decide within 2
+minutes, answer in the terminal, or EmberDeck is closed, EmberDeck gives no answer and Claude asks in its own dialog as
+usual. Requests larger than 256 KB stay in the terminal.
+
+**Limits:** Claude desktop does not provide usage data itself; the values come from the CLI. Without the option above,
+approvals of sessions you started outside EmberDeck are shown but answered in the original session. Codex sessions
+started outside EmberDeck cannot be answered on the panel (Codex offers no way to do that).
 
 ## Games and FPS
 

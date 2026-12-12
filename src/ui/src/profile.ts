@@ -431,6 +431,8 @@ const settingRules: SettingRule[] = [
   ["splash", (s) => s.splash === undefined || typeof s.splash === "boolean"],
   ["audioIsland", (s) => s.audioIsland === undefined || typeof s.audioIsland === "boolean"],
   ["discordText", (s) => s.discordText === undefined || typeof s.discordText === "boolean"],
+  ["claudeLimitsAuto", (s) => s.claudeLimitsAuto === undefined || typeof s.claudeLimitsAuto === "boolean"],
+  ["claudeTurnNotices", (s) => s.claudeTurnNotices === undefined || typeof s.claudeTurnNotices === "boolean"],
   ["games", (s) => s.games === undefined || validGameSettings(s.games)],
   ["hideTaskbar", (s) => s.hideTaskbar === undefined || typeof s.hideTaskbar === "boolean"],
   ["taskbarButton", (s) => s.taskbarButton === undefined || typeof s.taskbarButton === "boolean"],

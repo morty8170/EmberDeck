@@ -73,6 +73,16 @@ behaviour; a patch version (0.x.y) only fixes things.
   Workshop items, and Wallpaper Engine installed while EmberDeck runs is found when you open the choice.
 - Media view: with several players at once (for example Spotify and a video in the browser), one button per player
   lets you show and control another one than the player Windows picked, as long as it stays open.
+- AI Center (optional Claude Code): **Refresh Claude limits automatically** and **Report every answer of observed
+  sessions**, both off by default.
+- Usage limits of Codex and Claude Code (optional) show a pace forecast: **Lasts until reset**, **Tight until reset**
+  or **Full in ~1 h 20 min**, with a mark on the limit rings where the use will be at the reset. A straight-line
+  estimate from the values EmberDeck already has; no extra requests.
+- AI Center (optional Claude Code): **Answer approvals of external Claude sessions on the panel**, off by default.
+  Claude sessions you start in a terminal or an IDE then ask on the panel too: allow once or decline, with session,
+  project and the full command (hidden characters marked) and a second tap for tools that change something. Without a
+  decision within 2 minutes, after a decision in the terminal or with EmberDeck closed, Claude asks in its own dialog.
+- Approval dialogs mark invisible and direction-changing characters in commands as ⟦U+…⟧.
 
 ### Changed
 
@@ -106,6 +116,31 @@ behaviour; a patch version (0.x.y) only fixes things.
   of leaving them out; a widget kind this version does not know is named as such.
 - Hardware warning thresholds count only on the Home pages; a threshold left in an old layout of a fixed view (from
   before 0.17) no longer warns without a visible setting.
+
+- Codex and Claude Code (optional) are only checked every minute while an agent or limits widget or the AI Center is
+  on screen or a task you started is running; otherwise only on start, when the AI Center opens and on **Refresh**.
+  Before, EmberDeck started the Codex app server and `claude auth status` every minute, also during games. The Claude
+  sign-in is asked at most every 20 minutes, and a missing Codex no longer writes an error to the log every minute.
+  Codex installed through npm is now found.
+- The Claude usage check (a tiny request on your Claude plan) now only runs by itself when you switch it on; **Refresh**
+  always works, and the AI Center shows while it is checking. Old limit values are dimmed in the widgets and show
+  their time ("As of 14:05"); the AI Center uses the same rule instead of calling Claude limits old after 3 minutes.
+- Finished answers of Claude sessions you run outside EmberDeck only become a notification after a turn of a minute or
+  longer; questions and errors are always reported.
+- Helper processes EmberDeck starts for Codex and Claude Code end together with EmberDeck, also after a crash, and a
+  command-line tool that hangs is ended after its time limit instead of staying in the background.
+- Claude Code (optional): the status observation no longer hooks every tool call, so Claude no longer waits about half
+  a second per tool for EmberDeck; existing entries are updated once. Tasks started from EmberDeck only run the
+  approval and question hooks and show the tokens of their latest turn in the AI Center.
+- File approvals of Codex and Claude Code (optional) show the changed lines (old in red, new in green) above the full
+  details. Files without a readable preview are still listed, more than 20 files are counted, and lines inside a
+  change that look like diff headers (`--- x`, `+++ y`) stay visible. Requests Codex makes that EmberDeck does not support are still declined, now with a notification, and a
+  Codex request settled elsewhere is marked out of date on the panel.
+- Agent status and answers appear on the panel right away instead of with the next 2-second update; the lists of
+  agent sessions no longer grow over days of uptime, and observed Claude sessions send only the end of their last
+  answer to the panel.
+- Claude Code terminal start: when EmberDeck does not answer an approval in time, is closed or loses the connection,
+  Claude now asks in the terminal itself instead of getting a "decline". Background tasks still decline.
 
 - A profile, backup, other profile or import with values this version does not know (for example from a newer
   version) now opens: unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their
@@ -296,6 +331,17 @@ behaviour; a patch version (0.x.y) only fixes things.
   location".
 - With the 6-column grid, resetting the Home dashboard, the first-run setup or an import placed widgets on half cells
   that could no longer be moved or resized. Such layouts now switch to 12 columns, and the reset says so.
+- Claude Code terminal start (optional): a task with quotation marks arrived split apart and long tasks failed on
+  Windows PowerShell 5.1. Claude Code now starts directly in its own console window with the task unchanged (at most
+  30,000 characters). Closing the terminal ends the session on the panel instead of leaving it "running".
+- Claude Code (optional): an approval whose Claude request had already ended stayed open on the panel and its answer
+  was reported as delivered. It is now marked out of date, and an answer that cannot reach Claude is reported as
+  failed.
+- Expected hook events of other Claude sessions no longer fill the log with errors.
+- Codex (optional): the context window in the AI Center showed the token total of the whole thread, which grows past
+  the window; it now shows the latest call and the thread total separately.
+- The command-line self-test no longer writes the Claude account e-mail and limits into its report, and no longer
+  overwrites the open approvals of a running EmberDeck.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

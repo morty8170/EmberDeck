@@ -30,7 +30,6 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `notifications.json` | Mitteilungsverlauf (Titel, Text, Quelle). Mit eingeschalteten **Discord-Textkanälen** landen Erwähnungen und Direktnachrichten, die Discord meldet, hier als Mitteilung mit Discords Titel (meist der Absender) und bis zu 300 Zeichen Text | Benutzerprofil, Klartext |
 | `pending-requests.json` | Offene und veraltete Freigaben von Codex/Claude: Agent, Sitzung, Projekt, Art der Anfrage, Zeit und eine kurze Zusammenfassung (Befehle und Dateipfade, höchstens etwa 2000 Zeichen). Die vollständige Anfrage (z. B. der Inhalt einer zu schreibenden Datei) bleibt nur im Arbeitsspeicher; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
 | `codex-managed.json` | Die letzten 50 aus EmberDeck gestarteten Codex-Aufgaben: Titel, Projektordner, Status, Plan, Token-Zahlen, Fehler und die letzte Ausgabe (bis 12 000 Zeichen), damit sie nach einem Neustart noch in der Liste stehen | Benutzerprofil, Klartext |
-| `prompt-<id>.txt` | Text einer im Terminal gestarteten Claude-Code-Aufgabe; das Startskript liest und löscht sie sofort | Benutzerprofil, Klartext, kurzlebig |
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Sicherung deiner Claude-Code-Einstellungen, angelegt bei jedem Eintragen oder Entfernen der EmberDeck-Hooks; nur die drei neuesten bleiben | Benutzerprofil |
 | `emberdeck.log` | Fehlertyp, Bereich, Zeit, die Stelle in EmberDecks eigenem Code (bis zu drei Methodennamen, ohne Dateipfade) und bei einem fehlgeschlagenen Befehl dessen Name; eine Stufe, eine zufällige Sitzungsnummer je Programmlauf, eine Startzeile mit Version, Installationsart und Windows-Build sowie die Anzahl von Wiederholungen; bei Fehlern der Oberfläche zusätzlich eine kurze Beschreibung (höchstens 120 Zeichen, ohne Pfade und fremde Adressen, höchstens zehn pro Minute), sonst höchstens ein kurzes technisches Detail (Pfade, Benutzername, E-Mail-Adressen und tokenartige Zeichenfolgen entfernt); keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
 | `updates\` | Installer, Prüfsummenliste und Signatur eines von dir gestarteten Updates sowie `attempt.json` (welche Version installiert werden sollte); entfernt, sobald diese Version läuft, für eine Reparatur behalten, wenn sie nicht ankam | Benutzerprofil |
@@ -53,12 +52,18 @@ und **Checkliste**, Feed-Adressen, beobachtete Symbole, GitHub-Repositories und 
 Widget-Einstellungen: Sie stehen in `profile.json`, in dessen Sicherungen und in einem Profil-Export. Bilder im
 Bilderrahmen bleiben, wo sie sind; EmberDeck zeigt sie nur der eigenen Oberfläche und nur aus den gewählten Ordnern
 und Dateien.
+Eine im Terminal gestartete Claude-Aufgabe wird direkt an Claude übergeben und nicht als Datei abgelegt.
 
 Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenordners:
 
 - `%USERPROFILE%\.claude\settings.json`: Hooks und Statuszeile für die Claude-Anzeige (KI-Center → Claude →
   „Lokales Claude anbinden“), vorher wird eine Sicherung `settings.json.emberdeck-<Zeit>.bak` angelegt
   (nur die drei neuesten bleiben, weil die Datei Zugangsdaten enthalten kann). Abschalten entfernt nur EmberDecks Einträge.
+  Nur wenn du **Freigaben externer Claude-Sitzungen am Panel beantworten** einschaltest (Standard aus), kommt ein
+  weiterer Hook dazu: Er schickt bei einer Freigabeanfrage Sitzungs-ID, Projektordner, Werkzeugname und die Eingabe
+  des Werkzeugs (zum Beispiel den Befehl) an EmberDeck auf diesem PC, über eine Pipe, die nur dein Windows-Konto
+  öffnen kann. Die Anfrage liegt wie jede andere Freigabe in `pending-requests.json`; sonst wird nichts von Claude
+  weitergegeben (kein Transkript, kein Prompt).
 - Windows-Autostart (`HKCU\…\Run`), wenn du ihn einschaltest.
 - Installation für alle Benutzer: EmberDeck-Dienst (`EmberDeck CPU-Sensor`, LocalSystem). Er liest die CPU-Temperatur und
   zählt, solange EmberDeck danach fragt, die Bilder pro Sekunde laufender Programme (Grafik-Ereignisse von Windows). Er gibt
@@ -75,8 +80,8 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | `cdn.discordapp.com` | Discord-Symbole | Abruf öffentlicher Bilder |
 | `www.steamgriddb.com` | Spielebibliothek, nur mit eigenem Schlüssel | Spiel-IDs, SteamGridDB-Schlüssel; Abruf von Covern |
 | `cdn.cloudflare.steamstatic.com` | Spielebibliothek (Steam-Spiele) | Steam-App-IDs; Abruf öffentlicher Cover |
-| Anthropic über die installierte Claude-CLI | Claude angemeldet und Dashboard offen | alle 15 Minuten eine minimale Anfrage („.“, Modell Haiku, ohne Werkzeuge), nur um die Kontingent-Anzeige zu aktualisieren; selbst gestartete Aufgaben mit deinem Text |
-| Codex (lokaler App-Server der installierten CLI) | Codex verbunden | wie bei der normalen Codex-Nutzung |
+| Anthropic über die installierte Claude-CLI | Claude angemeldet: bei **Aktualisieren** im KI-Center und nur mit eingeschaltetem **Claude-Limits automatisch aktualisieren** (Standard aus) alle 15 Minuten, solange ein Limits- oder Agent-Widget oder das KI-Center offen ist | eine minimale Anfrage („.“, Modell Haiku, ohne Werkzeuge), nur um die Kontingent-Anzeige zu aktualisieren; selbst gestartete Aufgaben mit deinem Text |
+| Codex (lokaler App-Server der installierten CLI) | Codex installiert und angemeldet: beim Start, bei **Aktualisieren** und jede Minute nur, solange ein Agent- oder Limits-Widget oder das KI-Center zu sehen ist oder eine eigene Aufgabe läuft | wie bei der normalen Codex-Nutzung |
 | `api.github.com` | etwa alle 12 Stunden, solange EmberDeck läuft, und bei „Jetzt suchen“ ([Update-Prüfung](#update-prüfung)) | Abfrage des neuesten Releases von `morty8170/EmberDeck`; die Anfrage nennt die EmberDeck-Version (`User-Agent: EmberDeck/<Version>`) und, wie jede Verbindung, deine IP-Adresse |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | wenn eine neue Version installiert wird: im Update-Modus „Automatisch“ (Standard) von selbst, sonst nur auf „Jetzt aktualisieren“ | Download von Silent-Installer, `SHA256SUMS.txt` und `SHA256SUMS.txt.sig` des Releases |
 | `api.github.com`, `github.com`, `avatars.githubusercontent.com` | ein Widget **GitHub** ist sichtbar oder du nutzt **Fehler melden oder Funktion wünschen** | Abfragen der eingetragenen Repositories (mit deinem Token, falls hinterlegt). Ein Issue entsteht erst nach Vorschau und Bestätigung; ohne Token öffnet sich das Formular von GitHub im Browser |

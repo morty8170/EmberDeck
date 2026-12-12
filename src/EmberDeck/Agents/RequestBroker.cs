@@ -53,6 +53,18 @@ public sealed class RequestBroker
         }
         Changed?.Invoke();
     }
+    /// <summary>Marks one open request as stale (its agent no longer waits for it); unknown keys are ignored.</summary>
+    public bool InvalidateKey(string key)
+    {
+        lock (_gate)
+        {
+            if (!_pending.Remove(key, out var item)) return false;
+            _stale.Add(item.Request with { Stale = true });
+            if (_stale.Count > 50) _stale.RemoveRange(0, _stale.Count - 50); Save();
+        }
+        Changed?.Invoke();
+        return true;
+    }
     public void DismissStale() { lock (_gate) { _stale.Clear(); Save(); } Changed?.Invoke(); }
     /// <summary>The file only lets the interface show requests that went stale after a restart. It never gets the full
     /// payload (file contents, diffs): just who asked, what for and a short summary. A disk problem never stops an

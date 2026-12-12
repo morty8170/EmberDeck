@@ -96,6 +96,11 @@ public partial class MainWindow : Window
         _discordConnection.Mentioned += (key, title, body) => Dispatcher.BeginInvoke(() => _notifications.Replace("discord-mention:" + key + ":", "Discord", title, body, "normal"));
         _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
         _games.SetManual(_profile); ActivityService.Watch(_profile);
+        ApplyAgentSettings();
+        // Agent status and answers reach the dashboard right away (at most about three updates per second) instead of
+        // with the next 2-second poll.
+        var agentPatch = new Coalescer(TimeSpan.FromMilliseconds(300), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot() }); }));
+        _codex.Changed += agentPatch.Signal; _claude.Changed += agentPatch.Signal;
         _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();
@@ -159,7 +164,7 @@ public partial class MainWindow : Window
         RestoreDisplay(); _timer.Start();
         try { await PollAsync(); }
         catch (Exception ex) { Log.Error("startup-poll", ex); }
-        ConnectAgentsAsync().Forget("agents-connect");
+        ConnectAgentsAsync(true).Forget("agents-connect");
         StartHomeAssistant();
         if (App.LastRunUnclean)
             Try("unclean-exit", () => _notifications.Add("unclean-exit:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "EmberDeck", "EmberDeck wurde nicht normal beendet",
@@ -290,17 +295,19 @@ public partial class MainWindow : Window
         }
         return IntPtr.Zero;
     }
-    private async Task ConnectAgentsAsync()
+    /// <summary>Checks Codex and Claude. <paramref name="explicitCheck"/> (start, opening the KI-Center) searches the CLIs
+    /// again and asks Claude's sign-in at once; a missing CLI is skipped quietly instead of logging an error every minute.</summary>
+    private async Task ConnectAgentsAsync(bool explicitCheck = false)
     {
         if (_agentProbe || _closed) return; _agentProbe = true; _lastAgentProbe = DateTimeOffset.UtcNow;
         try
         {
-            try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }
-            try { await _claude.RefreshAsync(); } catch (Exception ex) { Log.Error("claude-status", ex); }
-            _claude.ProbeLimitsAsync().Forget("claude-limits");
+            if (_codex.Installed(renew: explicitCheck)) try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }
+            try { await _claude.RefreshAsync(force: explicitCheck); } catch (Exception ex) { Log.Error("claude-status", ex); }
         }
         finally { _agentProbe = false; }
     }
+    private bool AgentsWanted() => _demand.Active("agents") || _codex.HasActiveWork() || _claude.HasActiveWork();
     private async Task PollAsync()
     {
         if (_polling || _closed) return; _polling = true;
@@ -367,7 +374,9 @@ public partial class MainWindow : Window
             KeepNewerPatches(state, _snapshot, _patchedAt, pollStart);
             _snapshot = state; EmitState(state);
             if (_security.Due) _security.TickAsync().Forget("security-check");
-            if (DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(60)) ConnectAgentsAsync().Forget("agents-connect");
+            // Agents only while something shows them or an own task runs (no Codex/Claude process every minute otherwise).
+            if (AgentSchedule.ProbeDue(DateTimeOffset.UtcNow, _lastAgentProbe, _demand.Active("agents"), _codex.HasActiveWork() || _claude.HasActiveWork())) ConnectAgentsAsync().Forget("agents-connect");
+            if (_demand.Active("agents")) _claude.ProbeLimitsAsync().Forget("claude-limits");
             // Update check (setting "Automatisch nach Updates suchen", default on): shortly after start, then every 12 hours.
             if (_updates.Due && UpdateService.Enabled(_profile)) _updates.CheckAsync().Forget("update-check");
         }
@@ -465,8 +474,10 @@ public partial class MainWindow : Window
         _demand.Set(topic, enabled);
         // Drive sensors follow the 2-second update only while drive values are shown (the lease ends by itself).
         if (topic == "storage") _hardware.StorageShown = () => _demand.Active("storage");
-        // The first request does not wait for the next 2-second poll.
+        // The first request does not wait for the next 2-second poll. Opening the KI-Center or showing an agent widget
+        // checks the agents at once (unless that just happened, e.g. on start).
         if (first) _ = Dispatcher.BeginInvoke(() => PollAsync().Forget("poll"));
+        if (first && topic == "agents" && DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(10)) _ = Dispatcher.BeginInvoke(() => ConnectAgentsAsync(true).Forget("agents-connect"));
         return true;
     }
     /// <summary>Opens a text channel in the Discord app itself (answering happens there).</summary>
@@ -721,6 +732,7 @@ public partial class MainWindow : Window
                 "claude.launch" => _claude.Launch(args),
                 "claude.interrupt" => _claude.Interrupt(args["sessionId"]!.GetValue<string>()),
                 "claude.observe" => await _claude.ConfigureObservationAsync(args["enabled"]!.GetValue<bool>()),
+                "claude.approvals" => await _claude.ConfigureApprovalsAsync(args["enabled"]!.GetValue<bool>()),
                 "agents.refresh" => await RefreshAgentsAsync(),
                 "request.answer" => await AnswerAsync(args),
                 "requests.dismissStale" => DismissStale(),
@@ -841,7 +853,13 @@ public partial class MainWindow : Window
             else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
         }
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); ApplyAgentSettings(); return true; }
+    /// <summary>"Claude-Limits automatisch aktualisieren" and "Jede Antwort beobachteter Claude-Sitzungen melden" (both off by default).</summary>
+    private void ApplyAgentSettings()
+    {
+        _claude.AutoLimits = _profile?["settings"]?["claudeLimitsAuto"]?.GetValue<bool>() == true;
+        _claude.NotifyEveryTurn = _profile?["settings"]?["claudeTurnNotices"]?.GetValue<bool>() == true;
+    }
     /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
     /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
     private void PruneUnused(string json)
@@ -963,7 +981,7 @@ public partial class MainWindow : Window
     private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
     private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(args["sessionId"]!.GetValue<string>()); return true; }
     private async Task<object> ArchiveCodexAsync(JsonNode args) { await _codex.ArchiveAsync(args["sessionId"]!.GetValue<string>()); return true; }
-    private async Task<object> RefreshAgentsAsync() { await _codex.ProbeAsync(); await _claude.RefreshAsync(); await _claude.ProbeLimitsAsync(force: true); return true; }
+    private async Task<object> RefreshAgentsAsync() { _codex.Installed(renew: true); await _codex.ProbeAsync(); await _claude.RefreshAsync(force: true); await _claude.ProbeLimitsAsync(force: true); return true; }
     private async Task<object> AnswerAsync(JsonNode args) { await _requests.AnswerAsync(args["key"]!.GetValue<string>(), args["sessionId"]!.GetValue<string>(), args["connectionId"]!.GetValue<string>(), args); return true; }
     private object DismissStale() { _requests.DismissStale(); return true; }
     private object MarkNotifications() { _notifications.MarkRead(); return true; }
@@ -1176,7 +1194,7 @@ public partial class MainWindow : Window
     private async Task ResumeAsync()
     {
         if (_closed) return;
-        RestoreDisplay(); _ = ConnectAgentsAsync(); _updates.Resumed();
+        RestoreDisplay(); if (AgentsWanted()) ConnectAgentsAsync().Forget("agents-connect"); _updates.Resumed();
         _cursorGuard.Reinstall();
         try { if (_fps.Revive()) Log.Error("resume-fps", new InvalidOperationException("FPS-Messung nach dem Standby neu gestartet.")); }
         catch (Exception ex) { Log.Error("resume-fps", ex); }
