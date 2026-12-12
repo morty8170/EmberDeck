@@ -298,6 +298,7 @@ export function SymbolEditor({ symbols, onChange, currency = "EUR" }: { symbols:
         <button className="icon-button" aria-label={t("Entfernen")} onClick={() => onChange(symbols.filter((x) => x.id !== s.id))}><Trash2 size={18} /></button>
       </div>
     </div>)}</div> : <p className="muted">{t("Noch nichts beobachtet.")}</p>}
+    {symbols.length > 0 && <small className="muted">{t("Kurswarnungen (Über/Unter) kommen nur, solange das Kurs-Widget angezeigt wird. Auf einer anderen Seite oder Ansicht wird nicht geprüft.")}</small>}
   </div>;
 }
 function MarketSettings({ draft, setDraft }: Props) {

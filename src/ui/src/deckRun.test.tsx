@@ -1,0 +1,41 @@
+// run() of the real DeckProvider (happy-dom, the bridge replaced): a background reload asked with { quiet: true } that
+// fails shows no message (the widget shows the failure itself), an action the person started still does.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("./bridge", async (original) => ({
+  ...(await original<typeof import("./bridge")>()),
+  nativeAvailable: () => false,
+  subscribe: () => () => undefined,
+  call: vi.fn(async () => { throw new Error("Open-Meteo ist nicht erreichbar."); }),
+}));
+
+import { DeckProvider, useDeckActions, useToastState, type DeckActions } from "./DeckContext";
+
+let actions: DeckActions | undefined;
+function Probe() {
+  actions = useDeckActions();
+  const { toasts } = useToastState();
+  return <output>{toasts.map((item) => item.text).join("|")}</output>;
+}
+let container: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); });
+
+it("keeps a failed background reload quiet and still reports a failed action", async () => {
+  await act(async () => { root.render(<DeckProvider><Probe /></DeckProvider>); });
+  await act(async () => { await Promise.resolve(); });
+  let result: unknown = "unset";
+  await act(async () => { result = await actions!.run("weather.read", {}, { quiet: true }); });
+  expect(result).toBeUndefined();
+  expect(container.querySelector("output")?.textContent).toBe("");
+  await act(async () => { await actions!.run("weather.read", {}); });
+  expect(container.querySelector("output")?.textContent).toBe("Open-Meteo ist nicht erreichbar.");
+});

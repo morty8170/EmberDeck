@@ -2,8 +2,30 @@
 // comes in three lengths (full, short, plain label); the widget shows the longest one that fits (FitLabel), so a
 // name is shortened by whole words and never cut off in the middle.
 import type { Sensor, Snapshot } from "./types";
+import { msg, t } from "./i18n";
 
 export type HardwareCategory = "CPU" | "GPU" | "RAM";
+
+// What a LibreHardwareMonitor sensor measures, for GPU rows whose names repeat ("GPU Core" is a load, a temperature
+// and a clock). Left out when the name already says it ("GPU Fan", "GPU Hot Spot").
+const kinds: Record<string, { label: string; implied?: RegExp }> = {
+  Load: { label: msg("Last") },
+  Temperature: { label: msg("Temperatur"), implied: /temp|hot.?spot|junction/i },
+  Clock: { label: msg("Takt"), implied: /clock/i },
+  Fan: { label: msg("Lüfter"), implied: /fan/i },
+  Control: { label: msg("Steuerung") },
+  Power: { label: msg("Leistungsaufnahme"), implied: /power/i },
+  SmallData: { label: msg("Speicher"), implied: /memory (used|free|total)/i },
+  Voltage: { label: msg("Spannung"), implied: /volt/i },
+};
+/** Label options of a GPU sensor that is not the main load, longest first: "GPU Core · Temperatur", "GPU Core"; a name
+ * without "GPU" gets it in front ("GPU · D3D Copy"). A chosen sensor that is missing stays plain "GPU". */
+export function gpuSensorLabels(sensor: Sensor): string[] {
+  if (!sensor.name || sensor.name === sensor.id) return ["GPU"];
+  const name = /\bgpu\b/i.test(sensor.name) ? sensor.name : `GPU · ${sensor.name}`;
+  const kind = kinds[sensor.kind];
+  return kind && !kind.implied?.test(sensor.name) ? [`${name} · ${t(kind.label)}`, name] : [name];
+}
 
 /** Removes trademark signs and marketing parts Windows and the drivers add. */
 export function cleanName(raw: string): string {

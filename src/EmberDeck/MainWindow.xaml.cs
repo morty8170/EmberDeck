@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private readonly FpsService _fps;
     // Album covers go to the dashboard as short addresses served by this store, not as data URIs in every update.
     private readonly CoverStore _covers = new();
+    // Game covers likewise: an address per cached picture instead of a data URI per request.
+    private readonly GameArtStore _gameArt = new();
     private readonly MusicService _music;
     private readonly BackgroundService _backgrounds = new();
     private readonly ProfileSlots _slots = new();
@@ -68,6 +70,7 @@ public partial class MainWindow : Window
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
         _media = new(_covers); _music = new(_covers);
+        _games.ArtAddress = _gameArt.Address;
         _sleep = new(_media, _audio);
         _sleep.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; Patch(new JsonObject { ["sleepTimer"] = JsonOptions.Node(_sleep.Snapshot()) }); });
         _sleep.Finished += paused => Dispatcher.BeginInvoke(() => _notifications.Add("sleep:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Medien", "Sleep-Timer abgelaufen",
@@ -229,6 +232,7 @@ public partial class MainWindow : Window
         _backgrounds.Attach(core);
         _photos.Attach(core);
         _covers.Attach(core);
+        _gameArt.Attach(core);
         _windows.Attach(core);
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;

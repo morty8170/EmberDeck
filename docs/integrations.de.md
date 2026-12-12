@@ -274,7 +274,8 @@ Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderun
   Statusabfrage, bei Twelve Data die Nutzungsabfrage, die keine Credits kostet) und speichert ihn nur, wenn der Dienst
   ihn annimmt; bei Twelve Data nennt die Meldung die heute noch verfügbaren Abfragen. Ohne Internetverbindung lässt
   sich ein neuer Schlüssel nicht speichern.
-- Kurswarnungen werden nur geprüft, während das Widget aktualisiert; sie ersetzen keine Warnung deines Brokers.
+- Kurswarnungen werden nur geprüft, solange das Widget angezeigt wird (auf der aktuellen Seite und Ansicht) und
+  aktualisiert; sie ersetzen keine Warnung deines Brokers. Das steht auch in den Einstellungen.
 
 ## Steam-Freunde
 

@@ -405,6 +405,7 @@ export const enHost: Record<string, string> = {
   "Keine Mediensitzung aktiv.": "No media session active.",
   "Wetterstandort fehlt.": "The weather location is missing.",
   "Leere Wetterantwort.": "Empty weather response.",
+  "Unerwartete Wetterantwort.": "Unexpected weather response.",
   // Discord volumes
   "Lautstärke muss zwischen 0 und {max} liegen.": "Volume must be between 0 and {max}.",
   "Ungültiger Stumm-Wert.": "Invalid mute value.",

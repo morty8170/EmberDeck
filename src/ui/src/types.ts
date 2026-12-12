@@ -737,5 +737,7 @@ export interface Weather {
       temperature_2m_min: number[];
     };
     current_units: { temperature_2m: string };
+    /** Offset of the place's clock from UTC (Open-Meteo, timezone=auto). */
+    utc_offset_seconds?: number;
   };
 }

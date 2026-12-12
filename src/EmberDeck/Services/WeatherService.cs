@@ -40,7 +40,7 @@ public sealed class WeatherService
         if (_key == key && _cached != null && DateTimeOffset.UtcNow - _updated < Fresh) return _cached.DeepClone();
         var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit={unit}&forecast_days=5&timezone=auto");
         JsonNode response;
-        try { response = JsonNode.Parse(await LimitedAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort."); }
+        try { response = Checked(JsonNode.Parse(await LimitedAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort.")); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException)
         {
             Log.Error("weather", ex);
@@ -65,4 +65,19 @@ public sealed class WeatherService
         return await SafeHttp.ReadLimitedAsync(response.Content, MaxAnswer, limit.Token);
     }
     internal const int MaxAnswer = 2_000_000;
+
+    /// <summary>The answer has every field the widget reads (current temperature and code, the hours and the days with
+    /// their temperatures); otherwise "Unerwartete Wetterantwort." like any other failed refresh (the last weather of the
+    /// place stays, marked stale), instead of a widget that breaks on a changed provider answer.</summary>
+    internal static JsonNode Checked(JsonNode response)
+    {
+        static bool Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number);
+        static bool List(JsonNode? node) => node is JsonArray { Count: > 0 };
+        var current = response["current"];
+        if (current?["time"] is not JsonValue time || !time.TryGetValue<string>(out _) || !Number(current["temperature_2m"]) || !Number(current["weather_code"])
+            || !List(response["hourly"]?["time"]) || !List(response["hourly"]?["temperature_2m"])
+            || !List(response["daily"]?["time"]) || !List(response["daily"]?["temperature_2m_max"]) || !List(response["daily"]?["temperature_2m_min"]))
+            throw new InvalidDataException("Unerwartete Wetterantwort.");
+        return response;
+    }
 }

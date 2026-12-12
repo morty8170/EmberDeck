@@ -540,7 +540,7 @@ export function WidgetSettings({
             onChange={(pollSeconds) => setDraft({ ...draft, pollSeconds })} />
           <p className="muted">{t("Nur die Anzeige: Gemessen wird mit jeder Aktualisierung (etwa alle 2 Sekunden), solange die Karte zu sehen ist.")}</p>
           <div className="form-row">
-            <Stepper label={t("Warnschwelle")} value={draft.warning} min={0} max={200} step={5} offLabel="Aus" start={80}
+            <Stepper label={t("Warnschwelle für % und °C")} value={draft.warning} min={0} max={200} step={5} offLabel={t("Aus")} start={80}
               onChange={(warning) => setDraft({ ...draft, warning })} />
           </div>
           <label className="field">
@@ -1995,6 +1995,6 @@ export function WeatherLocation() {
     <details><summary>{t("Koordinaten")}</summary><div className="form-row">
       {(["latitude","longitude"] as const).map(key => <label className="field" key={key}>{key === "latitude" ? t("Breitengrad") : t("Längengrad")}
         <input type="number" step=".0001" value={weather[key]} onChange={e => update(p => {p.settings.weather[key] = Number(e.target.value);})}/></label>)}
-    </div></details><p className="muted">{t("Ortsuche und Wetter von Open-Meteo.")}</p>
+    </div></details><p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
   </section>;
 }

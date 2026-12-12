@@ -119,6 +119,9 @@ view. Data from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), free for non-
 **Set up:** **Settings → Weather**, search for your place and choose Celsius or Fahrenheit. Until a place is set,
 EmberDeck makes no weather requests. Only the chosen place or its coordinates are sent to Open-Meteo.
 
+When a refresh fails, the widget keeps the last weather with its time ("As of 14:05 · update failed") for up to three
+hours, then it says **Weather not reachable**. Cards too small for the source line name it as a tooltip.
+
 ## Discord
 
 **What you get:** the **Discord Stream** view and **Discord** widget show the voice channel you are in, who is talking,
@@ -411,7 +414,8 @@ results appear while you type, each with its current price and change; **+** add
 - **Save and check** sends one free test request with the new key (CoinGecko's status check, Twelve Data's usage
   query, which costs no credits) and stores the key only when the provider accepts it; for Twelve Data the message
   says how many requests are left today. Without an internet connection a new key cannot be saved.
-- Price alerts are checked only while the widget refreshes, so they are not a replacement for an exchange's own alerts.
+- Price alerts are checked only while the widget is shown (on the current page and view) and refreshes, so they are
+  not a replacement for an exchange's own alerts. The settings say so as well.
 
 ## Steam friends
 

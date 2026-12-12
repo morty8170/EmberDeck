@@ -47,7 +47,7 @@
 | Medium | Spotify limits set by Spotify | Own app in development mode: at most 5 people, the app owner needs Premium; playing, queue and device switching need Premium; search at most 10 results per kind. Since February 2026 an opened playlist shows its songs only when you own it or collaborate on it; for other playlists (also Spotify's editorial ones) EmberDeck says so and offers **Play all**, and it lists at most the first 200 songs. Spotify counts requests per developer account without publishing the limits, and also limits how often such an app may read parts of the library (liked songs, recently played, the liked check, the profile); when that is used up it pauses them for hours (seen: about 12 h). EmberDeck waits for that time, shows the last list and the end of the pause; during a pause the heart shows "not liked". Spotify may change these rules |
 | Medium | Discord text channels only for applications you are a tester of, and read-only | Discord grants `messages.read` only to its own testers and developers; EmberDeck cannot send messages through the local interface and opens the channel in Discord instead |
 | Low | Steam friend groups are not available | Steam's Web API has no friend categories; EmberDeck offers favourites. The friends list must be public for the Web API |
-| Low | Market data coverage and delays | Twelve Data's free plan covers mainly US exchanges and may be delayed; CoinGecko without a key updates at most every 15 minutes. Price alerts are only checked while the widget refreshes |
+| Low | Market data coverage and delays | Twelve Data's free plan covers mainly US exchanges and may be delayed; CoinGecko without a key updates at most every 15 minutes. Price alerts are only checked while the Markets widget is shown (not on another page or view); the settings say so |
 | Low | GitHub without a token: 60 requests per hour for the whole internet connection | EmberDeck caches and shows the remaining requests; several repositories with short intervals can reach the limit. The download history starts the day a repository is added |
 | Medium | Discord streams on the panel need Discord's own pop-out window | EmberDeck can only move the window Discord opens with "Pop out" (it cannot show a stream itself). Window detection and moving were checked against Discord's real windows (overlay and minimised main window are handled), but not yet with a live stream pop-out |
 | Medium | Audio change notifications, the mute of a separate call microphone and apps on other outputs only tested with fakes | Built on Windows' Core Audio notifications and unit-tested without touching real devices; not yet tried with two microphones (default and communications) or an app routed to a second output. If Windows' notifications cannot be subscribed, EmberDeck reads audio every 2 seconds as before |
@@ -222,6 +222,17 @@
   calendar silently disappeared from the list.
 - Unreleased: A failed weather refresh hid the last weather; Steam friends showed old online states as current; a slow
   feed or picture server could keep the news widget loading for good.
+- Unreleased: A calendar request that failed showed "No events"; the window switcher showed "No open windows" and the
+  Markets widget kept loading when their request failed; weather, calendar, window list and prices put up a message
+  on every failed background refresh (every 4 seconds for the window list).
+- Unreleased: Weather codes 1–3 all read "Cloudy" and the symbol was always sun and cloud; kept weather of any age
+  could be shown after failed refreshes; an unexpected weather answer could break the card; small cards did not name
+  the weather source.
+- Unreleased: In the hardware card every GPU sensor carried the graphics card's name, a clock or fan was always above
+  the warning threshold (also raising a high-priority notification), many chosen sensors cut off the first rows, and a
+  failure of the sensors was only visible elsewhere.
+- Unreleased: Usage limits kept the old percentage after the reset time (Codex); Home switches that did not fit were
+  hidden without a hint; game covers were asked for twice when the widget and the library showed them at once.
 - Unreleased: Similar game names were merged in the library; pictures with ".." in their name were never shown.
 - Unreleased: An unreachable network drive could block the hardware sensor update; an AMD in-process CPU temperature
   of 0 °C could hide the service value.
