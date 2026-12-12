@@ -30,6 +30,8 @@ Es gibt keinen lokalen HTTP-API-Server. Die virtuelle Origin `https://emberdeck.
 
 `src/EmberDeck/Services` enthält Windows- und Datenfunktionen. `Agents` enthält Anbieterprotokolle und den Freigabebroker. `src/ui/src/types.ts` definiert das UI-Ereignis- und Konfigurationsmodell, `bridge.ts` die Anfragekorrelation, `profile.ts` Validierung und Verlauf, `modes.ts` den verzögerten Moduswechsel. React rendert Widget-Inhalte; GridStack verwaltet ausschließlich Rasterbewegung und Größen.
 
+Dialoge liegen nach Thema in `src/ui/src/dialogs/`: `Dialog.tsx` (Grundgerüst mit Overlay-Stapel, `ConfirmActions`, `useCompactScreen`), `controls.tsx` (`ChoiceChips`, `ChoiceList`, `Stepper`, `Toggle`), `WidgetLibrary.tsx`, `WidgetSettings.tsx` und `SettingsDialog.tsx` (Bereichsliste, Suche und die direkt dort geschriebenen Bereiche). Bereiche mit eigener Komponente stehen daneben: `ModeSettings.tsx` (automatische Modi), `DashboardSettings.tsx` (Shortcuts, Menüleiste), `ConnectionSettings.tsx` (SteamGridDB, Discord-Anwendung, Wetter; Teile davon nutzt auch die Einrichtung), `BackgroundSlider.tsx` (Vorschau-Ereignis für den Hintergrund), `HostDiagnostics.tsx` (Hilfe & Info). `raster.ts` liefert das gerade gezeigte Raster für Bibliothek und Widget-Einstellungen. `dialogs.tsx` exportiert die bisherigen Namen weiter, damit Aufrufer unverändert bleiben.
+
 Für die erste Fassung bleibt die kleine Befehls-Allowlist im Host zusammen. Neue Abstraktionen sind erst sinnvoll, wenn zusätzliche Implementierungen oder ausreichend komplexe Dienste sie benötigen.
 
 ## Wichtige Entscheidungen
