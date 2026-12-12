@@ -24,7 +24,9 @@ public static class SafeHttp
     /// arrive, with their own limits.</summary>
     public const int MaxBuffered = 16_000_000;
 
-    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true)
+    /// <param name="certificate">Own certificate check for this client only (Home Assistant: Windows trust or the one
+    /// confirmed fingerprint); null keeps Windows' check.</param>
+    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true, System.Net.Security.RemoteCertificateValidationCallback? certificate = null)
     {
         if (TestHandler.Value is { } fake)
         {
@@ -38,6 +40,7 @@ public static class SafeHttp
             PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(8),
         };
         if (publicOnly) GuardPublic(handler);
+        if (certificate != null) handler.SslOptions.RemoteCertificateValidationCallback = certificate;
         var client = new HttpClient(handler) { Timeout = timeout, MaxResponseContentBufferSize = MaxBuffered };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         return client;

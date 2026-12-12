@@ -744,6 +744,8 @@ public partial class MainWindow : Window
                 "ha.configure" => await ConfigureHaAsync(args),
                 "ha.test" => await _ha.TestAsync(),
                 "ha.forget" => await ForgetHaAsync(),
+                "ha.certificate" => await HomeAssistantService.CertificateAsync(args["url"]?.GetValue<string>() ?? ""),
+                "ha.trust" => await TrustHaCertificateAsync(args),
                 "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
                 "ha.call" => await _ha.CallAsync(args),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
@@ -997,6 +999,17 @@ public partial class MainWindow : Window
         if (AtomicFile.TryReadJson(path, "ha-config") is { } saved)
             foreach (var (key, value) in saved) if (!config.AsObject().ContainsKey(key)) config[key] = value?.DeepClone();
         await _ha.ConfigureAsync(config, token); AtomicFile.WriteAllText(path, config.ToJsonString()); return true;
+    }
+    /// <summary>Confirms the certificate fingerprint the person compared (sha256) or forgets it (null) for the saved
+    /// address, then connects again with it; the rules are in HomeAssistantService.Trust.</summary>
+    private async Task<object> TrustHaCertificateAsync(JsonNode args)
+    {
+        var path = AppPaths.FilePath("home-assistant.json");
+        var config = AtomicFile.TryReadJson(path, "ha-config") ?? throw new InvalidDataException("Zuerst die Verbindung mit dieser Adresse speichern.");
+        var pin = HomeAssistantService.Trust(config, args["url"]?.GetValue<string>() ?? "", args["sha256"]?.GetValue<string>());
+        AtomicFile.WriteAllText(path, config.ToJsonString());
+        if (config["enabled"]?.GetValue<bool>() == true) await _ha.ConfigureAsync(config, null);
+        return new { certificate = pin };
     }
     /// <summary>Disconnects Home Assistant and deletes the saved token. Address and state rules stay for a later connect.
     /// The token goes only after the configuration says "off", so no file is left with "on" but without a token.</summary>

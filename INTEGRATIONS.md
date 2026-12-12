@@ -86,6 +86,8 @@ OLED Aegis wurde als existierender Ansatz geprüft: https://github.com/spenserle
 
 Nur konfigurierte Entitäts-IDs werden ausgewertet. Das Ereignis `state_changed` liefert Originalzustand und vorhandenen friendly_name. Kein Serviceaufruf und keine Veränderung von Automationen. WebSocket-Ping/Pong überwacht die Verbindung; Wiederverbindung erfolgt mit begrenztem Backoff. Öffentliche HTTP-Adressen sind verboten, lokale LAN-Adressen können unverschlüsselt verwendet werden. Token sind DPAPI-geschützt und an den Server gebunden.
 
+Eigenes (selbst signiertes) HTTPS-Zertifikat: `ha.certificate` (`{ url }`) liest das Zertifikat der Adresse (`{ address, sha256, trusted, subject, issuer, validUntil }`, ohne Token, nichts wird gesendet); `ha.trust` (`{ url, sha256 | null }`) speichert bzw. entfernt die Bestätigung als `certificate: { address, sha256 }` in `home-assistant.json` (nur für die gespeicherte Adresse, nur `https`) und verbindet neu. WebSocket und Kalender-REST nehmen dann ein von Windows vertrautes Zertifikat oder genau dieses (SHA-256 des ganzen Zertifikats) an; ein anderes ergibt den Status „Home Assistant: Das Zertifikat hat sich geändert …“, bevor der Token gesendet wird. Zustandsereignisse (`state_changed`, `subscribe_entities`) lösen `ControlsChanged` nur aus, wenn sich Zustand, Name oder ein behaltenes Attribut ändert, gebündelt in 250 ms.
+
 Quelle: https://developers.home-assistant.io/docs/api/websocket/.
 
 ## Console-Bibliothek und Discord ab 0.1.2

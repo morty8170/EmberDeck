@@ -42,6 +42,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   temperature or speed; covers, thermostats and media players open their controls with a tap (position, target
   temperature and mode, play/pause, skip, volume). Only what the device reports is offered, every value is checked
   before Home Assistant is called, and garage doors, gates, doors and locks are never offered.
+- Home Assistant (optional): HTTPS with Home Assistant's own (self-signed) certificate. **Settings → Home Assistant →
+  Check certificate** shows its SHA-256 fingerprint; after you compared it, **Trust this certificate** lets EmberDeck
+  accept exactly this certificate for exactly this address, so the token no longer has to cross the home network over
+  plain `http://`. A changed certificate is refused until you confirm it again; there is no general "ignore certificate
+  errors".
 - Edit mode: **Discard** in the menu bar brings back the Home pages as they were when editing began (a second tap
   confirms).
 - Widget settings: **Position and size** moves and resizes a widget in steps (column, row, width, height), with the

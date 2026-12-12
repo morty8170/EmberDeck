@@ -69,7 +69,7 @@ Only with your consent does EmberDeck write outside its folder:
 | Destination | When | What is sent |
 | --- | --- | --- |
 | `1.1.1.1` (Cloudflare, ICMP ping; changeable under Settings → Appearance → Formats → **Ping target** to `8.8.8.8`, `9.9.9.9` or an IP address of your own) and your router | Every 5 seconds, only while a ping is on screen (the **Network** widget, the ping tile of the Gaming view or a built widget with a ping value); otherwise never | An empty ping, to measure latency and packet loss |
-| Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address in your local network (the app warns about it); public `http://` addresses are refused |
+| Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address in your local network (the app warns about it); public `http://` addresses are refused. With `https://` and Home Assistant's own certificate, the token is sent only after you confirmed that certificate's fingerprint; **Check certificate** only reads the certificate and sends nothing |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Weather widget with a location | The chosen place or coordinates |
 | `discord.com` (OAuth) and the Discord desktop app (local pipe) | Discord set up | Client ID and secret to get access; commands go only to Discord on your PC. EmberDeck also asks the Discord app for your server list, only to see on your PC whether you are already on the EmberDeck community server; the profile keeps just that the invitation is done |
 | `cdn.discordapp.com` | Discord icons and avatars | Requests for public images |

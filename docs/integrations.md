@@ -63,6 +63,12 @@ device class), locks and alarm panels are never offered. Room groups from Home A
 - `https://` addresses are preferred. Plain `http://` works only for local network addresses (private IP addresses, short
   names and names ending in `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` or `.fritz.box`; EmberDeck warns
   you); public `http://` addresses are refused.
+- **Own (self-signed) certificate:** Windows does not trust it, so the connection reports *Certificate not trusted*.
+  Under **Settings → Home Assistant**, **Check certificate** shows the certificate's SHA-256 fingerprint. Compare it
+  with the one your browser shows for Home Assistant (padlock icon) and choose **Trust this certificate** only if it
+  matches exactly. EmberDeck then accepts exactly this certificate for exactly this address; a new certificate (for
+  example after a renewal) is refused with *The certificate has changed* until you confirm it again. **Remove
+  confirmation** undoes it. Certificates Windows trusts need no confirmation.
 - **Delete token and disconnect** removes the token from your PC. To revoke it
   completely, also delete it in Home Assistant.
 

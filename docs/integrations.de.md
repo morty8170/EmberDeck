@@ -65,6 +65,13 @@ Bereichen von Home Assistant gibt es noch nicht.
 - `https://` ist vorzuziehen. Einfaches `http://` funktioniert nur für Adressen im lokalen Netzwerk (private
   IP-Adressen, Kurznamen und Namen mit `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` oder `.fritz.box`;
   EmberDeck weist darauf hin); öffentliche `http://`-Adressen werden abgelehnt.
+- **Eigenes (selbst signiertes) Zertifikat:** Windows vertraut ihm nicht, die Verbindung meldet deshalb *Zertifikat
+  nicht vertraut*. Unter **Einstellungen → Home Assistant** zeigt **Zertifikat prüfen** den SHA-256-Fingerabdruck des
+  Zertifikats. Vergleiche ihn mit dem, den dein Browser für Home Assistant zeigt (Schloss-Symbol), und wähle
+  **Diesem Zertifikat vertrauen** nur, wenn er genau übereinstimmt. EmberDeck nimmt dann genau dieses Zertifikat für
+  genau diese Adresse an; ein neues Zertifikat (etwa nach einer Erneuerung) wird mit *Das Zertifikat hat sich
+  geändert* abgelehnt, bis du es erneut bestätigst. **Bestätigung entfernen** macht es rückgängig. Zertifikate, denen
+  Windows vertraut, brauchen keine Bestätigung.
 - **Token löschen und trennen** entfernt den Token von deinem PC. Um ihn ganz zu widerrufen, lösche ihn zusätzlich in
   Home Assistant.
 

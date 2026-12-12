@@ -39,14 +39,16 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         if (string.IsNullOrWhiteSpace(storedToken)) throw new InvalidDataException("Home-Assistant-Zugangstoken fehlt.");
         var entities = (config["entities"] as JsonArray ?? []).Select(x => x!.GetValue<string>()).Where(x => x.Length < 256).ToHashSet(StringComparer.Ordinal);
         var rules = ParseRules(config["stateNotifications"]);
-        Connect(uri, storedToken, entities, rules);
+        Connect(uri, storedToken, entities, rules, PinnedCertificate(config["certificate"], uri));
     }
 
-    /// <summary>Starts the connection loop (also used by the tests with a local test server, without the token store).</summary>
-    internal void Connect(Uri uri, string token, HashSet<string> entities, StateRule[] rules)
+    /// <summary>Starts the connection loop (also used by the tests with a local test server, without the token store).
+    /// <paramref name="pinned"/>: the certificate fingerprint confirmed for this https address.</summary>
+    internal void Connect(Uri uri, string token, HashSet<string> entities, StateRule[] rules, string? pinned = null)
     {
         _stop?.Cancel();
         _token = token;
+        _pinned = pinned; _certificateChanged = false;
         _httpBase = new UriBuilder(uri) { Scheme = uri.Scheme == "wss" ? "https" : "http", Path = "/" }.Uri;
         _stop = new CancellationTokenSource();
         var generation = Interlocked.Increment(ref _generation);
@@ -145,8 +147,10 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     private readonly SortedDictionary<string, JsonObject> _controls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _excludedControls = new(StringComparer.Ordinal);
     private Uri? _httpBase; private string? _token;
-    // Home network client (Home Assistant usually is local); no redirects, so the token never follows one elsewhere.
-    private readonly System.Net.Http.HttpClient _http = SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(10), redirects: false);
+    // Home network client (Home Assistant usually is local); no redirects, so the token never follows one elsewhere. Its
+    // certificate check is the connection's own (Windows trust, or the confirmed fingerprint), so it is made on first use.
+    private System.Net.Http.HttpClient? _client;
+    private System.Net.Http.HttpClient Http => LazyInitializer.EnsureInitialized(ref _client, () => SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(10), redirects: false, certificate: AcceptCertificate));
     public event Action? ControlsChanged;
     private static bool Controllable(string entity) => ControlDomains.Contains(entity.Split('.')[0]) || entity.StartsWith("calendar.", StringComparison.Ordinal);
     /// <summary>Stores a control from a full state; true when the control list changed.</summary>
@@ -240,8 +244,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     {
         using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, new Uri(_httpBase!, $"api/calendars/{Uri.EscapeDataString(calendar)}?start={Uri.EscapeDataString(start.ToString("O"))}&end={Uri.EscapeDataString(end.ToString("O"))}"));
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token);
-        using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
-        using var response = await _http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        using var limit = new CancellationTokenSource(SafeHttp.Deadline(Http));
+        using var response = await Http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, limit.Token);
         if (!response.IsSuccessStatusCode) throw new System.Net.Http.HttpRequestException(ServiceErrors.Status(response.StatusCode, "Home Assistant"));
         return JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 2_000_000, limit.Token)) as JsonArray ?? throw new InvalidDataException("Antwort von Home Assistant ist nicht lesbar.");
     }
@@ -329,7 +333,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             using var socket = new ClientWebSocket();
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
             socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(15);
+            socket.Options.RemoteCertificateValidationCallback = AcceptCertificate;
             var connected = false;
+            _certificateChanged = false; // each attempt names its own reason
             try
             {
                 Status = "Verbinde …"; Changed?.Invoke();
@@ -403,7 +409,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             {
                 // A readable reason: address not found, connection refused (port), certificate not trusted, time-out …
                 Log.Error("home-assistant", ex);
-                Status = ex is InvalidOperationException or MessageTooLargeException ? ex.Message : connected ? "Verbindung zu Home Assistant unterbrochen." : ServiceErrors.Describe(ex, "Home Assistant");
+                Status = ex is InvalidOperationException or MessageTooLargeException ? ex.Message : connected ? "Verbindung zu Home Assistant unterbrochen." : _certificateChanged ? CertificateChanged : ServiceErrors.Describe(ex, "Home Assistant");
                 _disconnectedAt ??= DateTimeOffset.UtcNow;
                 Changed?.Invoke();
                 if (ex is MessageTooLargeException) tooLarge = true;
@@ -528,5 +534,5 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     /// <summary>Wait after a message larger than <see cref="MaxMessage"/> before the next attempt.</summary>
     internal static readonly TimeSpan TooLargeWait = TimeSpan.FromMinutes(5);
     internal sealed class MessageTooLargeException() : IOException("Home-Assistant-Nachricht ist zu groß.");
-    public void Dispose() { _stop?.Cancel(); _stop?.Dispose(); _http.Dispose(); }
+    public void Dispose() { _stop?.Cancel(); _stop?.Dispose(); _client?.Dispose(); }
 }

@@ -132,7 +132,8 @@ The status under **Settings → Home Assistant** names the cause:
 | --- | --- |
 | *Address not found* | Check the spelling; if `.local` or short names do not resolve in your network, use the IP address |
 | *Connection refused. Is the service running, and is the port right?* | Home Assistant is not running or listens on another port (default `8123`) |
-| *Certificate not trusted* | The server's HTTPS certificate is self-signed or does not match the name. Use a certificate Windows trusts (for example from your reverse proxy) or the local `http://` address |
+| *Certificate not trusted* | The server's HTTPS certificate is self-signed or does not match the name. Under **Settings → Home Assistant** choose **Check certificate**, compare the fingerprint with the one your browser shows and choose **Trust this certificate** if it matches; or use a certificate Windows trusts (for example from your reverse proxy) |
+| *The certificate has changed* | Home Assistant presents another certificate than the one you confirmed (for example after a renewal). Check and confirm the new fingerprint the same way |
 | *Time-out* | Home Assistant or the network does not answer; check VPN, firewall and proxy |
 | *Token invalid – please enter it again in the settings* | EmberDeck stops trying (Home Assistant can block a PC after failed sign-ins). Create a new token and save it |
 | *Settings damaged – please set it up again in the settings* | The saved Home Assistant settings could not be read (for example after a power cut); EmberDeck kept them as `home-assistant.json.broken` in the data folder. Enter address and token again |
