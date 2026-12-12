@@ -499,6 +499,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   loaded list.
 - Spotify (optional): while Spotify did not answer (offline, or a pause Spotify asked for), the heart showed an error
   message every 30 seconds. It now simply stays away until Spotify answers; errors appear only after tapping it.
+- Spotify (optional): a search text longer than 100 characters broke the library window ("This part could not be
+  shown."). Such a search now simply finds nothing.
 - **Markets** (optional keys): **Save and check** stored CoinGecko and Twelve Data keys without checking them, so a
   typo only showed up later in the widget. Saving now sends one free test request with the new key and stores it only
   when the provider accepts it; for Twelve Data the message says how many requests are left today.

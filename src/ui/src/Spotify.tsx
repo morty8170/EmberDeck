@@ -254,7 +254,8 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
         : !search.data ? (search.error ? <p className="info-box warn">{search.error}</p> : loading)
         : <div className="sp-list">
           {search.data.items.map((tr, i) => <TrackRow key={i} track={tr} onPlay={() => playTrack(tr)} onQueue={() => queueTrack(tr)} />)}
-          {search.data.playlists.map((p) => <button key={p.uri} className="sp-row" aria-label={t("Playlist {name} öffnen", { name: p.name ?? "" })} onClick={() => setOpened(p)}>
+          {/* The host leaves `playlists` out for a search it does not send (empty or over 100 characters). */}
+          {(search.data.playlists ?? []).map((p) => <button key={p.uri} className="sp-row" aria-label={t("Playlist {name} öffnen", { name: p.name ?? "" })} onClick={() => setOpened(p)}>
             <Cover src={p.cover} /><span className="sp-text"><strong>{p.name}</strong><small>{t("Playlist")} · {p.owner}</small></span></button>)}
         </div>}
     </>}

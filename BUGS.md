@@ -91,6 +91,7 @@
 - Unreleased: Audio profiles could not be used as a step of a shortcut's action chain.
 - Unreleased: Spotify error answers that were not JSON showed a parser message instead of the last list.
 - Unreleased: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
+- Unreleased: A Spotify search text longer than 100 characters broke the library window.
 - Unreleased: An access token Spotify refused before it ran out showed "Please connect again", although a renewed token
   worked.
 - Unreleased: **Save and check** stored CoinGecko and Twelve Data keys without checking them.
