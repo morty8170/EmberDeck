@@ -47,7 +47,7 @@ und **Checkliste**, Feed-Adressen, beobachtete Symbole, GitHub-Repositories und 
 Widget-Einstellungen: Sie stehen in `profile.json`, in dessen Sicherungen und in einem Profil-Export. Bilder im
 Bilderrahmen bleiben, wo sie sind; EmberDeck zeigt sie nur der eigenen Oberfläche und nur aus den gewählten Ordnern
 und Dateien.
-Eine im Terminal gestartete Claude-Aufgabe wird kurz als `prompt-<id>.txt` abgelegt und vom Startskript sofort gelöscht.
+Eine im Terminal gestartete Claude-Aufgabe wird direkt an Claude übergeben und nicht als Datei abgelegt.
 
 Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenordners:
 

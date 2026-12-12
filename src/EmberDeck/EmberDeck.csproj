@@ -16,6 +16,6 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="NAudio" Version="3.3.0" />
     <Content Include="..\ui\dist\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="..\..\scripts\Claude-Hook.ps1;..\..\scripts\Launch-Claude.ps1;..\..\scripts\Claude-Observe.ps1;..\..\scripts\Configure-Claude.ps1" Link="scripts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\scripts\Claude-Hook.ps1;..\..\scripts\Claude-Observe.ps1;..\..\scripts\Configure-Claude.ps1" Link="scripts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

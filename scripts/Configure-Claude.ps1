@@ -41,8 +41,12 @@ if (!$Disable) {
 }
 if (!$settings.hooks) { $settings | Add-Member -NotePropertyName hooks -NotePropertyValue ([pscustomobject]@{}) -Force }
 if ($settings.hooks -isnot [pscustomobject]) { throw 'Claude hooks must be a JSON object.' }
-$events = @('SessionStart','SessionEnd','UserPromptSubmit','PreToolUse','PostToolUse','PostToolUseFailure','PermissionRequest','Stop','StopFailure','Notification')
-foreach ($eventName in $events) {
+# Same lists as ClaudeAdapter.ObservedEvents/RetiredObservedEvents. Tool events are no longer observed: each hook starts a
+# PowerShell that Claude waits for, around every tool call. Entries of EmberDeck in the retired events are removed.
+$events = @('SessionStart','SessionEnd','UserPromptSubmit','Stop','StopFailure','Notification')
+$retiredEvents = @('PreToolUse','PostToolUse','PostToolUseFailure','PermissionRequest')
+foreach ($eventName in ($events + $retiredEvents)) {
+    if (!$settings.hooks.PSObject.Properties[$eventName] -and $retiredEvents -contains $eventName) { continue }
     $entries = @()
     foreach ($entry in @($settings.hooks.$eventName)) {
         if (!$entry) { continue }
@@ -52,7 +56,7 @@ foreach ($eventName in $events) {
             $entries += $entry
         }
     }
-    if (!$Disable) { $entries += [pscustomobject]@{hooks=@([pscustomobject]@{type='command';command=$hookCommand;timeout=3})} }
+    if (!$Disable -and $events -contains $eventName) { $entries += [pscustomobject]@{hooks=@([pscustomobject]@{type='command';command=$hookCommand;timeout=3})} }
     if ($entries.Count -gt 0) { $settings.hooks | Add-Member -NotePropertyName $eventName -NotePropertyValue $entries -Force }
     else { $settings.hooks.PSObject.Properties.Remove($eventName) }
 }

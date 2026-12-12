@@ -29,6 +29,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   longer; questions and errors are always reported.
 - Helper processes EmberDeck starts for Codex and Claude Code end together with EmberDeck, also after a crash, and a
   command-line tool that hangs is ended after its time limit instead of staying in the background.
+- Claude Code (optional): the status observation no longer hooks every tool call, so Claude no longer waits about half
+  a second per tool for EmberDeck; existing entries are updated once. Tasks started from EmberDeck only run the
+  approval and question hooks and show the tokens of their latest turn in the AI Center.
+- Claude Code terminal start: when EmberDeck does not answer an approval in time, is closed or loses the connection,
+  Claude now asks in the terminal itself instead of getting a "decline". Background tasks still decline.
 
 - A profile, backup, other profile or import with values this version does not know (for example from a newer
   version) now opens: unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their
@@ -52,6 +57,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- Claude Code terminal start (optional): a task with quotation marks arrived split apart and long tasks failed on
+  Windows PowerShell 5.1. Claude Code now starts directly in its own console window with the task unchanged (at most
+  30,000 characters). Closing the terminal ends the session on the panel instead of leaving it "running".
+- Claude Code (optional): an approval whose Claude request had already ended stayed open on the panel and its answer
+  was reported as delivered. It is now marked out of date, and an answer that cannot reach Claude is reported as
+  failed.
+- Expected hook events of other Claude sessions no longer fill the log with errors.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

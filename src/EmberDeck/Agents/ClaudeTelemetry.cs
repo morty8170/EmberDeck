@@ -4,6 +4,10 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Agents;
 
+/// <summary>A hook event EmberDeck turns away as expected (a session it does not own or know, another project): answered
+/// without an error in the log, because hooks of other sessions reach EmberDeck all the time.</summary>
+public sealed class ClaudeSessionRejectedException(string message) : InvalidOperationException(message);
+
 // Only documented hook/statusLine fields are consumed. No transcripts or credentials are read.
 internal sealed class ClaudeTelemetry(NotificationCenter notifications)
 {
@@ -24,13 +28,13 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
         cwd = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cwd));
         if (!Sessions.TryGetValue(id, out var session))
         {
-            if (!observed || !Directory.Exists(cwd)) throw new InvalidOperationException("Unbekannte Claude-Sitzung.");
+            if (!observed || !Directory.Exists(cwd)) throw new ClaudeSessionRejectedException("Unbekannte Claude-Sitzung.");
             session = JsonOptions.Node(new { id, title = Path.GetFileName(cwd), cwd, status = "idle", owned = false, startedAt = DateTimeOffset.UtcNow, turnNumber = 0 });
             Sessions[id] = session;
         }
         if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Text(session["cwd"]))), cwd, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Projektzuordnung stimmt nicht überein.");
-        if (!observed && session["owned"]?.GetValue<bool>() != true) throw new InvalidOperationException("Claude-Sitzung wird nur beobachtet.");
+            throw new ClaudeSessionRejectedException("Projektzuordnung stimmt nicht überein.");
+        if (!observed && session["owned"]?.GetValue<bool>() != true) throw new ClaudeSessionRejectedException("Claude-Sitzung wird nur beobachtet.");
         // Managed sessions already have their own permission-capable hooks. Do not apply global hooks twice.
         if (observed && !statusLine && session["owned"]?.GetValue<bool>() == true) return session;
         var now = DateTimeOffset.UtcNow;
@@ -107,6 +111,10 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
         }
         return session;
     }
+
+    /// <summary>End of a turn of a task EmberDeck runs headless: its status comes from stream-json, not from hooks.</summary>
+    public void NotifyTaskEnd(string id, string turnKey, bool failed, string message) =>
+        Notify(id, turnKey + (failed ? ":error" : ":stop"), failed ? "Claude-Fehler" : "Claude-Antwort beendet", message, failed ? "high" : "normal");
 
     /// <summary>EmberDeck's own sessions always report the end of an answer; observed ones only after a long turn (or a
     /// turn whose start was not seen), unless every turn is wanted.</summary>

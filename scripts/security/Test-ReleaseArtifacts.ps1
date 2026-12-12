@@ -27,7 +27,7 @@ try {
         '^[^/]+\.dll$', '^EmberDeck\.exe$', '^createdump\.exe$', '^EmberDeck\.deps\.json$', '^EmberDeck\.runtimeconfig\.json$',
         '^LICENSE$', '^THIRD_PARTY_NOTICES\.md$', '^EmberDeck\.portable$',
         '^[a-z]{2}(-[A-Za-z]{2,4})?/[^/]+\.resources\.dll$', '^amd64/(KernelTraceControl|msdia140)\.dll$', '^runtimes/win-x64/native/WebView2Loader\.dll$',
-        '^licenses/[^/]+\.txt$', '^scripts/(Claude-Hook|Claude-Observe|Configure-Claude|Launch-Claude)\.ps1$',
+        '^licenses/[^/]+\.txt$', '^scripts/(Claude-Hook|Claude-Observe|Configure-Claude)\.ps1$',
         '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]+\.(js|css)$'
     )
     $files = Get-ChildItem $pub -Recurse -File | ForEach-Object { $_.FullName.Substring($pub.Length + 1).Replace('\', '/') }

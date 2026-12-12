@@ -176,6 +176,12 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                 <dd className="mono">{session.id}</dd>
                 <dt>{t("Modell")}</dt>
                 <dd>{session.model || t("Vom Agenten nicht gemeldet")}</dd>
+                {session.usage && (
+                  <>
+                    <dt>{t("Letzter Turn")}</dt>
+                    <dd>{t("{input} Eingabe · {output} Ausgabe (Tokens)", { input: session.usage.inputTokens.toLocaleString(locale()), output: session.usage.outputTokens.toLocaleString(locale()) })}</dd>
+                  </>
+                )}
                 {session.startedAt && (
                   <>
                     <dt>{t("Sitzungsdauer")}</dt>

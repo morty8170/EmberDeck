@@ -1,6 +1,8 @@
-param([Parameter(Mandatory=$true)][string]$PipeName, [switch]$FailClosed)
+param([Parameter(Mandatory=$true)][string]$PipeName, [switch]$FailClosed, [switch]$Interactive)
 # -FailClosed (EmberDeck's headless sessions): there PreToolUse is the only approval channel, so without an answer from
 # EmberDeck the tool is denied instead of falling back to Claude's own rules.
+# -Interactive (sessions in the Claude terminal): without an answer from EmberDeck there is no decision at all, so
+# Claude shows its own permission dialog in the terminal.
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -25,7 +27,9 @@ try {
 } catch {
     # The event could not even be read: take its name from the raw text.
     if (!$eventName -and $eventJson -match '"hook_event_name"\s*:\s*"(\w+)"') { $eventName = $Matches[1] }
-    if ($eventName -eq 'PermissionRequest') {
+    if ($Interactive) {
+        [Console]::Out.WriteLine('{}')
+    } elseif ($eventName -eq 'PermissionRequest') {
         [Console]::Out.WriteLine('{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"EmberDeck is unavailable; no approval granted."}}}')
     } elseif ($FailClosed -and $eventName -eq 'PreToolUse') {
         [Console]::Out.WriteLine('{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"EmberDeck is unavailable; no approval granted."}}')

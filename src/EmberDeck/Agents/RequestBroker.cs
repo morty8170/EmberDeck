@@ -53,6 +53,18 @@ public sealed class RequestBroker
         }
         Changed?.Invoke();
     }
+    /// <summary>Marks one open request as stale (its agent no longer waits for it); unknown keys are ignored.</summary>
+    public bool InvalidateKey(string key)
+    {
+        lock (_gate)
+        {
+            if (!_pending.Remove(key, out var item)) return false;
+            _stale.Add(item.Request with { Stale = true });
+            if (_stale.Count > 50) _stale.RemoveRange(0, _stale.Count - 50); Save();
+        }
+        Changed?.Invoke();
+        return true;
+    }
     public void DismissStale() { lock (_gate) { _stale.Clear(); Save(); } Changed?.Invoke(); }
     private void Save()
     {

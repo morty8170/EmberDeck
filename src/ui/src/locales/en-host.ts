@@ -29,6 +29,8 @@ export const enHost: Record<string, string> = {
   "Claude arbeitet noch an dieser Sitzung.": "Claude is still working on this session.",
   "Projektordner existiert nicht.": "The project folder does not exist.",
   "Terminal-Start ist nur für neue Aufgaben verfügbar.": "Starting in the terminal is only available for new tasks.",
+  "Für den Start im Claude-Terminal ist die Aufgabe zu lang (höchstens 30.000 Zeichen). Ohne Terminal starten oder kürzen.": "The task is too long for starting in the Claude terminal (at most 30,000 characters). Start it without the terminal or shorten it.",
+  "Das Claude-Terminal konnte nicht geöffnet werden.": "The Claude terminal could not be opened.",
   "Claude-Fehler": "Claude error",
   "Einmalig in EmberDeck erlaubt.": "Allowed once in EmberDeck.",
   "In EmberDeck abgelehnt oder Verbindung unterbrochen.": "Declined in EmberDeck or connection interrupted.",

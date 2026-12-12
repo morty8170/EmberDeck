@@ -25,6 +25,8 @@ export const en: Record<string, string> = {
   "1 offene Anfrage": "1 open request",
   "{n} offene Anfragen": "{n} open requests",
   "{name} Nutzungslimits": "{name} usage limits",
+  "Letzter Turn": "Latest turn",
+  "{input} Eingabe · {output} Ausgabe (Tokens)": "{input} input · {output} output (tokens)",
   " löschen": " delete",
   " Mit http:// geht er unverschlüsselt durchs Netzwerk; https:// verwenden, wenn Home Assistant es anbietet.": " With http:// it travels through the network unencrypted; use https:// if Home Assistant offers it.",
   " und ": " and ",

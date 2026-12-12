@@ -95,10 +95,13 @@ public sealed class ClaudeTests : IDisposable
     {
         var telemetry = new ClaudeTelemetry(Notifications);
         telemetry.Apply(Payload(), false, true);
-        Assert.Throws<InvalidOperationException>(() => telemetry.Apply(Payload("PermissionRequest"), false, false));
+        // Expected rejections have their own type, so the hook handler answers them without an error line in the log
+        // (they were 91 % of all log lines).
+        Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(Payload("PermissionRequest"), false, false));
         var wrongProject = Payload("Stop"); wrongProject["cwd"] = Path.GetTempPath();
-        Assert.Throws<InvalidOperationException>(() => telemetry.Apply(wrongProject, false, true));
-        Assert.Throws<InvalidOperationException>(() => telemetry.Apply(Payload("Stop", "unknown"), false, false));
+        Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(wrongProject, false, true));
+        Assert.Throws<ClaudeSessionRejectedException>(() => telemetry.Apply(Payload("Stop", "unknown"), false, false));
+        Assert.Throws<InvalidDataException>(() => telemetry.Apply(JsonOptions.Node(new { session_id = "", cwd = _directory }), false, true));
         Assert.Equal("idle", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
     }
     [Fact]

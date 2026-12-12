@@ -169,10 +169,14 @@ file is backed up and your own settings, hooks and plug-ins stay. **Remove conne
 removes only EmberDeck's entries; do this before uninstalling if you want a clean Claude Code configuration.
 
 **Approvals:** when a task started from EmberDeck wants to run a command or change files, the panel shows exactly what
-will happen, and a large **Approval waiting** button stays visible until you decide. If the
-connection is lost, the request is declined, never approved automatically: for tasks EmberDeck runs in the background
-this also holds when EmberDeck is closed or cannot handle the request, so Claude Code does not fall back to rules in
-your own Claude settings. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
+will happen, and a large **Approval waiting** button stays visible until you decide. Nothing is ever approved
+automatically. For tasks EmberDeck runs in the background, a lost connection, no answer within 9 minutes, a closed
+EmberDeck or a request it cannot handle declines the request, so Claude Code does not fall back to rules in your own
+Claude settings. For a task started in the Claude terminal, EmberDeck gives no decision in these cases and Claude asks
+in the terminal itself. When the request is answered or cancelled elsewhere (for example in the terminal), the card
+on the panel is marked out of date, and an answer that can no longer reach Claude is reported as failed. The terminal
+start passes your task to Claude Code directly (at most 30,000 characters; longer tasks run without the terminal), and
+closing the terminal ends the session on the panel. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
 default execution policy; a policy enforced by Group Policy still takes precedence.
 
 **Codex retries:** when Codex reports an error it will retry itself, the task stays **running** and the error is only
