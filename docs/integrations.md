@@ -188,7 +188,9 @@ FPS with 1 % and 0.1 % lows and frame time.
   filter (installed, available, favourites, hidden), sort (name, last played, play time, launcher), **Group by
   launcher**, favourites, **Rename or hide** and **Read the library again**. A game that is listed twice (for example
   by its launcher and by Windows) is shown once. Epic Games: both the new per-user launcher (December 2026) and the
-  classic one are read from their local files; games start through the launcher.
+  classic one are read from their local files; games start through the launcher. The launcher files are read again
+  every 20 minutes, when a game ends and after you start one here; **Read the library again** shows a newly installed
+  game at once.
 - **Games EmberDeck does not find:** **Add a game yourself** → **Choose EXE**, or **Search folder** to look through one
   folder you pick, once. EmberDeck never searches your drives by itself.
 - **Not installed games:** with the optional Steam Web API key (see [Steam friends](#steam-friends)), the library also

@@ -3,6 +3,8 @@ using static EmberDeck.Services.GameService;
 
 namespace EmberDeck.Tests;
 
+// Shares the detection index cache of GameService.Pick with the other detection tests.
+[Collection("game-detection")]
 public sealed class GameDetectionTests
 {
     private static readonly GameEntry Repo = new("steam:3241660", "R.E.P.O.", "Steam", @"D:\SteamLibrary\steamapps\common\REPO", "[]", "");
@@ -157,5 +159,29 @@ public sealed class GameDetectionTests
     {
         Assert.Equal("Mein Spiel", ExecutableTitle(@"Z:\does-not-exist\Mein Spiel\Binaries\Win64\MeinSpiel-Win64-Shipping.exe"));
         Assert.Equal("Spielordner", ExecutableTitle(@"Z:\does-not-exist\Spielordner\game.exe"));
+    }
+
+    [Fact]
+    public void LibraryFilesAreReadAgainOnlyAfterTheirLifetime()
+    {
+        var read = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        Assert.True(LibraryDue(default, read));                       // never read, or "Neu einlesen" / game start
+        Assert.False(LibraryDue(read, read.AddMinutes(1)));            // detection asks every 3 s
+        Assert.False(LibraryDue(read, read.AddMinutes(19)));
+        Assert.True(LibraryDue(read, read.AddMinutes(21)));
+        Assert.True(LibraryDue(read, read.AddMinutes(-5)));           // clock set back
+    }
+
+    [Fact]
+    public void DetectionIndexIsBuiltOncePerLibrary()
+    {
+        GameEntry[] library = [Repo, AWayOut, Cod];
+        var process = P(11, "AWayOut", @"D:\SteamLibrary\steamapps\common\A Way Out\Binaries\Win64\AWayOut.exe", fps: 60);
+        Assert.Equal(AWayOut.Id, Pick([process], library, null, null, null, Title)!.Game.Id);
+        Assert.True(IndexReused(library));
+        GameEntry[] changed = [Repo, Cod];
+        Assert.Null(Pick([process with { Window = false, Fps = 0 }], changed, null, null, null, Title));
+        Assert.False(IndexReused(library));
+        Assert.True(IndexReused(changed));
     }
 }

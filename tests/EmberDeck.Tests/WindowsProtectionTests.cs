@@ -6,6 +6,8 @@ namespace EmberDeck.Tests;
 
 /// <summary>Smart App Control detection, start probe, signature and the evaluation of blocked parts. Pure logic plus a
 /// few calls against the real Windows of the test machine (marked as such).</summary>
+// Shares the detection index cache of GameService.Pick with the other detection tests.
+[Collection("game-detection")]
 public sealed class WindowsProtectionTests
 {
     [Theory]

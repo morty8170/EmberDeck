@@ -33,6 +33,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   tests on exactly the code being released.
 - Less background load: the activity reader and game detection share one list of running programs per update, and
   game detection only opens programs it has not seen before.
+- Games: the launcher libraries are read every 20 minutes instead of every minute, and again when a game ends or is
+  started from EmberDeck; **Read the library again** still reads them at once.
 - The error log removes drive and network paths, the Windows user name, e-mail addresses, web address queries and
   token-like strings from the short detail a log line may carry.
 - The developer switch `--self-test` (a raw diagnostic dump without the redaction of the diagnostic report) only exists
