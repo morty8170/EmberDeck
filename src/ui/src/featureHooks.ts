@@ -2,12 +2,12 @@
 // remembered choice (open note, open list) and host data that is only collected while it is shown.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { call, nativeAvailable } from "./bridge";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import type { Widget } from "./types";
 
 /** Changes this widget's configuration in the profile (wherever it is: any view, any page; also its portrait copy). */
 export function useWidgetEdit(widgetId: string) {
-  const { update } = useDeck();
+  const { update } = useDeckActions();
   return useCallback((change: (config: Widget["config"]) => void) => update((p) => {
     for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widgetId) change(w.config);
   }), [update, widgetId]);
@@ -51,6 +51,16 @@ export function useStoredState<T>(key: string, initial: T): [T, (value: T) => vo
   });
   const set = useCallback((next: T) => { setValue(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage unavailable */ } }, [key]);
   return [value, set];
+}
+
+/** Renders the caller once a minute: for "vor 5 Min." texts, which until 0.25 followed every 2-second host update and
+ * now render only with their own data (that may be loaded every 15 or 30 minutes). */
+export function useMinuteTick() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 }
 
 /** Runs `effect` after `delay` ms without further calls; `flush` runs a pending one at once (blur, closing). */

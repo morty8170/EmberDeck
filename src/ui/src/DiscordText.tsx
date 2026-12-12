@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AtSign, ExternalLink, Hash, LoaderCircle, MessageSquareText, Star } from "lucide-react";
 import { subscribe } from "./bridge";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { GuildBadge } from "./widgets";
 import { openSettingsTab } from "./IntegrationGuide";
 import { locale, t } from "./i18n";
@@ -16,7 +16,9 @@ type Messages = { id: string; name?: string; guildId?: string; messages: Discord
 export type TextFavorite = { id: string; name: string; guildId: string; guildName: string };
 
 export function DiscordTextCard() {
-  const { snapshot, profile, run, update } = useDeck();
+  const { run, update } = useDeckActions();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("discord");
   const discord = snapshot.discord as (typeof snapshot.discord & { text?: { enabled: boolean; granted: boolean; refused: boolean } }) | undefined;
   const enabled = !!profile.settings.discordText;
   const [servers, setServers] = useState<Server[] | null>(null);

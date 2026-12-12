@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, Messag
 import { useIntegrations } from "../Integrations";
 import { hasNewsTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
-import { useDeck } from "../DeckContext";
+import { useDeck, useDeckActions, useDeckStatus, useProfile } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { applyStyle } from "../themes";
 import type { Profile } from "../types";
@@ -27,7 +27,10 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   /** The tour of this version's new things (only versions that have one). */
   onNewsTour?: () => void;
 }) {
-  const { profile, snapshot, run, replace, update, app, version, toast } = useDeck();
+  const { run, replace, update, toast } = useDeckActions();
+  const profile = useProfile();
+  const { app, version } = useDeckStatus();
+  const { snapshot } = useDeck();
   const online = useIntegrations();
   const onlineOn = online ? [
     online.spotify.connected && "Spotify", online.github.authenticated && "GitHub", online.steam.key && t("Steam-Freunde"),

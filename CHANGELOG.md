@@ -34,6 +34,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   other window.
 - Automatic profiles (before a reset, a new setup or a restore) are marked **automatic**; the five newest are kept and
   they no longer count towards the twelve own profiles, so after about twelve resets a reset is no longer blocked.
+- The dashboard does less work for each update from Windows (every two seconds): only widgets and windows whose data
+  changed are drawn again. Before, every update redrew every widget and an open settings window, even when only the
+  clock time had changed. Sensor cards redraw only when one of their own values changes.
 
 ### Fixed
 

@@ -3,7 +3,7 @@ import {
   AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, CalendarDays, Clapperboard, Fan, Lightbulb, LoaderCircle, MonitorUp,
   Pause, Play, Plus, RotateCcw, Router, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { AudioDevices, Empty } from "./widgets";
 import type { Widget } from "./types";
 import { rate, rateUnitLabel } from "./network";
@@ -26,7 +26,8 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
 /* ---------- Home Assistant switches and scenes ---------- */
 const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow };
 export function HomeControlsWidget({ widget }: { widget: Widget }) {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("haControls", "haStatus");
   const [pending, setPending] = useState<Record<string, number>>({});
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
@@ -66,7 +67,8 @@ export function RateGraph({ values }: { values: number[] }) {
 }
 /** Download and upload large with their recent history; ping (and loss, if any) below. */
 export function NetworkWidget() {
-  const { snapshot, profile } = useDeck();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("network");
   const net = snapshot.network;
   usePingDemand();
   // Last 30 readings (one per 2-second update) for the graphs.
@@ -116,7 +118,8 @@ function loadTimer(id: string): TimerState {
 }
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export function TimerWidget({ widget }: { widget: Widget }) {
-  const { update, run, profile } = useDeck();
+  const { update, run } = useDeckActions();
+  const profile = useProfile();
   const [state, setState] = useState<TimerState>(() => loadTimer(widget.id));
   const [now, setNow] = useState(Date.now());
   const save = (next: TimerState) => { setState(next); try { localStorage.setItem(timerKey(widget.id), JSON.stringify(next)); } catch { /* ignore */ } };
@@ -171,7 +174,8 @@ const dayLabel = (date: Date) => {
   return diff === 0 ? t("Heute") : diff === 1 ? t("Morgen") : date.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "short" });
 };
 export function CalendarWidget() {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("haControls", "haStatus");
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
   const [now, setNow] = useState(Date.now());
   const connected = snapshot.haStatus === "Verbunden";
@@ -213,7 +217,8 @@ export function CalendarWidget() {
 /* ---------- Window switcher ---------- */
 type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
 export function WindowsWidget() {
-  const { run, snapshot, toast } = useDeck();
+  const { run, toast } = useDeckActions();
+  const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
   const [windows, setWindows] = useState<WindowEntry[] | null>(null);
   useEffect(() => {
     let live = true;

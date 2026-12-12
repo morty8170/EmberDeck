@@ -3,7 +3,7 @@
 // diagnostic report. EmberDeck only reads; changing a Windows setting is always the person's own decision.
 import { useEffect, useRef, useState } from "react";
 import { AppWindow, CheckCircle2, CircleDashed, ExternalLink, FileDown, Info, RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion, ToggleRight, AlertTriangle, type LucideIcon } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeck, useDeckActions, useProfile } from "./DeckContext";
 import { language, locale, t } from "./i18n";
 import {
   componentText, reenableText, securityParts, showGuide, signatureText, smartAppControlText, smartScreenText, summaryText, visibleParts,
@@ -13,7 +13,9 @@ import type { SecurityComponent, SecurityReport } from "./types";
 const summaryIcons: Record<string, LucideIcon> = { ok: ShieldCheck, attention: Info, blocked: ShieldAlert, checking: ShieldQuestion };
 
 export function SecurityPanel() {
-  const { snapshot, setSnapshot, run, toast, profile, update } = useDeck();
+  const { setSnapshot, run, toast, update } = useDeckActions();
+  const profile = useProfile();
+  const { snapshot } = useDeck();
   const report = snapshot.security;
   const [busy, setBusy] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);

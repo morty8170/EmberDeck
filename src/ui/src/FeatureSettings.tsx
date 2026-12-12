@@ -2,7 +2,7 @@
 // applied with "Übernehmen" like every other widget setting.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, LoaderCircle, Plus, Search, Trash2, X } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, Stepper, Toggle } from "./dialogs";
 import { AnalogFace } from "./AnalogClock";
 import { PhotoPicker } from "./PhotoFrame";
@@ -96,7 +96,7 @@ function PhotoSettings({ draft, setDraft }: Props) {
 
 /* ---------------- drives, batteries, power plans ---------------- */
 function StorageSettings({ draft, setDraft }: Props) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("storage");
   useDemand("storage");
   const drives = snapshot.storage?.drives.filter((d) => d.ready) ?? [];
   const chosen = draft.storageDrives ?? [];
@@ -121,7 +121,7 @@ function StorageSettings({ draft, setDraft }: Props) {
   </>;
 }
 function BatterySettings({ draft, setDraft }: Props) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("batteries");
   useDemand("batteries");
   const devices = snapshot.batteries?.devices ?? [];
   const chosen = draft.batteryDevices ?? [];
@@ -145,7 +145,7 @@ function BatterySettings({ draft, setDraft }: Props) {
   </>;
 }
 function PowerPlanSettings({ draft, setDraft }: Props) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("powerPlan");
   useDemand("power");
   const plans = snapshot.powerPlan?.plans ?? [];
   const chosen = draft.powerPlans ?? [];
@@ -166,7 +166,7 @@ function PowerPlanSettings({ draft, setDraft }: Props) {
 /* ---------------- news ---------------- */
 type FeedCheck = { ok: boolean; title?: string; items?: number; error?: string };
 export function FeedEditor({ feeds, onChange }: { feeds: NewsFeed[]; onChange: (feeds: NewsFeed[]) => void }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [url, setUrl] = useState("");
   const [category, setCategory] = useState("");
   const [checking, setChecking] = useState(false);
@@ -226,7 +226,7 @@ function PreviewValue({ quote, loading }: { quote?: PreviewQuote; loading?: bool
 }
 /** Current prices for a few symbols, for previews (no history requests). */
 function usePreviewQuotes(items: { kind: string; symbol: string }[], currency: string) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [quotes, setQuotes] = useState<PreviewQuote[]>([]);
   const [loading, setLoading] = useState(false);
   const key = JSON.stringify(items.map((i) => [i.kind, i.symbol])) + currency;
@@ -243,7 +243,7 @@ function usePreviewQuotes(items: { kind: string; symbol: string }[], currency: s
   return { find, loading };
 }
 export function SymbolEditor({ symbols, onChange, currency = "EUR" }: { symbols: MarketSymbol[]; onChange: (symbols: MarketSymbol[]) => void; currency?: string }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [kind, setKind] = useState<"crypto" | "stock">("crypto");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SymbolHit[] | null>(null);
@@ -313,7 +313,7 @@ function MarketSettings({ draft, setDraft }: Props) {
 
 /* ---------------- GitHub ---------------- */
 export function RepoEditor({ repos, onChange }: { repos: string[]; onChange: (repos: string[]) => void }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

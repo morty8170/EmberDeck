@@ -24,3 +24,22 @@ export function defaultSensorIds(sensors: Sensor[]) {
   const discrete=graphics.reduce<Sensor|undefined>((best,s)=>!best||rank(s)>rank(best)?s:best,undefined);
   return ["windows/cpu/load", discrete?.id ?? "unavailable/gpu/load", "windows/ram/load"];
 }
+type CardSensors = { sensors: Sensor[]; hardwareNames?: unknown };
+/** Equality for a sensor card (useSnapshot): true while every value the card shows is unchanged – its sensors (the
+ * chosen ones or the defaults), the temperatures and memory figures it adds as details, and the hardware names. Other
+ * sensors may change without rendering the card again. */
+export function sameCardSensors(shownIds: string[] | undefined) {
+  return (a: CardSensors, b: CardSensors) => {
+    if (a.hardwareNames !== b.hardwareNames || a.sensors.length !== b.sensors.length) return false;
+    const defaults = !shownIds?.length;
+    const shown = defaults ? defaultSensorIds(b.sensors) : shownIds;
+    if (defaults && defaultSensorIds(a.sensors).join() !== shown.join()) return false;
+    const watched = new Set(shown);
+    return b.sensors.every((y, i) => {
+      const x = a.sensors[i];
+      if (x.id !== y.id) return false;
+      if (!watched.has(y.id) && y.kind !== "Temperature" && y.id !== "windows/ram/used" && y.id !== "windows/ram/total") return true;
+      return x.value === y.value && x.name === y.name && x.group === y.group && x.unit === y.unit && x.kind === y.kind;
+    });
+  };
+}

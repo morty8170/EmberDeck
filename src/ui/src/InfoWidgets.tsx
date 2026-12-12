@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, CheckCheck, ChartCandlestick, LoaderCircle, Newspaper, Plus, RefreshCw, TriangleAlert } from "lucide-react";
 import { MarketsSetup, NewsSetup } from "./WidgetSetup";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile } from "./DeckContext";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
 import { seriesChange, sparkline } from "./featureConfig";
-import { useElementSize, useStoredState } from "./featureHooks";
+import { useElementSize, useMinuteTick, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
 
 /* ===================================== News ===================================== */
@@ -25,12 +25,13 @@ export function ago(ms: number, now = Date.now()): string {
 }
 /** Opens a web page in the browser through the host (http and https only). */
 export function useOpenLink() {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   return (url?: string | null) => { if (url && /^https?:\/\//i.test(url)) void run("shortcut.run", { type: "url", target: url }); };
 }
 
 export function NewsWidget({ widget }: { widget: Widget }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
+  useMinuteTick();
   const open = useOpenLink();
   const c = widget.config;
   const feeds = c.newsFeeds ?? [];
@@ -105,7 +106,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
 
 /** One line of headlines: moving slowly; with reduced motion one headline after another. */
 function NewsTicker({ items, name, onOpen }: { items: NewsItem[]; name: (id: string) => string; onOpen: (item: NewsItem) => void }) {
-  const { profile } = useDeck();
+  const profile = useProfile();
   const [index, setIndex] = useState(0);
   const reduced = profile.settings.reducedMotion;
   useEffect(() => {
@@ -144,7 +145,7 @@ function Spark({ points, up }: { points: number[]; up: boolean }) {
 }
 
 export function MarketsWidget({ widget }: { widget: Widget }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const c = widget.config;
   const symbols = c.marketSymbols ?? [];
   const currency = c.marketCurrency ?? "EUR";

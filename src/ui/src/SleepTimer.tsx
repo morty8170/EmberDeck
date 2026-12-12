@@ -3,7 +3,7 @@
 // when the interface is reloaded; this file only shows and steers it.
 import { useEffect, useRef, useState } from "react";
 import { Moon, MoonStar, Pause, Play, Plus, Square, Volume1 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { Dialog, Stepper, Toggle } from "./dialogs";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
@@ -17,7 +17,7 @@ const clock = (s: number) => {
 
 /** Seconds left, counted down smoothly between the host's updates. */
 export function useSleepLeft() {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("sleepTimer");
   const state = snapshot.sleepTimer;
   const [, tick] = useState(0);
   useEffect(() => {
@@ -31,7 +31,8 @@ export function useSleepLeft() {
 
 /** Start choices and the running timer; used by the timer widget (sleep mode), the media view and its sheet. */
 export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
-  const { snapshot, run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
+  const snapshot = useSnapshotOf("media", "sleepTimer");
   const state = snapshot.sleepTimer;
   const left = useSleepLeft();
   const [fade, setFade] = useStoredState("emberdeck-sleep-fade", 60);
@@ -75,7 +76,7 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
 
 /** The timer widget in "sleep" mode. Very small cards show the time left (or one start button) and open the rest. */
 export function SleepTimerWidget() {
-  const { run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
   const left = useSleepLeft();
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);

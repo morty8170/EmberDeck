@@ -1,7 +1,7 @@
 // Widget builder: the rendered widget and its editor (no code; blocks, data, actions and rules by tapping).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeck, useDeckActions, useInbox, useProfile, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, ConfirmActions, Dialog } from "./dialogs";
 import { RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
@@ -21,7 +21,8 @@ const confirmPower = new Set(["lock", "sleep", "hibernate", "logoff", "restart",
 
 /** Runs an action of a block (or a widget's long press). Returns a power action that still needs confirmation. */
 export function useActionRunner() {
-  const { profile, run } = useDeck();
+  const profile = useProfile();
+  const { run } = useDeckActions();
   const [ask, setAsk] = useState<{ title: string; subtitle: string; label: string; danger: boolean; go: () => void } | null>(null);
   const execute = (action: Action | undefined) => {
     if (!action) return;
@@ -107,7 +108,9 @@ function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Contex
 }
 
 export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
-  const { snapshot, notifications, requests, profile } = useDeck();
+  const profile = useProfile();
+  const { notifications, requests } = useInbox();
+  const { snapshot } = useDeck();
   const [now, setNow] = useState(() => new Date());
   const usesTime = custom.blocks.some((b) => b.source?.kind === "time");
   usePingDemand(usesPing(custom));
@@ -151,7 +154,7 @@ function defaultSource(kind: string): DataSource {
   return { kind, field: sourceFields[kind][0][0] } as DataSource;
 }
 function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSource; onChange: (s: DataSource | undefined) => void; allowFormula?: boolean }) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("haControls", "sensors");
   const [search, setSearch] = useState("");
   const kinds = Object.entries(sourceKinds).filter(([k]) => allowFormula || k !== "formula");
   return <div className="cw-picker">
@@ -184,7 +187,8 @@ function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSo
   </div>;
 }
 export function ActionPicker({ label, value, onChange }: { label: string; value?: Action; onChange: (a: Action | undefined) => void }) {
-  const { profile, snapshot } = useDeck();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("haControls");
   const kind = value?.kind ?? "";
   return <div className="cw-picker"><span className="cw-picker-label">{label}</span>
     <select aria-label={label} value={kind} onChange={(e) => {
@@ -226,7 +230,8 @@ function RulesEditor({ rules, onChange }: { rules: Rule[]; onChange: (r: Rule[])
 const numericTypes: BlockType[] = ["value", "ring", "bar", "graph"];
 
 export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: CustomWidget; onSave: (c: CustomWidget) => void; onClose: () => void }) {
-  const { profile, update, run, toast } = useDeck();
+  const { update, run, toast } = useDeckActions();
+  const profile = useProfile();
   const [draft, setDraft] = useState<CustomWidget>(() => structuredClone(initial));
   const [selected, setSelected] = useState(draft.blocks[0]?.id ?? "");
   const block = draft.blocks.find((b) => b.id === selected);

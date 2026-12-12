@@ -1,7 +1,7 @@
 // PC actions as tiles: one action per widget, or the whole group. Actions that end the session ask first.
 import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Lock, LogOut, Moon, MonitorOff, Power, RotateCcw, Snowflake } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
 import { DeckTile } from "./widgets";
 import type { Widget } from "./types";
@@ -49,7 +49,7 @@ export function TileGrid({ count, className = "", children }: { count: number; c
 
 /** Power tiles with their confirmation dialog, for the PC actions widget and the PC controls. */
 export function usePowerTiles() {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [ask, setAsk] = useState<PowerAction | null>(null);
   const start = (action: PowerAction) => powerActions[action].confirm ? setAsk(action) : void run("power.action", { action });
   const tile = (action: PowerAction, solo = false) => {

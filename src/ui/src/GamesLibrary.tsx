@@ -2,7 +2,7 @@
 // games added by hand or found in a chosen folder, and Steam games that are owned but not installed.
 import { useEffect, useMemo, useState } from "react";
 import { Download, EyeOff, FolderSearch, Gamepad2, LoaderCircle, Pencil, Play, Plus, RefreshCw, Search, Star, Trash2, Undo2 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile } from "./DeckContext";
 import { ChoiceChips, Dialog, Toggle } from "./dialogs";
 import { GameCover } from "./widgets";
 import { applyCorrections, filterGames, groupBySource, manualId, sortGames, type GameSettings, type GameSort, type LibraryEntry } from "./gameLibrary";
@@ -11,7 +11,8 @@ import { locale, t } from "./i18n";
 
 /** The library with the person's corrections, loaded once per open dialog/page and after changes. */
 export function useLibrary(stamp = 0, force = false) {
-  const { run, profile } = useDeck();
+  const { run } = useDeckActions();
+  const profile = useProfile();
   const [raw, setRaw] = useState<LibraryEntry[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -25,7 +26,7 @@ export function useLibrary(stamp = 0, force = false) {
 
 /** Starts a game and remembers the start (for "zuletzt gespielt" of launchers that do not report it). */
 export function useLaunch() {
-  const { run, update, toast } = useDeck();
+  const { run, update, toast } = useDeckActions();
   return async (game: { id: string; title: string }) => {
     if (await run("games.launch", { id: game.id }) === undefined) return false;
     toast(t("{title} wird gestartet …", { title: game.title }));
@@ -44,7 +45,8 @@ type Owned = { ready: boolean; games: { id: string; title: string; playtime: num
 type Suggestion = { title: string; path: string };
 
 export function GamesLibraryDialog({ onClose }: { onClose: () => void }) {
-  const { run, update, profile, toast } = useDeck();
+  const { run, update, toast } = useDeckActions();
+  const profile = useProfile();
   const [stamp, setStamp] = useState(0);
   const { raw, games } = useLibrary(stamp, true);
   const launch = useLaunch();

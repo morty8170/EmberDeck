@@ -5,7 +5,7 @@ import {
   BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, Battery, Bluetooth, Gamepad2, Gauge, HardDrive, Headphones, Keyboard, Laptop, Leaf,
   LoaderCircle, Mouse, Rocket, Scale, Settings2, Smartphone, Speaker, Thermometer, Zap, HeartPulse, CircleHelp,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { Dialog } from "./dialogs";
 import { DeckTile, Empty } from "./widgets";
 import type { Widget } from "./types";
@@ -45,7 +45,7 @@ function DriveRow({ drive, warn, details }: { drive: Drive; warn: number; detail
 }
 
 export function StorageWidget({ widget }: { widget: Widget }) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("storage");
   useDemand("storage");
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
@@ -123,7 +123,7 @@ function BatteryRow({ device, warn }: { device: BatteryDevice; warn: number }) {
   </div>;
 }
 export function BatteriesWidget({ widget }: { widget: Widget }) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("batteries");
   useDemand("batteries");
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
@@ -187,15 +187,15 @@ const planIcon = (plan: PowerPlan): ComponentType<{ size?: number; strokeWidth?:
   return Settings2;
 };
 function usePowerPlans() {
-  const { snapshot, run, setSnapshot } = useDeck();
+  const { run, patchSnapshot } = useDeckActions();
   useDemand("power");
   const [busy, setBusy] = useState("");
-  const state = snapshot.powerPlan;
+  const state = useSnapshot((s) => s.powerPlan);
   const choose = async (id: string) => {
     setBusy(id);
     try {
       const next = await run<typeof state>("power.setPlan", { id });
-      if (next) setSnapshot({ ...snapshot, powerPlan: next });
+      if (next) patchSnapshot({ powerPlan: next });
     } finally { setBusy(""); }
   };
   return { state, busy, choose };

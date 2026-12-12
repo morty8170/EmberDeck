@@ -40,7 +40,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeck, useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "./DeckContext";
 import {
   defaultProfile,
   freePosition,
@@ -228,7 +228,8 @@ export function WidgetLibrary({
   /** Shows the page with this index (after a widget was put on a new page). */
   onPage?: (index: number) => void;
 }) {
-  const { profile, update, toast } = useDeck();
+  const { update, toast } = useDeckActions();
+  const profile = useProfile();
   const pageCount = profile.layouts[mode].length;
   const canAddPage = pageCount < 12;
   /** Full page: the widget goes onto a new page right after this one, which is then shown. */
@@ -340,7 +341,9 @@ export function WidgetSettings({
   widget: Widget;
   onClose: () => void;
 }) {
-  const { profile, update, snapshot, toast, run } = useDeck();
+  const { update, toast, run } = useDeckActions();
+  const profile = useProfile();
+  const { snapshot } = useDeck();
   const [draft, setDraftState] = useState(structuredClone(widget.config));
   // Changes take effect right away (written shortly after the last change and on close), like every other setting;
   // closing with Escape, the X or a tap beside the dialog keeps them. Undo in edit mode takes them back.
@@ -660,7 +663,7 @@ export function Stepper({ label, value, min, max, step = 1, unit = "", onChange,
 }
 /** Multi-select of controllable Home Assistant entities with search and order. */
 function HomeEntityPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("haControls", "haStatus");
   const [search, setSearch] = useState("");
   const all = (snapshot.haControls ?? []).filter((c) => c.domain !== "calendar");
   const domainName: Record<string, string> = { light: t("Licht"), switch: t("Schalter"), input_boolean: t("Helfer"), fan: t("Ventilator"), scene: t("Szene"), script: t("Skript") };
@@ -720,6 +723,53 @@ export function Toggle({
     </label>
   );
 }
+/** "Direkt von diesem PC" in Hilfe & Info: host memory and CPU time change with every update, so only this block
+ * follows them (not the whole settings dialog). */
+function HostDiagnostics({ version }: { version: string }) {
+  const snapshot = useSnapshotOf("claude", "codex", "haStatus", "monitors", "resources", "sensorError", "sensors");
+  return (
+    <>
+      <h3>{t("Direkt von diesem PC")}</h3>
+      <dl className="diagnostic-list">
+        <dt>{t("Version")}</dt>
+        <dd>{version || t("Browser-Vorschau")}</dd>
+        <dt>{t("Monitore")}</dt>
+        <dd>
+          {snapshot.monitors
+            .map((m) => `${m.width} × ${m.height}`)
+            .join(", ") || t("Nicht verbunden")}
+        </dd>
+        <dt>{t("Sensoren")}</dt>
+        <dd>
+          {snapshot.sensors.length} {" "}{t("erkannt ·")}{" "}
+          {snapshot.sensors.filter((s) => s.value !== null).length} {" "}{t("mit Messwert")}</dd>
+        <dt>{t("Windows-Host RAM")}</dt>
+        <dd>
+          {snapshot.resources
+            ? `${snapshot.resources.workingSetMB.toFixed(1)} MB`
+            : t("Nicht verfügbar")}
+        </dd>
+        <dt>{t("Windows-Host CPU-Zeit")}</dt>
+        <dd>
+          {snapshot.resources
+            ? `${snapshot.resources.cpuSeconds.toFixed(1)} s`
+            : t("Nicht verfügbar")}
+        </dd>
+        <dt>Codex</dt>
+        <dd>{t(snapshot.codex.status)}</dd>
+        <dt>Claude Code</dt>
+        <dd>{t(snapshot.claude.status)}</dd>
+        <dt>Home Assistant</dt>
+        <dd>{t(snapshot.haStatus)}</dd>
+      </dl>
+      <p className="info-box">
+        {t("RAM-Wert umfasst den .NET-Host. WebView2-Unterprozesse sind zusätzlich zu messen. Noch keine Gaming-Performancefreigabe. Logs und automatische Profilsicherung liegen unter %LOCALAPPDATA%\\EmberDeck.")}</p>
+      {snapshot.sensorError && (
+        <p className="muted">{t(snapshot.sensorError)}</p>
+      )}
+    </>
+  );
+}
 export function SettingsDialog({
   actions,
   onClose,
@@ -735,7 +785,10 @@ export function SettingsDialog({
   /** Content of the "Hilfe & Info" section (setup, tour, what's new, diagnostics). */
   help?: React.ReactNode;
 }) {
-  const { profile, update, replace, snapshot, run, toast, version } = useDeck();
+  const { update, replace, run, toast } = useDeckActions();
+  const profile = useProfile();
+  const { version } = useDeckStatus();
+  const snapshot = useSnapshotOf("dashboardDeviceName", "haCheck", "haStatus", "monitors", "security");
   const [tab, setTab] = useState(initialTab);
   const [displayId, setDisplayId] = useState(profile.settings.displayId);
   const [fullscreen, setFullscreen] = useState(profile.settings.fullscreen);
@@ -1376,48 +1429,7 @@ export function SettingsDialog({
           )}
           {current === "security" && <SecurityPanel />}
           {current === "help" && help}
-          {current === "help" && (
-            <>
-              <h3>{t("Direkt von diesem PC")}</h3>
-              <dl className="diagnostic-list">
-                <dt>{t("Version")}</dt>
-                <dd>{version || t("Browser-Vorschau")}</dd>
-                <dt>{t("Monitore")}</dt>
-                <dd>
-                  {snapshot.monitors
-                    .map((m) => `${m.width} × ${m.height}`)
-                    .join(", ") || t("Nicht verbunden")}
-                </dd>
-                <dt>{t("Sensoren")}</dt>
-                <dd>
-                  {snapshot.sensors.length} {" "}{t("erkannt ·")}{" "}
-                  {snapshot.sensors.filter((s) => s.value !== null).length} {" "}{t("mit Messwert")}</dd>
-                <dt>{t("Windows-Host RAM")}</dt>
-                <dd>
-                  {snapshot.resources
-                    ? `${snapshot.resources.workingSetMB.toFixed(1)} MB`
-                    : t("Nicht verfügbar")}
-                </dd>
-                <dt>{t("Windows-Host CPU-Zeit")}</dt>
-                <dd>
-                  {snapshot.resources
-                    ? `${snapshot.resources.cpuSeconds.toFixed(1)} s`
-                    : t("Nicht verfügbar")}
-                </dd>
-                <dt>Codex</dt>
-                <dd>{t(snapshot.codex.status)}</dd>
-                <dt>Claude Code</dt>
-                <dd>{t(snapshot.claude.status)}</dd>
-                <dt>Home Assistant</dt>
-                <dd>{t(snapshot.haStatus)}</dd>
-              </dl>
-              <p className="info-box">
-                {t("RAM-Wert umfasst den .NET-Host. WebView2-Unterprozesse sind zusätzlich zu messen. Noch keine Gaming-Performancefreigabe. Logs und automatische Profilsicherung liegen unter %LOCALAPPDATA%\\EmberDeck.")}</p>
-              {snapshot.sensorError && (
-                <p className="muted">{t(snapshot.sensorError)}</p>
-              )}
-            </>
-          )}
+          {current === "help" && <HostDiagnostics version={version} />}
         </div>
       </div>
       </>
@@ -1434,7 +1446,7 @@ const modeHints: Record<AutoMode, string> = labels({
 });
 /** Installed games (from the library scan) with their cover; each one can be kept from switching to Gaming. */
 function GamingGames({ excluded, onChange }: { excluded: string[]; onChange: (excluded: string[]) => void }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [games, setGames] = useState<LibraryGame[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -1461,7 +1473,9 @@ function GamingGames({ excluded, onChange }: { excluded: string[]; onChange: (ex
   </div>;
 }
 function ModeSettings() {
-  const { profile, update, snapshot } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
+  const { snapshot } = useDeck();
   const rules = modeRules(profile.settings);
   const active = activeModes(snapshot, profile.settings);
   const current = detectMode(snapshot, profile.settings);
@@ -1542,7 +1556,8 @@ function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type
   return <Icon size={size} />;
 }
 function ShortcutSettings() {
-  const { profile, update, run, toast } = useDeck();
+  const { update, run, toast } = useDeckActions();
+  const profile = useProfile();
   const [draft, setDraft] = useState<Shortcut | null>(null);
   const [chain, setChain] = useState("");
   const [advanced, setAdvanced] = useState(false);
@@ -1690,7 +1705,8 @@ export const backgroundPreviewEvent = "emberdeck:background-preview";
  * undo step and one profile save.
  */
 function BackgroundSlider({ setting, label, min, max }: { setting: BackgroundSetting; label: string; min: number; max: number }) {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   const [draft, setDraft] = useState<number | null>(null);
   const dragging = useRef(false);
   const value = draft ?? profile.settings[setting] ?? 0;
@@ -1716,7 +1732,8 @@ function BackgroundSlider({ setting, label, min, max }: { setting: BackgroundSet
 }
 type IntegrationStatus ={ games: { steamGridDb: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
 function IntegrationSettings() {
-  const { run, toast, snapshot } = useDeck();
+  const { run, toast } = useDeckActions();
+  const snapshot = useSnapshotOf("discord");
   const [status, setStatus] = useState<IntegrationStatus>();
   const [busy, setBusy] = useState(false);
   const discordUser = snapshot.discord?.ready ? (snapshot.discord.user as { global_name?: string; username?: string } | undefined) : undefined;
@@ -1757,7 +1774,7 @@ function IntegrationSettings() {
 }
 /** Client ID and secret of the own Discord application; used in the settings and in the first-run setup. */
 export function DiscordApplicationFields({ status, onStatus }: { status?: IntegrationStatus["discord"]; onStatus?: (discord: IntegrationStatus["discord"]) => void }) {
-  const { run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1782,7 +1799,8 @@ export function DiscordApplicationFields({ status, onStatus }: { status?: Integr
   </>;
 }
 function DockSettings() {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   const items = profile.settings.dockItems;
   function toggle(item: DockItem) {
     update(p => { p.settings.dockItems = items.includes(item) ? items.filter(x => x !== item) : [...items, item]; });
@@ -1805,7 +1823,8 @@ function DockSettings() {
   </section>;
 }
 export function WeatherLocation() {
-  const { profile, update, run } = useDeck();
+  const { update, run } = useDeckActions();
+  const profile = useProfile();
   const weather = profile.settings.weather;
   const [query, setQuery] = useState(weather.name === "Mein Standort" ? "" : weather.name);
   const [places, setPlaces] = useState<Place[]>([]);

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Moon, Palette, RotateCcw, Save, Sparkles, Sun, Trash2, Type, Upload, Wallpaper } from "lucide-react";
 import { BackgroundArt } from "./Backgrounds";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile } from "./DeckContext";
 import { ChoiceChips, Dialog, Toggle } from "./dialogs";
 import { uid } from "./profile";
 import { sceneCatalog } from "./Scenes";
@@ -53,7 +53,8 @@ function StyleCard({ pack, selected, scheme, onPick }: { pack: ThemePack; select
 
 /** Everything that can be adjusted on the current style. */
 function StyleOptions() {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   const s = profile.settings;
   const d = resolveDecor(s.style, s.decor);
   const set = (patch: Partial<Decor>) => update((p) => { p.settings.decor = { ...p.settings.decor, ...patch }; });
@@ -114,7 +115,8 @@ function StyleOptions() {
 
 /** Theme editor: an own look on top of the chosen preset. Off = the preset's colours; every colour can be reset. */
 function ColorEditor() {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   const c = profile.settings.colors;
   const on = !!c?.enabled;
   const set = (patch: Partial<NonNullable<typeof c>>) => update((p) => { p.settings.colors = { enabled: true, ...p.settings.colors, ...patch }; });
@@ -145,7 +147,8 @@ function ColorEditor() {
 
 /** Style gallery, adjustments, saving the current look, per-view themes, import/export and the automatic accent. */
 export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
-  const { profile, update, run, toast } = useDeck();
+  const { update, run, toast } = useDeckActions();
+  const profile = useProfile();
   const s = profile.settings;
   const [name, setName] = useState("");
   const current = JSON.stringify(currentValues(s));
@@ -232,7 +235,8 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
 
 /** Card style for all cards and the interface/clock fonts (installed Windows fonts). */
 export function LookSettings() {
-  const { profile, update, run } = useDeck();
+  const { update, run } = useDeckActions();
+  const profile = useProfile();
   const s = profile.settings;
   const [picker, setPicker] = useState<"fontFamily" | "clockFont" | null>(null);
   return <>
@@ -270,7 +274,8 @@ const kindLabel = labels({ video: msg("Video"), web: msg("Web"), scene: msg("Sze
 
 /** Where the background comes from: motif, picture, video, slideshow folder or Wallpaper Engine. */
 export function BackgroundSources() {
-  const { profile, update, run, toast } = useDeck();
+  const { update, run, toast } = useDeckActions();
+  const profile = useProfile();
   const media = profile.settings.backgroundMedia ?? null;
   const [browser, setBrowser] = useState(false);
   const set = (next: BackgroundMedia | null) => update((p) => { p.settings.backgroundMedia = next; });
@@ -298,7 +303,7 @@ export function BackgroundSources() {
 }
 
 function WallpaperBrowser({ selected, onPick, onClose }: { selected?: string; onPick: (item: WallpaperItem) => void; onClose: () => void }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [data, setData] = useState<{ available: boolean; items: WallpaperItem[] } | null>(null);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<"all" | WallpaperItem["kind"]>("all");

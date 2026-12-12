@@ -1,7 +1,7 @@
 // Settings: global hotkeys, formats, several profiles and daily backups.
 import { useEffect, useState } from "react";
 import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, ConfirmActions, Dialog, Toggle } from "./dialogs";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, type HotkeyAction } from "./hotkeys";
 import { loadRepairedProfile } from "./profile";
@@ -11,7 +11,8 @@ import { labels, locale, msg, t } from "./i18n";
 const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
 
 export function HotkeySettings() {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   const settings = profile.settings.hotkeys ?? defaultHotkeys;
   const [recording, setRecording] = useState<HotkeyAction | null>(null);
   const [status, setStatus] = useState(hotkeyStatus);
@@ -68,7 +69,8 @@ export function HotkeySettings() {
 }
 
 export function FormatSettings() {
-  const { profile, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
   return <>
     <h3>{t("Formate")}</h3>
     <ChoiceChips label={t("Uhrzeit")} value={profile.settings.clock24 === false ? "12" : "24"} columns={2}
@@ -83,7 +85,8 @@ export function FormatSettings() {
 type Slot = { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean };
 type Slots = { active: string; items: Slot[] };
 export function ProfileSlotsSettings() {
-  const { profile, replace, run, toast, undo } = useDeck();
+  const { replace, run, toast, undo } = useDeckActions();
+  const profile = useProfile();
   const [slots, setSlots] = useState<Slots | null>(null);
   const [backups, setBackups] = useState<{ id: string }[]>([]);
   const [name, setName] = useState("");
@@ -163,7 +166,9 @@ export function ProfileSlotsSettings() {
 
 /** What the fixed pages show, and the panel brightness per view. */
 export function PageSettings() {
-  const { profile, update, snapshot, run, toast } = useDeck();
+  const { update, run, toast } = useDeckActions();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
   const pages = profile.settings.pages ?? {};
   const set = (patch: Partial<PageOptions>) => update((p) => { p.settings.pages = { ...(p.settings.pages ?? {}), ...patch }; });
   const stats = pages.gamingStats ?? defaultGamingStats;

@@ -4,11 +4,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { call, nativeAvailable, subscribe } from "./bridge";
+import { applyDelta, applyPatch, createSnapshotStore, memoSelection, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
 import {
   commit,
   defaultProfile,
@@ -60,45 +63,101 @@ const emptySnapshot: Snapshot = {
   codex: { status: "Nicht verbunden", sessions: [] },
   claude: { status: "Nicht verbunden", sessions: [] },
 };
-interface Deck {
-  profile: Profile;
+/** What changes the profile or talks to the host. Stable for the whole session (never causes a render by itself). */
+export interface DeckActions {
   update: (change: (p: Profile) => void) => void;
   /** Replaces the whole profile (one undo step); false when it did not pass the check (a toast says why). */
   replace: (p: Profile) => boolean;
-  snapshot: Snapshot;
-  requests: PendingRequest[];
-  notifications: Notification[];
-  ready: boolean;
-  saving: string;
-  history: History<Profile>;
   undo: () => void;
   redo: () => void;
   run: <T = unknown>(method: string, args?: unknown) => Promise<T | undefined>;
   /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
   toast: (text: string, action?: ToastAction) => void;
-  message: string;
-  messageAction: ToastAction | null;
-  connected: boolean;
   setSnapshot: (s: Snapshot) => void;
+  /** Replaces some top-level keys of the live data (e.g. after an answer that already carries the new state). */
+  patchSnapshot: (patch: Partial<Snapshot>) => void;
+  clearLoadError: () => void;
+}
+/** Start and connection state: changes a few times per session. */
+export interface DeckStatus {
+  ready: boolean;
+  connected: boolean;
   /** Host version reported by "init" (empty in the browser preview). */
   version: string;
   app: AppInfo | null;
   /** The saved profile could not be read: nothing is saved automatically until it is restored or replaced. */
   loadError: string;
-  clearLoadError: () => void;
   /** "init" itself failed: the default profile is shown and nothing is saved until the interface is loaded again. */
   initError: string;
 }
+interface Inbox { requests: PendingRequest[]; notifications: Notification[] }
+interface ToastState { message: string; messageAction: ToastAction | null }
+type Deck = DeckActions & DeckStatus & Inbox & ToastState & {
+  profile: Profile;
+  history: History<Profile>;
+  saving: string;
+  snapshot: Snapshot;
+};
 export interface ToastAction { label: string; run: () => void }
-const DeckContext = createContext<Deck | null>(null);
-export const useDeck = () => useContext(DeckContext)!;
+// Split by how often each part changes, so a component renders only for what it reads (until 0.25 one context value
+// carried everything, and every 2-second host update rendered the whole interface). The live host data is not React
+// state at all but a store read by selector (useSnapshot).
+const ActionsContext = createContext<DeckActions | null>(null);
+const HistoryContext = createContext<History<Profile> | null>(null);
+const SavingContext = createContext("");
+const StatusContext = createContext<DeckStatus | null>(null);
+const InboxContext = createContext<Inbox | null>(null);
+const ToastContext = createContext<ToastState | null>(null);
+const SnapshotContext = createContext<SnapshotStore | null>(null);
+const fallbackStore = createSnapshotStore(emptySnapshot);
+
+export const useDeckActions = () => useContext(ActionsContext)!;
+export const useProfile = () => useContext(HistoryContext)!.present;
+export const useHistory = () => useContext(HistoryContext)!;
+export const useSaving = () => useContext(SavingContext);
+export const useDeckStatus = () => useContext(StatusContext)!;
+export const useInbox = () => useContext(InboxContext)!;
+export const useToastState = () => useContext(ToastContext)!;
+/** The live data store itself: for event handlers and effects that need the current value without rendering for it. */
+export const useSnapshotStore = () => useContext(SnapshotContext) ?? fallbackStore;
+
+/**
+ * A part of the live host data. The component renders again only when the selected value changes (Object.is, or
+ * `isEqual`, e.g. shallowEqual for a selector that builds a new object). Selectors may be inline functions.
+ */
+export function useSnapshot<T>(selector: (snapshot: Snapshot) => T, isEqual: (a: T, b: T) => boolean = Object.is): T {
+  const store = useSnapshotStore();
+  const rendered = useRef<{ value: T } | undefined>(undefined);
+  const select = useMemo(() => memoSelection(store.get, selector, isEqual, rendered.current), [store, selector, isEqual]);
+  const value = useSyncExternalStore(store.subscribe, select);
+  useEffect(() => { rendered.current = { value }; }, [value]);
+  return value;
+}
+/** Only these top-level keys of the live data; the object stays the same while none of them changes. */
+export function useSnapshotOf<K extends keyof Snapshot>(...keys: K[]): Pick<Snapshot, K> {
+  return useSnapshot((s) => pickKeys(s, keys), shallowEqual);
+}
+
+/** Everything at once, as before 0.26: renders on every host update. Kept for existing callers; new code uses the
+ * hooks above (useDeckActions, useProfile, useSnapshot …). */
+export function useDeck(): Deck {
+  const actions = useDeckActions();
+  const history = useHistory();
+  const saving = useSaving();
+  const status = useDeckStatus();
+  const inbox = useInbox();
+  const toastState = useToastState();
+  const store = useSnapshotStore();
+  const snapshot = useSyncExternalStore(store.subscribe, store.get);
+  return { ...actions, ...status, ...inbox, ...toastState, profile: history.present, history, saving, snapshot };
+}
 export function DeckProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<History<Profile>>(() => ({
     past: [],
     present: defaultProfile(),
     future: [],
   }));
-  const [snapshot, setSnapshot] = useState(emptySnapshot);
+  const [store] = useState(() => createSnapshotStore(emptySnapshot));
   const [requests, setRequests] = useState<PendingRequest[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [ready, setReady] = useState(false);
@@ -128,27 +187,19 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const cleanup = [
       subscribe<Snapshot>("snapshot", (s) => {
-        setSnapshot(s);
+        store.set(s);
         lastSnapshot.current = Date.now();
         setConnected(true);
       }),
       // Partial updates pushed right after media/Discord changes (no full snapshot needed).
       subscribe<Partial<Snapshot>>("patch", (patch) => {
-        setSnapshot((s) => ({ ...s, ...patch }));
+        store.set(applyPatch(store.get(), patch));
         lastSnapshot.current = Date.now();
         setConnected(true);
       }),
       // Regular 2-second update with only the changed keys; null removes a key (e.g. no game running any more).
       subscribe<Record<string, unknown>>("delta", (delta) => {
-        setSnapshot((s) => {
-          const next: Record<string, unknown> = { ...s };
-          for (const [key, value] of Object.entries(delta)) {
-            // The lists every view reads stay lists (empty) instead of disappearing.
-            if (value === null) { if (key === "sensors" || key === "monitors") next[key] = []; else delete next[key]; }
-            else next[key] = value;
-          }
-          return next as unknown as Snapshot;
-        });
+        store.set(applyDelta(store.get(), delta));
         lastSnapshot.current = Date.now();
         // Data flows again after a gap: the "out of date" banner goes away (until 0.23 it stayed for good, because
         // only the very first full snapshot set the connection back).
@@ -203,7 +254,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             setLanguage(first);
             setHistory({ past: [], present: withInstallerChoice(firstRunProfile(first), result.app?.updates), future: [] });
           }
-          setSnapshot({ ...emptySnapshot, ...result.snapshot });
+          store.set({ ...emptySnapshot, ...result.snapshot });
           setRequests(result.requests);
           setNotifications(result.notifications);
           setVersion(result.version ?? "");
@@ -237,7 +288,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       cleanup.forEach((fn) => fn());
       clearInterval(health);
     };
-  }, [toast]);
+  }, [toast, store]);
   useEffect(() => {
     if (!autosaveAllowed({ ready, loadError, initError })) return;
     setSaving(msg("Speichert …"));
@@ -304,34 +355,32 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const lang: Language = loaded ? profileLanguage ?? "de" : rememberedLanguage();
   if (activeLanguage() !== lang) setLanguage(lang);
   useEffect(() => { if (loaded) rememberLanguage(lang); }, [loaded, lang]);
+  const undoStep = useCallback(() => setHistory(undo), []);
+  const redoStep = useCallback(() => setHistory(redo), []);
+  const clearLoadError = useCallback(() => setLoadError(""), []);
+  const actions = useMemo<DeckActions>(() => ({
+    update, replace, undo: undoStep, redo: redoStep, run, toast, clearLoadError,
+    setSnapshot: (s) => store.set(s),
+    patchSnapshot: (patch) => store.set(applyPatch(store.get(), patch)),
+  }), [update, replace, undoStep, redoStep, run, toast, clearLoadError, store]);
+  const status = useMemo<DeckStatus>(() => ({ ready, connected, version, app, loadError, initError }), [ready, connected, version, app, loadError, initError]);
+  const inbox = useMemo<Inbox>(() => ({ requests, notifications }), [requests, notifications]);
+  const toastState = useMemo<ToastState>(() => ({ message, messageAction }), [message, messageAction]);
   return (
-    <DeckContext.Provider
-      value={{
-        profile: history.present,
-        update,
-        replace,
-        snapshot,
-        requests,
-        notifications,
-        ready,
-        saving,
-        history,
-        undo: () => setHistory(undo),
-        redo: () => setHistory(redo),
-        run,
-        toast,
-        message,
-        messageAction,
-        connected,
-        setSnapshot,
-        version,
-        app,
-        loadError,
-        clearLoadError: () => setLoadError(""),
-        initError,
-      }}
-    >
-      <Fragment key={lang}>{children}</Fragment>
-    </DeckContext.Provider>
+    <ActionsContext.Provider value={actions}>
+      <SnapshotContext.Provider value={store}>
+        <StatusContext.Provider value={status}>
+          <HistoryContext.Provider value={history}>
+            <SavingContext.Provider value={saving}>
+              <InboxContext.Provider value={inbox}>
+                <ToastContext.Provider value={toastState}>
+                  <Fragment key={lang}>{children}</Fragment>
+                </ToastContext.Provider>
+              </InboxContext.Provider>
+            </SavingContext.Provider>
+          </HistoryContext.Provider>
+        </StatusContext.Provider>
+      </SnapshotContext.Provider>
+    </ActionsContext.Provider>
   );
 }

@@ -3,7 +3,7 @@
 // signature); this shows it and, in mode "auto", starts the installation after a countdown.
 import { useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
-import { useDeck } from "../DeckContext";
+import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
 import { ChoiceChips } from "../dialogs";
 import { labels, locale, msg, t } from "../i18n";
 import type { Profile, UpdateMode, UpdateState } from "../types";
@@ -44,7 +44,9 @@ export function updateStatusText(u?: UpdateState): string {
 
 /** Choice of the update mode (settings and setup). */
 export function UpdateModeChoice({ columns = 3 }: { columns?: number }) {
-  const { profile, app, update } = useDeck();
+  const { update } = useDeckActions();
+  const profile = useProfile();
+  const { app } = useDeckStatus();
   const mode = updateModeOf(profile.settings);
   return <>
     <ChoiceChips label={t("Updates")} value={mode} columns={columns} options={updateModes.map((m) => [m, updateModeNames[m]] as const)}
@@ -81,7 +83,7 @@ export function AutoUpdateCard({ latest, onLater, onInstall }: { latest: string;
 /** Full-screen "installing" screen on the panel while an update is downloaded, checked and installed: the engine runs
  *  invisibly (no setup window on the main screen), closes EmberDeck and starts it again. */
 export function UpdateScreen() {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("update");
   const u = snapshot.update;
   if (!updateBusy(u)) return null;
   const step = u!.status === "downloading" ? 1 : u!.status === "verifying" ? 2 : 3;
@@ -96,7 +98,8 @@ export function UpdateScreen() {
 
 /** The "Updates" section in Hilfe & Info. */
 export function UpdatesSection() {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const snapshot = useSnapshotOf("update");
   const u = snapshot.update;
   const available = updateAvailable(u);
   return <>

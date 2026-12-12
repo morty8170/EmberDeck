@@ -1,5 +1,5 @@
 import {forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type CSSProperties, type HTMLAttributes} from "react";
-import {useDeck} from "./DeckContext";
+import {useProfile} from "./DeckContext";
 
 import {glassDisplacement} from "./glass";
 
@@ -32,7 +32,7 @@ export const GlassSurface = forwardRef<HTMLDivElement,HTMLAttributes<HTMLDivElem
   useImperativeHandle(forwardedRef,()=>root.current!);
   const id="glass-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const [texture,setTexture]=useState("");
-  const reduced=useDeck().profile.settings.reducedTransparency;
+  const reduced=useProfile().settings.reducedTransparency;
   useEffect(()=>{
     const element=root.current;if(!element||reduced)return;
     let frame=0,previous="",alive=true;

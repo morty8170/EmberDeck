@@ -2,13 +2,13 @@
 // The motif always stays underneath, so a missing file falls back to it instead of a black screen.
 import { useEffect, useRef, useState } from "react";
 import { BackgroundArt } from "./Backgrounds";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { dominantColor } from "./themes";
 import type { BackgroundMedia, Scheme, ThemeValues } from "./types";
 import { t } from "./i18n";
 
 function Slideshow({ seconds, paused }: { seconds: number; paused: boolean }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [urls, setUrls] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
   useEffect(() => { void run<string[]>("background.folder").then((list) => setUrls(Array.isArray(list) ? list : [])); }, [run]);

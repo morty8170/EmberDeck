@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Bell,
   ShieldAlert,
@@ -21,7 +21,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot, useSnapshotOf, useSnapshotStore, useToastState } from "./DeckContext";
 import { call, nativeAvailable, subscribe } from "./bridge";
 import { setHotkeyStatus } from "./hotkeys";
 import { useOrientation, WidgetGrid } from "./Grid";
@@ -59,7 +59,7 @@ import {
   StreamReturnButton,
 } from "./AgentDialogs";
 import { mixerSelection } from "./mixer";
-import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./types";
+import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
 import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
@@ -92,28 +92,45 @@ type Panel =
   | "discord"
   | "discord-stream"
   | null;
+// Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
+// (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
+const StableWidgetGrid = memo(WidgetGrid);
+const StableModePage = memo(ModePage);
+const StableMediaIsland = memo(MediaIsland);
+const StableWallpaper = memo(Wallpaper);
+
+/** The short message at the bottom (DeckContext toast); renders on its own when a message comes or goes. */
+function ToastHost() {
+  const { message, messageAction } = useToastState();
+  const { toast } = useDeckActions();
+  if (!message) return null;
+  return (
+    <div className={`toast glass ${messageAction ? "with-action" : ""}`} role="status">
+      <span>{t(message)}</span>
+      {messageAction && <button className="toast-action" onClick={() => { messageAction.run(); toast(""); }}>{messageAction.label}</button>}
+    </div>
+  );
+}
+
+/** Sensor status dialog (menu "Sensorstatus"): reads the sensors itself, so only it follows the 2-second updates. */
+function HardwareDialog({ onClose }: { onClose: () => void }) {
+  const snapshot = useSnapshotOf("time", "cpuTemperatureIssue", "sensors");
+  return <Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={onClose}><h3>{t("CPU-Temperatur")}</h3>{snapshot.time&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.time).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>;
+}
+
 export default function App() {
-  const {
-    profile,
-    update,
-    snapshot,
-    requests,
-    notifications,
-    ready,
-    saving,
-    history,
-    undo,
-    redo,
-    run,
-    message,
-    messageAction,
-    connected,
-    toast,
-    version,
-    loadError,
-    initError,
-    replace,
-  } = useDeck();
+  const { update, undo, redo, run, toast, replace } = useDeckActions();
+  const history = useHistory();
+  const profile = history.present;
+  const saving = useSaving();
+  const { requests, notifications } = useInbox();
+  const { ready, connected, version, loadError, initError } = useDeckStatus();
+  // Live host data: App reads only the few values it shows or decides on; the widgets read their own parts. Handlers
+  // and effects that need more read the store at that moment instead of rendering App on every update.
+  const store = useSnapshotStore();
+  const gameRunning = useSnapshot((s) => !!s.game);
+  const updateState = useSnapshot((s) => s.update);
+  const oledActive = useSnapshot((s) => s.oledActive);
   // Loading failed (unreadable profile or a failed start): no setup, tour or automatic profile change on top.
   const blocked = !!loadError || !!initError;
   const [modeState, setModeState] = useState<ModeState>({
@@ -198,10 +215,23 @@ export default function App() {
   // window: renderer ~75 % and GPU ~75 % of a core; stepped ~18 % each). Paused while gaming, in standby and with
   // reduced motion; a hidden window does not render at all.
   useEffect(() => startDecorThrottle(24), []);
-  const wallpaperPaused = mode === "gaming" || mode === "standby" || !!snapshot.game || profile.settings.reducedMotion;
+  const wallpaperPaused = mode === "gaming" || mode === "standby" || gameRunning || profile.settings.reducedMotion;
   const pages = profile.layouts[mode];
   const safePageIndex = Math.min(pageIndex, pages.length - 1);
   const page = pages[safePageIndex];
+  // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
+  const pageId = page.id;
+  const onLayout = useCallback((widgets: Widget[]) => update((p) => { p.layouts[mode].find((x) => x.id === pageId)!.widgets = widgets; }), [update, mode, pageId]);
+  const onOpenWidget = useCallback((widget: Widget) => {
+    const kind = widget.kind;
+    if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
+    setAudioFrom(kind === "mixer" ? widget.id : null);
+    const panels = { media: "media", sensors: "hardware", mixer: "audio", shortcuts: "shortcuts",
+      discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
+      volume: "audio", controls: "audio" } as const;
+    if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
+  }, []);
+  const onOpenPanel = useCallback((next: string) => setPanel(next as Panel), []);
   // Menu bar: names only while all of them fit (dockFit.ts).
   const dockRef = useRef<HTMLDivElement>(null);
   const dockCompact = useDockIconsOnly(dockRef, `${editing}|${pages.length}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
@@ -228,11 +258,17 @@ export default function App() {
   useEffect(() => {
     if (editing) return;
     if (!profile.settings.autoMode) { if (manualActivity !== null) setManualActivity(null); return; }
-    const activity = detectMode(snapshot, profile.settings);
-    if (manualActivity === activity) return;
-    if (manualActivity !== null) setManualActivity(null);
-    setModeState(state => nextMode(state, snapshot, profile.settings, Date.now()));
-  }, [snapshot, profile.settings, editing, manualActivity]);
+    // On every host update, without rendering App for it (nextMode returns the same state while nothing changes).
+    const evaluate = () => {
+      const snapshot = store.get();
+      const activity = detectMode(snapshot, profile.settings);
+      if (manualActivity === activity) return;
+      if (manualActivity !== null) setManualActivity(null);
+      setModeState(state => nextMode(state, snapshot, profile.settings, Date.now()));
+    };
+    evaluate();
+    return store.subscribe(evaluate);
+  }, [store, profile.settings, editing, manualActivity]);
   useEffect(() => {
     setPageIndex(0); setPageSwipe(undefined);
   }, [mode]);
@@ -241,12 +277,17 @@ export default function App() {
   const standbyOled = useRef(false);
   useEffect(() => {
     if (mode !== "standby") { standbyOled.current = false; return; }
-    if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
-    const { target, tile } = oledTarget(profile, snapshot);
-    if (!target) return;
-    standbyOled.current = true;
-    void run("oled.toggle", { id: target.id, key: tile?.config.hotkey ?? 79, exitOnInput: true });
-  }, [mode, snapshot, profile, run]);
+    const check = () => {
+      const snapshot = store.get();
+      if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
+      const { target, tile } = oledTarget(profile, snapshot);
+      if (!target) return;
+      standbyOled.current = true;
+      void run("oled.toggle", { id: target.id, key: tile?.config.hotkey ?? 79, exitOnInput: true });
+    };
+    check();
+    return store.subscribe(check);
+  }, [mode, store, profile, run]);
   useEffect(() => {
     const next = requests.find(
       (request) => !request.stale && !dismissed.current.has(request.key),
@@ -300,7 +341,7 @@ export default function App() {
   }, [editing, undo, redo, panel, widgetId, requestKey]);
   const selectMode = (value: Mode) => {
     setModeState({ current: value, candidate: value, since: Date.now() });
-    setManualActivity(detectMode(snapshot, profile.settings));
+    setManualActivity(detectMode(store.get(), profile.settings));
     setEditing(false);
   };
   /* ---------- first run, tour, what's new, updates ---------- */
@@ -311,10 +352,10 @@ export default function App() {
   const updateMode = updateModeOf(profile.settings);
   const [updateLater, setUpdateLater] = useState(0);
   const calm = !setupOpen && !tourRun && hint === null && !editing;
-  const autoUpdate = calm && updateMode === "auto" && updateAvailable(snapshot.update) && snapshot.update.canInstall && !snapshot.update.error
-    && !snapshot.game && Date.now() >= updateLater;
-  const updateNotice = calm && !autoUpdate && updateMode !== "off" && updateAvailable(snapshot.update)
-    && (updateMode === "manual" || !snapshot.update.canInstall || !!snapshot.update.error) && snapshot.update.latest !== profile.settings.updateSkip;
+  const autoUpdate = calm && updateMode === "auto" && updateAvailable(updateState) && updateState.canInstall && !updateState.error
+    && !gameRunning && Date.now() >= updateLater;
+  const updateNotice = calm && !autoUpdate && updateMode !== "off" && updateAvailable(updateState)
+    && (updateMode === "manual" || !updateState.canInstall || !!updateState.error) && updateState.latest !== profile.settings.updateSkip;
   const installUpdate = useCallback(() => void run("update.install"), [run]);
   useEffect(() => {
     if (ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
@@ -343,7 +384,7 @@ export default function App() {
   // Invitation to the community server (onboarding/community.ts): once, days after the setup, never to a member, and
   // never in a session that already showed the setup, the tour or what's new; at the earliest two minutes after start.
   const community = profile.settings.onboarding?.community;
-  const discordMember = snapshot.discord?.community;
+  const discordMember = useSnapshot((s) => s.discord?.community);
   const [startedAt] = useState(Date.now);
   const [busySession, setBusySession] = useState(false);
   useEffect(() => { if (setupOpen || tourRun || hint !== null) setBusySession(true); }, [setupOpen, tourRun, hint]);
@@ -387,7 +428,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
   const startTour = (ids?: string[]) => {
-    const all = chaptersFor(profile, snapshot);
+    const all = chaptersFor(profile, store.get());
     const list = ids ? ids.map(chapterById).filter((c): c is NonNullable<typeof c> => !!c) : all;
     if (!list.length) return;
     const resume = profile.settings.onboarding?.tour?.resume;
@@ -417,6 +458,7 @@ export default function App() {
   }, [ready, hotkeyKey]);
   const onHotkey = useRef<(action: string) => void>(() => undefined);
   onHotkey.current = (action) => {
+    const snapshot = store.get();
     const send = (method: string, args?: unknown) => void run(method, args);
     const views: Record<string, Mode> = { viewStandard: "standard", viewGaming: "gaming", viewMedia: "media", viewDiscord: "discord", viewDevelopment: "development", viewStandby: "standby" };
     if (views[action]) return selectMode(views[action]);
@@ -469,7 +511,7 @@ export default function App() {
   }, []);
   // Panel brightness per view (DDC/CI), set once when the view changes.
   const brightnessKey = useRef("");
-  const dashboardMonitor = snapshot.monitors.find((m) => m.deviceName === snapshot.dashboardDeviceName)?.id;
+  const dashboardMonitor = useSnapshot((s) => s.monitors.find((m) => m.deviceName === s.dashboardDeviceName)?.id);
   const viewBrightness = profile.settings.viewBrightness?.[mode];
   useEffect(() => {
     if (!ready || viewBrightness === undefined || !dashboardMonitor || !nativeAvailable()) return;
@@ -492,8 +534,8 @@ export default function App() {
   const inEvening = !!evening?.enabled && !backgroundPreview && (evening.from <= evening.to ? hour >= evening.from && hour < evening.to : hour >= evening.from || hour < evening.to);
   if (inEvening) wall.backgroundBrightness = wall.backgroundBrightness * evening!.brightness;
   // Automatic accent: the album cover while music plays, otherwise the running game's artwork.
-  const cover = snapshot.media?.available && snapshot.media.playing ? snapshot.media.cover : null;
-  const dynamicColor = useImageColor(profile.settings.autoAccent ? cover ?? snapshot.game?.artwork ?? null : null);
+  const accentArt = useSnapshot((s) => (s.media?.available && s.media.playing ? s.media.cover : null) ?? s.game?.artwork ?? null);
+  const dynamicColor = useImageColor(profile.settings.autoAccent ? accentArt : null);
   // The style: palette (light/dark), scene, mascot, particles and feedback, with the person's adjustments.
   const decor = resolveDecor(look.style, look.decor);
   const scheme = decor.scheme;
@@ -543,7 +585,8 @@ export default function App() {
     ...(own?.window ? { "--user-window": own.window } : {}),
     ...(own?.particles ? { "--user-particles": own.particles } : {}),
   } as CSSProperties;
-  const mediaCover = profile.settings.dynamicBackground && mode === "media" ? snapshot.media?.cover ?? snapshot.mediaLast?.cover ?? null : null;
+  const lastCover = useSnapshot((s) => s.media?.cover ?? s.mediaLast?.cover ?? null);
+  const mediaCover = profile.settings.dynamicBackground && mode === "media" ? lastCover : null;
   const splashLayer = splash && <Splash ready={ready} enabled={!ready || profile.settings.splash !== false} onDone={() => setSplash(false)} />;
   if (!ready)
     return (<>
@@ -587,7 +630,7 @@ export default function App() {
         if (start.from === "bottom" && dy < -60) setPanel("views");
       }}
     >
-      <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><Wallpaper values={wall} paused={wallpaperPaused} cover={mediaCover} scheme={scheme}/></div>
+      <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} cover={mediaCover} scheme={scheme}/></div>
       <div className={`workspace ${nightDim ? "night-dim" : ""}`} data-view={mode} style={standbyShift} inert={setupOpen || undefined}>
         <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />
         {!connected && (
@@ -622,8 +665,8 @@ export default function App() {
             if (Date.now() - swallowTap.current < 450) { event.preventDefault(); event.stopPropagation(); swallowTap.current = 0; }
           }}
         >
-          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}><ModePage mode={mode} onOpen={(next) => setPanel(next as Panel)} /></WidgetBoundary> : <>
-          <WidgetGrid
+          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}><StableModePage mode={mode} onOpen={onOpenPanel} /></WidgetBoundary> : <>
+          <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.
             key={`${mode}:${page.id}:${orientation}`}
@@ -632,22 +675,9 @@ export default function App() {
             gap={profile.settings.gap}
             columns={profile.settings.columns}
             orientation={orientation}
-            onLayout={(widgets) =>
-              update((p) => {
-                p.layouts[mode].find((x) => x.id === page.id)!.widgets =
-                  widgets;
-              })
-            }
+            onLayout={onLayout}
             onConfigure={setWidgetId}
-              onOpenWidget={widget => {
-                const kind = widget.kind;
-                if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
-                setAudioFrom(kind === "mixer" ? widget.id : null);
-                const panels = { media: "media", sensors: "hardware", mixer: "audio", shortcuts: "shortcuts",
-                  discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
-                  volume: "audio", controls: "audio" } as const;
-                if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
-              }}
+            onOpenWidget={onOpenWidget}
           />
           {page.widgets.length === 0 && (
             <div className="empty-dashboard">
@@ -702,7 +732,7 @@ export default function App() {
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). */}
-      {profile.settings.audioIsland !== false && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <MediaIsland />}
+      {profile.settings.audioIsland !== false && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
@@ -711,7 +741,7 @@ export default function App() {
       <div ref={fxLayer} className="fx-layer" data-style={decor.pack.id} aria-hidden="true" />
       {panel==="views"&&<Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={()=>setPanel(null)}><div className="view-choices">{modes.map(value=>{const Icon=modeIcons[value];return <button key={value} className={mode===value?"selected":""} onClick={()=>{selectMode(value);setPanel(null);}}><Icon size={30}/><span>{value==="standard"?t("Start"):modeLabels[value]}</span></button>;})}</div></Dialog>}
       {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={t("Alle Shortcuts")} onClose={() => setPanel(null)}><ShortcutsWidget expanded /></Dialog>}
-      {panel==="hardware"&&<Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={()=>setPanel(null)}><h3>{t("CPU-Temperatur")}</h3>{snapshot.time&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.time).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>}
+      {panel==="hardware"&&<HardwareDialog onClose={()=>setPanel(null)} />}
       {panel==="media"&&<Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={()=>setPanel(null)}><MediaWidget expanded/></Dialog>}
       {panel === "settings" && (
         <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { setPanel(null); setSettingsTab(""); }}
@@ -778,12 +808,7 @@ export default function App() {
           <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />
         </div>
       )}
-      {message && (
-        <div className={`toast glass ${messageAction ? "with-action" : ""}`} role="status">
-          <span>{t(message)}</span>
-          {messageAction && <button className="toast-action" onClick={() => { messageAction.run(); toast(""); }}>{messageAction.label}</button>}
-        </div>
-      )}
+      <ToastHost />
       {popup && (
         <NotificationBanner
           key={popup.id}
@@ -823,24 +848,24 @@ export default function App() {
             : <button className="primary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Mehr ansehen")}</button>}
         </div>
       </div>}
-      {autoUpdate && <AutoUpdateCard latest={snapshot.update!.latest!} onInstall={installUpdate}
+      {autoUpdate && <AutoUpdateCard latest={updateState!.latest!} onInstall={installUpdate}
         onLater={() => { setUpdateLater(Date.now() + 6 * 3600_000); toast(t("Das Update wartet. EmberDeck fragt in 6 Stunden wieder.")); }} />}
       <UpdateScreen />
       {powerDialog}
       {guide && <GuidePage topic={guide} onClose={() => setGuide(null)} />}
       {/* While OLED protection blacks out another monitor and no OLED tile is on screen, the way back is here. */}
-      {oledNoticeVisible({ active: snapshot.oledActive, editing, overlayOpen: panel !== null || !!widget || !!guide, mode,
+      {oledNoticeVisible({ active: oledActive, editing, overlayOpen: panel !== null || !!widget || !!guide, mode,
         widgets: page.widgets, gamingQuick: profile.settings.pages?.gamingQuick ?? true }) && <div className="oled-banner" role="status">
         <span>{t("OLED-Schutz aktiv: Der andere Bildschirm ist schwarz.")}</span>
         <button className="secondary-button" onClick={() => void run("oled.toggle", {})}>{t("OLED-Schutz beenden")}</button>
       </div>}
       {updateNotice && <div className="hint-card" role="dialog" aria-label={t("Update verfügbar")}>
         <h2>{t("Update verfügbar")}</h2>
-        <p>{t("EmberDeck {latest} ist da. Deine Einstellungen und Dashboards bleiben beim Aktualisieren erhalten.", { latest: snapshot.update!.latest ?? "" })}</p>
+        <p>{t("EmberDeck {latest} ist da. Deine Einstellungen und Dashboards bleiben beim Aktualisieren erhalten.", { latest: updateState!.latest ?? "" })}</p>
         <div className="hint-card-actions">
-          <button className="secondary-button" onClick={() => update((p) => { p.settings.updateSkip = snapshot.update?.latest ?? undefined; })}>{t("Später")}</button>
+          <button className="secondary-button" onClick={() => update((p) => { p.settings.updateSkip = updateState?.latest ?? undefined; })}>{t("Später")}</button>
           <button className="secondary-button" onClick={() => openSettings("help")}>{t("Details")}</button>
-          {snapshot.update!.canInstall
+          {updateState!.canInstall
             ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
             : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
         </div>

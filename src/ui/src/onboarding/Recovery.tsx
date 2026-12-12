@@ -2,7 +2,7 @@
 // so the unreadable file is never silently replaced by defaults.
 import { useEffect, useState } from "react";
 import { History, RefreshCw, Wand2 } from "lucide-react";
-import { useDeck } from "../DeckContext";
+import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { loadRepairedProfile } from "../profile";
 import type { Profile } from "../types";
@@ -10,7 +10,7 @@ import { firstRunProfile } from "./state";
 import { language, t } from "../i18n";
 
 export function LoadErrorDialog({ reason }: { reason: string }) {
-  const { run, replace, clearLoadError, toast } = useDeck();
+  const { run, replace, clearLoadError, toast } = useDeckActions();
   const [backups, setBackups] = useState<{ id: string }[] | null>(null);
   useEffect(() => { void run<{ id: string }[]>("backups.list").then((list) => setBackups(Array.isArray(list) ? list : [])); }, [run]);
   // The unreadable file is copied to a name that is never rotated before anything replaces it.

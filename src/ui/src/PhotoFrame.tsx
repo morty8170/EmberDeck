@@ -2,7 +2,7 @@
 // https://photos.emberdeck.local/ (PhotoService); the profile stores only the source's random id and its name.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, LoaderCircle, RefreshCw } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile } from "./DeckContext";
 import type { Widget } from "./types";
 import { orderPictures, photoFailureLimit, type Picture, type PhotoSource } from "./featureConfig";
 import { useWidgetEdit } from "./featureHooks";
@@ -12,7 +12,7 @@ type Listing = { found: boolean; missing: number; items: Picture[] };
 
 /** Buttons to choose a folder or single pictures; the choice goes straight into this widget. */
 export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: PhotoSource) => void; compact?: boolean }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const pick = async (method: "photos.pickFolder" | "photos.pickFiles") => {
     const result = await run<{ id: string; name: string; kind: "folder" | "files" } | null>(method);
     if (result?.id) onPicked({ id: result.id, name: result.name.slice(0, 120), kind: result.kind });
@@ -24,7 +24,8 @@ export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: 
 }
 
 export function PhotoFrame({ widget }: { widget: Widget }) {
-  const { run, profile } = useDeck();
+  const { run } = useDeckActions();
+  const profile = useProfile();
   const edit = useWidgetEdit(widget.id);
   const c = widget.config;
   const source = c.photoSource;

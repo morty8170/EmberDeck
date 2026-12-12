@@ -6,13 +6,13 @@ import {
   Bug, CircleCheck, CircleDot, CircleX, Download, ExternalLink, Eye, GitBranch, GitCommitHorizontal, GitFork, GitPullRequest, Lightbulb,
   LoaderCircle, MessageSquareText, Plus, RefreshCw, Star, Tag, TriangleAlert,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useDeckStatus } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
 import { defaultGithubParts } from "./FeatureSettings";
 import { sparkline, type GithubPart } from "./featureConfig";
-import { useElementSize } from "./featureHooks";
+import { useElementSize, useMinuteTick } from "./featureHooks";
 import { ago, useOpenLink } from "./InfoWidgets";
 import { ReposSetup } from "./WidgetSetup";
 import { locale, t } from "./i18n";
@@ -42,7 +42,8 @@ function RunIcon({ run, size = 16 }: { run?: Run | null; size?: number }) {
 const runLabel = (run?: Run | null) => !run ? "" : run.status !== "completed" ? t("Build läuft") : run.conclusion === "success" ? t("Build erfolgreich") : run.conclusion === "failure" ? t("Build fehlgeschlagen") : t("Build: {state}", { state: run.conclusion ?? run.status ?? "" });
 
 function useRepos(widget: Widget) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
+  useMinuteTick();
   const repos = widget.config.githubRepos ?? [];
   const refresh = widget.config.githubRefresh ?? 15;
   const [data, setData] = useState<ReposResult | null>(null);
@@ -154,7 +155,8 @@ type RunRow = Run & { title?: string; evt?: string; number?: number };
 type ReleaseRow = { tag?: string; name?: string; date?: number; prerelease: boolean; url?: string; assets: { name: string; downloads: number }[] };
 
 function useDetail<T>(repo: string, part: string, active: boolean) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
+  useMinuteTick();
   const [data, setData] = useState<Listing<T> | null>(null);
   useEffect(() => {
     if (!active || data) return;
@@ -184,7 +186,7 @@ function RepoDetail({ summary, authenticated, onClose }: { summary: RepoSummary;
 }
 
 function Overview({ summary }: { summary: RepoSummary }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [stars, setStars] = useState<{ complete: boolean; reason?: string; points?: { date: string; stars: number }[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const local = summary.history?.points ?? [];
@@ -290,7 +292,7 @@ export function IssueComposer({ repo, authenticated, onDone, preset }: {
   /** EmberDeck's own feedback: fixed template files and extra form fields (version …). */
   preset?: { templates: Record<IssueKind, string>; fields: (kind: IssueKind, text: string) => Record<string, string> };
 }) {
-  const { run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
   const open = useOpenLink();
   const [kind, setKind] = useState<IssueKind>("bug");
   const [title, setTitle] = useState("");
@@ -359,7 +361,7 @@ export function IssueComposer({ repo, authenticated, onDone, preset }: {
 
 /** "Feedback geben" in Hilfe & Info: bug reports and feature wishes for EmberDeck itself (its own issue forms). */
 export function FeedbackDialog({ onClose }: { onClose: () => void }) {
-  const { version } = useDeck();
+  const { version } = useDeckStatus();
   return <Dialog title={t("Feedback geben")} subtitle={t("Fehler melden oder Funktionen wünschen")} icon={<Plus size={22} />} onClose={onClose}>
     <p className="muted">{t("Dein Feedback landet als öffentliches Issue im EmberDeck-Repository auf GitHub. Dafür brauchst du ein GitHub-Konto; EmberDeck füllt nur Titel, Text und die Version aus.")}</p>
     <IssueComposer repo="morty8170/EmberDeck" authenticated={false}
