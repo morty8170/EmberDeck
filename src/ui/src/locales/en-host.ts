@@ -158,6 +158,7 @@ export const enHost: Record<string, string> = {
   "Home-Assistant-Abonnement abgelehnt.": "Home Assistant refused the subscription.",
   "Leere Home-Assistant-Nachricht.": "Empty Home Assistant message.",
   "Token ungültig – bitte in den Einstellungen neu eintragen.": "Token invalid – please enter it again in the settings.",
+  "Einstellungen beschädigt – bitte in den Einstellungen neu einrichten.": "Settings damaged – please set it up again in the settings.",
   "Token ungültig": "Token invalid",
   "Home Assistant lehnt den gespeicherten Token ab. In den Einstellungen einen neuen Long-Lived Access Token eintragen.": "Home Assistant refuses the saved token. Enter a new long-lived access token in the settings.",
   "Home Assistant hat nicht rechtzeitig geantwortet.": "Home Assistant did not answer in time.",

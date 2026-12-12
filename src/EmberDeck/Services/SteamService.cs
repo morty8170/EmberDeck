@@ -49,7 +49,7 @@ public sealed partial class SteamService : IDisposable
         {
             id = id.Trim();
             if (id.Length > 0 && !ValidId(id)) throw new InvalidDataException("Die SteamID64 hat 17 Ziffern und beginnt mit 7656.");
-            File.WriteAllText(_configPath, new JsonObject { ["steamId"] = id.Length == 0 ? null : id }.ToJsonString());
+            AtomicFile.WriteAllText(_configPath, new JsonObject { ["steamId"] = id.Length == 0 ? null : id }.ToJsonString());
         }
         if (args["key"]?.GetValue<string>() is { } key)
         {

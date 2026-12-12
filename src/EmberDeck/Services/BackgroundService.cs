@@ -70,7 +70,7 @@ public sealed partial class BackgroundService
         var folder = dialog.FolderName;
         if (!Images(folder).Any()) throw new InvalidDataException("In diesem Ordner liegen keine Bilder.");
         _slides = folder;
-        File.WriteAllText(_configPath, new JsonObject { ["slides"] = folder }.ToJsonString());
+        AtomicFile.WriteAllText(_configPath, new JsonObject { ["slides"] = folder }.ToJsonString());
         _core?.ClearVirtualHostNameToFolderMapping(SlidesHost);
         _core?.SetVirtualHostNameToFolderMapping(SlidesHost, folder, CoreWebView2HostResourceAccessKind.DenyCors);
         return new { type = "folder", seconds = 60, name = Path.GetFileName(folder) };

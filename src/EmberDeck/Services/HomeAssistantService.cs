@@ -250,6 +250,10 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     /// <summary>Home Assistant refused the token (auth_invalid): the loop stops until the connection is saved again or
     /// EmberDeck restarts, because retrying cannot fix a wrong token and may get this PC banned (login_attempts_threshold).</summary>
     public const string TokenInvalid = "Token ungültig – bitte in den Einstellungen neu eintragen.";
+    public const string ConfigBroken = "Einstellungen beschädigt – bitte in den Einstellungen neu einrichten.";
+    /// <summary>The start from the saved configuration failed (damaged file, token of another PC or account): shown as
+    /// the status, nothing connects.</summary>
+    public void Fail(string status) { _stop?.Cancel(); Status = status; Changed?.Invoke(); }
 
     private async Task RunAsync(Uri uri, string token, HashSet<string> entities, StateRule[] rules, CancellationToken stop)
     {

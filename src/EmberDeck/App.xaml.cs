@@ -35,6 +35,20 @@ public partial class App : Application
         }
         try
         {
+            // Missing interface files, a data folder without write access or a missing WebView2 runtime: say so with
+            // the way out and end, instead of an empty window or a raw error.
+            if (StartupProblem.Check(AppContext.BaseDirectory, AppPaths.Root, () => Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString(), out var offerDownload) is { } problem)
+            {
+                Log.Error("start-check", new InvalidOperationException(), offerDownload ? "webview2" : "files-or-folder");
+                var title = Loc.T("EmberDeck konnte nicht starten", "EmberDeck could not start");
+                if (!offerDownload) MessageBox.Show(problem, title, MessageBoxButton.OK, MessageBoxImage.Error);
+                else if (MessageBox.Show(problem, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(StartupProblem.WebView2Page) { UseShellExecute = true })?.Dispose(); }
+                    catch (System.ComponentModel.Win32Exception open) { Log.Error("startup-webview2-page", open); }
+                ReleaseInstance();
+                Shutdown(1);
+                return;
+            }
             if (!AppPaths.Isolated) LauncherService.MigrateAutostart();
             // Started by Windows sign-in: only on the configured panel. If it is missing (unplugged, switched
             // off), wait a little for Windows to detect it, otherwise stay closed.

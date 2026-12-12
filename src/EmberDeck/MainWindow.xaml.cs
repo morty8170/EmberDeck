@@ -130,25 +130,43 @@ public partial class MainWindow : Window
 #endif
     private async Task InitializeAsync()
     {
-        try
-        {
-            await SetUpWebViewAsync();
-            RestoreDisplay(); _timer.Start(); await PollAsync();
-            ConnectAgentsAsync().Forget("agents-connect");
-            var haPath = AppPaths.FilePath("home-assistant.json");
-            if (File.Exists(haPath)) _ha.Configure(JsonNode.Parse(File.ReadAllText(haPath))!, null);
-        }
+        // Fatal: without the embedded browser there is no interface. Everything after it is secondary and only logged,
+        // so an optional part (Home Assistant, agents) can never show "could not start" while the deck runs.
+        try { await SetUpWebViewAsync(); }
         catch (Exception ex)
         {
             Log.Error("startup", ex);
             var text = StartupProblem.Message(ex, out var offerDownload);
             var title = Loc.T("EmberDeck konnte nicht starten", "EmberDeck could not start");
-            if (!offerDownload) { MessageBox.Show(text, title); return; }
-            // Without WebView2 there is no interface at all: offer Microsoft's page, then end instead of an empty window.
-            if (MessageBox.Show(text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+            // Offer Microsoft's page when WebView2 is missing; in any case end instead of leaving an empty window.
+            if (!offerDownload) MessageBox.Show(text, title, MessageBoxButton.OK, MessageBoxImage.Error);
+            else if (MessageBox.Show(text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
                 try { Process.Start(new ProcessStartInfo(StartupProblem.WebView2Page) { UseShellExecute = true })?.Dispose(); }
                 catch (System.ComponentModel.Win32Exception open) { Log.Error("startup-webview2-page", open); }
             Close(); Application.Current.Shutdown();
+            return;
+        }
+        RestoreDisplay(); _timer.Start();
+        try { await PollAsync(); }
+        catch (Exception ex) { Log.Error("startup-poll", ex); }
+        ConnectAgentsAsync().Forget("agents-connect");
+        StartHomeAssistant();
+    }
+    /// <summary>Connects Home Assistant from the saved configuration. A damaged file, a token that cannot be decrypted
+    /// (another PC or account) or a missing token become the Home Assistant status and a log line, never a start error.</summary>
+    private void StartHomeAssistant()
+    {
+        var config = AtomicFile.TryReadJson(AppPaths.FilePath("home-assistant.json"), "ha-config");
+        if (config == null)
+        {
+            if (File.Exists(AppPaths.FilePath("home-assistant.json.broken"))) _ha.Fail(HomeAssistantService.ConfigBroken);
+            return;
+        }
+        try { _ha.Configure(config, null); }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidDataException or InvalidOperationException or FormatException or IOException or UnauthorizedAccessException)
+        {
+            Log.Error("ha-start", ex);
+            _ha.Fail(ex is InvalidDataException ? ex.Message : HomeAssistantService.TokenInvalid);
         }
     }
     /// <summary>The WebView part of the start (environment, safety rules, served folders, message handler, page). Also
@@ -181,8 +199,21 @@ public partial class MainWindow : Window
         core.DownloadStarting += (_, e) => e.Cancel = true;
         core.WebMessageReceived += OnMessage;
         core.ProcessFailed += OnProcessFailed;
+        core.NavigationCompleted += OnNavigationCompleted;
         ApplyUiScale();
         core.Navigate("https://emberdeck.local/index.html");
+    }
+
+    private bool _pageFailureShown;
+    /// <summary>The interface page did not load (files missing or damaged): logged, and shown once with the way to
+    /// repair it instead of an empty window. A navigation cancelled by a reload is not a failure.</summary>
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+        Log.Error("navigation", new InvalidOperationException(), e.WebErrorStatus.ToString());
+        if (_pageFailureShown || _closed) return;
+        _pageFailureShown = true;
+        MessageBox.Show(this, StartupProblem.PageFailed(e.WebErrorStatus.ToString()), "EmberDeck", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     // ---------- WebView2 crashes: the deck runs unattended, so it heals itself (a few times) ----------
@@ -828,18 +859,20 @@ public partial class MainWindow : Window
     {
         var config = args.DeepClone(); var token = config["token"]?.GetValue<string>(); config.AsObject().Remove("token");
         // Keep keys the settings form does not edit (e.g. stateNotifications from the HA handoff).
+        // A damaged file does not block setting up again: it is moved aside and the new configuration starts fresh.
         var path = AppPaths.FilePath("home-assistant.json");
-        if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject saved)
+        if (AtomicFile.TryReadJson(path, "ha-config") is { } saved)
             foreach (var (key, value) in saved) if (!config.AsObject().ContainsKey(key)) config[key] = value?.DeepClone();
-        _ha.Configure(config, token); File.WriteAllText(path, config.ToJsonString()); return true;
+        _ha.Configure(config, token); AtomicFile.WriteAllText(path, config.ToJsonString()); return true;
     }
-    /// <summary>Disconnects Home Assistant and deletes the saved token. Address and state rules stay for a later connect.</summary>
+    /// <summary>Disconnects Home Assistant and deletes the saved token. Address and state rules stay for a later connect.
+    /// The token goes only after the configuration says "off", so no file is left with "on" but without a token.</summary>
     private object ForgetHa()
     {
         _ha.Configure(new JsonObject { ["enabled"] = false }, null);
-        Secrets.Delete();
         var path = AppPaths.FilePath("home-assistant.json");
-        if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject saved) { saved["enabled"] = false; File.WriteAllText(path, saved.ToJsonString()); }
+        if (AtomicFile.TryReadJson(path, "ha-config") is { } saved) { saved["enabled"] = false; AtomicFile.WriteAllText(path, saved.ToJsonString()); }
+        Secrets.Delete();
         return true;
     }
     private object ApplyDisplay(JsonNode args) { _oled.Stop(); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; Width = 1280; Height = 760; } return true; }
@@ -920,8 +953,8 @@ public partial class MainWindow : Window
     private static object ReadSettings()
     {
         using var key = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-        var haPath = AppPaths.FilePath("home-assistant.json");
-        return new { autostartEnabled = key?.GetValue("EmberDeck") is string, autostartAvailable = AutostartAvailable, ha = File.Exists(haPath) ? JsonNode.Parse(File.ReadAllText(haPath)) : null, integrations = new { games = GameService.Status(), discord = DiscordConnection.Status() } };
+        var ha = AtomicFile.TryReadJson(AppPaths.FilePath("home-assistant.json"), "ha-config");
+        return new { autostartEnabled = key?.GetValue("EmberDeck") is string, autostartAvailable = AutostartAvailable, ha, integrations = new { games = GameService.Status(), discord = DiscordConnection.Status() } };
     }
     private object? PickProject() { var dialog = new OpenFolderDialog { Title = Loc.T("Projektordner wählen", "Choose project folder") }; return dialog.ShowDialog(this) == true ? dialog.FolderName : null; }
     private object? PickFile(JsonNode args)

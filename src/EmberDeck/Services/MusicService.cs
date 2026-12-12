@@ -67,7 +67,7 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
         _lastKey = key;
         var saved = _last.DeepClone();
         saved["cover"] = _covers.DataUri(_last["cover"]?.GetValue<string>());
-        try { File.WriteAllText(_lastPath, saved.ToJsonString()); }
+        try { AtomicFile.WriteAllText(_lastPath, saved.ToJsonString()); }
         catch (IOException ex) { Log.Error("media-last", ex); }
     }
 

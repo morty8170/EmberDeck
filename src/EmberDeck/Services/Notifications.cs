@@ -124,13 +124,11 @@ public sealed class NotificationCenter
     {
         foreach (var id in ids) if (_deletedSet.Add(id)) _deleted.Add(id);
         if (_deleted.Count > DeletedLimit) { foreach (var old in _deleted.Take(_deleted.Count - DeletedLimit)) _deletedSet.Remove(old); _deleted.RemoveRange(0, _deleted.Count - DeletedLimit); }
-        try { File.WriteAllText(_deletedPath, JsonSerializer.Serialize(_deleted)); }
+        try { AtomicFile.WriteAllText(_deletedPath, JsonSerializer.Serialize(_deleted)); }
         catch (IOException ex) { Log.Error("notifications-deleted", ex); }
     }
     private void Save()
     {
-        string temporary = _path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(_items, JsonOptions.Default));
-        File.Move(temporary, _path, true);
+        AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(_items, JsonOptions.Default));
     }
 }

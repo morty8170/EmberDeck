@@ -38,7 +38,7 @@ public sealed class PhotoService
     }
     private void Save()
     {
-        try { Directory.CreateDirectory(Path.GetDirectoryName(_path)!); File.WriteAllText(_path, JsonSerializer.Serialize(_sources, JsonOptions.Default)); }
+        try { Directory.CreateDirectory(Path.GetDirectoryName(_path)!); AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(_sources, JsonOptions.Default)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("photos-save", ex); }
     }
 

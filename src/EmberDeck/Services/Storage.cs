@@ -141,9 +141,44 @@ public sealed class ProfileStore(string? directory = null)
         return node;
     }
 }
+/// <summary>Small configuration files: written completely or not at all, and read tolerantly.</summary>
+public static class AtomicFile
+{
+    /// <summary>Writes to "&lt;file&gt;.tmp" (straight to the disk) and then replaces the file, so a power cut or crash
+    /// leaves either the old or the new content, never half a file.</summary>
+    public static void WriteAllBytes(string path, byte[] bytes)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var temp = path + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            stream.Write(bytes);
+        File.Move(temp, path, true);
+    }
+    public static void WriteAllText(string path, string text) => WriteAllBytes(path, Encoding.UTF8.GetBytes(text));
+
+    /// <summary>A JSON object file, or null when it is missing. A damaged file (cut off, not an object, the literal null)
+    /// is moved aside as "&lt;file&gt;.broken" and treated as missing, so the feature can be set up again in the
+    /// interface instead of failing for good.</summary>
+    public static JsonObject? TryReadJson(string path, string area)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            if (JsonNode.Parse(File.ReadAllText(path)) is JsonObject value) return value;
+            throw new InvalidDataException(); // not a JSON object (only logged by type)
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
+        {
+            Log.Error(area + "-broken", ex);
+            try { File.Move(path, path + ".broken", true); }
+            catch (Exception move) when (move is IOException or UnauthorizedAccessException) { Log.Error(area + "-broken", move); }
+            return null;
+        }
+    }
+}
 public static class Secrets
 {
-    public static void Set(string value, string origin) => File.WriteAllBytes(AppPaths.FilePath("ha-token.bin"), ProtectedData.Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { value, origin })), null, DataProtectionScope.CurrentUser));
+    public static void Set(string value, string origin) => AtomicFile.WriteAllBytes(AppPaths.FilePath("ha-token.bin"), ProtectedData.Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { value, origin })), null, DataProtectionScope.CurrentUser));
     public static string? Read(string origin)
     {
         var path = AppPaths.FilePath("ha-token.bin");

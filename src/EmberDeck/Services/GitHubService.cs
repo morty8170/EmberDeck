@@ -343,7 +343,7 @@ public sealed partial class GitHubService : IDisposable
             days[DateTimeOffset.Now.ToString("yyyy-MM-dd")] = new JsonObject { ["s"] = stars, ["f"] = forks, ["d"] = downloads };
             foreach (var old in days.Select(d => d.Key).Order().SkipLast(1100).ToList()) days.Remove(old);
             entry["days"] = days;
-            try { Directory.CreateDirectory(Path.GetDirectoryName(_historyPath)!); File.WriteAllText(_historyPath, all.ToJsonString()); }
+            try { Directory.CreateDirectory(Path.GetDirectoryName(_historyPath)!); AtomicFile.WriteAllText(_historyPath, all.ToJsonString()); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("github-history", ex); }
             return new { since = entry["since"]?.GetValue<string>(), points = days.Select(d => new { date = d.Key, stars = d.Value?["s"]?.GetValue<long>(), downloads = d.Value?["d"]?.GetValue<long>() }).ToArray() };
         }

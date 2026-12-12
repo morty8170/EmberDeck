@@ -16,7 +16,7 @@ public sealed class ProfileSlots(string? root = null)
         catch (Exception ex) when (ex is IOException or JsonException) { Log.Error("profiles-index", ex); }
         return new JsonObject { ["active"] = "main", ["items"] = new JsonArray(new JsonObject { ["id"] = "main", ["name"] = "Mein Profil" }) };
     }
-    private void Write(JsonObject index) { Directory.CreateDirectory(_folder); File.WriteAllText(IndexPath, index.ToJsonString()); }
+    private void Write(JsonObject index) { Directory.CreateDirectory(_folder); AtomicFile.WriteAllText(IndexPath, index.ToJsonString()); }
     private string SlotPath(string id) => Path.Combine(_folder, id + ".json");
     private static string CheckId(string id) => id.Length is > 0 and <= 40 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? id : throw new InvalidDataException("Ungültiges Profil.");
 
@@ -46,7 +46,7 @@ public sealed class ProfileSlots(string? root = null)
         else if (items.Count(i => !IsAuto(i)) >= MaxProfiles) throw new InvalidDataException("Höchstens 12 Profile.");
         var id = Guid.NewGuid().ToString("N")[..12];
         Directory.CreateDirectory(_folder);
-        File.WriteAllText(SlotPath(id), currentJson);
+        AtomicFile.WriteAllText(SlotPath(id), currentJson);
         var entry = new JsonObject { ["id"] = id, ["name"] = Clip(name) };
         if (automatic) entry["auto"] = true;
         items.Add(entry);
@@ -65,7 +65,7 @@ public sealed class ProfileSlots(string? root = null)
         if (!Exists(index, id) || !File.Exists(SlotPath(id))) throw new InvalidDataException("Dieses Profil gibt es nicht mehr.");
         var target = ProfileStore.Validate(File.ReadAllText(SlotPath(id)));
         Directory.CreateDirectory(_folder);
-        File.WriteAllText(SlotPath(CheckId(active)), currentJson);
+        AtomicFile.WriteAllText(SlotPath(CheckId(active)), currentJson);
         return target;
     }
 
@@ -111,7 +111,7 @@ public sealed class ProfileSlots(string? root = null)
             Directory.CreateDirectory(_backups);
             var path = Path.Combine(_backups, $"profile-{DateTime.Now:yyyy-MM-dd}.json");
             if (File.Exists(path)) return;
-            File.WriteAllText(path, json);
+            AtomicFile.WriteAllText(path, json);
             foreach (var old in Directory.EnumerateFiles(_backups, "profile-*.json").Order().Reverse().Skip(14)) File.Delete(old);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("profile-backup", ex); }

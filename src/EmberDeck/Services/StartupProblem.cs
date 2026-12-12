@@ -13,6 +13,41 @@ public static class StartupProblem
     /// the offer to open Microsoft's download page (<paramref name="offerDownload"/>); anything else keeps the technical
     /// message, which is also in the log.
     /// </summary>
+    /// <summary>What a start needs before any window is built: the interface files, a writable data folder and the
+    /// WebView2 runtime (<paramref name="webViewVersion"/> returns its version, or throws when it is missing). Null when
+    /// all is there, otherwise the text to show (<paramref name="offerDownload"/>: WebView2 is the missing part).</summary>
+    public static string? Check(string baseDirectory, string dataRoot, Func<string?> webViewVersion, out bool offerDownload)
+    {
+        offerDownload = false;
+        var repair = Loc.T("Bitte das EmberDeck-Setup erneut ausführen (es repariert die Installation, deine Daten bleiben).",
+            "Please run the EmberDeck setup again (it repairs the installation, your data stays).");
+        if (!File.Exists(Path.Combine(baseDirectory, "wwwroot", "index.html")))
+            return Loc.T("Die Oberfläche von EmberDeck fehlt (wwwroot\\index.html), etwa nach einer unvollständigen Installation oder weil ein Virenscanner sie entfernt hat. ",
+                "EmberDeck's interface is missing (wwwroot\\index.html), for example after an incomplete installation or because an antivirus removed it. ") + repair;
+        try
+        {
+            Directory.CreateDirectory(dataRoot);
+            var probe = Path.Combine(dataRoot, ".write-test-" + Environment.ProcessId);
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or ArgumentException)
+        {
+            return Loc.T($"EmberDeck kann in seinem Datenordner nicht schreiben ({dataRoot}). Rechte des Ordners prüfen; eine portable Kopie braucht einen beschreibbaren Ordner.",
+                $"EmberDeck cannot write to its data folder ({dataRoot}). Check the folder's permissions; a portable copy needs a folder it can write to.");
+        }
+        string? version;
+        try { version = webViewVersion(); }
+        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or DllNotFoundException or FileNotFoundException) { version = null; }
+        if (string.IsNullOrEmpty(version)) return Message(new WebView2RuntimeNotFoundException(), out offerDownload);
+        return null;
+    }
+
+    /// <summary>The main page did not load (navigation failed): shown once, with the way to repair it.</summary>
+    public static string PageFailed(string status) => Loc.T(
+        $"Die Oberfläche von EmberDeck konnte nicht geladen werden ({status}). Bitte das EmberDeck-Setup erneut ausführen (es repariert die Installation, deine Daten bleiben).",
+        $"EmberDeck's interface could not be loaded ({status}). Please run the EmberDeck setup again (it repairs the installation, your data stays).");
+
     public static string Message(Exception error, out bool offerDownload)
     {
         offerDownload = error is WebView2RuntimeNotFoundException || error.InnerException is WebView2RuntimeNotFoundException;

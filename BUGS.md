@@ -169,6 +169,12 @@
 - Unreleased: A read-only or locked log file could turn an error report into a crash; failures of background tasks were
   not logged.
 - Unreleased: A protection check that kept failing was repeated every two seconds.
+- Unreleased: Missing interface files, a read-only data folder or a missing WebView2 runtime led to an empty window or a
+  raw error text at start.
+- Unreleased: A damaged `home-assistant.json` blocked Home Assistant setup, disconnecting and the settings; an
+  unreadable or missing token showed "EmberDeck could not start" at every start although the app ran.
+- Unreleased: Several settings files were written directly, so a power cut could leave half a file (for example the
+  profiles list, which then fell back to "My profile").
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.

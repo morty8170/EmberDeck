@@ -71,7 +71,7 @@ public sealed class SpotifyService : IDisposable
         }
         var id = args["clientId"]?.GetValue<string>()?.Trim() ?? "";
         if (!(id.Length == 32 && id.All(char.IsAsciiHexDigit))) throw new InvalidDataException("Die Client-ID der Spotify-App hat 32 Zeichen (0–9, a–f).");
-        File.WriteAllText(_configPath, new JsonObject { ["clientId"] = id.ToLowerInvariant() }.ToJsonString());
+        AtomicFile.WriteAllText(_configPath, new JsonObject { ["clientId"] = id.ToLowerInvariant() }.ToJsonString());
         CredentialStore.Delete("spotify-refresh"); _access = null;
         return Status();
     }

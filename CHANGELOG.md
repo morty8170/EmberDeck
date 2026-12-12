@@ -228,6 +228,18 @@ behaviour; a patch version (0.x.y) only fixes things.
   being skipped. Failures of background work are now written to `emberdeck.log` instead of getting lost.
 - The check of Windows protection (Security & compatibility) ran again every two seconds when it kept failing. It now
   waits 15 minutes, and the diagnostic report says that the last check failed.
+- At start EmberDeck now checks that its interface files, a writable data folder and the WebView2 runtime are there and
+  names what is missing with the way out (run the setup again to repair it), instead of an empty window or a technical
+  message. If the interface page does not load, or the embedded browser cannot be set up, EmberDeck says so and closes
+  instead of leaving an empty window.
+- Home Assistant (optional): a damaged settings file (for example after a power cut while saving) blocked connecting,
+  disconnecting and the settings until it was deleted by hand. It is now set aside as `home-assistant.json.broken`, the
+  status says **Settings damaged**, and Home Assistant can simply be set up again. A token that cannot be read (for
+  example a portable copy on another PC) or a missing one no longer shows "EmberDeck could not start" at every start
+  while everything runs; it is shown as the Home Assistant status. Disconnecting no longer leaves a configuration that
+  is switched on without a token.
+- Settings files (Home Assistant, notifications, profiles list, Steam, Spotify, picture frame, music, backgrounds,
+  GitHub history) are now written completely or not at all, so a power cut cannot leave half a file behind.
 
 ### Security
 

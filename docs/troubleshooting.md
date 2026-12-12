@@ -57,9 +57,10 @@ message opens the overview.
 - **It is already running:** EmberDeck runs once per data folder and lives in the notification area next to the clock
   (perhaps under **Show hidden icons**), not in the taskbar. Click its icon, or start EmberDeck again from the Start
   menu: both bring the running deck back. A show/hide hotkey works as well, if you set one.
-- **"EmberDeck could not start":** EmberDeck could not build its window, most often because its data folder cannot be
-  written to (folder permissions, a portable copy in a read-only folder, antivirus). Check the folder named in the
-  message, or reinstall EmberDeck; the message closes EmberDeck, so the next start tries again.
+- **"EmberDeck could not start":** the message names the cause. Its interface files are missing (incomplete
+  installation, antivirus quarantine): run the setup again, it repairs the installation and keeps your data. Its data
+  folder cannot be written to (folder permissions, a portable copy in a read-only folder): check the folder named in
+  the message. The message closes EmberDeck, so the next start tries again.
 - **Still nothing:** open the log (**Help & info → Open log**, or `%LOCALAPPDATA%\EmberDeck\emberdeck.log`). It
   contains only error types and areas, no personal content, and helps when you [report a problem](#reporting-a-problem).
 
@@ -127,6 +128,7 @@ The status under **Settings → Home Assistant** names the cause:
 | *Certificate not trusted* | The server's HTTPS certificate is self-signed or does not match the name. Use a certificate Windows trusts (for example from your reverse proxy) or the local `http://` address |
 | *Time-out* | Home Assistant or the network does not answer; check VPN, firewall and proxy |
 | *Token invalid – please enter it again in the settings* | EmberDeck stops trying (Home Assistant can block a PC after failed sign-ins). Create a new token and save it |
+| *Settings damaged – please set it up again in the settings* | The saved Home Assistant settings could not be read (for example after a power cut); EmberDeck kept them as `home-assistant.json.broken` in the data folder. Enter address and token again |
 | *Home Assistant does not know this service* (on **Send test notification**) | Create the script `emberdeck_test` shown in the settings (also in the [guide](integrations.md#home-assistant)) |
 
 ## A token, key or secret is rejected
