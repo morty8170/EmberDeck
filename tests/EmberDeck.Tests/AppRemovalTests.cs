@@ -39,16 +39,81 @@ public sealed class AppRemovalTests
     [Fact]
     public void The_data_folder_goes_only_after_the_program_is_gone()
     {
-        var script = SelfRemoval.CleanupScript(4242, @"C:\Users\x\AppData\Local\Programs\Ember'Deck\EmberDeck.exe", @"C:\Users\x\AppData\Local\EmberDeck");
+        var script = SelfRemoval.CleanupScript(new SelfRemoval.Cleanup(4242, 0, @"C:\Users\x\AppData\Local\Programs\Ember'Deck\EmberDeck.exe", @"C:\Users\x\AppData\Local\EmberDeck",
+            true, null, null, []));
         Assert.Contains("Wait-Process -Id 4242", script);
         // Single quotes in paths are doubled, so a path cannot end the string.
         Assert.Contains("'C:\\Users\\x\\AppData\\Local\\Programs\\Ember''Deck\\EmberDeck.exe'", script);
+        // Without a known uninstaller process: up to 30 minutes for the program file, as before.
+        Assert.Contains("AddMinutes(30)", script);
         var wait = script.IndexOf("while ((Test-Path", StringComparison.Ordinal);
-        var giveUp = script.IndexOf("{ exit 1 }", StringComparison.Ordinal);
+        var giveUp = script.IndexOf("exit 1", StringComparison.Ordinal);
         var delete = script.IndexOf("[IO.Directory]::Delete(", StringComparison.Ordinal);
         Assert.True(wait >= 0 && wait < giveUp && giveUp < delete);
         // .NET removes links inside the folder without following them; no Remove-Item -Recurse.
         Assert.DoesNotContain("Remove-Item", script);
+    }
+
+    /// <summary>The uninstaller asks Windows for admin rights only after it started, so a declined prompt is only known
+    /// afterwards: the clean-up waits for the uninstaller, puts autostart and Claude hooks back while the program is still
+    /// there, and deletes credentials (as the signed-in user) only once it is gone.</summary>
+    [Fact]
+    public void A_declined_uninstall_puts_autostart_and_hooks_back_and_keeps_the_credentials()
+    {
+        var cleanup = new SelfRemoval.Cleanup(4242, 5151, @"C:\Program Files\EmberDeck\EmberDeck.exe", @"C:\Users\x\AppData\Local\EmberDeck", true,
+            "\"C:\\Program Files\\EmberDeck\\EmberDeck.exe\" --autostart", [@"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "-File", @"C:\Program Files\EmberDeck\scripts\Configure-Claude.ps1", "-Approvals"],
+            ["EmberDeck/github-token", "EmberDeck/steam-key"]);
+        var script = SelfRemoval.CleanupScript(cleanup);
+        var app = script.IndexOf("Wait-Process -Id 4242", StringComparison.Ordinal);
+        var uninstaller = script.IndexOf("Wait-Process -Id 5151 -Timeout 3600", StringComparison.Ordinal);
+        var stillThere = script.IndexOf("if (Test-Path -LiteralPath 'C:\\Program Files\\EmberDeck\\EmberDeck.exe') {", StringComparison.Ordinal);
+        var autostart = script.IndexOf("Set-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'EmberDeck' -Value '\"C:\\Program Files\\EmberDeck\\EmberDeck.exe\" --autostart'", StringComparison.Ordinal);
+        var hooks = script.IndexOf("& 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' '-File' 'C:\\Program Files\\EmberDeck\\scripts\\Configure-Claude.ps1' '-Approvals'", StringComparison.Ordinal);
+        var giveUp = script.IndexOf("exit 1", StringComparison.Ordinal);
+        var credential = script.IndexOf("'/delete:EmberDeck/github-token'", StringComparison.Ordinal);
+        var data = script.IndexOf("[IO.Directory]::Delete(", StringComparison.Ordinal);
+        Assert.True(app >= 0 && app < uninstaller && uninstaller < stillThere, script);
+        Assert.True(stillThere < autostart && autostart < giveUp && stillThere < hooks && hooks < giveUp, script);
+        Assert.True(giveUp < credential && credential < data, script);
+        Assert.Contains(Path.Combine(Environment.SystemDirectory, "cmdkey.exe"), script);
+        // Without deleting the data, credentials and the data folder are not touched at all.
+        var keep = SelfRemoval.CleanupScript(cleanup with { DeleteData = false });
+        Assert.DoesNotContain("cmdkey", keep);
+        Assert.DoesNotContain("[IO.Directory]::Delete(", keep);
+        Assert.Contains("Set-ItemProperty", keep);
+    }
+
+    /// <summary>The clean-up script itself, run with a stand-in for the uninstaller (no autostart, hooks or credentials
+    /// involved): declined, the data folder stays; uninstalled, it goes only after the uninstaller removed the program.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_clean_up_follows_the_result_of_the_uninstaller(bool removesProgram)
+    {
+        var folder = NewFolder();
+        var program = Path.Combine(folder, "EmberDeck.exe");
+        var data = Path.Combine(folder, "data");
+        File.WriteAllText(program, "");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "profile.json"), "{}");
+        // The stand-in ends after a moment and, for a real uninstall, removes the program first.
+        var standIn = new System.Diagnostics.ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 2" + (removesProgram ? $"; [IO.File]::Delete('{program.Replace("'", "''")}')" : "") })
+            standIn.ArgumentList.Add(arg);
+        // EmberDeck itself has already exited (a short process stands in for it).
+        using var app = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c exit 0") { UseShellExecute = false, CreateNoWindow = true })!;
+        await app.WaitForExitAsync();
+        using var uninstaller = System.Diagnostics.Process.Start(standIn)!;
+        var script = SelfRemoval.CleanupScript(new SelfRemoval.Cleanup(app.Id, uninstaller.Id, program, data, true, null, null, []) { Grace = TimeSpan.FromSeconds(1) });
+        var run = new System.Diagnostics.ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)) })
+            run.ArgumentList.Add(arg);
+        using var cleanup = System.Diagnostics.Process.Start(run)!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await cleanup.WaitForExitAsync(limit.Token);
+        Assert.True(uninstaller.HasExited); // it waited for the uninstaller
+        Assert.Equal(removesProgram ? 0 : 1, cleanup.ExitCode);
+        Assert.Equal(!removesProgram, Directory.Exists(data));
     }
 
     [Fact]

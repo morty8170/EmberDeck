@@ -68,6 +68,9 @@ internal sealed class FakeHomeAssistant : IAsyncDisposable
     public bool SignIn { get; set; } = true;
     public bool SubscribeEntitiesKnown { get; set; } = true;
     public bool SubscribeEntitiesRefused { get; set; }
+    /// <summary>Like a token of a user without administrator rights: subscribing to a custom event (EmberDeck's own) is
+    /// refused, state_changed, get_states and subscribe_entities are allowed.</summary>
+    public bool OwnEventRefused { get; set; }
     public bool CloseAfterSignIn { get; set; }
     /// <summary>The answer to a call_service (null: no answer at all).</summary>
     public Func<JsonNode, object?> CallResult { get; set; } = call => new { id = call["id"]!.GetValue<int>(), type = "result", success = true, result = new { } };
@@ -154,6 +157,8 @@ internal sealed class FakeHomeAssistant : IAsyncDisposable
             switch (message["type"]?.GetValue<string>())
             {
                 case "subscribe_events":
+                    if (OwnEventRefused && message["event_type"]?.GetValue<string>() != "state_changed")
+                    { await s.SendAsync(new { id, type = "result", success = false, error = new { code = "unauthorized", message = "Unauthorized" } }); break; }
                     await s.SendAsync(new { id, type = "result", success = true, result = (object?)null });
                     break;
                 case "get_states":

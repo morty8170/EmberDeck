@@ -21,7 +21,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | File or folder | Contents | Protection |
 | --- | --- | --- |
 | `profile.json`, `backups\`, `profiles\` | Layouts, appearance, shortcuts (paths, arguments), widget settings, backups | Your Windows user profile |
-| `home-assistant.json` | Address, chosen entities, state rules | Your Windows user profile |
+| `home-assistant.json` | Address, chosen entities, state rules and, if you confirmed one, the SHA-256 fingerprint of your Home Assistant's certificate with its address | Your Windows user profile |
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
@@ -38,6 +38,8 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `backgrounds.json`, `wallpaper-online.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, IDs of web wallpapers you allowed online access, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
 | `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
 | `game-launch-confirmed.json` | Games whose guessed start file you confirmed, with that file's path | Your Windows user profile |
+| `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each playing app, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
+| `running.marker` | The process number of the running EmberDeck. Deleted when it ends normally; still there at the next start means the last run did not end normally | Your Windows user profile |
 
 If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.consolelauncher`), EmberDeck reads its game
 library and artwork cache (read-only) and can reuse the Discord application it stored in the Windows Credential Manager,
@@ -130,8 +132,10 @@ The downloaded installer, its checksum list and a small note of which version an
   and credentials too; if you agree, the data folder and EmberDeck's Windows credentials are removed. Otherwise (and
   for silent uninstalls) they stay for a later reinstall. An uninstaller that Windows runs with another administrator
   account's password cleans up that account's profile, not yours; **Settings → Help & info → Remove EmberDeck
-  completely** does the cleanup as you (with the option to delete settings, dashboards and credentials) and then starts
-  the uninstaller. Two system changes stay on purpose (the final message of the uninstaller names them): the PawnIO
+  completely** does the cleanup as you and then starts the uninstaller; credentials and the data folder (if you chose
+  so) are deleted only once EmberDeck is really removed. If you decline the Windows prompt, autostart and the Claude
+  hooks come back and nothing is deleted. Two system changes stay on purpose (the confirmation in the app and the final
+  message of the uninstaller name them): the PawnIO
   driver, if the setup installed it, and the membership of your account in the Windows group *Performance Log Users*,
   if you unlocked FPS. Leave the group under **Computer Management → Local Users and Groups** or with
   `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator.

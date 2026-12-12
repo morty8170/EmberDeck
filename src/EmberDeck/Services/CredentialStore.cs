@@ -47,6 +47,8 @@ public static class CredentialStore
 
     /// <summary>Every "EmberDeck/&lt;name&gt;" entry the app writes (removed with the data; the uninstaller lists the same).</summary>
     public static readonly string[] Own = ["discord-id", "discord-secret", "discord-rpc-token", "steamgriddb-key", "github-token", "coingecko-key", "twelvedata-key", "steam-key", "spotify-refresh"];
+    /// <summary>The Windows credential names of <see cref="Own"/> ("EmberDeck/&lt;name&gt;"), for cmdkey in the clean-up after an uninstall.</summary>
+    internal static string[] OwnTargets => [.. Own.Select(name => Prefix + name)];
 
     private static string? ReadTarget(string target)
     {

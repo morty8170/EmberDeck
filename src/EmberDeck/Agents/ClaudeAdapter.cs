@@ -76,9 +76,7 @@ public sealed partial class ClaudeAdapter : IDisposable
     {
         if (_agentsOff) throw AgentStart.Refusal();
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", "Configure-Claude.ps1"), "-BridgeDirectory", Path.Combine(AppPaths.Root, "claude-bridge"), "-PipeName", ObservationPipe, "-ApprovalPipeName", ApprovalBridgePipe }) start.ArgumentList.Add(arg);
-        if (!enabled) start.ArgumentList.Add("-Disable");
-        else if (approvals ?? _approvalsEnabled) start.ArgumentList.Add("-Approvals");
+        foreach (var arg in ObservationArguments(enabled, approvals ?? _approvalsEnabled)) start.ArgumentList.Add(arg);
         // A script that hangs is ended after 15 s, so it can no longer write the settings after the error was shown.
         AgentProcesses.Result run;
         try { run = await AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(15)); }
@@ -87,6 +85,14 @@ public sealed partial class ClaudeAdapter : IDisposable
         var result = JsonNode.Parse(run.Output)!;
         ReadObservationSettings(true); Changed?.Invoke(); return result;
     }
+    /// <summary>The arguments of Configure-Claude.ps1 for this user's hooks; also what puts them back after a declined
+    /// uninstall (SelfRemoval's clean-up).</summary>
+    internal static string[] ObservationArguments(bool enabled, bool approvals) =>
+    [
+        "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", "Configure-Claude.ps1"),
+        "-BridgeDirectory", Path.Combine(AppPaths.Root, "claude-bridge"), "-PipeName", ObservationPipe, "-ApprovalPipeName", ApprovalBridgePipe,
+        .. (!enabled ? new[] { "-Disable" } : approvals ? new[] { "-Approvals" } : Array.Empty<string>()),
+    ];
     private DateTime _settingsStamp = DateTime.MinValue;
     private bool _settingsLegacy;
     /// <summary>Reads whether EmberDeck's hooks are in Claude's settings; true when only an older form is there. The file

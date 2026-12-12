@@ -10,6 +10,7 @@ namespace EmberDeck.Tests;
 
 /// <summary>Error and offline paths of the internet integrations with simulated answers (429 with Retry-After, 401,
 /// 403, 404, time-outs, broken JSON, HTML error pages), so "failures stay visible" is checked without any account.</summary>
+[Collection("game-artwork")] // shares the artwork markers and the SteamGridDB key state with IntegrationRoundTwoTests
 public sealed class ServiceHttpTests
 {
     private const string ClientId = "0123456789abcdef0123456789abcdef";
@@ -320,6 +321,34 @@ public sealed class ServiceHttpTests
         Assert.NotNull(await games.DownloadCoverAsync(other));
         Assert.Contains(http.Requests, r => r.Contains("www.steamgriddb.com/api/v2/search/autocomplete/", StringComparison.Ordinal));
         Assert.Contains(http.Requests, r => r.Contains("grids/game/77", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AGameWithoutCoverShowsItsIconAndIsNotAskedAgainForADay()
+    {
+        // A game of another launcher that SteamGridDB does not know, with a SteamGridDB key: the first look-up misses and
+        // the game's own icon stands in. The next start shows the stored icon without asking again, until "Neu einlesen".
+        var http = new FakeHttp(request => Answer(request.RequestUri!.AbsolutePath.Contains("/search/", StringComparison.Ordinal)
+            ? FakeHttp.Json(new { success = true, data = Array.Empty<object>() })
+            : FakeHttp.Text("missing", "text/plain", HttpStatusCode.NotFound)));
+        using var scope = new FakeScope(http);
+        scope.Secrets["steamgriddb-key"] = new string('k', 32);
+        using var games = new GameService();
+        var exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        var game = new GameEntry("epic:" + Guid.NewGuid().ToString("N"), "Lantern Woods Unlisted", "Epic", Path.GetDirectoryName(exe)!,
+            System.Text.Json.JsonSerializer.Serialize(new[] { exe }), "");
+
+        var first = await games.CoverForAsync(game);
+        Assert.StartsWith("data:image/png;base64,", first);
+        var asked = http.Count("www.steamgriddb.com");
+        Assert.True(asked > 0);
+
+        Assert.Equal(first, await games.CoverForAsync(game));
+        Assert.Equal(asked, http.Count("www.steamgriddb.com"));
+
+        GameService.ForgetMissingArtwork(); // "Neu einlesen"
+        Assert.Equal(first, await games.CoverForAsync(game));
+        Assert.True(http.Count("www.steamgriddb.com") > asked);
     }
 
     [Fact]

@@ -100,13 +100,27 @@ public sealed partial class GameService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-artwork-marker", ex); }
     }
 
-    public object Library() => Installed()
+    public object Library() => MergeTwins(Installed()
         .Where(g => !NotGames.Contains(g.Id) && Directory.Exists(g.InstallPath))
-        .GroupBy(g => g.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
-        .GroupBy(g => g.Title.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+        .GroupBy(g => g.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
         .OrderByDescending(g => g.LastPlayed).ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase)
         .Select(g => new { id = g.Id, title = g.Title, source = SourceName(g.Source), lastPlayed = g.LastPlayed > 0 ? g.LastPlayed : (long?)null, manual = g.Source == "Manuell" })
         .ToArray();
+
+    /// <summary>The same title from two different sources (a launcher and Windows' list of installed programs) is one game;
+    /// the first entry stays. Two games of the same source always stay two entries, even with the same title.</summary>
+    internal static IEnumerable<GameEntry> MergeTwins(IEnumerable<GameEntry> games)
+    {
+        var sourcesByTitle = new Dictionary<string, List<HashSet<string>>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var game in games)
+        {
+            var title = game.Title.Trim();
+            if (!sourcesByTitle.TryGetValue(title, out var kept)) sourcesByTitle[title] = kept = [];
+            if (kept.FirstOrDefault(sources => !sources.Contains(game.Source)) is { } twin) { twin.Add(game.Source); continue; }
+            kept.Add(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { game.Source });
+            yield return game;
+        }
+    }
 
     private static string SourceName(string source) => source.ToLowerInvariant() switch
     {
@@ -160,13 +174,22 @@ public sealed partial class GameService
     public async Task<string?> CoverAsync(string id)
     {
         var game = Installed().FirstOrDefault(g => g.Id == id);
-        if (game == null) return null;
+        return game == null ? null : await CoverForAsync(game);
+    }
+
+    /// <summary>The cover flow of <see cref="CoverAsync"/> for one game. A definite miss (every source answered without a
+    /// picture) is remembered before the game's own icon stands in; while that marker lasts the stored icon is shown, with or
+    /// without a SteamGridDB key, and nothing is asked online again ("Neu einlesen" or a new key ask again earlier).</summary>
+    internal async Task<string?> CoverForAsync(GameEntry game)
+    {
+        var id = game.Id;
         var file = CacheBase("cover:" + id) + ".jpg";
         if (File.Exists(file)) return await Art(file, "image/jpeg");
         var icon = CacheBase("icon:" + id) + ".png";
-        if (File.Exists(icon) && DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && GridKey() == null)
+        var missing = RecentlyMissing("cover:" + id);
+        if (File.Exists(icon) && (missing || (DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && GridKey() == null)))
             return await Art(icon, "image/png");
-        if (RecentlyMissing("cover:" + id)) return null;
+        if (missing) return null;
         await _coverGate.WaitAsync();
         try
         {
@@ -177,13 +200,13 @@ public sealed partial class GameService
                 await File.WriteAllBytesAsync(file, jpeg);
                 return ArtAddress?.Invoke(file) ?? "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
             }
+            MarkMissing("cover:" + id);
             if (MainExecutable(game) is { } exe && ExeIcon(exe) is { } png)
             {
                 Directory.CreateDirectory(_cache);
                 await File.WriteAllBytesAsync(icon, png);
                 return ArtAddress?.Invoke(icon) ?? "data:image/png;base64," + Convert.ToBase64String(png);
             }
-            MarkMissing("cover:" + id);
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or InvalidDataException)

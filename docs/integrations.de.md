@@ -91,6 +91,12 @@ actions:
 Mit `tag` und `clear: true` verschwindet die Meldung wieder. EmberDeck kann außerdem jede Zustandsänderung von
 Entitäten melden, die du unter **Einstellungen → Home Assistant** einträgst (eine Entitäts-ID pro Zeile).
 
+**Rolle des Tokens:** Home Assistant erlaubt nur Administratoren, ein eigenes Ereignis wie `emberdeck_notification` zu
+abonnieren. Mit dem Token eines Benutzers ohne Administratorrechte funktionieren Schalter, Kalender, Zustandsregeln und
+die eingetragenen Entitäten wie gewohnt, Meldungen deiner Automationen kommen aber nicht an; EmberDeck bleibt dann
+verbunden und zeigt einmal die Mitteilung *Meldungen aus Home Assistant nicht abonniert*. Für diese Meldungen den
+Token als Administrator-Benutzer anlegen.
+
 EmberDeck verfolgt nur die Entitäten live, die es nutzt (Schalter, Szenen, Skripte, Kalender, die eingetragenen
 Entitäten und die der Zustandsregeln); viel beschäftigte Sensoren anderswo in Home Assistant kosten nichts. Später in
 Home Assistant hinzugefügte Entitäten erscheinen nach der nächsten Verbindung (zum Beispiel **Speichern** in den

@@ -187,7 +187,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     {app?.canUninstall && <>
       <div className="section-divider" />
       <h3>{t("EmberDeck entfernen")}</h3>
-      <p className="muted">{t("Nimmt zuerst für dein Windows-Konto zurück, was EmberDeck geändert hat (Taskleisten-Einstellung, Autostart, Claude-Code-Hooks), und startet dann die Deinstallation. Bei einer Installation für alle Benutzer fragt Windows um Erlaubnis.")}</p>
+      <p className="muted">{t("Nimmt zuerst für dein Windows-Konto zurück, was EmberDeck geändert hat (Taskleisten-Einstellung, Autostart, Claude-Code-Hooks), und startet dann die Deinstallation. Bei einer Installation für alle Benutzer fragt Windows um Erlaubnis. Lehnst du dort ab, kommen Autostart und Hooks zurück und Zugangsdaten und Datenordner bleiben; sie werden erst gelöscht, wenn EmberDeck wirklich entfernt ist.")}</p>
       <label className="check-row"><input type="checkbox" checked={removeData} onChange={(e) => setRemoveData(e.target.checked)} />
         {t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten löschen")}</label>
       <div className="danger-zone">
@@ -195,7 +195,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
           <Trash2 size={18} />{t("EmberDeck vollständig entfernen")}</button>
       </div>
       {asking === "uninstall" && <ConfirmDialog title={t("EmberDeck vollständig entfernen?")} label={t("Entfernen")} onCancel={() => setAsking(null)}
-        detail={removeData ? t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten werden gelöscht.") : t("Einstellungen und Dashboards bleiben im Datenordner erhalten.")}
+        detail={(removeData ? t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten werden gelöscht.") : t("Einstellungen und Dashboards bleiben im Datenordner erhalten."))
+          + " " + t("Bewusst erhalten bleiben der Treiber PawnIO für die CPU-Temperatur, falls er installiert wurde (entfernen unter Einstellungen → Apps), und die FPS-Freigabe in der Windows-Gruppe „Leistungsprotokollbenutzer“, falls du sie eingerichtet hast (entfernen in der Computerverwaltung → Lokale Benutzer und Gruppen).")}
         onConfirm={() => void uninstall()} />}
     </>}
   </>;

@@ -78,21 +78,48 @@ export function repoFromInput(value: string): string {
   const v = value.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/^github\.com\//i, "");
   return v.split(/[?#]/)[0].split("/").filter(Boolean).slice(0, 2).join("/").replace(/\.git$/i, "");
 }
-const localSuffixes = [".local", ".lan", ".home.arpa", ".internal", ".localdomain"];
+/** Home network name suffixes: the same list as SafeHttp.LocalSuffixes in the host (localAddresses.test.ts compares
+ * both lists and checks both rules against one shared table, tests/EmberDeck.Tests/local-addresses.json). */
+export const localSuffixes = [".local", ".lan", ".home.arpa", ".internal", ".localdomain", ".fritz.box"];
+/** SafeHttp.IsPublic for IPv4: not loopback, private, link-local, carrier-grade NAT, multicast, unspecified or
+ * documentation ranges. */
+const publicV4 = ([a, b, c]: number[]) => !(a === 10 || a === 0 || a === 127 || a >= 224 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
+  || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && (b === 18 || b === 19))
+  || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113));
+/** The 16 bytes of an IPv6 address as the URL parser writes it (hex groups, at most one "::"), or null. */
+function ipv6Bytes(text: string): number[] | null {
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const groups = (s: string) => (s ? s.split(":").map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN)) : []);
+  const head = groups(halves[0]), tail = halves.length === 2 ? groups(halves[1]) : [];
+  const words = halves.length === 2 ? [...head, ...Array<number>(Math.max(0, 8 - head.length - tail.length)).fill(0), ...tail] : head;
+  return words.length === 8 && words.every((w) => !Number.isNaN(w)) ? words.flatMap((w) => [w >> 8, w & 255]) : null;
+}
+/** SafeHttp.IsPublic for IPv6, rule by rule: forms with an IPv4 address inside (mapped, NAT64, 6to4, the old compatible
+ * form) are judged by that address; unique local, link-local, site-local, multicast, documentation, Teredo and the
+ * discard range never are public. */
+function publicV6(b: number[]): boolean {
+  const zero = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
+  if (zero(0, 10) && b[10] === 0xff && b[11] === 0xff) return publicV4(b.slice(12));
+  if (zero(0, 15) && b[15] <= 1) return false;
+  if ((b[0] === 0xfe && (b[1] & 0x80) === 0x80) || b[0] === 0xff) return false;
+  if ((b[0] & 0xfe) === 0xfc || (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x0d && b[3] === 0xb8)) return false;
+  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) return zero(4, 12) && publicV4(b.slice(12));
+  if (b[0] === 0x20 && b[1] === 0x02) return publicV4(b.slice(2, 6));
+  if (zero(0, 12)) return publicV4(b.slice(12));
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0 && b[3] === 0) return false;
+  return !(b[0] === 0x01 && zero(1, 8));
+}
 /** The same rule as SafeHttp.LooksLocal in the host: a name without a dot, a home network suffix, or an IP address
  * outside the public internet. The host fetches such addresses with its home network client; every other address
- * may only reach public IPs. IPv6 counts as local unless it is a global unicast address. Unreadable: local. */
+ * may only reach public IPs. Unreadable: local. */
 export function looksLocalFeed(url: string): boolean {
   let host: string;
   try { host = new URL(url).hostname.toLowerCase().replace(/\.$/, ""); } catch { return true; }
-  if (host.startsWith("[")) { const v6 = host.slice(1, -1); return !/^[23][0-9a-f]{0,3}:/.test(v6) || v6.startsWith("2001:db8:"); }
-  if (!host.includes(".") || localSuffixes.some((s) => host.endsWith(s))) return true;
+  if (host.startsWith("[")) { const v6 = ipv6Bytes(host.slice(1, -1)); return !v6 || !publicV6(v6); }
   const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host)?.slice(1).map(Number);
-  if (!v4) return false;
-  const [a, b, c] = v4;
-  return a === 10 || a === 0 || a === 127 || a >= 224 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
-    || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && (b === 18 || b === 19))
-    || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113);
+  if (v4) return !publicV4(v4);
+  return !host.includes(".") || localSuffixes.some((s) => host.endsWith(s));
 }
 /** Feeds of an imported profile that point into the home network wait for a confirmation in the widget. */
 export function markImportedFeeds(feeds: NewsFeed[]): void {

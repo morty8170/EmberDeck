@@ -77,6 +77,7 @@ jobs:
       - name: Install Inno Setup 7.1.1 (official installer, SHA-256 pinned)
         # Chocolatey only offers Inno Setup 6; the installer needs 7 (dark wizard, image lists). Pinned like the
         # scanners: exact version and checksum (GitHub release jrsoftware/issrc is-7_1_1). Build.ps1 finds .tools/InnoSetup.
+        # installer-lifecycle.yml uses the same step; InstallerScriptTests checks that version and checksum match.
         shell: pwsh
         run: |
           $url = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'

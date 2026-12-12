@@ -405,9 +405,11 @@ opens them.
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
   A setting that is missing altogether gets its default; a message about an invalid profile names the view, page,
   widget and field. A profile saved by a newer version says so once at start.
-- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, asks first) takes back what
-  EmberDeck changed for your Windows account (taskbar setting, autostart, Claude Code hooks), optionally deletes
-  settings, dashboards and saved credentials, and then starts the uninstaller.
+- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, asks first and names the
+  PawnIO driver and the FPS unlock that stay) takes back what EmberDeck changed for your Windows account (taskbar
+  setting, autostart, Claude Code hooks) and then starts the uninstaller. Settings, dashboards and saved credentials
+  are deleted only if you chose so and only once EmberDeck is really removed; if you decline the Windows prompt,
+  autostart and hooks come back.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
   previous version of the file can be read, it loads that one, says so and keeps the unreadable file. Otherwise it
   offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. If the

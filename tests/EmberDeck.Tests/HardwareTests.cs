@@ -102,6 +102,23 @@ public sealed class HardwareTests : IDisposable
         Assert.Null(CpuSample.Read(sample, 999));
         Assert.Null(CpuSample.Read(CpuSample.Pack(1000, null), 1000));
     }
+    /// <summary>Without PawnIO the service writes its failed read only every minute, on a processor it does not read once
+    /// an hour: the hint names the cause (fake service state) instead of "veraltet" until the long limit.</summary>
+    [Fact]
+    public void AFailedServiceReadNamesItsCauseBeforeItsAge()
+    {
+        const long now = 1_800_000_000;
+        const string cause = "Für die CPU-Temperatur fehlt der Treiber PawnIO.";
+        const string stale = "Der letzte Wert des CPU-Sensordienstes ist veraltet.";
+        string Issue(long sample) => CpuSensorAccess.Interpret(sample, now, () => cause).Issue!;
+        Assert.Equal((55, (string?)null), CpuSensorAccess.Interpret(CpuSample.Pack(now - 2, 55), now, () => cause));
+        Assert.Equal(cause, Issue(CpuSample.Pack(now - 2, null)));        // fresh failure
+        Assert.Equal(cause, Issue(CpuSample.Pack(now - 45, null)));       // driver missing: written every minute
+        Assert.Equal(cause, Issue(CpuSample.Pack(now - 3500, null)));     // processor not read: written hourly
+        Assert.Equal(stale, Issue(CpuSample.Pack(now - (long)CpuSensorAccess.FailureValidFor.TotalSeconds, null)));
+        Assert.Equal(stale, Issue(CpuSample.Pack(now - 30, 55)));         // a valid value that stopped coming
+        Assert.Equal(stale, Issue(CpuSample.Pack(now + 60, null)));       // a time in the future
+    }
     [Fact]
     public void HiddenPageThresholdsAreEvaluatedAndOnlyWarnAgainAfterRecovery()
     {

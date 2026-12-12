@@ -34,6 +34,25 @@ public sealed class IconStoreTests
         Assert.False(store.Contains(first));
     }
 
+    /// <summary>Only the dashboard gets icons, by the same tested referrer rule as the other virtual hosts.</summary>
+    [Theory]
+    [InlineData("https://emberdeck.local/", true)]
+    [InlineData("https://emberdeck.local/index.html", true)]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("https://wallpaper.emberdeck.local/123/index.html", false)]
+    [InlineData("https://emberdeck.local.example.com/", false)]
+    [InlineData("https://EMBERDECK.local/", false)]
+    [InlineData("http://emberdeck.local/", false)]
+    public void Only_the_dashboard_gets_icons(string? referrer, bool served)
+    {
+        var store = new IconStore(_ => [1, 2, 3]);
+        var address = store.Address(@"C:\Apps\one.exe")!;
+        Assert.Equal(served, store.Serve(address, referrer) != null);
+        Assert.Equal(served, UiSecurity.IsDashboardReferrer(referrer)); // one rule for every virtual host
+        Assert.Null(store.Serve("https://icons.emberdeck.local/unknown", "https://emberdeck.local/"));
+    }
+
     [Fact]
     public void Window_list_carries_no_data_uris()
     {

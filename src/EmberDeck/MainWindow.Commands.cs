@@ -151,31 +151,35 @@ public partial class MainWindow
     private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Request(Arg.Flag(args, "enabled")); return true; }
     /// <summary>
     /// "EmberDeck vollständig entfernen": takes back, as the signed-in user, what EmberDeck changed (autostart, Claude
-    /// hooks; the taskbar setting on exit; with <paramref name="deleteData"/> credentials and, after the uninstall, the
-    /// data folder), then runs Inno's uninstaller and exits. Declined at the Windows prompt: nothing is removed and what
-    /// was taken back already is put back.
+    /// hooks; the taskbar setting on exit), then runs Inno's uninstaller and exits. The uninstaller asks Windows for admin
+    /// rights only after it started, so the hidden clean-up waits for its result: program gone, then (with
+    /// <paramref name="deleteData"/>) credentials and the data folder go; program still there (prompt declined), then
+    /// autostart and hooks are put back and credentials and data stay.
     /// </summary>
     private async Task<object> UninstallAsync(bool deleteData)
     {
         var uninstaller = SelfRemoval.Available ? SelfRemoval.Uninstaller(AppContext.BaseDirectory) : null;
         if (uninstaller == null) throw new InvalidOperationException("Diese Kopie wurde nicht mit dem Setup installiert. Bitte den Programmordner von Hand löschen.");
-        var hooks = _claude.Snapshot()["observationEnabled"]?.GetValue<bool>() == true;
+        var claude = _claude.Snapshot();
+        var hooks = claude["observationEnabled"]?.GetValue<bool>() == true;
+        var approvals = claude["approvalsEnabled"]?.GetValue<bool>() == true;
         var autostart = SelfRemoval.RemoveAutostart(AppContext.BaseDirectory);
         try { await _claude.ConfigureObservationAsync(false); } catch (Exception ex) { Log.Error("uninstall-claude", ex); }
-        try { Process.Start(SelfRemoval.UninstallerStart(uninstaller))?.Dispose(); }
+        int uninstallerProcess;
+        try { using var process = Process.Start(SelfRemoval.UninstallerStart(uninstaller)); uninstallerProcess = process?.Id ?? 0; }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223 || AppControl.Blocked(ex))
         {
             if (autostart != null) SelfRemoval.RestoreAutostart(autostart);
-            if (hooks) try { await _claude.ConfigureObservationAsync(true); } catch (Exception restore) { Log.Error("uninstall-claude", restore); }
+            if (hooks) try { await _claude.ConfigureObservationAsync(true, approvals); } catch (Exception restore) { Log.Error("uninstall-claude", restore); }
             if (AppControl.Blocked(ex)) { AppControl.Record("uninstaller", ex); throw new InvalidOperationException("Windows hat den Deinstaller blockiert (Smart App Control oder eine andere Windows-Richtlinie). Es wurde nichts entfernt."); }
             return new { started = false };
         }
-        if (deleteData)
+        try
         {
-            foreach (var name in CredentialStore.Own) CredentialStore.Delete(name);
-            try { SelfRemoval.StartCleanup(Path.Combine(AppContext.BaseDirectory, "EmberDeck.exe"), AppPaths.Root); }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("uninstall-cleanup", ex); }
+            SelfRemoval.StartCleanup(new SelfRemoval.Cleanup(Environment.ProcessId, uninstallerProcess, Path.Combine(AppContext.BaseDirectory, "EmberDeck.exe"), AppPaths.Root,
+                deleteData, autostart, hooks ? [AppPaths.PowerShell, .. Agents.ClaudeAdapter.ObservationArguments(true, approvals)] : null, CredentialStore.OwnTargets));
         }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("uninstall-cleanup", ex); }
         // The uninstaller closes this window anyway; closing now lets it go on at once (Closed gives the taskbar back).
         _ = Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
         return new { started = true };

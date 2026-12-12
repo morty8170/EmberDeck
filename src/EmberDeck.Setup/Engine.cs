@@ -218,13 +218,42 @@ public static class Engine
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return -1; }
     }
 
-    public static bool WindowsSupported(out string description)
+    public static bool WindowsSupported(out string description, out string reason)
     {
         var version = Environment.OSVersion.Version;
-        var build = version.Build;
-        description = (build >= 22000 ? "Windows 11" : "Windows 10") + (Environment.Is64BitOperatingSystem ? " · 64 Bit" : " · 32 Bit");
-        return Environment.Is64BitOperatingSystem && version.Major >= 10 && build >= 19041;
+        return WindowsSupported(version.Major, version.Build, Environment.Is64BitOperatingSystem, NativeArm64(), out description, out reason);
     }
+
+    /// <summary>The engine's rule (installer/EmberDeck.iss: ArchitecturesAllowed=x64os, MinVersion=10.0.19041) for the
+    /// check list, before any Windows confirmation: Windows 10 2004 or newer on an x64 processor. An ARM64 device gets a
+    /// clear reason here instead of the engine's general error after the confirmation.</summary>
+    internal static bool WindowsSupported(int major, int build, bool is64Bit, bool arm64, out string description, out string reason)
+    {
+        description = (build >= 22000 ? "Windows 11" : "Windows 10") + (arm64 ? " · ARM64" : is64Bit ? " · 64 Bit" : " · 32 Bit");
+        var supported = is64Bit && !arm64 && major >= 10 && build >= 19041;
+        reason = supported ? ""
+            : arm64 ? L.T("EmberDeck braucht Windows für x64-Prozessoren; ARM-Geräte werden nicht unterstützt.", "EmberDeck needs Windows for x64 processors; ARM devices are not supported.")
+            : L.T("EmberDeck braucht Windows 10 (2004) oder neuer, 64 Bit.", "EmberDeck needs Windows 10 (2004) or newer, 64-bit.");
+        return supported;
+    }
+
+    /// <summary>True on an ARM64 processor, also when this process runs emulated (IsWow64Process2 names the native
+    /// machine; the environment variables are only the fallback where the function is missing).</summary>
+    private static bool NativeArm64()
+    {
+        const ushort Arm64 = 0xAA64; // IMAGE_FILE_MACHINE_ARM64
+        try
+        {
+            using var self = Process.GetCurrentProcess();
+            if (IsWow64Process2(self.Handle, out _, out var native)) return native == Arm64;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { /* older Windows: environment below */ }
+        var architecture = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") ?? Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE");
+        return string.Equals(architecture, "ARM64", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool IsWow64Process2(IntPtr process, out ushort processMachine, out ushort nativeMachine);
 
     /// <summary>
     /// Copies the embedded engine to a fresh temporary folder and returns it opened so that nothing can change, replace

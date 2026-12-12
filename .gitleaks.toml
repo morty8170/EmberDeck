@@ -45,6 +45,11 @@ paths = ['''src/ui/src/featureConfig\.test\.ts''']
 targetRules = ["emberdeck-private-network-address"]
 
 [[allowlists]]
+description = "local-addresses.json is the one table for the host's SafeHttp.LooksLocal and the interface's looksLocalFeed (LocalAddressTests, localAddresses.test.ts): samples from every private, CGNAT and IPv4-in-IPv6 range; the values are artificial."
+paths = ['''tests/EmberDeck\.Tests/local-addresses\.json''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
 description = "Placeholder user folders in docs and scripts (<user>, %USERPROFILE%) and runner paths are not personal."
 regexTarget = "match"
 regexes = ['''(?i)Users[\\/]{1,2}(?:<user>|%USERNAME%|Public|Default|runneradmin)[\\/]''']
