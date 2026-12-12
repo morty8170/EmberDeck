@@ -101,6 +101,10 @@ powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Quick     # 100, 150 
 powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Only gaming,views
 ```
 
+`Prepare-Release` runs the quick check. When much of the layout changed since the last release tag (stylesheets,
+components, dock or layout code: 100 changed lines or 8 files), it also prints a clear recommendation to run the full
+test with `-Language both` before publishing, because the quick check only covers English at 100/150/200 %.
+
 It starts the real Debug host with an empty data folder and demo data and checks 24 physical screens (small panels and
 bars, laptops, desktop and ultra-wide monitors, portrait screens up to 2160 × 3840) at each Windows scaling combined
 with EmberDeck's display size, as long as the short side keeps at least 360 CSS pixels. It fails when anything sticks

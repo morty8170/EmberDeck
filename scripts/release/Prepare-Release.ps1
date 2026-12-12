@@ -145,11 +145,31 @@ else {
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/showcase/Test-Fit.ps1 -Quick
     if ($LASTEXITCODE) { throw 'Screen fit failed: something sticks out of the window (artifacts/qa/fit-en/summary.txt).' }
 }
+# The quick check covers English at 100/150/200 % only (a few minutes); the full one (all scalings, English and
+# German) takes over 20 minutes. Recommend it explicitly when much of the layout changed since the last release.
+$fitAdvice = $null
+$lastTag = git describe --tags --abbrev=0 --match 'v*' 2>$null
+if ($lastTag) {
+    $layout = '^src/ui/src/(?!locales/|onboarding/(whatsNew|newsTour)\.ts$).*(\.css|\.tsx|(dock|grid|layout|preset)[^/]*\.ts)$'
+    $files = 0; $lines = 0
+    foreach ($row in (git diff --numstat $lastTag -- src/ui/src)) {
+        $added, $removed, $path = $row -split "`t", 3
+        if ($path -notmatch $layout -or $path -match '\.test\.tsx?$') { continue }
+        $files++; $lines += [int]("0$added" -replace '\D') + [int]("0$removed" -replace '\D')
+    }
+    if ($lines -ge 100 -or $files -ge 8) {
+        $fitAdvice = "Much layout changed since ${lastTag} ($files files, $lines lines): please also run the full screen test " +
+            "(scripts/showcase/Test-Fit.ps1 -Language both, over 20 minutes) - the quick check only covers English at " +
+            "100/150/200 % and can miss content cut off at other scalings or by longer German texts."
+        Write-Warning $fitAdvice
+    }
+}
 
 Step '5/5 Release notes'
 $notes = Write-ReleaseNotes $Version
 Write-Host "Release notes: $notes"
 Write-Host ''
 Write-Host "Prepared EmberDeck $Version. Files: artifacts/release/$Version" -ForegroundColor Green
+if ($fitAdvice) { Write-Host "RECOMMENDED before publishing: $fitAdvice" -ForegroundColor Yellow }
 Write-Host 'Next: review the staged diff, the release notes and the files, commit them ("Release <version>"), then - only after the'
 Write-Host "maintainer's explicit approval - run: scripts/release/Publish-Release.ps1 -Version $Version -Approved"
