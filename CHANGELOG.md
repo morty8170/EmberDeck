@@ -32,6 +32,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Claude Code (optional): the status observation no longer hooks every tool call, so Claude no longer waits about half
   a second per tool for EmberDeck; existing entries are updated once. Tasks started from EmberDeck only run the
   approval and question hooks and show the tokens of their latest turn in the AI Center.
+- File approvals of Codex and Claude Code (optional) show the changed lines (old in red, new in green) above the full
+  details. Requests Codex makes that EmberDeck does not support are still declined, now with a notification, and a
+  Codex request settled elsewhere is marked out of date on the panel.
+- Agent status and answers appear on the panel right away instead of with the next 2-second update; the lists of
+  agent sessions no longer grow over days of uptime, and observed Claude sessions send only the end of their last
+  answer to the panel.
 - Claude Code terminal start: when EmberDeck does not answer an approval in time, is closed or loses the connection,
   Claude now asks in the terminal itself instead of getting a "decline". Background tasks still decline.
 
@@ -64,6 +70,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   was reported as delivered. It is now marked out of date, and an answer that cannot reach Claude is reported as
   failed.
 - Expected hook events of other Claude sessions no longer fill the log with errors.
+- Codex (optional): the context window in the AI Center showed the token total of the whole thread, which grows past
+  the window; it now shows the latest call and the thread total separately.
+- The command-line self-test no longer writes the Claude account e-mail and limits into its report, and no longer
+  overwrites the open approvals of a running EmberDeck.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

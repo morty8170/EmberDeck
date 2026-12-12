@@ -74,6 +74,12 @@
 - Unreleased: Every Claude tool call waited for EmberDeck's observation hooks (about half a second each), and tasks
   started from EmberDeck started a PowerShell for every status event.
 - Unreleased: Expected rejections of other Claude sessions filled the log (91 % of all lines).
+- Unreleased: The Codex context window showed the thread's token total instead of the current use.
+- Unreleased: Codex approvals settled elsewhere stayed open on the panel; unsupported Codex requests were declined
+  silently.
+- Unreleased: Agent session lists grew until a restart; agent changes waited for the next 2-second update.
+- Unreleased: The command-line self-test wrote the Claude account e-mail into its report and overwrote the open
+  approvals of a running EmberDeck.
 - Unreleased: A crash of the embedded browser (WebView2) left the deck empty until a restart, without a log entry.
 - Unreleased: An error in one widget emptied the whole interface (no dock, no settings) until a restart, and interface
   errors left no trace in the log.

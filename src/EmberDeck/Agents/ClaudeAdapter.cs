@@ -50,8 +50,18 @@ public sealed class ClaudeAdapter : IDisposable
             integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
             telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
             limitsProbing = Volatile.Read(ref _probing) == 1, limitsAuto = AutoLimits,
-            sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(x => x.DeepClone()).ToArray()
+            sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(SnapshotSession).ToArray()
         });
+    }
+    /// <summary>Output sent to the interface for observed sessions (their last answer): the end of it, a few KB; the
+    /// session keeps up to 16 KB.</summary>
+    internal const int ObservedOutputLimit = 4000;
+    private static JsonNode SnapshotSession(JsonNode session)
+    {
+        var copy = session.DeepClone();
+        if (copy["owned"]?.GetValue<bool>() != true && copy["output"] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > ObservedOutputLimit)
+            copy["output"] = text[^ObservedOutputLimit..];
+        return copy;
     }
     public async Task<JsonNode> ConfigureObservationAsync(bool enabled)
     {
@@ -171,12 +181,23 @@ public sealed class ClaudeAdapter : IDisposable
         "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput",
     };
     private readonly Dictionary<string, Process> _runs = [];
+    /// <summary>What the command-line self-test reports about Claude: status fields only, never the account e-mail,
+    /// plan, limits or session contents.</summary>
+    internal static object SelfTestSummary(JsonNode snapshot) => new
+    {
+        installed = snapshot["installed"]?.GetValue<bool>() == true,
+        loggedIn = snapshot["auth"]?["loggedIn"]?.GetValue<bool>() == true,
+        authMethod = snapshot["auth"]?["authMethod"]?.GetValue<string>(),
+        sessionCount = snapshot["sessions"]?.AsArray().Count ?? 0,
+        limitsAvailable = snapshot["limits"] != null,
+    };
     /// <summary>Tests: the private approval pipe and a session as if EmberDeck had started it.</summary>
     internal string ApprovalPipe => _pipe;
     internal void TrackOwnedSession(string id, string cwd, bool headless)
     {
         lock (_gate) _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = "Test", cwd, status = "running", owned = true, headless, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" });
     }
+    internal void ApplyObservedForTest(JsonNode payload) { lock (_gate) _telemetry.Apply(payload, false, true); }
     /// <summary>A task EmberDeck started headless is still running.</summary>
     internal bool HasActiveWork() { lock (_gate) return _runs.Count > 0; }
 
@@ -216,7 +237,7 @@ public sealed class ClaudeAdapter : IDisposable
                 session["status"] = "starting"; session["error"] = null; session["step"] = null;
                 session["output"] = Clip((session["output"]?.GetValue<string>() ?? "") + "\n\n› " + prompt + "\n\n", 16000);
             }
-            else _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = prompt[..Math.Min(prompt.Length, 200)], cwd, status = "starting", owned = true, headless = !terminal, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" });
+            else { _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = prompt[..Math.Min(prompt.Length, 200)], cwd, status = "starting", owned = true, headless = !terminal, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" }); _telemetry.Prune(DateTimeOffset.UtcNow); }
         }
         if (terminal)
         {

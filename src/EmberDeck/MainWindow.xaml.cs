@@ -92,6 +92,10 @@ public partial class MainWindow : Window
         _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
         _games.SetManual(_profile);
         ApplyAgentSettings();
+        // Agent status and answers reach the dashboard right away (at most about three updates per second) instead of
+        // with the next 2-second poll.
+        var agentPatch = new Coalescer(TimeSpan.FromMilliseconds(300), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot() }); }));
+        _codex.Changed += agentPatch.Signal; _claude.Changed += agentPatch.Signal;
         _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();

@@ -31,6 +31,7 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
             if (!observed || !Directory.Exists(cwd)) throw new ClaudeSessionRejectedException("Unbekannte Claude-Sitzung.");
             session = JsonOptions.Node(new { id, title = Path.GetFileName(cwd), cwd, status = "idle", owned = false, startedAt = DateTimeOffset.UtcNow, turnNumber = 0 });
             Sessions[id] = session;
+            Prune(DateTimeOffset.UtcNow);
         }
         if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Text(session["cwd"]))), cwd, StringComparison.OrdinalIgnoreCase))
             throw new ClaudeSessionRejectedException("Projektzuordnung stimmt nicht überein.");
@@ -110,6 +111,21 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
                 break;
         }
         return session;
+    }
+
+    public const int MaxSessions = 50;
+    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(24);
+    private static bool Active(JsonNode session) => session["status"]?.GetValue<string>() is "starting" or "running" or "waiting";
+    private static DateTimeOffset LastSeen(JsonNode session) =>
+        (session["updatedAt"] ?? session["startedAt"]) is JsonValue value && value.TryGetValue<DateTimeOffset>(out var at) ? at : DateTimeOffset.MinValue;
+    /// <summary>Keeps the session list bounded over days of uptime: sessions that are not working any more go after 24
+    /// hours, and beyond 50 entries the oldest inactive ones go first. Active sessions always stay.</summary>
+    public void Prune(DateTimeOffset now)
+    {
+        foreach (var (id, session) in Sessions.ToArray())
+            if (!Active(session) && now - LastSeen(session) > SessionLifetime) Sessions.Remove(id);
+        foreach (var (id, _) in Sessions.Where(pair => !Active(pair.Value)).OrderBy(pair => LastSeen(pair.Value)).Take(Math.Max(0, Sessions.Count - MaxSessions)).ToArray())
+            Sessions.Remove(id);
     }
 
     /// <summary>End of a turn of a task EmberDeck runs headless: its status comes from stream-json, not from hooks.</summary>

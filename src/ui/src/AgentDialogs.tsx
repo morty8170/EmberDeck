@@ -21,7 +21,8 @@ import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { locale, t } from "./i18n";
 import { useDemand } from "./featureHooks";
-import { limitsFreshness } from "./agentLimits";
+import { codexContextTokens, limitsFreshness } from "./agentLimits";
+import { changePreview } from "./approvalPreview";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
   const { snapshot, run, toast, profile, update } = useDeck();
@@ -218,15 +219,15 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               ) : null}
               {session.tokenUsage?.modelContextWindow && (
                 <p className="info-box">
+                  {/* Context use comes from the latest call; the thread total adds up every call and is shown apart. */}
                   {t("Kontextfenster:")}{" "}
-                  {session.tokenUsage.total?.totalTokens?.toLocaleString(
-                    locale(),
-                  ) ?? "—"}{" "}
+                  {codexContextTokens(session.tokenUsage)?.toLocaleString(locale()) ?? "—"}{" "}
                   /{" "}
-                  {session.tokenUsage.modelContextWindow.toLocaleString(
-                    locale(),
-                  )}{" "}
-                  Tokens
+                  {session.tokenUsage.modelContextWindow.toLocaleString(locale())}{" "}
+                  {t("Tokens")}
+                  {session.tokenUsage.total?.totalTokens != null && (
+                    <small className="muted">{" · "}{t("Thread gesamt: {value} Tokens", { value: session.tokenUsage.total.totalTokens.toLocaleString(locale()) })}</small>
+                  )}
                 </p>
               )}
               {session.output && (
@@ -479,6 +480,7 @@ export function RequestDialog({
     answer: t("Antwort senden"),
   };
   const summary = describeRequest(request);
+  const preview = changePreview(request);
   return (
     <Dialog
       title={
@@ -505,6 +507,21 @@ export function RequestDialog({
         {summary.reason && <p>{summary.reason}</p>}
         {summary.where && <small>{t("in")}{" "}{summary.where}</small>}
       </div>}
+      {preview.length > 0 && (
+        <div className="approval-diff" aria-label={t("Änderungsvorschau")}>
+          {preview.map((f, i) => (
+            <div key={i} className="approval-diff-file">
+              {f.path && <strong className="mono">{f.path}</strong>}
+              <pre>
+                {f.lines.map((line, j) => (
+                  <span key={j} className={`diff-${line.kind}`}>{line.kind === "add" ? "+ " : line.kind === "del" ? "- " : "  "}{line.text}{"\n"}</span>
+                ))}
+              </pre>
+              {f.more > 0 && <small className="muted">{t("… {n} weitere Zeilen in den Details", { n: f.more })}</small>}
+            </div>
+          ))}
+        </div>
+      )}
       {request.stale ? (
         <p className="error-box">
           {t("Diese Anfrage ist veraltet. Im ursprünglichen Agenten prüfen. Es wurde keine automatische Zustimmung erteilt.")}</p>

@@ -179,6 +179,13 @@ start passes your task to Claude Code directly (at most 30,000 characters; longe
 closing the terminal ends the session on the panel. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
 default execution policy; a policy enforced by Group Policy still takes precedence.
 
+**What Codex asks for:** Codex tasks run in Codex's "ask when needed" mode with write access to the project folder.
+Codex then runs commands inside the project folder in its own sandbox **without asking**, and only asks for approval
+when a command needs more (network access, writing outside the project). How strictly that sandbox works on your
+Windows version is up to Codex. Requests EmberDeck does not support (for example extra permissions) are declined and
+shown as a notification. When Codex reports that a request was settled elsewhere, its card is marked out of date.
+File approvals show the changed lines (old in red, new in green) above the full details.
+
 **Codex retries:** when Codex reports an error it will retry itself, the task stays **running** and the error is only
 shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.
 

@@ -59,6 +59,32 @@ internal static class AgentSchedule
     public static bool ProbeDue(DateTimeOffset now, DateTimeOffset lastProbe, bool shown, bool ownWork) => (shown || ownWork) && now - lastProbe > Interval;
 }
 
+/// <summary>Bundles bursts of signals (agent "Changed" events while text streams in) into at most one action per
+/// interval: the first signal is handled at once, the ones that follow within the interval once at its end.</summary>
+internal sealed class Coalescer(TimeSpan interval, Action action)
+{
+    private readonly object _gate = new();
+    private bool _queued;
+    private DateTimeOffset _last = DateTimeOffset.MinValue;
+    public void Signal()
+    {
+        TimeSpan wait;
+        lock (_gate)
+        {
+            if (_queued) return;
+            _queued = true;
+            wait = _last + interval - DateTimeOffset.UtcNow;
+        }
+        if (wait <= TimeSpan.Zero) Run();
+        else _ = Task.Delay(wait).ContinueWith(_ => Run(), TaskScheduler.Default);
+    }
+    private void Run()
+    {
+        lock (_gate) { _queued = false; _last = DateTimeOffset.UtcNow; }
+        action();
+    }
+}
+
 /// <summary>Remembers where an agent CLI was found, so the 2-second update does not search the PATH every time. The
 /// adapters renew it on start, on "Aktualisieren" and after a failed start.</summary>
 internal sealed class ExecutableCache(Func<string?> find, TimeSpan lifetime)
