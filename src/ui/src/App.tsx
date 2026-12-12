@@ -24,14 +24,13 @@ import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnap
 import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
-import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
+import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
 import {startDecorThrottle, type DecorThrottle} from "./decorThrottle";
 import {useDecorAutoPause, useDemand, usePageVisible} from "./featureHooks";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaAppIcon, MediaIsland} from "./NowPlaying";
-import {particlePreviewEvent} from "./ThemeSettings";
 import {Setup} from "./onboarding/Setup";
 import {Tour, type TourRun} from "./onboarding/Tour";
 import {HelpPanel} from "./onboarding/HelpPanel";
@@ -70,8 +69,7 @@ import { useDockIconsOnly } from "./dockFit";
 import { uid } from "./profile";
 import { NotificationBanner, deleteWithUndo } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { locale, t, takeReopen } from "./i18n";
-import { openSettingsEvent } from "./IntegrationGuide";
-import { GuidePage, openGuideEvent, type GuidePageTopic } from "./GuidePage";
+import { GuidePage } from "./GuidePage";
 import { HintCard } from "./HintCard";
 import { QuitDialog } from "./QuitDialog";
 import { HardwareDialog } from "./shell/HardwareDialog";
@@ -81,6 +79,8 @@ import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyShift } from "./shell/display";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
+import { useNotificationPopup, useRequestQueue } from "./shell/useHostEvents";
+import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest } from "./shell/useWindowEvents";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -125,22 +125,12 @@ export default function App() {
   // Small card top right: the tour offer after the setup, or what's new once after an update.
   const [hint, setHint] = useState<"tour" | "news" | null>(null);
   const [widgetId, setWidgetId] = useState("");
-  const [requestKey, setRequestKey] = useState("");
-  const dismissed = useRef(new Set<string>());
-  const seenNotifications = useRef<Set<string> | null>(null);
-  // Live preview from the background sliders in the settings (not saved until release).
-  const [backgroundPreview, setBackgroundPreview] = useState<BackgroundPreview>(null);
+  // Live preview from the background sliders in the settings (shell/useWindowEvents.ts).
+  const backgroundPreview = useBackgroundPreview();
   // Startup animation: once per app start; it waits for the dashboard and then dissolves into it.
   const [splash, setSplash] = useState(shouldShowSplash);
-  // After a particle change in the settings the chosen particles fly over the settings for a moment
-  // (no pointer events, nothing behind them changes). A new change restarts the preview.
-  const [particlePreview, setParticlePreview] = useState(0);
-  useEffect(() => {
-    let timer = 0;
-    const show = () => { setParticlePreview(Date.now()); window.clearTimeout(timer); timer = window.setTimeout(() => setParticlePreview(0), 3000); };
-    window.addEventListener(particlePreviewEvent, show);
-    return () => { window.removeEventListener(particlePreviewEvent, show); window.clearTimeout(timer); };
-  }, []);
+  // Particles fly over the settings for a moment after a particle change (shell/useWindowEvents.ts).
+  const particlePreview = useParticlePreview();
   useEffect(() => { if (ready) rememberSplashChoices(profile.settings.splash !== false, profile.settings.reducedMotion); }, [ready, profile.settings.splash, profile.settings.reducedMotion]);
   // Text grows with the window's pixel size; the user's font size multiplies on top (shell/useDisplay.ts).
   const textScale = useTextScale();
@@ -151,15 +141,7 @@ export default function App() {
   const [quitAsk, setQuitAsk] = useState(false);
   // The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the first one).
   const [audioFrom, setAudioFrom] = useState<string | null>(null);
-  useEffect(() => {
-    const listener = (event: Event) => setBackgroundPreview((event as CustomEvent<BackgroundPreview>).detail);
-    window.addEventListener(backgroundPreviewEvent, listener);
-    return () => window.removeEventListener(backgroundPreviewEvent, listener);
-  }, []);
   const wallpaper = useRef<HTMLDivElement>(null);
-  const [popup, setPopup] = useState<(typeof notifications)[number] | null>(
-    null,
-  );
   const touch = useRef<{ x: number; y: number } | null>(null);
   const swallowTap = useRef(0);
   // Direction of the last page change, so the new page slides in from the matching side.
@@ -231,8 +213,6 @@ export default function App() {
     setConfirmRemove(false); setPageSwipe("prev"); setPageIndex(Math.max(0, index - 1));
   };
   const widget = page.widgets.find((w) => w.id === widgetId);
-  const activeRequest = requests.find((r) => r.key === requestKey);
-  const pending = requests.filter((r) => !r.stale).length;
   // The automatic Discord view needs the voice state, so the host keeps checking it while that rule can apply.
   useDemand("discord", discordForAutoMode(profile.settings));
   // Home Assistant: the host sends only the entities widgets show (and the calendars).
@@ -259,35 +239,9 @@ export default function App() {
   }, [mode]);
   // Standby option "Auch OLED-Schutz einschalten", once per standby phase (shell/useDisplay.ts).
   useStandbyOled(mode, profile);
-  useEffect(() => {
-    const next = requests.find(
-      (request) => !request.stale && !dismissed.current.has(request.key),
-    );
-    if (next && !requestKey) setRequestKey(next.key);
-    if (requestKey && !requests.some((r) => r.key === requestKey))
-      setRequestKey("");
-  }, [requests, requestKey]);
-  useEffect(() => {
-    if (!ready) return;
-    // Only ids never seen before count as new; deleting the newest entry must not
-    // re-announce the next older one.
-    if (seenNotifications.current === null) {
-      seenNotifications.current = new Set(notifications.map((n) => n.id));
-      return;
-    }
-    const seen = seenNotifications.current;
-    const item = notifications.find((n) => !seen.has(n.id));
-    notifications.forEach((n) => seen.add(n.id));
-    if (!item) return;
-    if (
-      // Urgent household alerts from Home Assistant break through "Nicht stören".
-      (profile.settings.dnd && !(item.source === "Home Assistant" && item.priority === "high") && item.source !== "Timer") ||
-      (item.source !== "Timer" && !profile.settings.notificationSources.includes(item.source))
-    )
-      return;
-    setPopup(item);
-    if (profile.settings.sound) void run("notification.sound");
-  }, [notifications, ready, profile.settings, run]);
+  // Approval requests of the AI agents and banners for new notifications (shell/useHostEvents.ts).
+  const { requestKey, setRequestKey, closeRequest, activeRequest, pending } = useRequestQueue(requests);
+  const [popup, setPopup] = useNotificationPopup(ready, notifications, profile.settings);
   // Ctrl+Z / Ctrl+Y in the layout editor, Escape leaves it (shell/useHotkeys.ts).
   useEditorKeys(editing, !!panel || !!widgetId || !!requestKey, setEditing);
   const selectMode = (value: Mode) => {
@@ -360,20 +314,9 @@ export default function App() {
   const skipUpdate = () => update((p) => { p.settings.updateSkip = updateState?.latest ?? undefined; });
   const communityLaterStep = () => { const last = community?.later !== undefined; setCommunity((c) => communityLater(c, Date.now())); if (!last) toast(t("EmberDeck fragt in zwei Wochen noch ein letztes Mal.")); };
   const openSettings = (tab: string) => { setSettingsTab(tab); setPanel("settings"); };
-  // Widgets and dialogs ask for a settings section (e.g. the Home Assistant guide) through a window event.
-  useEffect(() => {
-    const open = (e: Event) => { const tab = (e as CustomEvent<unknown>).detail; if (typeof tab === "string") openSettings(tab); };
-    window.addEventListener(openSettingsEvent, open);
-    return () => window.removeEventListener(openSettingsEvent, open);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  // Guide pages for the optional integrations (Discord, Home Assistant, SteamGridDB), opened from anywhere.
-  const [guide, setGuide] = useState<GuidePageTopic | null>(null);
-  useEffect(() => {
-    const open = (e: Event) => { const topic = (e as CustomEvent<unknown>).detail; if (topic === "discord" || topic === "ha" || topic === "steamgriddb") setGuide(topic); };
-    window.addEventListener(openGuideEvent, open);
-    return () => window.removeEventListener(openGuideEvent, open);
-  }, []);
+  // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
+  useSettingsRequest(openSettings);
+  const [guide, setGuide] = useGuideRequest();
   const tourAction = useCallback((action: TourAction) => {
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
@@ -415,10 +358,6 @@ export default function App() {
   useAudioProfileForMode(mode);
   // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts).
   useViewBrightness(ready, mode, profile.settings.viewBrightness?.[mode]);
-  const closeRequest = () => {
-    if (requestKey) dismissed.current.add(requestKey);
-    setRequestKey("");
-  };
   // Theme: palette on the document root, CSS variables on the app, wallpaper values (shell/useThemeVars.ts).
   const { look, wall, decor, scheme, own, vars: theme } = useThemeVars(profile.settings, mode, backgroundPreview, standbyTick.getHours(), textScale);
   const fxLayer = useRef<HTMLDivElement>(null);
