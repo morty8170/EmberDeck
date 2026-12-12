@@ -167,8 +167,11 @@ export const enHost: Record<string, string> = {
   "Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Bitte die neue Version von GitHub laden.": "This copy does not update itself (portable copy or own data folder). Please download the new version from GitHub.",
   "Kein Update verfügbar.": "No update available.",
   "Update abgebrochen: Die Windows-Bestätigung wurde abgelehnt.": "Update cancelled: the Windows confirmation was declined.",
-  "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll im Ordner „updates“).": "Update not installed: the Windows confirmation was declined or the installer stopped (log in the \"updates\" folder).",
+  "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll „Setup Log …“ im Temp-Ordner von Windows).": "Update not installed: the Windows confirmation was declined or the installer stopped (log \"Setup Log …\" in the Windows temp folder).",
   "Update fehlgeschlagen. Nichts wurde verändert; später erneut versuchen oder die neue Version von GitHub laden.": "Update failed. Nothing was changed; try again later or download the new version from GitHub.",
+  // Removing EmberDeck from the app (MainWindow.UninstallAsync)
+  "Diese Kopie wurde nicht mit dem Setup installiert. Bitte den Programmordner von Hand löschen.": "This copy was not installed with the setup. Please delete the program folder by hand.",
+  "Windows hat den Deinstaller blockiert (Smart App Control oder eine andere Windows-Richtlinie). Es wurde nichts entfernt.": "Windows blocked the uninstaller (Smart App Control or another Windows policy). Nothing was removed.",
   "Update nicht installiert: Windows hat den Installer blockiert (Smart App Control oder eine andere Windows-Richtlinie). Nichts wurde verändert.": "Update not installed: Windows blocked the installer (Smart App Control or another Windows policy). Nothing was changed.",
   // Notices about parts Windows blocks (MainWindow.PublishSecurity, source "Windows")
   "Windows würde EmberDeck nicht erneut starten": "Windows would not start EmberDeck again",

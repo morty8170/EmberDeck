@@ -9,8 +9,45 @@ public static class AppInfo
 {
     public static string Version { get; } = (typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    /// <summary>Installed for the current user only (no admin rights, no CPU sensor service).</summary>
-    public static bool PerUser => AppContext.BaseDirectory.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), StringComparison.OrdinalIgnoreCase);
+    /// <summary>Inno Setup's uninstall entry of EmberDeck (installer/EmberDeck.iss, AppId; the test variant is portable).</summary>
+    internal const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{80E97ACB-8BB5-4A3C-A064-AB146BDCC141}_is1";
+    private static readonly Lazy<bool> PerUserInstall = new(() => InstallScope(AppContext.BaseDirectory, UninstallPath(RegistryHive.LocalMachine), UninstallPath(RegistryHive.CurrentUser),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
+
+    /// <summary>Installed for the current user only (no admin rights, no CPU sensor service). Read from where Setup
+    /// registered this installation, so "Nur für mich" in a folder of one's own is recognised too (the updater then
+    /// keeps that scope instead of asking for admin rights).</summary>
+    public static bool PerUser => PerUserInstall.Value;
+
+    /// <summary>
+    /// The scope of the copy in <paramref name="baseDirectory"/>: the uninstall entry whose folder is this one decides
+    /// (all users = HKLM, current user = HKCU); an entry in only one place decides when neither folder matches; without
+    /// any entry the folder decides (below %LOCALAPPDATA% = current user), as before.
+    /// </summary>
+    internal static bool InstallScope(string baseDirectory, string? machineFolder, string? userFolder, string localAppData)
+    {
+        static string Normal(string path) => path.Trim().Trim('"').TrimEnd('\\', '/');
+        var here = Normal(baseDirectory);
+        bool Same(string? folder) => !string.IsNullOrWhiteSpace(folder) && string.Equals(Normal(folder), here, StringComparison.OrdinalIgnoreCase);
+        if (Same(userFolder)) return true;
+        if (Same(machineFolder)) return false;
+        if (userFolder != null && machineFolder == null) return true;
+        if (machineFolder != null && userFolder == null) return false;
+        return baseDirectory.StartsWith(localAppData, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>"Inno Setup: App Path" of the uninstall entry in that hive (null when there is none).</summary>
+    private static string? UninstallPath(RegistryHive hive)
+    {
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+            using var entry = root.OpenSubKey(UninstallKey);
+            if (entry == null) return null;
+            return entry.GetValue("Inno Setup: App Path") as string ?? entry.GetValue("InstallLocation") as string ?? "";
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+    }
 
     public static bool CpuSensorService
     {
@@ -31,6 +68,8 @@ public static class AppInfo
         version = Version, firstRun, portable = AppPaths.Portable, isolated = AppPaths.Isolated,
         dataDir = redactPaths ? AppPaths.Root.Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%") : AppPaths.Root,
         perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates,
+        // "EmberDeck vollständig entfernen" only for copies installed by Setup (SelfRemoval).
+        canUninstall = SelfRemoval.Available,
     };
 
     /// <summary>Where Setup leaves the update choice of an installation for the signed-in user (HKCU).</summary>

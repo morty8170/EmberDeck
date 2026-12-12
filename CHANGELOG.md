@@ -12,6 +12,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   location, monitor, hotkeys, game processes, program paths and addresses of shortcuts, notes, checklists, picture
   folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
   complete backup.
+- **Settings → Help & info → Remove EmberDeck completely**: EmberDeck first takes back, for your Windows account, what
+  it changed (taskbar setting, autostart, Claude Code hooks), optionally deletes settings, dashboards and saved
+  credentials, and then starts the uninstaller. This also works when Windows asks for another administrator's password,
+  where the uninstaller alone would clean up the other account's profile.
 
 ### Changed
 
@@ -34,6 +38,22 @@ behaviour; a patch version (0.x.y) only fixes things.
   other window.
 - Automatic profiles (before a reset, a new setup or a restore) are marked **automatic**; the five newest are kept and
   they no longer count towards the twelve own profiles, so after about twelve resets a reset is no longer blocked.
+- Uninstalling EmberDeck always removes its Claude Code hooks, also when you keep your data or uninstall silently;
+  before, every Claude Code event kept starting PowerShell for nothing.
+- EmberDeck gives the Windows taskbar setting back whenever it closes and applies it again at the next start.
+- If the Microsoft Edge WebView2 Runtime is missing, EmberDeck now explains that at start and offers to open
+  Microsoft's download page instead of showing a technical error.
+- Automatic updates install a new version at the earliest 24 hours after its release, so a faulty release can be
+  withdrawn first. Until then the update notice says from when; **Update now** still installs at once.
+- With an installation for all users, the automatic update's countdown only starts while someone is using the PC:
+  Windows asks for permission, and the panel no longer waits locked behind an unanswered prompt.
+- If an update does not arrive (the installer fails, or EmberDeck comes back with the old version), EmberDeck now says
+  so after the next start and does not install that version by itself again. **Update now** retries it as a repair
+  with the installer it already downloaded and checked; a newer version installs automatically as usual.
+- After a failed update check (for example when the PC starts before the network), EmberDeck tries again after 30
+  minutes instead of 12 hours, then less often, and once more shortly after the PC wakes from sleep.
+- The app accepts updates signed with a second, offline reserve key once one is built in, so a lost or leaked release
+  key no longer has to mean a manual reinstall.
 
 ### Fixed
 
@@ -82,6 +102,34 @@ behaviour; a patch version (0.x.y) only fixes things.
   switched profiles, restored a backup or started over: the clean-up only looked at the profile being saved. It now
   keeps everything any profile, daily backup or kept unreadable profile still uses, waits 24 hours before removing a
   fresh choice, runs at most once an hour and removes nothing when one of these files cannot be read.
+- An automatic update could still start when a game was launched while the update was downloading; it now waits until
+  the game has ended.
+- **Just for me** installed into a folder of your own was updated as an installation for all users (with a Windows
+  prompt and possibly a second copy under Program Files). The type of installation now comes from where Setup
+  registered it.
+- Updates and the setup closed every program called EmberDeck.exe on the PC, including development copies and, with
+  administrator rights, other accounts' sessions; an update "just for me" failed while another account had EmberDeck
+  open. Only the EmberDeck of the installation being updated is closed now, and started again only if it was yours.
+- **Cancel** while the setup closed a running EmberDeck had no effect; the update went on. It now stops before any file
+  is replaced and starts EmberDeck and the CPU sensor service again.
+- If the CPU sensor service could not be started after an update, EmberDeck was not started again and the panel stayed
+  dark. EmberDeck now always restarts; the setup shows a note that CPU temperature and FPS through the service are
+  missing.
+- A setup started with **Run as administrator** started EmberDeck with administrator rights; it now starts it as the
+  signed-in user.
+- The uninstaller now closes a running EmberDeck of this installation first, so no program file stays in use and the
+  taskbar setting is not changed again afterwards.
+
+### Security
+
+- The downloaded update installer stays locked against changes until it has finished, including the moment Windows
+  restarts it with administrator rights after the permission prompt.
+- The elevated update installer no longer writes its log into EmberDeck's user-writable update folder, and the setup no
+  longer gives the elevated installer a log path in a folder it created beforehand.
+- The CPU temperature driver's installer (PawnIO) now runs from the installer's own protected temporary folder, after
+  its checksum is checked there, instead of next to the download in your temp folder.
+- Signed releases can be made mandatory once the code-signing certificate exists (`scripts/release/code-signing.json`);
+  until then nothing changes.
 
 ## [0.25.2] - 2026-12-12
 

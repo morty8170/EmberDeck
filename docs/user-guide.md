@@ -299,6 +299,9 @@ opens them.
 - A profile, backup or import with values this version does not know (for example from a newer version) still opens:
   unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
+- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, tap twice) takes back what
+  EmberDeck changed for your Windows account (taskbar setting, autostart, Claude Code hooks), optionally deletes
+  settings, dashboards and saved credentials, and then starts the uninstaller.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. It offers the
   latest backups or a fresh start instead. If the interface itself could not finish starting, it saves nothing and
   offers **Load again**.
@@ -309,10 +312,18 @@ opens them.
 
 - **Updates**: **Automatic** (default), **Manual** or **Off**; also offered in the installer (**Install updates
   automatically**) and at the end of the setup. **Automatic** and **Manual** ask GitHub about every 12 hours for the latest
-  stable release; with **Off** EmberDeck contacts GitHub only when you tap **Check now**.
-- **Automatic**: when an update is out, a card on the dashboard counts down 60 seconds and then installs it. **Update
-  now** starts at once, **Later** waits 6 hours. It never starts during a game, during the setup, the tour or while you
-  edit the layout. If an installation fails, EmberDeck falls back to the notice until the next check.
+  stable release; with **Off** EmberDeck contacts GitHub only when you tap **Check now**. If a check fails (for
+  example the PC started without network), EmberDeck tries again after 30 minutes, then less often, and once more
+  shortly after the PC wakes from sleep.
+- **Automatic**: a new version is installed by itself at the earliest 24 hours after it was released (time to withdraw
+  a faulty release first); until then the notice says from when, and **Update now** installs it right away. Then a card
+  on the dashboard counts down 60 seconds and installs it. **Update now** starts at once, **Later** waits 6 hours. It
+  never starts during a game (also not when a game starts while the update downloads: it then waits until the game has
+  ended), during the setup, the tour or while you edit the layout. With an installation for all users, Windows asks
+  for permission, so the countdown only starts while someone is using the PC.
+- If an update does not arrive (the installer fails, or EmberDeck comes back with the old version), EmberDeck says so
+  and does not install that version by itself again. **Update now** tries once more as a repair, using the installer it
+  already checked; a newer version installs automatically as usual.
 - **Update now** downloads the release's silent installer, its checksum list and the signature of that list. EmberDeck
   installs only when the signature matches the release key built into EmberDeck and the installer matches its
   checksum; otherwise nothing runs and it says why. The deck then shows **Installing update** while the installer
@@ -362,6 +373,6 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Home Assistant | Address, token, entities, test |
 | Notifications | Sources, pop-ups, sound, do not disturb |
 | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report, reset, data folder, licences |
+| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report, reset, data folder, licences, removing EmberDeck completely |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

@@ -257,17 +257,36 @@ public static class Engine
         return hash;
     }
 
-    /// <summary>A new folder with an unpredictable name for the engine's log: the elevated engine never writes to a
-    /// path another program could have prepared (link) beforehand.</summary>
-    private static string NewLogPath()
+    /// <summary>
+    /// The engine's own log. No /LOG path is passed: a folder this window creates could be swapped for a link while
+    /// Windows asks for admin rights, and the elevated engine would then write wherever it points. Inno (SetupLogging)
+    /// creates "Setup Log yyyy-mm-dd #nnn.txt" in the temp folder itself and never opens an existing file for it; this
+    /// finds the newest one written since the engine started (empty when it is in another account's temp folder).
+    /// </summary>
+    internal static string FindInnoLog(string folder, DateTime since)
     {
-        var folder = Path.Combine(Path.GetTempPath(), $"EmberDeck-Setup-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N").Substring(0, 8)}");
-        if (Directory.Exists(folder)) throw new IOException("Protokollordner existiert bereits.");
-        Directory.CreateDirectory(folder);
-        return Path.Combine(folder, "setup.log");
+        try
+        {
+            return new DirectoryInfo(folder).EnumerateFiles("Setup Log *.txt")
+                .Where(f => f.LastWriteTime >= since.AddSeconds(-2) && (f.Attributes & FileAttributes.ReparsePoint) == 0)
+                .OrderByDescending(f => f.LastWriteTime).Select(f => f.FullName).FirstOrDefault() ?? "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return ""; }
     }
 
-    public sealed class Result { public int ExitCode; public string LogPath = ""; public string? Error; public bool Cancelled; }
+    /// <summary>The last "warning …" line of the progress file: something went wrong that did not stop the installation
+    /// (e.g. the CPU sensor service did not start).</summary>
+    internal static string? WarningFrom(string progressFile)
+    {
+        try
+        {
+            if (!File.Exists(progressFile)) return null;
+            return File.ReadAllLines(progressFile).LastOrDefault(l => l.StartsWith("warning ", StringComparison.Ordinal))?.Substring(8);
+        }
+        catch (IOException) { return null; }
+    }
+
+    public sealed class Result { public int ExitCode; public string LogPath = ""; public string? Error; public bool Cancelled; public string? Warning; }
 
     /// <summary>Asks a running installation to stop: before copying it ends without changes; while a new installation
     /// copies, the engine rolls back what it copied (installer/EmberDeck.iss, CheckCancel).</summary>
@@ -330,13 +349,15 @@ public static class Engine
 
     private static async Task<Result> RunEngineAsync(string engine, string folder, PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token, string? pawnIo, CancelSignal cancel)
     {
-        var log = NewLogPath();
+        var started = DateTime.Now;
+        // Progress and cancel files sit in the engine's own folder, which cannot be renamed or replaced while the
+        // locked engine.exe in it is open.
         var progressFile = Path.Combine(folder, "progress.txt");
         // /SILENT with an invisible Inno window (/HIDDENUI=1) instead of /VERYSILENT: only then does Inno honour a cancel
         // and roll back. /CANCELFILE is how this window asks; /ALLOWCANCEL only for a new installation, because Inno
-        // does not restore files an update has already replaced.
+        // does not restore files an update has already replaced. No /LOG path (FindInnoLog).
         var args = new List<string> { "/SILENT", "/HIDDENUI=1", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOAPPRESTART=1",
-            $"/LOG=\"{log}\"", $"/PROGRESSFILE=\"{progressFile}\"", $"/DIR=\"{options.Directory}\"", $"/CANCELFILE=\"{cancel.File}\"",
+            $"/PROGRESSFILE=\"{progressFile}\"", $"/DIR=\"{options.Directory}\"", $"/CANCELFILE=\"{cancel.File}\"",
             // Messages from the engine and the uninstaller follow the language chosen in this window.
             "/LANG=" + L.InnoName };
         // An update keeps the earlier choices (Inno remembers them); a new installation passes the options.
@@ -351,12 +372,12 @@ public static class Engine
         try { process = Process.Start(start) ?? throw new InvalidOperationException(L.T("Setup konnte nicht gestartet werden.", "Setup could not be started.")); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            if (cancel.Requested) return new Result { ExitCode = 2, LogPath = log, Cancelled = true, Error = CancelledText(options.Update) };
-            return new Result { ExitCode = -1223, LogPath = log, Error = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”.") };
+            if (cancel.Requested) return new Result { ExitCode = 2, Cancelled = true, Error = CancelledText(options.Update) };
+            return new Result { ExitCode = -1223, Error = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”.") };
         }
         catch (Win32Exception ex) when (BlockedByWindows(ex))
         {
-            return new Result { ExitCode = -ex.NativeErrorCode, LogPath = log, Error = BlockedText };
+            return new Result { ExitCode = -ex.NativeErrorCode, Error = BlockedText };
         }
         var read = 0;
         while (!process.HasExited)
@@ -366,7 +387,8 @@ public static class Engine
             read = ReadProgress(progressFile, read, progress);
         }
         ReadProgress(progressFile, read, progress);
-        var result = new Result { ExitCode = process.ExitCode, LogPath = log };
+        var log = FindInnoLog(Path.GetTempPath(), started);
+        var result = new Result { ExitCode = process.ExitCode, LogPath = log, Warning = WarningFrom(progressFile) };
         if (result.ExitCode != 0 && IsCancelExit(result.ExitCode, cancel.Requested)) { result.Cancelled = true; result.Error = CancelledText(options.Update); }
         else if (result.ExitCode != 0) result.Error = ErrorText(result.ExitCode, progressFile, log);
         return result;
@@ -497,13 +519,39 @@ public static class Engine
         "Windows hat den Start blockiert (Smart App Control oder eine andere Windows-Richtlinie). EmberDeck ist noch nicht signiert; solange Smart App Control eingeschaltet ist, lässt Windows es nicht starten.",
         "Windows blocked the start (Smart App Control or another Windows policy). EmberDeck is not code-signed yet; while Smart App Control is on, Windows does not let it start.");
 
-    /// <summary>Starts the installed EmberDeck without admin rights (Setup itself runs as the signed-in user).
+    /// <summary>Starts the installed EmberDeck without admin rights (Setup itself normally runs as the signed-in user).
     /// <paramref name="language"/> ("de"/"en") preselects the language of EmberDeck's own first-run setup.</summary>
     public static void StartApp(string directory, bool testBuild, string language = "de")
     {
+        var start = AppStart(directory, testBuild, language, RunsElevated());
+        if (start != null) Process.Start(start);
+    }
+
+    /// <summary>
+    /// How EmberDeck is started. Setup started "as administrator" would pass its admin token on, and EmberDeck would
+    /// then start shortcuts, games and the AI tools elevated and refuse the Discord pipe. Elevated, the program is handed
+    /// to the desktop's Explorer, which starts it as the signed-in user (Explorer passes no arguments, so EmberDeck then
+    /// opens with its own first-run check and the Windows language). Null when the program is missing.
+    /// </summary>
+    internal static ProcessStartInfo? AppStart(string directory, bool testBuild, string language, bool elevated)
+    {
         var exe = Path.Combine(directory, "EmberDeck.exe");
+        if (!File.Exists(exe)) return null;
+        if (elevated)
+            return new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + exe + "\"") { UseShellExecute = false, WorkingDirectory = directory };
         // A test build starts with its own data folder, so it never reads or writes the real profile.
         var args = (testBuild ? $"--first-run \"--data-dir={Path.Combine(Path.GetTempPath(), "EmberDeckTestData")}\"" : "--first-run") + (language is "en" ? " --language=en" : " --language=de");
-        if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = directory });
+        return new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = directory };
+    }
+
+    /// <summary>This process has an elevated (administrator) token.</summary>
+    internal static bool RunsElevated()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch (System.Security.SecurityException) { return false; }
     }
 }

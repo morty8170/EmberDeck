@@ -6,36 +6,72 @@ using System.Security.Cryptography;
 
 namespace EmberDeck.Services;
 
+/// <summary>Starts the verified installer. Behind an interface so tests can see what would run without running it.</summary>
+internal interface IInstallerLauncher
+{
+    /// <summary>Starts the installer (throws like <see cref="Process.Start(ProcessStartInfo)"/>, e.g. Win32Exception 1223
+    /// when Windows refuses) and returns a task that ends with its exit code.</summary>
+    Task<int> Start(ProcessStartInfo start);
+}
+
+internal sealed class ProcessLauncher : IInstallerLauncher
+{
+    public Task<int> Start(ProcessStartInfo start)
+    {
+        var process = Process.Start(start) ?? throw new InvalidOperationException("Der Installer konnte nicht gestartet werden.");
+        return Task.Run(() => { using (process) { process.WaitForExit(); return process.ExitCode; } });
+    }
+}
+
 /// <summary>
 /// Updates from the GitHub releases of EmberDeck (docs/user-guide.md, "Updates"; privacy: docs/PRIVACY.md).
 /// The check asks api.github.com for the latest stable release. Installing downloads that release's silent installer,
-/// SHA256SUMS.txt and SHA256SUMS.txt.sig, verifies the list against the release signing key built in here (ECDSA P-256
-/// over SHA-256, scripts/release/UpdateSigningKey.ps1) and the installer against the list, and only then runs it. The
-/// installer closes EmberDeck, updates it in place (settings stay) and starts it again. Without a valid signature
-/// nothing runs. Portable copies and copies with their own data folder only show the notice (they update by hand).
-/// Status texts are German like every host text; the interface translates them.
+/// SHA256SUMS.txt and SHA256SUMS.txt.sig, verifies the list against a release signing key built in here (ECDSA P-256
+/// over SHA-256, scripts/release/UpdateSigningKey.ps1; the active key or the offline reserve key) and the installer
+/// against the list, and only then runs it. The installer closes EmberDeck, updates it in place (settings stay) and
+/// starts it again. Without a valid signature nothing runs. Portable copies and copies with their own data folder only
+/// show the notice (they update by hand). Status texts are German like every host text; the interface translates them.
 /// </summary>
 public sealed class UpdateService : IDisposable
 {
     public const string Repository = "morty8170/EmberDeck";
     /// <summary>Public half of the release signing key: X and Y of a P-256 point, base64.</summary>
     internal const string PublicKey = "0vBtEl4fPUS/1FUQnZoahPNNKTomNUkHFFW163IPNdTm3iXZand/b/6qZicZ8rIlJTdA8Aa1Ex3rG7nl5N/UQA==";
+    /// <summary>Public half of the offline reserve key (UpdateSigningKey.ps1 -NewReserve; empty until it exists). A release
+    /// signed with it is accepted as well, so a lost or compromised active key can be replaced without a manual reinstall.</summary>
+    internal const string ReservePublicKey = "";
     private const long MaxInstaller = 300L << 20, MaxSums = 64 << 10, MaxSignature = 1 << 10;
+    /// <summary>Automatic installation only for releases at least this old: time to pull a broken release first.</summary>
+    internal static readonly TimeSpan MinimumAge = TimeSpan.FromHours(24);
+    private static readonly TimeSpan Interval = TimeSpan.FromHours(12), FirstRetry = TimeSpan.FromMinutes(30);
+    private const string SumsName = "SHA256SUMS.txt", SignatureName = "SHA256SUMS.txt.sig", AttemptName = "attempt.json";
 
     private readonly HttpClient _http;
-    private readonly byte[] _publicKey;
+    private readonly byte[][] _publicKeys;
     private readonly string _current;
     private readonly SemaphoreSlim _busy = new(1, 1);
     private string _status = "idle";
-    private string? _latest, _notes, _page, _error;
-    private DateTimeOffset? _checkedAt;
+    private string? _latest, _notes, _page, _error, _failedVersion, _deferred;
+    private DateTimeOffset? _checkedAt, _publishedAt, _nextCheckAt;
+    private int _failedChecks;
     private int? _progress;
     private Dictionary<string, (string url, long size)> _assets = new(StringComparer.Ordinal);
 
     public event Action? Changed;
 
+    // Seams for tests; the app uses the defaults.
+    internal Func<DateTimeOffset> Now { get; init; } = () => DateTimeOffset.UtcNow;
+    internal IInstallerLauncher Launcher { get; init; } = new ProcessLauncher();
+    internal Func<string> UpdatesRoot { get; init; } = () => AppPaths.FilePath("updates");
+    internal Func<bool> Installable { get; init; } = () => CanInstall;
+    internal Func<bool> Isolated { get; init; } = () => AppPaths.Isolated;
+    internal Func<bool> PerUser { get; init; } = () => AppInfo.PerUser;
+
     // Redirects are followed by hand (GetAsync below), only over HTTPS and only to GitHub's own hosts.
-    public UpdateService() : this(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(10) }, PublicKey, AppInfo.Version) { }
+    public UpdateService() : this(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(10) }, [PublicKey, ReservePublicKey], AppInfo.Version)
+    {
+        ReviewAttempt();
+    }
     private static readonly HashSet<string> Hosts = new(StringComparer.OrdinalIgnoreCase) { "api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com" };
     internal static bool AllowedUrl(Uri url) => url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort && Hosts.Contains(url.Host);
     private async Task<HttpResponseMessage> GetAsync(string url, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead)
@@ -55,10 +91,11 @@ public sealed class UpdateService : IDisposable
         }
         throw new UpdateException("Zu viele Weiterleitungen beim Laden des Updates.");
     }
-    internal UpdateService(HttpClient http, string publicKey, string current)
+    internal UpdateService(HttpClient http, string publicKey, string current) : this(http, [publicKey], current) { }
+    internal UpdateService(HttpClient http, string[] publicKeys, string current)
     {
         _http = http;
-        _publicKey = string.IsNullOrEmpty(publicKey) ? [] : Convert.FromBase64String(publicKey);
+        _publicKeys = publicKeys.Where(k => !string.IsNullOrEmpty(k)).Select(Convert.FromBase64String).ToArray();
         _current = current;
         // GitHub asks every client for a User-Agent; this one names only the program and its version.
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EmberDeck", current));
@@ -67,21 +104,30 @@ public sealed class UpdateService : IDisposable
 
     /// <summary>Installed copies update themselves; portable and test copies only get the notice.</summary>
     public static bool CanInstall => !AppPaths.Isolated && !AppPaths.Portable;
-    /// <summary>Automatic checks: once a while after start, then every 12 hours; never in copies with their own data folder.</summary>
-    public bool Due => !AppPaths.Isolated && _status is not ("checking" or "downloading" or "verifying" or "installing")
-        && (_checkedAt == null ? DateTimeOffset.UtcNow - Started > TimeSpan.FromSeconds(45) : DateTimeOffset.UtcNow - _checkedAt > TimeSpan.FromHours(12));
+    /// <summary>Automatic checks: once a while after start, then every 12 hours. After a failed check (offline at start,
+    /// GitHub not reachable) again after 30 minutes, doubling up to 12 hours; when GitHub limits the requests, 12 hours.
+    /// Never in copies with their own data folder.</summary>
+    public bool Due => !Isolated() && _status is not ("checking" or "downloading" or "verifying" or "installing")
+        && (_checkedAt == null ? Now() - Started > TimeSpan.FromSeconds(45) : Now() >= (_nextCheckAt ?? _checkedAt + Interval));
     private static readonly DateTimeOffset Started = DateTimeOffset.UtcNow;
+
+    /// <summary>Back from sleep: the network is usually up again a moment later, so check once soon.</summary>
+    public void Resumed()
+    {
+        if (_checkedAt != null) _nextCheckAt = Now() + TimeSpan.FromMinutes(1);
+    }
 
     public JsonObject Snapshot() => new()
     {
         ["status"] = _status, ["current"] = _current, ["latest"] = _latest, ["notes"] = _notes, ["page"] = _page,
-        ["error"] = _error, ["checkedAt"] = _checkedAt, ["progress"] = _progress, ["canInstall"] = CanInstall,
+        ["error"] = _error, ["checkedAt"] = _checkedAt, ["progress"] = _progress, ["canInstall"] = Installable(),
+        ["publishedAt"] = _publishedAt, ["failedVersion"] = _failedVersion, ["deferred"] = _deferred, ["perUser"] = PerUser(),
     };
 
     /// <summary>
     /// Automatic checks unless the update mode is "off" (settings.updateMode "auto" | "manual" | "off", missing =
     /// "auto"; profiles before 0.17: updateCheck false = off). Installing in mode "auto" is started by the interface
-    /// after its countdown, through the same "update.install" as by hand.
+    /// after its countdown, through the same "update.install" (with "automatic") as by hand.
     /// </summary>
     public static bool Enabled(JsonNode? profile)
     {
@@ -101,30 +147,45 @@ public sealed class UpdateService : IDisposable
         {
             Set("checking");
             using var response = await GetAsync($"https://api.github.com/repos/{Repository}/releases/latest");
-            if (response.StatusCode == HttpStatusCode.NotFound) { _latest = null; _checkedAt = DateTimeOffset.UtcNow; Set("current"); return Snapshot(); }
-            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) throw new UpdateException("GitHub begrenzt gerade die Anfragen. Später erneut versuchen.");
+            if (response.StatusCode == HttpStatusCode.NotFound) { _latest = null; Checked(true); Set("current"); return Snapshot(); }
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) throw new RateLimitException();
             response.EnsureSuccessStatusCode();
             var release = JsonNode.Parse(await ReadLimitedAsync(response, 1 << 20)) ?? throw new UpdateException("Antwort von GitHub ist nicht lesbar.");
             Apply(release);
-            _checkedAt = DateTimeOffset.UtcNow;
+            Checked(true);
             Set(_latest != null && IsNewer(_latest, _current) ? "available" : "current");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or JsonException or InvalidOperationException)
         {
             Log.Error("update-check", ex);
-            _checkedAt = DateTimeOffset.UtcNow;
+            // A rate limit is no reason to ask sooner; a network failure is.
+            Checked(ex is RateLimitException);
             Fail(ex is UpdateException ? ex.Message : "Update-Prüfung fehlgeschlagen. Verbindung prüfen und erneut versuchen.");
         }
         finally { _busy.Release(); }
         return Snapshot();
     }
 
+    private void Checked(bool regular)
+    {
+        var now = Now();
+        _checkedAt = now;
+        if (regular) { _failedChecks = 0; _nextCheckAt = now + Interval; return; }
+        _failedChecks++;
+        var wait = TimeSpan.FromTicks(FirstRetry.Ticks << Math.Min(_failedChecks - 1, 5));
+        _nextCheckAt = now + (wait < Interval ? wait : Interval);
+    }
+
     /// <summary>Reads a release: stable "vX.Y.Z" only, download links and the page only from this repository.</summary>
     internal void Apply(JsonNode release)
     {
         var tag = release["tag_name"]?.GetValue<string>() ?? "";
-        if (release["draft"]?.GetValue<bool>() == true || release["prerelease"]?.GetValue<bool>() == true || !TryVersion(tag, out var version)) { _latest = null; return; }
+        if (release["draft"]?.GetValue<bool>() == true || release["prerelease"]?.GetValue<bool>() == true || !TryVersion(tag, out var version)) { _latest = null; _publishedAt = null; return; }
+        if (version != _latest) _deferred = null;
         _latest = version;
+        // Without a publication time the interface never installs automatically (only by hand).
+        _publishedAt = release["published_at"] is JsonValue published && published.TryGetValue<string>(out var text)
+            && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null;
         var notes = release["body"]?.GetValue<string>() ?? "";
         _notes = notes.Length > 4000 ? notes[..4000] + " …" : notes;
         var page = release["html_url"]?.GetValue<string>();
@@ -140,10 +201,15 @@ public sealed class UpdateService : IDisposable
         }
     }
 
-    /// <summary>Downloads, verifies and runs the update. Returns the state; on success the installer takes over.</summary>
-    public async Task<JsonObject> InstallAsync()
+    /// <summary>
+    /// Downloads, verifies and runs the update. Returns the state; on success the installer takes over. A verified
+    /// installer of the same version that is still on disk (after a failed attempt or a postponed automatic update) is
+    /// checked again and used without a new download. <paramref name="automatic"/> (the countdown of mode "auto"):
+    /// when <paramref name="gameRunning"/> reports a game right before the start, nothing runs and the update waits.
+    /// </summary>
+    public async Task<JsonObject> InstallAsync(bool automatic = false, Func<bool>? gameRunning = null)
     {
-        if (!CanInstall) throw new InvalidOperationException("Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Bitte die neue Version von GitHub laden.");
+        if (!Installable()) throw new InvalidOperationException("Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Bitte die neue Version von GitHub laden.");
         if (_status != "available" || _latest == null) throw new InvalidOperationException("Kein Update verfügbar.");
         if (!await _busy.WaitAsync(0)) return Snapshot();
         FileStream? locked = null;
@@ -151,41 +217,79 @@ public sealed class UpdateService : IDisposable
         {
             var version = _latest;
             var installerName = $"EmberDeck-Setup-{version}-silent.exe";
-            // A fresh folder with an unpredictable name; older update downloads are removed first.
-            var root = AppPaths.FilePath("updates");
+            var root = UpdatesRoot();
             Directory.CreateDirectory(root);
-            foreach (var old in Directory.EnumerateDirectories(root)) try { Directory.Delete(old, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            var folder = Path.Combine(root, version + "-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant());
-            Directory.CreateDirectory(folder);
-            Set("downloading", 0);
-            var sums = await DownloadAsync("SHA256SUMS.txt", MaxSums, null);
-            var signature = await DownloadAsync("SHA256SUMS.txt.sig", MaxSignature, null);
-            var installer = Path.Combine(folder, installerName);
-            await using (var file = new FileStream(installer, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                await DownloadToAsync(installerName, MaxInstaller, file);
+            var kept = KeptFolder(root, version, installerName);
+            // Older update downloads are removed first; a complete download of this version stays for a second try.
+            foreach (var old in Directory.EnumerateDirectories(root))
+                if (!string.Equals(old, kept, StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(old, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            _deferred = null;
+            string installer, folder;
+            byte[] sums, signature;
+            if (kept != null)
+            {
+                folder = kept;
+                installer = Path.Combine(folder, installerName);
+                sums = await File.ReadAllBytesAsync(Path.Combine(folder, SumsName));
+                signature = await File.ReadAllBytesAsync(Path.Combine(folder, SignatureName));
+            }
+            else
+            {
+                // A fresh folder with an unpredictable name.
+                folder = Path.Combine(root, version + "-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant());
+                Directory.CreateDirectory(folder);
+                Set("downloading", 0);
+                sums = await DownloadAsync(SumsName, MaxSums);
+                signature = await DownloadAsync(SignatureName, MaxSignature);
+                installer = Path.Combine(folder, installerName);
+                await using (var file = new FileStream(installer, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    await DownloadToAsync(installerName, MaxInstaller, file);
+                await File.WriteAllBytesAsync(Path.Combine(folder, SumsName), sums);
+                await File.WriteAllBytesAsync(Path.Combine(folder, SignatureName), signature);
+            }
             Set("verifying");
-            // The installer stays locked against changes from the check until Windows has started it.
+            // The installer stays locked against changes from the check until it has ended (also across the elevated
+            // restart Windows does after the UAC prompt): FileShare.Read lets Windows run it, nobody can replace it.
             locked = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
-            Verify(sums, signature, installerName, await SHA256.HashDataAsync(locked));
+            try { Verify(sums, signature, installerName, await SHA256.HashDataAsync(locked)); }
+            catch (UpdateException) when (kept != null)
+            {
+                // A kept copy that no longer matches is thrown away; the next attempt downloads again.
+                locked.Dispose(); locked = null;
+                try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                throw;
+            }
+            // Mode "auto" never starts while a game runs, also not when the game started during the download.
+            if (automatic && gameRunning?.Invoke() == true)
+            {
+                _deferred = "game";
+                Set("available");
+                return Snapshot();
+            }
             Set("installing");
-            Launch(installer, folder);
+            WriteAttempt(root, version);
+            Launch(installer, folder, locked, version);
+            locked = null; // handed over: released when the installer has ended
             return Snapshot();
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
+            ForgetAttempt();
             Set("available"); _error = "Update abgebrochen: Die Windows-Bestätigung wurde abgelehnt."; Changed?.Invoke();
             return Snapshot();
         }
         // The installer is not code-signed yet: with Smart App Control on, Windows refuses to start it.
         catch (System.ComponentModel.Win32Exception ex) when (AppControl.Blocked(ex))
         {
+            ForgetAttempt();
             Log.Error("update-install", ex);
             AppControl.Record("update", ex);
             Fail(AppControl.UpdateMessage);
             return Snapshot();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException or UnauthorizedAccessException or CryptographicException or FormatException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException or UnauthorizedAccessException or CryptographicException or FormatException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
+            ForgetAttempt();
             Log.Error("update-install", ex);
             Fail(ex is UpdateException ? ex.Message : "Update fehlgeschlagen. Nichts wurde verändert; später erneut versuchen oder die neue Version von GitHub laden.");
             return Snapshot();
@@ -193,13 +297,19 @@ public sealed class UpdateService : IDisposable
         finally { locked?.Dispose(); _busy.Release(); }
     }
 
-    /// <summary>Signature of SHA256SUMS.txt, then the installer's hash from that list. Throws when anything does not match.</summary>
+    /// <summary>A folder of an earlier download of this version that still holds installer, list and signature.</summary>
+    private static string? KeptFolder(string root, string version, string installerName) =>
+        Directory.EnumerateDirectories(root, version + "-*").FirstOrDefault(folder =>
+            File.Exists(Path.Combine(folder, installerName)) && File.Exists(Path.Combine(folder, SumsName)) && File.Exists(Path.Combine(folder, SignatureName)));
+
+    /// <summary>Signature of SHA256SUMS.txt (active or reserve key), then the installer's hash from that list. Throws
+    /// when anything does not match.</summary>
     internal void Verify(byte[] sums, byte[] signature, string installerName, byte[] installerHash)
     {
-        if (_publicKey.Length != 64) throw new UpdateException("Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.");
+        var keys = _publicKeys.Where(k => k.Length == 64).ToArray();
+        if (keys.Length == 0) throw new UpdateException("Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.");
         var raw = Convert.FromBase64String(System.Text.Encoding.ASCII.GetString(signature).Trim());
-        using var ecdsa = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new ECPoint { X = _publicKey[..32], Y = _publicKey[32..] } });
-        if (raw.Length != 64 || !ecdsa.VerifyData(sums, raw, HashAlgorithmName.SHA256))
+        if (raw.Length != 64 || !keys.Any(key => SignedWith(key, sums, raw)))
             throw new UpdateException("Die Signatur des Updates ist ungültig. Es wurde nichts installiert.");
         var expected = System.Text.Encoding.UTF8.GetString(sums).Split('\n')
             .Select(line => line.Trim().Split((char[])[' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries))
@@ -207,6 +317,11 @@ public sealed class UpdateService : IDisposable
         if (expected == null) throw new UpdateException("Das Update enthält keine Prüfsumme für den Installer. Es wurde nichts installiert.");
         if (!string.Equals(expected, Convert.ToHexString(installerHash), StringComparison.OrdinalIgnoreCase))
             throw new UpdateException("Die Prüfsumme des Installers stimmt nicht. Es wurde nichts installiert.");
+    }
+    private static bool SignedWith(byte[] key, byte[] data, byte[] signature)
+    {
+        using var ecdsa = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new ECPoint { X = key[..32], Y = key[32..] } });
+        return ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256);
     }
 
     /// <summary>The release page, only when it lies in this repository.</summary>
@@ -217,30 +332,104 @@ public sealed class UpdateService : IDisposable
         return true;
     }
 
-    private void Launch(string installer, string folder)
+    private void Launch(string installer, string folder, FileStream locked, string version)
     {
         // Same scope as the installed copy; the engine closes EmberDeck, updates it and starts it again. /VERYSILENT: no
         // setup window on the main screen, the interface shows its own "installing" screen instead.
         // Never started with "runas": the engine elevates itself (UAC) and then still knows the signed-in user, so it
         // starts EmberDeck again WITHOUT admin rights. Started elevated, Inno had no original user and EmberDeck came back
         // with admin rights, where the owner check of the Discord pipe (and other per-user checks) refuse the connection.
-        var log = Path.Combine(folder, "setup.log");
-        var args = $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG={(Loc.English ? "english" : "german")} {(AppInfo.PerUser ? "/CURRENTUSER" : "/ALLUSERS")} /LOG=\"{log}\"";
-        var start = new ProcessStartInfo(installer, args) { UseShellExecute = true, WorkingDirectory = folder };
-        var process = Process.Start(start) ?? throw new UpdateException("Der Installer konnte nicht gestartet werden.");
-        // When the engine ends while this EmberDeck still runs, nothing was installed (UAC declined, engine error).
-        _ = Task.Run(() =>
+        // No /LOG path: the elevated engine must not write to a file in this user-writable folder; Inno keeps its own log
+        // ("Setup Log …") in the Windows temp folder.
+        var args = $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG={(Loc.English ? "english" : "german")} {(PerUser() ? "/CURRENTUSER" : "/ALLUSERS")}";
+        Task<int> exit;
+        try { exit = Launcher.Start(new ProcessStartInfo(installer, args) { UseShellExecute = true, WorkingDirectory = folder }); }
+        catch { locked.Dispose(); throw; }
+        // When the engine ends while this EmberDeck still runs, nothing was installed (UAC declined, engine error). The
+        // verified installer stays for a repair attempt by hand; this version is not installed automatically again.
+        _ = exit.ContinueWith(task =>
         {
-            int code;
-            using (process) { process.WaitForExit(); code = process.ExitCode; }
+            locked.Dispose();
+            var code = task.IsCompletedSuccessfully ? task.Result : -1;
             if (_status != "installing") return;
+            if (code is not 0) MarkFailed(version);
             Set("available");
-            _error = code is 0 ? null : "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll im Ordner „updates“).";
+            _error = code is 0 ? null : "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll „Setup Log …“ im Temp-Ordner von Windows).";
             Changed?.Invoke();
-        });
+        }, TaskScheduler.Default);
     }
 
-    private async Task<byte[]> DownloadAsync(string name, long limit, Stream? target)
+    // ---------- attempt record: did the last update arrive? ----------
+
+    private string AttemptPath => Path.Combine(UpdatesRoot(), AttemptName);
+
+    private void WriteAttempt(string root, string version)
+    {
+        try
+        {
+            var count = ReadAttempt() is { } previous && previous.version == version ? previous.count + 1 : 1;
+            File.WriteAllText(Path.Combine(root, AttemptName), new JsonObject { ["version"] = version, ["at"] = Now(), ["count"] = count, ["failed"] = false }.ToJsonString());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("update-attempt", ex); }
+    }
+
+    private (string version, int count, bool failed)? ReadAttempt()
+    {
+        try
+        {
+            if (!File.Exists(AttemptPath)) return null;
+            var node = JsonNode.Parse(File.ReadAllText(AttemptPath));
+            var version = node?["version"]?.GetValue<string>();
+            if (version == null || !TryVersion(version, out _)) return null;
+            return (version, node?["count"]?.GetValue<int>() ?? 1, node?["failed"]?.GetValue<bool>() == true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) { return null; }
+    }
+
+    /// <summary>The installer did not start after all: no attempt to review at the next start (a version that had
+    /// already failed stays marked).</summary>
+    private void ForgetAttempt()
+    {
+        if (ReadAttempt() is not { failed: false } attempt) return;
+        if (attempt.version == _failedVersion) { MarkFailed(attempt.version); return; }
+        try { File.Delete(AttemptPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private void MarkFailed(string version)
+    {
+        _failedVersion = version;
+        try
+        {
+            var count = ReadAttempt() is { } previous && previous.version == version ? previous.count : 1;
+            File.WriteAllText(AttemptPath, new JsonObject { ["version"] = version, ["at"] = Now(), ["count"] = count, ["failed"] = true }.ToJsonString());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("update-attempt", ex); }
+    }
+
+    /// <summary>
+    /// At start: compares the version an update was meant to install with this one. Arrived: the record and the kept
+    /// download go. Not arrived (the installer failed after it had closed EmberDeck): this version is remembered as
+    /// failed, so mode "auto" does not try it again; "Jetzt aktualisieren" stays possible and reuses the kept installer.
+    /// </summary>
+    internal void ReviewAttempt()
+    {
+        if (ReadAttempt() is not { } attempt) return;
+        if (!IsNewer(attempt.version, _current))
+        {
+            try
+            {
+                File.Delete(AttemptPath);
+                foreach (var folder in Directory.EnumerateDirectories(UpdatesRoot())) try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return;
+        }
+        Log.Error("update-attempt", new InvalidOperationException($"Update auf {attempt.version} nicht angekommen (installiert: {_current}, Versuch {attempt.count})."));
+        MarkFailed(attempt.version);
+    }
+
+    private async Task<byte[]> DownloadAsync(string name, long limit)
     {
         using var memory = new MemoryStream();
         await DownloadToAsync(name, limit, memory);
@@ -290,5 +479,6 @@ public sealed class UpdateService : IDisposable
     public void Dispose() { _http.Dispose(); _busy.Dispose(); }
 
     /// <summary>A failure with a message for the person (German like every host text).</summary>
-    private sealed class UpdateException(string message) : Exception(message);
+    private class UpdateException(string message) : Exception(message);
+    private sealed class RateLimitException() : UpdateException("GitHub begrenzt gerade die Anfragen. Später erneut versuchen.");
 }

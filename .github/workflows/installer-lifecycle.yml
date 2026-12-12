@@ -1,0 +1,61 @@
+# Installer lifecycle on a throwaway GitHub-hosted Windows runner (a fresh VM with admin rights that is discarded after
+# the job): installation for all users with the CPU sensor service, upgrade from the previous release, cancel before
+# anything is replaced, other EmberDeck copies left alone, uninstall with cleanup (service, Claude hooks, taskbar).
+# Only for version tags and by hand, not on every push. Read-only token, pinned actions, no persisted credentials.
+# scripts/Test-Installer.ps1 -Lifecycle refuses to run anywhere but such a runner (never on a developer PC).
+name: installer-lifecycle
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: installer-lifecycle-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lifecycle:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # No dependency cache in a tag-triggered job (cache poisoning); npm ci downloads from the lock file.
+          package-manager-cache: false
+      - name: Install Inno Setup 7 (pinned to the version the installer is built with locally)
+        run: choco install innosetup --version 7.1.1 --no-progress -y
+      - name: Install pinned scanners (syft for the SBOM; SHA-256 checked)
+        shell: pwsh
+        run: ./scripts/security/Install-SecurityTools.ps1 -SkipPython
+      - name: Build the installer (unsigned; CI check only, never published)
+        shell: pwsh
+        run: ./scripts/Build.ps1 -Installer -AllowUnsigned
+      - name: Previous release as upgrade source (checksum and update signature verified)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $current = ([xml](Get-Content -LiteralPath 'src/EmberDeck/EmberDeck.csproj' -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $tag = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName' |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and $_ -ne "v$current" } | Select-Object -First 1
+          if (-not $tag) { Write-Host 'No earlier release: the upgrade step is skipped.'; exit 0 }
+          New-Item -ItemType Directory -Force artifacts/previous | Out-Null
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --dir artifacts/previous --pattern '*-silent.exe' --pattern 'SHA256SUMS.txt' --pattern 'SHA256SUMS.txt.sig'
+          if ($LASTEXITCODE) { throw "Download of $tag failed" }
+          powershell -NoProfile -File scripts/release/UpdateSigningKey.ps1 -Verify artifacts/previous
+          if ($LASTEXITCODE) { throw "Update signature of $tag is not valid" }
+          $installer = Get-ChildItem artifacts/previous -Filter '*-silent.exe' | Select-Object -First 1
+          $expected = (Get-Content artifacts/previous/SHA256SUMS.txt | Where-Object { $_ -match [regex]::Escape($installer.Name) + '$' }) -split '\s+' | Select-Object -First 1
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $installer.FullName).Hash -ne $expected) { throw "Checksum of $($installer.Name) does not match" }
+      - name: Installer lifecycle
+        shell: pwsh
+        run: |
+          $previous = Get-ChildItem artifacts/previous -Filter '*-silent.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($previous) { ./scripts/Test-Installer.ps1 -Lifecycle -Previous $previous.FullName } else { ./scripts/Test-Installer.ps1 -Lifecycle }

@@ -6,28 +6,24 @@ import { Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { useDeck } from "../DeckContext";
 import { ChoiceChips } from "../dialogs";
 import { labels, locale, msg, t } from "../i18n";
-import type { Profile, UpdateMode, UpdateState } from "../types";
+import type { UpdateMode, UpdateState } from "../types";
 import { updateModes } from "../types";
 import { isAppControlMessage, openSecuritySettings } from "../security";
+import { autoUpdateDelay, autoUpdateNote, updateAvailable, updateModeOf } from "./updatePolicy";
 
-export const updateAvailable = (u?: UpdateState): u is UpdateState & { latest: string } => u?.status === "available" && !!u.latest;
+export { autoUpdateDelay, autoUpdateNote, autoUpdateReady, autoUpdateWaitingUntil, updateAvailable, updateFailed, updateModeOf } from "./updatePolicy";
 export const updateBusy = (u?: UpdateState) => !!u && ["downloading", "verifying", "installing"].includes(u.status);
 const busy = (u?: UpdateState) => u?.status === "checking" || updateBusy(u);
 
-/** The update mode of a profile (missing = "auto"; profiles before 0.17 with the check switched off = "off"). */
-export const updateModeOf = (s: Profile["settings"]): UpdateMode => s.updateMode ?? (s.updateCheck === false ? "off" : "auto");
 export const updateModeNames: Record<UpdateMode, string> = labels({ auto: msg("Automatisch"), manual: msg("Manuell"), off: msg("Aus") });
 export function updateModeDetail(mode: UpdateMode, perUser = true): string {
   switch (mode) {
-    case "auto": return t("Neue Versionen werden selbst geladen und nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
-      + (perUser ? "" : t(" Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis."));
+    case "auto": return t("Neue Versionen werden selbst geladen und frühestens 24 Stunden nach Erscheinen nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
+      + (perUser ? "" : t(" Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis; der Countdown beginnt deshalb nur, wenn gerade jemand am PC ist."));
     case "manual": return t("EmberDeck meldet neue Versionen; installiert wird erst, wenn du „Jetzt aktualisieren“ tippst.");
     case "off": return t("Keine automatische Suche. „Jetzt suchen“ funktioniert trotzdem.");
   }
 }
-/** Seconds between the notice and the automatic installation. */
-export const autoUpdateDelay = 60;
-
 export function updateStatusText(u?: UpdateState): string {
   if (!u) return t("Updates sind in der Browser-Vorschau nicht verfügbar.");
   switch (u.status) {
@@ -96,14 +92,16 @@ export function UpdateScreen() {
 
 /** The "Updates" section in Hilfe & Info. */
 export function UpdatesSection() {
-  const { snapshot, run } = useDeck();
+  const { snapshot, run, profile } = useDeck();
   const u = snapshot.update;
   const available = updateAvailable(u);
+  const note = autoUpdateNote(u, updateModeOf(profile.settings), Date.now(), !!snapshot.game);
   return <>
     <h3>{t("Updates")}</h3>
     <p className="muted" role="status">{updateStatusText(u)}
       {u?.checkedAt && u.status !== "checking" && <> · {t("Zuletzt geprüft: {time}", { time: new Date(u.checkedAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) })}</>}</p>
     {u?.error && u.status !== "error" && <p className="info-box">{t(u.error)}</p>}
+    {note && <p className="muted">{note}</p>}
     {available && u.notes && <details className="update-notes">
       <summary>{t("Was ist neu in {latest}?", { latest: u.latest })}</summary>
       <p>{u.notes}</p>

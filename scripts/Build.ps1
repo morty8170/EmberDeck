@@ -6,7 +6,9 @@
 #                Desktop) and optionally EMBERDECK_SIGN_TIMESTAMP (RFC 3161, default Certum's). Order: program files ->
 #                service files -> Inno engine and uninstaller -> branded setup -> checksums -> update signature.
 #                See docs/security/CODE_SIGNING.md.
-param([switch]$Installer, [switch]$TestBuild, [switch]$Sign, [switch]$SkipUi)
+#   -AllowUnsigned  builds an unsigned installer although scripts/release/code-signing.json requires signed releases
+#                (only for CI checks without signing credentials; such files are never published)
+param([switch]$Installer, [switch]$TestBuild, [switch]$Sign, [switch]$SkipUi, [switch]$AllowUnsigned)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Push-Location -LiteralPath $projectRoot
@@ -19,6 +21,12 @@ try {
 
     # Code signing stays off until a certificate exists: nothing below runs without -Sign or EMBERDECK_SIGN=1.
     $Sign = $Sign -or $env:EMBERDECK_SIGN -eq '1'
+    # Once a certificate exists, scripts/release/code-signing.json makes signed releases mandatory: the release gate
+    # (Invoke-SecurityAudit -Mode Release builds through here) then refuses an unsigned installer.
+    $signingPolicy = Get-Content -LiteralPath 'scripts/release/code-signing.json' -Raw | ConvertFrom-Json
+    if ($Installer -and -not $TestBuild -and -not $Sign -and -not $AllowUnsigned -and $signingPolicy.requiredForReleases -eq $true) {
+        throw 'Releases müssen signiert sein (scripts/release/code-signing.json). EMBERDECK_SIGN=1 setzen (docs/security/CODE_SIGNING.md); nur für CI-Prüfungen -AllowUnsigned.'
+    }
     $signTool = $null
     $timestamp = if ($env:EMBERDECK_SIGN_TIMESTAMP) { $env:EMBERDECK_SIGN_TIMESTAMP } else { 'http://time.certum.pl' }
     if ($Sign) {

@@ -49,7 +49,8 @@ message opens the overview.
 
 ## EmberDeck does not start
 
-- **WebView2 is missing:** run the setup again; it offers to install the Microsoft Edge WebView2 Runtime (or
+- **WebView2 is missing:** EmberDeck says so at start and offers to open Microsoft's download page. Run the setup
+  again; it offers to install the Microsoft Edge WebView2 Runtime (or
   [download it from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)).
 - **Nothing happens at sign-in:** autostart only opens EmberDeck when the chosen panel is connected, and waits up to
   30 seconds for Windows to find it. Connect the panel and start EmberDeck from the Start menu.
@@ -145,7 +146,8 @@ combination. Choose another letter under **Emergency hotkey** (**Notfall-Hotkey*
 ## The taskbar disappeared from the panel
 
 That is intended: while the panel is a secondary screen, EmberDeck hides the Windows taskbar on it. Turn it off in
-**Settings → Windows & monitor**. Turning it off and uninstalling EmberDeck restore your previous Windows setting.
+**Settings → Windows & monitor**. Turning it off, closing EmberDeck and uninstalling EmberDeck restore your previous
+Windows setting (EmberDeck applies it again when it starts).
 
 ## EmberDeck is not in the taskbar
 

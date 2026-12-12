@@ -116,9 +116,9 @@ Next: the [user guide](user-guide.md) explains widgets, editing and every settin
 
 ## Updating
 
-EmberDeck updates itself. It looks for a new version on GitHub about every 12 hours. When there is one, a card counts
-down 60 seconds and then installs it (**Update now** starts at once, **Later** waits 6 hours); during a game it waits
-until the game ends. EmberDeck downloads the new installer, checks its signature and checksum, and only then runs it:
+EmberDeck updates itself. It looks for a new version on GitHub about every 12 hours. Once a new version is a day old,
+a card counts down 60 seconds and then installs it (**Update now** starts at once, also earlier, **Later** waits 6
+hours); during a game it waits until the game ends. EmberDeck downloads the new installer, checks its signature and checksum, and only then runs it:
 EmberDeck closes, updates in place and starts again. Your dashboards, profiles and saved connections stay. An
 installation for all users asks Windows for permission each time.
 
@@ -131,6 +131,13 @@ place. After an update, EmberDeck shows **What's new** once.
 
 ## Uninstalling
 
-Use Windows **Settings → Apps → Installed apps → EmberDeck → Uninstall**. The uninstaller asks whether to delete your
-settings, dashboards and saved credentials as well. If you say no (or uninstall silently), they stay in
-`%LOCALAPPDATA%\EmberDeck` for a later reinstall.
+The most complete way is **Settings → Help & info → Remove EmberDeck → Remove EmberDeck completely** (tap twice to
+confirm). EmberDeck first takes back, for your Windows account, what it changed (the taskbar setting, the autostart
+entry, the Claude Code hooks); with **Also delete settings, dashboards and saved credentials** it also removes those,
+then it starts the uninstaller. An installation for all users asks Windows for permission.
+
+Windows **Settings → Apps → Installed apps → EmberDeck → Uninstall** works too. It closes a running EmberDeck first,
+always removes EmberDeck's Claude Code hooks and asks whether to delete your settings, dashboards and saved
+credentials as well. If you say no (or uninstall silently), they stay in `%LOCALAPPDATA%\EmberDeck` for a later
+reinstall. If Windows asks for the password of another administrator account, that uninstaller works in the other
+account's profile; use the way through **Help & info** then.

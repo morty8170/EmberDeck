@@ -87,9 +87,16 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 EmberDeck fragt kurz nach dem Start und danach etwa alle 12 Stunden bei GitHub nach dem neuesten stabilen Release. Die
 Anfrage geht an `api.github.com` und enthält keine Profildaten, keine Nutzungsdaten und keine Kennung; GitHub sieht deine
 IP-Adresse und die EmberDeck-Version. Testkopien mit eigenem Datenordner prüfen nur auf „Jetzt suchen“.
-Jetzt„Jetzt aktualisieren“ wählst. EmberDeck installiert es nur, wenn die
-Prüfsummenliste eine gültige Signatur des in der App hinterlegten EmberDeck-Release-Schlüssels trägt und der Installer
-zu seiner Prüfsumme passt.
+Stell **Updates** unter **Einstellungen → Hilfe & Info → Updates** (oder im Setup) auf **Aus**; dann fragt EmberDeck
+GitHub nur, wenn du es selbst willst.
+
+Im Update-Modus „Automatisch“ (Standard) wird eine neue Version frühestens 24 Stunden nach ihrem Erscheinen nach einem
+60-Sekunden-Countdown, den du verschieben kannst, geladen und installiert; bei „Manuell“ nur, wenn du „Jetzt
+aktualisieren“ wählst. EmberDeck installiert es nur, wenn die Prüfsummenliste eine gültige Signatur eines in der App
+hinterlegten EmberDeck-Release-Schlüssels trägt und der Installer zu seiner Prüfsumme passt. Nach einer fehlgeschlagenen
+Prüfung fragt es nach 30 Minuten erneut, danach seltener. Der geladene Installer, seine Prüfsummenliste und eine kleine
+Notiz, welche Version ein Update installieren sollte (`attempt.json`), bleiben in `%LOCALAPPDATA%\EmberDeck\updates`, bis
+das Update angekommen ist; davon wird nichts gesendet.
 
 ## Export, Diagnose, Löschen
 
@@ -107,6 +114,9 @@ zu seiner Prüfsumme passt.
 - Home-Assistant-Token löschen: Einstellungen → Home Assistant → „Token löschen und trennen“.
 - Schlüssel der Online-Dienste löschen: Einstellungen → Integrationen → Online-Dienste (optional) → „Entfernen“ bzw.
   „Trennen und löschen“ auf der jeweiligen Karte.
-- Deinstallation: fragt, ob auch Einstellungen, Dashboards und Zugangsdaten gelöscht werden sollen. Mit „Ja“ werden der
-  Datenordner, die Windows-Anmeldeinformationen von EmberDeck und die Claude-Hooks entfernt. Ohne „Ja“ (und bei stiller
-  Deinstallation) bleibt alles für eine spätere Neuinstallation erhalten.
+- Deinstallation: Die Claude-Hooks werden immer entfernt. Der Deinstaller fragt, ob auch Einstellungen, Dashboards und
+  Zugangsdaten gelöscht werden sollen; mit „Ja“ werden der Datenordner und die Windows-Anmeldeinformationen von
+  EmberDeck entfernt. Ohne „Ja“ (und bei stiller Deinstallation) bleiben sie für eine spätere Neuinstallation erhalten.
+  Läuft der Deinstaller mit dem Kennwort eines anderen Administratorkontos, räumt er dessen Profil auf, nicht deins;
+  „Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen“ räumt als du auf (wahlweise samt Einstellungen,
+  Dashboards und Zugangsdaten) und startet danach den Deinstaller.

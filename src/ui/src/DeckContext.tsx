@@ -37,7 +37,8 @@ function rememberLanguage(value: Language) { try { localStorage.setItem(LANGUAGE
 
 /** What the host reports about this copy (init.app); empty in the browser preview. */
 export interface AppInfo { version: string; firstRun: boolean; portable: boolean; isolated: boolean; dataDir: string; perUser: boolean; cpuSensorService: boolean; touch: boolean; /** Language chosen in the setup or the Windows display language (first-run default). */ language?: string;
-  /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string }
+  /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string;
+  /** Installed by Setup: "EmberDeck vollständig entfernen" (host command "app.uninstall") is offered. */ canUninstall?: boolean }
 
 /** A change that would make the profile larger than the host saves is refused right away with a clear reason
  * (otherwise every following autosave would fail). */

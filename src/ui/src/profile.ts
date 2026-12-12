@@ -519,6 +519,8 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
         ids.add(w.id);
         // A broken portrait place is only a hint: the page is then arranged automatically again.
         if (w.portrait !== undefined && !validPlacement(w.portrait, w)) delete w.portrait;
+        // An unknown card style (e.g. from a newer version) only falls back to the page's style; the widget stays.
+        if (repairs && typeof w.config.cardStyle === "string" && !cardStyles.includes(w.config.cardStyle)) { delete w.config.cardStyle; repairs.push(`widget:${kind}`); }
         if (invalidConfig(w)) { fix(msg("Ungültige Widget-Konfiguration."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
       }
       for (let i = 0; i < page.widgets.length; i++)

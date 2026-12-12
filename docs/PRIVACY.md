@@ -86,9 +86,12 @@ the EmberDeck version. Test copies with their own data folder only check when yo
 Set **Updates** to **Off** under **Settings → Help & info → Updates** (or in the setup); then EmberDeck contacts GitHub
 only when you ask it to.
 
-In the update mode **Automatic** (default) a new version is downloaded and installed after a 60-second countdown that
-you can postpone; in **Manual** only when you tap **Update now**. EmberDeck installs it only if the checksum list
-carries a valid signature from the EmberDeck release key built into the app and the installer matches its checksum.
+In the update mode **Automatic** (default) a new version is downloaded and installed, at the earliest 24 hours after
+its release, after a 60-second countdown that you can postpone; in **Manual** only when you tap **Update now**.
+EmberDeck installs it only if the checksum list carries a valid signature from an EmberDeck release key built into the
+app and the installer matches its checksum. After a failed check it asks again after 30 minutes, then less often.
+The downloaded installer, its checksum list and a small note of which version an update was meant to install
+(`attempt.json`) stay in `%LOCALAPPDATA%\EmberDeck\updates` until the update has arrived; nothing from it is sent.
 
 ## Export, diagnostics, deletion
 
@@ -106,6 +109,9 @@ carries a valid signature from the EmberDeck release key built into the app and 
 - **Delete the Home Assistant token:** Settings → Home Assistant → **Delete token and disconnect**.
 - **Delete online service keys:** Settings → Integrations → Online services (optional) → **Remove** or **Disconnect
   and delete** on each card.
-- **Uninstall:** asks whether to delete settings, dashboards and credentials too. If you agree, the data folder,
-  EmberDeck's Windows credentials and the Claude Code hooks are removed. Otherwise (and for silent uninstalls)
-  everything stays for a later reinstall.
+- **Uninstall:** the Claude Code hooks are always removed. The uninstaller asks whether to delete settings, dashboards
+  and credentials too; if you agree, the data folder and EmberDeck's Windows credentials are removed. Otherwise (and
+  for silent uninstalls) they stay for a later reinstall. An uninstaller that Windows runs with another administrator
+  account's password cleans up that account's profile, not yours; **Settings → Help & info → Remove EmberDeck
+  completely** does the cleanup as you (with the option to delete settings, dashboards and credentials) and then starts
+  the uninstaller.

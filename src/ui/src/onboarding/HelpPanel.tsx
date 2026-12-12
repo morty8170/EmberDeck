@@ -1,7 +1,7 @@
 // "Hilfe & Info" in the settings: setup and tour again, single tour chapters, the community server, what's new, a
 // check of every connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, MessageSquarePlus, Play, RotateCcw, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, MessageSquarePlus, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useIntegrations } from "../Integrations";
 import { hasNewsTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
@@ -49,6 +49,14 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     if (!saved) return;
     replace(change(structuredClone(profile)));
     toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile."));
+  };
+  /** Removal from the app (as the signed-in user, then the uninstaller); also needs a second tap. */
+  const [removeData, setRemoveData] = useState(false);
+  const uninstall = async () => {
+    if (confirm !== "uninstall") { setConfirm("uninstall"); window.setTimeout(() => setConfirm((c) => (c === "uninstall" ? "" : c)), 4000); return; }
+    setConfirm("");
+    const r = await run<{ started: boolean }>("app.uninstall", { deleteData: removeData });
+    if (r && !r.started) toast(t("Deinstallation abgebrochen. Es wurde nichts entfernt."));
   };
   const caps = capabilitiesFrom(snapshot, profile.settings);
   const sensorsWithValue = snapshot.sensors.filter((s) => s.value !== null).length;
@@ -147,6 +155,17 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     </div>
     <p className="muted">{t("EmberDeck sendet keine Nutzungsdaten. Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover) und für die Update-Prüfung bei GitHub (abschaltbar).")}</p>
     <button className="link-button" onClick={() => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [], dismissed: false } }; })}>{t("Tour-Fortschritt zurücksetzen")}</button>
+    {app?.canUninstall && <>
+      <div className="section-divider" />
+      <h3>{t("EmberDeck entfernen")}</h3>
+      <p className="muted">{t("Nimmt zuerst für dein Windows-Konto zurück, was EmberDeck geändert hat (Taskleisten-Einstellung, Autostart, Claude-Code-Hooks), und startet dann die Deinstallation. Bei einer Installation für alle Benutzer fragt Windows um Erlaubnis. Zum Bestätigen ein zweites Mal tippen.")}</p>
+      <label className="check-row"><input type="checkbox" checked={removeData} onChange={(e) => setRemoveData(e.target.checked)} />
+        {t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten löschen")}</label>
+      <div className="danger-zone">
+        <button className={`secondary-button ${confirm === "uninstall" ? "confirm" : ""}`} onClick={() => void uninstall()}>
+          <Trash2 size={18} />{confirm === "uninstall" ? t("Wirklich entfernen?") : t("EmberDeck vollständig entfernen")}</button>
+      </div>
+    </>}
   </>;
 }
 

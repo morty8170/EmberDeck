@@ -5,9 +5,9 @@ import type { Profile, UpdateMode } from "../src/types";
 
 // Update modes with an explicit test fixture instead of GitHub: a fake host reports version 0.17.1 as available and
 // records the commands. No download, nothing is installed. The countdown runs on Playwright's clock.
-type Calls = { method: string }[];
+type Calls = { method: string; args?: Record<string, unknown> }[];
 
-async function open(page: Page, mode: UpdateMode | undefined, options: { game?: boolean; language?: "de" | "en" } = {}) {
+async function open(page: Page, mode: UpdateMode | undefined, options: { game?: boolean; language?: "de" | "en"; fresh?: boolean } = {}) {
   const dist = path.resolve("dist");
   await page.route("https://emberdeck.local/**", (route) => {
     const requestPath = new URL(route.request().url()).pathname;
@@ -23,12 +23,14 @@ async function open(page: Page, mode: UpdateMode | undefined, options: { game?: 
     sensors: [], monitors: [{ id: "fixture-monitor", deviceName: "Testmonitor", primary: true, x: 0, y: 0, width: 1280, height: 720 }],
     oledActive: false, haStatus: "Nicht eingerichtet", codex: { status: "Nicht verbunden", sessions: [] }, claude: { status: "Nicht verbunden", sessions: [] },
     ...(options.game ? { game: { id: "test-game", title: "Testspiel", source: "Steam", process: "fixture-game" } } : {}),
-    update: { status: "available", current: "0.17.0", latest: "0.17.1", canInstall: true, notes: "Testdaten", page: null, checkedAt: new Date().toISOString() },
+    // Published two days ago (mode "auto" waits 24 hours after a release), or just now for the waiting test.
+    update: { status: "available", current: "0.17.0", latest: "0.17.1", canInstall: true, notes: "Testdaten", page: null, checkedAt: new Date().toISOString(),
+      publishedAt: new Date(Date.now() - (options.fresh ? 3600_000 : 48 * 3600_000)).toISOString(), perUser: true },
   };
   await page.clock.install();
   await page.addInitScript(({ profile, snapshot }) => {
     const listeners: ((event: { data: unknown }) => void)[] = [];
-    const calls: { method: string }[] = [];
+    const calls: { method: string; args?: Record<string, unknown> }[] = [];
     const send = (data: unknown) => queueMicrotask(() => listeners.slice().forEach((fn) => fn({ data })));
     Object.assign(window, {
       fixtureCalls: calls,
@@ -36,7 +38,7 @@ async function open(page: Page, mode: UpdateMode | undefined, options: { game?: 
         addEventListener: (_: string, fn: (event: { data: unknown }) => void) => listeners.push(fn),
         removeEventListener: (_: string, fn: (event: { data: unknown }) => void) => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); },
         postMessage: (request: { id: string; method: string; args: Record<string, unknown> }) => {
-          calls.push({ method: request.method });
+          calls.push({ method: request.method, args: request.args });
           if (request.method === "profile.save") Object.assign(profile, structuredClone(request.args));
           const result = request.method === "init" ? { profile, snapshot, requests: [], notifications: [], version: "test-fixture" }
             : request.method === "settings.read" ? { autostartEnabled: false } : true;
@@ -64,6 +66,8 @@ test.describe("Updates", () => {
       expect(await installs(page)).toBe(0);
       await page.clock.fastForward(31_000);
       await expect.poll(() => installs(page)).toBe(1);
+      // The countdown marks the call as automatic: the host checks for a game again right before the start.
+      expect(await page.evaluate(() => ((window as unknown as { fixtureCalls: Calls }).fixtureCalls).find((c) => c.method === "update.install")?.args)).toEqual({ automatic: true });
 
       const later = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await open(later, "auto");
@@ -101,6 +105,21 @@ test.describe("Updates", () => {
       await english.clock.fastForward(1_000);
       await english.waitForTimeout(1_500); // the card's entrance animation runs on real time
       await english.screenshot({ path: path.resolve("../../artifacts/update-countdown.png") });
+    } finally { await browser.close(); }
+  });
+
+  test("Automatic waits 24 hours after a release; the notice says when, by hand it installs at once", async () => {
+    const browser = await chromium.launch({ channel: "msedge", headless: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      await open(page, "auto", { fresh: true });
+      await expect(page.getByRole("dialog", { name: "Update wird installiert" })).toHaveCount(0);
+      const notice = page.getByRole("dialog", { name: "Update verfügbar" });
+      await expect(notice).toContainText("Wird automatisch ab");
+      await page.clock.fastForward(120_000);
+      expect(await installs(page)).toBe(0);
+      await notice.getByRole("button", { name: "Jetzt aktualisieren" }).click();
+      await expect.poll(() => installs(page)).toBe(1);
     } finally { await browser.close(); }
   });
 });

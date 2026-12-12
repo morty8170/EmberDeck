@@ -107,6 +107,8 @@ english.ServiceDescription=Reads the local CPU package temperature for EmberDeck
 german.ServiceDescription=Liest die lokale CPU-Package-Temperatur für EmberDeck.
 english.AppNotClosed=EmberDeck could not be closed. Please close it and start Setup again.
 german.AppNotClosed=EmberDeck konnte nicht beendet werden. Bitte schließen und Setup erneut starten.
+english.AppNotClosedUninstall=EmberDeck could not be closed. Please close it and start the uninstallation again.
+german.AppNotClosedUninstall=EmberDeck konnte nicht beendet werden. Bitte schließen und die Deinstallation erneut starten.
 english.ProgramFilesOnly=For all users, EmberDeck can only be installed under "Program Files". In other folders every account could change the program files. Please uninstall an existing installation elsewhere under Settings > Apps > Installed apps (your settings stay) and install again.
 german.ProgramFilesOnly=Für alle Benutzer kann EmberDeck nur unter "Programme" installiert werden. In anderen Ordnern könnten alle Konten die Programmdateien verändern. Eine vorhandene Installation an anderer Stelle bitte unter Einstellungen > Apps > Installierte Apps deinstallieren (Einstellungen bleiben erhalten) und neu installieren.
 english.DeleteUserData=Also delete your settings, dashboards and saved credentials from this PC?%n%nWithout deleting, you can simply install EmberDeck again later and everything is still there.
@@ -158,6 +160,12 @@ type
   TServiceStatus = record
     ServiceType, State, Accepted, Win32Exit, ServiceExit, Checkpoint, WaitHint: Cardinal;
   end;
+  TPidList = array of Integer;
+
+function GetCurrentProcessId(): DWORD;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
+function ProcessIdToSessionId(ProcessId: DWORD; var SessionId: DWORD): BOOL;
+  external 'ProcessIdToSessionId@kernel32.dll stdcall';
 
 function OpenSCManager(machine, database: Integer; access: Cardinal): THandle;
   external 'OpenSCManagerW@advapi32.dll stdcall';
@@ -310,35 +318,104 @@ begin
   Result := not AppWasRunning;
 end;
 
-function AppRunning(): Boolean;
-var Code: Integer;
+{ Running instances of THIS installation only: EmberDeck.exe processes whose program file is EmberDeck.exe in the
+  installation folder (development copies and installations elsewhere, e.g. another account's "just for me" copy, are left alone).
+  OwnSession: one of them runs in the Windows session of the person who started Setup/Uninstall. Test builds never
+  close anything. }
+function AppInstances(var Pids: TPidList; var OwnSession: Boolean): Boolean;
+var Locator, Service, Items, Item: Variant; I, Count: Integer; Target: String; MySession, Session: DWORD;
 begin
+  SetArrayLength(Pids, 0); OwnSession := False; Result := False;
 #ifdef TestBuild
-  Result := False; Exit;
+  Exit;
 #endif
-  { find returns 0 when tasklist lists the process. }
-  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq EmberDeck.exe" /NH | find /I "EmberDeck.exe" >NUL',
-    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  Target := Lowercase(ExpandConstant('{app}\EmberDeck.exe'));
+  MySession := 0;
+  ProcessIdToSessionId(GetCurrentProcessId(), MySession);
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Items := Service.ExecQuery('SELECT ProcessId, ExecutablePath, SessionId FROM Win32_Process WHERE Name = ''EmberDeck.exe''');
+    Count := Items.Count;
+    for I := 0 to Count - 1 do begin
+      Item := Items.ItemIndex(I);
+      { Without rights to read another account's process, its path stays empty: not ours to close. }
+      if VarIsNull(Item.ExecutablePath) or VarIsEmpty(Item.ExecutablePath) then Continue;
+      if Lowercase(String(Item.ExecutablePath)) <> Target then Continue;
+      SetArrayLength(Pids, GetArrayLength(Pids) + 1);
+      Pids[GetArrayLength(Pids) - 1] := Item.ProcessId;
+      Session := Item.SessionId;
+      if Session = MySession then OwnSession := True;
+    end;
+    Result := True;
+  except
+    { Then Inno's own check for files in use (CloseApplications) still applies. }
+    Log('Process query (WMI) failed: ' + GetExceptionMessage);
+  end;
 end;
 
-procedure CloseRunningApp();
-var Code, Attempt: Integer;
+function AppRunning(): Boolean;
+var Pids: TPidList; Own: Boolean;
 begin
-  AppWasRunning := AppRunning();
-  if not AppWasRunning then Exit;
+  AppInstances(Pids, Own);
+  Result := GetArrayLength(Pids) > 0;
+end;
+
+{ taskkill per process ID: without /F a polite WM_CLOSE (EmberDeck saves and exits), with /F forced. }
+procedure StopInstances(Force: Boolean);
+var Pids: TPidList; Own: Boolean; I, Code: Integer; Arguments: String;
+begin
+  AppInstances(Pids, Own);
+  for I := 0 to GetArrayLength(Pids) - 1 do begin
+    Arguments := '/PID ' + IntToStr(Pids[I]);
+    if Force then Arguments := '/F ' + Arguments;
+    Exec(ExpandConstant('{sys}\taskkill.exe'), Arguments, '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
+end;
+
+{ Closes the running EmberDeck of this installation (in every session: their files are in use too). Polite first;
+  forced only if it does not exit within 15 s. AppWasRunning (start again afterwards) only when the copy of the person
+  running Setup was among them. False when it could not be closed. }
+function CloseApp(): Boolean;
+var Pids: TPidList; Own: Boolean; Attempt: Integer;
+begin
+  Result := True;
+  AppInstances(Pids, Own);
+  if GetArrayLength(Pids) = 0 then Exit;
+  AppWasRunning := Own;
   Report('stage closing');
-  { Polite close first (WM_CLOSE: EmberDeck saves and exits); force only if it does not exit within 15 s. }
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM EmberDeck.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  StopInstances(False);
   for Attempt := 1 to 30 do begin
     if not AppRunning() then Exit;
     Sleep(500);
   end;
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM EmberDeck.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  StopInstances(True);
   for Attempt := 1 to 20 do begin
     if not AppRunning() then Exit;
     Sleep(250);
   end;
-  RaiseException(CustomMessage('AppNotClosed'));
+  Result := False;
+end;
+
+procedure CloseRunningApp();
+begin
+  AppWasRunning := False;
+  if not CloseApp() then RaiseException(CustomMessage('AppNotClosed'));
+end;
+
+{ Cancelled after EmberDeck and the sensor service were stopped, before any file was replaced: start both again, so
+  the cancel leaves the PC as it was (also for the branded front end, which only starts EmberDeck after success). }
+procedure RestoreAfterCancel();
+var Code: Integer;
+begin
+  try
+    if IsAdminInstallMode and RegKeyExists(HKLM, ServiceKey) then ServiceControl('start ' + CpuService);
+  except
+    Log('Sensor service not restarted after cancel: ' + GetExceptionMessage);
+  end;
+  if AppWasRunning then
+    ExecAsOriginalUser(ExpandConstant('{app}\EmberDeck.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+  AppWasRunning := False;
 end;
 
 { Called before Setup checks for files in use: EmberDeck is closed here, so the
@@ -373,6 +450,14 @@ begin
   try
     CloseRunningApp();
     StopReader();
+    { The front end offers Cancel while EmberDeck is being closed ("closing"): honour it here, before any file is
+      replaced, and start again what was stopped. }
+    if CancelWanted() then begin
+      RestoreAfterCancel();
+      Result := SetupMessage(msgSetupAborted);
+      Report('cancelled');
+      Exit;
+    end;
     Report('stage copying');
   except
     Result := GetExceptionMessage;
@@ -385,10 +470,17 @@ end;
   failure only means no CPU temperature; the installation goes on. Windows keeps PawnIO when EmberDeck is removed
   (other hardware tools share it). }
 procedure InstallPawnIo();
-var Path, Hash: String; Code: Integer;
+var Source, Path, Hash: String; Code: Integer;
 begin
-  Path := ExpandConstant('{param:PAWNIO|}');
-  if (Path = '') or not IsAdminInstallMode then Exit;
+  Source := ExpandConstant('{param:PAWNIO|}');
+  if (Source = '') or not IsAdminInstallMode then Exit;
+  { Run from Setup's own temporary folder, which Inno creates elevated so that the signed-in user cannot write to it:
+    no DLL planted next to the downloaded file in the user's temp folder can be loaded, and the hash below is taken of
+    exactly the copy that runs. }
+  Path := ExpandConstant('{tmp}\PawnIO_setup.exe');
+  if not CopyFile(Source, Path, False) then begin
+    Log('PawnIO: Datei nicht kopierbar, nicht ausgeführt.'); Exit;
+  end;
   try
     Hash := GetSHA256OfFile(Path);
   except
@@ -398,7 +490,7 @@ begin
     Log('PawnIO: Prüfsumme stimmt nicht, nicht ausgeführt.'); Exit;
   end;
   Report('stage driver');
-  if Exec(Path, '-install -silent', '', SW_HIDE, ewWaitUntilTerminated, Code) and ((Code = 0) or (Code = 3010)) then
+  if Exec(Path, '-install -silent', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) and ((Code = 0) or (Code = 3010)) then
     Log('PawnIO installiert.')
   else
     Log(Format('PawnIO-Installation fehlgeschlagen (%d); die CPU-Temperatur fehlt.', [Code]));
@@ -412,20 +504,28 @@ begin
   if IsAdminInstallMode then begin
     InstallPawnIo();
     Report('stage service');
-    CheckExistingService();
-    if not RegKeyExists(HKLM, ServiceKey) then begin
-      { sc.exe needs a literal pair of quotes inside its binPath argument. }
-      Image := '"\"' + ExpandConstant('{commonpf64}\EmberDeck\Sensor\EmberDeck.CpuSensor.exe') + '\""';
-      RequireControl('create ' + CpuService + ' binPath= ' + Image +
-        ' start= auto DisplayName= "EmberDeck CPU-Sensor"');
-    end else
-      RequireControl('config ' + CpuService + ' start= auto');
-    CheckExistingService();
-    RequireControl('description ' + CpuService + ' "' + CustomMessage('ServiceDescription') + '"');
-    RequireControl('failure ' + CpuService + ' reset= 86400 actions= restart/5000/restart/30000');
-    Code := ServiceControl('start ' + CpuService);
-    if (Code <> 0) and (Code <> 1056) then RaiseException(FmtMessage(CustomMessage('ServiceNotStarted'), [IntToStr(Code)]));
-    WaitForState(4);
+    { A sensor service that cannot be set up or started (a Windows policy blocks it, it stops at once, timeout) only
+      means no CPU temperature and no FPS through the service. It must not skip the steps below: after an update the
+      engine closed EmberDeck, and only the restart at the end brings the panel back. }
+    try
+      CheckExistingService();
+      if not RegKeyExists(HKLM, ServiceKey) then begin
+        { sc.exe needs a literal pair of quotes inside its binPath argument. }
+        Image := '"\"' + ExpandConstant('{commonpf64}\EmberDeck\Sensor\EmberDeck.CpuSensor.exe') + '\""';
+        RequireControl('create ' + CpuService + ' binPath= ' + Image +
+          ' start= auto DisplayName= "EmberDeck CPU-Sensor"');
+      end else
+        RequireControl('config ' + CpuService + ' start= auto');
+      CheckExistingService();
+      RequireControl('description ' + CpuService + ' "' + CustomMessage('ServiceDescription') + '"');
+      RequireControl('failure ' + CpuService + ' reset= 86400 actions= restart/5000/restart/30000');
+      Code := ServiceControl('start ' + CpuService);
+      if (Code <> 0) and (Code <> 1056) then RaiseException(FmtMessage(CustomMessage('ServiceNotStarted'), [IntToStr(Code)]));
+      WaitForState(4);
+    except
+      Log('Sensor service: ' + GetExceptionMessage);
+      Report('warning ' + GetExceptionMessage);
+    end;
   end;
   { An autostart entry that points to an older location follows the installation. }
 #ifndef TestBuild
@@ -454,9 +554,22 @@ end;
 
 var DeleteUserData: Boolean;
 
-{ Removes what EmberDeck stored outside its data folder for the signed-in user: the Windows credentials
-  ("EmberDeck/<name>", Credential Manager) and its hooks in Claude's settings (they would point to the deleted
-  bridge script). Runs before the program files are removed, because it needs scripts\Configure-Claude.ps1. }
+{ EmberDeck's hooks and status line in Claude Code's settings. Removed at EVERY uninstall, also silently and when the
+  person keeps their data: otherwise every Claude event keeps starting PowerShell for a bridge nobody listens to. A new
+  installation sets them up again as usual. Runs before the program files are removed (needs scripts\Configure-Claude.ps1).
+  Note: an uninstaller elevated with another administrator account works in that account's profile; "EmberDeck
+  vollständig entfernen" in the app does this as the signed-in user. }
+procedure RemoveClaudeHooks();
+var Code: Integer;
+begin
+  if FileExists(ExpandConstant('{app}\scripts\Configure-Claude.ps1')) then
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Configure-Claude.ps1') +
+      '" -BridgeDirectory "' + ExpandConstant('{localappdata}\EmberDeck\claude-bridge') + '" -Disable', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ The Windows credentials EmberDeck stored for the signed-in user ("EmberDeck/<name>", Credential Manager), removed
+  together with the data folder. }
 procedure RemoveUserIntegrations();
 var Code: Integer;
 begin
@@ -469,30 +582,38 @@ begin
   Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/twelvedata-key', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/steam-key', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:EmberDeck/spotify-refresh', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  if FileExists(ExpandConstant('{app}\scripts\Configure-Claude.ps1')) then
-    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Configure-Claude.ps1') +
-      '" -BridgeDirectory "' + ExpandConstant('{localappdata}\EmberDeck\claude-bridge') + '" -Disable', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
-var StartEntry: String;
+var StartEntry: String; UserDone: Boolean;
 begin
 #ifdef TestBuild
   Exit;
 #endif
+  { /USERDONE=1: started by "EmberDeck vollständig entfernen" in the app, which already gave back the taskbar setting,
+    removed the autostart entry, the Claude hooks and (if asked) credentials and data as the signed-in user. }
+  UserDone := ExpandConstant('{param:USERDONE|0}') = '1';
   if Step = usUninstall then begin
-    { Settings, dashboards and saved tokens stay unless the person explicitly removes them (never in silent mode). }
-    DeleteUserData := not UninstallSilent and DirExists(ExpandConstant('{localappdata}\EmberDeck')) and
-      (MsgBox(CustomMessage('DeleteUserData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
-    if DeleteUserData then RemoveUserIntegrations();
-    RestoreTaskbar();
+    { A running EmberDeck of this installation is closed first: it keeps program files in use, and on exit it could
+      apply its taskbar change again after RestoreTaskbar below. }
+    if not CloseApp() then begin
+      if not UninstallSilent then MsgBox(CustomMessage('AppNotClosedUninstall'), mbError, MB_OK);
+      Abort;
+    end;
+    RemoveClaudeHooks();
+    if not UserDone then begin
+      { Settings, dashboards and saved tokens stay unless the person explicitly removes them (never in silent mode). }
+      DeleteUserData := not UninstallSilent and DirExists(ExpandConstant('{localappdata}\EmberDeck')) and
+        (MsgBox(CustomMessage('DeleteUserData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+      if DeleteUserData then RemoveUserIntegrations();
+      RestoreTaskbar();
+    end;
     if IsAdminInstallMode then begin
       StopReader();
       if RegKeyExists(HKLM, ServiceKey) then RequireControl('delete ' + CpuService);
       RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\EmberDeck.CpuSensor');
     end;
-    if RegQueryStringValue(HKCU, RunKey, 'EmberDeck', StartEntry) then
+    if not UserDone and RegQueryStringValue(HKCU, RunKey, 'EmberDeck', StartEntry) then
       { The entry may carry --autostart after the quoted path. }
       if Pos(Lowercase(ExpandConstant('{app}\EmberDeck.exe')), Lowercase(StartEntry)) > 0 then
         RegDeleteValue(HKCU, RunKey, 'EmberDeck');

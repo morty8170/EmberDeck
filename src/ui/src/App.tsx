@@ -43,7 +43,7 @@ import {isNewsChapter, newsTour} from "./onboarding/newsTour";
 import {needsSetup, showWhatsNew} from "./onboarding/state";
 import {communityDone, communityLater, communityOfferDue, communityProgress} from "./onboarding/community";
 import {releaseFor} from "./onboarding/whatsNew";
-import {AutoUpdateCard, UpdateScreen, updateAvailable, updateModeOf} from "./onboarding/Updates";
+import {AutoUpdateCard, UpdateScreen, autoUpdateNote, autoUpdateReady, autoUpdateWaitingUntil, updateAvailable, updateFailed, updateModeOf} from "./onboarding/Updates";
 import {InitErrorDialog, LoadErrorDialog} from "./onboarding/Recovery";
 import {WidgetBoundary} from "./ErrorBoundary";
 import "./onboarding/setup.css";
@@ -306,16 +306,19 @@ export default function App() {
   /* ---------- first run, tour, what's new, updates ---------- */
   const setupOpen = ready && !blocked && needsSetup(profile);
   // Updates, never over the setup, the tour, another card or edit mode. Mode "auto": countdown, then the host
-  // installs (not while a game runs; "Später" waits 6 hours; after a failed attempt only the notice until the next
-  // check). Mode "manual" (and copies that cannot update themselves): notice once per version until "Später".
+  // installs (not while a game runs; "Später" waits 6 hours; after a failed attempt only the notice, and a version whose
+  // update did not arrive is never tried again by itself). Mode "manual" (and copies that cannot update themselves): notice once per version until "Später".
   const updateMode = updateModeOf(profile.settings);
   const [updateLater, setUpdateLater] = useState(0);
   const calm = !setupOpen && !tourRun && hint === null && !editing;
-  const autoUpdate = calm && updateMode === "auto" && updateAvailable(snapshot.update) && snapshot.update.canInstall && !snapshot.update.error
-    && !snapshot.game && Date.now() >= updateLater;
+  // Mode "auto" also waits until a release is 24 hours old, skips a version whose update failed and, for all users,
+  // starts only while someone is at the PC (autoUpdateReady); the notice then says why it waits.
+  const autoUpdate = calm && autoUpdateReady(snapshot.update, { mode: updateMode, game: !!snapshot.game, laterUntil: updateLater, idleSeconds: snapshot.activity?.idleSeconds, now: Date.now() });
   const updateNotice = calm && !autoUpdate && updateMode !== "off" && updateAvailable(snapshot.update)
-    && (updateMode === "manual" || !snapshot.update.canInstall || !!snapshot.update.error) && snapshot.update.latest !== profile.settings.updateSkip;
-  const installUpdate = useCallback(() => void run("update.install"), [run]);
+    && (updateMode === "manual" || !snapshot.update.canInstall || !!snapshot.update.error || updateFailed(snapshot.update) || autoUpdateWaitingUntil(snapshot.update, updateMode, Date.now()) !== null)
+    && snapshot.update.latest !== profile.settings.updateSkip;
+  // "automatic": the host checks for a game once more right before the installer starts.
+  const installUpdate = useCallback(() => void run("update.install", { automatic: true }), [run]);
   useEffect(() => {
     if (ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
     // Only when the app is ready or the version is known; later profile edits must not re-open it.
@@ -837,6 +840,7 @@ export default function App() {
       {updateNotice && <div className="hint-card" role="dialog" aria-label={t("Update verfügbar")}>
         <h2>{t("Update verfügbar")}</h2>
         <p>{t("EmberDeck {latest} ist da. Deine Einstellungen und Dashboards bleiben beim Aktualisieren erhalten.", { latest: snapshot.update!.latest ?? "" })}</p>
+        {autoUpdateNote(snapshot.update, updateMode, Date.now(), !!snapshot.game) && <p className="muted">{autoUpdateNote(snapshot.update, updateMode, Date.now(), !!snapshot.game)}</p>}
         <div className="hint-card-actions">
           <button className="secondary-button" onClick={() => update((p) => { p.settings.updateSkip = snapshot.update?.latest ?? undefined; })}>{t("Später")}</button>
           <button className="secondary-button" onClick={() => openSettings("help")}>{t("Details")}</button>

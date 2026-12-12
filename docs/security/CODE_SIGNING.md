@@ -80,7 +80,11 @@ die Update-Signatur: auf dem Release-PC, im Release-Gate.
    powershell -File scripts/release/Prepare-Release.ps1 -Version <x.y.z>
    ```
 
-   Das Gate baut dann signiert und lehnt jede unsignierte oder zeitstempellose Datei ab.
+   Das Gate baut dann signiert und lehnt jede unsignierte oder zeitstempellose Datei ab. Funktioniert das, in
+   `scripts/release/code-signing.json` `"requiredForReleases": true` setzen und committen: Ab dann verweigert
+   `Build.ps1 -Installer` (und damit das Release-Gate) ein unsigniertes Release, auch wenn `EMBERDECK_SIGN` vergessen
+   wurde. Testvarianten (`-TestBuild`) und die CI-Prüfungen (`-AllowUnsigned`, dort gibt es keine Zugangsdaten) bauen
+   weiter unsigniert; veröffentlicht wird von dort nichts.
 7. Nach dem Veröffentlichen auf einem PC mit eingeschalteter Intelligenter App-Steuerung prüfen: Setup startet, App
    startet erneut, der Dienst startet nach einem Neustart, Einstellungen → Sicherheit & Kompatibilität zeigt
    „Signiert von …“ und keine Blockade.
@@ -92,7 +96,8 @@ die Update-Signatur: auf dem Release-PC, im Release-Gate.
 ## Grenzen
 
 - Ohne Zertifikat ist der Signierpfad nur bis zur Bereitschaftsprüfung getestet (signtool gefunden, fehlendes Zertifikat
-  erkannt); echte Signaturen wurden noch nicht erzeugt.
+  erkannt); echte Signaturen wurden noch nicht erzeugt. Die Pflicht für signierte Releases
+  (`scripts/release/code-signing.json`) ist vorbereitet und aus.
 - Auch signiert baut SmartScreen Reputation erst mit der Zeit auf; die Intelligente App-Steuerung akzeptiert eine gültige
   Signatur einer vertrauenswürdigen Zertifizierungsstelle dagegen sofort.
 - Läuft das Zertifikat ab, bleiben signierte Dateien dank Zeitstempel gültig; neue Releases brauchen ein gültiges Zertifikat.
