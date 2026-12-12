@@ -26,8 +26,7 @@ import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
-import {startDecorThrottle, type DecorThrottle} from "./decorThrottle";
-import {useDecorAutoPause, useDemand, usePageVisible} from "./featureHooks";
+import {usePageVisible} from "./featureHooks";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaAppIcon, MediaIsland} from "./NowPlaying";
@@ -60,9 +59,6 @@ import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { useTimerAlarms } from "./timerAlarm";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
-import { detectMode, nextMode, type ModeState } from "./modes";
-import { hasTimeTrigger } from "./modeTriggers";
-import { discordForAutoMode } from "./hostInterest";
 import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
@@ -81,6 +77,8 @@ import { nightDim, standbyShift } from "./shell/display";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
 import { useNotificationPopup, useRequestQueue } from "./shell/useHostEvents";
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest } from "./shell/useWindowEvents";
+import { useAutoMode } from "./shell/useAutoMode";
+import { useWallpaperPause } from "./shell/useWallpaperPause";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -106,16 +104,12 @@ export default function App() {
   useTimerAlarms();
   // Loading failed (unreadable profile or a failed start): no setup, tour or automatic profile change on top.
   const blocked = !!loadError || !!initError;
-  const [modeState, setModeState] = useState<ModeState>({
-    current: "standard",
-    candidate: "standard",
-    since: Date.now(),
-  });
-  const [manualActivity, setManualActivity] = useState<Mode | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [editing, setEditing] = useState(false);
   // Undo and Redo belong to the layout editor: its history starts when it opens and is dropped when it closes.
   useEffect(() => { setEditingHistory(editing); }, [editing, setEditingHistory]);
+  // The view shown and the automatic change between views, also by time window (shell/useAutoMode.ts).
+  const { mode, selectMode: showMode } = useAutoMode(profile.settings, editing);
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
   const [panel, setPanel] = useState<Panel>(reopen ? "settings" : null);
@@ -151,29 +145,14 @@ export default function App() {
   const session = useEditSession(editing);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const edge = useRef<{ from: "top" | "bottom"; y: number } | null>(null);
-  const mode = modeState.current;
   // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
   const shift = standbyShift(standbyTick, mode, profile.settings.reducedMotion);
   const dimmed = nightDim(standbyTick, mode);
-  // Background motion is CSS animation stepped at 24 frames per second (decorThrottle.ts): at the display's rate every
-  // frame repainted and re-blurred the whole dashboard behind the glass cards (measured with 0.23 on a 3440 × 1440
-  // window: renderer ~75 % and GPU ~75 % of a core; stepped ~18 % each). Paused while gaming, in standby and with
-  // reduced motion, and by itself on battery and after a few minutes without input at the PC (useDecorAutoPause); while
-  // paused or hidden the stepping stops completely.
-  const decorAutoPause = useDecorAutoPause();
+  // Background motion stepped at 24 frames per second, paused while gaming, in standby, with reduced motion, on
+  // battery and without input (shell/useWallpaperPause.ts).
+  const wallpaperPaused = useWallpaperPause(mode, gameRunning, profile.settings.reducedMotion);
   const pageVisible = usePageVisible();
-  const wallpaperPaused = mode === "gaming" || mode === "standby" || gameRunning || profile.settings.reducedMotion || decorAutoPause;
-  const decorThrottle = useRef<DecorThrottle | null>(null);
-  const decorPaused = useRef(wallpaperPaused);
-  decorPaused.current = wallpaperPaused;
-  useEffect(() => {
-    const throttle = startDecorThrottle(24);
-    throttle.setPaused(decorPaused.current);
-    decorThrottle.current = throttle;
-    return () => { decorThrottle.current = null; throttle.stop(); };
-  }, []);
-  useEffect(() => { decorThrottle.current?.setPaused(wallpaperPaused); }, [wallpaperPaused]);
   // Glass quality: measured once a few seconds after the start (shell/useDisplay.ts).
   useGlassQuality(ready, profile.settings.reducedTransparency);
   const pages = profile.layouts[mode];
@@ -213,27 +192,8 @@ export default function App() {
     setConfirmRemove(false); setPageSwipe("prev"); setPageIndex(Math.max(0, index - 1));
   };
   const widget = page.widgets.find((w) => w.id === widgetId);
-  // The automatic Discord view needs the voice state, so the host keeps checking it while that rule can apply.
-  useDemand("discord", discordForAutoMode(profile.settings));
   // Home Assistant: the host sends only the entities widgets show (and the calendars).
   useHaWatch(profile);
-  useEffect(() => {
-    if (editing) return;
-    if (!profile.settings.autoMode) { if (manualActivity !== null) setManualActivity(null); return; }
-    // On every host update, without rendering App for it (nextMode returns the same state while nothing changes).
-    const evaluate = () => {
-      const snapshot = store.get();
-      const activity = detectMode(snapshot, profile.settings);
-      if (manualActivity === activity) return;
-      if (manualActivity !== null) setManualActivity(null);
-      setModeState(state => nextMode(state, snapshot, profile.settings, Date.now()));
-    };
-    evaluate();
-    // A view's own time window starts and ends without a host update: check again every half minute while one is set.
-    const timer = hasTimeTrigger(profile.settings.modeRules?.triggers) ? window.setInterval(evaluate, 30_000) : undefined;
-    const unsubscribe = store.subscribe(evaluate);
-    return () => { unsubscribe(); if (timer !== undefined) window.clearInterval(timer); };
-  }, [store, profile.settings, editing, manualActivity]);
   useEffect(() => {
     setPageIndex(0); setPageSwipe(undefined);
   }, [mode]);
@@ -245,8 +205,7 @@ export default function App() {
   // Ctrl+Z / Ctrl+Y in the layout editor, Escape leaves it (shell/useHotkeys.ts).
   useEditorKeys(editing, !!panel || !!widgetId || !!requestKey, setEditing);
   const selectMode = (value: Mode) => {
-    setModeState({ current: value, candidate: value, since: Date.now() });
-    setManualActivity(detectMode(store.get(), profile.settings));
+    showMode(value);
     setEditing(false);
   };
   /* ---------- first run, tour, what's new, updates ---------- */
