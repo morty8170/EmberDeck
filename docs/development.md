@@ -78,7 +78,8 @@ dotnet run --project src/EmberDeck
 
 `dotnet run` uses your normal profile. To try things safely, start a copy with its own empty data folder:
 `EmberDeck.exe --data-dir=%TEMP%\EmberDeckProbe`. The browser preview (`npm run dev --prefix src/ui`) has no Windows
-connection and deliberately shows no simulated data.
+connection and deliberately shows no simulated data. It and the component tests run in React StrictMode, which runs
+every effect twice to expose missing clean-ups; the production build the host loads is not affected.
 
 ## Test
 

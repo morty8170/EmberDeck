@@ -1,6 +1,6 @@
 // Component tests (happy-dom, no host): the widgets show loading, empty, failed and stale states openly and never
 // fill gaps with invented values. useDeck is replaced, so the WebView bridge is never reached. Fixtures are invented.
-import { act, type ReactNode } from "react";
+import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Notification, PendingRequest, Profile, Snapshot, Weather, Widget } from "./types";
@@ -67,8 +67,9 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
 });
+// StrictMode as in the dev build: effects run, clean up and run again, so a missing clean-up shows up here.
 async function render(node: ReactNode) {
-  await act(async () => { root.render(node); });
+  await act(async () => { root.render(<StrictMode>{node}</StrictMode>); });
   await act(async () => { await Promise.resolve(); });
 }
 const text = () => container.textContent ?? "";
