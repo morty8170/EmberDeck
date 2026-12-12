@@ -40,7 +40,7 @@
 .touch-action { min-height: 56px; min-width: 56px; padding: 8px 14px; border-radius: 20px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-size: calc(14px * var(--font-scale)); font-weight: 550; position: relative; }
 .touch-action:hover { background: #ffffff0f; }
 .touch-action:active { background: #ffffff20; transform: scale(.97); }
-.touch-action.primary-action { background: var(--accent); color: #101926; }
+.touch-action.primary-action { background: var(--accent); color: var(--accent-ink); }
 .touch-action .badge { top: 3px; right: 3px; }
 .touch-action .unread-dot { top: 8px; right: 10px; }
 .touch-pages { justify-content: center; height: 64px; flex-shrink: 0; padding: 6px 0 0; }

@@ -32,7 +32,7 @@
   display: grid;
   place-items: center;
   background: var(--accent);
-  color: #21150c;
+  color: var(--accent-ink);
   border-radius: 14px;
   box-shadow: 0 3px 15px #f6a04d15;
   margin-bottom: 24px;
@@ -181,7 +181,8 @@ h1 {
 }
 .primary-button {
   background: var(--accent);
-  color: #21160d;
+  /* Text on the accent: the ink chosen for the active accent (4.5:1 in light and dark themes, inkOnAccent). */
+  color: var(--accent-ink);
 }
 .primary-button:hover:not(:disabled) {
   filter: brightness(1.08);

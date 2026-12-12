@@ -743,6 +743,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   numbers ("1.999", "7"), and texts like "0x10" were read as numbers. State words (playing, paused, muted, nobody) and
   PC action names were German in the English interface; a text rule such as "= pausiert" now also matches after a
   language change.
+- Light themes: text on accent-coloured surfaces was hard to read (2.8 to 4.4:1 instead of at least 4.5:1): primary
+  buttons, the order numbers of **Your menu bar**, of the automatic views and of the **PC controls** tiles, the steps of
+  the guides, play buttons and the **Approval waiting** pill. It now uses a dark or light ink chosen for the accent and
+  reaches at least 4.5:1 in every theme; the order numbers are now filled with the accent.
 
 ### Security
 

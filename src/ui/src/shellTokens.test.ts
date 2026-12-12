@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, inkOnAccent, parseHex, readableAccent, fromOklch } from "./color";
 import { readStyle, readStyles } from "./test/styles";
+import { themePacks } from "./themePacks";
 
 const styles = readStyles(), fx = readStyle("themefx.css");
 /** The declarations of the first rule that starts with `selector` (exactly, followed by "{"). */
@@ -69,6 +70,29 @@ describe("contrast (WCAG AA 4.5:1)", () => {
     expect(badge).toMatch(/font-size:\s*calc\(12px/);
     expect(badge).toMatch(/font-weight:\s*700/);
     expect(badge).toMatch(/color:\s*var\(--accent-ink\)/);
+  });
+
+  it("writes text on accent surfaces in the ink chosen for the accent, not in a fixed colour", () => {
+    // A fixed dark literal follows the theme (themableColors.ts) and turns light in light themes: primary buttons
+    // reached 3.5-4.4:1 and the menu bar's order numbers 2.8-3.9:1 there (measured in all ten themes, both schemes).
+    const surfaces = [...styles.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, , body]) => /(^|;)\s*background(-color)?:\s*var\(--accent\)\s*(;|$)/.test(body) && /(^|;)\s*color:/.test(body))
+      .map(([, selector, body]) => ({ selector: selector.trim(), color: /(?:^|;)\s*color:\s*([^;]+)/.exec(body)![1].trim() }));
+    for (const { selector, color } of surfaces) expect(color, selector).toMatch(/^var\(--accent-ink/);
+    const selectors = surfaces.map((s) => s.selector).join("\n");
+    for (const name of [".primary-button", ".order-rank", ".mode-rank", ".tile-order", ".guide-step-number", ".play-button", ".pending-float",
+      ".touch-action.primary-action", ".mixer-chooser-mode button.active", ".mode-game-state", ".badge"])
+      expect(selectors, name).toContain(name);
+    expect(rule(fx, ".style-card .style-badge")).toMatch(/background:\s*var\(--accent\);[^}]*color:\s*var\(--accent-ink/);
+  });
+
+  it("reaches 4.5:1 with the ink on every theme's accents, light and dark", () => {
+    for (const pack of themePacks)
+      for (const scheme of ["dark", "light"] as const)
+        for (const chosen of [pack.accent[scheme], ...pack.accents]) {
+          const accent = readableAccent(chosen, scheme);
+          expect(contrastRatio(parseHex(accent)!, parseHex(inkOnAccent(accent))!), `${pack.id} ${scheme} ${chosen}`).toBeGreaterThanOrEqual(4.5);
+        }
   });
 
   it("chooses an ink that reaches 4.5:1 on every readable accent, light and dark", () => {
