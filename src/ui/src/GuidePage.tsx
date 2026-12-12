@@ -3,10 +3,11 @@
 // at the step where they are needed and the live status, so nobody has to find their way through the settings.
 // Opened from widgets, the settings and the setup with openGuide(topic); App renders the page.
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, Check, ExternalLink, Gamepad2, House, X } from "lucide-react";
+import { BookOpen, Check, ExternalLink, Gamepad2, House } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { DiscordLogo } from "./DeckIcons";
-import { DiscordApplicationFields } from "./dialogs";
+import { Dialog, DiscordApplicationFields } from "./dialogs";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { useDemand } from "./featureHooks";
 import { language, msg, t } from "./i18n";
 
@@ -51,12 +52,8 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
   const [apiKey, setApiKey] = useState("");
   const [url, setUrl] = useState(""), [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
+  const [askRemove, setAskRemove] = useState(false);
   useEffect(() => { void run<{ integrations?: Status }>("settings.read").then((r) => setStatus(r?.integrations)); }, [run]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
   const web = (name: string) => void run("system.open", { name });
   const browserGuide = `guide-${topic}${language() === "de" ? "-de" : ""}`;
   const discordReady = !!snapshot.discord?.ready;
@@ -82,13 +79,10 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
     } finally { setBusy(false); }
   };
 
-  return <div className="guide-page" role="dialog" aria-modal="true" aria-label={t(titles[topic])}>
-    <div className="guide-page-inner">
-      <header className="guide-page-head">
-        <span className="guide-page-icon"><Icon size={30} /></span>
-        <div><h2>{t(titles[topic])}</h2><p className={`guide-status ${connected ? "ok" : ""}`} role="status">{connected && <Check size={16} />}{statusText}</p></div>
-        <button className="icon-button" aria-label={t("Schließen")} onClick={onClose}><X size={22} /></button>
-      </header>
+  // A Dialog like every other window: focus inside, Tab stays here, Escape closes only this page and the focus goes
+  // back to where it was (until 0.26 the settings below kept Tab and Escape). Above the settings on its own layer.
+  return <Dialog className="guide-page" backdropClassName="guide-backdrop" wide icon={<Icon size={24} />} title={t(titles[topic])} onClose={onClose}>
+      <p className={`guide-status ${connected ? "ok" : ""}`} role="status">{connected && <Check size={16} />}{statusText}</p>
       <p className="guide-intro">{t(intros[topic])}</p>
       <ol className="guide-steps">
         {topic === "discord" && <>
@@ -130,8 +124,11 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
               placeholder={status?.games.steamGridDb ? t("Gespeichert · zum Ersetzen neu eingeben") : t("Nicht hinterlegt")} /></label>
             <div className="button-row">
               <button className="primary-button" disabled={busy || !apiKey.trim()} onClick={() => void saveKey({ apiKey }, t("SteamGridDB-Schlüssel gespeichert."))}>{t("Schlüssel speichern")}</button>
-              {status?.games.steamGridDb && <button className="secondary-button" disabled={busy} onClick={() => void saveKey({ remove: true }, t("SteamGridDB-Schlüssel entfernt."))}>{t("Entfernen")}</button>}
+              {status?.games.steamGridDb && <button className="secondary-button" disabled={busy} onClick={() => setAskRemove(true)}>{t("Entfernen")}</button>}
             </div>
+            {askRemove && <ConfirmDialog title={t("{name} entfernen?", { name: t("SteamGridDB-API-Schlüssel") })} label={t("Entfernen")}
+              detail={t("Der gespeicherte Zugang wird von diesem PC gelöscht. Zum erneuten Verbinden brauchst du ihn noch einmal.")}
+              onCancel={() => setAskRemove(false)} onConfirm={() => { setAskRemove(false); void saveKey({ remove: true }, t("SteamGridDB-Schlüssel entfernt.")); }} />}
           </Step>
           <Step index={3} title={t("Fertig")}>
             <p>{t("Fehlende Cover erscheinen in der Spielebibliothek und im Gaming-Modus nach und nach von selbst.")}</p>
@@ -144,6 +141,5 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
         <button className="secondary-button" onClick={() => web("community")}><DiscordLogo size={16} />{t("Hilfe auf dem Discord-Server")}<ExternalLink size={16} /></button>
         <button className="primary-button" onClick={onClose}>{connected ? t("Fertig") : t("Später")}</button>
       </div>
-    </div>
-  </div>;
+  </Dialog>;
 }

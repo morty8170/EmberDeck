@@ -1,5 +1,5 @@
 import { controlTiles, dockLabels, type CardStyle, type ControlTile, type DockItem, type Place } from "./types";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   LifeBuoy,
@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  FilePlus2,
   AppWindow,
   FileCode2,
   FolderOpen,
@@ -34,6 +35,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Sparkles,
   Blocks,
   Trash2,
@@ -99,6 +101,15 @@ import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } fr
 import { powerActions } from "./PowerWidget";
 import { openGuidePage } from "./GuidePage";
 import { searchItems } from "./search";
+import { isTopOverlay, registerOverlay, tabbable, topOverlay } from "./overlayStack";
+import { useRadioGroup } from "./radioGroup";
+import { lastInputWasTouch } from "./inputKind";
+import { ConfirmDialog } from "./ConfirmDialog";
+/** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
+const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+/** Quick accent colours of a single widget with a name to read out (a hex code is no name). */
+const accentNames = labels({ "#ffb47a": msg("Orange"), "#76d1ca": msg("Türkis"), "#7fbcff": msg("Hellblau"), "#c5a5ff": msg("Lavendel"),
+  "#f2a3c2": msg("Rosa"), "#b5d77b": msg("Hellgrün"), "#ff9c87": msg("Koralle"), "#ff5fd2": msg("Magenta") });
 import { settingIndex } from "./settingsSearch";
 import { SecurityPanel } from "./SecurityPanel";
 import { securityHint } from "./security";
@@ -143,9 +154,12 @@ export function Dialog({
   className = "",
   backdropClassName = "",
   icon,
+  headerExtra,
 }: {
   /** Extra class on the backdrop, which carries the layer (e.g. "approval-backdrop": above every other dialog). */
   backdropClassName?: string;
+  /** Controls in the title bar, left of the close button (e.g. the search of the settings). */
+  headerExtra?: ReactNode;
   /** Symbol of the window (mixer, the playing app, the Discord server …); without it the EmberDeck mark. */
   icon?: ReactNode;
   title: string;
@@ -162,42 +176,32 @@ export function Dialog({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const opened = useRef(performance.now());
+  const titleId = useId(), subtitleId = useId();
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    root.current?.focus();
+    // Every modal layer registers (overlayStack.ts); only the one on top answers Escape and keeps Tab inside.
+    const unregister = root.current ? registerOverlay(root.current) : () => undefined;
+    if (isTopOverlay(root.current)) root.current?.focus();
     const key = (event: KeyboardEvent) => {
-      if (
-        Array.from(document.querySelectorAll(".dialog")).at(-1) !== root.current
-      )
-        return;
+      if (!root.current || !isTopOverlay(root.current)) return;
       if (event.key === "Escape") {
         event.stopImmediatePropagation();
         closeRef.current();
       }
-      if (event.key === "Tab" && root.current) {
-        const items = Array.from(
-          root.current.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]',
-          ),
-        ).filter((x) => x.offsetParent !== null);
+      if (event.key === "Tab") {
+        const items = tabbable(root.current);
         if (!items.length) {
           event.preventDefault();
           return;
         }
-        const first = items[0],
-          last = items.at(-1)!;
-        if (
-          event.shiftKey &&
-          (document.activeElement === first ||
-            document.activeElement === root.current)
-        ) {
+        const first = items[0], last = items.at(-1)!;
+        const active = document.activeElement;
+        // Focus outside this layer (e.g. left behind in the dialog below) comes back in with the next Tab.
+        const outside = active === root.current || !root.current.contains(active);
+        if (event.shiftKey && (active === first || outside)) {
           event.preventDefault();
           last.focus();
-        } else if (
-          !event.shiftKey &&
-          (document.activeElement === last ||
-            document.activeElement === root.current)
-        ) {
+        } else if (!event.shiftKey && (active === last || outside)) {
           event.preventDefault();
           first.focus();
         }
@@ -206,7 +210,10 @@ export function Dialog({
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
-      previous?.focus();
+      unregister();
+      // Back to what had the focus before; if that is gone, to the layer that is on top now.
+      if (previous?.isConnected) previous.focus();
+      else topOverlay()?.focus();
     };
   }, []);
   // Rendered into the app root: a dialog opened inside a card or another dialog would otherwise be
@@ -224,7 +231,8 @@ export function Dialog({
         className={`dialog ${wide ? "wide" : ""} ${className}`}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         ref={root}
       >
@@ -233,9 +241,10 @@ export function Dialog({
           {/* The window's own symbol in a tile that follows the theme; the EmberDeck mark where nothing fits better. */}
           {icon ? <span className="dialog-icon" aria-hidden="true">{icon}</span> : <BrandMark size={26} className="dialog-logo" />}
           <div className="dialog-title">
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
+            <h2 id={titleId}>{title}</h2>
+            {subtitle && <p id={subtitleId}>{subtitle}</p>}
           </div>
+          {headerExtra}
           <button
             className="icon-button"
             aria-label={t("Schließen")}
@@ -288,6 +297,19 @@ export function WidgetLibrary({
     onClose();
   };
   const raster = useRaster();
+  type Template = NonNullable<Profile["settings"]["widgetTemplates"]>[number];
+  // A template can be taken back: it goes at once, and the message offers Undo (DESIGN_SYSTEM.md, "Bestätigungen").
+  const removeTemplate = (template: Template) => {
+    const index = (profile.settings.widgetTemplates ?? []).findIndex((x) => x.id === template.id);
+    const copy = structuredClone(template);
+    update((p) => { p.settings.widgetTemplates = (p.settings.widgetTemplates ?? []).filter((x) => x.id !== template.id); });
+    toast(t("Vorlage „{name}“ gelöscht.", { name: template.name }), { label: t("Rückgängig"), run: () => update((p) => {
+      const list = [...(p.settings.widgetTemplates ?? [])];
+      if (list.some((x) => x.id === copy.id)) return;
+      list.splice(Math.min(index, list.length), 0, copy);
+      p.settings.widgetTemplates = list;
+    }) });
+  };
   const add = (kind: WidgetKind, config?: Widget["config"]) => {
     const page = profile.layouts[mode].find((p) => p.id === pageId)!;
     const widget = newWidget(kind);
@@ -305,6 +327,14 @@ export function WidgetLibrary({
   const largest = largestFree(current.widgets, raster);
   const fits = (kind: WidgetKind) => fitsOnPage(current.widgets, newWidget(kind), raster, step);
   const [query, setQuery] = useState("");
+  // The search takes the focus only when the library was opened with the mouse or the keyboard, not by touch. After the
+  // Dialog's own focus (an autoFocus attribute lost against it), like the Cancel button of ConfirmActions.
+  const searchField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (lastInputWasTouch()) return;
+    const timer = window.setTimeout(() => searchField.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   // Alphabetical in the interface language; the search also matches descriptions, typos and other words.
   const alphabetical = (Object.keys(widgetCatalog) as WidgetKind[]).sort((a, b) => widgetCatalog[a].name.localeCompare(widgetCatalog[b].name, locale()));
   const kinds = searchItems(alphabetical, query, (kind) => `${widgetCatalog[kind].name} ${widgetCatalog[kind].description} ${kind}`);
@@ -318,11 +348,12 @@ export function WidgetLibrary({
     >
       <label className="field library-search">
         <span className="sr-only">{t("Widgets durchsuchen")}</span>
-        <input type="search" autoFocus value={query} placeholder={t("Widget suchen, z. B. Uhr, Lautstärke, Discord …")} onChange={(e) => setQuery(e.target.value)} />
+        <input ref={searchField} type="search" value={query} placeholder={t("Widget suchen, z. B. Uhr, Lautstärke, Discord …")} onChange={(e) => setQuery(e.target.value)} />
       </label>
-      {largest ? <p className="library-free">{t("Größte freie Fläche:")}{" "}{largest.w} × {largest.h}{t(". Widgets passen sich an, soweit es geht. Was hier nicht mehr passt, kommt auf eine neue Seite.")}</p>
+      {/* Said once up here; a card that goes onto a new page only carries the same calm symbol. */}
+      {largest ? <p className="library-free">{t("Größte freie Fläche:")}{" "}{largest.w} × {largest.h}{t(". Widgets passen sich an, soweit es geht. Was hier nicht mehr passt, kommt auf eine neue Seite.")} <FilePlus2 size={16} className="library-new-page" aria-hidden="true" /></p>
         : <div className="library-full">
-          <p><strong>{t("Diese Seite ist voll.")}</strong> {" "}{t("Tippe ein Widget an, dann kommt es auf eine neue Seite. Zwischen den Seiten wischst du nach links und rechts.")}</p>
+          <p><strong>{t("Diese Seite ist voll.")}</strong> {" "}{t("Tippe ein Widget an, dann kommt es auf eine neue Seite. Zwischen den Seiten wischst du nach links und rechts.")} <FilePlus2 size={16} className="library-new-page" aria-hidden="true" /></p>
           <button className="secondary-button" disabled={!canAddPage} onClick={newEmptyPage}><Plus size={18} />{t("Leere Seite anlegen")}</button>
         </div>}
       {!!profile.settings.widgetTemplates?.length && <>
@@ -332,7 +363,7 @@ export function WidgetLibrary({
             <button className="template-add" disabled={!fits("custom") && !canAddPage} onClick={() => add("custom", { title: tpl.name, custom: tpl.custom })}>
               <span className="library-icon"><WidgetIcon kind="custom" /></span><strong>{tpl.name}</strong><span>{t("{n} Bausteine", { n: tpl.custom.blocks.length })}</span><Plus size={18} />
             </button>
-            <button className="icon-button small" aria-label={t("Vorlage {name} löschen", { name: tpl.name })} onClick={() => update((p) => { p.settings.widgetTemplates = (p.settings.widgetTemplates ?? []).filter((x) => x.id !== tpl.id); })}><Trash2 size={16} /></button>
+            <button className="icon-button small" aria-label={t("Vorlage {name} löschen", { name: tpl.name })} onClick={() => removeTemplate(tpl)}><Trash2 size={16} /></button>
           </div>)}
         </div>
         <h3>{t("Alle Widgets")}</h3>
@@ -354,7 +385,9 @@ export function WidgetLibrary({
               </span>
               <strong>{spec.name}</strong>
               <span>{spec.description}</span>
-              {!ok && <span className="library-fit">{canAddPage ? t("Kommt auf eine neue Seite") : t("Braucht mindestens {minW} × {minH}", { minW: Math.ceil(spec.minW / rasterSize(raster).scale), minH: spec.minH })}</span>}
+              {!ok && (canAddPage
+                ? <span className="library-fit new-page" title={t("Kommt auf eine neue Seite")}><FilePlus2 size={18} aria-hidden="true" /><span className="sr-only">{t("Kommt auf eine neue Seite")}</span></span>
+                : <span className="library-fit">{t("Braucht mindestens {minW} × {minH}", { minW: Math.ceil(spec.minW / rasterSize(raster).scale), minH: spec.minH })}</span>)}
               <Plus size={18} />
             </button>
           );
@@ -407,6 +440,7 @@ export function WidgetSettings({
   };
   const [targetPage, setTargetPage] = useState(pageId);
   const [builder, setBuilder] = useState(false);
+  const hotkeyRadios = useRadioGroup(hotkeyLetters, String.fromCharCode(draft.hotkey ?? 79));
   const spec = widgetCatalog[widget.kind];
   const done = () => {
     writer.current?.flush();
@@ -503,33 +537,12 @@ export function WidgetSettings({
         options={[["smart", t("Nur Wichtiges")], ["all", t("Alle Apps")]] as const}
         onChange={(mixerMode) => setDraft({ ...draft, mixerMode: mixerMode === "smart" ? undefined : mixerMode })} />}
       {widget.kind === "mixer" && <p className="muted">{t("Einzelne Apps blendest du direkt am Widget über das Zahnrad ein oder aus.")}</p>}
-      <label className="field">
-        {t("Beschriftung")}<input
-          value={draft.title ?? ""}
-          placeholder={spec.name}
-          maxLength={60}
-          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-        />
-      </label>
-      <ChoiceChips label={t("Kartenstil")} value={draft.cardStyle ?? "theme"} columns={5}
-        options={[["theme", t("Wie Theme")], ...cardStyles.map((c) => [c, cardStyleLabels[c]] as const)] as const}
-        onChange={(style) => setDraft({ ...draft, cardStyle: style === "theme" ? undefined : style as CardStyle })} />
-      <div className="widget-style-row" role="group" aria-label={t("Akzentfarbe dieses Widgets")}>
-        <button className="secondary-button" aria-pressed={!draft.accent} onClick={() => setDraft({ ...draft, accent: undefined })}>{t("Wie Theme")}</button>
-        {["#ffb47a", "#76d1ca", "#7fbcff", "#c5a5ff", "#f2a3c2", "#b5d77b", "#ff9c87", "#ff5fd2"].map((color) =>
-          <button key={color} className="accent-dot" style={{ background: color }} aria-label={`Akzent ${color}`} aria-pressed={draft.accent === color}
-            onClick={() => setDraft({ ...draft, accent: color })} />)}
-        <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
-      </div>
       {widget.kind === "power" && <ChoiceChips label={t("Aktion")} value={draft.powerAction ?? "group"} columns={4}
         options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
         onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("./power").PowerAction })} />}
       {widget.kind === "custom" && <button className="primary-button builder-open" onClick={() => setBuilder(true)}><Blocks size={18} />{t("Im Baukasten bearbeiten")}</button>}
       {builder && <CustomWidgetEditor initial={draft.custom ?? sampleCustom()} onClose={() => setBuilder(false)}
         onSave={(custom) => { setDraft({ ...draft, custom }); setBuilder(false); }} />}
-      <ActionPicker label={t("Lang drücken auf die Karte")} value={draft.longPress} onChange={(longPress) => setDraft({ ...draft, longPress })} />
-      <Toggle label={t("Titelzeile ausblenden")} detail={t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
-        checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />
       {widget.kind === "sensors" && (
         <>
           <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}
@@ -618,9 +631,9 @@ export function WidgetSettings({
             onChange={(monitorId) => setDraft({ ...draft, monitorId: monitorId || undefined })} />
           {widget.kind === "oled" && <><div className="field">
             <span className="field-label">{t("Notfall-Hotkey: Strg + Alt + Umschalt +")}{" "}{String.fromCharCode(draft.hotkey ?? 79)}</span>
-            <div className="choice-chips hotkey-chips" role="radiogroup" aria-label={t("Notfall-Hotkey")}>
-              {"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => (
-                <button key={c} role="radio" aria-checked={(draft.hotkey ?? 79) === c.charCodeAt(0)} className={(draft.hotkey ?? 79) === c.charCodeAt(0) ? "active" : ""}
+            <div className="choice-chips hotkey-chips" role="radiogroup" aria-label={t("Notfall-Hotkey")} onKeyDown={hotkeyRadios.onKeyDown}>
+              {hotkeyLetters.map((c, index) => (
+                <button key={c} role="radio" aria-checked={(draft.hotkey ?? 79) === c.charCodeAt(0)} tabIndex={hotkeyRadios.tabIndex(index)} className={(draft.hotkey ?? 79) === c.charCodeAt(0) ? "active" : ""}
                   onClick={() => setDraft({ ...draft, hotkey: c.charCodeAt(0) })}>{c}</button>
               ))}
             </div>
@@ -635,6 +648,35 @@ export function WidgetSettings({
           </>}
         </>
       )}
+      {/* What belongs to this widget comes first; the look every widget has is one tap away, the long press below. */}
+      <details className="widget-section">
+        <summary><ChevronRight size={18} aria-hidden="true" className="widget-section-chevron" /><strong>{t("Aussehen")}</strong><small>{t("Beschriftung, Kartenstil, Akzentfarbe, Titelzeile")}</small></summary>
+        <label className="field">
+          {t("Beschriftung")}<input
+            value={draft.title ?? ""}
+            placeholder={spec.name}
+            maxLength={60}
+            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+          />
+        </label>
+        <ChoiceChips label={t("Kartenstil")} value={draft.cardStyle ?? "theme"} columns={5}
+          options={[["theme", t("Wie Theme")], ...cardStyles.map((c) => [c, cardStyleLabels[c]] as const)] as const}
+          onChange={(style) => setDraft({ ...draft, cardStyle: style === "theme" ? undefined : style as CardStyle })} />
+        <div className="field">
+          <span className="field-label">{t("Akzentfarbe")}</span>
+          <div className="widget-style-row" role="group" aria-label={t("Akzentfarbe dieses Widgets")}>
+            <button className="secondary-button" aria-pressed={!draft.accent} onClick={() => setDraft({ ...draft, accent: undefined })}>{t("Wie Theme")}</button>
+            {Object.entries(accentNames).map(([color, name]) =>
+              <button key={color} className="accent-dot" style={{ background: color }} aria-label={name} title={name} aria-pressed={draft.accent === color}
+                onClick={() => setDraft({ ...draft, accent: color })} />)}
+            <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
+          </div>
+        </div>
+        <Toggle label={t("Titelzeile ausblenden")} detail={t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
+          checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />
+      </details>
+      <h4 className="editor-label">{t("Bedienung")}</h4>
+      <ActionPicker label={t("Lang drücken auf die Karte")} value={draft.longPress} onChange={(longPress) => setDraft({ ...draft, longPress })} />
       <div className="section-divider" />
       {cells ? <div className="field">
         <span className="field-label">{t("Position und Größe")}</span>
@@ -654,7 +696,7 @@ export function WidgetSettings({
           onClick={move}
         >
           {t("Verschieben")}</button>
-      </div> : <p className="muted">{t("Zum Verschieben auf eine andere Seite zuerst im Bearbeiten-Modus eine Seite hinzufügen.")}</p>}
+      </div> : <p className="muted">{t("Zum Verschieben gibt es noch keine zweite Seite. Unten in der Leiste fügt „Seite“ eine hinzu.")}</p>}
       <div className="dialog-actions split sticky">
         <button className="danger-button" aria-label={armedRemove ? t("Widget mit Inhalt wirklich entfernen") : t("Entfernen")} onClick={remove}>
           <Trash2 size={16} />
@@ -693,12 +735,13 @@ export function ConfirmActions({ label, danger = false, onCancel, onConfirm, arm
 export function ChoiceChips<T extends string | number>({ label, value, options, onChange, columns }: {
   label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; columns?: number;
 }) {
+  const radios = useRadioGroup(options.map(([option]) => option), value);
   return (
     <div className="field">
       <span className="field-label">{label}</span>
-      <div className="choice-chips" role="radiogroup" aria-label={label} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
-        {options.map(([option, text]) => (
-          <button key={String(option)} role="radio" aria-checked={option === value} className={option === value ? "active" : ""} onClick={() => onChange(option)}>{text}</button>
+      <div className="choice-chips" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
+        {options.map(([option, text], index) => (
+          <button key={String(option)} role="radio" aria-checked={option === value} tabIndex={radios.tabIndex(index)} className={option === value ? "active" : ""} onClick={() => onChange(option)}>{text}</button>
         ))}
       </div>
     </div>
@@ -710,12 +753,13 @@ const nearest = (value: number, options: number[]) => options.reduce((best, opti
 export function ChoiceList<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: readonly { value: T; label: string; detail?: string }[]; onChange: (value: T) => void;
 }) {
+  const radios = useRadioGroup(options.map((option) => option.value), value);
   return (
     <div className="field">
       <span className="field-label">{label}</span>
-      <div className="choice-list" role="radiogroup" aria-label={label}>
-        {options.map((option) => (
-          <button key={option.value} role="radio" aria-checked={option.value === value} className={option.value === value ? "active" : ""} onClick={() => onChange(option.value)}>
+      <div className="choice-list" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
+        {options.map((option, index) => (
+          <button key={option.value} role="radio" aria-checked={option.value === value} tabIndex={radios.tabIndex(index)} className={option.value === value ? "active" : ""} onClick={() => onChange(option.value)}>
             <span className="choice-dot" aria-hidden="true" />
             <span><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
           </button>
@@ -758,14 +802,15 @@ function HomeEntityPicker({ value, onChange }: { value: string[]; onChange: (ids
   const move = (id: string, by: number) => { const next = [...value]; const i = next.indexOf(id); const j = i + by; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
   return <div className="field">
     <span className="field-label">{t("Ausgewählt (")}{value.length}/24)</span>
-    {value.length ? <div className="ha-selected">{value.map((id, i) => <div key={id}>
-      <span><strong>{all.find((c) => c.id === id)?.name ?? id}</strong><small>{domainName[id.split(".")[0]] ?? id.split(".")[0]}</small></span>
-      <button className="icon-button" aria-label={t("Nach vorn")} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp size={18} /></button>
-      <button className="icon-button" aria-label={t("Nach hinten")} disabled={i === value.length - 1} onClick={() => move(id, 1)}><ArrowDown size={18} /></button>
-      <button className="icon-button" aria-label={t("Entfernen")} onClick={() => onChange(value.filter((x) => x !== id))}><X size={18} /></button>
-    </div>)}</div> : <p className="muted">{t("Noch nichts ausgewählt.")}</p>}
+    {value.length ? <div className="ha-selected">{value.map((id, i) => { const name = all.find((c) => c.id === id)?.name ?? id; return <div key={id}>
+      <span><strong>{name}</strong><small>{domainName[id.split(".")[0]] ?? id.split(".")[0]}</small></span>
+      {/* Each button names its device: a list of ten "Remove" says nothing to a screen reader. */}
+      <button className="icon-button" aria-label={t("{name} nach vorn", { name })} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} nach hinten", { name })} disabled={i === value.length - 1} onClick={() => move(id, 1)}><ArrowDown size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} entfernen", { name })} onClick={() => onChange(value.filter((x) => x !== id))}><X size={18} /></button>
+    </div>; })}</div> : <p className="muted">{t("Noch nichts ausgewählt.")}</p>}
     <span className="field-label">{t("Hinzufügen")}</span>
-    <input placeholder={t("Licht, Steckdose, Szene suchen …")} value={search} onChange={(e) => setSearch(e.target.value)} />
+    <input aria-label={t("Geräte suchen")} placeholder={t("Licht, Steckdose, Szene suchen …")} value={search} onChange={(e) => setSearch(e.target.value)} />
     <div className="ha-available">{filtered.filter((c) => !value.includes(c.id)).slice(0, 40).map((c) =>
       <button key={c.id} disabled={value.length >= 24} onClick={() => onChange([...value, c.id])}>
         <Plus size={18} /><span><strong>{c.name}</strong><small>{domainName[c.domain] ?? c.domain} · {c.state}</small></span></button>)}
@@ -910,6 +955,7 @@ export function SettingsDialog({
   // Home Assistant: a working connection is shown as such; address and token fields only for changing it.
   const haConnected = snapshot.haStatus === "Verbunden";
   const [haEdit, setHaEdit] = useState(false);
+  const [haForget, setHaForget] = useState(false);
   // The test calls the script "emberdeck_test" in Home Assistant; when it does not exist yet, show how to create it.
   const [haScriptMissing, setHaScriptMissing] = useState(false);
   useEffect(() => {
@@ -936,24 +982,15 @@ export function SettingsDialog({
     update((p) => {
       p.settings[key] = value;
     });
-  const tabs = [
-    ["themes", t("Themes")],
-    ["appearance", t("Darstellung")],
-    ["background", t("Hintergründe")],
-    ["navigation", t("Menüleiste")],
-    ["display", t("Windows & Monitor")],
-    ["layouts", t("Seiten & Profile")],
-    ["pages", t("Feste Seiten")],
-    ["shortcuts", t("Shortcuts")],
-    ["hotkeys", t("Tastenkürzel")],
-    ["weather", t("Wetter")],
-    ["automation", t("Automatische Modi")],
-    ["integrations", t("Integrationen")],
-    ["ha", t("Home Assistant")],
-    ["notifications", t("Mitteilungen")],
-    ["security", t("Sicherheit & Kompatibilität")],
-    ["help", t("Hilfe & Info")],
+  // Sections in five groups with a heading each (the ids stay: tour, search and links open sections by id).
+  const groups: [string, [string, string][]][] = [
+    [t("Aussehen"), [["themes", t("Themes")], ["appearance", t("Darstellung")], ["background", t("Hintergründe")]]],
+    [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
+    [t("System"), [["display", t("Windows & Monitor")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
+    [t("Verbindungen"), [["integrations", t("Integrationen")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
+    [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["help", t("Hilfe & Info")]]],
   ];
+  const tabs = groups.flatMap(([, sections]) => sections);
   const tabInfo: Record<string, [LucideIconType, string]> = {
     themes: [Sparkles, t("Vorlagen, eigene, je Ansicht")], appearance: [Palette, t("Farbe, Schrift, Kartenstil")], background: [ImageIcon, t("Motiv, Bild, Video, Wallpaper Engine")],
     navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Monitor, Vollbild, Helligkeit")],
@@ -981,51 +1018,74 @@ export function SettingsDialog({
     }, 120);
     return () => window.clearTimeout(timer);
   }, [focusLabel, tab]);
-  const search = <div className="settings-search">
-    <input type="search" value={query} aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")} onChange={(e) => setQuery(e.target.value)} />
-    {query.trim() && <div className="settings-search-results" role="listbox" aria-label={t("Treffer")}>
-      {hits.length ? hits.map((hit) => <button key={hit.tab + hit.label} role="option" aria-selected={false} onClick={() => { setTab(hit.tab); setQuery(""); setFocusLabel(t(hit.label)); }}>
-        <strong>{t(hit.label)}</strong><small>{tabs.find(([id]) => id === hit.tab)?.[1]}</small><ChevronRight size={16} /></button>)
+  // The search sits in the title bar behind a magnifier, so it takes no height from the open section (1280 x 720: the
+  // section had 381 of 720 px before). Escape in the field closes only the search.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const closeSearch = () => { setSearchOpen(false); setQuery(""); };
+  const search = <div className={`settings-search in-header ${searchOpen ? "open" : ""}`}>
+    {searchOpen && <input type="search" value={query} autoFocus aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")}
+      onChange={(e) => setQuery(e.target.value)}
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeSearch(); searchToggle.current?.focus(); } }} />}
+    <button ref={searchToggle} className={`icon-button settings-search-toggle ${searchOpen ? "active" : ""}`} aria-expanded={searchOpen}
+      aria-label={searchOpen ? t("Suche schließen") : t("Einstellungen durchsuchen")} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}>
+      <Search size={21} aria-hidden="true" /></button>
+    {/* Hits are ordinary buttons in a list (they open a section, there is nothing to select); the count is announced. */}
+    <p className="sr-only" role="status">{query.trim() ? (hits.length ? t("{n} Treffer", { n: hits.length }) : t("Nichts gefunden.")) : ""}</p>
+    {searchOpen && query.trim() && <div className="settings-search-results">
+      {hits.length ? <ul aria-label={t("Treffer")}>{hits.map((hit) => <li key={hit.tab + hit.label}><button onClick={() => { setTab(hit.tab); closeSearch(); setFocusLabel(t(hit.label)); }}>
+        <strong>{t(hit.label)}</strong><small>{tabs.find(([id]) => id === hit.tab)?.[1]}</small><ChevronRight size={16} aria-hidden="true" /></button></li>)}</ul>
         : <p className="muted">{t("Nichts gefunden. Ein anderes Wort probieren, etwa „Farbe“ statt „Theme“.")}</p>}
     </div>}
   </div>;
+  // Quick actions only where the sections are chosen: on the overview (small panels) or above the section list.
+  const quick = <div className="settings-quick" role="group" aria-label={t("Schnellaktionen")}>{actions}</div>;
   return (
     <Dialog
       title={compact && current ? tabs.find(([id]) => id === current)?.[1] ?? t("Dein EmberDeck") : t("Dein EmberDeck")}
       onClose={onClose}
       wide
       onBack={compact && current ? () => setTab("") : undefined}
+      headerExtra={search}
     >
-      {search}
       {compact && !current ? (
         <div className="settings-overview">
-          <div className="settings-quick">{actions}</div>
-          <div className="settings-tiles">
-            {tabs.map(([id, label]) => { const [Icon, hint] = tabInfo[id]; return (
-              <button key={id} className="settings-tile" aria-label={label} data-tour={`settings-tab-${id}`} onClick={() => setTab(id)}>
-                <span className="settings-tile-icon"><Icon size={24} /></span>
-                <span><strong>{label}</strong><small>{hint}</small></span>
-                <ChevronRight size={18} />
-              </button>); })}
-          </div>
+          {quick}
+          {groups.map(([name, sections]) => <section key={name} className="settings-group">
+            <h3 className="settings-group-title">{name}</h3>
+            <div className="settings-tiles">
+              {sections.map(([id, label]) => { const [Icon, hint] = tabInfo[id]; return (
+                <button key={id} className="settings-tile" aria-label={label} data-tour={`settings-tab-${id}`} onClick={() => setTab(id)}>
+                  <span className="settings-tile-icon"><Icon size={24} /></span>
+                  <span><strong>{label}</strong><small>{hint}</small></span>
+                  <ChevronRight size={18} />
+                </button>); })}
+            </div>
+          </section>)}
         </div>
       ) : (
       <>
-      {!compact && <div className="settings-quick">{actions}</div>}
       <div className={`settings-layout ${compact ? "compact" : ""}`}>
-        {!compact && <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
-          {tabs.map(([id, label]) => (
-            <button
-              key={id}
-              className={current === id ? "active" : ""}
-              data-tour={`settings-tab-${id}`}
-              onClick={() => setTab(id)}
-            >
-              {label}
-              <ChevronRight size={14} />
-            </button>
-          ))}
-        </nav>}
+        {!compact && <div className="settings-side">
+          {quick}
+          <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
+            {groups.map(([name, sections]) => <Fragment key={name}>
+              <h3 className="settings-group-title">{name}</h3>
+              {sections.map(([id, label]) => (
+                <button
+                  key={id}
+                  className={current === id ? "active" : ""}
+                  aria-current={current === id ? "page" : undefined}
+                  data-tour={`settings-tab-${id}`}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                  <ChevronRight size={14} />
+                </button>
+              ))}
+            </Fragment>)}
+          </nav>
+        </div>}
         <div className="settings-pane">
           {compact && <nav className="settings-strip" aria-label={t("Einstellungsbereiche")}>
             {tabs.map(([id, label]) => <button key={id} className={current === id ? "active" : ""} aria-current={current === id ? "page" : undefined} data-tour={`settings-tab-${id}`}
@@ -1085,8 +1145,6 @@ export function SettingsDialog({
                 label={t("Audio-Insel")}
                 detail={t("Während Musik läuft, zeigt eine kleine Pille oben in der Mitte Cover und Pegel; Tippen öffnet einen kompakten Player. Ausschalten, wenn du schon eine eigene Insel nutzt.")}
               />
-              <p className="muted">
-                {t("Glaseffekte folgen dem Liquid-Glass-Skill. Inhaltskarten bleiben ruhig und gut lesbar.")}</p>
             </>
           )}
           {current === "themes" && <ThemeSettings mode={mode} />}
@@ -1212,7 +1270,7 @@ export function SettingsDialog({
                     onCommit={(name) => update((p) => { p.layouts.standard[index].name = name; })} />
                   <button
                     className="icon-button"
-                    aria-label={t("Seite nach vorn")}
+                    aria-label={t("{name} nach vorn", { name: page.name })}
                     disabled={index === 0}
                     onClick={() =>
                       update((p) => {
@@ -1228,7 +1286,7 @@ export function SettingsDialog({
                   </button>
                   <button
                     className="icon-button"
-                    aria-label={t("Seite nach hinten")}
+                    aria-label={t("{name} nach hinten", { name: page.name })}
                     disabled={index === profile.layouts.standard.length - 1}
                     onClick={() =>
                       update((p) => {
@@ -1245,7 +1303,7 @@ export function SettingsDialog({
                   {/* Like the dock: a page with widgets goes only after a second tap within 3.5 s; an empty one at once. */}
                   <button
                     className={armedPage === page.id ? "danger-button" : "icon-button"}
-                    aria-label={armedPage === page.id ? t("Seite wirklich löschen") : t("Seite entfernen")}
+                    aria-label={armedPage === page.id ? t("{name} wirklich löschen", { name: page.name }) : t("{name} entfernen", { name: page.name })}
                     disabled={profile.layouts.standard.length === 1}
                     onClick={() => {
                       if (removalStep(page.widgets.length > 0, armedPage === page.id) === "arm") {
@@ -1402,7 +1460,7 @@ export function SettingsDialog({
                       setHa({ ...ha, enabled: false, token: "" });
                       toast(t("Verbindung getrennt und Token von diesem PC gelöscht."));
                     }
-                  }} removeLabel={t("Trennen")} />
+                  }} removeLabel={t("Trennen")} confirmTitle={t("Home Assistant trennen?")} />
               ) : <>
               <Toggle
                 label={t("Home Assistant verbinden")}
@@ -1475,15 +1533,20 @@ export function SettingsDialog({
               </div>}
               {(!haConnected || haEdit) && <button
                 className="secondary-button"
-                onClick={async () => {
+                onClick={() => setHaForget(true)}
+              >
+                {t("Token löschen und trennen")}</button>}
+              {haForget && <ConfirmDialog title={t("Home Assistant trennen?")} label={t("Token löschen und trennen")}
+                detail={t("Der gespeicherte Zugang wird von diesem PC gelöscht. Zum erneuten Verbinden brauchst du ihn noch einmal.")}
+                onCancel={() => setHaForget(false)}
+                onConfirm={async () => {
+                  setHaForget(false);
                   if (await run("ha.forget")) {
                     setHa({ ...ha, enabled: false, token: "" });
                     setHaEdit(false);
                     toast(t("Verbindung getrennt und Token von diesem PC gelöscht."));
                   }
-                }}
-              >
-                {t("Token löschen und trennen")}</button>}
+                }} />}
               {haEdit && <button className="secondary-button" onClick={() => { setHaEdit(false); setHa({ ...ha, token: "" }); }}>{t("Abbrechen")}</button>}
               {!!snapshot.haCheck?.length && (
                 <div className="info-box">
@@ -1670,6 +1733,8 @@ function ShortcutSettings() {
   const [draft, setDraft] = useState<Shortcut | null>(null);
   const [chain, setChain] = useState("");
   const [advanced, setAdvanced] = useState(false);
+  const typeRadios = useRadioGroup(shortcutTypes.map((item) => item.type), draft?.type);
+  const targetRadios = useRadioGroup<string>(systemTargets.map(([value]) => value), draft?.target);
   const edit = (shortcut: Shortcut) => {
     setDraft(structuredClone(shortcut));
     setChain(shortcut.steps ? JSON.stringify(shortcut.steps, null, 2) : "");
@@ -1716,9 +1781,9 @@ function ShortcutSettings() {
           </label>
         </div>
         <h4 className="editor-label">{t("Was soll passieren?")}</h4>
-        <div className="shortcut-types" role="radiogroup" aria-label={t("Aktion")}>
-          {shortcutTypes.map(({ type: value, label, Icon }) => (
-            <button key={value} role="radio" aria-checked={draft.type === value} className={draft.type === value ? "active" : ""}
+        <div className="shortcut-types" role="radiogroup" aria-label={t("Aktion")} onKeyDown={typeRadios.onKeyDown}>
+          {shortcutTypes.map(({ type: value, label, Icon }, index) => (
+            <button key={value} role="radio" aria-checked={draft.type === value} tabIndex={typeRadios.tabIndex(index)} className={draft.type === value ? "active" : ""}
               onClick={() => setDraft({ ...draft, type: value, target: value === "system" ? "audio" : draft.type === "system" ? "" : draft.target })}>
               <Icon size={22} /><span>{label}</span>
             </button>
@@ -1726,9 +1791,9 @@ function ShortcutSettings() {
         </div>
         <p className="muted editor-hint">{type.hint}</p>
         {draft.type === "system" ? (
-          <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")}>
-            {systemTargets.map(([value, label]) => (
-              <button key={value} role="radio" aria-checked={draft.target === value} className={draft.target === value ? "active" : ""}
+          <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")} onKeyDown={targetRadios.onKeyDown}>
+            {systemTargets.map(([value, label], index) => (
+              <button key={value} role="radio" aria-checked={draft.target === value} tabIndex={targetRadios.tabIndex(index)} className={draft.target === value ? "active" : ""}
                 onClick={() => setDraft({ ...draft, target: value, label: draft.label || t(label) })}>{t(label)}</button>
             ))}
           </div>
@@ -1911,7 +1976,7 @@ export function DiscordApplicationFields({ status, onStatus }: { status?: Integr
   }
   // A saved application is shown as such; the two fields appear only for a new or replacing one.
   if (status?.configured && !editing) return <SavedSecret label={t("Eigene Discord-Anwendung hinterlegt")} detail={t("Client-ID und Client Secret liegen in der Windows-Anmeldeinformationsverwaltung.")} busy={busy}
-    onReplace={() => setEditing(true)} onRemove={() => void save({ remove: true }, t("Discord-Anwendung entfernt."))} />;
+    onReplace={() => setEditing(true)} onRemove={() => void save({ remove: true }, t("Discord-Anwendung entfernt."))} confirmTitle={t("Discord-Anwendung entfernen?")} />;
   return <>
     <label className="field">{t("Client-ID")}<input inputMode="numeric" autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value.replace(/\D/g, ""))}/></label>
     <label className="field">{t("Client Secret")}<input type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)}/></label>

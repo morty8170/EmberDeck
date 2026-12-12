@@ -122,13 +122,14 @@ Windows settings, an app that starts playing) show up right away.
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
    next to it (cards below move down). If there is no room, the frame turns red with **No room**.
 3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
-   for example "lautstarke" or "sound"). The largest free area is given in cells of the grid you see (in portrait,
-   of the portrait grid). If the new widget does not fit, EmberDeck puts it on a new page.
+   for example "lautstarke" or "sound"; opened with the mouse or the keyboard, the field takes the cursor). The largest
+   free area is given in cells of the grid you see (in portrait, of the portrait grid). If the new widget does not
+   fit, EmberDeck puts it on a new page; such widgets carry a small page symbol.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
-   tiles: tap to add or remove, the order follows your taps), then title, card style, accent, **Position and size**
-   (**Position und Größe**: column, row, width and height in steps, for the keyboard or instead of dragging) and
-   moving to another page, which then shows that page. Changes take effect right away, also when you close the window
+   tiles: tap to add or remove, the order follows your taps), then **Look** (label, card style, accent colour, title
+   row; tap to open), **Interaction** (the long press on the card), **Position and size** (column, row, width and
+   height in steps, for the keyboard or instead of dragging) and moving to another page, which then shows that page. Changes take effect right away, also when you close the window
    with Escape, the X or a tap beside it; **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the
    bottom of the window. Notes, checklists and builder widgets with content are removed only after a second tap. A
    copy or a moved widget that had to be made smaller to fit says so.
@@ -386,8 +387,8 @@ opens them.
   the end of a day you used EmberDeck (made at the first save of the next day). Before restoring, the current state is
   saved as the profile "Before restoring …", and the message offers **Undo**. **Restore default layouts** also keeps
   the current state as an automatic profile first.
-- **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
-  first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
+- **Help & info** can reset the design, the home dashboard or everything; a small window asks first. The current
+  state is saved as a profile first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
   **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles. Even **Reset
   everything** keeps connections and credentials (Home Assistant, Discord, Spotify, Steam, API keys); remove them under
   **Settings → Integrations**.
@@ -396,7 +397,7 @@ opens them.
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
   A setting that is missing altogether gets its default; a message about an invalid profile names the view, page,
   widget and field. A profile saved by a newer version says so once at start.
-- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, tap twice) takes back what
+- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, asks first) takes back what
   EmberDeck changed for your Windows account (taskbar setting, autostart, Claude Code hooks), optionally deletes
   settings, dashboards and saved credentials, and then starts the uninstaller.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
@@ -453,26 +454,30 @@ after the setup, a small card offers it once by itself:
 
 ## Settings overview
 
-The search field at the top of the settings finds any setting, also with typos, without umlauts and with other words
-("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the setting.
+The magnifier in the title bar of the settings opens the search. It finds any setting, also with typos, without umlauts
+and with other words ("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the
+setting; Escape closes the search. The quick actions (**Customise layout**, **Sensor status**, **Minimise**, **Quit
+EmberDeck**) sit above the list of sections, on small panels on the overview.
 
-| Tab | Contents |
-| --- | --- |
-| Themes | Theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
-| Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
-| Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
-| Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
-| Windows & monitor | Screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
-| Pages & profiles | Pages, profiles, backups, export and import |
-| Fixed pages | What the Gaming, Media, Discord and Standby views show |
-| Shortcuts | Programs, folders, websites, scripts |
-| Hotkeys | Global key combinations |
-| Weather | Location and unit |
-| Automatic modes | When which view appears |
-| Integrations | SteamGridDB key, Discord application |
-| Home Assistant | Address, token, entities, test |
-| Notifications | Sources, pop-ups, sound, do not disturb |
-| Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report (save or copy), log, reset, data folder, licences, removing EmberDeck completely |
+The sections are grouped under five headings:
+
+| Group | Section | Contents |
+| --- | --- | --- |
+| Look | Themes | Theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
+| Look | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
+| Look | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
+| Dashboard | Pages & profiles | Pages, profiles, backups, export and import |
+| Dashboard | Fixed pages | What the Gaming, Media, Discord and Standby views show |
+| Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
+| Dashboard | Shortcuts | Programs, folders, websites, scripts |
+| System | Windows & monitor | Screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
+| System | Hotkeys | Global key combinations |
+| System | Automatic modes | When which view appears |
+| Connections | Integrations | SteamGridDB key, Discord application |
+| Connections | Home Assistant | Address, token, entities, test |
+| Connections | Weather | Location and unit |
+| Connections | Notifications | Sources, pop-ups, sound, do not disturb |
+| Help & security | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
+| Help & security | Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report (save or copy), log, reset, data folder, licences, removing EmberDeck completely |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

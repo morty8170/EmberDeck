@@ -19,6 +19,8 @@ import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
 import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
 import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { deleteLater, useHiddenDeletes } from "./pendingDeletes";
 import { locale, t } from "./i18n";
 import { useDemand } from "./featureHooks";
 import { codexContextTokens, limitsFreshness } from "./agentLimits";
@@ -639,6 +641,14 @@ export function NotificationCenterDialog({
   onRequest: (key: string) => void;
 }) {
   const { notifications, requests, run, profile, update } = useDeck();
+  const { toast } = useDeckActions();
+  const [askAll, setAskAll] = useState(false);
+  const hidden = useHiddenDeletes();
+  const shown = notifications.filter((item) => !hidden.has(item.id));
+  const removeOne = (id: string) => {
+    const undo = deleteLater(id, () => void run("notifications.delete", { id }));
+    toast(t("Mitteilung gelöscht."), { label: t("Rückgängig"), run: undo });
+  };
   useEffect(() => {
     void run("notifications.read");
   }, [run]);
@@ -691,9 +701,12 @@ export function NotificationCenterDialog({
           )}
         </>
       )}
-      <div className="notification-tools"><h3>{t("Verlauf")}</h3>{notifications.length > 0 &&
-        <button className="secondary-button" onClick={() => void run("notifications.delete")}><Trash2 size={18}/>{t("Alle löschen")}</button>}</div>
-      {notifications.length === 0 ? (
+      <div className="notification-tools"><h3>{t("Verlauf")}</h3>{shown.length > 0 &&
+        <button className="secondary-button" onClick={() => setAskAll(true)}><Trash2 size={18}/>{t("Alle löschen")}</button>}</div>
+      {/* All at once cannot be taken back: ask. A single one goes at once and can be taken back (DESIGN_SYSTEM.md). */}
+      {askAll && <ConfirmDialog title={t("Alle Mitteilungen löschen?")} detail={t("Der ganze Verlauf wird gelöscht und lässt sich nicht zurückholen.")}
+        label={t("Alle löschen")} onCancel={() => setAskAll(false)} onConfirm={() => { setAskAll(false); void run("notifications.delete"); }} />}
+      {shown.length === 0 ? (
         <div className="empty-state">
           <Bell size={32} />
           <strong>{t("Noch keine Mitteilungen")}</strong>
@@ -702,8 +715,8 @@ export function NotificationCenterDialog({
       ) : (
         <div className="notification-stack">
           <p className="muted swipe-hint"><small>{t("Nach rechts wischen zum Löschen.")}</small></p>
-          {notifications.map((item) => (
-            <SwipeToDelete key={item.id} label={t(item.title)} onDelete={() => void run("notifications.delete", { id: item.id })}>
+          {shown.map((item) => (
+            <SwipeToDelete key={item.id} label={t(item.title)} onDelete={() => removeOne(item.id)}>
               <article className={`notification-card ${item.priority === "high" ? "important" : ""}`}>
                 <SourceIcon source={item.source} />
                 <div className="banner-text">
@@ -715,7 +728,7 @@ export function NotificationCenterDialog({
                   <strong>{t(item.title)}</strong>
                   {item.message && <p>{t(item.message)}</p>}
                 </div>
-                <button className="icon-button" data-no-swipe aria-label={item.title + t(" löschen")} onClick={() => void run("notifications.delete", {id:item.id})}><Trash2 size={20}/></button>
+                <button className="icon-button" data-no-swipe aria-label={item.title + t(" löschen")} onClick={() => removeOne(item.id)}><Trash2 size={20}/></button>
               </article>
             </SwipeToDelete>
           ))}

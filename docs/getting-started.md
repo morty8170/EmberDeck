@@ -112,7 +112,7 @@ The menu bar at the bottom is always there:
 
 Swipe left or right to change pages, swipe down from the top edge for notifications and up from the menu bar for
 the views. You can change which buttons the menu bar shows in **Settings → Menu bar**, including single PC actions
-(lock, sleep, restart, shut down). The search field at the top of **Settings** finds any setting.
+(lock, sleep, restart, shut down). The magnifier in the title bar of **Settings** finds any setting.
 
 Next: the [user guide](user-guide.md) explains widgets, editing and every setting.
 
@@ -133,8 +133,8 @@ place. After an update, EmberDeck shows **What's new** once.
 
 ## Uninstalling
 
-The most complete way is **Settings → Help & info → Remove EmberDeck → Remove EmberDeck completely** (tap twice to
-confirm). EmberDeck first takes back, for your Windows account, what it changed (the taskbar setting, the autostart
+The most complete way is **Settings → Help & info → Remove EmberDeck → Remove EmberDeck completely** (a small window
+asks first). EmberDeck first takes back, for your Windows account, what it changed (the taskbar setting, the autostart
 entry, the Claude Code hooks); with **Also delete settings, dashboards and saved credentials** it also removes those,
 then it starts the uninstaller. An installation for all users asks Windows for permission.
 

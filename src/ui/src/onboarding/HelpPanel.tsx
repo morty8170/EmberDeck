@@ -18,6 +18,7 @@ import { UpdatesSection } from "./Updates";
 import { language, locale, t } from "../i18n";
 import { summaryText } from "../security";
 import { useFpsPermit } from "../FpsPermit";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
@@ -40,7 +41,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     online.spotify.connected && "Spotify", online.github.authenticated && "GitHub", online.steam.key && t("Steam-Freunde"),
     (online.markets.coingecko || online.markets.twelvedata) && t("Kurse"),
   ].filter((x): x is string => !!x) : [];
-  const [confirm, setConfirm] = useState("");
+  // Resets and the removal ask in a window (ConfirmDialog) instead of a second tap that ran out silently.
+  const [asking, setAsking] = useState<"design" | "layout" | "all" | "uninstall" | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [feedback, setFeedback] = useState(false);
   const chapters = chaptersFor(profile, snapshot);
@@ -49,9 +51,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const resume = profile.settings.onboarding?.tour?.resume;
 
   /** Resets keep the current profile as a profile slot first; nothing happens if that fails. */
-  const reset = async (id: string, change: (p: Profile) => Profile) => {
-    if (confirm !== id) { setConfirm(id); window.setTimeout(() => setConfirm((c) => (c === id ? "" : c)), 4000); return; }
-    setConfirm("");
+  const reset = async (change: (p: Profile) => Profile) => {
+    setAsking(null);
     const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
     if (!saved) return;
     const next = change(structuredClone(profile));
@@ -60,11 +61,10 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     const finer = profile.settings.columns === 6 && next.settings.columns === 12;
     toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile.") + (finer ? " " + t("Das Raster steht jetzt auf 12 Spalten, weil die Vorlage halbe Spalten des groben Rasters nutzt.") : ""));
   };
-  /** Removal from the app (as the signed-in user, then the uninstaller); also needs a second tap. */
+  /** Removal from the app (as the signed-in user, then the uninstaller). */
   const [removeData, setRemoveData] = useState(false);
   const uninstall = async () => {
-    if (confirm !== "uninstall") { setConfirm("uninstall"); window.setTimeout(() => setConfirm((c) => (c === "uninstall" ? "" : c)), 4000); return; }
-    setConfirm("");
+    setAsking(null);
     const r = await run<{ started: boolean }>("app.uninstall", { deleteData: removeData });
     if (r && !r.started) toast(t("Deinstallation abgebrochen. Es wurde nichts entfernt."));
   };
@@ -143,18 +143,25 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     <p className="muted">{t("Der Bericht enthält nur Zustände und Anzahlen (Version, Monitore, Verbindungsstatus, Fehlercodes), keine Zugangsdaten, Orte, Shortcuts oder Inhalte. Er wird nirgendwohin gesendet.")}</p>
     <div className="section-divider" />
     <h3>{t("Zurücksetzen")}</h3>
-    <p className="muted">{t("Vorher wird dein aktueller Stand automatisch als Profil gesichert (Seiten & Profile). Zum Bestätigen ein zweites Mal tippen.")}</p>
+    <p className="muted">{t("Vorher wird dein aktueller Stand automatisch als Profil gesichert (Seiten & Profile).")}</p>
     <div className="danger-zone">
-      <button className={`secondary-button ${confirm === "design" ? "confirm" : ""}`} onClick={() => void reset("design", (p) => { applyStyle(p.settings, "ember", "dark"); p.settings.gap = 12; p.settings.radius = 22; p.settings.fontScale = 1; return p; })}>
-        <RotateCcw size={18} />{confirm === "design" ? t("Wirklich Design zurücksetzen?") : t("Design zurücksetzen")}</button>
-      <button className={`secondary-button ${confirm === "layout" ? "confirm" : ""}`} onClick={() => void reset("layout", (p) => applyPreset(p, presetById("balanced")!, caps, "replace"))}>
-        <RotateCcw size={18} />{confirm === "layout" ? t("Wirklich Start-Seiten ersetzen?") : t("Start-Dashboard zurücksetzen")}</button>
-      <button className={`secondary-button ${confirm === "all" ? "confirm" : ""}`} onClick={() => void reset("all", (p) => {
+      <button className="secondary-button" onClick={() => setAsking("design")}><RotateCcw size={18} />{t("Design zurücksetzen")}</button>
+      <button className="secondary-button" onClick={() => setAsking("layout")}><RotateCcw size={18} />{t("Start-Dashboard zurücksetzen")}</button>
+      <button className="secondary-button" onClick={() => setAsking("all")}><RotateCcw size={18} />{t("Alles zurücksetzen und neu einrichten")}</button>
+    </div>
+    {asking === "design" && <ConfirmDialog title={t("Design zurücksetzen?")} label={t("Design zurücksetzen")} onCancel={() => setAsking(null)}
+      detail={t("Theme, Abstände, Rundung und Schriftgröße gehen auf den Standard. Der jetzige Stand wird vorher als Profil gesichert.")}
+      onConfirm={() => void reset((p) => { applyStyle(p.settings, "ember", "dark"); p.settings.gap = 12; p.settings.radius = 22; p.settings.fontScale = 1; return p; })} />}
+    {asking === "layout" && <ConfirmDialog title={t("Start-Seiten ersetzen?")} label={t("Start-Dashboard zurücksetzen")} onCancel={() => setAsking(null)}
+      detail={t("Die Start-Seiten werden durch die Standardvorlage ersetzt. Der jetzige Stand wird vorher als Profil gesichert.")}
+      onConfirm={() => void reset((p) => applyPreset(p, presetById("balanced")!, caps, "replace"))} />}
+    {asking === "all" && <ConfirmDialog title={t("Alles zurücksetzen?")} label={t("Alles zurücksetzen und neu einrichten")} onCancel={() => setAsking(null)}
+      detail={t("Einstellungen und Seiten gehen auf den Anfang, danach startet die Einrichtung. Der jetzige Stand wird vorher als Profil gesichert.")}
+      onConfirm={() => void reset((p) => {
         const next = firstRunProfile(language());
         next.settings.displayId = p.settings.displayId; next.settings.fullscreen = p.settings.fullscreen;
         return next;
-      })}><RotateCcw size={18} />{confirm === "all" ? t("Wirklich alles zurücksetzen?") : t("Alles zurücksetzen und neu einrichten")}</button>
-    </div>
+      })} />}
     <p className="muted">{t("Verbindungen und Zugangsdaten (Home Assistant, Discord, Spotify, Steam, API-Schlüssel) bleiben dabei erhalten. Entfernen lassen sie sich unter Einstellungen → Integrationen.")}</p>
     <div className="section-divider" />
     <h3>{t("Über EmberDeck")}</h3>
@@ -174,13 +181,16 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     {app?.canUninstall && <>
       <div className="section-divider" />
       <h3>{t("EmberDeck entfernen")}</h3>
-      <p className="muted">{t("Nimmt zuerst für dein Windows-Konto zurück, was EmberDeck geändert hat (Taskleisten-Einstellung, Autostart, Claude-Code-Hooks), und startet dann die Deinstallation. Bei einer Installation für alle Benutzer fragt Windows um Erlaubnis. Zum Bestätigen ein zweites Mal tippen.")}</p>
+      <p className="muted">{t("Nimmt zuerst für dein Windows-Konto zurück, was EmberDeck geändert hat (Taskleisten-Einstellung, Autostart, Claude-Code-Hooks), und startet dann die Deinstallation. Bei einer Installation für alle Benutzer fragt Windows um Erlaubnis.")}</p>
       <label className="check-row"><input type="checkbox" checked={removeData} onChange={(e) => setRemoveData(e.target.checked)} />
         {t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten löschen")}</label>
       <div className="danger-zone">
-        <button className={`secondary-button ${confirm === "uninstall" ? "confirm" : ""}`} onClick={() => void uninstall()}>
-          <Trash2 size={18} />{confirm === "uninstall" ? t("Wirklich entfernen?") : t("EmberDeck vollständig entfernen")}</button>
+        <button className="secondary-button" onClick={() => setAsking("uninstall")}>
+          <Trash2 size={18} />{t("EmberDeck vollständig entfernen")}</button>
       </div>
+      {asking === "uninstall" && <ConfirmDialog title={t("EmberDeck vollständig entfernen?")} label={t("Entfernen")} onCancel={() => setAsking(null)}
+        detail={removeData ? t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten werden gelöscht.") : t("Einstellungen und Dashboards bleiben im Datenordner erhalten.")}
+        onConfirm={() => void uninstall()} />}
     </>}
   </>;
 }

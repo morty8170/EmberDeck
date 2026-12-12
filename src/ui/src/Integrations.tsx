@@ -5,6 +5,7 @@ import { Check, ExternalLink, GitBranch, LoaderCircle, LogIn, MessageSquareText,
 import { useDeckActions, useProfile } from "./DeckContext";
 import { ConnectedBanner, SavedSecret, SecretField, ServiceState } from "./ServiceStatus";
 import { Toggle } from "./dialogs";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { openSettingsTab } from "./IntegrationGuide";
 import { setSpotifyStatus } from "./Spotify";
 import { useOpenLink } from "./InfoWidgets";
@@ -70,6 +71,7 @@ export function OnlineServices() {
   const [steamId, setSteamId] = useState("");
   const [clientId, setClientId] = useState("");
   const [editClientId, setEditClientId] = useState(false);
+  const [askSpotify, setAskSpotify] = useState(false);
   if (!status) return <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
   const reset = status.github.reset ? new Date(status.github.reset * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "";
   return <div className="online-services">
@@ -134,8 +136,11 @@ export function OnlineServices() {
           try { if (await run("spotify.signIn")) { const r = await run<Integrations>("integrations.status"); if (r) publish(r); toast(t("Spotify verbunden.")); } }
           finally { setBusy(""); }
         }}>{busy === "spotify" ? <LoaderCircle className="spin" size={16} /> : <LogIn size={16} />}{status.spotify.connected ? t("Neu verbinden") : t("Mit Spotify verbinden")}</button>}
-        {(status.spotify.connected || status.spotify.clientId) && <button className="secondary-button" disabled={!!busy} onClick={() => void set("spotify", { remove: true, all: true }, t("Spotify getrennt und Zugang gelöscht."))}><Trash2 size={16} />{t("Trennen und löschen")}</button>}
+        {(status.spotify.connected || status.spotify.clientId) && <button className="secondary-button" disabled={!!busy} onClick={() => setAskSpotify(true)}><Trash2 size={16} />{t("Trennen und löschen")}</button>}
       </div>
+      {askSpotify && <ConfirmDialog title={t("Spotify trennen und Zugang löschen?")} label={t("Trennen und löschen")}
+        detail={t("Anmeldung und Client-ID werden von diesem PC gelöscht. Zum erneuten Verbinden meldest du dich wieder an.")}
+        onCancel={() => setAskSpotify(false)} onConfirm={() => { setAskSpotify(false); void set("spotify", { remove: true, all: true }, t("Spotify getrennt und Zugang gelöscht.")); }} />}
     </Card>
 
     <Card icon={<MessageSquareText size={20} />} title={t("Discord-Textkanäle")} ok={!!profile.settings.discordText} state={profile.settings.discordText ? t("An") : t("Aus")}>

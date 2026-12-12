@@ -17,6 +17,7 @@ import { applyPreset, capabilitiesFrom, capabilityLabels, combinedPreset, intere
 import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
+import { useRadioGroup } from "../radioGroup";
 import { languages, msg, t } from "../i18n";
 import { useFpsPermit } from "../FpsPermit";
 
@@ -300,9 +301,11 @@ function OrientationChoice() {
 }
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T | undefined; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
-  return <div className="setup-seg" role="radiogroup" aria-label={label}>
+  // One Tab stop per group, arrow keys choose (radioGroup.ts).
+  const radios = useRadioGroup(options.map(([id]) => id), value);
+  return <div className="setup-seg" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
     <span>{label}</span>
-    <div>{options.map(([id, name]) => <button key={id} role="radio" aria-checked={value === id} className={value === id ? "active" : ""} onClick={() => onChange(id)}>{name}</button>)}</div>
+    <div>{options.map(([id, name], index) => <button key={id} role="radio" aria-checked={value === id} tabIndex={radios.tabIndex(index)} className={value === id ? "active" : ""} onClick={() => onChange(id)}>{name}</button>)}</div>
   </div>;
 }
 
