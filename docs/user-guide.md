@@ -122,13 +122,14 @@ Windows settings, an app that starts playing) show up right away.
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
    next to it (cards below move down). If there is no room, the frame turns red with **No room**.
 3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
-   for example "lautstarke" or "sound"). The largest free area is given in cells of the grid you see (in portrait,
-   of the portrait grid). If the new widget does not fit, EmberDeck puts it on a new page.
+   for example "lautstarke" or "sound"; opened with the mouse or the keyboard, the field takes the cursor). The largest
+   free area is given in cells of the grid you see (in portrait, of the portrait grid). If the new widget does not
+   fit, EmberDeck puts it on a new page; such widgets carry a small page symbol.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
-   tiles: tap to add or remove, the order follows your taps), then title, card style, accent, **Position and size**
-   (**Position und Größe**: column, row, width and height in steps, for the keyboard or instead of dragging) and
-   moving to another page, which then shows that page. Changes take effect right away, also when you close the window
+   tiles: tap to add or remove, the order follows your taps), then **Look** (label, card style, accent colour, title
+   row; tap to open), **Interaction** (the long press on the card), **Position and size** (column, row, width and
+   height in steps, for the keyboard or instead of dragging) and moving to another page, which then shows that page. Changes take effect right away, also when you close the window
    with Escape, the X or a tap beside it; **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the
    bottom of the window. Notes, checklists and builder widgets with content are removed only after a second tap. A
    copy or a moved widget that had to be made smaller to fit says so.

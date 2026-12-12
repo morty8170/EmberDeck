@@ -156,6 +156,8 @@
   the guide was hidden behind the setup. Windows left links and expandable sections out of the Tab loop.
 - Unreleased: Choice buttons had no arrow-key navigation (one Tab stop per option); the open settings section and the
   number of search hits were not announced to screen readers.
+- Unreleased: Accent colours were read out as hex codes and list buttons only as "Remove"; the widget library repeated
+  a pink warning on every card, and its search never took the focus.
 - Unreleased: Restoring a backup replaced the profile with one tap, and its message pointed to an undo arrow that only
   exists in edit mode.
 - Unreleased: A profile (for example another person's) was deleted with one tap, without asking; a page with widgets

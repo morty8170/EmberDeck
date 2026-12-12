@@ -156,6 +156,14 @@ behaviour; a patch version (0.x.y) only fixes things.
   security**. The search moved behind a magnifier in the title bar and the quick actions (**Customise layout**,
   **Sensor status**, **Minimise**, **Quit EmberDeck**) above the list of sections (on small panels: the overview), so
   an open section gets the full height: 553 instead of 381 pixels on a 1280 × 720 panel.
+- Widget settings: the widget's own options come first. Label, card style, accent colour and title row are under
+  **Look** (tap to open), the long press under **Interaction**. The accent colour has a visible heading, so its **Like
+  theme** is no longer mistaken for the card style's. The hint about moving to another page no longer sends you to
+  edit mode, where you already are.
+- Widget library: a widget that goes onto a new page carries a small page symbol instead of the same pink sentence on
+  every card; the explanation stands once at the top. Opened with the mouse or the keyboard, the search field takes the
+  cursor (before, it never did); after a touch it does not.
+- **Appearance** no longer shows a developer note about the glass effect.
 - The approval dialog for Codex and Claude Code (optional) opens by itself; its **Allow** buttons now arm after one
   second (they fill up visibly) and only count a press that started on them, and the focus starts on **Decline**, so a
   tap that was already on its way cannot approve a command. Declining works at once.
@@ -461,6 +469,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   every option was its own Tab stop (26 for the hotkey) and the arrow keys did nothing.
 - Screen readers now hear which settings section is open, and the settings search announces the number of hits; the
   hits no longer pretend to be a selectable list.
+- Screen readers heard the accent colours of a widget as hex codes and ten list buttons all called "Remove". Colours now
+  have names (for example "Turquoise"), and the remove and move buttons of Home Assistant devices, feeds, markets,
+  repositories and pages name their item; the Home Assistant device search has a name.
 - **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved
   returns to its place instead of being dropped where the finger last was.
 - Sleep timer: with slow media queries two of its half-second checks could run at once during the fade and remember

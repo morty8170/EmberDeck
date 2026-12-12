@@ -187,12 +187,12 @@ export function FeedEditor({ feeds, onChange }: { feeds: NewsFeed[]; onChange: (
   const move = (i: number, by: number) => { const next = [...feeds]; const j = i + by; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
   return <div className="field">
     <span className="field-label">{t("Feeds ({n}/{max})", { n: feeds.length, max: limits.feeds })}</span>
-    {feeds.length ? <div className="ha-selected">{feeds.map((f, i) => <div key={f.id}>
-      <span><strong>{f.title || new URL(f.url).hostname}</strong><small>{[f.category, new URL(f.url).hostname].filter(Boolean).join(" · ")}</small></span>
-      <button className="icon-button" aria-label={t("Nach vorn")} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={18} /></button>
-      <button className="icon-button" aria-label={t("Nach hinten")} disabled={i === feeds.length - 1} onClick={() => move(i, 1)}><ArrowDown size={18} /></button>
-      <button className="icon-button" aria-label={t("Entfernen")} onClick={() => onChange(feeds.filter((x) => x.id !== f.id))}><X size={18} /></button>
-    </div>)}</div> : <p className="muted">{t("Noch keine Feeds. Eine RSS- oder Atom-Adresse einfügen, z. B. von einer Nachrichtenseite.")}</p>}
+    {feeds.length ? <div className="ha-selected">{feeds.map((f, i) => { const name = f.title || new URL(f.url).hostname; return <div key={f.id}>
+      <span><strong>{name}</strong><small>{[f.category, new URL(f.url).hostname].filter(Boolean).join(" · ")}</small></span>
+      <button className="icon-button" aria-label={t("{name} nach vorn", { name })} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} nach hinten", { name })} disabled={i === feeds.length - 1} onClick={() => move(i, 1)}><ArrowDown size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} entfernen", { name })} onClick={() => onChange(feeds.filter((x) => x.id !== f.id))}><X size={18} /></button>
+    </div>; })}</div> : <p className="muted">{t("Noch keine Feeds. Eine RSS- oder Atom-Adresse einfügen, z. B. von einer Nachrichtenseite.")}</p>}
     {feeds.length < limits.feeds && <div className="feed-add">
       <input type="url" value={url} placeholder={t("https://beispiel.de/feed")} aria-label={t("Feed-Adresse")} onChange={(e) => { setUrl(e.target.value); setResult(null); }} />
       <input value={category} maxLength={40} placeholder={t("Kategorie (optional)")} aria-label={t("Kategorie")} onChange={(e) => setCategory(e.target.value)} />
@@ -291,10 +291,10 @@ export function SymbolEditor({ symbols, onChange, currency = "EUR" }: { symbols:
       <span className="market-chosen-name"><strong>{s.name || s.symbol}</strong><small>{s.kind === "crypto" ? t("Krypto") : t("Aktie / ETF / Index")} · {s.symbol}</small></span>
       <PreviewValue quote={chosenPrices.find(s.kind, s.symbol)} loading={chosenPrices.loading} />
       <div className="market-chosen-tools">
-        <label className="alert-field">{t("Über")}<input type="number" inputMode="decimal" value={s.above ?? ""} aria-label={t("Kurswarnung über")} onChange={(e) => setAlert(s.id, "above", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label>
-        <label className="alert-field">{t("Unter")}<input type="number" inputMode="decimal" value={s.below ?? ""} aria-label={t("Kurswarnung unter")} onChange={(e) => setAlert(s.id, "below", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label>
-        <button className="icon-button" aria-label={t("Nach vorn")} disabled={i === 0} onClick={() => { const next = [...symbols]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; onChange(next); }}><ArrowUp size={18} /></button>
-        <button className="icon-button" aria-label={t("Entfernen")} onClick={() => onChange(symbols.filter((x) => x.id !== s.id))}><Trash2 size={18} /></button>
+        <label className="alert-field">{t("Über")}<input type="number" inputMode="decimal" value={s.above ?? ""} aria-label={t("{name}: Kurswarnung über", { name: s.name || s.symbol })} onChange={(e) => setAlert(s.id, "above", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label>
+        <label className="alert-field">{t("Unter")}<input type="number" inputMode="decimal" value={s.below ?? ""} aria-label={t("{name}: Kurswarnung unter", { name: s.name || s.symbol })} onChange={(e) => setAlert(s.id, "below", e.target.value ? Math.max(0, Number(e.target.value)) : undefined)} /></label>
+        <button className="icon-button" aria-label={t("{name} nach vorn", { name: s.name || s.symbol })} disabled={i === 0} onClick={() => { const next = [...symbols]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; onChange(next); }}><ArrowUp size={18} /></button>
+        <button className="icon-button" aria-label={t("{name} entfernen", { name: s.name || s.symbol })} onClick={() => onChange(symbols.filter((x) => x.id !== s.id))}><Trash2 size={18} /></button>
       </div>
     </div>)}</div> : <p className="muted">{t("Noch nichts beobachtet.")}</p>}
   </div>;
@@ -332,8 +332,8 @@ export function RepoEditor({ repos, onChange }: { repos: string[]; onChange: (re
     <span className="field-label">{t("Repositories ({n}/{max})", { n: repos.length, max: limits.repos })}</span>
     {repos.length ? <div className="ha-selected">{repos.map((r, i) => <div key={r}>
       <span><strong>{r}</strong></span>
-      <button className="icon-button" aria-label={t("Nach vorn")} disabled={i === 0} onClick={() => { const next = [...repos]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; onChange(next); }}><ArrowUp size={18} /></button>
-      <button className="icon-button" aria-label={t("Entfernen")} onClick={() => onChange(repos.filter((x) => x !== r))}><X size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} nach vorn", { name: r })} disabled={i === 0} onClick={() => { const next = [...repos]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; onChange(next); }}><ArrowUp size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} entfernen", { name: r })} onClick={() => onChange(repos.filter((x) => x !== r))}><X size={18} /></button>
     </div>)}</div> : <p className="muted">{t("Noch kein Repository. Öffentliche Repositories gehen ohne Anmeldung.")}</p>}
     {repos.length < limits.repos && <form className="feed-add" onSubmit={(e) => { e.preventDefault(); void add(); }}>
       <input value={value} placeholder={t("besitzer/name oder GitHub-Link")} aria-label={t("Repository")} onChange={(e) => { setValue(e.target.value); setError(""); }} />

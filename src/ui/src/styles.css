@@ -4231,7 +4231,10 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 /* Add-widget dialog: widgets that do not fit into the free space are shown, but cannot be chosen. */
 .library-free { margin: 0 0 14px; color: #d9ccd4; font-size: calc(14px * var(--font-scale)); }
 .app .library-card:disabled { opacity: .5; cursor: not-allowed; }
-.app .library-card .library-fit { color: #ffb0a6; font-size: calc(12px * var(--font-scale)); }
+/* A hint, not a warning: neutral text; a card that goes onto a new page only carries the symbol explained above. */
+.app .library-card .library-fit { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
+.app .library-card .library-fit.new-page { display: inline-flex; align-items: center; }
+.library-new-page { vertical-align: -3px; color: var(--muted); }
 /* ===== Settings that had no visible effect ===== */
 /* Card rounding: the glass surface set a fixed 25 px after the card rule; inner boxes follow the card. */
 .app .widget.glass-surface { border-radius: var(--card-radius); }
@@ -4607,6 +4610,13 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .widget-style-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 12px; }
 .widget-style-row .accent-dot { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #ffffff30; padding: 0; }
 .widget-style-row .accent-dot[aria-pressed=true] { border-color: #fff; }
+/* Widget settings: the look every widget has comes after its own options, as a section that opens on demand. */
+.widget-section { margin: 10px 0 12px; padding: 0 14px; border-radius: 16px; background: #ffffff08; border: 1px solid #ffffff14; }
+.widget-section[open] { padding-bottom: 10px; }
+.widget-section > summary { gap: 10px; flex-wrap: wrap; min-height: 56px; padding: 10px 0; color: #f4ece8; font-size: calc(15px * var(--font-scale)); }
+.widget-section > summary small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.widget-section-chevron { flex: none; color: var(--accent); transition: transform .15s; }
+.widget-section[open] > summary .widget-section-chevron { transform: rotate(90deg); }
 /* ===== Hotkeys, profiles, PC actions (0.8.0) ===== */
 .hotkey-list { display: grid; gap: 6px; margin: 10px 0; }
 .hotkey-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(150px, 220px) auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 14px; background: #ffffff06; }

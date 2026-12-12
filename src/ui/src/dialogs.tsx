@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  FilePlus2,
   AppWindow,
   FileCode2,
   FolderOpen,
@@ -101,8 +102,12 @@ import { openGuidePage } from "./GuidePage";
 import { searchItems } from "./search";
 import { isTopOverlay, registerOverlay, tabbable, topOverlay } from "./overlayStack";
 import { useRadioGroup } from "./radioGroup";
+import { lastInputWasTouch } from "./inputKind";
 /** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+/** Quick accent colours of a single widget with a name to read out (a hex code is no name). */
+const accentNames = labels({ "#ffb47a": msg("Orange"), "#76d1ca": msg("Türkis"), "#7fbcff": msg("Hellblau"), "#c5a5ff": msg("Lavendel"),
+  "#f2a3c2": msg("Rosa"), "#b5d77b": msg("Hellgrün"), "#ff9c87": msg("Koralle"), "#ff5fd2": msg("Magenta") });
 import { settingIndex } from "./settingsSearch";
 import { SecurityPanel } from "./SecurityPanel";
 import { securityHint } from "./security";
@@ -301,6 +306,14 @@ export function WidgetLibrary({
   const largest = largestFree(current.widgets, raster);
   const fits = (kind: WidgetKind) => fitsOnPage(current.widgets, newWidget(kind), raster, step);
   const [query, setQuery] = useState("");
+  // The search takes the focus only when the library was opened with the mouse or the keyboard, not by touch. After the
+  // Dialog's own focus (an autoFocus attribute lost against it), like the Cancel button of ConfirmActions.
+  const searchField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (lastInputWasTouch()) return;
+    const timer = window.setTimeout(() => searchField.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   // Alphabetical in the interface language; the search also matches descriptions, typos and other words.
   const alphabetical = (Object.keys(widgetCatalog) as WidgetKind[]).sort((a, b) => widgetCatalog[a].name.localeCompare(widgetCatalog[b].name, locale()));
   const kinds = searchItems(alphabetical, query, (kind) => `${widgetCatalog[kind].name} ${widgetCatalog[kind].description} ${kind}`);
@@ -314,11 +327,12 @@ export function WidgetLibrary({
     >
       <label className="field library-search">
         <span className="sr-only">{t("Widgets durchsuchen")}</span>
-        <input type="search" autoFocus value={query} placeholder={t("Widget suchen, z. B. Uhr, Lautstärke, Discord …")} onChange={(e) => setQuery(e.target.value)} />
+        <input ref={searchField} type="search" value={query} placeholder={t("Widget suchen, z. B. Uhr, Lautstärke, Discord …")} onChange={(e) => setQuery(e.target.value)} />
       </label>
-      {largest ? <p className="library-free">{t("Größte freie Fläche:")}{" "}{largest.w} × {largest.h}{t(". Widgets passen sich an, soweit es geht. Was hier nicht mehr passt, kommt auf eine neue Seite.")}</p>
+      {/* Said once up here; a card that goes onto a new page only carries the same calm symbol. */}
+      {largest ? <p className="library-free">{t("Größte freie Fläche:")}{" "}{largest.w} × {largest.h}{t(". Widgets passen sich an, soweit es geht. Was hier nicht mehr passt, kommt auf eine neue Seite.")} <FilePlus2 size={16} className="library-new-page" aria-hidden="true" /></p>
         : <div className="library-full">
-          <p><strong>{t("Diese Seite ist voll.")}</strong> {" "}{t("Tippe ein Widget an, dann kommt es auf eine neue Seite. Zwischen den Seiten wischst du nach links und rechts.")}</p>
+          <p><strong>{t("Diese Seite ist voll.")}</strong> {" "}{t("Tippe ein Widget an, dann kommt es auf eine neue Seite. Zwischen den Seiten wischst du nach links und rechts.")} <FilePlus2 size={16} className="library-new-page" aria-hidden="true" /></p>
           <button className="secondary-button" disabled={!canAddPage} onClick={newEmptyPage}><Plus size={18} />{t("Leere Seite anlegen")}</button>
         </div>}
       {!!profile.settings.widgetTemplates?.length && <>
@@ -350,7 +364,9 @@ export function WidgetLibrary({
               </span>
               <strong>{spec.name}</strong>
               <span>{spec.description}</span>
-              {!ok && <span className="library-fit">{canAddPage ? t("Kommt auf eine neue Seite") : t("Braucht mindestens {minW} × {minH}", { minW: Math.ceil(spec.minW / rasterSize(raster).scale), minH: spec.minH })}</span>}
+              {!ok && (canAddPage
+                ? <span className="library-fit new-page" title={t("Kommt auf eine neue Seite")}><FilePlus2 size={18} aria-hidden="true" /><span className="sr-only">{t("Kommt auf eine neue Seite")}</span></span>
+                : <span className="library-fit">{t("Braucht mindestens {minW} × {minH}", { minW: Math.ceil(spec.minW / rasterSize(raster).scale), minH: spec.minH })}</span>)}
               <Plus size={18} />
             </button>
           );
@@ -499,33 +515,12 @@ export function WidgetSettings({
         options={[["smart", t("Nur Wichtiges")], ["all", t("Alle Apps")]] as const}
         onChange={(mixerMode) => setDraft({ ...draft, mixerMode: mixerMode === "smart" ? undefined : mixerMode })} />}
       {widget.kind === "mixer" && <p className="muted">{t("Einzelne Apps blendest du direkt am Widget über das Zahnrad ein oder aus.")}</p>}
-      <label className="field">
-        {t("Beschriftung")}<input
-          value={draft.title ?? ""}
-          placeholder={spec.name}
-          maxLength={60}
-          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-        />
-      </label>
-      <ChoiceChips label={t("Kartenstil")} value={draft.cardStyle ?? "theme"} columns={5}
-        options={[["theme", t("Wie Theme")], ...cardStyles.map((c) => [c, cardStyleLabels[c]] as const)] as const}
-        onChange={(style) => setDraft({ ...draft, cardStyle: style === "theme" ? undefined : style as CardStyle })} />
-      <div className="widget-style-row" role="group" aria-label={t("Akzentfarbe dieses Widgets")}>
-        <button className="secondary-button" aria-pressed={!draft.accent} onClick={() => setDraft({ ...draft, accent: undefined })}>{t("Wie Theme")}</button>
-        {["#ffb47a", "#76d1ca", "#7fbcff", "#c5a5ff", "#f2a3c2", "#b5d77b", "#ff9c87", "#ff5fd2"].map((color) =>
-          <button key={color} className="accent-dot" style={{ background: color }} aria-label={`Akzent ${color}`} aria-pressed={draft.accent === color}
-            onClick={() => setDraft({ ...draft, accent: color })} />)}
-        <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
-      </div>
       {widget.kind === "power" && <ChoiceChips label={t("Aktion")} value={draft.powerAction ?? "group"} columns={4}
         options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
         onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("./power").PowerAction })} />}
       {widget.kind === "custom" && <button className="primary-button builder-open" onClick={() => setBuilder(true)}><Blocks size={18} />{t("Im Baukasten bearbeiten")}</button>}
       {builder && <CustomWidgetEditor initial={draft.custom ?? sampleCustom()} onClose={() => setBuilder(false)}
         onSave={(custom) => { setDraft({ ...draft, custom }); setBuilder(false); }} />}
-      <ActionPicker label={t("Lang drücken auf die Karte")} value={draft.longPress} onChange={(longPress) => setDraft({ ...draft, longPress })} />
-      <Toggle label={t("Titelzeile ausblenden")} detail={t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
-        checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />
       {widget.kind === "sensors" && (
         <>
           <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}
@@ -629,6 +624,35 @@ export function WidgetSettings({
           </>}
         </>
       )}
+      {/* What belongs to this widget comes first; the look every widget has is one tap away, the long press below. */}
+      <details className="widget-section">
+        <summary><ChevronRight size={18} aria-hidden="true" className="widget-section-chevron" /><strong>{t("Aussehen")}</strong><small>{t("Beschriftung, Kartenstil, Akzentfarbe, Titelzeile")}</small></summary>
+        <label className="field">
+          {t("Beschriftung")}<input
+            value={draft.title ?? ""}
+            placeholder={spec.name}
+            maxLength={60}
+            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+          />
+        </label>
+        <ChoiceChips label={t("Kartenstil")} value={draft.cardStyle ?? "theme"} columns={5}
+          options={[["theme", t("Wie Theme")], ...cardStyles.map((c) => [c, cardStyleLabels[c]] as const)] as const}
+          onChange={(style) => setDraft({ ...draft, cardStyle: style === "theme" ? undefined : style as CardStyle })} />
+        <div className="field">
+          <span className="field-label">{t("Akzentfarbe")}</span>
+          <div className="widget-style-row" role="group" aria-label={t("Akzentfarbe dieses Widgets")}>
+            <button className="secondary-button" aria-pressed={!draft.accent} onClick={() => setDraft({ ...draft, accent: undefined })}>{t("Wie Theme")}</button>
+            {Object.entries(accentNames).map(([color, name]) =>
+              <button key={color} className="accent-dot" style={{ background: color }} aria-label={name} title={name} aria-pressed={draft.accent === color}
+                onClick={() => setDraft({ ...draft, accent: color })} />)}
+            <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
+          </div>
+        </div>
+        <Toggle label={t("Titelzeile ausblenden")} detail={t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
+          checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />
+      </details>
+      <h4 className="editor-label">{t("Bedienung")}</h4>
+      <ActionPicker label={t("Lang drücken auf die Karte")} value={draft.longPress} onChange={(longPress) => setDraft({ ...draft, longPress })} />
       <div className="section-divider" />
       {cells ? <div className="field">
         <span className="field-label">{t("Position und Größe")}</span>
@@ -648,7 +672,7 @@ export function WidgetSettings({
           onClick={move}
         >
           {t("Verschieben")}</button>
-      </div> : <p className="muted">{t("Zum Verschieben auf eine andere Seite zuerst im Bearbeiten-Modus eine Seite hinzufügen.")}</p>}
+      </div> : <p className="muted">{t("Zum Verschieben gibt es noch keine zweite Seite. Unten in der Leiste fügt „Seite“ eine hinzu.")}</p>}
       <div className="dialog-actions split sticky">
         <button className="danger-button" aria-label={armedRemove ? t("Widget mit Inhalt wirklich entfernen") : t("Entfernen")} onClick={remove}>
           <Trash2 size={16} />
@@ -752,14 +776,15 @@ function HomeEntityPicker({ value, onChange }: { value: string[]; onChange: (ids
   const move = (id: string, by: number) => { const next = [...value]; const i = next.indexOf(id); const j = i + by; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
   return <div className="field">
     <span className="field-label">{t("Ausgewählt (")}{value.length}/24)</span>
-    {value.length ? <div className="ha-selected">{value.map((id, i) => <div key={id}>
-      <span><strong>{all.find((c) => c.id === id)?.name ?? id}</strong><small>{domainName[id.split(".")[0]] ?? id.split(".")[0]}</small></span>
-      <button className="icon-button" aria-label={t("Nach vorn")} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp size={18} /></button>
-      <button className="icon-button" aria-label={t("Nach hinten")} disabled={i === value.length - 1} onClick={() => move(id, 1)}><ArrowDown size={18} /></button>
-      <button className="icon-button" aria-label={t("Entfernen")} onClick={() => onChange(value.filter((x) => x !== id))}><X size={18} /></button>
-    </div>)}</div> : <p className="muted">{t("Noch nichts ausgewählt.")}</p>}
+    {value.length ? <div className="ha-selected">{value.map((id, i) => { const name = all.find((c) => c.id === id)?.name ?? id; return <div key={id}>
+      <span><strong>{name}</strong><small>{domainName[id.split(".")[0]] ?? id.split(".")[0]}</small></span>
+      {/* Each button names its device: a list of ten "Remove" says nothing to a screen reader. */}
+      <button className="icon-button" aria-label={t("{name} nach vorn", { name })} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} nach hinten", { name })} disabled={i === value.length - 1} onClick={() => move(id, 1)}><ArrowDown size={18} /></button>
+      <button className="icon-button" aria-label={t("{name} entfernen", { name })} onClick={() => onChange(value.filter((x) => x !== id))}><X size={18} /></button>
+    </div>; })}</div> : <p className="muted">{t("Noch nichts ausgewählt.")}</p>}
     <span className="field-label">{t("Hinzufügen")}</span>
-    <input placeholder={t("Licht, Steckdose, Szene suchen …")} value={search} onChange={(e) => setSearch(e.target.value)} />
+    <input aria-label={t("Geräte suchen")} placeholder={t("Licht, Steckdose, Szene suchen …")} value={search} onChange={(e) => setSearch(e.target.value)} />
     <div className="ha-available">{filtered.filter((c) => !value.includes(c.id)).slice(0, 40).map((c) =>
       <button key={c.id} disabled={value.length >= 24} onClick={() => onChange([...value, c.id])}>
         <Plus size={18} /><span><strong>{c.name}</strong><small>{domainName[c.domain] ?? c.domain} · {c.state}</small></span></button>)}
@@ -1093,8 +1118,6 @@ export function SettingsDialog({
                 label={t("Audio-Insel")}
                 detail={t("Während Musik läuft, zeigt eine kleine Pille oben in der Mitte Cover und Pegel; Tippen öffnet einen kompakten Player. Ausschalten, wenn du schon eine eigene Insel nutzt.")}
               />
-              <p className="muted">
-                {t("Glaseffekte folgen dem Liquid-Glass-Skill. Inhaltskarten bleiben ruhig und gut lesbar.")}</p>
             </>
           )}
           {current === "themes" && <ThemeSettings mode={mode} />}
@@ -1220,7 +1243,7 @@ export function SettingsDialog({
                     onCommit={(name) => update((p) => { p.layouts.standard[index].name = name; })} />
                   <button
                     className="icon-button"
-                    aria-label={t("Seite nach vorn")}
+                    aria-label={t("{name} nach vorn", { name: page.name })}
                     disabled={index === 0}
                     onClick={() =>
                       update((p) => {
@@ -1236,7 +1259,7 @@ export function SettingsDialog({
                   </button>
                   <button
                     className="icon-button"
-                    aria-label={t("Seite nach hinten")}
+                    aria-label={t("{name} nach hinten", { name: page.name })}
                     disabled={index === profile.layouts.standard.length - 1}
                     onClick={() =>
                       update((p) => {
@@ -1253,7 +1276,7 @@ export function SettingsDialog({
                   {/* Like the dock: a page with widgets goes only after a second tap within 3.5 s; an empty one at once. */}
                   <button
                     className={armedPage === page.id ? "danger-button" : "icon-button"}
-                    aria-label={armedPage === page.id ? t("Seite wirklich löschen") : t("Seite entfernen")}
+                    aria-label={armedPage === page.id ? t("{name} wirklich löschen", { name: page.name }) : t("{name} entfernen", { name: page.name })}
                     disabled={profile.layouts.standard.length === 1}
                     onClick={() => {
                       if (removalStep(page.widgets.length > 0, armedPage === page.id) === "arm") {
