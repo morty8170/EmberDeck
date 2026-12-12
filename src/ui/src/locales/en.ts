@@ -1589,6 +1589,7 @@ export const en: Record<string, string> = {
   "Einstellungen durchsuchen": "Search settings",
   "Einstellung suchen, z. B. Helligkeit, Farbe, Update …": "Search a setting, e.g. brightness, colour, update …",
   "Treffer": "Results",
+  "{n} Treffer": "{n} results",
   "Nichts gefunden. Ein anderes Wort probieren, etwa „Farbe“ statt „Theme“.": "Nothing found. Try another word, such as \"colour\" instead of \"theme\".",
   "Anleitung: Spielcover von SteamGridDB": "Guide: game covers from SteamGridDB",
   "Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.": "Optional. The guide takes you through the connection step by step.",

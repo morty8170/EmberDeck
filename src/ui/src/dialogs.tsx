@@ -99,6 +99,9 @@ import { powerActions } from "./PowerWidget";
 import { openGuidePage } from "./GuidePage";
 import { searchItems } from "./search";
 import { isTopOverlay, registerOverlay, tabbable, topOverlay } from "./overlayStack";
+import { useRadioGroup } from "./radioGroup";
+/** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
+const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 import { settingIndex } from "./settingsSearch";
 import { SecurityPanel } from "./SecurityPanel";
 import { securityHint } from "./security";
@@ -398,6 +401,7 @@ export function WidgetSettings({
   };
   const [targetPage, setTargetPage] = useState(pageId);
   const [builder, setBuilder] = useState(false);
+  const hotkeyRadios = useRadioGroup(hotkeyLetters, String.fromCharCode(draft.hotkey ?? 79));
   const spec = widgetCatalog[widget.kind];
   const done = () => {
     writer.current?.flush();
@@ -607,9 +611,9 @@ export function WidgetSettings({
             onChange={(monitorId) => setDraft({ ...draft, monitorId: monitorId || undefined })} />
           {widget.kind === "oled" && <><div className="field">
             <span className="field-label">{t("Notfall-Hotkey: Strg + Alt + Umschalt +")}{" "}{String.fromCharCode(draft.hotkey ?? 79)}</span>
-            <div className="choice-chips hotkey-chips" role="radiogroup" aria-label={t("Notfall-Hotkey")}>
-              {"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => (
-                <button key={c} role="radio" aria-checked={(draft.hotkey ?? 79) === c.charCodeAt(0)} className={(draft.hotkey ?? 79) === c.charCodeAt(0) ? "active" : ""}
+            <div className="choice-chips hotkey-chips" role="radiogroup" aria-label={t("Notfall-Hotkey")} onKeyDown={hotkeyRadios.onKeyDown}>
+              {hotkeyLetters.map((c, index) => (
+                <button key={c} role="radio" aria-checked={(draft.hotkey ?? 79) === c.charCodeAt(0)} tabIndex={hotkeyRadios.tabIndex(index)} className={(draft.hotkey ?? 79) === c.charCodeAt(0) ? "active" : ""}
                   onClick={() => setDraft({ ...draft, hotkey: c.charCodeAt(0) })}>{c}</button>
               ))}
             </div>
@@ -682,12 +686,13 @@ export function ConfirmActions({ label, danger = false, onCancel, onConfirm, arm
 export function ChoiceChips<T extends string | number>({ label, value, options, onChange, columns }: {
   label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; columns?: number;
 }) {
+  const radios = useRadioGroup(options.map(([option]) => option), value);
   return (
     <div className="field">
       <span className="field-label">{label}</span>
-      <div className="choice-chips" role="radiogroup" aria-label={label} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
-        {options.map(([option, text]) => (
-          <button key={String(option)} role="radio" aria-checked={option === value} className={option === value ? "active" : ""} onClick={() => onChange(option)}>{text}</button>
+      <div className="choice-chips" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
+        {options.map(([option, text], index) => (
+          <button key={String(option)} role="radio" aria-checked={option === value} tabIndex={radios.tabIndex(index)} className={option === value ? "active" : ""} onClick={() => onChange(option)}>{text}</button>
         ))}
       </div>
     </div>
@@ -699,12 +704,13 @@ const nearest = (value: number, options: number[]) => options.reduce((best, opti
 export function ChoiceList<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: readonly { value: T; label: string; detail?: string }[]; onChange: (value: T) => void;
 }) {
+  const radios = useRadioGroup(options.map((option) => option.value), value);
   return (
     <div className="field">
       <span className="field-label">{label}</span>
-      <div className="choice-list" role="radiogroup" aria-label={label}>
-        {options.map((option) => (
-          <button key={option.value} role="radio" aria-checked={option.value === value} className={option.value === value ? "active" : ""} onClick={() => onChange(option.value)}>
+      <div className="choice-list" role="radiogroup" aria-label={label} onKeyDown={radios.onKeyDown}>
+        {options.map((option, index) => (
+          <button key={option.value} role="radio" aria-checked={option.value === value} tabIndex={radios.tabIndex(index)} className={option.value === value ? "active" : ""} onClick={() => onChange(option.value)}>
             <span className="choice-dot" aria-hidden="true" />
             <span><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
           </button>
@@ -970,9 +976,11 @@ export function SettingsDialog({
   }, [focusLabel, tab]);
   const search = <div className="settings-search">
     <input type="search" value={query} aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")} onChange={(e) => setQuery(e.target.value)} />
-    {query.trim() && <div className="settings-search-results" role="listbox" aria-label={t("Treffer")}>
-      {hits.length ? hits.map((hit) => <button key={hit.tab + hit.label} role="option" aria-selected={false} onClick={() => { setTab(hit.tab); setQuery(""); setFocusLabel(t(hit.label)); }}>
-        <strong>{t(hit.label)}</strong><small>{tabs.find(([id]) => id === hit.tab)?.[1]}</small><ChevronRight size={16} /></button>)
+    {/* Hits are ordinary buttons in a list (they open a section, there is nothing to select); the count is announced. */}
+    <p className="sr-only" role="status">{query.trim() ? (hits.length ? t("{n} Treffer", { n: hits.length }) : t("Nichts gefunden.")) : ""}</p>
+    {query.trim() && <div className="settings-search-results">
+      {hits.length ? <ul aria-label={t("Treffer")}>{hits.map((hit) => <li key={hit.tab + hit.label}><button onClick={() => { setTab(hit.tab); setQuery(""); setFocusLabel(t(hit.label)); }}>
+        <strong>{t(hit.label)}</strong><small>{tabs.find(([id]) => id === hit.tab)?.[1]}</small><ChevronRight size={16} aria-hidden="true" /></button></li>)}</ul>
         : <p className="muted">{t("Nichts gefunden. Ein anderes Wort probieren, etwa „Farbe“ statt „Theme“.")}</p>}
     </div>}
   </div>;
@@ -1005,6 +1013,7 @@ export function SettingsDialog({
             <button
               key={id}
               className={current === id ? "active" : ""}
+              aria-current={current === id ? "page" : undefined}
               data-tour={`settings-tab-${id}`}
               onClick={() => setTab(id)}
             >
@@ -1655,6 +1664,8 @@ function ShortcutSettings() {
   const [draft, setDraft] = useState<Shortcut | null>(null);
   const [chain, setChain] = useState("");
   const [advanced, setAdvanced] = useState(false);
+  const typeRadios = useRadioGroup(shortcutTypes.map((item) => item.type), draft?.type);
+  const targetRadios = useRadioGroup<string>(systemTargets.map(([value]) => value), draft?.target);
   const edit = (shortcut: Shortcut) => {
     setDraft(structuredClone(shortcut));
     setChain(shortcut.steps ? JSON.stringify(shortcut.steps, null, 2) : "");
@@ -1701,9 +1712,9 @@ function ShortcutSettings() {
           </label>
         </div>
         <h4 className="editor-label">{t("Was soll passieren?")}</h4>
-        <div className="shortcut-types" role="radiogroup" aria-label={t("Aktion")}>
-          {shortcutTypes.map(({ type: value, label, Icon }) => (
-            <button key={value} role="radio" aria-checked={draft.type === value} className={draft.type === value ? "active" : ""}
+        <div className="shortcut-types" role="radiogroup" aria-label={t("Aktion")} onKeyDown={typeRadios.onKeyDown}>
+          {shortcutTypes.map(({ type: value, label, Icon }, index) => (
+            <button key={value} role="radio" aria-checked={draft.type === value} tabIndex={typeRadios.tabIndex(index)} className={draft.type === value ? "active" : ""}
               onClick={() => setDraft({ ...draft, type: value, target: value === "system" ? "audio" : draft.type === "system" ? "" : draft.target })}>
               <Icon size={22} /><span>{label}</span>
             </button>
@@ -1711,9 +1722,9 @@ function ShortcutSettings() {
         </div>
         <p className="muted editor-hint">{type.hint}</p>
         {draft.type === "system" ? (
-          <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")}>
-            {systemTargets.map(([value, label]) => (
-              <button key={value} role="radio" aria-checked={draft.target === value} className={draft.target === value ? "active" : ""}
+          <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")} onKeyDown={targetRadios.onKeyDown}>
+            {systemTargets.map(([value, label], index) => (
+              <button key={value} role="radio" aria-checked={draft.target === value} tabIndex={targetRadios.tabIndex(index)} className={draft.target === value ? "active" : ""}
                 onClick={() => setDraft({ ...draft, target: value, label: draft.label || t(label) })}>{t(label)}</button>
             ))}
           </div>

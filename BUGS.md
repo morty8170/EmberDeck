@@ -154,6 +154,8 @@
 - Unreleased: Widget settings were lost without a word when the window was closed with Escape, the X or a tap beside it.
 - Unreleased: On a guide page opened from the settings, Tab and Escape went to the settings behind it; from the setup
   the guide was hidden behind the setup. Windows left links and expandable sections out of the Tab loop.
+- Unreleased: Choice buttons had no arrow-key navigation (one Tab stop per option); the open settings section and the
+  number of search hits were not announced to screen readers.
 - Unreleased: Restoring a backup replaced the profile with one tap, and its message pointed to an undo arrow that only
   exists in edit mode.
 - Unreleased: A profile (for example another person's) was deleted with one tap, without asking; a page with widgets
