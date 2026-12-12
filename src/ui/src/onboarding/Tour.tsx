@@ -42,6 +42,14 @@ export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: numb
   return { left, top: clampTop(rect.y + rect.h - cardH - 24), width: cardW };
 }
 
+/** The action a step needs on entering it: its own "enter", or, when catching up (resumed in the middle of a chapter or
+ * stepped back into it), the last "enter" of an earlier step of that chapter. */
+export function stepEntry(chapter: TourRun["chapters"][number] | undefined, stepIndex: number, catchUp: boolean): TourAction | undefined {
+  const own = chapter?.steps[stepIndex]?.enter;
+  if (own || !catchUp) return own;
+  return chapter?.steps.slice(0, stepIndex).reverse().find((s) => s.enter)?.enter;
+}
+
 export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   run: TourRun;
   onAction: (action: TourAction) => void;
@@ -66,7 +74,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     const key = `${run.chapter}:${run.step}`;
     if (entered.current === key) return;
     entered.current = key;
-    const action = step?.enter ?? (!resumed.current ? chapter?.steps.slice(0, run.step).reverse().find((s) => s.enter)?.enter : undefined);
+    const action = stepEntry(chapter, run.step, !resumed.current);
     resumed.current = true;
     if (action) onAction(action);
   }, [run.chapter, run.step, step, chapter, onAction]);
@@ -99,6 +107,9 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     } else if (s < 0) {
       if (c === 0) return;
       c -= 1; s = run.chapters[c].steps.length - 1;
+      // Back into the previous chapter, whose "exit" already ran: restore the state its last steps need (e.g. edit
+      // mode or an open settings section), as when resuming in the middle of a chapter.
+      resumed.current = false;
     }
     onMove({ ...run, chapter: c, step: s });
   }, [run, onAction, onEnd, onMove]);

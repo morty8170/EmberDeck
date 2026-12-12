@@ -27,7 +27,7 @@
 | Medium | Security & compatibility: some states only tried on one PC | Checked on Windows 11 26300 with Smart App Control off (real) and with simulated states in tests. A real block with Smart App Control on was seen before the feature existed, not with it. On this build the direct link to the Smart App Control page lands on the Windows Security start page while it is off, so EmberDeck then opens App & browser control. Smart App Control in evaluation mode, another antivirus (no Defender status) and App Control/AppLocker policies are only simulated |
 | Low | An update or repair cannot be cancelled once it replaces files | Inno Setup does not restore replaced files, so the setup only offers **Cancel** until then (a new installation until all files are copied). If an update fails halfway, EmberDeck reports it at the next start (if it still starts) and **Update now** repairs it with the kept installer; running the setup again repairs it too (user data untouched). There is no automatic rollback to the previous version |
 | Low | Recovery after a crash of the embedded browser (WebView2) not seen with a real crash | Reloading after a renderer crash and replacing the browser after its main process ended are built on WebView2's crash event and the restart limit is tested; a real graphics driver reset or runtime update has not been tried yet |
-| Low | Switching the installation type (all users ↔ just me) | The setup keeps the existing type; switching needs an uninstall first |
+| Low | Switching the installation type (all users ↔ just me) | The setup keeps the existing type and says so on its options page; switching needs an uninstall first (settings stay) |
 | Low | Uninstalling through Windows Settings with another administrator's password | Inno Setup's uninstaller then runs as that administrator and cleans up that account's profile (taskbar setting, autostart, Claude hooks, data question). **Settings → Help & info → Remove EmberDeck completely** does this as the signed-in user first; it was checked in tests and on the script level, an uninstall on a PC with two accounts was not tried yet |
 | Low | Installer changes only checked by compiling and on the script level on the development PC | No installer is run on the development PC. The full lifecycle (all users with the service, upgrade, cancel, uninstall) runs on a throwaway GitHub runner for version tags and by hand (`installer-lifecycle` workflow); it has not run yet |
 | Medium | Wireless device batteries only for devices that report a level | Bluetooth (the level Windows shows), controllers through Windows, Logitech receivers and cables (HID++) and the PC battery. Devices with their own protocol (many Razer, Corsair, SteelSeries devices, some Logitech headsets) are listed as not readable. On the reference PC a Logitech receiver and headset were found but did not answer over HID++ (device asleep or own protocol), so no real level from a peripheral has been seen yet. The HID++ answers are tested with recorded bytes; Bluetooth batteries and controllers were not tried with a real device. Older Logitech devices that only report a voltage get a level from the voltage, marked with ≈ |
@@ -92,6 +92,12 @@
 - Unreleased: Switching profiles, restoring a backup or starting over deleted the own backgrounds (copied pictures and
   videos) and forgot the picture frame folders of the other profiles; the clean-up only looked at the profile being
   saved.
+- Unreleased: Behind a proxy on the PC or in the home network every online service failed with "Addresses in the
+  local network are not allowed"; imported games added by hand started without a question; the confirmation before a
+  shortcut showed raw profile text; when updating, the setup offered a desktop-shortcut tick without effect.
+- Unreleased: Web wallpapers could connect anywhere and probe EmberDeck's background and slideshow files; waiting
+  approvals were stored with full file contents; stepping back in the tour into the previous chapter left a dark
+  screen; release notes showed raw Markdown; old update downloads stayed after a manual update.
 - Unreleased: An automatic update could start although a game had been launched while it downloaded; a failed update
   was tried again automatically after every start; after a failed check (offline at start) the next one came only 12
   hours later.

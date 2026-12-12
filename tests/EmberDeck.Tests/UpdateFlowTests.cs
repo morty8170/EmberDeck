@@ -322,6 +322,31 @@ public sealed class UpdateFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task An_oversized_answer_is_not_read_to_the_end()
+    {
+        var big = new byte[2 << 20];
+        // Without a length header: the stream is cut off after the limit.
+        using var streamed = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(big)) };
+        streamed.Content.Headers.ContentLength = null;
+        await Assert.ThrowsAnyAsync<Exception>(() => UpdateService.ReadLimitedAsync(streamed, 1 << 20));
+        // With a length header: refused before reading.
+        using var announced = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(big) };
+        await Assert.ThrowsAnyAsync<Exception>(() => UpdateService.ReadLimitedAsync(announced, 1 << 20));
+        using var small = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"tag_name\":\"v1.0.0\"}") };
+        Assert.Equal("{\"tag_name\":\"v1.0.0\"}", await UpdateService.ReadLimitedAsync(small, 1 << 20));
+    }
+
+    [Fact]
+    public void Downloads_of_the_running_version_or_older_are_removed_at_start()
+    {
+        foreach (var name in new[] { "0.17.0-aaaa", "0.18.0-bbbb", "0.19.0-cccc" }) Directory.CreateDirectory(Path.Combine(_root, name));
+        // No attempt record (e.g. updated with the setup by hand): what is installed or older goes, a newer one stays.
+        var (service, _, _) = Setup(current: "0.18.0");
+        service.ReviewAttempt();
+        Assert.Equal(["0.19.0-cccc"], Directory.EnumerateDirectories(_root).Select(d => Path.GetFileName(d)).ToArray());
+    }
+
+    [Fact]
     public async Task A_declined_windows_confirmation_leaves_no_attempt_behind()
     {
         var (service, _, launcher) = Setup();

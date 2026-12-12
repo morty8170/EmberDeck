@@ -143,7 +143,11 @@ if ($level -ge 1) {
     if ((Get-Content Directory.Build.props -Raw) -notmatch '<DebugType>none</DebugType>') { $build += 'Release ohne DebugType none (Build-Pfade/PDB im Release)' }
     if ((Get-Content src/ui/index.html -Raw) -notmatch "script-src 'self'") { $build += 'CSP ohne script-src self' }
     $mw = Get-Content src/EmberDeck/MainWindow.xaml.cs -Raw
-    if ($mw -notmatch 'e\.Source\.StartsWith\("https://emberdeck\.local/"') { $build += 'Herkunftsprüfung der Host-Nachrichten fehlt' }
+    # The predicates live in UiSecurity (unit-tested); the host must use them, and they must keep the exact origin.
+    $uiSecurity = Get-Content src/EmberDeck/Services/UiSecurity.cs -Raw
+    if ($mw -notmatch 'if \(!UiSecurity\.IsTrustedSource\(e\.Source\)' -or $uiSecurity -notmatch 'DashboardOrigin = "https://emberdeck\.local/";' -or $uiSecurity -notmatch 'IsTrustedSource\(string\? source\) => source != null && source\.StartsWith\(DashboardOrigin, StringComparison\.Ordinal\)') { $build += 'Herkunftsprüfung der Host-Nachrichten fehlt' }
+    if ($mw -notmatch 'UiSecurity\.IsAllowedNavigation\(e\.Uri\)' -or $mw -notmatch 'UiSecurity\.IsAllowedFrame\(e\.Uri\)') { $build += 'Navigationsprüfung der Oberfläche fehlt' }
+    if ($mw -notmatch '(?s)#else\s+string\? debugArg = null;.*?UiSecurity\.ClearWebViewOverrides\(\).*?#endif') { $build += 'WEBVIEW2_*-Variablen im Release nicht entfernt' }
     if ($mw -match 'AreDevToolsEnabled\s*=\s*true') { $build += 'DevTools immer an' }
     if ($mw -notmatch '--remote-debugging-address=127\.0\.0\.1') { $build += 'Remote-Debugging nicht auf 127.0.0.1 begrenzt' }
     if ($mw -notmatch '(?s)#if DEBUG\s+//[^\r\n]*\r?\n(\s*//[^\r\n]*\r?\n)*\s*var debugArg') { $build += '--inspect-ui nicht auf Debug-Builds beschränkt' }

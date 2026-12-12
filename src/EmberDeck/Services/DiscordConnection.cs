@@ -15,7 +15,8 @@ public sealed partial class DiscordConnection : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _write = new(1, 1);
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    // Avatars and activity pictures: public addresses only, like every online integration (SafeHttp).
+    private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(8));
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonNode?>> _pending = new();
     private NamedPipeClientStream? _pipe;
     private DateTimeOffset _retry, _tokenExpires;

@@ -32,19 +32,77 @@ public static class SafeHttp
             AllowAutoRedirect = redirects, MaxAutomaticRedirections = 4, AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(8),
         };
-        if (publicOnly)
-            handler.ConnectCallback = async (context, token) =>
-            {
-                var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, token);
-                var target = addresses.FirstOrDefault(IsPublic) ?? throw new HttpRequestException("Adresse im lokalen Netz ist nicht erlaubt.");
-                if (addresses.Any(a => !IsPublic(a))) throw new HttpRequestException("Adresse im lokalen Netz ist nicht erlaubt.");
-                var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                try { await socket.ConnectAsync(new IPEndPoint(target, context.DnsEndPoint.Port), token); return new NetworkStream(socket, ownsSocket: true); }
-                catch { socket.Dispose(); throw; }
-            };
+        if (publicOnly) GuardPublic(handler);
         var client = new HttpClient(handler) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         return client;
+    }
+
+    private const string LocalRefused = "Adresse im lokalen Netz ist nicht erlaubt.";
+
+    /// <summary>
+    /// Connects only to public addresses. With a system proxy (Windows internet options, HTTPS_PROXY) the connection goes
+    /// to the proxy, which may well sit on this PC or in the home network (filters, VPN and company agents): the proxy
+    /// itself is then allowed, and the target is checked instead (no local names or IP literals, and its DNS answer on
+    /// this PC must not point into the home network). Best effort: the proxy resolves the name itself and could get
+    /// another answer, so behind a proxy the protection against DNS rebinding is weaker; this is logged once.
+    /// </summary>
+    internal static void GuardPublic(SocketsHttpHandler handler) =>
+        handler.ConnectCallback = async (context, token) =>
+        {
+            var endpoint = context.DnsEndPoint;
+            if (Target(context.InitialRequestMessage) is { } target && ThroughProxy(handler, target, endpoint))
+            {
+                await CheckProxiedTargetAsync(target, token);
+                NoteProxy();
+                return await ConnectAsync(await Dns.GetHostAddressesAsync(endpoint.Host, token), endpoint.Port, token);
+            }
+            var addresses = await Dns.GetHostAddressesAsync(endpoint.Host, token);
+            if (addresses.Length == 0 || addresses.Any(a => !IsPublic(a))) throw new HttpRequestException(LocalRefused);
+            return await ConnectAsync(addresses, endpoint.Port, token);
+        };
+
+    private static async Task<Stream> ConnectAsync(IPAddress[] addresses, int port, CancellationToken token)
+    {
+        var target = addresses.FirstOrDefault() ?? throw new HttpRequestException(LocalRefused);
+        var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try { await socket.ConnectAsync(new IPEndPoint(target, port), token); return new NetworkStream(socket, ownsSocket: true); }
+        catch { socket.Dispose(); throw; }
+    }
+
+    /// <summary>Where the request that opens a connection really goes: for an HTTPS tunnel the handler sends its own
+    /// CONNECT request to the proxy's address, with the target as Host ("example.com:443").</summary>
+    internal static Uri? Target(HttpRequestMessage request) =>
+        request.Method == HttpMethod.Connect
+            ? request.Headers.Host is { Length: > 0 } authority && Uri.TryCreate("https://" + authority + "/", UriKind.Absolute, out var tunnel) ? tunnel : null
+            : request.RequestUri;
+
+    /// <summary>The connection being opened goes to the proxy that the handler uses for this target (not to the target).</summary>
+    internal static bool ThroughProxy(SocketsHttpHandler handler, Uri target, DnsEndPoint endpoint)
+    {
+        var proxy = handler.UseProxy ? handler.Proxy ?? HttpClient.DefaultProxy : null;
+        if (proxy == null || proxy.IsBypassed(target) || proxy.GetProxy(target) is not { } address || address == target) return false;
+        static string Bare(string host) => host.Trim('[', ']');
+        return address.Port == endpoint.Port && string.Equals(Bare(address.IdnHost), Bare(endpoint.Host), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A target reached through a proxy: refused when it is a local name or address, or when this PC resolves it
+    /// into the home network. A name this PC cannot resolve (networks where only the proxy resolves) is left to the proxy.</summary>
+    internal static async Task CheckProxiedTargetAsync(Uri target, CancellationToken token)
+    {
+        if (LooksLocal(target)) throw new HttpRequestException(LocalRefused);
+        if (target.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6) return; // a public literal (LooksLocal judged it)
+        IPAddress[] addresses;
+        try { addresses = await Dns.GetHostAddressesAsync(target.DnsSafeHost, token); }
+        catch (SocketException) { return; }
+        if (addresses.Any(a => !IsPublic(a))) throw new HttpRequestException(LocalRefused);
+    }
+
+    private static int _proxyNoted;
+    private static void NoteProxy()
+    {
+        if (Interlocked.Exchange(ref _proxyNoted, 1) == 0)
+            Log.Error("safe-http", new InvalidOperationException("System proxy"), "System-Proxy erkannt: Schutz gegen Zugriffe ins Heimnetz eingeschränkt");
     }
 
     /// <summary>True for addresses on the internet: not loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7),
@@ -63,7 +121,18 @@ public static class SafeHttp
         {
             if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6Multicast) return false;
             var b = address.GetAddressBytes();
-            return (b[0] & 0xFE) != 0xFC && !(b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8);
+            if ((b[0] & 0xFE) == 0xFC || (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8)) return false;
+            // Forms with an IPv4 address inside are judged by that address: NAT64 (64:ff9b::/96, as in IPv6-only networks
+            // and some mobile hotspots, where the last 32 bits can name a router in the home network), 6to4 (2002::/16) and the old
+            // IPv4-compatible form (::a.b.c.d). The local-use NAT64 range (64:ff9b:1::/48), Teredo (2001::/32) and the
+            // discard range (100::/64) never lead to a public server of an integration.
+            if (b[0] == 0 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B)
+                return b.AsSpan(4, 8).IndexOfAnyExcept((byte)0) < 0 && IsPublic(new IPAddress(b.AsSpan(12, 4)));
+            if (b[0] == 0x20 && b[1] == 0x02) return IsPublic(new IPAddress(b.AsSpan(2, 4)));
+            if (b.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0) return IsPublic(new IPAddress(b.AsSpan(12, 4)));
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0) return false;
+            if (b[0] == 0x01 && b.AsSpan(1, 7).IndexOfAnyExcept((byte)0) < 0) return false;
+            return true;
         }
         return false;
     }

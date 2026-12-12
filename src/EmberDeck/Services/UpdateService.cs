@@ -67,8 +67,9 @@ public sealed class UpdateService : IDisposable
     internal Func<bool> Isolated { get; init; } = () => AppPaths.Isolated;
     internal Func<bool> PerUser { get; init; } = () => AppInfo.PerUser;
 
-    // Redirects are followed by hand (GetAsync below), only over HTTPS and only to GitHub's own hosts.
-    public UpdateService() : this(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(10) }, [PublicKey, ReservePublicKey], AppInfo.Version)
+    // Redirects are followed by hand (GetAsync below), only over HTTPS and only to GitHub's own hosts. The client comes
+    // from the shared factory (connection time limit, renewed connections after a network change).
+    public UpdateService() : this(SafeHttp.Create(publicOnly: false, TimeSpan.FromMinutes(10), redirects: false), [PublicKey, ReservePublicKey], AppInfo.Version)
     {
         ReviewAttempt();
     }
@@ -97,8 +98,9 @@ public sealed class UpdateService : IDisposable
         _http = http;
         _publicKeys = publicKeys.Where(k => !string.IsNullOrEmpty(k)).Select(Convert.FromBase64String).ToArray();
         _current = current;
-        // GitHub asks every client for a User-Agent; this one names only the program and its version.
-        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EmberDeck", current));
+        // GitHub asks every client for a User-Agent; this one names only the program, its version and its repository
+        // (the factory's), or the program and version for a client from a test.
+        if (_http.DefaultRequestHeaders.UserAgent.Count == 0) _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EmberDeck", current));
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
     }
 
@@ -146,7 +148,7 @@ public sealed class UpdateService : IDisposable
         try
         {
             Set("checking");
-            using var response = await GetAsync($"https://api.github.com/repos/{Repository}/releases/latest");
+            using var response = await GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", HttpCompletionOption.ResponseHeadersRead);
             if (response.StatusCode == HttpStatusCode.NotFound) { _latest = null; Checked(true); Set("current"); return Snapshot(); }
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) throw new RateLimitException();
             response.EnsureSuccessStatusCode();
@@ -414,7 +416,7 @@ public sealed class UpdateService : IDisposable
     /// </summary>
     internal void ReviewAttempt()
     {
-        if (ReadAttempt() is not { } attempt) return;
+        if (ReadAttempt() is not { } attempt) { RemoveOldDownloads(); return; }
         if (!IsNewer(attempt.version, _current))
         {
             try
@@ -427,6 +429,24 @@ public sealed class UpdateService : IDisposable
         }
         Log.Error("update-attempt", new InvalidOperationException($"Update auf {attempt.version} nicht angekommen (installiert: {_current}, Versuch {attempt.count})."));
         MarkFailed(attempt.version);
+        RemoveOldDownloads();
+    }
+
+    /// <summary>Downloads of this version or older are no longer needed once it runs (also after an update by hand,
+    /// without an attempt record); a newer one that failed stays for a repair.</summary>
+    private void RemoveOldDownloads()
+    {
+        try
+        {
+            if (!Directory.Exists(UpdatesRoot())) return;
+            foreach (var folder in Directory.EnumerateDirectories(UpdatesRoot()))
+            {
+                var version = Path.GetFileName(folder).Split('-')[0];
+                if (!TryVersion(version, out _) || IsNewer(version, _current)) continue;
+                try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private async Task<byte[]> DownloadAsync(string name, long limit)
@@ -468,11 +488,21 @@ public sealed class UpdateService : IDisposable
         catch (OperationCanceledException) when (quiet.IsCancellationRequested) { throw new UpdateException("Der Download ist stehen geblieben. Es wurde nichts installiert; später erneut versuchen."); }
     }
 
-    private static async Task<string> ReadLimitedAsync(HttpResponseMessage response, int limit)
+    /// <summary>Reads the answer as a stream and stops as soon as it exceeds <paramref name="limit"/>, so an oversized
+    /// answer is never loaded completely (the request only waits for the headers).</summary>
+    internal static async Task<string> ReadLimitedAsync(HttpResponseMessage response, int limit)
     {
-        var bytes = await response.Content.ReadAsByteArrayAsync();
-        if (bytes.Length > limit) throw new UpdateException("Antwort von GitHub ist zu groß.");
-        return System.Text.Encoding.UTF8.GetString(bytes);
+        if (response.Content.Headers.ContentLength is long length && length > limit) throw new UpdateException("Antwort von GitHub ist zu groß.");
+        await using var source = await response.Content.ReadAsStreamAsync();
+        using var memory = new MemoryStream();
+        var buffer = new byte[16384];
+        int read;
+        while ((read = await source.ReadAsync(buffer)) > 0)
+        {
+            if (memory.Length + read > limit) throw new UpdateException("Antwort von GitHub ist zu groß.");
+            memory.Write(buffer, 0, read);
+        }
+        return System.Text.Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length);
     }
 
     internal static bool TryVersion(string tag, out string version)
@@ -480,8 +510,10 @@ public sealed class UpdateService : IDisposable
         version = tag.StartsWith('v') ? tag[1..] : tag;
         return System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d{1,4}\.\d{1,4}\.\d{1,4}$");
     }
-    internal static bool IsNewer(string candidate, string current) =>
-        Version.TryParse(candidate, out var a) && Version.TryParse(current.Split('-', '+')[0], out var b) && a > b;
+    /// <summary>SemVer order of a stable release against the running version: a higher X.Y.Z is newer, and with the same
+    /// core a release is newer than a pre-release ("0.26.0" after "0.26.0-beta.1"); build metadata (+…) does not count.
+    /// Only stable candidates count (the callers check TryVersion as well); the order is the shared one of the setup.</summary>
+    internal static bool IsNewer(string candidate, string current) => SemVer.IsStable(candidate) && SemVer.Compare(candidate, current) > 0;
 
     private void Set(string status, int? progress = null) { _status = status; _progress = progress; if (status != "error") _error = null; Changed?.Invoke(); }
     private void Fail(string message) { _status = _latest != null && IsNewer(_latest, _current) ? "available" : "error"; _error = message; _progress = null; Changed?.Invoke(); }

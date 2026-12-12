@@ -11,11 +11,11 @@ public static class LauncherService
         if (action["steps"] is JsonArray steps)
         {
             if (steps.Count is 0 or > 12) throw new InvalidDataException("Aktionsketten benötigen 1 bis 12 Schritte.");
-            Confirm(Loc.T("Aktionskette ausführen?", "Run action chain?"), action.ToJsonString(JsonOptions.Pretty));
+            Confirm(Loc.T("Aktionskette ausführen?", "Run action chain?"), action);
             foreach (var step in steps) if (step != null) { if (step["steps"] != null) throw new InvalidDataException("Verschachtelte Aktionsketten sind nicht erlaubt."); await ExecuteAsync(step); }
             return;
         }
-        if (RequiresConfirmation(action)) Confirm(Loc.T("Aktion ausführen?", "Run action?"), action.ToJsonString(JsonOptions.Pretty));
+        if (RequiresConfirmation(action)) Confirm(Loc.T("Aktion ausführen?", "Run action?"), action);
         await ExecuteAsync(action);
     }
     public static bool RequiresConfirmation(JsonNode action)
@@ -43,9 +43,20 @@ public static class LauncherService
         if (root == null || new DriveInfo(root).DriveType is DriveType.NoRootDirectory or DriveType.Unknown)
             throw new InvalidDataException($"{what}: Laufwerk {root} ist nicht vorhanden.");
     }
-    private static void Confirm(string title, string details)
+    /// <summary>The icon of a program on a drive as a PNG data URI, or null. Network and device paths are refused before
+    /// any file access (reading an icon from \\server\share would log in to that host), like the programs themselves.</summary>
+    public static string? IconFromFile(string path)
     {
-        if (MessageBox.Show(details, title, System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.Cancel) != System.Windows.MessageBoxResult.OK) throw new OperationCanceledException("Aktion abgebrochen.");
+        try { RequireDrivePath(path, "Programm"); }
+        catch (InvalidDataException) { return null; }
+        if (!File.Exists(path)) return null;
+        var png = GameService.ExeIcon(path);
+        return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
+    }
+    /// <summary>The host's structured question (LaunchConfirmation), never the raw profile JSON.</summary>
+    private static void Confirm(string title, JsonNode action)
+    {
+        if (!LaunchConfirmation.Ask(title, LaunchConfirmation.Rows(action))) throw new OperationCanceledException("Aktion abgebrochen.");
     }
     private static Task ExecuteAsync(JsonNode action)
     {

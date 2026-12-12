@@ -60,9 +60,11 @@ test.describe("Updates", () => {
       await open(page, undefined);
       const card = page.getByRole("dialog", { name: "Update wird installiert" });
       await expect(card).toContainText("Update auf 0.17.1");
-      await expect(card).toContainText("in 60 s");
+      // Only after the card is on screen does the countdown run; a cold start may show it a moment later, so the
+      // check allows a second or two of tolerance instead of exactly 30.
+      await expect(card).toContainText(/in (59|60) s/);
       await page.clock.fastForward(30_000);
-      await expect(card).toContainText("in 30 s");
+      await expect(card).toContainText(/in (2[89]|30|31) s/);
       expect(await installs(page)).toBe(0);
       await page.clock.fastForward(31_000);
       await expect.poll(() => installs(page)).toBe(1);

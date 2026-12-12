@@ -585,9 +585,11 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
 /** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets
  * switch Home Assistant entities and open web pages. After an import each shortcut asks for the Windows
  * confirmation first (switchable off per shortcut once checked), and Home Assistant and web actions of widgets and
- * saved widget templates ask in the dashboard. System shortcuts only open fixed Windows pages and stay as they are. */
+ * saved widget templates ask in the dashboard. System shortcuts only open fixed Windows pages and stay as they are.
+ * Games added by hand start an EXE too: the host asks before their first start. */
 export function markImportedActions(profile: Profile): Profile {
   for (const shortcut of profile.shortcuts) if (shortcut.type !== "system") shortcut.confirm = true;
+  for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
   for (const mode of modes)
     for (const page of profile.layouts[mode])
       for (const w of page.widgets) {

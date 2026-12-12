@@ -190,7 +190,7 @@ public sealed class PhotoService
         if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
         // Only the dashboard shows pictures (a web wallpaper in its frame gets nothing).
         var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
-        var file = referrer.StartsWith("https://emberdeck.local/", StringComparison.Ordinal) ? Resolve(e.Request.Uri) : null;
+        var file = UiSecurity.IsDashboardReferrer(referrer) ? Resolve(e.Request.Uri) : null;
         if (file == null) { e.Response = _core.Environment.CreateWebResourceResponse(null, 404, "Not Found", ""); return; }
         var deferral = e.GetDeferral();
         var core = _core;

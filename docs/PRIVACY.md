@@ -26,21 +26,25 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
 | `steam.json`, `spotify.json`, `photos.json` | SteamID you entered (if not read from Steam), Spotify client ID, folders and pictures chosen for picture frames | Your Windows user profile |
 | `github-history.json` | One point per day with stars and downloads of the repositories in your GitHub widgets | Your Windows user profile |
-| `notifications.json` | Notification history (title, text, source) | Your Windows user profile |
-| `pending-requests.json` | Open approvals from Codex or Claude Code with the **exact action** (commands, file paths), so you know what you approve; after a restart only shown as outdated | Your Windows user profile, plain text |
+| `notifications.json` | Notification history (title, text, source). With **Discord text channels** on, mentions and direct messages that Discord reports arrive here as notifications with Discord's title (usually the sender) and up to 300 characters of text | Your Windows user profile, plain text |
+| `pending-requests.json` | Open and outdated approvals from Codex or Claude Code: agent, session, project, kind of request, time and a short summary (commands and file paths, at most about 2,000 characters). The full request (for example the content of a file to be written) stays in memory only; after a restart a request is only shown as outdated | Your Windows user profile, plain text |
+| `codex-managed.json` | The last 50 Codex tasks started from EmberDeck: title, project folder, status, plan, token counts, errors and the last output (up to 12,000 characters), so they are still listed after a restart | Your Windows user profile, plain text |
+| `prompt-<id>.txt` | The text of a Claude Code task started in a terminal; the start script reads and deletes it right away | Your Windows user profile, plain text, short-lived |
+| `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Backup of your Claude Code settings, made each time EmberDeck adds or removes its hooks; only the three newest are kept | Your Windows user profile |
 | `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute); no prompts, commands or credentials | Your Windows user profile |
-| `updates\` | The installer, checksum list and signature of an update you started; replaced by the next update | Your Windows user profile |
+| `updates\` | The installer, checksum list and signature of an update you started and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
 | `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds (kept as long as any profile, daily backup or kept unreadable profile still uses them, at least 24 hours), game covers, Discord icons, last played track (cache) | Your Windows user profile |
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
 | `webview\` | Cache and storage of the embedded interface (WebView2) | Your Windows user profile |
-| `backgrounds.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
+| `backgrounds.json`, `wallpaper-online.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, IDs of web wallpapers you allowed online access, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
 
 If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.consolelauncher`), EmberDeck reads its game
 library and artwork cache (read-only) and can reuse the Discord application it stored in the Windows Credential Manager,
 as long as you have not entered your own.
 
-AI agent sessions (task title, project folder, shortened output) are only kept in memory. So are Discord messages,
-news entries, prices, Steam friends and Spotify lists. The text of **Notes** and **Checklist** widgets, feed addresses,
+Claude Code sessions (task title, project folder, shortened output) are only kept in memory; Codex tasks started from
+EmberDeck are kept in `codex-managed.json` (see above). Discord messages, news entries, prices, Steam friends and
+Spotify lists are only kept in memory as well. The text of **Notes** and **Checklist** widgets, feed addresses,
 watched symbols, GitHub repository names and games you added by hand are widget settings: they are part of
 `profile.json`, its backups and a profile export. Pictures in a picture frame stay where they are; EmberDeck shows them
 only to its own interface, only from the folders and files you chose.
@@ -116,4 +120,7 @@ The downloaded installer, its checksum list and a small note of which version an
   for silent uninstalls) they stay for a later reinstall. An uninstaller that Windows runs with another administrator
   account's password cleans up that account's profile, not yours; **Settings → Help & info → Remove EmberDeck
   completely** does the cleanup as you (with the option to delete settings, dashboards and credentials) and then starts
-  the uninstaller.
+  the uninstaller. Two system changes stay on purpose (the final message of the uninstaller names them): the PawnIO
+  driver, if the setup installed it, and the membership of your account in the Windows group *Performance Log Users*,
+  if you unlocked FPS. Leave the group under **Computer Management → Local Users and Groups** or with
+  `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator.

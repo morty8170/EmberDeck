@@ -78,15 +78,39 @@ internal sealed class FrameService : IDisposable
                 var line = await ReadLineAsync(reader, FpsProtocol.MaxRequest, stop).WaitAsync(TimeSpan.FromSeconds(2), stop);
                 var pids = FpsProtocol.ParseRequest(line);
                 if (pids == null) return;
+                // Each account sees only processes of its own Windows session (no game list of another signed-in user).
+                var session = ClientSession(pipe);
+                pids = OwnSession(pids, session, SessionOf);
                 var capture = await CaptureAsync();
                 var running = capture?.Running == true;
-                var response = FpsProtocol.Response(running, running ? capture!.Presenting : new Dictionary<int, int>(), running ? capture!.Measure(pids) : null);
+                var response = FpsProtocol.Response(running, running ? OwnSession(capture!.Presenting, session, SessionOf) : new Dictionary<int, int>(), running ? capture!.Measure(pids) : null);
                 await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
                 await writer.WriteLineAsync(response.AsMemory(), stop);
             }
             catch (Exception ex) when (ex is IOException or System.TimeoutException or OperationCanceledException or ObjectDisposedException) { }
         }
     }
+
+    /// <summary>The Windows session of the program at the other end of the pipe, or null if it cannot be read.</summary>
+    private static uint? ClientSession(NamedPipeServerStream pipe) =>
+        GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid) && ProcessIdToSessionId(pid, out var session) ? session : null;
+
+    private static uint? SessionOf(int pid) => ProcessIdToSessionId((uint)pid, out var session) ? session : null;
+
+    /// <summary>Only the processes of the client's session; nothing when the client's session is unknown.</summary>
+    internal static int[] OwnSession(int[] pids, uint? session, Func<int, uint?> sessionOf) =>
+        session == null ? [] : [.. pids.Where(pid => sessionOf(pid) == session)];
+
+    /// <inheritdoc cref="OwnSession(int[], uint?, Func{int, uint?})"/>
+    internal static IReadOnlyDictionary<int, int> OwnSession(IReadOnlyDictionary<int, int> presenting, uint? session, Func<int, uint?> sessionOf) =>
+        session == null ? new Dictionary<int, int>() : presenting.Where(p => sessionOf(p.Key) == session).ToDictionary(p => p.Key, p => p.Value);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeClientProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint processId);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool ProcessIdToSessionId(uint processId, out uint sessionId);
 
     /// <summary>One line of at most <paramref name="max"/> characters; null for longer input or a closed pipe.</summary>
     internal static async Task<string?> ReadLineAsync(TextReader reader, int max, CancellationToken stop)

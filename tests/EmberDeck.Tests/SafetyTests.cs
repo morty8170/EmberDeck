@@ -187,7 +187,86 @@ public sealed class SafeHttpTests
     [InlineData("fe80::1", false)]
     [InlineData("fd12:3456::1", false)]
     [InlineData("::ffff:192.168.1.1", false)]
+    // IPv6 forms with an IPv4 address inside are judged by that address.
+    [InlineData("64:ff9b::c0a8:101", false)]      // NAT64 -> 192.168.1.1
+    [InlineData("64:ff9b::7f00:1", false)]        // NAT64 -> 127.0.0.1
+    [InlineData("64:ff9b::808:808", true)]        // NAT64 -> 8.8.8.8
+    [InlineData("64:ff9b:1::808:808", false)]     // local-use NAT64 prefix
+    [InlineData("2002:c0a8:101::1", false)]       // 6to4 -> 192.168.1.1
+    [InlineData("2002:808:808::1", true)]         // 6to4 -> 8.8.8.8
+    [InlineData("::192.168.1.1", false)]          // IPv4-compatible
+    [InlineData("::8.8.8.8", true)]
+    [InlineData("2001:0:4136:e378::1", false)]    // Teredo
+    [InlineData("100::1", false)]                 // discard prefix
     public void OnlyInternetAddressesArePublic(string address, bool expected) => Assert.Equal(expected, SafeHttp.IsPublic(IPAddress.Parse(address)));
+
+    /// <summary>A stand-in proxy on 127.0.0.1 that records the first request line and refuses the tunnel.</summary>
+    private static (System.Net.Sockets.TcpListener Listener, Task<string?> FirstLine) FakeProxy()
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        async Task<string?> Serve()
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            var stream = client.GetStream();
+            var reader = new StreamReader(stream);
+            var line = await reader.ReadLineAsync();
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+            var refuse = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+            await stream.WriteAsync(refuse);
+            return line;
+        }
+        return (listener, Serve());
+    }
+
+    private static HttpClient ThroughProxy(int port)
+    {
+        var handler = new System.Net.Http.SocketsHttpHandler { Proxy = new WebProxy($"http://127.0.0.1:{port}"), UseProxy = true, ConnectTimeout = TimeSpan.FromSeconds(5) };
+        SafeHttp.GuardPublic(handler);
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+    }
+
+    [Fact]
+    public async Task ALocalSystemProxyIsUsedForPublicTargets()
+    {
+        // Before, the guard checked the proxy's own address (127.0.0.1) and refused every request behind a local proxy.
+        var (listener, firstLine) = FakeProxy();
+        try
+        {
+            using var http = ThroughProxy(((IPEndPoint)listener.LocalEndpoint).Port);
+            await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync("https://example.com/"));
+            Assert.Equal("CONNECT example.com:443 HTTP/1.1", await firstLine.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Theory]
+    [InlineData("https://192.168.1.10/")]
+    [InlineData("https://nas/")]
+    [InlineData("https://router.local/")]
+    public async Task LocalTargetsAreRefusedAlsoThroughAProxy(string url)
+    {
+        var (listener, firstLine) = FakeProxy();
+        try
+        {
+            using var http = ThroughProxy(((IPEndPoint)listener.LocalEndpoint).Port);
+            var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync(url));
+            Assert.Contains("lokalen Netz", error.ToString());
+            Assert.False(firstLine.IsCompleted, "the proxy must not have been asked");
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact]
+    public void WithoutAProxyTheTargetItselfIsChecked()
+    {
+        var handler = new System.Net.Http.SocketsHttpHandler { UseProxy = false };
+        Assert.False(SafeHttp.ThroughProxy(handler, new Uri("https://example.com/"), new DnsEndPoint("example.com", 443)));
+        var proxied = new System.Net.Http.SocketsHttpHandler { Proxy = new WebProxy("http://127.0.0.1:3128"), UseProxy = true };
+        Assert.True(SafeHttp.ThroughProxy(proxied, new Uri("https://example.com/"), new DnsEndPoint("127.0.0.1", 3128)));
+        // A connection to the target itself (not to the configured proxy) is checked as usual.
+        Assert.False(SafeHttp.ThroughProxy(proxied, new Uri("https://example.com/"), new DnsEndPoint("example.com", 443)));
+    }
 
     [Fact]
     public void LocalHostNamesAreRecognised()

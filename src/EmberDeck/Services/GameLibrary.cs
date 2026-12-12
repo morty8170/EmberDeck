@@ -51,6 +51,7 @@ public sealed partial class GameService
     private (string Target, string Folder) LaunchTarget(string id)
     {
         var game = Installed().FirstOrDefault(g => g.Id == id) ?? throw new InvalidOperationException("Spiel nicht gefunden.");
+        ConfirmImported(game);
         // For a few minutes the detection prefers this game (its process may appear only after a launcher).
         _launched = (id, DateTimeOffset.UtcNow); _scannedGames = default;
         string target;

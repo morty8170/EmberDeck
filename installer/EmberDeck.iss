@@ -66,6 +66,8 @@ CloseApplications=yes
 RestartApplications=no
 LicenseFile=..\LICENSE
 SetupLogging=yes
+; Only one installer of this AppId at a time (also across sessions); a second one reports that Setup is already running.
+SetupMutex=EmberDeckSetup_{#AppIdGuid},Global\EmberDeckSetup_{#AppIdGuid}
 #ifdef SignTool
 SignTool={#SignTool}
 SignedUninstaller=yes
@@ -73,6 +75,10 @@ SignedUninstaller=yes
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+[Messages]
+; The uninstaller's final message also names the two changes that stay on purpose and how to undo them.
+english.UninstalledAll=%1 was removed from your computer.%n%nStays on purpose: the PawnIO driver for the CPU temperature, if it was installed (other hardware tools use it too; remove it under Settings > Apps if you no longer need it). If you unlocked FPS for your account, it also stays in the Windows group "Performance Log Users": remove it under Computer Management > Local Users and Groups, or in PowerShell as administrator with Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>.
+german.UninstalledAll=%1 wurde von diesem Computer entfernt.%n%nBewusst erhalten bleibt der PawnIO-Treiber für die CPU-Temperatur, falls er installiert wurde (auch andere Hardware-Programme nutzen ihn; bei Bedarf unter Einstellungen > Apps entfernen). Wenn du FPS für dein Konto freigeschaltet hast, bleibt es außerdem in der Windows-Gruppe "Leistungsprotokollbenutzer": in der Computerverwaltung > Lokale Benutzer und Gruppen entfernen oder in PowerShell als Administrator mit Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>.
 [CustomMessages]
 ; LangCode goes to EmberDeck's first start (--language), so its own setup opens in the same language.
 english.LangCode=en
@@ -624,11 +630,19 @@ begin
     DelTree(ExpandConstant('{localappdata}\EmberDeck'), True, True, True);
 end;
 
+{ WebView2 counts as installed only with a real version in "pv" (an empty key or 0.0.0.0 is a leftover), the same rule
+  as the setup front end (Engine.WebView2Installed). }
+function WebView2Present(const Root: Integer; const Key: String): Boolean;
+var Version: String;
+begin
+  Result := RegQueryStringValue(Root, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
-  if not RegKeyExists(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') and
-     not RegKeyExists(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') then
+  if not WebView2Present(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') and
+     not WebView2Present(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') then
   begin
     if not WizardSilent then
       MsgBox(CustomMessage('WebView2Missing'), mbInformation, MB_OK);

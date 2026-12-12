@@ -64,6 +64,8 @@ try {
         # Assistant instructions stay local; "git add -f" past .gitignore must still be blocked.
         'KI-Anweisungen (CLAUDE.md)'        = @{ file = 'CLAUDE.md'; expect = 'FAIL  Keine verbotenen Dateien – CLAUDE\.md'; content = "# Notes`n" }
         'KI-Skill (.claude/skills)'         = @{ file = '.claude/skills/demo/SKILL.md'; expect = 'FAIL  Keine verbotenen Dateien – \.claude/skills/demo/SKILL\.md'; content = "# Skill`n" }
+        # Internal reference notes and session protocols stay local as well (rule ^docs/(reference|protocol)/).
+        'Interne Notiz (docs/reference)'    = @{ file = 'docs/reference/x.md'; expect = 'FAIL  Keine verbotenen Dateien – docs/reference/x\.md'; content = "# Notiz`n" }
         # File names with non-ASCII characters and UTF-16 files must be read and checked (not skipped).
         'Benutzerpfad in Datei mit Umlaut im Namen' = @{ file = 'docs/Notizen-für-HA.md'; expect = $privacy; content = ('Pfad: C:\Users\' + $env:USERNAME + '\Documents\notiz.txt') }
         'Benutzerpfad in UTF-16-Datei'      = @{ file = 'docs/export-utf16.txt'; expect = $privacy; content = ('Pfad: C:\Users\' + $env:USERNAME + '\Documents\notiz.txt'); encoding = [Text.Encoding]::Unicode }

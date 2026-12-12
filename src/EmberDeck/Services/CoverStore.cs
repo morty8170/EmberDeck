@@ -71,7 +71,7 @@ public sealed class CoverStore
         if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
         // Only the dashboard shows covers (a web wallpaper in its frame gets nothing).
         var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
-        var cover = referrer.StartsWith(Origin + "/", StringComparison.Ordinal) ? Find(e.Request.Uri) : null;
+        var cover = UiSecurity.IsDashboardReferrer(referrer) ? Find(e.Request.Uri) : null;
         try
         {
             e.Response = cover is { } c

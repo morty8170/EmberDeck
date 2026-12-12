@@ -31,6 +31,11 @@ public sealed class UpdateTests
     [InlineData("0.17.0", "0.17.0", false)]
     [InlineData("0.16.9", "0.17.0", false)]
     [InlineData("1.0.0", "0.17.0+abc", true)]
+    // SemVer: the release is newer than a pre-release of the same version, not than a later one.
+    [InlineData("0.18.0", "0.18.0-beta.1", true)]
+    [InlineData("0.18.0", "0.18.0-rc.2+build5", true)]
+    [InlineData("0.17.9", "0.18.0-beta.1", false)]
+    [InlineData("0.18.0", "0.18.0+build5", false)]
     public void Newer_means_a_higher_version(string candidate, string current, bool newer) => Assert.Equal(newer, UpdateService.IsNewer(candidate, current));
 
     [Fact]

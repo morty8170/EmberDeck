@@ -23,6 +23,8 @@ const internal = new Set([
   "auth_invalid", // log entry; the user sees the notice "Token ungültig"
   "Provider did not answer within the time limit.", // log entry of a hanging battery provider
   "Default endpoint not applied", // log entry "audio-default"; the user sees "Windows hat das Audiogerät nicht übernommen."
+  "WebView2-Umgebungsvariable entfernt", // log entry "webview-environment" (release builds clear WEBVIEW2_* overrides)
+  "System proxy", // log entry "safe-http" when a system proxy is in use
   "Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen.",
 ]);
 

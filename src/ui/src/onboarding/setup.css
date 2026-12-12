@@ -281,4 +281,8 @@
 /* Release notes of an available update (plain text from GitHub). */
 .update-notes { margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: #ffffff08; }
 .update-notes summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--accent); }
-.update-notes p { margin: 6px 0 4px; max-height: 14rem; overflow: auto; white-space: pre-wrap; color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
+.update-notes-text { margin: 6px 0 4px; max-height: 14rem; overflow: auto; color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
+.update-notes-text h4 { margin: 10px 0 4px; font-size: 1em; }
+.update-notes-text h4:first-child { margin-top: 0; }
+.update-notes-text p { margin: 4px 0; }
+.update-notes-text ul { margin: 4px 0; padding-left: 1.2em; }

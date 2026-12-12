@@ -56,6 +56,17 @@ behaviour; a patch version (0.x.y) only fixes things.
 - EmberDeck gives the Windows taskbar setting back whenever it closes and applies it again at the next start.
 - If the Microsoft Edge WebView2 Runtime is missing, EmberDeck now explains that at start and offers to open
   Microsoft's download page instead of showing a technical error.
+- Web backgrounds from Wallpaper Engine can no longer connect to the internet or your network (requests, WebSockets,
+  outside pictures) and no longer load EmberDeck's own background pictures and slideshow files. For a web background
+  that needs online data (weather, news), **Allow online access for this web background** lifts the rule for it.
+- "What's new in …" in **Help & info → Updates** shows the release notes as headings and lists instead of raw
+  Markdown.
+- Approvals that wait after a restart are stored only as a short summary (commands and paths), no longer with the full
+  content of files or changes; a disk problem no longer stops an approval.
+- Going back one step in the tour into the previous chapter restores what that chapter showed (for example edit mode)
+  instead of a dark screen without a highlighted control.
+- Update downloads of the installed version or older are removed at start, also after updating with the setup by
+  hand; only one installer of EmberDeck runs at a time.
 - Automatic updates install a new version at the earliest 24 hours after its release, so a faulty release can be
   withdrawn first. Until then the update notice says from when; **Update now** still installs at once.
 - With an installation for all users, the automatic update's countdown only starts while someone is using the PC:
@@ -307,6 +318,15 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The "last played" track was written to disk every two seconds while a track without a cover played; it is now only
   written when the track changes or its cover arrives. The GitHub widget's local history is only written when the
   numbers change, completely or not at all, with the previous file kept as a backup.
+- When updating, the setup's options no longer show a **Desktop shortcut** tick that had no effect, and they explain
+  why the installation type is locked and how to switch (uninstall first, your settings stay).
+- The setup's PawnIO tick and the uninstaller's final message now say that the PawnIO driver stays when EmberDeck is
+  removed; the final message also explains how to leave the Windows group *Performance Log Users* after unlocking FPS.
+- The setup orders versions like the update check, so a pre-release counts as older than the final version of the same
+  number.
+- Behind a proxy on this PC or in the home network (filter, VPN or company software), every online service (GitHub,
+  feeds, markets, Steam, Spotify) failed with "Addresses in the local network are not allowed". EmberDeck now uses
+  the proxy and checks the target address instead.
 
 ### Security
 
@@ -318,6 +338,26 @@ behaviour; a patch version (0.x.y) only fixes things.
   its checksum is checked there, instead of next to the download in your temp folder.
 - Signed releases can be made mandatory once the code-signing certificate exists (`scripts/release/code-signing.json`);
   until then nothing changes.
+- The update check reads GitHub's answer with a size limit as it arrives instead of loading it completely first; the
+  setup's WebView2 download has a size limit and its temporary folder is removed also after a failure, and a leftover
+  empty WebView2 registry entry no longer counts as installed. An installed pre-release counts as older than the final
+  version of the same number.
+- The setup checks the signer of the WebView2 and PawnIO downloads by the certificate's name attributes instead of
+  splitting its subject text, so a crafted organisation name with commas cannot pass as Microsoft or the PawnIO author.
+- EmberDeck only stores Windows credentials under the names the uninstaller knows, so "delete my data" always removes
+  all of them.
+- The protection against requests into the home network also recognises IPv6 addresses that carry a local IPv4
+  address (NAT64 as in IPv6-only networks and some mobile hotspots, 6to4, the old IPv4-compatible form) and refuses
+  Teredo. Discord avatars and activity pictures now load only from public addresses, like the other online services.
+- WebView2 settings from environment variables (`WEBVIEW2_*`, for example a debugging port set for development) are
+  ignored by the published app, so they cannot open a way for other programs to control the interface.
+- The EmberDeck service answers FPS requests only about programs of the asking account's own Windows session.
+- Program icons are no longer read from network or device paths (opening one could log in to another computer).
+- The confirmation before a shortcut or action chain runs is now EmberDeck's own window with fixed fields: kind,
+  program with its full path, the complete arguments, start folder and whether it came from an imported profile,
+  instead of the raw profile text whose wording and order the profile decided. Hidden and direction-changing
+  characters stay visible, characters outside plain ASCII are highlighted, and umlauts in labels are readable again.
+- Games added by hand that come with an imported profile now ask once before they start, like imported shortcuts.
 
 ## [0.25.2] - 2026-12-12
 

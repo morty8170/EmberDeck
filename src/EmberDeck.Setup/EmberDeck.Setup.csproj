@@ -27,6 +27,8 @@
     <Compile Include="..\Shared\CpuSample.cs" Link="CpuSample.cs" />
     <!-- Smart App Control, start probe and code signature: the same checks as in the app. -->
     <Compile Include="..\Shared\WindowsProtection.cs" Link="WindowsProtection.cs" />
+    <!-- Version order (update, repair or older version): the same SemVer rules as the app's update check. -->
+    <Compile Include="..\Shared\SemVer.cs" Link="SemVer.cs" />
     <Resource Include="..\EmberDeck\Assets\EmberDeck.ico" Link="EmberDeck.ico" />
   </ItemGroup>
   <ItemGroup Condition="'$(PayloadDir)' != ''">

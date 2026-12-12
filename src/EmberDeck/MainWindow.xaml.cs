@@ -186,6 +186,8 @@ public partial class MainWindow : Window
         var debugArg = _args.FirstOrDefault(x => x.StartsWith("--inspect-ui=", StringComparison.Ordinal));
 #else
         string? debugArg = null;
+        // WEBVIEW2_* variables would override the options below (for example a DevTools port).
+        foreach (var name in UiSecurity.ClearWebViewOverrides()) Log.Error("webview-environment", new InvalidOperationException("WebView2-Umgebungsvariable entfernt"), name);
 #endif
         var options = new CoreWebView2EnvironmentOptions();
         if (debugArg != null && int.TryParse(debugArg.Split('=')[1], out var port) && port is >= 1024 and <= 65535) options.AdditionalBrowserArguments = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port;
@@ -195,9 +197,9 @@ public partial class MainWindow : Window
         core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.AreDevToolsEnabled = debugArg != null;
         core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;
         core.SetVirtualHostNameToFolderMapping("emberdeck.local", Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.DenyCors);
-        core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://emberdeck.local/", StringComparison.Ordinal)) e.Cancel = true; };
+        core.NavigationStarting += (_, e) => { if (!UiSecurity.IsAllowedNavigation(e.Uri)) e.Cancel = true; };
         // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.
-        core.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal)) e.Cancel = true; };
+        core.FrameNavigationStarting += (_, e) => { if (!UiSecurity.IsAllowedFrame(e.Uri)) e.Cancel = true; };
         _backgrounds.Attach(core);
         _photos.Attach(core);
         _covers.Attach(core);
@@ -640,7 +642,7 @@ public partial class MainWindow : Window
         string? id = null, method = null;
         try
         {
-            if (!e.Source.StartsWith("https://emberdeck.local/", StringComparison.Ordinal)) return;
+            if (!UiSecurity.IsTrustedSource(e.Source)) return;
             var raw = e.WebMessageAsJson;
             if (raw.Length > WebMessageLimit.MaxLength)
             {
@@ -672,6 +674,7 @@ public partial class MainWindow : Window
                 "background.pickFolder" => _backgrounds.PickFolder(this),
                 "background.folder" => _backgrounds.Slides(),
                 "wallpaper.list" => await Task.Run(_backgrounds.Wallpapers),
+                "wallpaper.online" => _backgrounds.SetOnline(args),
                 "fonts.list" => Fonts(),
                 "theme.export" => ExportTheme(args),
                 "json.export" => ExportJson(args),
@@ -1046,13 +1049,7 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = (kind == "script" ? Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk" : Loc.T("Programme und Verknüpfungen", "Programs and shortcuts") + "|*.exe;*.lnk;*.url;*.bat;*.cmd") + "|" + Loc.T("Alle Dateien", "All files") + "|*.*", DereferenceLinks = false };
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
-    private static object? IconFromFile(JsonNode args)
-    {
-        var path = args["path"]?.GetValue<string>() ?? "";
-        if (!Path.IsPathFullyQualified(path) || !File.Exists(path)) return null;
-        var png = GameService.ExeIcon(path);
-        return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
-    }
+    private static object? IconFromFile(JsonNode args) => LauncherService.IconFromFile(args["path"]?.GetValue<string>() ?? "");
     /// <summary>A picture for a shortcut icon (scaled to 256 px) or a widget builder image (args.size, at most 1024 px).</summary>
     private object? PickIcon(JsonNode args)
     {

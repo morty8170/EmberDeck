@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { onScreen, placeCard } from "./onboarding/Tour";
+import { onScreen, placeCard, stepEntry } from "./onboarding/Tour";
+import { chapterById } from "./onboarding/tourChapters";
 import { hasNewsTour, newsTour, newsVersions } from "./onboarding/newsTour";
+
+describe("tour: stepping back into the previous chapter", () => {
+  it("restores the state its last step needs (back from Appearance into edit mode)", () => {
+    const edit = chapterById("edit")!;
+    const last = edit.steps.length - 1;
+    // Normal forward step without its own action: nothing happens.
+    expect(stepEntry(edit, last, false)).toBeUndefined();
+    // Back from "Aussehen": the chapter's exit (leave edit mode) already ran, so its last "enter" is caught up.
+    expect(stepEntry(edit, last, true)).toBe("edit");
+    // A step with its own action always uses it.
+    expect(stepEntry(edit, 0, true)).toBe("edit");
+  });
+});
 
 describe("tour card always reachable (0.25.1)", () => {
   const vw = 1266, vh = 746, cardW = 440, cardH = 260;
