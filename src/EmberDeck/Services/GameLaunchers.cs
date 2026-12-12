@@ -59,8 +59,20 @@ public sealed partial class GameService
     }
 
     /// <summary>EA app and Battle.net games from Windows' list of installed programs (publisher and install folder).</summary>
-    internal static GameEntry[] ReadEaApp() => Uninstalled("Electronic Arts", "ea", "EA app", name => !Regex.IsMatch(name, "(?i)^ea app$|^origin$|ea desktop|anticheat"));
-    internal static GameEntry[] ReadBattleNet() => Uninstalled("Blizzard Entertainment", "bnet", "Battle.net", name => !Regex.IsMatch(name, "(?i)battle\\.net$|^battle\\.net"));
+    internal static GameEntry[] ReadEaApp() => Uninstalled("Electronic Arts", "ea", "EA app", EaGame);
+    internal static GameEntry[] ReadBattleNet() => Uninstalled("Blizzard Entertainment", "bnet", "Battle.net", BattleNetGame);
+
+    /// <summary>One uninstall entry as a game of a launcher, or null (other publisher, the launcher itself, no folder).</summary>
+    internal static GameEntry? FromUninstallEntry(string? who, string? displayName, string? location, string publisher, string prefix, string source, Func<string, bool> keep, Func<string, bool> exists)
+    {
+        if (who == null || !who.Contains(publisher, StringComparison.OrdinalIgnoreCase)) return null;
+        var name = displayName?.Trim();
+        var folder = location?.Trim().Trim('"').TrimEnd('\\');
+        if (string.IsNullOrEmpty(name) || !keep(name) || folder == null || !Path.IsPathFullyQualified(folder) || !exists(folder)) return null;
+        return new GameEntry($"{prefix}:{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder.ToLowerInvariant())))[..16]}", name, source, folder, "[]", "");
+    }
+    internal static bool EaGame(string name) => !Regex.IsMatch(name, "(?i)^ea app$|^origin$|ea desktop|anticheat");
+    internal static bool BattleNetGame(string name) => !Regex.IsMatch(name, "(?i)battle\\.net$|^battle\\.net");
 
     private static GameEntry[] Uninstalled(string publisher, string prefix, string source, Func<string, bool> keep)
     {
@@ -73,11 +85,8 @@ public sealed partial class GameService
                 foreach (var id in root.GetSubKeyNames())
                 {
                     using var key = root.OpenSubKey(id);
-                    if (key?.GetValue("Publisher") is not string who || !who.Contains(publisher, StringComparison.OrdinalIgnoreCase)) continue;
-                    var name = (key.GetValue("DisplayName") as string)?.Trim();
-                    var folder = (key.GetValue("InstallLocation") as string)?.Trim().Trim('"').TrimEnd('\\');
-                    if (string.IsNullOrEmpty(name) || !keep(name) || folder == null || !Path.IsPathFullyQualified(folder) || !Directory.Exists(folder)) continue;
-                    games.Add(new GameEntry($"{prefix}:{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder.ToLowerInvariant())))[..16]}", name, source, folder, "[]", ""));
+                    if (FromUninstallEntry(key?.GetValue("Publisher") as string, key?.GetValue("DisplayName") as string, key?.GetValue("InstallLocation") as string,
+                        publisher, prefix, source, keep, Directory.Exists) is { } game) games.Add(game);
                 }
             }
         return [.. games.DistinctBy(g => g.Id)];

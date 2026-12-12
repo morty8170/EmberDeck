@@ -11,6 +11,11 @@ internal static class CpuSample
     /// LibreHardwareMonitor read it on AMD family 17h, 19h and 1Ah.</summary>
     internal const uint ZenTemperatureRegister = 0x00059800;
 
+    /// <summary>Pause of the service loop: 2 s while values come, 5 s for the first misses, 60 s after six misses in a row
+    /// (driver missing or refusing), an hour on a processor the service does not read.</summary>
+    internal static TimeSpan RetryDelay(bool supported, int misses) =>
+        !supported ? TimeSpan.FromHours(1) : misses == 0 ? TimeSpan.FromSeconds(2) : misses < 6 ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(60);
+
     /// <summary>Intel package temperature from IA32_TEMPERATURE_TARGET (0x1A2) and IA32_PACKAGE_THERM_STATUS (0x1B1).</summary>
     internal static int? Decode(ulong target, ulong thermal)
     {

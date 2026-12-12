@@ -56,13 +56,22 @@ public sealed class NetworkService
         _recent.Clear(); _lossInternet = 0;
     }
 
+    /// <summary>The adapter Windows uses for the internet (best route to 1.1.1.1), so a VPN or a second connection with a
+    /// faster link does not show the wrong adapter; null when Windows does not say (then the fastest one is used).</summary>
+    private static int? DefaultRouteIndex()
+    {
+        try { return GetBestInterface(BitConverter.ToUInt32(IPAddress.Parse("1.1.1.1").GetAddressBytes(), 0), out var index) == 0 ? (int)index : null; }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+    [System.Runtime.InteropServices.DllImport("iphlpapi.dll")] private static extern int GetBestInterface(uint destination, out uint index);
+
     public object Read()
     {
         var adapter = NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
             .Select(n => (n, props: n.GetIPProperties()))
             .Where(x => x.props.GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
-            .OrderByDescending(x => x.n.Speed).FirstOrDefault();
+            .OrderByDescending(x => x.props.GetIPv4Properties()?.Index == DefaultRouteIndex()).ThenByDescending(x => x.n.Speed).FirstOrDefault();
         if (adapter.n == null) return new { connected = false };
         var stats = adapter.n.GetIPStatistics();
         var now = DateTimeOffset.UtcNow;

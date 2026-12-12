@@ -59,6 +59,97 @@ public sealed class PolishTests : IDisposable
     }
 
     [Fact]
+    public void HardwareAndNetworkEdgeCases()
+    {
+        Assert.True(HardwareService.CountsForThroughput(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, "Intel(R) Ethernet Connection", gateway: true));
+        Assert.False(HardwareService.CountsForThroughput(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, "Hyper-V Virtual Ethernet Adapter", gateway: true));
+        Assert.False(HardwareService.CountsForThroughput(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, "Realtek PCIe", gateway: false));
+        Assert.False(HardwareService.CountsForThroughput(System.Net.NetworkInformation.NetworkInterfaceType.Tunnel, "WireGuard Tunnel", gateway: true));
+        Assert.Equal(TimeSpan.FromSeconds(2), CpuSample.RetryDelay(supported: true, misses: 0));
+        Assert.Equal(TimeSpan.FromSeconds(5), CpuSample.RetryDelay(supported: true, misses: 3));
+        Assert.Equal(TimeSpan.FromSeconds(60), CpuSample.RetryDelay(supported: true, misses: 6));
+        Assert.Equal(TimeSpan.FromHours(1), CpuSample.RetryDelay(supported: false, misses: 0));
+        // A drive root or a collection folder directly below it is too wide to recognise a game by its folder.
+        Assert.Null(GameService.Root(@"D:\"));
+        Assert.Null(GameService.Root(@"D:\Games"));
+        Assert.Equal(@"D:\Games\Lantern Woods\", GameService.Root(@"D:\Games\Lantern Woods"), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SleepTimerVolumesSurviveACrashOnDisk()
+    {
+        var path = Path.Combine(_directory, "sleep-volumes.json");
+        Assert.Null(SleepTimerService.LoadVolumes(path));
+        SleepTimerService.SaveVolumes(path, new Dictionary<string, float> { ["spotify"] = 0.8f });
+        Assert.Equal(0.8f, SleepTimerService.LoadVolumes(path)!["spotify"]);
+        SleepTimerService.SaveVolumes(path, null);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void LargePicturesAreDecodedAtTheirTargetSizeAndHugeFoldersStopEarly()
+    {
+        // A noisy 3000 × 900 PNG (larger than what is sent as it is).
+        var pixels = new byte[3000 * 900 * 3];
+        new Random(7).NextBytes(pixels);
+        var source = System.Windows.Media.Imaging.BitmapSource.Create(3000, 900, 96, 96, System.Windows.Media.PixelFormats.Rgb24, null, pixels, 3000 * 3);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(source));
+        var big = Path.Combine(_directory, "big.png");
+        using (var file = File.Create(big)) encoder.Save(file);
+        var (bytes, type) = PhotoService.Encode(big);
+        Assert.Equal("image/jpeg", type);
+        var result = System.Windows.Media.Imaging.BitmapDecoder.Create(new MemoryStream(bytes!), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
+        Assert.Equal(2560, result.PixelWidth);
+
+        var folder = Path.Combine(_directory, "many");
+        Directory.CreateDirectory(folder);
+        for (var i = 0; i < 7; i++) File.WriteAllBytes(Path.Combine(folder, $"b{i}.jpg"), [1]);
+        var some = PhotoService.Pictures(folder, out var truncated, max: 5);
+        Assert.Equal(5, some.Count);
+        Assert.True(truncated);
+        PhotoService.Pictures(folder, out var all, max: 10);
+        Assert.False(all);
+    }
+
+    [Fact]
+    public void LauncherEntriesArtworkAndSearchHitsFollowClearRules()
+    {
+        GameEntry? Entry(string? who, string name, string folder) => GameService.FromUninstallEntry(who, name, folder, "Electronic Arts", "ea", "EA app", GameService.EaGame, _ => true);
+        Assert.NotNull(Entry("Electronic Arts", "Orchard Valley", @"D:\EA\Orchard Valley"));
+        Assert.Null(Entry("Electronic Arts", "EA app", @"C:\Program Files\Electronic Arts\EA Desktop"));
+        Assert.Null(Entry("Someone Else", "Orchard Valley", @"D:\EA\Orchard Valley"));
+        Assert.Null(Entry("Electronic Arts", "Orchard Valley", @"relative\folder"));
+        Assert.False(GameService.BattleNetGame("Battle.net"));
+
+        var game = Path.Combine(_directory, "game");
+        Directory.CreateDirectory(Path.Combine(game, "bin"));
+        File.WriteAllBytes(Path.Combine(game, "unins000.exe"), new byte[50]);
+        File.WriteAllBytes(Path.Combine(game, "bin", "Lantern.exe"), new byte[10]);
+        File.WriteAllBytes(Path.Combine(game, "Launcher.exe"), new byte[5]);
+        Assert.Equal("Launcher.exe", Path.GetFileName(GameService.MainExecutable(new GameEntry("x", "Lantern", "Manuell", game, "[]", ""))));
+        Assert.Equal("Lantern.exe", Path.GetFileName(GameService.MainExecutable(new GameEntry("x", "Lantern", "Manuell", game, """["bin\\Lantern.exe"]""", ""))));
+
+        var steam = Path.Combine(_directory, "steam");
+        Directory.CreateDirectory(Path.Combine(steam, "appcache", "librarycache", "570", "a1b2"));
+        File.WriteAllBytes(Path.Combine(steam, "appcache", "librarycache", "570", "a1b2", "library_600x900_2x.jpg"), [1]);
+        Assert.EndsWith("library_600x900_2x.jpg", GameService.LocalSteamArt(steam, "570", "library_600x900_2x", "library_600x900"));
+        Assert.Null(GameService.LocalSteamArt(steam, "570", "library_hero"));
+
+        var search = JsonNode.Parse("""{"data":[{"id":1,"name":"Age of Empires II: Definitive Edition"},{"id":2,"name":"Age of Empires II"}]}""");
+        Assert.Equal("2", GameService.MatchingGridId(search, "Age of Empires II"));
+        Assert.Null(GameService.MatchingGridId(search, "Age of Mythology"));
+
+        var cache = Path.Combine(_directory, "artwork");
+        Directory.CreateDirectory(cache);
+        foreach (var name in new[] { "keep.jpg", "old.jpg", "new.jpg" }) File.WriteAllBytes(Path.Combine(cache, name), [1]);
+        File.SetLastWriteTimeUtc(Path.Combine(cache, "keep.jpg"), DateTime.UtcNow.AddDays(-90));
+        File.SetLastWriteTimeUtc(Path.Combine(cache, "old.jpg"), DateTime.UtcNow.AddDays(-40));
+        Assert.Equal(1, GameService.PruneArtwork(cache, new HashSet<string>(["keep"], StringComparer.OrdinalIgnoreCase), DateTime.UtcNow));
+        Assert.Equal(["keep.jpg", "new.jpg"], Directory.GetFiles(cache).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
     public void TheLastTrackIsRememberedOnlyWhilePlayingAndSurvivesARestart()
     {
         var path = Path.Combine(_directory, "media-last.json");

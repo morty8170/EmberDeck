@@ -34,15 +34,17 @@ public sealed class WindowService
     {
         var handle = Find(id);
         if (IsIconic(handle)) ShowWindow(handle, 9);
-        SetForegroundWindow(handle);
+        if (!SetForegroundWindow(handle)) throw new InvalidOperationException(Refused);
     }
+    // Windows refuses this for windows of programs running with higher rights (e.g. Task Manager); say so.
+    private const string Refused = "Das Fenster läuft mit höheren Rechten. Windows lässt EmberDeck es nicht steuern.";
 
     public void MoveTo(string id, string monitorId)
     {
         var handle = Find(id);
         var target = MonitorService.Find(monitorId);
         ShowWindow(handle, 9);
-        SetWindowPos(handle, IntPtr.Zero, target.X, target.Y, Math.Min(target.Width, 1600), Math.Min(target.Height, 1000), 0x0040);
+        if (!SetWindowPos(handle, IntPtr.Zero, target.X, target.Y, Math.Min(target.Width, 1600), Math.Min(target.Height, 1000), 0x0040)) throw new InvalidOperationException(Refused);
         ShowWindow(handle, 3);
         SetForegroundWindow(handle);
     }

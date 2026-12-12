@@ -206,7 +206,7 @@ FPS with 1 % and 0.1 % lows and frame time.
 - **Library:** installed games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games
   appear automatically and can be started with a tap. Games without a launcher come from the Windows games list (the
   one Game Bar keeps). **Library** in the Gaming view or on the **Games** widget opens the **Game library**: search,
-  filter (installed, available, favourites, hidden), sort (name, last played, play time, launcher), **Group by
+  filter (installed, available, favourites, hidden), sort (last played, name, launcher), **Group by
   launcher**, favourites, **Rename or hide** and **Read the library again**. A game that is listed twice (for example
   by its launcher and by Windows) is shown once. Epic Games: both the new per-user launcher (December 2026) and the
   classic one are read from their local files; games start through the launcher.
@@ -244,6 +244,9 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   administrator rights). Values that are not available stay empty. If the PC has an integrated GPU next to a graphics
   card, the hardware widgets show the graphics card (the adapter with the most video memory); any other adapter can be
   picked in the widget's settings.
+- **Not read:** mainboard sensors (CPU and case fans, voltages, mainboard temperatures). Reading them needs a kernel driver in the app itself, and
+  EmberDeck runs without one (only the optional service reads the CPU package temperature). Without administrator
+  rights many CPU clock and core temperature sensors also stay empty; the sensor choice marks them with "no value".
 - **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
   PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics.
 - **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and

@@ -65,6 +65,7 @@ internal sealed class CpuSensorService : ServiceBase
             {
                 var vendor = Detect();
                 var model = vendor == Vendor.AmdZen ? ProcessorName() : null;
+                var misses = 0;
                 while (!stop.IsCancellationRequested)
                 {
                     int? temperature = null;
@@ -88,7 +89,8 @@ internal sealed class CpuSensorService : ServiceBase
                         if (!temperature.HasValue) { amdReader?.Close(); amdReader = null; }
                     }
                     readings.SetValue(CpuSample.ValueName, CpuSample.Pack(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), temperature), RegistryValueKind.QWord);
-                    await Task.Delay(TimeSpan.FromSeconds(temperature.HasValue ? 2 : 5), stop);
+                    misses = temperature.HasValue ? 0 : misses + 1;
+                    await Task.Delay(CpuSample.RetryDelay(vendor != Vendor.Other, misses), stop);
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

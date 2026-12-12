@@ -33,7 +33,7 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
             foreach (var index in indices)
             {
                 var key = $"{device.ProductId:x4}:{index}";
-                var reading = await ReadDeviceAsync(device, index, key, token);
+                var reading = await ReadDeviceAsync(device, index, key, FeatureKey(path, key), token);
                 if (reading != null) { answered = true; result.Add(reading); _last[key] = reading; }
                 else if (_last.TryGetValue(key, out var old)) result.Add(old with { Connected = false });
                 if (indices.Count > 1 && reading == null && index > 1 && !_last.Keys.Any(k => k.StartsWith($"{device.ProductId:x4}:", StringComparison.Ordinal))) break;
@@ -45,9 +45,13 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
         return result;
     }
 
-    private async Task<BatteryDevice?> ReadDeviceAsync(HidDevice device, byte index, string key, CancellationToken token)
+    /// <summary>Feature indices belong to the device in that receiver slot on that receiver (HID path): a device swapped
+    /// into the same slot, or a second receiver of the same type, does not reuse them.</summary>
+    internal static string FeatureKey(string path, string key) => key + "@" + PeripheralBatteryService.StableId(path.ToLowerInvariant());
+
+    private async Task<BatteryDevice?> ReadDeviceAsync(HidDevice device, byte index, string key, string featureKey, CancellationToken token)
     {
-        if (!_features.TryGetValue(key, out var known))
+        if (!_features.TryGetValue(featureKey, out var known))
         {
             byte battery = 0; ushort feature = 0;
             foreach (var id in new ushort[] { 0x1004, 0x1000, 0x1001 })
@@ -60,10 +64,11 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
             var nameIndex = await device.RootFeatureAsync(index, 0x0005, token) ?? 0;
             var (title, type) = nameIndex != 0 ? await NameAsync(device, index, nameIndex, token) : (null, "other");
             known = (battery, feature, nameIndex, title ?? device.Product ?? "Logitech", type);
-            _features[key] = known;
+            _features[featureKey] = known;
         }
         var level = await BatteryAsync(device, index, known.Battery, known.Feature, token);
-        if (level == null) return null;
+        // No answer: asleep or another device now; the features are asked again next time.
+        if (level == null) { _features.Remove(featureKey); return null; }
         return new($"hidpp:{key}", known.Title, known.Type, index == 0xFF ? "usb" : "receiver", level.Value.Level, level.Value.Charging, true, Name, level.Value.Approximate);
     }
 

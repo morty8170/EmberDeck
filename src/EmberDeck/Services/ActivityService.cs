@@ -10,7 +10,8 @@ public static class ActivityService
     public static object Read()
     {
         GetWindowThreadProcessId(GetForegroundWindow(), out var pid); var foreground = "";
-        try { using var process = Process.GetProcessById((int)pid); foreground = process.ProcessName; } catch (ArgumentException) { }
+        // No foreground window for a moment (pid 0 is the "Idle" process): keep the last known program.
+        if (pid != 0) try { using var process = Process.GetProcessById((int)pid); foreground = process.ProcessName; } catch (ArgumentException) { }
         if (!foreground.Equals("EmberDeck", StringComparison.OrdinalIgnoreCase) && foreground.Length > 0) _lastForeground = foreground;
         foreground = _lastForeground;
         var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);

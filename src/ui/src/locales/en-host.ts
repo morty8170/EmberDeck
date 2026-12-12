@@ -218,6 +218,7 @@ export const enHost: Record<string, string> = {
   "Nicht unterstützte Taste.": "Unsupported key.",
   "Das Fenster im Vordergrund läuft mit Administratorrechten. Windows lässt Tastenkürzel von EmberDeck dort nicht durch.": "The window in front runs with administrator rights. Windows does not let EmberDeck's shortcuts through to it.",
   "Windows hat das Tastenkürzel nicht angenommen.": "Windows did not accept the shortcut.",
+  "Das Fenster läuft mit höheren Rechten. Windows lässt EmberDeck es nicht steuern.": "The window runs with higher rights. Windows does not let EmberDeck control it.",
   "SteamGridDB ist gerade nicht erreichbar. Der Schlüssel wurde nicht gespeichert.": "SteamGridDB is not reachable right now. The key was not saved.",
   "SteamGridDB antwortet mit Fehler {code}. Der Schlüssel wurde nicht gespeichert.": "SteamGridDB answers with error {code}. The key was not saved.",
   "Die Windows-Touchzuordnung ist auf diesem PC nicht vorhanden.": "Windows touch assignment is not available on this PC.",

@@ -206,6 +206,7 @@ internal sealed class OledOverlay : Window
 {
     private const int HotkeyId = 1;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private int _ticks;
     private readonly string _monitorId;
     private readonly bool _exitOnInput;
     private readonly OledHeartbeat _heartbeat;
@@ -250,7 +251,8 @@ internal sealed class OledOverlay : Window
             _hint.Foreground = bright ? Bright : Dim;
             Cursor = bright ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.None;
             Place();
-            if (_heartbeat.Lost || !MonitorService.Read().Any(x => x.Id == _monitorId) || (_exitOnInput && LastInputTime() != _lastInput)) { Close(); return; }
+            // The monitor list is read only every 12th step (about 5 s): unplugging a monitor ends the protection anyway.
+            if (_heartbeat.Lost || (++_ticks % 12 == 0 && !MonitorService.Read().Any(x => x.Id == _monitorId)) || (_exitOnInput && LastInputTime() != _lastInput)) { Close(); return; }
             KeepOnTop();
         };
         KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };

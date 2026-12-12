@@ -46,7 +46,7 @@ public sealed class HardwareService : IDisposable
         foreach (var drive in DriveInfo.GetDrives().Where(x => FixedAndReady(x.DriveType, () => x.IsReady)))
             readings.Add(new("drive/" + drive.Name, drive.Name + " belegt", "Laufwerke", "Load", "%", 100d * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize));
         var now = DateTimeOffset.UtcNow;
-        var bytes = NetworkInterface.GetAllNetworkInterfaces().Where(x => x.OperationalStatus == OperationalStatus.Up && x.NetworkInterfaceType != NetworkInterfaceType.Loopback).Sum(x => { var s = x.GetIPStatistics(); return s.BytesReceived + s.BytesSent; });
+        var bytes = NetworkInterface.GetAllNetworkInterfaces().Where(x => x.OperationalStatus == OperationalStatus.Up && CountsForThroughput(x.NetworkInterfaceType, x.Description, x.GetIPProperties().GatewayAddresses.Count > 0)).Sum(x => { var s = x.GetIPStatistics(); return s.BytesReceived + s.BytesSent; });
         if (_networkBytes > 0 && now > _lastNetwork && bytes >= _networkBytes)
             readings.Add(new("windows/network/rate", "Netzwerk gesamt", "Windows", "Throughput", "MB/s", (bytes - _networkBytes) / (now - _lastNetwork).TotalSeconds / 1_000_000));
         _networkBytes = bytes; _lastNetwork = now;
@@ -67,6 +67,12 @@ public sealed class HardwareService : IDisposable
         else
             readings[index] = readings[index] with { Value = temperature };
     }
+
+    /// <summary>Only real adapters with a gateway count: virtual ones (Hyper-V/WSL switches, VPN and tunnel adapters)
+    /// carry the same traffic again and would double the value.</summary>
+    internal static bool CountsForThroughput(NetworkInterfaceType type, string description, bool gateway) =>
+        gateway && type is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx
+        && !System.Text.RegularExpressions.Regex.IsMatch(description, "Hyper-V|vEthernet|Virtual|VPN|TAP-|WireGuard|Tunnel", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>The type first: asking a disconnected network drive whether it is ready can block for a long time.</summary>
     internal static bool FixedAndReady(DriveType type, Func<bool> ready) => type == DriveType.Fixed && ready();

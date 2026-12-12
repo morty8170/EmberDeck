@@ -8,7 +8,7 @@ import { orderPictures, pictureFailed, pictureRetryMs, type Picture, type PhotoS
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 
-type Listing = { found: boolean; missing: number; items: Picture[] };
+type Listing = { found: boolean; missing: number; items: Picture[]; truncated?: boolean };
 
 /** Buttons to choose a folder or single pictures; the choice goes straight into this widget. */
 export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: PhotoSource) => void; compact?: boolean }) {
@@ -119,6 +119,7 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
       <strong>{info?.name ?? current.name}</strong>
       {taken > 0 && <small>{new Date(taken).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })}</small>}
     </div>}
+    {listing.truncated && <span className="photo-missing">{t("{n} von mehr als {n} Bildern", { n: listing.items.length })}</span>}
     {listing.missing > 0 && <span className="photo-missing" title={t("{n} Bilder fehlen", { n: listing.missing })}>{t("{n} fehlen", { n: listing.missing })}</span>}
   </div>;
 }

@@ -55,7 +55,7 @@ public sealed class PhotoService
         if (dialog.ShowDialog(owner) != true) return null;
         var folder = dialog.FolderName;
         LauncherService.RequireDrivePath(folder, "Ordner");
-        var count = Pictures(folder).Take(MaxPictures).Count();
+        var count = Pictures(folder, out _).Count;
         if (count == 0) throw new InvalidDataException("In diesem Ordner liegen keine Bilder.");
         return Register(new Source(folder, null, Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), DateTimeOffset.UtcNow), "folder", count);
     }
@@ -88,9 +88,10 @@ public sealed class PhotoService
     {
         Source? source;
         lock (_gate) _sources.TryGetValue(id, out source);
-        if (source == null) return new { found = false, missing = 0, items = Array.Empty<object>() };
+        if (source == null) return new { found = false, missing = 0, items = Array.Empty<object>(), truncated = false };
+        var truncated = false;
         var files = source.Folder != null
-            ? (Directory.Exists(source.Folder) ? Pictures(source.Folder).Take(MaxPictures).ToArray() : [])
+            ? (Directory.Exists(source.Folder) ? Pictures(source.Folder, out truncated).ToArray() : [])
             : source.Files!.Where(File.Exists).ToArray();
         var missing = source.Files == null ? 0 : source.Files.Length - files.Length;
         var root = source.Folder ?? "";
@@ -101,7 +102,7 @@ public sealed class PhotoService
             var relative = source.Folder != null ? Path.GetRelativePath(root, file) : Array.IndexOf(source.Files!, file).ToString();
             return new { url = Url(id, relative), name = Path.GetFileNameWithoutExtension(file), date = date.ToUnixTimeMilliseconds() };
         }).ToArray();
-        return new { found = items.Length > 0, missing, items };
+        return new { found = items.Length > 0, missing, items, truncated };
     }
 
     /// <summary>Date taken (EXIF), size in pixels and file name of one picture, for the optional caption.</summary>
@@ -165,10 +166,18 @@ public sealed class PhotoService
         return ImageTypes.Contains(Path.GetExtension(file).ToLowerInvariant()) && File.Exists(file) ? file : null;
     }
 
-    private static IEnumerable<string> Pictures(string folder)
+    /// <summary>Pictures of a folder in name order, at most <see cref="MaxPictures"/>: the search stops after that many
+    /// (instead of listing a huge folder completely first), and <paramref name="truncated"/> says that there are more.</summary>
+    internal static List<string> Pictures(string folder, out bool truncated, int max = MaxPictures)
     {
+        truncated = false;
         var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
-        try { return Directory.EnumerateFiles(folder, "*", options).Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant())).Order(StringComparer.CurrentCultureIgnoreCase).ToList(); }
+        try
+        {
+            var found = Directory.EnumerateFiles(folder, "*", options).Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant())).Take(max + 1).ToList();
+            truncated = found.Count > max;
+            return found.Take(max).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
@@ -208,10 +217,26 @@ public sealed class PhotoService
             if (type == null) return (null, null);
             var bytes = File.ReadAllBytes(file);
             if (info.Length <= SendAsIs || extension is ".gif" or ".avif") return (bytes, type);
-            using var input = new MemoryStream(bytes);
-            var frame = BitmapDecoder.Create(input, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+            // Size first from the header only; a large picture is then decoded straight at the target size (JPEG scales
+            // inside the decoder), instead of holding the full-size image in memory (a 54-megapixel photo: +190 MB).
+            using var probe = new MemoryStream(bytes);
+            var frame = BitmapDecoder.Create(probe, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             var scale = Math.Min(1.0, (double)MaxEdge / Math.Max(frame.PixelWidth, frame.PixelHeight));
-            BitmapSource bitmap = scale < 1 ? new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(scale, scale)) : frame;
+            BitmapSource bitmap;
+            if (scale < 1)
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                image.StreamSource = new MemoryStream(bytes);
+                if (frame.PixelWidth >= frame.PixelHeight) image.DecodePixelWidth = (int)Math.Round(frame.PixelWidth * scale);
+                else image.DecodePixelHeight = (int)Math.Round(frame.PixelHeight * scale);
+                image.EndInit();
+                image.Freeze();
+                bitmap = image;
+            }
+            else bitmap = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
             var alpha = extension is ".png" or ".webp" && frame.Format.Masks.Count == 4;
             BitmapEncoder encoder = alpha ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
             encoder.Frames.Add(BitmapFrame.Create(bitmap));

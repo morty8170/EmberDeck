@@ -49,6 +49,20 @@ behaviour; a patch version (0.x.y) only fixes things.
   the arrow keys (5 s), Home and End.
 - Discord: a followed text channel keeps receiving new messages after a quiet reconnect; cached avatars are limited in
   memory and deleted after 90 days without use.
+- **Batteries** widget: when one source fails (for example Bluetooth), the widget names it instead of its devices
+  silently missing; disconnected devices no longer warn from their last level.
+- **Picture frame**: large photos are scaled while they are read (much less memory); in folders with more than 5000
+  pictures the frame says that it shows 5000.
+- Game artwork comes first from Steam's own cache on this PC; SteamGridDB covers are only taken for a matching title;
+  old artwork of games no longer installed is cleaned up after 30 days.
+- Network widget: shows the adapter Windows uses for the internet (not the one with the fastest link, for example
+  with a VPN); "network total" no longer counts virtual adapters twice.
+- Sleep timer: "after this track" says when the track length is unknown (up to 1 hour); if EmberDeck ends during a
+  fade, the apps get their volume back at the next start.
+- Window switcher: a window of a program with higher rights (for example Task Manager) reports that Windows does not
+  let EmberDeck control it, instead of silently doing nothing.
+- The sensor choice marks sensors without a value ("no value", needs administrator rights); the documentation names
+  the sensors EmberDeck does not read (mainboard, fans, voltages).
 - **Weather**: the position goes to Open-Meteo rounded to about 1 km, and the place search waits for a short pause in
   typing.
 - **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need
@@ -83,6 +97,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **GitHub**: one repository with an unexpected answer broke the whole widget; a failed avatar stayed missing until
   restart.
 - **Markets**: a missing 30-day or 1-year history silently showed the 7-day chart; old price-alert markers piled up.
+- Automatic modes: a moment without a foreground window counted as a program called "Idle".
+- Games found by Windows in a drive root or a collection folder could make every program from there count as that game.
+- Wallpaper Engine installed after EmberDeck started was only found after a restart.
 
 ## [0.25.2] - 2026-12-12
 

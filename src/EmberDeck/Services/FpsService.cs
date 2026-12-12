@@ -34,7 +34,14 @@ public sealed class FpsService : IDisposable
     /// <summary>Null while measuring works; otherwise why there is no frame rate.</summary>
     public string? Status => Source != null ? null
         : LocalDenied ? "FPS braucht die Windows-Gruppe „Leistungsprotokollbenutzer“."
-        : LocalError != null ? "FPS-Messung nicht verfügbar." : "FPS-Messung startet …";
+        : LocalError != null ? LogOnce(LocalError) : "FPS-Messung startet …";
+    // The reason why the measuring session failed goes to the log once (the status only says "not available").
+    private bool _errorLogged;
+    private string LogOnce(Exception error)
+    {
+        if (!_errorLogged) { _errorLogged = true; Log.Error("fps", error); }
+        return "FPS-Messung nicht verfügbar.";
+    }
 
     /// <summary>True when only the Windows group would make measuring possible (installation just for one user).</summary>
     public bool NeedsPermission => Source == null && LocalDenied;
