@@ -372,6 +372,8 @@ public partial class MainWindow : Window
             DoneTitle.Text = _existing != null ? L.T("EmberDeck ist aktualisiert", "EmberDeck is updated") : L.T("EmberDeck ist bereit", "EmberDeck is ready");
             DoneText.Text = _existing != null ? L.T("Deine Einstellungen und Dashboards sind geblieben. In „Hilfe & Info“ siehst du, was neu ist.", "Your settings and dashboards stayed. “Help & info” shows what is new.")
                 : L.T("Gleich startet die Einrichtung: Bildschirm, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen, dashboard and design in a few steps.");
+            // Installed, but a part did not start (e.g. the CPU sensor service): EmberDeck runs, the value is missing.
+            if (result.Warning != null) DoneText.Text += " " + L.T("Hinweis: ", "Note: ") + result.Warning + " " + L.T("CPU-Temperatur und FPS über den Dienst fehlen; alles andere funktioniert.", "CPU temperature and FPS through the service are missing; everything else works.");
             LaunchButton.Content = _existing != null ? L.T("EmberDeck starten", "Start EmberDeck") : L.T("Jetzt einrichten", "Set up now");
             Show(DonePage);
             _installedDirectory = options.Directory;

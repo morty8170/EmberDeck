@@ -2,10 +2,109 @@
 # never closes or touches a real EmberDeck). Build first:  scripts/Build.ps1 -Installer -TestBuild
 # Covers: fresh install through the branded setup (UI Automation), silent repair/update, files and registration,
 # real profile untouched, failure with an unusable folder, uninstall.
-param([string]$Version)
+#
+# -Lifecycle [-Previous <silent installer of the last release>]: the REAL variant for all users, with the CPU sensor
+# service, on a throwaway GitHub-hosted runner only (.github/workflows/installer-lifecycle.yml; build first with
+# scripts/Build.ps1 -Installer -AllowUnsigned). Upgrade from the previous release, cancel before anything is replaced,
+# restart of a running EmberDeck, other EmberDeck copies left alone, uninstall with cleanup (service, uninstall entry,
+# Claude hooks, taskbar setting; data kept). Refuses to run anywhere else: it installs into Program Files and HKLM.
+param([string]$Version, [switch]$Lifecycle, [string]$Previous)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 if (-not $Version) { $Version = ([xml](Get-Content (Join-Path $projectRoot 'src/EmberDeck/EmberDeck.csproj') -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1 }
+
+if ($Lifecycle) {
+    if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+        throw 'Test-Installer.ps1 -Lifecycle runs only on a throwaway GitHub-hosted runner (installs for all users, changes HKLM). Never on this PC.'
+    }
+    $engine = Join-Path $projectRoot "artifacts/release/$Version/EmberDeck-Setup-$Version-silent.exe"
+    if (-not (Test-Path -LiteralPath $engine)) { throw "Installer fehlt: $engine (scripts/Build.ps1 -Installer -AllowUnsigned)" }
+    $appDir = Join-Path $env:ProgramFiles 'EmberDeck'
+    $appExe = Join-Path $appDir 'EmberDeck.exe'
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{80E97ACB-8BB5-4A3C-A064-AB146BDCC141}_is1'
+    $advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+    $dataDir = Join-Path $env:LOCALAPPDATA 'EmberDeck'
+    $claudeSettings = Join-Path $env:USERPROFILE '.claude\settings.json'
+    $results = New-Object System.Collections.Generic.List[string]
+    function Check([string]$name, [bool]$ok, [string]$detail = '') {
+        $line = "{0}  {1}{2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $(if ($detail) { " ($detail)" } else { '' })
+        $results.Add($line); Write-Host $line -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+    }
+    function Skip([string]$name, [string]$why) { Write-Host "SKIP  $name ($why)" -ForegroundColor DarkGray }
+    function Install([string]$file) {
+        $log = Join-Path $env:RUNNER_TEMP ('setup-' + [guid]::NewGuid().ToString('N') + '.log')
+        $p = Start-Process -FilePath $file -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS', "/LOG=`"$log`"" -Wait -PassThru
+        if ($p.ExitCode -ne 0 -and (Test-Path $log)) { Get-Content $log -Tail 40 | Write-Host }
+        return $p.ExitCode
+    }
+    function Instances([string]$path) { @(Get-CimInstance Win32_Process -Filter "Name='EmberDeck.exe'" | Where-Object { $_.ExecutablePath -eq $path }) }
+    # A started EmberDeck that stays up for 10 s (a hosted runner may not offer a usable desktop for WebView2).
+    function Start-Deck([string]$exe) {
+        Start-Process -FilePath $exe -ArgumentList '--first-run' | Out-Null
+        Start-Sleep -Seconds 10
+        return (Instances $exe).Count -gt 0
+    }
+    try {
+        # 1. Previous release, then the new one over it (upgrade path of real users).
+        if ($Previous) {
+            Check 'Vorversion installiert (alle Benutzer)' ((Install $Previous) -eq 0)
+            Check 'Vorversion: Sensordienst eingerichtet' ($null -ne (Get-Service EmberDeckCpuSensor -ErrorAction SilentlyContinue))
+        } else { Skip 'Upgrade von der Vorversion' 'kein früheres Release' }
+        $code = Install $engine
+        Check 'Installation/Upgrade für alle Benutzer' ($code -eq 0) "Exit $code"
+        $entry = Get-ItemProperty $key -ErrorAction SilentlyContinue
+        Check 'Uninstall-Eintrag in HKLM mit neuer Version' ($null -ne $entry -and $entry.DisplayVersion -eq $Version) "$($entry.DisplayVersion)"
+        $service = Get-CimInstance Win32_Service -Filter "Name='EmberDeckCpuSensor'" -ErrorAction SilentlyContinue
+        Check 'Sensordienst unter Programme registriert' ($null -ne $service -and $service.PathName -like '*\Program Files\EmberDeck\Sensor\EmberDeck.CpuSensor.exe*') "$($service.PathName)"
+        Check 'Sensordienst läuft' ($null -ne $service -and $service.State -eq 'Running') "$($service.State)"
+
+        # 2. Cancel before anything is replaced (the front end's cancel file exists from the start): no change.
+        $cancelFile = Join-Path $env:RUNNER_TEMP 'cancel.txt'
+        Set-Content -LiteralPath $cancelFile -Value 'cancel'
+        $p = Start-Process -FilePath $engine -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS', "/CANCELFILE=`"$cancelFile`"" -Wait -PassThru
+        Check 'Abbruch vor dem Ersetzen beendet ohne Änderung' ($p.ExitCode -in 2, 5, 7 -and (Get-ItemProperty $key).DisplayVersion -eq $Version) "Exit $($p.ExitCode)"
+        Remove-Item -LiteralPath $cancelFile -ErrorAction SilentlyContinue
+        Check 'Sensordienst läuft nach dem Abbruch' ((Get-Service EmberDeckCpuSensor -ErrorAction SilentlyContinue).Status -eq 'Running')
+
+        # 3. Update while EmberDeck runs: this installation is closed and started again; a copy elsewhere (like a
+        #    development build) keeps running.
+        $copyDir = Join-Path $env:RUNNER_TEMP 'EmberDeckCopy'
+        Copy-Item -LiteralPath $appDir -Destination $copyDir -Recurse -Force
+        $copyExe = Join-Path $copyDir 'EmberDeck.exe'
+        if ((Start-Deck $appExe) -and (Start-Deck $copyExe)) {
+            $before = @((Instances $appExe).ProcessId)
+            Check 'Update bei laufendem EmberDeck' ((Install $engine) -eq 0)
+            Start-Sleep -Seconds 5
+            $after = @((Instances $appExe).ProcessId)
+            Check 'Installierte Kopie neu gestartet' ($after.Count -gt 0 -and -not ($after | Where-Object { $_ -in $before })) "vorher $before, nachher $after"
+            Check 'Kopie an anderem Ort läuft weiter' ((Instances $copyExe).Count -gt 0)
+        } else { Skip 'Neustart nach Update / andere Kopie' 'EmberDeck bleibt auf diesem Runner nicht offen' }
+        Get-Process EmberDeck -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $copyExe } | Stop-Process -Force
+
+        # 4. Uninstall (silent, no USERDONE): the Claude hooks go although the data stays; the taskbar setting comes back.
+        powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $appDir 'scripts\Configure-Claude.ps1') -BridgeDirectory (Join-Path $dataDir 'claude-bridge') | Out-Null
+        Check 'Vorbereitung: EmberDeck-Hooks in Claude eingetragen' ((Test-Path $claudeSettings) -and (Get-Content $claudeSettings -Raw) -match 'Claude-Observe|EncodedCommand')
+        New-Item -ItemType Directory -Force $dataDir | Out-Null
+        Set-Content -LiteralPath (Join-Path $dataDir 'taskbar-previous.txt') -Value '1'
+        New-Item -Path $advanced -Force | Out-Null
+        Set-ItemProperty -Path $advanced -Name MMTaskbarEnabled -Value 0 -Type DWord
+        $uninstaller = ((Get-ItemProperty $key).UninstallString -replace '"', '')
+        $p = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+        for ($i = 0; $i -lt 60 -and (Test-Path -LiteralPath $appExe); $i++) { Start-Sleep -Seconds 1 }
+        Check 'Deinstallation läuft durch' ($p.ExitCode -eq 0) "Exit $($p.ExitCode)"
+        Check 'Programmdateien entfernt' (-not (Test-Path -LiteralPath $appExe))
+        Check 'Sensordienst entfernt' ($null -eq (Get-Service EmberDeckCpuSensor -ErrorAction SilentlyContinue))
+        Check 'Uninstall-Eintrag entfernt' ($null -eq (Get-ItemProperty $key -ErrorAction SilentlyContinue))
+        Check 'Claude-Hooks entfernt, obwohl die Daten bleiben' (-not ((Test-Path $claudeSettings) -and (Get-Content $claudeSettings -Raw) -match 'EncodedCommand'))
+        Check 'Taskleisten-Einstellung zurückgegeben' ((Get-ItemProperty -Path $advanced -Name MMTaskbarEnabled -ErrorAction SilentlyContinue).MMTaskbarEnabled -eq 1)
+        Check 'Datenordner bleibt (stille Deinstallation löscht nichts)' (Test-Path -LiteralPath $dataDir)
+    } finally {
+        $failed = @($results | Where-Object { $_.StartsWith('FAIL') }).Count
+        Write-Host "`n$($results.Count - $failed) bestanden, $failed fehlgeschlagen"
+        if ($failed) { exit 1 }
+    }
+    exit 0
+}
 $release = Join-Path $projectRoot "artifacts/release/$Version-test"
 $setup = Join-Path $release "EmberDeck-Setup-$Version-test.exe"
 $engine = Join-Path $release "EmberDeck-Setup-$Version-test-silent.exe"

@@ -1,0 +1,4 @@
+{
+  "requiredForReleases": false,
+  "note": "Set to true once the code-signing certificate works (docs/security/CODE_SIGNING.md, step 6). Then scripts/Build.ps1 -Installer and the release gate refuse to build an unsigned release; CI checks pass -AllowUnsigned."
+}

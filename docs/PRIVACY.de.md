@@ -110,6 +110,9 @@ das Update angekommen ist; davon wird nichts gesendet.
 - Home-Assistant-Token löschen: Einstellungen → Home Assistant → „Token löschen und trennen“.
 - Schlüssel der Online-Dienste löschen: Einstellungen → Integrationen → Online-Dienste (optional) → „Entfernen“ bzw.
   „Trennen und löschen“ auf der jeweiligen Karte.
-- Deinstallation: fragt, ob auch Einstellungen, Dashboards und Zugangsdaten gelöscht werden sollen. Mit „Ja“ werden der
-  Datenordner, die Windows-Anmeldeinformationen von EmberDeck und die Claude-Hooks entfernt. Ohne „Ja“ (und bei stiller
-  Deinstallation) bleibt alles für eine spätere Neuinstallation erhalten.
+- Deinstallation: Die Claude-Hooks werden immer entfernt. Der Deinstaller fragt, ob auch Einstellungen, Dashboards und
+  Zugangsdaten gelöscht werden sollen; mit „Ja“ werden der Datenordner und die Windows-Anmeldeinformationen von
+  EmberDeck entfernt. Ohne „Ja“ (und bei stiller Deinstallation) bleiben sie für eine spätere Neuinstallation erhalten.
+  Läuft der Deinstaller mit dem Kennwort eines anderen Administratorkontos, räumt er dessen Profil auf, nicht deins;
+  „Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen“ räumt als du auf (wahlweise samt Einstellungen,
+  Dashboards und Zugangsdaten) und startet danach den Deinstaller.

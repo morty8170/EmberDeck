@@ -105,6 +105,9 @@ The downloaded installer, its checksum list and a small note of which version an
 - **Delete the Home Assistant token:** Settings → Home Assistant → **Delete token and disconnect**.
 - **Delete online service keys:** Settings → Integrations → Online services (optional) → **Remove** or **Disconnect
   and delete** on each card.
-- **Uninstall:** asks whether to delete settings, dashboards and credentials too. If you agree, the data folder,
-  EmberDeck's Windows credentials and the Claude Code hooks are removed. Otherwise (and for silent uninstalls)
-  everything stays for a later reinstall.
+- **Uninstall:** the Claude Code hooks are always removed. The uninstaller asks whether to delete settings, dashboards
+  and credentials too; if you agree, the data folder and EmberDeck's Windows credentials are removed. Otherwise (and
+  for silent uninstalls) they stay for a later reinstall. An uninstaller that Windows runs with another administrator
+  account's password cleans up that account's profile, not yours; **Settings → Help & info → Remove EmberDeck
+  completely** does the cleanup as you (with the option to delete settings, dashboards and credentials) and then starts
+  the uninstaller.

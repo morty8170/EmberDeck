@@ -288,6 +288,12 @@ opens them.
 - EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place.
 - **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
   first, so a reset can be undone.
+- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, tap twice) takes back what
+  EmberDeck changed for your Windows account (taskbar setting, autostart, Claude Code hooks), optionally deletes
+  settings, dashboards and saved credentials, and then starts the uninstaller.
+- After going back to an older version, parts of a profile that only a newer version knows (new widget kinds, styles,
+  dock entries) are left out instead of making the profile unreadable; EmberDeck keeps a copy of the original file and
+  says so.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. It offers the
   latest backups or a fresh start instead.
 
@@ -358,6 +364,6 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Home Assistant | Address, token, entities, test |
 | Notifications | Sources, pop-ups, sound, do not disturb |
 | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report, reset, data folder, licences |
+| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report, reset, data folder, licences, removing EmberDeck completely |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

@@ -68,6 +68,8 @@ public static class AppInfo
         version = Version, firstRun, portable = AppPaths.Portable, isolated = AppPaths.Isolated,
         dataDir = redactPaths ? AppPaths.Root.Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%") : AppPaths.Root,
         perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates,
+        // "EmberDeck vollständig entfernen" only for copies installed by Setup (SelfRemoval).
+        canUninstall = SelfRemoval.Available,
     };
 
     /// <summary>Where Setup leaves the update choice of an installation for the signed-in user (HKCU).</summary>

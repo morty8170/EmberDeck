@@ -316,6 +316,12 @@ function validModeRules(rules: unknown): boolean {
     && (r.gamingExcluded === undefined || (Array.isArray(r.gamingExcluded) && r.gamingExcluded.length <= 500 && r.gamingExcluded.every((a) => typeof a === "string" && a.length <= 200)))
     && (r.fallback === undefined || (typeof r.fallback === "string" && (modes as readonly string[]).includes(r.fallback)));
 }
+/** What a newer EmberDeck wrote that this version does not know (after a downgrade) and that was left out on loading:
+ * widget kinds, the style, card styles, dock entries. The caller keeps the original file (profile.preserve) before the
+ * next save, so going back to the newer version can bring them back from that copy. */
+const droppedParts = new WeakMap<object, string[]>();
+export const droppedFromNewerVersion = (p: Profile): string[] => droppedParts.get(p) ?? [];
+
 export function validateProfile(value: unknown): Profile {
   const p = value as Profile;
   if (
@@ -326,6 +332,7 @@ export function validateProfile(value: unknown): Profile {
     !Array.isArray(p.shortcuts)
   )
     throw new Error(msg("Ungültiges Profilformat."));
+  const dropped: string[] = [];
   const ids = new Set<string>();
   for (const mode of modes) {
     const pages = p.layouts[mode];
@@ -342,6 +349,13 @@ export function validateProfile(value: unknown): Profile {
       )
         throw new Error(msg("Ungültige Seite."));
       ids.add(page.id);
+      // A widget kind this version does not know (from a newer version after a downgrade) is left out instead of
+      // rejecting the whole profile; the rest of the page stays usable.
+      const known = page.widgets.filter((w) => !(w && typeof w === "object" && typeof w.kind === "string" && !Object.hasOwn(widgetCatalog, w.kind)));
+      if (known.length !== page.widgets.length) {
+        for (const w of page.widgets) if (!known.includes(w)) dropped.push(`widget:${w.kind}`);
+        page.widgets = known;
+      }
       for (const w of page.widgets) {
         const spec = widgetCatalog[w.kind];
         if (
@@ -363,6 +377,8 @@ export function validateProfile(value: unknown): Profile {
         // A broken portrait place is only a hint: the page is then arranged automatically again.
         if (w.portrait !== undefined && !validPlacement(w.portrait, w)) delete w.portrait;
         const c = w.config;
+        // An unknown card style (newer version) falls back to the page's style.
+        if (typeof c.cardStyle === "string" && !cardStyles.includes(c.cardStyle)) { dropped.push(`cardStyle:${c.cardStyle}`); delete c.cardStyle; }
         if (
           (c.title !== undefined &&
             (typeof c.title !== "string" || c.title.length > 60)) ||
@@ -415,6 +431,14 @@ export function validateProfile(value: unknown): Profile {
   if (s.language !== undefined && !isLanguage(s.language)) delete s.language;
   // Existing version-1 profiles keep their layout and gain the new appearance defaults.
   s.dockItems ??= [...defaultDock];
+  // Unknown style values and dock entries (newer version after a downgrade) fall back to the defaults.
+  if (typeof s.style === "string" && !(styleIds as readonly string[]).includes(s.style)) { dropped.push(`style:${s.style}`); delete s.style; }
+  if (typeof s.cardStyle === "string" && !cardStyles.includes(s.cardStyle)) { dropped.push(`cardStyle:${s.cardStyle}`); delete s.cardStyle; }
+  if (Array.isArray(s.dockItems) && s.dockItems.some((item) => typeof item === "string" && !Object.hasOwn(dockLabels, item))) {
+    const knownDock = s.dockItems.filter((item) => typeof item === "string" && Object.hasOwn(dockLabels, item));
+    for (const item of s.dockItems) if (!knownDock.includes(item)) dropped.push(`dock:${item}`);
+    s.dockItems = knownDock.length >= 2 && knownDock.includes("settings") ? knownDock : [...defaultDock];
+  }
   // 0.19.1: the automatic view switch is off by default. Profiles from before are switched off once; turning it on
   // again afterwards sticks.
   if (s.autoModeReviewed !== true) { s.autoMode = false; s.autoModeReviewed = true; }
@@ -557,7 +581,9 @@ export function validateProfile(value: unknown): Profile {
     )
       throw new Error(msg("Ungültige Aktionskette."));
   }
-  return structuredClone(p);
+  const result = structuredClone(p);
+  if (dropped.length) droppedParts.set(result, dropped);
+  return result;
 }
 /** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets
  * switch Home Assistant entities and open web pages. After an import each shortcut asks for the Windows

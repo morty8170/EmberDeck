@@ -1688,6 +1688,14 @@ export const en: Record<string, string> = {
   "EmberDeck fragt in zwei Wochen noch ein letztes Mal.": "EmberDeck will ask one last time in two weeks.",
   "Bin schon dabei": "I'm already in",
   "Zum Discord-Server": "Go to the Discord server",
+  "Einige Teile deines Profils stammen aus einer neueren EmberDeck-Version und werden hier ausgelassen. Die Originaldatei ist gesichert ({file}).": "Some parts of your profile come from a newer EmberDeck version and are left out here. The original file is kept ({file}).",
+  // Removing EmberDeck from Help & info
+  "EmberDeck entfernen": "Remove EmberDeck",
+  "Nimmt zuerst für dein Windows-Konto zurück, was EmberDeck geändert hat (Taskleisten-Einstellung, Autostart, Claude-Code-Hooks), und startet dann die Deinstallation. Bei einer Installation für alle Benutzer fragt Windows um Erlaubnis. Zum Bestätigen ein zweites Mal tippen.": "First takes back for your Windows account what EmberDeck changed (taskbar setting, autostart, Claude Code hooks), then starts the uninstallation. With an installation for all users, Windows asks for permission. Tap a second time to confirm.",
+  "Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten löschen": "Also delete settings, dashboards and saved credentials",
+  "Wirklich entfernen?": "Really remove?",
+  "EmberDeck vollständig entfernen": "Remove EmberDeck completely",
+  "Deinstallation abgebrochen. Es wurde nichts entfernt.": "Uninstallation cancelled. Nothing was removed.",
   // Newer widgets and integrations (0.23): kept in their own file to stay readable.
   ...enFeatures,
 };

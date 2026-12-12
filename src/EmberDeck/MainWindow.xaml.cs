@@ -113,6 +113,10 @@ public partial class MainWindow : Window
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
+            // EmberDeck gives back the Windows taskbar setting whenever it ends (it applies it again at the next start),
+            // as the signed-in user: an uninstaller elevated with another account could not do that for this profile.
+            try { TaskbarService.Restore(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Error("taskbar", ex); }
         };
     }
     // Debug builds only: "--fps-service" measures through the EmberDeck system service even when EmberDeck itself may
@@ -158,7 +162,18 @@ public partial class MainWindow : Window
             var haPath = AppPaths.FilePath("home-assistant.json");
             if (File.Exists(haPath)) _ha.Configure(JsonNode.Parse(File.ReadAllText(haPath))!, null);
         }
-        catch (Exception ex) { Log.Error("startup", ex); MessageBox.Show(ex.Message, Loc.T("EmberDeck konnte nicht starten", "EmberDeck could not start")); }
+        catch (Exception ex)
+        {
+            Log.Error("startup", ex);
+            var text = StartupProblem.Message(ex, out var offerDownload);
+            var title = Loc.T("EmberDeck konnte nicht starten", "EmberDeck could not start");
+            if (!offerDownload) { MessageBox.Show(text, title); return; }
+            // Without WebView2 there is no interface at all: offer Microsoft's page, then end instead of an empty window.
+            if (MessageBox.Show(text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                try { Process.Start(new ProcessStartInfo(StartupProblem.WebView2Page) { UseShellExecute = true })?.Dispose(); }
+                catch (System.ComponentModel.Win32Exception open) { Log.Error("startup-webview2-page", open); }
+            Close(); Application.Current.Shutdown();
+        }
     }
     private IntPtr SessionHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -566,6 +581,7 @@ public partial class MainWindow : Window
                 // before the installer would start (a game may have started during the download).
                 "update.install" => await _updates.InstallAsync(args["automatic"]?.GetValue<bool>() == true, () => _snapshot["game"] != null),
                 "update.page" => _updates.OpenPage(),
+                "app.uninstall" => await UninstallAsync(args["deleteData"]?.GetValue<bool>() == true),
                 "security.check" => JsonOptions.Node(await _security.RunAsync()),
                 "security.open" => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null },
                 "demand.set" => SetDemand(args),
@@ -901,6 +917,38 @@ public partial class MainWindow : Window
     }
     private object DragWindow() { try { DragMove(); } catch (InvalidOperationException) { } return true; }
     private object CloseWindow() { Close(); return true; }
+
+    /// <summary>
+    /// "EmberDeck vollständig entfernen": takes back, as the signed-in user, what EmberDeck changed (autostart, Claude
+    /// hooks; the taskbar setting on exit; with <paramref name="deleteData"/> credentials and, after the uninstall, the
+    /// data folder), then runs Inno's uninstaller and exits. Declined at the Windows prompt: nothing is removed and what
+    /// was taken back already is put back.
+    /// </summary>
+    private async Task<object> UninstallAsync(bool deleteData)
+    {
+        var uninstaller = SelfRemoval.Available ? SelfRemoval.Uninstaller(AppContext.BaseDirectory) : null;
+        if (uninstaller == null) throw new InvalidOperationException("Diese Kopie wurde nicht mit dem Setup installiert. Bitte den Programmordner von Hand löschen.");
+        var hooks = _claude.Snapshot()["observationEnabled"]?.GetValue<bool>() == true;
+        var autostart = SelfRemoval.RemoveAutostart(AppContext.BaseDirectory);
+        try { await _claude.ConfigureObservationAsync(false); } catch (Exception ex) { Log.Error("uninstall-claude", ex); }
+        try { Process.Start(SelfRemoval.UninstallerStart(uninstaller))?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223 || AppControl.Blocked(ex))
+        {
+            if (autostart != null) SelfRemoval.RestoreAutostart(autostart);
+            if (hooks) try { await _claude.ConfigureObservationAsync(true); } catch (Exception restore) { Log.Error("uninstall-claude", restore); }
+            if (AppControl.Blocked(ex)) { AppControl.Record("uninstaller", ex); throw new InvalidOperationException("Windows hat den Deinstaller blockiert (Smart App Control oder eine andere Windows-Richtlinie). Es wurde nichts entfernt."); }
+            return new { started = false };
+        }
+        if (deleteData)
+        {
+            foreach (var name in CredentialStore.Own) CredentialStore.Delete(name);
+            try { SelfRemoval.StartCleanup(Path.Combine(AppContext.BaseDirectory, "EmberDeck.exe"), AppPaths.Root); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("uninstall-cleanup", ex); }
+        }
+        // The uninstaller closes this window anyway; closing now lets it go on at once (Closed gives the taskbar back).
+        _ = Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
+        return new { started = true };
+    }
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); Emit("monitors", MonitorService.Read()); });
     private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => { RestoreDisplay(); _ = ConnectAgentsAsync(); _updates.Resumed(); }); }
     private void Emit(string name, object? data) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = name, data }, JsonOptions.Default)); }

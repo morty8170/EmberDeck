@@ -16,6 +16,7 @@ import {
   undo,
   validateProfile,
   loadSavedProfile,
+  droppedFromNewerVersion,
   type History,
 } from "./profile";
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
@@ -34,7 +35,8 @@ function rememberLanguage(value: Language) { try { localStorage.setItem(LANGUAGE
 
 /** What the host reports about this copy (init.app); empty in the browser preview. */
 export interface AppInfo { version: string; firstRun: boolean; portable: boolean; isolated: boolean; dataDir: string; perUser: boolean; cpuSensorService: boolean; touch: boolean; /** Language chosen in the setup or the Windows display language (first-run default). */ language?: string;
-  /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string }
+  /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string;
+  /** Installed by Setup: "EmberDeck vollständig entfernen" (host command "app.uninstall") is offered. */ canUninstall?: boolean }
 
 /** The installer's update choice ("auto" or "manual") wins over the profile once, right after an installation. */
 function withInstallerChoice(profile: Profile, updates?: string): Profile {
@@ -162,7 +164,14 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           // read must not be overwritten with defaults by the autosave below.
           if (result.profile) {
             try {
-              setHistory({ past: [], present: withInstallerChoice(loadSavedProfile(result.profile), result.app?.updates), future: [] });
+              const loaded = loadSavedProfile(result.profile);
+              // Parts from a newer version (after a downgrade) were left out: keep the file as it was before the next
+              // save overwrites it, and say so.
+              if (droppedFromNewerVersion(loaded).length) {
+                const kept = await call<{ file: string | null }>("profile.preserve").catch(() => null);
+                if (kept?.file) toast(t("Einige Teile deines Profils stammen aus einer neueren EmberDeck-Version und werden hier ausgelassen. Die Originaldatei ist gesichert ({file}).", { file: kept.file }));
+              }
+              setHistory({ past: [], present: withInstallerChoice(loaded, result.app?.updates), future: [] });
             } catch (error) {
               setLoadError(error instanceof Error ? error.message : t("Profil konnte nicht gelesen werden."));
             }

@@ -131,6 +131,13 @@ place. After an update, EmberDeck shows **What's new** once.
 
 ## Uninstalling
 
-Use Windows **Settings → Apps → Installed apps → EmberDeck → Uninstall**. The uninstaller asks whether to delete your
-settings, dashboards and saved credentials as well. If you say no (or uninstall silently), they stay in
-`%LOCALAPPDATA%\EmberDeck` for a later reinstall.
+The most complete way is **Settings → Help & info → Remove EmberDeck → Remove EmberDeck completely** (tap twice to
+confirm). EmberDeck first takes back, for your Windows account, what it changed (the taskbar setting, the autostart
+entry, the Claude Code hooks); with **Also delete settings, dashboards and saved credentials** it also removes those,
+then it starts the uninstaller. An installation for all users asks Windows for permission.
+
+Windows **Settings → Apps → Installed apps → EmberDeck → Uninstall** works too. It closes a running EmberDeck first,
+always removes EmberDeck's Claude Code hooks and asks whether to delete your settings, dashboards and saved
+credentials as well. If you say no (or uninstall silently), they stay in `%LOCALAPPDATA%\EmberDeck` for a later
+reinstall. If Windows asks for the password of another administrator account, that uninstaller works in the other
+account's profile; use the way through **Help & info** then.

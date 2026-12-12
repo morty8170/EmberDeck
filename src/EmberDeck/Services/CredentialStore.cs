@@ -36,6 +36,9 @@ public static class CredentialStore
 
     public static void Delete(string name) => CredDelete(Prefix + name, 1, 0);
 
+    /// <summary>Every "EmberDeck/&lt;name&gt;" entry the app writes (removed with the data; the uninstaller lists the same).</summary>
+    public static readonly string[] Own = ["discord-id", "discord-secret", "discord-rpc-token", "steamgriddb-key", "github-token", "coingecko-key", "twelvedata-key", "steam-key", "spotify-refresh"];
+
     private static string? ReadTarget(string target)
     {
         if (!CredRead(target, 1, 0, out var pointer)) return null;

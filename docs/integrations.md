@@ -165,7 +165,8 @@ programs.
 **Claude Code status (optional):** in the **AI Center** under Claude, **Connect local Claude** shows the status and messages of Claude sessions you run in a terminal or the desktop app. It adds
 EmberDeck's hooks and, if you have none yet, a status line to `%USERPROFILE%\.claude\settings.json`. Your previous
 file is backed up and your own settings, hooks and plug-ins stay. **Remove connection**
-removes only EmberDeck's entries; do this before uninstalling if you want a clean Claude Code configuration.
+removes only EmberDeck's entries. Uninstalling EmberDeck always removes them as well (also when you keep your data);
+after a reinstall, connect again.
 
 **Approvals:** when a task started from EmberDeck wants to run a command or change files, the panel shows exactly what
 will happen, and a large **Approval waiting** button stays visible until you decide. If the

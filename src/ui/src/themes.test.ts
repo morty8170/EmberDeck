@@ -44,7 +44,8 @@ describe("themes",()=>{
     expect(validateProfile(p).settings.modeThemes).toEqual({gaming:"preset:cyber",standby:"preset:ember"});
     expect(validDecor({particles:"snow",amount:2,logo:"cat"})).toBe(true);
     expect(validDecor({particles:"lava"})).toBe(false);expect(validDecor({amount:9})).toBe(false);expect(validDecor({extra:1})).toBe(false);
-    expect(()=>validateProfile({...p,settings:{...p.settings,style:"vaporwave" as never}})).toThrow();
+    // An unknown style (from a newer version after a downgrade) falls back to the default instead of rejecting the profile.
+    expect(validateProfile({...p,settings:{...p.settings,style:"vaporwave" as never}}).settings.style).toBeUndefined();
   });
   it("uses the EmberDeck mark as the Ember logo and validates the startup animation switch",()=>{
     expect(packById("ember").logo).toBe("deck");
