@@ -8,14 +8,10 @@ namespace EmberDeck.Tests;
 /// small lexer, so text in strings and comments never counts as code.</summary>
 public sealed class SilentCatchTests
 {
-    /// <summary>Reviewed in their own work stream while they are being split up; checked here once that work is merged.</summary>
-    private static readonly Regex NotYetChecked = new(@"^src/EmberDeck/MainWindow[^/]*\.cs$");
-
     private static IEnumerable<string> SourceFiles() =>
         Directory.EnumerateFiles(Path.Combine(Repository.Root, "src"), "*.cs", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(Repository.Root, file).Replace('\\', '/'))
-            .Where(file => !file.Split('/').Any(part => part is "bin" or "obj" or "node_modules"))
-            .Where(file => !NotYetChecked.IsMatch(file));
+            .Where(file => !file.Split('/').Any(part => part is "bin" or "obj" or "node_modules"));
 
     [Fact]
     public void Every_catch_that_drops_an_error_says_why_and_names_its_types()
@@ -35,6 +31,18 @@ public sealed class SilentCatchTests
         }
         Assert.True(files > 50, $"Only {files} source files found.");
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void The_host_window_and_its_partial_files_are_checked_too()
+    {
+        var checkedFiles = SourceFiles().ToHashSet();
+        var window = Directory.EnumerateFiles(Path.Combine(Repository.Root, "src", "EmberDeck"), "MainWindow*.cs")
+            .Select(file => Path.GetRelativePath(Repository.Root, file).Replace('\\', '/'))
+            .ToArray();
+        Assert.Contains("src/EmberDeck/MainWindow.xaml.cs", window);
+        Assert.True(window.Length > 1, "MainWindow is expected to be split into partial files.");
+        Assert.All(window, file => Assert.Contains(file, checkedFiles));
     }
 
     [Fact]
