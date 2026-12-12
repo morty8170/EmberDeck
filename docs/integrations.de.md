@@ -44,7 +44,9 @@ deine Automationen.
    den Token kopieren. Home Assistant zeigt ihn nur dieses eine Mal.
 3. In EmberDeck unter **Einstellungen → Home Assistant** den Schalter **Home Assistant verbinden** einschalten, die
    Adresse eintragen, den Token einfügen und **Verbindung speichern** wählen. In der Ersteinrichtung genügen Adresse,
-   Token und **Verbinden**. **Testmeldung senden** prüft den Rückweg.
+   Token und **Verbinden**. **Testmeldung senden** prüft den Rückweg: Sie startet das Skript `emberdeck_test` in Home
+   Assistant, das EmberDecks Ereignis auslöst (siehe unten). Fehlt das Skript noch, sagt EmberDeck das und zeigt es zum
+   Kopieren.
 4. Ein Widget **Home-Schalter** hinzufügen und im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen
    wählen. Termine zeigt das Widget **Kalender**, sobald in Home Assistant ein Kalender eingerichtet ist.
 
@@ -52,8 +54,9 @@ deine Automationen.
 
 - Der Token wird mit Windows DPAPI für dein Windows-Konto verschlüsselt und an die Adresse gebunden. Änderst du die
   Adresse später, wird er nicht an die neue gesendet.
-- `https://` ist vorzuziehen. Einfaches `http://` funktioniert nur für Adressen im lokalen Netzwerk (EmberDeck weist
-  darauf hin); öffentliche `http://`-Adressen werden abgelehnt.
+- `https://` ist vorzuziehen. Einfaches `http://` funktioniert nur für Adressen im lokalen Netzwerk (private
+  IP-Adressen, Kurznamen und Namen mit `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` oder `.fritz.box`;
+  EmberDeck weist darauf hin); öffentliche `http://`-Adressen werden abgelehnt.
 - **Token löschen und trennen** entfernt den Token von deinem PC. Um ihn ganz zu widerrufen, lösche ihn zusätzlich in
   Home Assistant.
 
@@ -72,8 +75,29 @@ actions:
 Mit `tag` und `clear: true` verschwindet die Meldung wieder. EmberDeck kann außerdem jede Zustandsänderung von
 Entitäten melden, die du unter **Einstellungen → Home Assistant** einträgst (eine Entitäts-ID pro Zeile).
 
+EmberDeck verfolgt nur die Entitäten live, die es nutzt (Schalter, Szenen, Skripte, Kalender, die eingetragenen
+Entitäten und die der Zustandsregeln); viel beschäftigte Sensoren anderswo in Home Assistant kosten nichts. Später in
+Home Assistant hinzugefügte Entitäten erscheinen nach der nächsten Verbindung (zum Beispiel **Speichern** in den
+Einstellungen).
+
+**Testskript** für **Testmeldung senden**:
+
+```yaml
+# scripts.yaml (oder ein neues Skript mit der ID emberdeck_test, alles ab "alias")
+emberdeck_test:
+  alias: EmberDeck test
+  sequence:
+    - event: emberdeck_notification
+      event_data:
+        tag: emberdeck_test
+        title: EmberDeck
+        message: Test from Home Assistant
+```
+
 **Häufige Probleme:** falsche Adresse oder falscher Port, ein Token eines anderen Benutzers oder ein gelöschter Token,
-Home Assistant nur über VPN oder Reverse Proxy erreichbar. Siehe [Fehlerbehebung](troubleshooting.md#home-assistant-is-not-reachable)
+Home Assistant nur über VPN oder Reverse Proxy erreichbar, ein Zertifikat, dem Windows nicht vertraut. Der Status in
+den Einstellungen nennt die Ursache (Adresse nicht gefunden, Verbindung verweigert, Zertifikat nicht vertraut,
+Zeitüberschreitung, Token ungültig). Siehe [Fehlerbehebung](troubleshooting.md#home-assistant-is-not-reachable)
 (Englisch).
 
 ## Discord

@@ -20,6 +20,8 @@ const internal = new Set([
   "discord-ipc pipe of another account",
   "Spotify 429",
   "WebView2", // log entry "webview-gave-up"; the user sees a Loc.T message box
+  "auth_invalid", // log entry; the user sees the notice "Token ungültig"
+  "Provider did not answer within the time limit.", // log entry of a hanging battery provider
   "Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen.",
 ]);
 

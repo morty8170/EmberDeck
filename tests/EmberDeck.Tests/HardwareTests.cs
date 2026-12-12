@@ -49,7 +49,31 @@ public sealed class HardwareTests : IDisposable
         Assert.Equal(("/amdcpu/0/temperature/package", "CPU (Tctl/Tdie)", 47d), (empty[0].Id, empty[0].Name, empty[0].Value));
         var intel = new List<SensorReading> { new("/intelcpu/0/temperature/16", "CPU Package", "Intel CPU", "Temperature", "°C", 70) };
         HardwareService.MergeServiceTemperature(intel, 55, amd: false);
-        Assert.Equal(70, Assert.Single(intel).Value); // a real in-process value is kept
+        Assert.Equal(55, Assert.Single(intel).Value); // the service value wins when it has one
+    }
+    [Fact]
+    public void AmdZeroDegreesCountsAsNoValueSoTheServiceFillsIt()
+    {
+        var amd = new List<SensorReading>
+        {
+            new("/amdcpu/0/temperature/2", "Core (Tctl/Tdie)", "AMD Ryzen", "Temperature", "°C", 0),
+            new("/amdcpu/0/temperature/3", "CCD1 (Tdie)", "AMD Ryzen", "Temperature", "°C", -1),
+            new("/amdcpu/0/load/0", "CPU Total", "AMD Ryzen", "Load", "%", 0),
+        };
+        HardwareService.DropImplausibleAmdTemperatures(amd);
+        Assert.Equal(new double?[] { null, null, 0 }, amd.Select(s => s.Value));
+        HardwareService.MergeServiceTemperature(amd, 58, amd: true);
+        Assert.Equal(58, amd[0].Value);
+    }
+    [Fact]
+    public void DriveReadinessIsOnlyAskedForFixedDrives()
+    {
+        var asked = 0;
+        Assert.False(HardwareService.FixedAndReady(DriveType.Network, () => { asked++; return true; }));
+        Assert.False(HardwareService.FixedAndReady(DriveType.Removable, () => { asked++; return true; }));
+        Assert.Equal(0, asked);
+        Assert.True(HardwareService.FixedAndReady(DriveType.Fixed, () => { asked++; return true; }));
+        Assert.Equal(1, asked);
     }
     [Fact]
     public void NetworkPingRunsOnlyWhileTheInterfaceShowsIt()
@@ -84,10 +108,31 @@ public sealed class HardwareTests : IDisposable
         var notifications = new NotificationCenter(_directory);
         var profile = JsonNode.Parse("""{"layouts":{"gaming":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":70}}]}]}}""");
         SensorReading[] readings = [new("cpu", "CPU", "CPU", "Temperature", "°C", 80)];
-        notifications.CheckSensors(readings, profile); notifications.CheckSensors(readings, profile);
+        var start = DateTimeOffset.UtcNow;
+        notifications.CheckSensors(readings, profile, start); notifications.CheckSensors(readings, profile, start.AddSeconds(2));
         Assert.Single(notifications.Read());
-        notifications.CheckSensors([readings[0] with { Value = 50 }], profile);
-        notifications.CheckSensors(readings, profile);
+        notifications.CheckSensors([readings[0] with { Value = 50 }], profile, start.AddMinutes(11));
+        notifications.CheckSensors(readings, profile, start.AddMinutes(11).AddSeconds(2));
+        Assert.Equal(2, notifications.Read().Length);
+    }
+    [Fact]
+    public void ASensorSwingingAroundItsThresholdWarnsOnceInTenMinutes()
+    {
+        var notifications = new NotificationCenter(_directory);
+        var profile = JsonNode.Parse("""{"layouts":{"gaming":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":80}}]}]}}""");
+        SensorReading At(double value) => new("cpu", "CPU", "CPU", "Temperature", "°C", value);
+        var start = DateTimeOffset.UtcNow;
+        // 79 is within the 5 % hysteresis: the alarm goes on, no new message.
+        double[] swing = [81, 79, 81, 79, 82];
+        for (var i = 0; i < swing.Length; i++) notifications.CheckSensors([At(swing[i])], profile, start.AddSeconds(2 * i));
+        Assert.Single(notifications.Read());
+        // Well below (75 < 76) ends the alarm, but a new one within 10 minutes stays quiet.
+        notifications.CheckSensors([At(75)], profile, start.AddMinutes(1));
+        notifications.CheckSensors([At(85)], profile, start.AddMinutes(2));
+        Assert.Single(notifications.Read());
+        // After the cooldown a new alarm reports again.
+        notifications.CheckSensors([At(70)], profile, start.AddMinutes(12));
+        notifications.CheckSensors([At(85)], profile, start.AddMinutes(13));
         Assert.Equal(2, notifications.Read().Length);
     }
     [Fact]

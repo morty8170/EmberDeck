@@ -91,9 +91,13 @@ export function StorageWidget({ widget }: { widget: Widget }) {
       {drives.length > shown.length && <small className="muted storage-more">{t("+{n} weitere", { n: drives.length - shown.length })}</small>}
     </div>;
   }
+  // Temperature and remaining life come from the sensor library, which reads drives only with administrator rights
+  // (the service of the installation for all users does not read drives); say so instead of leaving them silently empty.
+  const noDriveSensors = (details.includes("temp") || details.includes("health")) && drives.every((d) => d.temperature == null && d.life == null);
   return <div ref={root} className="storage-widget">
     <div className="drive-list">{drives.map((d) => <DriveRow key={d.letter} drive={d} warn={warn} details={details} />)}</div>
     {state.error && <small className="muted storage-note">{t(state.error)}</small>}
+    {noDriveSensors && <small className="muted storage-note">{t("Temperatur und Lebensdauer liest EmberDeck derzeit nur, wenn es als Administrator gestartet ist.")}</small>}
   </div>;
 }
 

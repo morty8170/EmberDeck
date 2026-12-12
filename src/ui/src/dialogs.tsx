@@ -774,6 +774,8 @@ export function SettingsDialog({
   // Home Assistant: a working connection is shown as such; address and token fields only for changing it.
   const haConnected = snapshot.haStatus === "Verbunden";
   const [haEdit, setHaEdit] = useState(false);
+  // The test calls the script "emberdeck_test" in Home Assistant; when it does not exist yet, show how to create it.
+  const [haScriptMissing, setHaScriptMissing] = useState(false);
   useEffect(() => {
     void run<{
       autostartEnabled: boolean;
@@ -1308,10 +1310,17 @@ export function SettingsDialog({
                 className="secondary-button"
                 disabled={snapshot.haStatus !== "Verbunden"}
                 onClick={async () => {
-                  if (await run("ha.test")) toast(t("Testmeldung angefordert."));
+                  const result = await run<{ sent: boolean; missingScript: boolean }>("ha.test");
+                  setHaScriptMissing(!!result?.missingScript);
+                  if (result?.sent) toast(t("Testskript gestartet. Die Meldung erscheint, sobald Home Assistant das Ereignis zurückschickt."));
                 }}
               >
                 {t("Testmeldung senden")}</button>
+              {haScriptMissing && <div className="info-box" role="note">
+                <strong>{t("Testskript fehlt in Home Assistant")}</strong>
+                <p>{t("Die Testmeldung braucht das Skript „emberdeck_test“. In Home Assistant in die Datei scripts.yaml einfügen, oder im Skript-Editor ein neues Skript mit der ID „emberdeck_test“ anlegen und im YAML-Modus alles ab „alias“ einfügen:")}</p>
+                <pre className="code-block">{haTestScript}</pre>
+              </div>}
               {(!haConnected || haEdit) && <button
                 className="secondary-button"
                 onClick={async () => {
@@ -1714,7 +1723,16 @@ function BackgroundSlider({ setting, label, min, max }: { setting: BackgroundSet
     </label>
   );
 }
-type IntegrationStatus ={ games: { steamGridDb: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
+/** Home Assistant script for "Testmeldung senden": it fires EmberDeck's own event back (scripts.yaml format). */
+const haTestScript = `emberdeck_test:
+  alias: EmberDeck test
+  sequence:
+    - event: emberdeck_notification
+      event_data:
+        tag: emberdeck_test
+        title: EmberDeck
+        message: Test from Home Assistant`;
+type IntegrationStatus ={ games: { steamGridDb: boolean; invalidKey?: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
 function IntegrationSettings() {
   const { run, toast, snapshot } = useDeck();
   const [status, setStatus] = useState<IntegrationStatus>();
@@ -1733,7 +1751,8 @@ function IntegrationSettings() {
   return <section className="integration-settings">
     <h3>{t("Spiele & Artwork")}</h3>
     {!status ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p> : <>
-      {status.games.steamGridDb && <ConnectedBanner title={t("SteamGridDB ist eingerichtet")} detail={t("Fehlende Spielcover kommen von SteamGridDB.")} />}
+      {status.games.steamGridDb && !status.games.invalidKey && <ConnectedBanner title={t("SteamGridDB ist eingerichtet")} detail={t("Fehlende Spielcover kommen von SteamGridDB.")} />}
+      {status.games.steamGridDb && status.games.invalidKey && <p className="info-box" role="alert">{t("SteamGridDB lehnt den gespeicherten Schlüssel ab. Bis ein neuer Schlüssel gespeichert ist, fragt EmberDeck SteamGridDB nicht mehr.")}</p>}
       <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, danach von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
       {!status.games.steamGridDb && <>
         <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
@@ -1821,7 +1840,7 @@ export function WeatherLocation() {
       if (!live) return;
       setPlaces(result ?? []); setActive(-1);
       setStatus(!result ? t("Ortsuche momentan nicht erreichbar.") : result.length ? "" : t("Kein Ort gefunden."));
-    },350);
+    },600); // only after a short pause in typing: half-typed names are not sent to the provider
     return () => { live = false; clearTimeout(timer); };
   },[query,search,run]);
   function choose(place: Place) {

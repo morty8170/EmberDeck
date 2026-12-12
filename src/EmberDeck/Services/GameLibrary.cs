@@ -62,7 +62,7 @@ public sealed partial class GameService
         var file = CacheBase("cover:" + id) + ".jpg";
         if (File.Exists(file)) return "data:image/jpeg;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
         var icon = CacheBase("icon:" + id) + ".png";
-        if (File.Exists(icon) && DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && !CredentialStore.HasOwn("steamgriddb-key"))
+        if (File.Exists(icon) && DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && GridKey() == null)
             return "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(icon));
         await _coverGate.WaitAsync();
         try
@@ -82,7 +82,7 @@ public sealed partial class GameService
             }
             return null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or InvalidDataException)
         { Log.Error("game-cover", ex); return null; }
         finally { _coverGate.Release(); }
     }
@@ -100,7 +100,7 @@ public sealed partial class GameService
         {
             var steamId = id.StartsWith("steam:", StringComparison.Ordinal) ? id[6..] : null;
             var urls = new List<string>();
-            if (CredentialStore.Read("steamgriddb-key") is { } key)
+            if (GridKey() is { } key)
             {
                 var path = steamId != null ? $"heroes/steam/{steamId}" : null;
                 if (path == null && (await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)))?["data"]?.AsArray().FirstOrDefault()?["id"]?.ToString() is { } gridId)
@@ -117,10 +117,12 @@ public sealed partial class GameService
             foreach (var url in urls)
             {
                 if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-                using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+                // The time limit also covers reading the picture (the client's own ends with the headers).
+                using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+                using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
                 if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 12_000_000) continue;
                 if (response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
-                var bytes = await response.Content.ReadAsByteArrayAsync();
+                byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 12_000_000, limit.Token); } catch (InvalidDataException) { continue; }
                 if (bytes.Length is 0 or > 12_000_000 || Thumbnail(bytes, 720) is not { } jpeg) continue;
                 Directory.CreateDirectory(_cache);
                 await File.WriteAllBytesAsync(file, jpeg);
@@ -128,7 +130,7 @@ public sealed partial class GameService
             }
             return null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or InvalidDataException)
         { Log.Error("game-hero", ex); return null; }
         finally { _coverGate.Release(); }
     }
@@ -137,7 +139,7 @@ public sealed partial class GameService
     {
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
         var urls = new List<string>();
-        if (CredentialStore.Read("steamgriddb-key") is { } key)
+        if (GridKey() is { } key)
         {
             var path = steamId != null ? $"grids/steam/{steamId}" : null;
             if (path == null)
@@ -163,10 +165,11 @@ public sealed partial class GameService
         foreach (var url in urls)
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+            using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 8_000_000) continue;
             if (response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp")) continue;
-            var bytes = await response.Content.ReadAsByteArrayAsync();
+            byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 8_000_000, limit.Token); } catch (InvalidDataException) { continue; }
             if (bytes.Length is > 0 and < 8_000_000) return bytes;
         }
         return null;

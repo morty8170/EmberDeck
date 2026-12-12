@@ -16,6 +16,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   it changed (taskbar setting, autostart, Claude Code hooks), optionally deletes settings, dashboards and saved
   credentials, and then starts the uninstaller. This also works when Windows asks for another administrator's password,
   where the uninstaller alone would clean up the other account's profile.
+- Home Assistant: **Send test notification** now reports whether Home Assistant ran the test script. If the script
+  `emberdeck_test` does not exist yet, the settings show it ready to copy (also in the guide).
+- **Markets** widget: shows today's used and allowed Twelve Data credits.
+- **Help & info:** **Copy report** puts the diagnostic report on the clipboard for a bug report, and **Open log** opens
+  EmberDeck's error log.
 
 ### Changed
 
@@ -70,6 +75,45 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Development: CI also checks the React hook rules, runs component tests, builds the setup and the CPU sensor service,
   treats compiler warnings as errors, attaches test results and coverage reports, and installs a checksum-pinned
   Inno Setup 7.1.1 for release builds. Build tools are pinned to exact versions.
+- Home Assistant accepts local addresses such as `http://homeassistant:8123` and names ending in `.lan`,
+  `.home.arpa` or `.internal` without HTTPS, with the same rules the news feeds use. The status names the cause of a
+  failed connection (address not found, connection refused, certificate not trusted, time-out). After a refused token
+  EmberDeck stops retrying until a new one is saved, and after other failures it waits longer between attempts instead
+  of every 4 seconds. EmberDeck now follows only the entities it uses; entities added in Home Assistant later appear
+  after the next connection.
+- **Calendar**: all calendars load at the same time and are sorted by their real time; calendars that could not be
+  read are named instead of silently missing.
+- **News**: headlines appear at once and pictures follow; a picture that failed is tried again after 10 minutes.
+- **Markets**: while the exchange is closed, share prices are asked for hourly and charts every three hours, which
+  saves Twelve Data credits.
+- Weather, place search, feeds, markets, GitHub and Home Assistant explain failures with the same readable reasons in
+  both languages instead of raw messages.
+- Shortcut tiles send key combinations in one go with the left modifier keys and real scan codes, so games and voice
+  chat programs that read raw input recognise them. When the window in front runs as administrator, EmberDeck says so
+  instead of silently losing the keys.
+- SteamGridDB: the key is checked when it is saved. A key SteamGridDB refuses later shows a warning in the settings,
+  and EmberDeck stops asking SteamGridDB until a new key is saved.
+- Discord: setup errors name Discord's reason (unknown client ID, signed in with another account, missing permission).
+- **GitHub**: a repository can be added with any GitHub link (with or without `https://`, with sub-pages). When GitHub
+  asks for a pause, the widget keeps the last values and says until when. "Downloads" names it when only the 30 newest
+  versions are counted.
+- **Markets**: when CoinGecko or Twelve Data does not answer, the last prices stay with the time they are from; each
+  share shows the time of its price, and "Exchange closed" is no longer mixed up with "delayed". The symbol search, its
+  preview and the widgets share the prices they already have.
+- **Spotify**: when Spotify does not say whether a song is liked (for example during one of its pauses), the heart is
+  dimmed and cannot be tapped, instead of showing "not liked". Only Spotify's own reason marks an account as without
+  Premium. Disconnecting or signing in with another account forgets the old account's lists. Tapping **Connect** again
+  while the browser sign-in waits opens the same page instead of failing with "port in use".
+- Home Assistant: an entity whose every change is reported notifies at most once a minute; further changes follow in
+  one notice with the latest state.
+- Media: Apple Music and Amazon Music are named as such instead of "Media player"; the position bar can be moved with
+  the arrow keys (5 s), Home and End.
+- Discord: a followed text channel keeps receiving new messages after a quiet reconnect; cached avatars are limited in
+  memory and deleted after 90 days without use.
+- **Weather**: the position goes to Open-Meteo rounded to about 1 km, and the place search waits for a short pause in
+  typing.
+- **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need
+  EmberDeck started as administrator. The documentation wrongly promised them for the installation for all users.
 
 ### Fixed
 
@@ -86,7 +130,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   removed when every entity of its rule reports a known state and none is active.
 - Picture frame: when no picture could be loaded (a disconnected drive, deleted or damaged files), the frame requested
   pictures without pause. It now stops after each picture failed once (at most five), shows **Pictures cannot be
-  read** with **Read again**, and continues after a picture loads.
+  read** with **Read again** and a folder choice, tries again by itself after five minutes, and continues after a
+  picture loads.
 - Claude Code (optional): on Windows' default PowerShell execution policy (Restricted), connecting local Claude, the
   status hooks, the approval hook and the terminal start failed, because EmberDeck's scripts were not allowed to run.
   They now start with `-ExecutionPolicy Bypass`; existing hook entries are updated once. A policy enforced by Group
@@ -150,6 +195,32 @@ behaviour; a patch version (0.x.y) only fixes things.
   returns to its place instead of being dropped where the finger last was.
 - The third-party notices named an outdated version of the Lucide icons. The release build now takes the licences of
   the bundled interface packages and the WebView2 SDK from the project files, so an update cannot leave them behind.
+- Batteries widget: a chosen controller was lost after every restart because its id changed with each start. Two equal
+  controllers (or a "MX Master" next to a "MX Master 3") were shown as one, so the lower battery and its warning were
+  hidden. A device driver that hangs no longer holds the battery list, and EmberDeck checks a device's vendor before
+  it opens it.
+- Sensor warnings: a value that swings around its threshold no longer floods the notifications. An alarm ends only 5 %
+  below the threshold, and each sensor reports at most once every 10 minutes.
+- An unreachable network drive could stall the hardware sensor update.
+- AMD Ryzen: an in-process CPU temperature of 0 °C could hide the real value from the EmberDeck service.
+- Home Assistant: switching an entity or sending the test notification looked successful even when Home Assistant
+  refused it; the reason now appears.
+- **Calendar**: all-day appointments could appear on the wrong day or last too long, depending on the time zone.
+- **Weather**: a single failed refresh replaced the weather with an English error. The widget keeps the last values
+  and shows "As of 14:05 · update failed".
+- **Steam friends**: while Steam was unreachable the last online states looked current, and friends silently went
+  missing when part of the list failed. Old lists are marked with their time, incomplete ones say so.
+- A feed or picture server that sends its data very slowly could keep the news widget loading for good; game artwork
+  and update downloads that stall now end as well.
+- Games library: different games with similar names (for example "Age of Empires II" and "Age of Empires II:
+  Definitive Edition") were merged into one entry, and one of them was missing.
+- Picture frame: pictures with two dots in their name (for example `Holiday...2024.png`) were listed but never shown.
+- A feed at a public IPv6 address was treated like an address in the home network.
+- **News**: a single HTML entity such as `&nbsp;` made a whole feed fail; an entry dated in the future stayed at the
+  top for good; feed addresses whose host starts with "http" (for example `httpbin.org/rss`) were refused.
+- **GitHub**: one repository with an unexpected answer broke the whole widget; a failed avatar stayed missing until
+  restart.
+- **Markets**: a missing 30-day or 1-year history silently showed the 7-day chart; old price-alert markers piled up.
 
 ### Security
 
@@ -161,8 +232,6 @@ behaviour; a patch version (0.x.y) only fixes things.
   its checksum is checked there, instead of next to the download in your temp folder.
 - Signed releases can be made mandatory once the code-signing certificate exists (`scripts/release/code-signing.json`);
   until then nothing changes.
-- **Help & info:** **Copy report** puts the diagnostic report on the clipboard for a bug report, and **Open log** opens
-  EmberDeck's error log.
 
 ## [0.25.2] - 2026-12-12
 

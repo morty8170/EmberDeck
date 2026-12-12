@@ -444,7 +444,7 @@ public sealed class UpdateService : IDisposable
         await using var source = await response.Content.ReadAsStreamAsync();
         var buffer = new byte[81920];
         long total = 0; int read;
-        while ((read = await source.ReadAsync(buffer)) > 0)
+        while ((read = await ReadWithIdleLimitAsync(source, buffer, DownloadIdleLimit)) > 0)
         {
             total += read;
             if (total > limit) throw new UpdateException($"Die Datei {name} ist unerwartet groß. Es wurde nichts installiert.");
@@ -456,6 +456,16 @@ public sealed class UpdateService : IDisposable
             }
         }
         if (asset.size > 0 && total != asset.size) throw new UpdateException($"Die Datei {name} wurde nicht vollständig geladen. Es wurde nichts installiert.");
+    }
+
+    /// <summary>A download may be slow but must not stand still: no data for this long ends it (no total limit, a
+    /// large installer on a slow line keeps going).</summary>
+    internal static readonly TimeSpan DownloadIdleLimit = TimeSpan.FromSeconds(30);
+    internal static async Task<int> ReadWithIdleLimitAsync(Stream source, Memory<byte> buffer, TimeSpan idle)
+    {
+        using var quiet = new CancellationTokenSource(idle);
+        try { return await source.ReadAsync(buffer, quiet.Token); }
+        catch (OperationCanceledException) when (quiet.IsCancellationRequested) { throw new UpdateException("Der Download ist stehen geblieben. Es wurde nichts installiert; später erneut versuchen."); }
     }
 
     private static async Task<string> ReadLimitedAsync(HttpResponseMessage response, int limit)

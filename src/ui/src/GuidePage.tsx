@@ -10,7 +10,7 @@ import { DiscordApplicationFields } from "./dialogs";
 import { language, msg, t } from "./i18n";
 
 export type GuidePageTopic = "discord" | "ha" | "steamgriddb";
-type Status = { games: { steamGridDb: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
+type Status = { games: { steamGridDb: boolean; invalidKey?: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
 
 const titles: Record<GuidePageTopic, string> = {
   discord: msg("Discord einrichten"),
@@ -58,11 +58,11 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
   const discordReady = !!snapshot.discord?.ready;
   const haConnected = snapshot.haStatus === "Verbunden";
   const Icon = topic === "discord" ? DiscordLogo : topic === "ha" ? House : Gamepad2;
-  const connected = topic === "discord" ? discordReady : topic === "ha" ? haConnected : !!status?.games.steamGridDb;
+  const connected = topic === "discord" ? discordReady : topic === "ha" ? haConnected : !!status?.games.steamGridDb && !status.games.invalidKey;
   const statusText = topic === "discord"
     ? (discordReady ? t("Discord ist verbunden.") : snapshot.discord?.message ? t(snapshot.discord.message) : t("Nicht verbunden"))
     : topic === "ha" ? t(snapshot.haStatus || "Nicht eingerichtet")
-    : status?.games.steamGridDb ? t("Schlüssel hinterlegt.") : t("Noch kein Schlüssel hinterlegt.");
+    : status?.games.invalidKey ? t("SteamGridDB lehnt den gespeicherten Schlüssel ab.") : status?.games.steamGridDb ? t("Schlüssel hinterlegt.") : t("Noch kein Schlüssel hinterlegt.");
 
   const saveHa = async () => {
     setBusy(true);

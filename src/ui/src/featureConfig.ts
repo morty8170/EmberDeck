@@ -69,6 +69,14 @@ export function validFeedUrl(url: unknown): boolean {
   if (typeof url !== "string" || url.length > 2000) return false;
   try { const u = new URL(url); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password && !!u.hostname; } catch { return false; }
 }
+/** A feed address as typed: "https://" is added unless it starts with a scheme ("httpbin.org/rss" is a host name). */
+export const feedAddress = (value: string) => { const v = value.trim(); return /^https?:\/\//i.test(v) ? v : "https://" + v; };
+/** "owner/name" from what people paste: a GitHub link with or without https:// and www., with sub-pages
+ * (…/owner/name/releases), a trailing slash or ".git". */
+export function repoFromInput(value: string): string {
+  const v = value.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/^github\.com\//i, "");
+  return v.split(/[?#]/)[0].split("/").filter(Boolean).slice(0, 2).join("/").replace(/\.git$/i, "");
+}
 /** "owner/name" as GitHub allows it. */
 export const validRepo = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/.test(v) && !v.endsWith(".git");
 const validNote = (n: Note) => !!n && typeof n === "object" && id(n.id) && str(n.title, limits.noteTitle) && str(n.text, limits.noteText) && num(n.updated, 0, 1e14);
@@ -229,6 +237,18 @@ export function orderPictures(items: Picture[], order: "shuffle" | "name" | "dat
   for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; }
   return next;
 }
+/** News pictures that arrived after the headlines (feeds.images) go into their items; an item the answer does not
+ * mention keeps waiting, one with null stays without a picture. */
+export function withImages<T extends { id: string; image?: string | null; imagePending?: boolean }>(items: T[], images: Record<string, string | null | undefined>): T[] {
+  return items.map((i) => i.imagePending && i.id in images ? { ...i, image: images[i.id] ?? null, imagePending: false } : i);
+}
+/** Price alert markers ("market-<kind>-<symbol>-<above|below>-<yyyy-mm-dd>") older than seven days, to remove. */
+export function expiredMarketMarkers(keys: string[], today: Date): string[] {
+  const limit = today.getTime() - 7 * 86_400_000;
+  return keys.filter((k) => { const m = /^market-.+-(\d{4}-\d{2}-\d{2})$/.exec(k); return !!m && Date.parse(m[1]) < limit; });
+}
+/** How long the frame waits before it tries unreadable pictures again. */
+export const pictureRetryMs = 300_000;
 
 /* ---------------- drives and batteries ---------------- */
 /** Bytes as "512 GB" / "1,8 TB" in the interface language. */

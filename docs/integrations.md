@@ -44,15 +44,17 @@ EmberDeck connects only to your own Home Assistant in your network; it never cha
    a name such as "EmberDeck" and copy the token.
 2. In EmberDeck open **Settings → Home Assistant**, switch on **Connect Home Assistant**, enter the address, paste
    the token and choose **Save connection**. In the first-run setup, the address, the token and **Connect** are
-   enough. **Send test notification** checks the way back.
+   enough. **Send test notification** checks the way back: it runs the script `emberdeck_test` in Home Assistant,
+   which fires EmberDeck's event (see below). If the script does not exist yet, EmberDeck says so and shows it to copy.
 3. Add a **Home switches** widget and pick its entities in the widget's settings.
 
 **Security:**
 
 - The token is encrypted with Windows DPAPI for your Windows account and bound to the address. If you change the
   address later, the token is not sent to the new one.
-- `https://` addresses are preferred. Plain `http://` works only for local network addresses (EmberDeck warns you);
-  public `http://` addresses are refused.
+- `https://` addresses are preferred. Plain `http://` works only for local network addresses (private IP addresses, short
+  names and names ending in `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` or `.fritz.box`; EmberDeck warns
+  you); public `http://` addresses are refused.
 - **Delete token and disconnect** removes the token from your PC. To revoke it
   completely, also delete it in Home Assistant.
 
@@ -71,8 +73,27 @@ actions:
 Send `tag` with `clear: true` to remove that notification again. EmberDeck can also report every state change of
 entities you list in **Settings → Home Assistant** (one entity ID per line).
 
+EmberDeck follows only the entities it uses live (switches, scenes, scripts, calendars, the listed entities and the
+entities of state rules), so busy sensors elsewhere in Home Assistant cost nothing. Entities added in Home Assistant
+later appear after the next connection (for example **Save** in the settings).
+
+**Test script** for **Send test notification**:
+
+```yaml
+# scripts.yaml (or a new script with the ID emberdeck_test, everything from "alias" on)
+emberdeck_test:
+  alias: EmberDeck test
+  sequence:
+    - event: emberdeck_notification
+      event_data:
+        tag: emberdeck_test
+        title: EmberDeck
+        message: Test from Home Assistant
+```
+
 **Common problems:** wrong address or port, a token from another user or one that was deleted, Home Assistant only
-reachable through a VPN or reverse proxy. See [troubleshooting](troubleshooting.md#home-assistant-is-not-reachable).
+reachable through a VPN or reverse proxy, a certificate Windows does not trust. The status in the settings names the
+cause (address not found, connection refused, certificate not trusted, time-out, token invalid). See [troubleshooting](troubleshooting.md#home-assistant-is-not-reachable).
 
 ## Weather
 
@@ -233,8 +254,9 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
 - **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
   PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics.
 - **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and
-  performance counters), read and write speed from Windows' disk counters. Temperature and remaining life need the
-  sensor reader above (installation for all users) and are left empty otherwise. Drives are only read while a
+  performance counters), read and write speed from Windows' disk counters. Temperature and remaining life are
+  currently only available when EmberDeck itself was started as administrator; the service of the installation for all
+  users does not read drives. Otherwise both stay empty and the widget says so. Drives are only read while a
   **Drives** widget or a built widget with drive values is visible.
 - **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
   Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report

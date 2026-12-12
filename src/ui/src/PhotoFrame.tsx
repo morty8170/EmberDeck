@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import type { Widget } from "./types";
-import { orderPictures, photoFailureLimit, type Picture, type PhotoSource } from "./featureConfig";
+import { orderPictures, photoFailureLimit, pictureRetryMs, type Picture, type PhotoSource } from "./featureConfig";
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 
@@ -64,6 +64,12 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     const timer = window.setTimeout(() => goRef.current(1), Math.max(3, c.photoSeconds ?? 30) * 1000);
     return () => window.clearTimeout(timer);
   }, [index, pictures.length, c.photoSeconds, stopped]);
+  // A drive that comes back is noticed without a tap: after five minutes the frame reads the folder again.
+  useEffect(() => {
+    if (!stopped) return;
+    const timer = window.setTimeout(() => { setFailures(0); setReload((r) => r + 1); }, pictureRetryMs);
+    return () => window.clearTimeout(timer);
+  }, [stopped]);
   // Load the next picture ahead, so the change is not a blank moment.
   useEffect(() => {
     if (pictures.length < 2 || failures > 0) return;
@@ -107,8 +113,9 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   if (stopped) return <div className="photo-frame empty">
     <Images size={32} strokeWidth={1.4} />
     <strong>{t("Bilder nicht lesbar")}</strong>
-    <span>{t("„{name}“ ist gerade nicht erreichbar, etwa ein getrenntes Laufwerk, oder die Bilder sind beschädigt.", { name: source.name })}</span>
+    <span>{t("„{name}“ ist gerade nicht erreichbar, etwa ein getrenntes Laufwerk, oder die Bilder sind beschädigt. Neuer Versuch in 5 Minuten.", { name: source.name })}</span>
     <button className="secondary-button" onClick={() => { setFailures(0); setReload((r) => r + 1); }}><RefreshCw size={18} />{t("Neu einlesen")}</button>
+    <PhotoPicker onPicked={choose} compact />
   </div>;
   const taken = info?.taken ?? current.date;
   return <div className={`photo-frame show fit-${c.photoFit ?? "cover"} ${c.photoRound ?? true ? "round" : ""} transition-${transition}`}>

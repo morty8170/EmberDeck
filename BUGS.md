@@ -8,7 +8,7 @@
 | Medium | Claude Desktop does not provide status line data | Account limits, reset times and context come from the separately signed-in Claude Code CLI; without its data the values stay unavailable or old |
 | Medium | Interactive Claude Code CLI approvals not yet tried live | Observation and session isolation are tested; the actual way back of a permission request still needs a live check |
 | Medium | Media transport actions not tried with every player | Media control uses Windows media sessions; players that do not report their controls cannot be controlled |
-| Medium | Home Assistant not tried against a real installation in the published tests | The connection code is there and tested with fixtures; no smart home events are claimed as verified |
+| Medium | Home Assistant not tried against a real installation in the published tests | The connection is tested against a local test server (sign-in, refused token, back-off, live subscription with `subscribe_entities`, service results, calendars) and with fixtures; no smart home events are claimed as verified. Entities added in Home Assistant after connecting appear after the next connection |
 | Medium | MCP form/URL elicitation not fully supported | Only a visible decline or cancel; never accepted automatically |
 | Medium | Discord voice features need your own Discord application | Without it, no voice, mute or participant status is shown; the pop-out is experimental. Discord officially reserves its local interface for approved applications and may suspend an own application (the Developer Portal shows why) |
 | Low | Discord stream notification (someone starts "Go Live") not built | Checked: whether Discord reports stream starts over the local interface needs a live test; watching cannot be started from outside Discord, a stream window could only be moved and sized once opened, and only all of Discord can be muted |
@@ -31,7 +31,7 @@
 | Low | Uninstalling through Windows Settings with another administrator's password | Inno Setup's uninstaller then runs as that administrator and cleans up that account's profile (taskbar setting, autostart, Claude hooks, data question). **Settings → Help & info → Remove EmberDeck completely** does this as the signed-in user first; it was checked in tests and on the script level, an uninstall on a PC with two accounts was not tried yet |
 | Low | Installer changes only checked by compiling and on the script level on the development PC | No installer is run on the development PC. The full lifecycle (all users with the service, upgrade, cancel, uninstall) runs on a throwaway GitHub runner for version tags and by hand (`installer-lifecycle` workflow); it has not run yet |
 | Medium | Wireless device batteries only for devices that report a level | Bluetooth (the level Windows shows), controllers through Windows, Logitech receivers and cables (HID++) and the PC battery. Devices with their own protocol (many Razer, Corsair, SteelSeries devices, some Logitech headsets) are listed as not readable. On the reference PC a Logitech receiver and headset were found but did not answer over HID++ (device asleep or own protocol), so no real level from a peripheral has been seen yet. The HID++ answers are tested with recorded bytes; Bluetooth batteries and controllers were not tried with a real device. Older Logitech devices that only report a voltage get a level from the voltage, marked with ≈ |
-| Medium | Drive temperature and remaining life need the sensor reader | Without the installation for all users (or when the drive does not report them) both stay empty; usage, type, speed and health come from Windows and were checked on NVMe and SATA SSDs, not yet on a hard disk or a USB drive |
+| Medium | Drive temperature and remaining life need EmberDeck started as administrator | The sensor library reads drives only with administrator rights, and the service of the installation for all users does not read drives; otherwise both stay empty and the **Drives** widget says so. Usage, type, speed and health come from Windows and were checked on NVMe and SATA SSDs, not yet on a hard disk or a USB drive |
 | Medium | Steam friends, GitHub tokens, Twelve Data and parts of Spotify not tried with real accounts | The code follows the official interfaces; liking a song, playing from the library, device switching, the friends list and share prices still need a live check with an account. Checked live: the Spotify sign-in, the playing track, the heart's state and the library opening from the Media widget; reading a Discord text channel and following its new messages; GitHub without a token (a public repository, its releases, Actions and issue templates), RSS/Atom feeds and CoinGecko |
 | Low | The calmer theme motion (24 frames per second) measured on one PC | Load figures in the changelog come from the reference PC (3440 × 1440 window); a panel with another resolution or a slower graphics chip saves a different amount. Settings previews keep the display's rate |
 | Medium | Spotify limits set by Spotify | Own app in development mode: at most 5 people, the app owner needs Premium; playing, queue and device switching need Premium; search at most 10 results per kind. Spotify also limits how often such an app may read parts of the library (liked songs, recently played, the liked check, the profile); when that is used up it pauses them for hours (seen: about 12 h). EmberDeck waits for that time, shows the last list and the end of the pause; during a pause the heart shows "not liked". Spotify may change these rules |
@@ -94,6 +94,20 @@
 - Unreleased: Uninstalling with "keep my data" left EmberDeck's Claude Code hooks active, so every Claude event started
   PowerShell for nothing.
 - Unreleased: A missing WebView2 runtime only produced a technical error message at start.
+- Unreleased: A controller chosen in the Batteries widget was lost after every restart; two equal controllers or two
+  similarly named mice were merged into one entry, hiding the lower battery.
+- Unreleased: Sensor thresholds warned again on every swing around the limit; they now use a 5 % hysteresis and at
+  most one notice per sensor every 10 minutes.
+- Unreleased: Home Assistant refused local short names, `.lan` and `.home.arpa` addresses as "public", retried a
+  refused token every 30 s for good and reported switching and the test notification as successful even when Home
+  Assistant refused them; the test needed an undocumented script.
+- Unreleased: All-day appointments were read as midnight UTC (wrong day or too long outside Central Europe); a failed
+  calendar silently disappeared from the list.
+- Unreleased: A failed weather refresh hid the last weather; Steam friends showed old online states as current; a slow
+  feed or picture server could keep the news widget loading for good.
+- Unreleased: Similar game names were merged in the library; pictures with ".." in their name were never shown.
+- Unreleased: An unreachable network drive could block the hardware sensor update; an AMD in-process CPU temperature
+  of 0 °C could hide the service value.
 - Unreleased: Narrow Media widgets let their buttons run past the card's edge, and in English the timer kept "+1
   minute" on small cards; two CSS rules matched the German button labels only.
 - Unreleased: The deck stuck out of a portrait 1080 × 1920 panel (cut off on the right) when that panel used another

@@ -59,8 +59,14 @@ public sealed class NotificationCenter
         lock (_gate) { if (_items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal)) == 0) return; Save(); }
         Changed?.Invoke();
     }
-    public void CheckSensors(SensorReading[] readings, JsonNode? profile)
+    // A sensor alarm ends only when the value falls 5 % below the threshold (hysteresis), and one sensor reports at
+    // most once per 10 minutes: a value that swings around the threshold must not flood the list (and the disk).
+    internal static readonly TimeSpan SensorCooldown = TimeSpan.FromMinutes(10);
+    private const double SensorHysteresis = 0.05;
+    private readonly Dictionary<string, DateTimeOffset> _lastSensorAlert = [];
+    public void CheckSensors(SensorReading[] readings, JsonNode? profile, DateTimeOffset? now = null)
     {
+        var at = now ?? DateTimeOffset.UtcNow;
         var alerts = new Dictionary<string, (SensorReading Sensor, double Limit)>();
         if (profile?["layouts"] is not JsonObject layouts) return;
         foreach (var layout in layouts)
@@ -74,16 +80,28 @@ public sealed class NotificationCenter
                     if (widget is not JsonObject widgetObject || widgetObject["kind"]?.ToString() != "sensors" || widgetObject["config"] is not JsonObject config || config["warning"] is not JsonValue warning || !warning.TryGetValue<double>(out var limit) || !double.IsFinite(limit)) continue;
                     var ids = config["sensorIds"] is JsonArray selected ? selected.OfType<JsonValue>().Select(n => n.TryGetValue<string>(out var text) ? text : "").ToArray() : [];
                     if (ids.Length == 0) ids = ["windows/cpu/load", readings.FirstOrDefault(s => s.Id.StartsWith("/gpu-", StringComparison.Ordinal) && !s.Id.StartsWith("/gpu-intel", StringComparison.Ordinal) && s.Kind == "Load" && s.Name == "GPU Core")?.Id ?? "", "windows/ram/load"];
-                    foreach (var sensor in readings.Where(s => ids.Contains(s.Id, StringComparer.Ordinal) && s.Value is { } value && double.IsFinite(value) && value >= limit))
+                    foreach (var sensor in readings.Where(s => ids.Contains(s.Id, StringComparer.Ordinal) && s.Value is { } value && double.IsFinite(value)))
                         alerts[sensor.Id + ":" + limit.ToString("R", System.Globalization.CultureInfo.InvariantCulture)] = (sensor, limit);
                 }
             }
         }
-        (SensorReading Sensor, double Limit)[] fresh;
+        var fresh = new List<(SensorReading Sensor, double Limit)>();
         lock (_gate)
         {
-            fresh = alerts.Where(a => !_above.Contains(a.Key)).Select(a => a.Value).ToArray();
-            _above.Clear(); _above.UnionWith(alerts.Keys);
+            var active = new HashSet<string>();
+            foreach (var (key, (sensor, limit)) in alerts)
+            {
+                var value = sensor.Value!.Value;
+                if (value >= limit)
+                {
+                    active.Add(key);
+                    if (_above.Contains(key) || (_lastSensorAlert.TryGetValue(key, out var last) && at - last < SensorCooldown)) continue;
+                    _lastSensorAlert[key] = at;
+                    fresh.Add((sensor, limit));
+                }
+                else if (_above.Contains(key) && value >= limit - Math.Abs(limit) * SensorHysteresis) active.Add(key);
+            }
+            _above.Clear(); _above.UnionWith(active);
         }
         foreach (var (sensor, limit) in fresh)
             Add("hardware:" + Guid.NewGuid().ToString("N"), "Hardware", "Sensorschwelle erreicht", $"{sensor.Name}: {sensor.Value:0.#} {sensor.Unit} · Schwelle {limit:0.#} {sensor.Unit}", "high");

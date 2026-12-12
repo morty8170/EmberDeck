@@ -1,12 +1,49 @@
 import { describe, expect, it } from "vitest";
 import {
-  batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, progressOf, seriesChange, sparkline, toggleNoteCheck,
+  batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, photoFailureLimit, pictureRetryMs, progressOf, withImages, feedAddress, repoFromInput, expiredMarketMarkers, seriesChange, sparkline, toggleNoteCheck,
   usedPercent, validFeatureConfig, validFeedUrl, validRepo, validTimeZone, zonedParts, zoneOffset,
 } from "./featureConfig";
 import { defaultProfile, newWidget, validateProfile, widgetCatalog } from "./profile";
 import type { Widget, WidgetKind } from "./types";
 
 const kinds: WidgetKind[] = ["notes", "checklist", "photos", "storage", "batteries", "powerplan", "news", "markets", "github", "friends"];
+
+describe("picture frame errors", () => {
+  it("stops once every picture failed in a row (at most five) and tries again after five minutes", () => {
+    expect(photoFailureLimit(3)).toBe(3);
+    // A single unreadable picture stops at once (nothing to skip to); an empty list never loops.
+    expect(photoFailureLimit(1)).toBe(1);
+    expect(photoFailureLimit(0)).toBe(1);
+    expect(pictureRetryMs).toBe(300_000);
+  });
+});
+
+describe("price alert markers", () => {
+  it("removes only markers older than seven days", () => {
+    const keys = ["market-stock-AAPL-above-2026-12-01", "market-crypto-bitcoin-below-2026-12-10", "emberdeck-news-read-x", "market-stock-SAP:XETR-above-2026-11-20"];
+    expect(expiredMarketMarkers(keys, new Date("2026-12-12T10:00:00Z"))).toEqual(["market-stock-AAPL-above-2026-12-01", "market-stock-SAP:XETR-above-2026-11-20"]);
+  });
+});
+
+describe("pasted addresses", () => {
+  it("completes feed addresses whose host starts with http", () => {
+    expect(feedAddress("httpbin.org/rss")).toBe("https://httpbin.org/rss");
+    expect(feedAddress(" http://example.com/feed ")).toBe("http://example.com/feed");
+  });
+  it("takes owner/name from GitHub links in every common form", () => {
+    for (const input of ["github.com/octo/demo", "www.github.com/octo/demo/", "https://github.com/octo/demo/releases/tag/v1", "octo/demo.git", "https://github.com/octo/demo?tab=readme"])
+      expect(repoFromInput(input)).toBe("octo/demo");
+  });
+});
+
+describe("news pictures after the headlines", () => {
+  it("fills only the pending items the host answered", () => {
+    const items = [{ id: "a", imagePending: true }, { id: "b", imagePending: true }, { id: "c", image: "data:x" }];
+    const next = withImages(items, { a: "data:a", b: null });
+    expect(next).toEqual([{ id: "a", image: "data:a", imagePending: false }, { id: "b", image: null, imagePending: false }, { id: "c", image: "data:x" }]);
+    expect(withImages(items, {})[0]).toEqual({ id: "a", imagePending: true });
+  });
+});
 
 describe("new widget kinds", () => {
   it("are in the catalog with sizes that fit the raster", () => {

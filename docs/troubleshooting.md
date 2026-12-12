@@ -115,13 +115,27 @@ Windows sometimes assigns a touch panel to the main monitor. Choose **Help & inf
 - After changing the address, paste the token again (tokens are bound to the address on purpose).
 - If you use a reverse proxy, it must allow WebSocket connections.
 
+The status under **Settings → Home Assistant** names the cause:
+
+| Status | Fix |
+| --- | --- |
+| *Address not found* | Check the spelling; if `.local` or short names do not resolve in your network, use the IP address |
+| *Connection refused. Is the service running, and is the port right?* | Home Assistant is not running or listens on another port (default `8123`) |
+| *Certificate not trusted* | The server's HTTPS certificate is self-signed or does not match the name. Use a certificate Windows trusts (for example from your reverse proxy) or the local `http://` address |
+| *Time-out* | Home Assistant or the network does not answer; check VPN, firewall and proxy |
+| *Token invalid – please enter it again in the settings* | EmberDeck stops trying (Home Assistant can block a PC after failed sign-ins). Create a new token and save it |
+| *Home Assistant does not know this service* (on **Send test notification**) | Create the script `emberdeck_test` shown in the settings (also in the [guide](integrations.md#home-assistant)) |
+
 ## A token, key or secret is rejected
 
 - **Home Assistant:** the token may have been deleted or belong to another user. Create a new long-lived token and
   save it again.
 - **Discord:** check the Client ID and reset the Client Secret in the Developer Portal; the application must belong to
-  the account that is signed in to Discord on this PC.
-- **SteamGridDB:** create a new key on the SteamGridDB website and save it under **Settings → Integrations**.
+  the account that is signed in to Discord on this PC. EmberDeck shows Discord's reason (unknown client ID, signed
+  in with another account, missing permission).
+- **SteamGridDB:** the key is checked when you save it; a key SteamGridDB refuses later shows a warning under
+  **Settings → Integrations**, and EmberDeck stops asking SteamGridDB. Create a new key on the SteamGridDB website and
+  save it there.
 - **Codex / Claude Code:** EmberDeck uses the sign-in of the official CLI tools. Sign in again there
   (`claude auth login`, or the Codex sign-in).
 

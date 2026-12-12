@@ -1,15 +1,23 @@
 // Steam friends (optional, own Steam Web API key): who is online and what they play. Quick actions use Steam's own
 // links (profile, chat); nothing is sent on anyone's behalf.
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Gamepad2, LoaderCircle, MessageCircle, Star, UserRound, Users } from "lucide-react";
+import { BookOpen, Gamepad2, LoaderCircle, MessageCircle, Star, TriangleAlert, UserRound, Users } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
 import { useElementSize, useWidgetEdit } from "./featureHooks";
-import { t } from "./i18n";
+import { locale, t } from "./i18n";
 
 export type Friend = { id: string; name: string; state: "online" | "busy" | "away" | "snooze" | "offline"; game?: string | null; gameId?: string | null; lastOnline?: number | null; visible: boolean; avatar?: string | null };
-type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number };
+type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number; stale?: string; partial?: boolean };
+/** Old or incomplete data stays visible but marked: Steam not reachable (with the time of the list), or parts of the
+ * list missing. Online states from then are never shown as current. */
+export function friendsNote(data: Pick<FriendsResult, "stale" | "partial" | "at">): string | null {
+  const parts: string[] = [];
+  if (data.stale) parts.push(t(data.stale) + (data.at ? " " + t("Stand {time}", { time: new Date(data.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : ""));
+  if (data.partial) parts.push(t("Nicht alle Freunde konnten geladen werden."));
+  return parts.length ? parts.join(" · ") : null;
+}
 
 export function useFriends(active = true) {
   const { run } = useDeck();
@@ -71,18 +79,22 @@ export function FriendsWidget({ widget }: { widget: Widget }) {
     .sort((a, b) => Number(favorites.includes(b.id)) - Number(favorites.includes(a.id)) || rank(a) - rank(b) || a.name.localeCompare(b.name));
   const playing = data.friends.filter((f) => f.game).length, online = data.friends.filter((f) => f.state !== "offline" || f.game).length;
   const narrow = size.width > 0 && size.width < 230 && size.height >= 200;
+  const note = friendsNote(data);
+  const noteLine = note && <small className={`friends-note ${data.stale ? "stale" : ""}`} role="status"><TriangleAlert size={13} />{note}</small>;
   const small = !narrow && size.width > 0 && (size.width < 230 || size.height < 150);
   if (narrow) return <div ref={root} className="friends-widget">
     <span className="friends-summary">{t("{online} online · {playing} im Spiel", { online, playing })}</span>
+    {noteLine}
     {shown.length ? <div className="friend-list">{shown.map((f) => <FriendRow key={f.id} friend={f} favorite={favorites.includes(f.id)} narrow />)}</div>
       : <p className="muted">{filter === "playing" ? t("Gerade spielt niemand.") : t("Gerade ist niemand online.")}</p>}
   </div>;
-  if (small) return <div ref={root} className="friends-widget small">
+  if (small) return <div ref={root} className={`friends-widget small ${data.stale ? "stale" : ""}`} title={note ?? undefined}>
     <span className="friends-count"><strong>{online}</strong><small>{t("online")}</small>{playing > 0 && <><strong>{playing}</strong><small>{t("im Spiel")}</small></>}</span>
     <div className="friends-strip">{shown.slice(0, 8).map((f) => <span key={f.id} title={`${f.name}: ${stateLabel(f)}`}><Avatar friend={f} /></span>)}</div>
   </div>;
   return <div ref={root} className="friends-widget">
     <span className="friends-summary">{t("{online} online · {playing} im Spiel", { online, playing })}</span>
+    {noteLine}
     {shown.length ? <div className="friend-list">{shown.map((f) => <FriendRow key={f.id} friend={f} favorite={favorites.includes(f.id)} onFavorite={() => toggle(f.id)} />)}</div>
       : <p className="muted">{filter === "playing" ? t("Gerade spielt niemand.") : t("Gerade ist niemand online.")}</p>}
   </div>;

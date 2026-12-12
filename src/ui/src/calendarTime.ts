@@ -1,0 +1,10 @@
+// Times of Home Assistant calendar events. All-day events come as a bare date ("2026-12-15"), which JavaScript would
+// read as midnight UTC: in America that is still the day before, in Europe an hour or two into the day. They are read
+// as local midnight instead; the end of an all-day event is exclusive (the day after the last day).
+
+/** Milliseconds of an event's start or end; NaN when the value cannot be read. */
+export function eventTime(value: string, allDay: boolean): number {
+  const date = allDay ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (date) return new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3])).getTime();
+  return Date.parse(value);
+}

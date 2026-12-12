@@ -164,6 +164,61 @@ public sealed class BatteryTests
         Assert.Equal(2, merged.Count);
         Assert.Equal("G502 X", merged[0].Name); // the lowest battery first
         Assert.True(merged.Single(d => d.Type == "controller").Charging);
+        Assert.Equal("bt:1", merged.Single(d => d.Type == "controller").Id); // the stable Bluetooth id survives
+    }
+
+    [Fact]
+    public void EqualDevicesFromOneSourceStaySeparate()
+    {
+        var merged = PeripheralBatteryService.Merge([
+            new BatteryDevice("pad:a", "Xbox Wireless Controller", "controller", "wireless", 80, false, true, "Windows.Gaming.Input"),
+            new BatteryDevice("pad:b", "Xbox Wireless Controller", "controller", "wireless", 15, false, true, "Windows.Gaming.Input"),
+            new BatteryDevice("hidpp:a:1", "MX Master 3", "mouse", "receiver", 50, false, true, "Logitech HID++"),
+            new BatteryDevice("hidpp:b:1", "MX Master", "mouse", "receiver", 90, false, true, "Logitech HID++"),
+        ]);
+        Assert.Equal(4, merged.Count);
+        Assert.Equal(15, merged.Single(d => d.Id == "pad:b").Level); // the low controller is not swallowed (no warning lost)
+        Assert.Equal(["Xbox Wireless Controller", "Xbox Wireless Controller (2)"], merged.Where(d => d.Type == "controller").Select(d => d.Name).Order());
+        // Two equal controllers reported by Bluetooth and Windows.Gaming.Input: each one takes one twin only.
+        var both = PeripheralBatteryService.Merge([
+            new BatteryDevice("pad:a", "Xbox Wireless Controller", "controller", "wireless", 80, false, true, "Windows.Gaming.Input"),
+            new BatteryDevice("pad:b", "Xbox Wireless Controller", "controller", "wireless", 15, false, true, "Windows.Gaming.Input"),
+            new BatteryDevice("bt:1", "Xbox Wireless Controller", "controller", "bluetooth", 80, null, true, "Bluetooth"),
+            new BatteryDevice("bt:2", "Xbox Wireless Controller", "controller", "bluetooth", 15, null, true, "Bluetooth"),
+        ]);
+        Assert.Equal(["bt:1", "bt:2"], both.Select(d => d.Id).Order());
+    }
+
+    [Fact]
+    public void ControllerIdsStayTheSameAcrossStarts()
+    {
+        // SHA-256 of the id, not the per-process randomised string hash.
+        Assert.Equal("2cf24dba", PeripheralBatteryService.StableId("hello"));
+        Assert.Equal(PeripheralBatteryService.StableId("{0000-1111}"), PeripheralBatteryService.StableId("{0000-1111}"));
+    }
+
+    private sealed class FakeProvider(string name, Func<IReadOnlyList<BatteryDevice>> read) : IBatteryProvider
+    {
+        public string Name => name;
+        public Task<IReadOnlyList<BatteryDevice>> ReadAsync(List<UnsupportedDevice> unsupported, CancellationToken token) => Task.FromResult(read());
+    }
+
+    [Fact]
+    public async Task AHangingBatteryProviderDoesNotHoldTheRead()
+    {
+        using var release = new ManualResetEventSlim();
+        var hanging = new FakeProvider("hanging", () => { release.Wait(TimeSpan.FromSeconds(20)); return []; }); // blocks synchronously, like a driver call
+        var good = new FakeProvider("good", () => [new BatteryDevice("bt:x", "Headset", "headset", "bluetooth", 40, null, true, "Bluetooth")]);
+        using var service = new PeripheralBatteryService([hanging, good], TimeSpan.FromMilliseconds(300));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await service.RefreshAsync();
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+        Assert.Equal("bt:x", Assert.Single(service.Devices).Id);
+        // A second read does not start the still hanging provider again and is not blocked either.
+        watch.Restart();
+        await service.RefreshAsync();
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+        release.Set();
     }
 
     [Theory]
@@ -200,12 +255,21 @@ public sealed class PhotoTests
             Assert.Null(photos.Resolve("https://photos.emberdeck.local/ffffffffffffffff/a.jpg"));
             Assert.Null(photos.Resolve("https://evil.example/0123456789abcdef/a.jpg"));
             Assert.Null(photos.Resolve(PhotoService.Url("0123456789abcdef", "missing.jpg")));
+            // Two or more dots inside a name are normal names; only a whole ".." segment (also ".. " or %5C) is refused.
+            File.WriteAllBytes(Path.Combine(folder, "pics", "Urlaub...2024.png"), [1, 2, 3]);
+            Directory.CreateDirectory(Path.Combine(folder, "pics", "Fotos..alt"));
+            File.WriteAllBytes(Path.Combine(folder, "pics", "Fotos..alt", "IMG..001.jpg"), [1, 2, 3]);
+            Assert.NotNull(photos.Resolve(PhotoService.Url("0123456789abcdef", "Urlaub...2024.png")));
+            Assert.NotNull(photos.Resolve(PhotoService.Url("0123456789abcdef", "Fotos..alt/IMG..001.jpg")));
+            Assert.Null(photos.Resolve("https://photos.emberdeck.local/0123456789abcdef/sub/..%5C..%5Csecret.txt"));
+            Assert.Null(photos.Resolve("https://photos.emberdeck.local/0123456789abcdef/..%20/secret.txt"));
             // Listing: pictures in name order; a vanished folder reports found = false.
             var list = JsonOptions.Node(photos.List("0123456789abcdef"));
             Assert.True(list["found"]!.GetValue<bool>());
-            Assert.Equal(2, list["items"]!.AsArray().Count);
+            Assert.Equal(4, list["items"]!.AsArray().Count);
             // A folder that is there but holds only formats the frame cannot show says so (not "moved").
             File.Delete(Path.Combine(folder, "pics", "a.jpg")); File.Delete(Path.Combine(folder, "pics", "sub", "b.png"));
+            File.Delete(Path.Combine(folder, "pics", "Urlaub...2024.png")); File.Delete(Path.Combine(folder, "pics", "Fotos..alt", "IMG..001.jpg"));
             File.WriteAllBytes(Path.Combine(folder, "pics", "c.HEIC"), [1]); File.WriteAllBytes(Path.Combine(folder, "pics", "sub", "d.tif"), [1]);
             var unsupported = JsonOptions.Node(photos.List("0123456789abcdef"));
             Assert.False(unsupported["found"]!.GetValue<bool>());

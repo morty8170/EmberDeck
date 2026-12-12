@@ -30,8 +30,16 @@ public sealed class PeripheralBatteryService : IDisposable
     private readonly Dictionary<string, DateTimeOffset> _warned = [];
     private IReadOnlyList<BatteryDevice> _devices = [];
 
-    public PeripheralBatteryService(IReadOnlyList<IBatteryProvider>? providers = null) =>
+    // A provider that hangs in a driver call (synchronous Win32/WinRT) must not hold the whole battery read: each one
+    // runs on its own task within one shared time limit; one that is still busy from an earlier read is skipped.
+    private readonly TimeSpan _providerTimeout;
+    private readonly Dictionary<IBatteryProvider, Task> _running = [];
+
+    public PeripheralBatteryService(IReadOnlyList<IBatteryProvider>? providers = null, TimeSpan? providerTimeout = null)
+    {
         _providers = providers ?? [new BluetoothBatteryProvider(), new GameControllerBatteryProvider(), new LogitechHidppProvider(), new SystemBatteryProvider()];
+        _providerTimeout = providerTimeout ?? TimeSpan.FromSeconds(12);
+    }
 
     public object Last => _last;
     public IReadOnlyList<BatteryDevice> Devices => _devices;
@@ -46,10 +54,31 @@ public sealed class PeripheralBatteryService : IDisposable
             var devices = new List<BatteryDevice>();
             var unsupported = new List<UnsupportedDevice>();
             var failed = new List<string>();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            using var timeout = new CancellationTokenSource(_providerTimeout);
+            var deadline = Task.Delay(_providerTimeout);
+            var started = new List<(IBatteryProvider Provider, Task<IReadOnlyList<BatteryDevice>> Read, List<UnsupportedDevice> Own)>();
             foreach (var provider in _providers)
             {
-                try { devices.AddRange(await provider.ReadAsync(unsupported, timeout.Token)); }
+                if (_running.TryGetValue(provider, out var busy) && !busy.IsCompleted) { failed.Add(provider.Name); continue; }
+                var own = new List<UnsupportedDevice>();
+                var task = Task.Run(() => provider.ReadAsync(own, timeout.Token));
+                _running[provider] = task;
+                started.Add((provider, task, own));
+            }
+            foreach (var (provider, read, own) in started)
+            {
+                try
+                {
+                    if (await Task.WhenAny(read, deadline) != read)
+                    {
+                        _ = read.ContinueWith(t => Log.Error("battery-" + provider.Name, t.Exception!), TaskContinuationOptions.OnlyOnFaulted);
+                        Log.Error("battery-" + provider.Name, new TimeoutException("Provider did not answer within the time limit."));
+                        failed.Add(provider.Name);
+                        continue;
+                    }
+                    devices.AddRange(await read);
+                    unsupported.AddRange(own);
+                }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("battery-" + provider.Name, ex); failed.Add(provider.Name); }
             }
             var merged = Merge(devices);
@@ -67,19 +96,34 @@ public sealed class PeripheralBatteryService : IDisposable
     }
 
     /// <summary>One entry per device: a controller that Bluetooth and Windows.Gaming.Input both report keeps the more
-    /// detailed value (charging state), with the more precise level.</summary>
+    /// detailed value (charging state), with the more precise level, and the stable Bluetooth id. Only devices from
+    /// different sources are twins, and each entry takes at most one twin per source: two equal controllers (or a "MX
+    /// Master" next to a "MX Master 3") from the same source stay two devices; equal names get "(2)", "(3)".</summary>
     internal static List<BatteryDevice> Merge(IEnumerable<BatteryDevice> devices)
     {
         var result = new List<BatteryDevice>();
+        var sources = new List<HashSet<string>>();
         foreach (var device in devices.OrderBy(d => d.Source == "Bluetooth" ? 1 : 0))
         {
-            var twin = result.FindIndex(d => d.Type == device.Type && SameName(d.Name, device.Name));
-            if (twin < 0) { result.Add(device); continue; }
+            var twin = Enumerable.Range(0, result.Count).FirstOrDefault(i => result[i].Type == device.Type && SameName(result[i].Name, device.Name) && !sources[i].Contains(device.Source), -1);
+            if (twin < 0) { result.Add(device); sources.Add([device.Source]); continue; }
             var kept = result[twin];
-            result[twin] = kept with { Level = kept.Level ?? device.Level, Charging = kept.Charging ?? device.Charging, Connected = kept.Connected || device.Connected };
+            result[twin] = kept with
+            {
+                Id = device.Id.StartsWith("bt:", StringComparison.Ordinal) ? device.Id : kept.Id,
+                Level = kept.Level ?? device.Level, Charging = kept.Charging ?? device.Charging, Connected = kept.Connected || device.Connected,
+            };
+            sources[twin].Add(device.Source);
         }
+        foreach (var group in result.Select((d, i) => (d, i)).GroupBy(x => x.d.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            foreach (var (entry, n) in group.Skip(1).Select((x, n) => (x, n)))
+                result[entry.i] = entry.d with { Name = $"{entry.d.Name} ({n + 2})" };
         return result.OrderByDescending(d => d.Connected).ThenBy(d => d.Level ?? 101).ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
+
+    /// <summary>A short id that stays the same across starts (string.GetHashCode is different in every process).</summary>
+    internal static string StableId(string value) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)))[..8].ToLowerInvariant();
     internal static bool SameName(string a, string b)
     {
         static string Fold(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
@@ -193,7 +237,7 @@ public sealed class GameControllerBatteryProvider : IBatteryProvider
             if (report.FullChargeCapacityInMilliwattHours is not int full || full <= 0 || report.RemainingCapacityInMilliwattHours is not int remaining) continue;
             var name = string.IsNullOrWhiteSpace(controller.DisplayName) ? "Controller" : controller.DisplayName.Trim();
             var level = (int)Math.Round(Math.Clamp(100d * remaining / full, 0, 100));
-            result.Add(new("pad:" + controller.NonRoamableId.GetHashCode().ToString("x8"), name, "controller", controller.IsWireless ? "wireless" : "usb",
+            result.Add(new("pad:" + PeripheralBatteryService.StableId(controller.NonRoamableId), name, "controller", controller.IsWireless ? "wireless" : "usb",
                 level, report.Status == Windows.System.Power.BatteryStatus.Charging, true, Name));
         }
         return Task.FromResult<IReadOnlyList<BatteryDevice>>(result);

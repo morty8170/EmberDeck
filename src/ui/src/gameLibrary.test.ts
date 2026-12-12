@@ -16,6 +16,19 @@ describe("game library corrections", () => {
     expect(list.map((g) => g.id).sort()).toEqual(["epic:x", "gog:7", "steam:1"]);
     expect(titleKey("DOOM Eternal™") === titleKey("Doom Eternal")).toBe(true);
   });
+  it("keeps sibling titles and games of the same source apart", () => {
+    expect(titleKey("Dark Souls") === titleKey("Dark Souls Remastered")).toBe(false);
+    const list = applyCorrections([
+      { id: "steam:1", title: "Age of Empires II", source: "Steam" },
+      { id: "steam:2", title: "Age of Empires II: Definitive Edition", source: "Steam" },
+      // Same title twice in one launcher (two different ids): both stay.
+      { id: "steam:3", title: "Twin Peaks", source: "Steam" },
+      { id: "steam:4", title: "Twin Peaks", source: "Steam" },
+      // The same game from a launcher and from Windows is still merged once.
+      { id: "win:3", title: "Twin Peaks™", source: "Windows" },
+    ], undefined);
+    expect(list.map((g) => g.id).sort()).toEqual(["steam:1", "steam:2", "steam:3", "steam:4"]);
+  });
   it("applies own names, hidden games and starts from EmberDeck", () => {
     const list = applyCorrections(games, { renamed: { "epic:x": "Obstgarten" }, hidden: ["gog:7"], launched: { "epic:x": 5_000_000 } });
     expect(list.find((g) => g.id === "epic:x")).toMatchObject({ title: "Obstgarten", lastPlayed: 5000 });

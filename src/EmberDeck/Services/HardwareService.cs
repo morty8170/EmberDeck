@@ -38,10 +38,12 @@ public sealed class HardwareService : IDisposable
         }
         catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); AppControl.Record("modules", ex); }
         var service = CpuSensorAccess.Read();
-        if (service.Temperature is int temperature) MergeServiceTemperature(readings, temperature, _amd ??= CpuSensorAccess.Vendor == "AuthenticAMD");
+        var amd = _amd ??= CpuSensorAccess.Vendor == "AuthenticAMD";
+        if (amd) DropImplausibleAmdTemperatures(readings);
+        if (service.Temperature is int temperature) MergeServiceTemperature(readings, temperature, amd);
         var temperatures = readings.Where(s => (s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Id.StartsWith("/amdcpu/", StringComparison.Ordinal)) && s.Kind == "Temperature" && !s.Name.Contains("Distance", StringComparison.OrdinalIgnoreCase));
         CpuTemperatureIssue = temperatures.Any(s => s.Value != null) ? null : service.Issue;
-        foreach (var drive in DriveInfo.GetDrives().Where(x => x.IsReady && x.DriveType == DriveType.Fixed))
+        foreach (var drive in DriveInfo.GetDrives().Where(x => FixedAndReady(x.DriveType, () => x.IsReady)))
             readings.Add(new("drive/" + drive.Name, drive.Name + " belegt", "Laufwerke", "Load", "%", 100d * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize));
         var now = DateTimeOffset.UtcNow;
         var bytes = NetworkInterface.GetAllNetworkInterfaces().Where(x => x.OperationalStatus == OperationalStatus.Up && x.NetworkInterfaceType != NetworkInterfaceType.Loopback).Sum(x => { var s = x.GetIPStatistics(); return s.BytesReceived + s.BytesSent; });
@@ -52,7 +54,7 @@ public sealed class HardwareService : IDisposable
     }
     /// <summary>The service's package temperature fills the in-process sensor LibreHardwareMonitor lists without a
     /// value (the app runs without administrator rights), or is added as its own sensor: "CPU Package" on Intel,
-    /// "CPU (Tctl/Tdie)" on AMD Ryzen.</summary>
+    /// "CPU (Tctl/Tdie)" on AMD Ryzen. When the service has a value it wins, also over an in-process value.</summary>
     internal static void MergeServiceTemperature(List<SensorReading> readings, int temperature, bool amd)
     {
         var prefix = amd ? "/amdcpu/" : "/intelcpu/";
@@ -62,8 +64,20 @@ public sealed class HardwareService : IDisposable
         if (index < 0)
             readings.Add(amd ? new("/amdcpu/0/temperature/package", "CPU (Tctl/Tdie)", "AMD CPU", "Temperature", "°C", temperature)
                              : new("/intelcpu/0/temperature/package", "CPU Package", "Intel CPU", "Temperature", "°C", temperature));
-        else if (readings[index].Value == null)
+        else
             readings[index] = readings[index] with { Value = temperature };
+    }
+
+    /// <summary>The type first: asking a disconnected network drive whether it is ready can block for a long time.</summary>
+    internal static bool FixedAndReady(DriveType type, Func<bool> ready) => type == DriveType.Fixed && ready();
+
+    /// <summary>An AMD Ryzen temperature of 0 °C or below is a register read without a driver, never a real value:
+    /// it counts as "no value", so the service value can fill it and the hint about the missing sensor stays.</summary>
+    internal static void DropImplausibleAmdTemperatures(List<SensorReading> readings)
+    {
+        for (var i = 0; i < readings.Count; i++)
+            if (readings[i].Id.StartsWith("/amdcpu/", StringComparison.Ordinal) && readings[i].Kind == "Temperature" && readings[i].Value <= 0)
+                readings[i] = readings[i] with { Value = null };
     }
 
     private static void ReadHardware(IHardware hardware, List<SensorReading> readings)

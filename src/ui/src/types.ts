@@ -425,6 +425,8 @@ export interface AudioSession {
 export interface Media {
   available: boolean;
   source?: string;
+  /** Catalogue name of the playing app (Apple Music, Amazon Music …), when known. */
+  appName?: string | null;
   title?: string;
   artist?: string;
   album?: string;
@@ -656,6 +658,8 @@ export interface Weather {
   provider: string;
   attribution: string;
   updatedAt: string;
+  /** Set when a refresh failed and this is the last weather of the place: the reason (host text). */
+  stale?: string;
   data: {
     current: { time: string; temperature_2m: number; weather_code: number; is_day: number };
     hourly: {

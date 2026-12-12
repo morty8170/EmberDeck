@@ -27,7 +27,12 @@ public sealed partial class FeedService : IDisposable
     private readonly HttpClient _images = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(10));
     private sealed record Cached(DateTimeOffset At, string? ETag, DateTimeOffset? Modified, FeedParsed? Feed, string? Error);
     private readonly Dictionary<string, Cached> _cache = [];
-    private readonly Dictionary<string, string?> _thumbs = [];
+    // Pictures: the data URI, or null for a failure that is only remembered for ten minutes.
+    private readonly Dictionary<string, (string? Data, DateTimeOffset At)> _thumbs = [];
+    private static readonly TimeSpan ThumbFailure = TimeSpan.FromMinutes(10);
+    // Picture address per item id of the last answers, for feeds.images (the dashboard never gets the address).
+    private readonly Dictionary<string, string> _imageUrls = [];
+    private readonly SemaphoreSlim _imageGate = new(4, 4);
     private readonly SemaphoreSlim _gate = new(4, 4);
 
     /// <summary>Checks an address before it is added: reachable, a feed, how many entries.</summary>
@@ -39,7 +44,7 @@ public sealed partial class FeedService : IDisposable
             var feed = await FetchAsync(uri, "test", force: true);
             return feed.Feed == null ? new { ok = false, error = feed.Error ?? "Kein RSS- oder Atom-Feed." } : new { ok = true, title = feed.Feed.Title, items = feed.Feed.Items.Count };
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or XmlException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidDataException or XmlException or IOException or RegexMatchTimeoutException)
         { return new { ok = false, error = Describe(ex) }; }
     }
 
@@ -59,7 +64,7 @@ public sealed partial class FeedService : IDisposable
                 Cached? known; lock (_cache) _cache.TryGetValue(uri.AbsoluteUri, out known);
                 if (!force && known != null && DateTimeOffset.UtcNow - known.At < TimeSpan.FromMinutes(minutes)) return (f.Id, Cached: known);
                 try { return (f.Id, Cached: await FetchAsync(uri, f.Id, force)); }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or XmlException or IOException or RegexMatchTimeoutException)
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidDataException or XmlException or IOException or RegexMatchTimeoutException)
                 {
                     var failed = new Cached(DateTimeOffset.UtcNow, known?.ETag, known?.Modified, known?.Feed, Describe(ex));
                     lock (_cache) _cache[uri.AbsoluteUri] = failed;
@@ -70,12 +75,18 @@ public sealed partial class FeedService : IDisposable
         }));
         var items = results.SelectMany(r => (r.Cached.Feed?.Items ?? []).Select(i => i with { FeedId = r.Id, Id = r.Id + ":" + i.Id }))
             .OrderByDescending(i => i.Published).Take(120).ToList();
+        // Texts first: pictures already known come along, the others are loaded afterwards with feeds.images (in
+        // parallel), so a slow picture server never delays the headlines.
         var output = new List<object>();
         foreach (var item in items)
         {
-            string? image = null;
-            if (images && item.ImageUrl != null) image = await ThumbAsync(item.ImageUrl);
-            output.Add(new { id = item.Id, feedId = item.FeedId, title = item.Title, link = item.Link, summary = item.Summary, image, published = item.Published });
+            string? image = null; var imagePending = false;
+            if (images && item.ImageUrl != null)
+            {
+                if (KnownThumb(item.ImageUrl, out var known)) image = known; else imagePending = true;
+                lock (_imageUrls) { if (_imageUrls.Count > 1000) _imageUrls.Clear(); _imageUrls[item.Id] = item.ImageUrl; }
+            }
+            output.Add(new { id = item.Id, feedId = item.FeedId, title = item.Title, link = item.Link, summary = item.Summary, image, imagePending, published = item.Published });
         }
         return new
         {
@@ -84,11 +95,39 @@ public sealed partial class FeedService : IDisposable
         };
     }
 
+    /// <summary>Pictures for items of the last answers (ids from feeds.read with imagePending), at most four at a time.
+    /// Returns id → data URI (null when the picture failed).</summary>
+    public async Task<object> ImagesAsync(JsonNode args)
+    {
+        var ids = (args["ids"]?.AsArray() ?? []).Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null).OfType<string>().Distinct().Take(60).ToList();
+        var result = new Dictionary<string, string?>();
+        await Task.WhenAll(ids.Select(async id =>
+        {
+            string? url; lock (_imageUrls) _imageUrls.TryGetValue(id, out url);
+            if (url == null) return;
+            await _imageGate.WaitAsync();
+            try { var data = await ThumbAsync(url); lock (result) result[id] = data; }
+            finally { _imageGate.Release(); }
+        }));
+        return result;
+    }
+
+    private bool KnownThumb(string url, out string? data)
+    {
+        lock (_thumbs)
+        {
+            data = null;
+            if (!_thumbs.TryGetValue(url, out var known) || (known.Data == null && DateTimeOffset.UtcNow - known.At >= ThumbFailure)) return false;
+            data = known.Data;
+            return true;
+        }
+    }
+
     private async Task<string?> ThumbAsync(string url)
     {
-        lock (_thumbs) if (_thumbs.TryGetValue(url, out var known)) return known;
+        if (KnownThumb(url, out var known)) return known;
         var data = await SafeHttp.ThumbnailAsync(_images, url, 240);
-        lock (_thumbs) { if (_thumbs.Count > 400) _thumbs.Clear(); _thumbs[url] = data; }
+        lock (_thumbs) { if (_thumbs.Count > 400) _thumbs.Clear(); _thumbs[url] = (data, DateTimeOffset.UtcNow); }
         return data;
     }
 
@@ -104,7 +143,10 @@ public sealed partial class FeedService : IDisposable
         }
         // Addresses in the home network use a client without redirects (a local feed cannot send EmberDeck elsewhere).
         var client = SafeHttp.LooksLocal(uri) ? _local : _public;
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        // One limit from the start of the request to the last byte: the client's own time-out ends with the headers, and
+        // a server that sends the feed byte by byte must not hold one of the four fetch slots for good.
+        using var limit = new CancellationTokenSource(SafeHttp.Deadline(client));
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
         if (response.StatusCode == HttpStatusCode.NotModified && known?.Feed != null)
         {
             var same = known with { At = DateTimeOffset.UtcNow, Error = null };
@@ -118,7 +160,7 @@ public sealed partial class FeedService : IDisposable
             HttpStatusCode.TooManyRequests => "Der Server bittet um Pause; später erneut.",
             _ => $"Server antwortet mit Fehler {(int)response.StatusCode}.",
         });
-        var bytes = await SafeHttp.ReadLimitedAsync(response.Content, MaxFeed);
+        var bytes = await SafeHttp.ReadLimitedAsync(response.Content, MaxFeed, limit.Token);
         // Off the UI thread: cleaning up the texts of a large feed takes a moment.
         var feed = await Task.Run(() => Parse(bytes, uri));
         var cached = new Cached(DateTimeOffset.UtcNow, response.Headers.ETag?.ToString(), response.Content.Headers.LastModified, feed, null);
@@ -134,11 +176,9 @@ public sealed partial class FeedService : IDisposable
 
     private static string Describe(Exception ex) => ex switch
     {
-        TaskCanceledException => "Zeitüberschreitung: Der Feed antwortet nicht.",
+        OperationCanceledException => "Zeitüberschreitung: Der Feed antwortet nicht.",
         XmlException => "Kein gültiger RSS- oder Atom-Feed.",
-        InvalidDataException d => d.Message,
-        HttpRequestException h when h.Message.Length is > 0 and < 160 && !h.Message.Contains("://", StringComparison.Ordinal) => h.Message,
-        _ => "Feed nicht erreichbar.",
+        _ => ServiceErrors.Describe(ex, "Der Feed"),
     };
 
     /* ---------------- parsing ---------------- */
@@ -149,7 +189,7 @@ public sealed partial class FeedService : IDisposable
     internal static FeedParsed Parse(byte[] bytes, Uri? baseUri = null)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, MaxCharactersInDocument = 4_000_000, MaxCharactersFromEntities = 1024, IgnoreComments = true, IgnoreProcessingInstructions = true };
-        using var stream = new MemoryStream(bytes);
+        using var stream = new MemoryStream(HtmlEntitiesToNumeric(bytes));
         using var reader = XmlReader.Create(stream, settings);
         var doc = XDocument.Load(reader, LoadOptions.None);
         var root = doc.Root ?? throw new XmlException("leer");
@@ -192,6 +232,14 @@ public sealed partial class FeedService : IDisposable
             }
         }
         else throw new XmlException("unbekanntes Format");
+        // The same guid twice (a feed error) must not give two entries the same id.
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var id = items[i].Id;
+            for (var n = 2; !ids.Add(id); n++) id = items[i].Id + "-" + n;
+            if (id != items[i].Id) items[i] = items[i] with { Id = id };
+        }
         return new(Clip(Plain(title), 80) ?? "Feed", items);
     }
 
@@ -203,7 +251,31 @@ public sealed partial class FeedService : IDisposable
         var absolute = Absolute(link, baseUri);
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key ?? absolute ?? text ?? summary ?? "")))[..16];
         var heading = text ?? (summary!.Length > 80 ? summary[..80] + "…" : summary);
+        // A date in the future would keep an entry at the top for good: it counts as "now".
+        if (date > DateTimeOffset.UtcNow) date = DateTimeOffset.UtcNow;
         items.Add(new(id, "", heading, absolute, summary == text ? null : summary, Absolute(image, baseUri), (date ?? DateTimeOffset.MinValue).ToUnixTimeMilliseconds()));
+    }
+
+    /// <summary>HTML entities such as &amp;nbsp; or &amp;auml; are not XML: one of them made the whole feed fail. They become
+    /// numeric references before the XML reader sees them (DTDs stay ignored). Byte for byte through Latin-1, so the
+    /// encoding of the feed is untouched; UTF-16 feeds are left as they are.</summary>
+    internal static byte[] HtmlEntitiesToNumeric(byte[] bytes)
+    {
+        if (bytes.Length >= 2 && (bytes[0], bytes[1]) is (0xFF, 0xFE) or (0xFE, 0xFF)) return bytes;
+        var text = Encoding.Latin1.GetString(bytes);
+        if (!text.Contains('&')) return bytes;
+        string changed;
+        try
+        {
+            changed = NamedEntity().Replace(text, m =>
+            {
+                if (m.Groups[1].Value is "amp" or "lt" or "gt" or "quot" or "apos") return m.Value;
+                var decoded = WebUtility.HtmlDecode(m.Value);
+                return decoded == m.Value ? m.Value : string.Concat(decoded.EnumerateRunes().Select(r => $"&#{r.Value};"));
+            });
+        }
+        catch (RegexMatchTimeoutException) { return bytes; }
+        return ReferenceEquals(changed, text) || changed == text ? bytes : Encoding.Latin1.GetBytes(changed);
     }
 
     /// <summary>Only http(s) links leave the feed; anything else (javascript:, file:, data:) is dropped.</summary>
@@ -264,7 +336,7 @@ public sealed partial class FeedService : IDisposable
         return DateTimeOffset.TryParse(compact, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out parsed) ? parsed : null;
     }
 
-    public void Dispose() { _public.Dispose(); _local.Dispose(); _images.Dispose(); _gate.Dispose(); }
+    public void Dispose() { _public.Dispose(); _local.Dispose(); _images.Dispose(); _gate.Dispose(); _imageGate.Dispose(); }
 
     [GeneratedRegex("<img[^>]+src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOptions.IgnoreCase, 250)] private static partial Regex ImgTag();
     [GeneratedRegex("<(script|style)[^>]*>.*?</\\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 250)] private static partial Regex ScriptOrStyle();
@@ -273,4 +345,5 @@ public sealed partial class FeedService : IDisposable
     [GeneratedRegex("\\s([A-Za-z]{2,5})$", RegexOptions.None, 250)] private static partial Regex ZoneName();
     [GeneratedRegex("([+-])(\\d{2})(\\d{2})$", RegexOptions.None, 250)] private static partial Regex OffsetDigits();
     [GeneratedRegex("^[A-Za-z]{2,9},\\s*", RegexOptions.None, 250)] private static partial Regex WeekdayPrefix();
+    [GeneratedRegex("&([A-Za-z][A-Za-z0-9]{1,31});", RegexOptions.None, 250)] private static partial Regex NamedEntity();
 }
