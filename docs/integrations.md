@@ -48,6 +48,13 @@ EmberDeck connects only to your own Home Assistant in your network; it never cha
    which fires EmberDeck's event (see below). If the script does not exist yet, EmberDeck says so and shows it to copy.
 3. Add a **Home switches** widget and pick its entities in the widget's settings.
 
+**Finer control:** a long press on a light or fan in **Home switches** opens its finer controls: brightness, colour
+temperature or speed. Covers (blinds, shutters), thermostats and media players open them with a tap: open, stop, close
+and position; target temperature and mode; play/pause, skip and volume. EmberDeck offers only what Home Assistant
+reports for the device (supported features, temperature range and step, modes) and checks every value again before it
+calls Home Assistant; an empty value is refused instead of becoming 0. Garage doors, gates and doors (covers with that
+device class), locks and alarm panels are never offered. Room groups from Home Assistant areas are not built yet.
+
 **Security:**
 
 - The token is encrypted with Windows DPAPI for your Windows account and bound to the address. If you change the
@@ -106,7 +113,10 @@ EmberDeck makes no weather requests. Only the chosen place or its coordinates ar
 ## Discord
 
 **What you get:** the **Discord Stream** view and **Discord** widget show the voice channel you are in, who is talking,
-mute and deafen state, quick join for favourite channels and the call time.
+mute and deafen state, quick join for favourite channels and the call time. Tapping the widget opens **Discord on your
+deck**; under **Volume** you set your **Microphone (input)** and **Speakers (output)** and, in a call, the volume of
+each member or mute them for yourself. Member volume and mute are local to your Discord client, exactly like the
+right-click menu in Discord; nobody else hears a difference.
 
 Discord only lets applications that it has approved, or their own developers, use its local interface. That is why
 you create your own (free) Discord application once:
@@ -135,7 +145,9 @@ through Discord's local connection on your PC (it checks that it belongs to your
 **Limits:** without an application, EmberDeck can open Discord but shows no voice state. (If the game launcher
 *Console* is installed and has its own Discord application stored in Windows, EmberDeck uses that one until you enter
 yours.) Screen sharing ("Go Live")
-cannot be controlled through Discord's interface.
+cannot be controlled through Discord's interface. The volume controls use the voice permission EmberDeck already asks
+for (no new consent), but they are further writing use of an application Discord has not approved (see the note
+above).
 
 ### Streams on the panel
 
@@ -213,7 +225,7 @@ FPS with 1 % and 0.1 % lows and frame time.
 - **Library:** installed games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games
   appear automatically and can be started with a tap. Games without a launcher come from the Windows games list (the
   one Game Bar keeps). **Library** in the Gaming view or on the **Games** widget opens the **Game library**: search,
-  filter (installed, available, favourites, hidden), sort (name, last played, play time, launcher), **Group by
+  filter (installed, available, favourites, hidden), sort (last played, name, launcher), **Group by
   launcher**, favourites, **Rename or hide** and **Read the library again**. A game that is listed twice (for example
   by its launcher and by Windows) is shown once. Epic Games: both the new per-user launcher (December 2026) and the
   classic one are read from their local files; games start through the launcher. The launcher files are read again
@@ -253,6 +265,9 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   administrator rights). Values that are not available stay empty. If the PC has an integrated GPU next to a graphics
   card, the hardware widgets show the graphics card (the adapter with the most video memory); any other adapter can be
   picked in the widget's settings.
+- **Not read:** mainboard sensors (CPU and case fans, voltages, mainboard temperatures). Reading them needs a kernel driver in the app itself, and
+  EmberDeck runs without one (only the optional service reads the CPU package temperature). Without administrator
+  rights many CPU clock and core temperature sensors also stay empty; the sensor choice marks them with "no value".
 - **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
   PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics.
 - **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and
@@ -264,8 +279,12 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
 - **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
   Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report
   it to Windows, Logitech devices on LIGHTSPEED, Unifying or Bolt receivers and by cable (HID++ protocol), and the
-  battery of the PC itself. Devices with their own protocol (for example many Razer, Corsair or SteelSeries devices,
-  and some Logitech headsets) are listed as *Found, but not readable* instead of getting an estimated value. Older
+  battery of the PC itself. A list of wireless Razer mice (Mamba Wireless, Viper Ultimate, Viper V2 Pro, DeathAdder V2
+  Pro and V3 Pro, Basilisk X HyperSpeed, Basilisk Ultimate, Basilisk V3 Pro, Naga Pro) is asked for its level with
+  read-only queries; a value counts only when two readings agree. This follows public descriptions of Razer's protocol
+  and has not been tried with a real Razer mouse yet. Other devices with their own protocol (for example other Razer
+  devices, Corsair or SteelSeries devices, and some Logitech headsets) are listed as *Found, but not readable* instead
+  of getting an estimated value. Older
   Logitech devices that only report a voltage get a level from that voltage, marked with ≈. More manufacturers can be
   added as separate readers later.
 - **Power plans** are read and switched through Windows' power management functions (the same as **Control Panel →

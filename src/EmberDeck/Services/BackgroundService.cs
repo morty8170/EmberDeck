@@ -197,6 +197,9 @@ public sealed partial class BackgroundService
     /// <summary>Subscribed Wallpaper Engine items: title, kind, preview and the file EmberDeck can show.</summary>
     public object Wallpapers()
     {
+        // Wallpaper Engine installed (or its library added) after EmberDeck started: look again and map it now.
+        if (_workshop == null && (_workshop = FindWorkshop()) != null)
+            _core?.SetVirtualHostNameToFolderMapping(WallpaperHost, _workshop, CoreWebView2HostResourceAccessKind.DenyCors);
         if (_workshop == null) return new { available = false, items = Array.Empty<object>() };
         var items = new List<object>();
         foreach (var folder in Directory.EnumerateDirectories(_workshop))

@@ -37,7 +37,7 @@ public sealed class PeripheralBatteryService : IDisposable
 
     public PeripheralBatteryService(IReadOnlyList<IBatteryProvider>? providers = null, TimeSpan? providerTimeout = null)
     {
-        _providers = providers ?? [new BluetoothBatteryProvider(), new GameControllerBatteryProvider(), new LogitechHidppProvider(), new SystemBatteryProvider()];
+        _providers = providers ?? [new BluetoothBatteryProvider(), new GameControllerBatteryProvider(), new LogitechHidppProvider(), new RazerBatteryProvider(), new SystemBatteryProvider()];
         _providerTimeout = providerTimeout ?? TimeSpan.FromSeconds(12);
     }
 
@@ -89,6 +89,8 @@ public sealed class PeripheralBatteryService : IDisposable
                 unsupported = unsupported.DistinctBy(u => u.Name, StringComparer.OrdinalIgnoreCase).Where(u => !merged.Any(d => SameName(d.Name, u.Name))).Take(20).ToArray(),
                 at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 error = failed.Count == _providers.Count ? "Akkustände sind gerade nicht lesbar." : null,
+                // Providers that failed while others worked: their devices are missing, the widget says which.
+                failedProviders = failed.Count < _providers.Count ? failed.Distinct().ToArray() : [],
             };
             return _last;
         }
@@ -140,10 +142,13 @@ public sealed class PeripheralBatteryService : IDisposable
         var warn = widgets.Max(w => w["config"]?["batteryWarn"]?.GetValue<double>() ?? 20);
         foreach (var device in _devices)
         {
-            if (device.Level is not { } level || device.Type == "pc") continue;
-            if (level > warn || device.Charging == true) { _warned.Remove(device.Id); continue; }
-            if (_warned.ContainsKey(device.Id)) continue;
-            _warned[device.Id] = DateTimeOffset.UtcNow;
+            // A disconnected device keeps its last level: no warning from an old value.
+            if (device.Level is not { } level || device.Type == "pc" || !device.Connected) continue;
+            lock (_warned)
+            {
+                if (level > warn || device.Charging == true) { _warned.Remove(device.Id); continue; }
+                if (!_warned.TryAdd(device.Id, DateTimeOffset.UtcNow)) continue;
+            }
             notifications.Add($"battery:{device.Id}:{DateTimeOffset.UtcNow:yyyyMMddHH}", "Hardware", $"Akku fast leer: {device.Name}", $"Noch {level} %. Bald aufladen.", "normal");
         }
     }

@@ -33,7 +33,7 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
             foreach (var index in indices)
             {
                 var key = $"{device.ProductId:x4}:{index}";
-                var reading = await ReadDeviceAsync(device, index, key, token);
+                var reading = await ReadDeviceAsync(device, index, key, FeatureKey(path, key), token);
                 if (reading != null) { answered = true; result.Add(reading); _last[key] = reading; }
                 else if (_last.TryGetValue(key, out var old)) result.Add(old with { Connected = false });
                 if (indices.Count > 1 && reading == null && index > 1 && !_last.Keys.Any(k => k.StartsWith($"{device.ProductId:x4}:", StringComparison.Ordinal))) break;
@@ -45,9 +45,13 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
         return result;
     }
 
-    private async Task<BatteryDevice?> ReadDeviceAsync(HidDevice device, byte index, string key, CancellationToken token)
+    /// <summary>Feature indices belong to the device in that receiver slot on that receiver (HID path): a device swapped
+    /// into the same slot, or a second receiver of the same type, does not reuse them.</summary>
+    internal static string FeatureKey(string path, string key) => key + "@" + PeripheralBatteryService.StableId(path.ToLowerInvariant());
+
+    private async Task<BatteryDevice?> ReadDeviceAsync(HidDevice device, byte index, string key, string featureKey, CancellationToken token)
     {
-        if (!_features.TryGetValue(key, out var known))
+        if (!_features.TryGetValue(featureKey, out var known))
         {
             byte battery = 0; ushort feature = 0;
             foreach (var id in new ushort[] { 0x1004, 0x1000, 0x1001 })
@@ -60,10 +64,11 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
             var nameIndex = await device.RootFeatureAsync(index, 0x0005, token) ?? 0;
             var (title, type) = nameIndex != 0 ? await NameAsync(device, index, nameIndex, token) : (null, "other");
             known = (battery, feature, nameIndex, title ?? device.Product ?? "Logitech", type);
-            _features[key] = known;
+            _features[featureKey] = known;
         }
         var level = await BatteryAsync(device, index, known.Battery, known.Feature, token);
-        if (level == null) return null;
+        // No answer: asleep or another device now; the features are asked again next time.
+        if (level == null) { _features.Remove(featureKey); return null; }
         return new($"hidpp:{key}", known.Title, known.Type, index == 0xFF ? "usb" : "receiver", level.Value.Level, level.Value.Charging, true, Name, level.Value.Approximate);
     }
 
@@ -261,7 +266,20 @@ internal static class HidDevices
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { handle.Dispose(); return null; }
     }
 
-    /// <summary>Names of wireless-looking devices of other gaming vendors, read without opening them for I/O.</summary>
+    /// <summary>Vendor, product, feature report length and name of a HID collection, read on a handle without access rights
+    /// (no I/O is possible on it). Null when the collection cannot be read.</summary>
+    public static (ushort Vendor, ushort Product, int FeatureLength, string? Name)? Probe(string path)
+    {
+        using var handle = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (handle.IsInvalid) return null;
+        var attributes = new Attributes { Size = Marshal.SizeOf<Attributes>() };
+        if (!HidD_GetAttributes(handle, ref attributes) || !HidD_GetPreparsedData(handle, out var data)) return null;
+        try { return HidP_GetCaps(data, out var caps) == 0x00110000 ? (attributes.VendorID, attributes.ProductID, caps.FeatureReportByteLength, ProductString(handle)) : null; }
+        finally { HidD_FreePreparsedData(data); }
+    }
+
+    /// <summary>Names of wireless-looking devices of other gaming vendors, read without opening them for I/O. Razer
+    /// products on the battery allowlist are left out; <see cref="RazerBatteryProvider"/> reports them.</summary>
     public static IEnumerable<string> OtherWirelessProducts()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -271,6 +289,7 @@ internal static class HidDevices
             if (handle.IsInvalid) continue;
             var attributes = new Attributes { Size = Marshal.SizeOf<Attributes>() };
             if (!HidD_GetAttributes(handle, ref attributes) || !OtherVendors.TryGetValue(attributes.VendorID, out var vendor)) continue;
+            if (attributes.VendorID == RazerBatteryProvider.Vendor && RazerBatteryProvider.Models.ContainsKey(attributes.ProductID)) continue;
             var product = ProductString(handle);
             if (product == null || !System.Text.RegularExpressions.Regex.IsMatch(product, "wireless|receiver|dongle|2\\.4|hyperspeed|slipstream|lightspeed", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
             names.Add(product.StartsWith(vendor, StringComparison.OrdinalIgnoreCase) || vendor == "Wireless" ? product : vendor + " " + product);

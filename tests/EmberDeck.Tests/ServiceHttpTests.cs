@@ -71,19 +71,26 @@ public sealed class ServiceHttpTests
     [Fact]
     public async Task SpotifyKeepsTheLastListWhenLoadingFails()
     {
-        var limited = false;
-        using var scope = SpotifyScope(Spotify(request => limited && request.RequestUri!.AbsolutePath.EndsWith("/me/tracks")
-            ? FakeHttp.Json(new { error = new { status = 429 } }, HttpStatusCode.TooManyRequests)
+        HttpResponseMessage? failure = null;
+        using var scope = SpotifyScope(Spotify(request => failure != null && request.RequestUri!.AbsolutePath.EndsWith("/me/tracks")
+            ? failure
             : request.RequestUri!.AbsolutePath.EndsWith("/me/tracks")
                 ? FakeHttp.Json(new { items = new[] { new { track = new { uri = "spotify:track:abc", name = "Lied", duration_ms = 1000, artists = new[] { new { name = "Band" } } } } } })
                 : FakeHttp.Json(new { })));
         using var spotify = new SpotifyService();
         Assert.Single(JsonOptions.Node(await spotify.ReadAsync("liked", null))["items"]!.AsArray());
+        // An outage with an HTML error page (no JSON): the last list stays, with a readable reason.
         await spotify.ActAsync(new JsonObject { ["action"] = "like", ["uri"] = "spotify:track:abc" }); // marks the list as changed
-        limited = true;
+        failure = FakeHttp.Text("<html>Bad gateway</html>", "text/html", HttpStatusCode.BadGateway);
         var kept = JsonOptions.Node(await spotify.ReadAsync("liked", null));
         Assert.Single(kept["items"]!.AsArray());
-        Assert.False(string.IsNullOrEmpty(kept["stale"]?.GetValue<string>()));
+        Assert.Equal("Spotify ist gerade nicht erreichbar.", kept["stale"]?.GetValue<string>());
+        // A pause Spotify asks for: the last list stays with that reason.
+        await spotify.ActAsync(new JsonObject { ["action"] = "unlike", ["uri"] = "spotify:track:abc" });
+        failure = FakeHttp.Json(new { error = new { status = 429 } }, HttpStatusCode.TooManyRequests);
+        kept = JsonOptions.Node(await spotify.ReadAsync("liked", null));
+        Assert.Single(kept["items"]!.AsArray());
+        Assert.Equal("Spotify bittet um eine kurze Pause.", kept["stale"]?.GetValue<string>());
     }
 
     [Fact]
@@ -98,11 +105,18 @@ public sealed class ServiceHttpTests
     [Fact]
     public async Task SpotifyServerErrorsAndParallelRefreshesStayUnderControl()
     {
-        // An HTML error page from Spotify must fail as an error, never as data. (Its exact reason belongs to the tolerant
-        // error parsing that is still open; assert the text once that is done.) Parallel calls share one token renewal.
+        // An HTML error page from Spotify fails as an error with a readable reason, never as data or a parser message.
+        // Parallel calls share one token renewal.
         using (var scope = SpotifyScope(Spotify(_ => FakeHttp.Text("<html>Bad gateway</html>", "text/html", HttpStatusCode.BadGateway))))
         using (var spotify = new SpotifyService())
-            await Assert.ThrowsAnyAsync<Exception>(() => spotify.ReadAsync("devices", null));
+            Assert.Equal("Spotify ist gerade nicht erreichbar.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync("devices", null))).Message);
+        // The token endpoint answering with an HTML page during an outage: the same reason, and the sign-in is kept.
+        using (var scope = SpotifyScope(Spotify(_ => FakeHttp.Json(new { }), () => FakeHttp.Text("<html>busy</html>", "text/html", HttpStatusCode.ServiceUnavailable))))
+        using (var spotify = new SpotifyService())
+        {
+            Assert.Equal("Spotify ist gerade nicht erreichbar.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync("devices", null))).Message);
+            Assert.Equal("refresh-1", scope.Secrets["spotify-refresh"]);
+        }
 
         var http = Spotify(_ => FakeHttp.Json(new { devices = Array.Empty<object>() }), () => FakeHttp.Json(new { access_token = "access-2", expires_in = 3600, refresh_token = "refresh-2" }));
         using (var scope = SpotifyScope(http))
@@ -496,5 +510,23 @@ public sealed class ServiceHttpTests
         Assert.Equal(new (ushort, bool, bool)[] { (0xA2, false, false), (0xA0, false, false), (0x74, false, false), (0x74, true, false), (0xA0, true, false), (0xA2, true, false) }, keys);
         Assert.Contains(LauncherService.KeySequence("Win+D"), k => k is { Key: 0x5B, Extended: true });
         Assert.Throws<InvalidDataException>(() => LauncherService.KeySequence("Ctrl+Alt+Shift+Win+A+B"));
+    }
+
+    [Fact]
+    public void HotkeysKnowNavigationNumberPadAndMediaKeys()
+    {
+        // Arrows and the navigation block are extended keys; without the flag Windows reads them as number pad keys.
+        Assert.Equal(new (ushort, bool, bool)[] { (0xA4, false, false), (0x25, false, true), (0x25, true, true), (0xA4, true, false) }, LauncherService.KeySequence("Alt+Left"));
+        Assert.Contains(LauncherService.KeySequence("ctrl+delete"), k => k is { Key: 0x2E, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("Ctrl+PgDn"), k => k is { Key: 0x22, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("RCtrl+Num7"), k => k is { Key: 0x67, Extended: false });
+        Assert.Contains(LauncherService.KeySequence("RCtrl+Num7"), k => k is { Key: 0xA3, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("NumDivide"), k => k is { Key: 0x6F, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("PlayPause"), k => k is { Key: 0xB3, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("Strg+Space"), k => k.Key == 0x20);
+        Assert.Contains(LauncherService.KeySequence("Shift+F24"), k => k.Key == 0x87);
+        // Unknown names, layout-dependent punctuation and odd number forms stay refused.
+        foreach (var bad in new[] { "Ctrl+Num10", "F25", "F+05x", "Ctrl+Comma", "Ctrl+ä", "Num", "" })
+            Assert.Throws<InvalidDataException>(() => LauncherService.KeySequence(bad));
     }
 }

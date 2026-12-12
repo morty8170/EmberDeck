@@ -150,7 +150,11 @@ public sealed partial class GameService
     }
     internal static bool IndexReused(IReadOnlyList<GameEntry> known) => _lastIndex is { } last && ReferenceEquals(last.Known, known);
 
-    private static KnownGame[] Index(IReadOnlyList<GameEntry> known) => known.Select(g => new KnownGame(g, Root(g.InstallPath), Exes(g), !g.Id.StartsWith("win:", StringComparison.Ordinal))).ToArray();
+    // Games Windows reports or that were added by hand match only by their EXE: their folder may be a drive root or a
+    // collection folder, and then every program from there would count as that game.
+    private static KnownGame[] Index(IReadOnlyList<GameEntry> known) => known.Select(g => new KnownGame(g,
+        g.Id.StartsWith("win:", StringComparison.Ordinal) || g.Id.StartsWith("manual:", StringComparison.Ordinal) ? null : Root(g.InstallPath),
+        Exes(g), !g.Id.StartsWith("win:", StringComparison.Ordinal))).ToArray();
 
     private static (GameEntry? Game, int Tier) Match(ProcessView p, KnownGame[] index, string? steamApp)
     {
@@ -199,11 +203,14 @@ public sealed partial class GameService
         if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
         try { return Path.GetFullPath(path); } catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
     }
-    private static string? Root(string folder)
+    /// <summary>The install folder as a match root; a drive root or a folder directly below it ("D:\\Games") is too wide.</summary>
+    internal static string? Root(string folder)
     {
         if (string.IsNullOrWhiteSpace(folder)) return null;
         var normalized = Normalize(folder);
-        return Path.IsPathFullyQualified(normalized) ? normalized.TrimEnd('\\', '/') + '\\' : null;
+        if (!Path.IsPathFullyQualified(normalized)) return null;
+        var root = normalized.TrimEnd('\\', '/') + '\\';
+        return root.Count(c => c is '\\' or '/') < 3 ? null : root;
     }
     private static string[] Exes(GameEntry game)
     {

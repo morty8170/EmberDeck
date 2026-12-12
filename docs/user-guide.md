@@ -213,6 +213,15 @@ actions, optionally in groups. For safety:
 - News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
   a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
+A key combination joins keys with `+`, for example `Ctrl+Shift+M`, `Alt+Left` or `RCtrl+Num7` (up to five keys).
+Allowed are letters, digits, `F1`–`F24`, `Ctrl`/`Alt`/`Shift`/`Win` (also `RCtrl`, `RAlt`, `RShift`), the arrow keys
+`Up`/`Down`/`Left`/`Right`, `Home`/`End`/`PgUp`/`PgDn`, `Ins`/`Del`, `Tab`, `Space`, `Backspace`, `Enter`, `Esc`,
+`PrintScreen`, `Pause`, the number pad `Num0`–`Num9`, `NumPlus`, `NumMinus`, `NumMultiply`, `NumDivide`, `NumDecimal`
+and the media keys `PlayPause`, `NextTrack`, `PrevTrack`, `Stop`, `VolumeUp`, `VolumeDown`, `Mute`. Punctuation keys are
+left out because they sit in different places on different keyboard layouts. EmberDeck sends the keys with their real
+scan codes, so games that read the keyboard directly see them too. Windows does not let keys through to a window that
+runs as administrator; EmberDeck then says so instead of failing silently.
+
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
 **PC controls**, the menu bar and buttons from the widget builder. The confirm button only works after a short moment

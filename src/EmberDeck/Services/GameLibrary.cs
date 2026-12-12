@@ -24,8 +24,52 @@ public sealed partial class GameService
         {
             _refreshed = DateTimeOffset.UtcNow;
             _games = ReadAll();
+            if (DateTimeOffset.UtcNow - _pruned > TimeSpan.FromDays(1))
+            {
+                _pruned = DateTimeOffset.UtcNow;
+                var keep = _games.SelectMany(g => new[] { g.Id, "cover:" + g.Id, "icon:" + g.Id, "hero:" + g.Id }).Select(id => Path.GetFileName(CacheBase(id))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                _ = Task.Run(() => PruneArtwork(_cache, keep, DateTime.UtcNow));
+            }
         }
         return _games;
+    }
+    private DateTimeOffset _pruned;
+
+    /// <summary>Deletes cached artwork of games that are no longer in the library and was not written for 30 days (files
+    /// are named after a hash of the game id).</summary>
+    internal static int PruneArtwork(string folder, IReadOnlySet<string> keep, DateTime now)
+    {
+        var removed = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(folder))
+            {
+                if (keep.Contains(Path.GetFileNameWithoutExtension(file)) || now - File.GetLastWriteTimeUtc(file) <= TimeSpan.FromDays(30)) continue;
+                try { File.Delete(file); removed++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return removed;
+    }
+
+    /// <summary>Artwork Steam already keeps on this PC (appcache\\librarycache\\&lt;app&gt;, also one folder deeper as newer
+    /// Steam versions store it), found by its file name start, before anything is downloaded.</summary>
+    internal static string? LocalSteamArt(string steamRoot, string appId, params string[] names)
+    {
+        var cache = Path.Combine(steamRoot, "appcache", "librarycache");
+        var app = Path.Combine(cache, appId);
+        try
+        {
+            foreach (var name in names)
+            {
+                if (File.Exists(Path.Combine(cache, appId + "_" + name + ".jpg"))) return Path.Combine(cache, appId + "_" + name + ".jpg");
+                if (!Directory.Exists(app)) continue;
+                var found = Directory.EnumerateFiles(app, name + "*.jpg").Concat(Directory.EnumerateDirectories(app).SelectMany(d => Directory.EnumerateFiles(d, name + "*.jpg"))).Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+                if (found != null) return found;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return null;
     }
 
     /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after <see cref="LibraryLifetime"/>.</summary>
@@ -114,11 +158,18 @@ public sealed partial class GameService
         try
         {
             var steamId = id.StartsWith("steam:", StringComparison.Ordinal) ? id[6..] : null;
+            if (steamId != null && SteamRoot() is { } steamRoot && LocalSteamArt(steamRoot, steamId, "library_hero") is { } local
+                && Thumbnail(await File.ReadAllBytesAsync(local), 720) is { } localJpeg)
+            {
+                Directory.CreateDirectory(_cache);
+                await File.WriteAllBytesAsync(file, localJpeg);
+                return "data:image/jpeg;base64," + Convert.ToBase64String(localJpeg);
+            }
             var urls = new List<string>();
             if (GridKey() is { } key)
             {
                 var path = steamId != null ? $"heroes/steam/{steamId}" : null;
-                if (path == null && (await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)))?["data"]?.AsArray().FirstOrDefault()?["id"]?.ToString() is { } gridId)
+                if (path == null && MatchingGridId(await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)), game.Title) is { } gridId)
                     path = "heroes/game/" + gridId;
                 if (path != null)
                     foreach (var image in (await GridAsync(key, path))?["data"]?.AsArray().Take(2) ?? [])
@@ -153,14 +204,15 @@ public sealed partial class GameService
     private async Task<byte[]?> DownloadCoverAsync(GameEntry game)
     {
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
+        if (steamId != null && SteamRoot() is { } steamRoot && LocalSteamArt(steamRoot, steamId, "library_600x900_2x", "library_600x900") is { } local)
+            return await File.ReadAllBytesAsync(local);
         var urls = new List<string>();
         if (GridKey() is { } key)
         {
             var path = steamId != null ? $"grids/steam/{steamId}" : null;
             if (path == null)
             {
-                var search = await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title));
-                if (search?["data"]?.AsArray().FirstOrDefault()?["id"]?.ToString() is { } gridId) path = "grids/game/" + gridId;
+                if (MatchingGridId(await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)), game.Title) is { } gridId) path = "grids/game/" + gridId;
             }
             if (path != null)
                 foreach (var dimensions in new[] { "512x512,1024x1024", "600x900,342x482,660x930" })

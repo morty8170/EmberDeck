@@ -100,8 +100,25 @@ public static class LauncherService
     {
         var keys = target.Split('+').Select(ParseKey).ToArray();
         if (keys.Length is 0 or > 5) throw new InvalidDataException("Ungültige Tastenkombination.");
-        return [.. keys.Select(k => ((ushort)k, false, k == 0x5B)), .. keys.Reverse().Select(k => ((ushort)k, true, k == 0x5B))];
+        return [.. keys.Select(k => ((ushort)k, false, ExtendedKeys.Contains(k))), .. keys.Reverse().Select(k => ((ushort)k, true, ExtendedKeys.Contains(k)))];
     }
+    /// <summary>Keys that sit in the extended block of the keyboard (E0 scan codes): without the flag Windows reads the
+    /// arrow keys as the number pad's 8/2/4/6 and Delete as the number pad's comma.</summary>
+    private static readonly HashSet<byte> ExtendedKeys = [0x5B, 0xA3, 0xA5, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x6F, 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3];
+    /// <summary>Key names a hotkey shortcut may use (case does not matter). Layout-dependent punctuation keys are left out
+    /// on purpose: their virtual key differs between keyboard layouts.</summary>
+    private static readonly Dictionary<string, byte> NamedKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CTRL"] = 0xA2, ["STRG"] = 0xA2, ["LCTRL"] = 0xA2, ["RCTRL"] = 0xA3, ["ALT"] = 0xA4, ["LALT"] = 0xA4, ["RALT"] = 0xA5, ["ALTGR"] = 0xA5,
+        ["SHIFT"] = 0xA0, ["LSHIFT"] = 0xA0, ["RSHIFT"] = 0xA1, ["WIN"] = 0x5B,
+        ["ENTER"] = 0x0D, ["ESC"] = 0x1B, ["TAB"] = 0x09, ["SPACE"] = 0x20, ["BACKSPACE"] = 0x08,
+        ["UP"] = 0x26, ["DOWN"] = 0x28, ["LEFT"] = 0x25, ["RIGHT"] = 0x27,
+        ["HOME"] = 0x24, ["END"] = 0x23, ["PGUP"] = 0x21, ["PAGEUP"] = 0x21, ["PGDN"] = 0x22, ["PAGEDOWN"] = 0x22,
+        ["INS"] = 0x2D, ["INSERT"] = 0x2D, ["DEL"] = 0x2E, ["DELETE"] = 0x2E, ["PRINTSCREEN"] = 0x2C, ["PAUSE"] = 0x13,
+        ["NUMMULTIPLY"] = 0x6A, ["NUMPLUS"] = 0x6B, ["NUMMINUS"] = 0x6D, ["NUMDECIMAL"] = 0x6E, ["NUMDIVIDE"] = 0x6F,
+        ["PLAYPAUSE"] = 0xB3, ["NEXTTRACK"] = 0xB0, ["PREVTRACK"] = 0xB1, ["STOP"] = 0xB2,
+        ["VOLUMEUP"] = 0xAF, ["VOLUMEDOWN"] = 0xAE, ["MUTE"] = 0xAD,
+    };
     /// <summary>Sends the whole sequence atomically with SendInput, with the scan code of every key.</summary>
     private static void SendKeys((ushort Key, bool Up, bool Extended)[] sequence)
     {
@@ -124,7 +141,14 @@ public static class LauncherService
         using (token)
             return GetTokenInformation(token, 20, out var elevated, sizeof(int), out _) && elevated != 0; // TokenElevation
     }
-    private static byte ParseKey(string key) => key.Trim().ToUpperInvariant() switch { "CTRL" => 0xA2, "ALT" => 0xA4, "SHIFT" => 0xA0, "WIN" => 0x5B, "ENTER" => 0x0D, "ESC" => 0x1B, var s when s.Length == 1 && char.IsAsciiLetterOrDigit(s[0]) => (byte)s[0], var s when s.StartsWith('F') && int.TryParse(s[1..], out var n) && n is >= 1 and <= 24 => (byte)(0x6F + n), _ => throw new InvalidDataException("Nicht unterstützte Taste.") };
+    private static byte ParseKey(string key) => key.Trim().ToUpperInvariant() switch
+    {
+        var s when NamedKeys.TryGetValue(s, out var named) => named,
+        var s when s.Length == 1 && char.IsAsciiLetterOrDigit(s[0]) => (byte)s[0],
+        var s when s.StartsWith('F') && int.TryParse(s.AsSpan(1), System.Globalization.NumberStyles.None, null, out var n) && n is >= 1 and <= 24 => (byte)(0x6F + n),
+        var s when s.StartsWith("NUM", StringComparison.Ordinal) && s.Length == 4 && char.IsAsciiDigit(s[3]) => (byte)(0x60 + s[3] - '0'),
+        _ => throw new InvalidDataException("Nicht unterstützte Taste."),
+    };
     /// <summary>Marks a start by Windows sign-in, so EmberDeck can stay closed without its panel.</summary>
     public const string AutostartArgument = "--autostart";
     private static string AutostartCommand => "\"" + Environment.ProcessPath + "\" " + AutostartArgument;

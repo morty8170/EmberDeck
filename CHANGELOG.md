@@ -29,6 +29,19 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Audio profiles: save output device, microphone, device volumes and app volumes under a name in the **Mixer** and
   apply them with one tap, automatically when switching to a chosen view, or as a button or long-press action. Missing
   devices and apps without sound are skipped and named.
+- Key combination shortcuts know more keys: arrow keys, Home/End/Page Up/Page Down, Insert/Delete, Tab, Space,
+  Backspace, the number pad, the right-hand modifier keys and the media keys. The shortcut dialog lists them.
+- Discord (optional): **Discord on your deck** has **Volume** controls for your microphone and speakers and, in a call,
+  a volume slider and a mute button for each member (local to your Discord, as in Discord itself). No new Discord
+  permission is needed.
+- **Batteries** widget: battery level and charging state of a list of wireless Razer mice (Mamba Wireless, Viper
+  Ultimate, Viper V2 Pro, DeathAdder V2 Pro and V3 Pro, Basilisk X HyperSpeed, Basilisk Ultimate, Basilisk V3 Pro,
+  Naga Pro). EmberDeck only asks for the battery, never changes a setting, and has not been able to try this with a real
+  Razer mouse yet.
+- Home Assistant (optional): finer control in **Home switches**. A long press on a light or fan sets brightness, colour
+  temperature or speed; covers, thermostats and media players open their controls with a tap (position, target
+  temperature and mode, play/pause, skip, volume). Only what the device reports is offered, every value is checked
+  before Home Assistant is called, and garage doors, gates, doors and locks are never offered.
 
 ### Changed
 
@@ -148,6 +161,20 @@ behaviour; a patch version (0.x.y) only fixes things.
   the arrow keys (5 s), Home and End.
 - Discord: a followed text channel keeps receiving new messages after a quiet reconnect; cached avatars are limited in
   memory and deleted after 90 days without use.
+- **Batteries** widget: when one source fails (for example Bluetooth), the widget names it instead of its devices
+  silently missing; disconnected devices no longer warn from their last level.
+- **Picture frame**: large photos are scaled while they are read (much less memory); in folders with more than 5000
+  pictures the frame says that it shows 5000.
+- Game artwork comes first from Steam's own cache on this PC; SteamGridDB covers are only taken for a matching title;
+  old artwork of games no longer installed is cleaned up after 30 days.
+- Network widget: shows the adapter Windows uses for the internet (not the one with the fastest link, for example
+  with a VPN); "network total" no longer counts virtual adapters twice.
+- Sleep timer: "after this track" says when the track length is unknown (up to 1 hour); if EmberDeck ends during a
+  fade, the apps get their volume back at the next start.
+- Window switcher: a window of a program with higher rights (for example Task Manager) reports that Windows does not
+  let EmberDeck control it, instead of silently doing nothing.
+- The sensor choice marks sensors without a value ("no value", needs administrator rights); the documentation names
+  the sensors EmberDeck does not read (mainboard, fans, voltages).
 - **Weather**: the position goes to Open-Meteo rounded to about 1 km, and the place search waits for a short pause in
   typing.
 - **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need
@@ -381,6 +408,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   instead of the raw profile text whose wording and order the profile decided. Hidden and direction-changing
   characters stay visible, characters outside plain ASCII are highlighted, and umlauts in labels are readable again.
 - Games added by hand that come with an imported profile now ask once before they start, like imported shortcuts.
+- Automatic modes: a moment without a foreground window counted as a program called "Idle".
+- Games found by Windows in a drive root or a collection folder could make every program from there count as that game.
+- Wallpaper Engine installed after EmberDeck started was only found after a restart.
 
 ## [0.25.2] - 2026-12-12
 

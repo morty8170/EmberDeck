@@ -56,6 +56,15 @@ public sealed class NetworkService
         _recent.Clear(); _lossInternet = 0;
     }
 
+    /// <summary>The adapter Windows uses for the internet (best route to 1.1.1.1), so a VPN or a second connection with a
+    /// faster link does not show the wrong adapter; null when Windows does not say (then the fastest one is used).</summary>
+    private static int? DefaultRouteIndex()
+    {
+        try { return GetBestInterface(BitConverter.ToUInt32(IPAddress.Parse("1.1.1.1").GetAddressBytes(), 0), out var index) == 0 ? (int)index : null; }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+    [System.Runtime.InteropServices.DllImport("iphlpapi.dll")] private static extern int GetBestInterface(uint destination, out uint index);
+
     /// <summary>How long the chosen adapter is kept; reading the gateways of all adapters is the expensive part of a
     /// read. A network change (address, availability) or a vanished adapter chooses again at once.</summary>
     internal static readonly TimeSpan AdapterCache = TimeSpan.FromSeconds(10);
@@ -67,15 +76,17 @@ public sealed class NetworkService
         NetworkChange.NetworkAddressChanged += (_, _) => _networkChanged = true;
         NetworkChange.NetworkAvailabilityChanged += (_, _) => _networkChanged = true;
     }
-    /// <summary>The fastest adapter with an IPv4 gateway and that gateway, or nulls.</summary>
+    /// <summary>The adapter with an IPv4 gateway that Windows uses for the internet (else the fastest one) and that
+    /// gateway, or nulls.</summary>
     private (string? AdapterId, IPAddress? Gateway, DateTimeOffset At) Choose(NetworkSnapshot.Adapter[] adapters, DateTimeOffset now)
     {
         AdapterLookups++;
+        var route = DefaultRouteIndex();
         var adapter = adapters
             .Where(a => a.Interface.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
             .Select(a => (n: a.Interface, props: a.Interface.GetIPProperties()))
             .Where(x => x.props.GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
-            .OrderByDescending(x => x.n.Speed).FirstOrDefault();
+            .OrderByDescending(x => route != null && x.props.GetIPv4Properties()?.Index == route).ThenByDescending(x => x.n.Speed).FirstOrDefault();
         return (adapter.n?.Id, adapter.n == null ? null : adapter.props.GatewayAddresses.First(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).Address, now);
     }
 

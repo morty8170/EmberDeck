@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, CalendarDays, Clapperboard, Fan, Lightbulb, LoaderCircle, MonitorUp,
-  Pause, Play, Plus, RotateCcw, Router, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
+  AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, Lightbulb, LoaderCircle, MonitorUp,
+  Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
 } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { AudioDevices, Empty } from "./widgets";
@@ -13,6 +13,8 @@ import { usePingDemand } from "./pingDemand";
 import { useCardSize, useDemand } from "./featureHooks";
 import { eventTime } from "./calendarTime";
 import { startPolling } from "./polling";
+import { HaFineControlSheet, useHold } from "./HaFineControl";
+import { fineControls, opensOnTap, type HaControl } from "./haControls";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -26,10 +28,38 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
 }
 
 /* ---------- Home Assistant switches and scenes ---------- */
-const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow };
+const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow, cover: Blinds, climate: Thermometer, media_player: Speaker };
+/** State line of a tile: covers, thermostats and players say what they do; switches say on or off. */
+function controlState(c: HaControl): string {
+  if (c.state === "unavailable") return t("Nicht erreichbar");
+  if (c.domain === "scene") return t("Starten");
+  if (c.domain === "script") return t("Ausführen");
+  if (c.domain === "cover") return c.attributes?.current_position !== undefined ? t("{percent} % offen", { percent: c.attributes.current_position }) : c.state === "closed" ? t("Geschlossen") : c.state === "opening" ? t("Öffnet …") : c.state === "closing" ? t("Schließt …") : t("Offen");
+  if (c.domain === "climate") return c.attributes?.temperature !== undefined ? t("Ziel {value} °C", { value: c.attributes.temperature.toLocaleString(locale()) }) : c.state === "off" ? t("Aus") : t("An");
+  if (c.domain === "media_player") return c.state === "playing" ? t("Spielt") : c.state === "paused" ? t("Pausiert") : c.state === "off" ? t("Aus") : t("Bereit");
+  return c.state === "on" ? t("An") : t("Aus");
+}
+/** One switch tile: a tap switches (or opens the finer controls for covers, thermostats and players), a long press opens
+ * the finer controls where Home Assistant reports any. */
+function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaControl; pending: boolean; onToggle: () => void; onOpen: () => void }) {
+  const Icon = domainIcons[control.domain] ?? ToggleRight;
+  const action = control.domain === "scene" || control.domain === "script";
+  const on = control.state === "on" || control.state === "open" || control.state === "playing" || (control.domain === "climate" && control.state !== "off");
+  const fine = !!fineControls(control) || opensOnTap(control.domain);
+  const hold = useHold(() => { if (fine) onOpen(); });
+  return <button className={`home-control ${on ? "on" : ""} ${pending ? "pending" : ""}`} aria-pressed={action || opensOnTap(control.domain) ? undefined : control.state === "on"}
+    aria-haspopup={fine ? "dialog" : undefined} aria-description={fine && !opensOnTap(control.domain) ? t("Lange drücken für Feinsteuerung") : undefined}
+    disabled={control.state === "unavailable"} {...(fine ? hold.handlers : {})}
+    onClick={() => { if (hold.fired.current) { hold.fired.current = false; return; } if (opensOnTap(control.domain)) onOpen(); else onToggle(); }}>
+    <Icon size={24} />
+    <span>{control.name}</span>
+    <small>{controlState(control)}</small>
+  </button>;
+}
 export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const { snapshot, run } = useDeck();
   const [pending, setPending] = useState<Record<string, number>>({});
+  const [open, setOpen] = useState<string | null>(null);
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
   if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.")} action={() => openGuidePage("ha")} />;
@@ -40,20 +70,14 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
     // Home Assistant answers each command: a refusal shows its reason (toast) and the tile is released at once.
     if (await run("ha.toggle", { entity: id })) window.setTimeout(done, 2500); else done();
   };
+  const sheet = open ? controls.find((c) => c.id === open) : undefined;
   return <div className="home-controls">
     {selected.map((id) => {
       const control = controls.find((c) => c.id === id);
       if (!control) return <div key={id} className="home-control missing"><span>{id}</span><small>{t("Nicht gefunden")}</small></div>;
-      const Icon = domainIcons[control.domain] ?? ToggleRight;
-      const action = control.domain === "scene" || control.domain === "script";
-      const on = control.state === "on";
-      return <button key={id} className={`home-control ${on ? "on" : ""} ${pending[id] ? "pending" : ""}`} aria-pressed={action ? undefined : on}
-        disabled={control.state === "unavailable"} onClick={() => void toggle(id)}>
-        <Icon size={24} />
-        <span>{control.name}</span>
-        <small>{control.state === "unavailable" ? t("Nicht erreichbar") : action ? (control.domain === "scene" ? t("Starten") : t("Ausführen")) : on ? t("An") : t("Aus")}</small>
-      </button>;
+      return <HomeControlTile key={id} control={control} pending={!!pending[id]} onToggle={() => void toggle(id)} onOpen={() => setOpen(id)} />;
     })}
+    {sheet && <HaFineControlSheet control={sheet} onClose={() => setOpen(null)} />}
   </div>;
 }
 

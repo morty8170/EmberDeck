@@ -50,6 +50,14 @@ deine Automationen.
 4. Ein Widget **Home-Schalter** hinzufügen und im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen
    wählen. Termine zeigt das Widget **Kalender**, sobald in Home Assistant ein Kalender eingerichtet ist.
 
+**Feinsteuerung:** Langes Drücken auf ein Licht oder einen Ventilator in **Home-Schalter** öffnet die Feinsteuerung:
+Helligkeit, Farbtemperatur oder Stufe. Rollläden, Thermostate und Mediaplayer öffnen sie mit einem Tipp: öffnen,
+anhalten, schließen und Position; Zieltemperatur und Modus; Wiedergabe/Pause, Springen und Lautstärke. EmberDeck bietet
+nur an, was Home Assistant für das Gerät meldet (unterstützte Funktionen, Temperaturbereich und Schrittweite, Modi), und
+prüft jeden Wert vor dem Aufruf noch einmal; ein leerer Wert wird abgelehnt statt zu 0 zu werden. Garagentore, Tore und
+Türen (Rollläden mit dieser Geräteklasse), Schlösser und Alarmanlagen werden nie angeboten. Raumgruppen aus den
+Bereichen von Home Assistant gibt es noch nicht.
+
 **Sicherheit:**
 
 - Der Token wird mit Windows DPAPI für dein Windows-Konto verschlüsselt und an die Adresse gebunden. Änderst du die
@@ -103,7 +111,11 @@ Zeitüberschreitung, Token ungültig). Siehe [Fehlerbehebung](troubleshooting.md
 ## Discord
 
 **Was du bekommst:** Die Ansicht **Discord Stream** und das Widget **Discord** zeigen deinen Sprachkanal, wer gerade
-spricht, ob Mikrofon oder Ton stumm sind, Schnellbeitritt zu Lieblingskanälen und die Gesprächsdauer.
+spricht, ob Mikrofon oder Ton stumm sind, Schnellbeitritt zu Lieblingskanälen und die Gesprächsdauer. Ein Tipp auf
+das Widget öffnet **Discord auf deinem Deck**; unter **Lautstärke** stellst du **Mikrofon (Eingang)** und
+**Lautsprecher (Ausgang)** ein und im Gespräch die Lautstärke jedes Teilnehmers oder schaltest ihn für dich stumm.
+Teilnehmer-Lautstärke und -Stumm gelten nur in deinem Discord, genau wie das Rechtsklick-Menü in Discord; die anderen
+hören keinen Unterschied.
 
 Discord lässt nur Anwendungen, die es freigegeben hat, oder deren eigene Entwickler an seine lokale Schnittstelle.
 Deshalb legst du einmal eine eigene, kostenlose Discord-Anwendung an. Das dauert etwa drei Minuten.
@@ -133,7 +145,9 @@ andere Dienste. **Entfernen** löscht die gespeicherte Anwendung; im Developer P
 
 **Grenzen:** Ohne Anwendung kann EmberDeck Discord öffnen, zeigt aber keinen Sprachkanal. (Ist der Spiele-Launcher
 *Console* installiert und hat er eine eigene Discord-Anwendung in Windows gespeichert, nutzt EmberDeck diese, bis du
-deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die Discord-Schnittstelle nicht steuern.
+deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die Discord-Schnittstelle nicht steuern. Die
+Lautstärkeregler nutzen die Sprachberechtigung, die EmberDeck ohnehin anfragt (keine neue Zustimmung), sind aber
+weitere schreibende Nutzung einer Anwendung, die Discord nicht freigegeben hat (siehe Hinweis oben).
 
 ### Streams aufs Panel
 

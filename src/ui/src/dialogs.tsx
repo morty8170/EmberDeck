@@ -494,10 +494,9 @@ export function WidgetSettings({
                     <strong>{t(sensor.name)}</strong>
                     <small>{sensor.group}</small>
                   </span>
-                  <span>
-                    {sensor.value === null ? "—" : sensor.value.toFixed(1)}{" "}
-                    {sensor.unit}
-                  </span>
+                  {/* Without administrator rights many CPU clock and core sensors have no value: say why instead of "—". */}
+                  {sensor.value === null ? <span className="muted" title={t("Dieser Sensor liefert ohne Administratorrechte (bzw. ohne den EmberDeck-Dienst) keinen Wert.")}>{t("kein Wert")}</span>
+                    : <span>{sensor.value.toFixed(1)}{" "}{sensor.unit}</span>}
                 </label>
               ))}
           </div>
@@ -1628,6 +1627,7 @@ function ShortcutSettings() {
                 <button className="secondary-button" onClick={() => void browse()}><FolderOpen size={18} />{t("Durchsuchen")}</button>
               )}
             </div>
+            {draft.type === "hotkey" && <small className="muted">{t("Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.")}</small>}
           </label>
         )}
         <Toggle label={t("Vor dem Ausführen bestätigen")} checked={draft.confirm ?? false} onChange={(confirm) => setDraft({ ...draft, confirm })}

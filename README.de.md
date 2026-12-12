@@ -87,7 +87,7 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 | --- | --- |
 | **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster (im Hochformat 6 × 12, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, automatisches Speichern. |
 | **34 Widget-Arten** | Uhr (digital oder analog, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, AI Development, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
-| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet und EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
+| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet und EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger, eine Liste kabelloser Razer-Mäuse), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
 | **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern; speichert Audioprofile (Ausgabe, Mikrofon und Lautstärken mit einem Tipp, auf Wunsch je Ansicht); ein Sleep-Timer pausiert die Musik (auf Wunsch langsam leiser). Optionale Spotify-Erweiterung mit Warteschlange, Playlists (öffnen und ab jedem Titel abspielen), Lieblingssongs und Geräten. |
 | **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
@@ -103,9 +103,9 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 
 | Integration | Was sie bringt | Was du brauchst |
 | --- | --- | --- |
-| [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
+| [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Licht dimmen, Rollläden, Thermostate und Lautsprecher einstellen (geprüft gegen das, was das Gerät meldet), Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
 | [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
-| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt; einen Stream im Pop-out-Fenster aufs Panel holen; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
+| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt, Lautstärke für Mikrofon, Lautsprecher und einzelne Teilnehmer; einen Stream im Pop-out-Fenster aufs Panel holen; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
 | [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel, Nutzungslimits | Die offiziellen CLI-Programme, installiert und angemeldet |
 | [Besseres Spiel-Artwork](docs/integrations.md#games-and-fps) | Cover und breite Bilder von SteamGridDB | Einen kostenlosen SteamGridDB-API-Schlüssel |
 | [GitHub](docs/integrations.de.md#github) | Sterne, Downloads je Release, Issues, Pull Requests und Actions-Builds beliebiger Repositories; Fehler oder Wünsche melden | Für öffentliche Repositories nichts; ein Token für mehr Abfragen, private Repositories und direktes Anlegen von Issues |
@@ -187,8 +187,10 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
   AMD-Prozessor ausprobiert.
 - Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
   Textkanäle lassen sich nur lesen; einen erlaubten Weg zum Senden bietet Discord für EmberDeck nicht.
-- Akkustände kommen nur von Geräten, die sie Windows melden (Bluetooth, Controller), oder die Logitechs HID++ sprechen;
-  andere Funkgeräte (etwa Razer, Corsair, SteelSeries) erscheinen als „nicht lesbar“, statt geschätzt zu werden.
+- Akkustände kommen nur von Geräten, die sie Windows melden (Bluetooth, Controller), die Logitechs HID++ sprechen oder
+  auf einer Liste kabelloser Razer-Mäuse stehen (nach öffentlicher Protokollbeschreibung, noch nicht mit echter Maus
+  geprüft); andere Funkgeräte (etwa weitere Razer-Geräte, Corsair, SteelSeries) erscheinen als „nicht lesbar“, statt
+  geschätzt zu werden.
 - Die neuen Widgets und Integrationen sind mit automatischen Layout-Tests und Demodaten geprüft; GitHub, Feeds, Kurse,
   Steam, Spotify und Discord-Textkanäle brauchen noch Prüfungen mit echten Konten (siehe [BUGS.md](BUGS.md)).
 - Releases sind noch nicht signiert (ein öffentlich vertrauenswürdiges Zertifikat ist in Arbeit, noch ohne Termin). Mit

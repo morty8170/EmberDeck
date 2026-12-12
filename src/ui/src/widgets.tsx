@@ -83,6 +83,7 @@ import { sortGames } from "./gameLibrary";
 import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
 import { forecastStart, weatherStaleNote } from './weather';
 import { fitVoiceGrid, type VoiceLayout } from "./voice";
+import { DiscordVolumes } from "./DiscordVolume";
 export const stepLabel = (step: string | undefined) =>
   step
     ? ((
@@ -1317,7 +1318,8 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
           {discord.voice?.id && <button disabled={busy} onClick={() => void action("leave")}><PhoneOff/><span>{t("Gespräch verlassen")}</span></button>}
         </div>
         {expanded && <div className="discord-browser">
-          {server && <section><h4>{t("Sprachkanäle")}{guildName && " · " + guildName}</h4>{channelList}</section>}
+          {audio && <DiscordVolumes audio={audio} members={inCall ? members : []} self={discord.user?.id} />}
+          {server &&<section><h4>{t("Sprachkanäle")}{guildName && " · " + guildName}</h4>{channelList}</section>}
           {favorites.length > 0 && <section><h4>{t("Favoriten")}</h4><div className="discord-channel-list">
             {favorites.map(channel => <ChannelRow key={channel.id} name={channel.name} subtitle={channel.id === discord.voice?.id ? t("Verbunden") : channel.guildName}
               icon={<GuildBadge name={channel.guildName} icon={serverIcon(channel.guildId)}/>} active={channel.id === discord.voice?.id} favorite busy={busy}

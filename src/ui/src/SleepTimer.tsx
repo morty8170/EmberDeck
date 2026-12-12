@@ -48,7 +48,7 @@ export function SleepTimerPanel({ compact = false }: { compact?: boolean }) {
       <div className="sleep-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
         {state.fading ? <Volume1 size={20} /> : <MoonStar size={20} />}
         <strong aria-live="off">{clock(left)}</strong>
-        <small>{state.paused ? t("Angehalten") : state.fading ? t("Wird leiser …") : state.mode === "track" ? t("Nach diesem Titel") : endsAt ? t("Stoppt um {time}", { time: endsAt }) : ""}</small>
+        <small>{state.paused ? t("Angehalten") : state.fading ? t("Wird leiser …") : state.mode === "track" ? (state.estimated ? t("Nach diesem Titel (bis zu 1 Std., Länge unbekannt)") : t("Nach diesem Titel")) : endsAt ? t("Stoppt um {time}", { time: endsAt }) : ""}</small>
       </div>
       <div className="sleep-actions">
         {state.paused ? <button className="play-button" aria-label={t("Sleep-Timer fortsetzen")} onClick={() => void run("sleep.resume")}><Play size={24} /></button>

@@ -106,6 +106,8 @@ const typeIcons: Record<string, ComponentType<{ size?: number; strokeWidth?: num
   mouse: Mouse, keyboard: Keyboard, headset: Headphones, controller: Gamepad2, speaker: Speaker, phone: Smartphone, pc: Laptop, other: Bluetooth,
 };
 const typeLabel = (type: string) => ({ mouse: t("Maus"), keyboard: t("Tastatur"), headset: t("Headset"), controller: t("Controller"), speaker: t("Lautsprecher"), phone: t("Telefon"), pc: t("Dieser PC") } as Record<string, string>)[type] ?? t("Gerät");
+/** Readable names of the battery sources a widget may report as failed. */
+const providerLabel = (p: string) => ({ "Windows.Gaming.Input": t("Controller"), "Logitech HID++": "Logitech", Windows: t("Dieser PC") } as Record<string, string>)[p] ?? p;
 const connectionLabel = (c: string) => ({ bluetooth: "Bluetooth", receiver: t("Funkempfänger"), usb: t("Kabel"), wireless: t("Kabellos"), system: t("Eingebaut") } as Record<string, string>)[c] ?? c;
 function BatteryIcon({ level, charging }: { level: number | null; charging: boolean | null }) {
   if (charging) return <BatteryCharging size={18} />;
@@ -176,6 +178,7 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
       </span>;
     })}</div>
       : <div className="battery-list">{devices.map((d) => <BatteryRow key={d.id} device={d} warn={warn} />)}</div>}
+    {!!state.failedProviders?.length && <small className="muted battery-failed" role="status">{t("Nicht lesbar: {names}", { names: state.failedProviders.map(providerLabel).join(", ") })}</small>}
     {!compact && !!state.unsupported.length && <button className="text-button battery-help-link" onClick={() => setHelp(true)}><CircleHelp size={15} />{state.unsupported.length === 1 ? t("Ein weiteres Gerät nicht lesbar") : t("{n} weitere Geräte nicht lesbar", { n: state.unsupported.length })}</button>}
     {helpDialog}
   </div>;

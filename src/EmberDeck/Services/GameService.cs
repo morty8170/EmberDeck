@@ -51,6 +51,14 @@ public sealed partial class GameService : IDisposable
         _failed.Clear();
         return Status();
     }
+    /// <summary>The SteamGridDB game of a title search only when its name is the same title (marks, case and punctuation
+    /// aside); the first hit of an ambiguous or folder-made title would show a wrong cover.</summary>
+    internal static string? MatchingGridId(JsonNode? search, string title)
+    {
+        static string Key(string? text) => new((text ?? "").ToLowerInvariant().Replace("™", "").Replace("®", "").Replace("©", "").Where(char.IsLetterOrDigit).ToArray());
+        var wanted = Key(title);
+        return wanted.Length == 0 ? null : (search?["data"] as JsonArray ?? []).FirstOrDefault(hit => Key(hit?["name"]?.ToString()) == wanted)?["id"]?.ToString();
+    }
     /// <summary>The stored key, unless SteamGridDB refused it.</summary>
     private static string? GridKey() => InvalidKey ? null : CredentialStore.Read("steamgriddb-key");
 
@@ -130,8 +138,7 @@ public sealed partial class GameService : IDisposable
             string? gridId = null;
             if (steamId == null)
             {
-                var search = await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title));
-                gridId = search?["data"]?.AsArray().FirstOrDefault()?["id"]?.ToString();
+                gridId = MatchingGridId(await GridAsync(key, "search/autocomplete/" + Uri.EscapeDataString(game.Title)), game.Title);
             }
             foreach (var kind in new[] { "heroes", "grids" })
             {

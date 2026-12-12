@@ -25,7 +25,7 @@ export const limits = {
 } as const;
 
 /* ---------------- host state in the snapshot ---------------- */
-export interface SleepTimerState { active: boolean; mode: "time" | "track"; paused: boolean; endsAt?: number | null; left: number; total: number; fade: number; fading: boolean }
+export interface SleepTimerState { active: boolean; mode: "time" | "track"; paused: boolean; endsAt?: number | null; left: number; total: number; fade: number; fading: boolean; estimated?: boolean }
 export interface Drive {
   letter: string; label: string; format: string; total: number; free: number;
   /** "nvme" | "ssd" | "hdd" | "usb" | "network" | "unknown" */
@@ -47,7 +47,7 @@ export interface BatteryDevice {
   /** Levels only in steps (e.g. 3 bars) or estimated from the voltage. */
   approximate?: boolean;
 }
-export interface BatteryState { devices: BatteryDevice[]; unsupported: { name: string; reason: string }[]; at: number; error?: string | null }
+export interface BatteryState { devices: BatteryDevice[]; unsupported: { name: string; reason: string }[]; at: number; error?: string | null; failedProviders?: string[] }
 export interface PowerPlan { id: string; name: string; builtIn?: boolean }
 export interface PowerPlanState { active: string | null; plans: PowerPlan[]; error?: string | null }
 

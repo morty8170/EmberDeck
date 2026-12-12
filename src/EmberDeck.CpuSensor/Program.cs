@@ -66,6 +66,7 @@ internal sealed class CpuSensorService : ServiceBase
             {
                 var vendor = Detect();
                 var model = vendor == Vendor.AmdZen ? ProcessorName() : null;
+                var misses = 0;
                 while (!stop.IsCancellationRequested)
                 {
                     // Nothing is measured or written while no app asks (no registry writes around the clock).
@@ -101,7 +102,8 @@ internal sealed class CpuSensorService : ServiceBase
                     readings.SetValue(CpuSample.ValueName, CpuSample.Pack(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), temperature), RegistryValueKind.QWord);
                     if (failure != null) readings.SetValue(CpuSample.ErrorName, failure, RegistryValueKind.String);
                     demand.Published();
-                    await Task.Delay(TimeSpan.FromSeconds(temperature.HasValue ? 2 : 5), stop);
+                    misses = temperature.HasValue ? 0 : misses + 1;
+                    await Task.Delay(CpuSample.RetryDelay(vendor != Vendor.Other, misses), stop);
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

@@ -217,8 +217,11 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
   minute while it is shown. Some Logitech headsets use their own protocol and stay unreadable.
 - **Bluetooth:** EmberDeck shows the same level as **Windows Settings → Bluetooth & devices**. If Windows shows none,
   the device does not report one.
-- Devices of other manufacturers with their own software (for example many Razer, Corsair or SteelSeries devices) are
-  not supported yet.
+- **Razer:** only the wireless mice listed in the [integrations guide](integrations.md#hardware-sensors) are read. Move
+  the mouse so it wakes up; a mouse that does not answer three times in a row is asked again after 15 minutes. This
+  has not been tried with a real Razer mouse yet; please report what you see.
+- Devices of other manufacturers with their own software (for example other Razer devices, Corsair or SteelSeries
+  devices) are not supported yet.
 
 ## Online services: GitHub, feeds, markets, Steam friends, Spotify
 

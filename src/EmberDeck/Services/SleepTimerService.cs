@@ -28,10 +28,31 @@ public sealed class SleepTimerService : IDisposable
         public double Left(DateTimeOffset now) => PausedLeft ?? (Ends is { } end ? Math.Max(0, (end - now).TotalSeconds) : 0);
     }
 
-    public SleepTimerService(MediaService media, AudioService audio, Func<DateTimeOffset>? now = null)
+    public SleepTimerService(MediaService media, AudioService audio, Func<DateTimeOffset>? now = null, string? volumesPath = null)
     {
         _media = media; _audio = audio; _now = now ?? (() => DateTimeOffset.UtcNow);
+        _volumesPath = volumesPath ?? AppPaths.FilePath("sleep-volumes.json");
+        // EmberDeck ended in the middle of a fade (crash, shutdown): put the apps back to their volume.
+        if (LoadVolumes(_volumesPath) is { } leftover)
+            try { _audio.SetSessionVolumes(leftover); SaveVolumes(_volumesPath, null); }
+            catch (Exception ex) { Log.Error("sleep-timer-restore", ex); }
     }
+
+    // ---------- Volumes before the fade, also on disk ----------
+    private readonly string _volumesPath;
+    internal static Dictionary<string, float>? LoadVolumes(string path)
+    {
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, float>>(File.ReadAllText(path)) : null; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return null; }
+    }
+    /// <summary>Writes the volumes (null deletes the file).</summary>
+    internal static void SaveVolumes(string path, Dictionary<string, float>? volumes)
+    {
+        try { if (volumes == null) File.Delete(path); else File.WriteAllText(path, JsonSerializer.Serialize(volumes)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("sleep-timer-volumes", ex); }
+    }
+    // "After this track" without a known length assumes an hour; the interface says so.
+    private bool _estimated;
 
     public State Current { get { lock (_gate) return _state; } }
 
@@ -39,7 +60,7 @@ public sealed class SleepTimerService : IDisposable
     {
         var s = Current;
         var now = _now();
-        return new { active = s.Active, mode = s.Mode, paused = s.PausedLeft != null, endsAt = s.Ends?.ToUnixTimeMilliseconds(), left = Math.Round(s.Left(now)), total = Math.Round(s.Total), fade = s.Fade, fading = s.Active && s.PausedLeft == null && s.Fade > 0 && s.Left(now) <= s.Fade };
+        return new { active = s.Active, estimated = s.Active && s.Mode == "track" && _estimated, mode = s.Mode, paused = s.PausedLeft != null, endsAt = s.Ends?.ToUnixTimeMilliseconds(), left = Math.Round(s.Left(now)), total = Math.Round(s.Total), fade = s.Fade, fading = s.Active && s.PausedLeft == null && s.Fade > 0 && s.Left(now) <= s.Fade };
     }
 
     /// <summary>Starts (or restarts) the timer. minutes 1–720; fade 0–300 s (never longer than the timer).</summary>
@@ -53,6 +74,7 @@ public sealed class SleepTimerService : IDisposable
             var track = await _media.TrackAsync();
             if (track.Key == null || !track.Playing) throw new InvalidOperationException("Gerade läuft keine Musik.");
             var left = track.Left ?? 3600;
+            _estimated = track.Left == null;
             next = new State(true, "track", _now().AddSeconds(left), null, left, Math.Min(fade, (int)left), track.Key);
         }
         else
@@ -113,6 +135,7 @@ public sealed class SleepTimerService : IDisposable
         return Snapshot();
     }
 
+    // A tick still waiting for a slow media answer is not started a second time.
     private int _ticking;
     /// <summary>Test hook: runs at the start of a tick, inside the tick lock.</summary>
     internal Func<Task>? BeforeTick;
@@ -142,7 +165,11 @@ public sealed class SleepTimerService : IDisposable
                 // A new track started (or the player stopped): end now; otherwise follow the player's time left.
                 if (track.Key != state.Track) { await FinishAsync(); return; }
                 if (track.Left is { } left && track.Playing)
-                    lock (_gate) if (_state.Active && _state.Mode == "track") _state = _state with { Ends = _now().AddSeconds(Math.Max(0, left - 0.4)) };
+                    lock (_gate)
+                    {
+                        _estimated = false; // the player now reports the time left
+                        if (_state.Active && _state.Mode == "track") _state = _state with { Ends = _now().AddSeconds(Math.Max(0, left - 0.4)) };
+                    }
             }
             var remaining = Current.Left(_now());
             if (remaining <= 0) { await FinishAsync(); return; }
@@ -159,6 +186,7 @@ public sealed class SleepTimerService : IDisposable
             var playing = _audio.PlayingSessions();
             if (playing.Count == 0) return;
             _volumes = playing.ToDictionary(p => p.Id, p => p.Volume);
+            SaveVolumes(_volumesPath, _volumes);
             Changed?.Invoke();
         }
         // A gentle curve: the ear hears the last part of a linear fade as a sudden drop.
@@ -169,7 +197,7 @@ public sealed class SleepTimerService : IDisposable
     private void RestoreVolumes()
     {
         var volumes = Interlocked.Exchange(ref _volumes, null);
-        if (volumes != null) _audio.SetSessionVolumes(volumes);
+        if (volumes != null) { _audio.SetSessionVolumes(volumes); SaveVolumes(_volumesPath, null); }
     }
 
     private async Task FinishAsync()

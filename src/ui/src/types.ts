@@ -512,6 +512,8 @@ export interface DiscordVoiceMember {
   nick?: string;
   /** Muted locally by this user. */
   mute?: boolean;
+  /** Local volume of this member in this Discord client (0-200, 100 = normal). */
+  volume?: number;
   user: { id: string; username: string; global_name?: string | null; avatar?: string | null; avatarData?: string };
   voice_state?: { mute?: boolean; deaf?: boolean; self_mute?: boolean; self_deaf?: boolean; suppress?: boolean };
 }
@@ -558,7 +560,8 @@ export interface Snapshot {
   /** States read from Home Assistant on the last connect (one line per rule). */
   haCheck?: string[];
   /** Controllable Home Assistant entities (lights, switches, scenes …) and calendars with live state. */
-  haControls?: { id: string; domain: string; state: string; name: string }[];
+  /** Controllable Home Assistant entities; attributes holds only what the finer controls need (see haControls.ts). */
+  haControls?: import("./haControls").HaControl[];
   network?: { connected: boolean; name?: string; wireless?: boolean; linkMbps?: number | null; downBytes?: number | null; upBytes?: number | null; pingRouter?: number | null; pingInternet?: number | null; lossPercent?: number | null };
   codex: AgentState;
   claude: AgentState;

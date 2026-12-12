@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Net.NetworkInformation;
 using LibreHardwareMonitor.Hardware;
 
 namespace EmberDeck.Services;
@@ -46,10 +47,11 @@ public sealed class HardwareService : IDisposable
         CpuTemperatureIssue = temperatures.Any(s => s.Value != null) ? null : service.Issue;
         foreach (var drive in DriveInfo.GetDrives().Where(x => FixedAndReady(x.DriveType, () => x.IsReady)))
             readings.Add(new("drive/" + drive.Name, drive.Name + " belegt", "Laufwerke", "Load", "%", 100d * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize));
-        // Shared with the network widget's reader in the same update (one adapter enumeration per update).
+        // Shared with the network widget's reader in the same update (one adapter enumeration per update); only real
+        // adapters with a gateway count (see CountsForThroughput).
         var adapters = NetworkSnapshot.Current();
         var now = adapters.Length > 0 ? adapters[0].At : DateTimeOffset.UtcNow;
-        var bytes = adapters.Sum(a => a.Received + a.Sent);
+        var bytes = adapters.Where(a => CountsForThroughput(a.Interface.NetworkInterfaceType, a.Interface.Description, a.Interface.GetIPProperties().GatewayAddresses.Count > 0)).Sum(a => a.Received + a.Sent);
         if (_networkBytes > 0 && now > _lastNetwork && bytes >= _networkBytes)
             readings.Add(new("windows/network/rate", "Netzwerk gesamt", "Windows", "Throughput", "MB/s", (bytes - _networkBytes) / (now - _lastNetwork).TotalSeconds / 1_000_000));
         _networkBytes = bytes; _lastNetwork = now;
@@ -70,6 +72,12 @@ public sealed class HardwareService : IDisposable
         else
             readings[index] = readings[index] with { Value = temperature };
     }
+
+    /// <summary>Only real adapters with a gateway count: virtual ones (Hyper-V/WSL switches, VPN and tunnel adapters)
+    /// carry the same traffic again and would double the value.</summary>
+    internal static bool CountsForThroughput(NetworkInterfaceType type, string description, bool gateway) =>
+        gateway && type is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx
+        && !System.Text.RegularExpressions.Regex.IsMatch(description, "Hyper-V|vEthernet|Virtual|VPN|TAP-|WireGuard|Tunnel", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>The type first: asking a disconnected network drive whether it is ready can block for a long time.</summary>
     internal static bool FixedAndReady(DriveType type, Func<bool> ready) => type == DriveType.Fixed && ready();

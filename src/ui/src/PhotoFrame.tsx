@@ -8,8 +8,9 @@ import { orderPictures, photoFailureLimit, pictureRetryMs, type Picture, type Ph
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 
-/** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …). */
-type Listing = { found: boolean; exists?: boolean; unsupported?: number; missing: number; items: Picture[] };
+/** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …);
+ * truncated: the folder holds more pictures than the frame lists. */
+type Listing = { found: boolean; exists?: boolean; unsupported?: number; missing: number; items: Picture[]; truncated?: boolean };
 
 /** Buttons to choose a folder or single pictures; the choice goes straight into this widget. */
 export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: PhotoSource) => void; compact?: boolean }) {
@@ -130,6 +131,7 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
       <strong>{info?.name ?? current.name}</strong>
       {taken > 0 && <small>{new Date(taken).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })}</small>}
     </div>}
+    {listing.truncated && <span className="photo-missing">{t("{n} von mehr als {n} Bildern", { n: listing.items.length })}</span>}
     {listing.missing > 0 && <span className="photo-missing" title={t("{n} Bilder fehlen", { n: listing.missing })}>{t("{n} fehlen", { n: listing.missing })}</span>}
   </div>;
 }
