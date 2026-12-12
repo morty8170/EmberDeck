@@ -39,11 +39,11 @@ export function ShortcutSettings() {
   };
   const browse = async () => {
     if (!draft) return;
-    const path = draft.type === "folder" ? await run<string | null>("project.pick") : await run<string | null>("file.pick", { kind: draft.type });
+    const path = draft.type === "folder" ? await run("project.pick") : await run("file.pick", { kind: draft.type });
     if (!path) return;
     const name = path.split(/[\\/]/).pop()?.replace(/\.(exe|lnk|url|bat|cmd|ps1)$/i, "") ?? "";
     let icon = draft.icon;
-    if (!icon && draft.type === "app") icon = (await run<string | null>("icon.fromFile", { path })) ?? undefined;
+    if (!icon && draft.type === "app") icon = (await run("icon.fromFile", { path })) ?? undefined;
     setDraft({ ...draft, target: path, label: draft.label || name, icon });
   };
   if (draft) {
@@ -111,7 +111,7 @@ export function ShortcutSettings() {
         <Toggle label={t("Vor dem Ausführen bestätigen")} checked={draft.confirm ?? false} onChange={(confirm) => setDraft({ ...draft, confirm })}
           detail={t("Skripte, Tastenkombinationen und Aktionsketten fragen immer nach.")} />
         <div className="button-row">
-          <button className="secondary-button" onClick={async () => { const icon = await run<string | null>("icon.pick"); if (icon) setDraft({ ...draft, icon }); }}>
+          <button className="secondary-button" onClick={async () => { const icon = await run("icon.pick"); if (icon) setDraft({ ...draft, icon }); }}>
             <ImageIcon size={18} />{t("Eigenes Icon")}</button>
           {draft.icon && <button className="text-button" onClick={() => setDraft({ ...draft, icon: undefined })}>{t("Icon entfernen")}</button>}
         </div>

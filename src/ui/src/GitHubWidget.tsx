@@ -10,6 +10,7 @@ import { useDeckActions, useDeckStatus } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
+import type { GitHubDetailPart, ResultOf } from "./commands";
 import { defaultGithubParts } from "./FeatureSettings";
 import { sparkline, type GithubPart } from "./featureConfig";
 import { useElementSize, useMinuteTick } from "./featureHooks";
@@ -30,7 +31,7 @@ export type RepoSummary = {
   history?: { since?: string; points: { date: string; stars?: number; downloads?: number }[] };
 };
 type Rate = { authenticated: boolean; login?: string | null; limit?: number | null; remaining?: number | null; reset?: number | null };
-type ReposResult = { repos: RepoSummary[]; rate: Rate; at: number };
+export type ReposResult = { repos: RepoSummary[]; rate: Rate; at: number };
 
 const count = (n?: number | null) => n == null ? "—" : n >= 10_000 ? `${(n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })}k` : n.toLocaleString(locale());
 const day = (ms?: number) => ms ? new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -53,7 +54,7 @@ function useRepos(widget: Widget) {
   const load = async (force = false) => {
     if (!repos.length) return;
     setLoading(true);
-    try { const r = await run<ReposResult>("github.repos", { repos, refresh, force }); if (r) setData(r); }
+    try { const r = await run("github.repos", { repos, refresh, force }); if (r) setData(r); }
     finally { setLoading(false); }
   };
   const key = repos.join(",");
@@ -147,20 +148,23 @@ function LargeRepo({ summary: r, parts, onOpen }: { summary: RepoSummary; parts:
 
 /* ---------------- detail view ---------------- */
 type Tab = "overview" | "issues" | "pulls" | "runs" | "releases" | "new";
-type Listing<T> = { items: T[]; error?: string };
-type IssueRow = { number: number; title: string; state?: string; author?: string; labels?: string[]; comments: number; date?: number; url?: string };
-type PullRow = { number: number; title: string; author?: string; draft: boolean; date?: number; url?: string; checks?: string | null };
-type RunRow = Run & { title?: string; evt?: string; number?: number };
-type ReleaseRow = { tag?: string; name?: string; date?: number; prerelease: boolean; url?: string; assets: { name: string; downloads: number }[] };
+export type Listing<T> = { items: T[]; error?: string };
+export type IssueRow = { number: number; title: string; state?: string; author?: string; labels?: string[]; comments: number; date?: number; url?: string };
+export type PullRow = { number: number; title: string; author?: string; draft: boolean; date?: number; url?: string; checks?: string | null };
+export type RunRow = Run & { title?: string; evt?: string; number?: number };
+export type ReleaseRow = { tag?: string; name?: string; date?: number; prerelease: boolean; url?: string; assets: { name: string; downloads: number }[] };
 
-function useDetail<T>(repo: string, part: string, active: boolean) {
+/** One list of the detail view, typed by the command map for this part. */
+type DetailAnswer<P extends GitHubDetailPart> = ResultOf<"github.details", { repo: string; part: P }>;
+function useDetail<P extends GitHubDetailPart>(repo: string, part: P, active: boolean) {
   const { run } = useDeckActions();
   useMinuteTick();
-  const [data, setData] = useState<Listing<T> | null>(null);
+  const [data, setData] = useState<DetailAnswer<P> | null>(null);
   useEffect(() => {
     if (!active || data) return;
     let live = true;
-    void run<Listing<T>>("github.details", { repo, part }).then((r) => { if (live) setData(r ?? { items: [], error: t("GitHub ist nicht erreichbar.") }); });
+    // `part` is one value here, the map's answer for it (TypeScript cannot narrow the generic answer by itself).
+    void run("github.details", { repo, part }).then((r) => { if (live) setData((r ?? { items: [], error: t("GitHub ist nicht erreichbar.") }) as DetailAnswer<P>); });
     return () => { live = false; };
   }, [active, repo, part, run, data]);
   return data;
@@ -232,8 +236,8 @@ function HistoryChart({ points }: { points: { date: string; stars: number }[] })
 function IssueList({ repo, authenticated }: { repo: string; authenticated: boolean }) {
   const [mine, setMine] = useState(false);
   const open = useOpenLink();
-  const all = useDetail<IssueRow>(repo, "issues", !mine);
-  const own = useDetail<IssueRow>(repo, "mine", mine);
+  const all = useDetail(repo, "issues", !mine);
+  const own = useDetail(repo, "mine", mine);
   const data = mine ? own : all;
   return <>
     <div className="choice-chips" role="radiogroup" aria-label={t("Issues")} style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
@@ -249,7 +253,7 @@ function IssueList({ repo, authenticated }: { repo: string; authenticated: boole
   </>;
 }
 function PullList({ repo }: { repo: string }) {
-  const data = useDetail<PullRow>(repo, "pulls", true);
+  const data = useDetail(repo, "pulls", true);
   const open = useOpenLink();
   if (!data) return <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
   if (data.error) return <p className="info-box warn">{t(data.error)}</p>;
@@ -261,7 +265,7 @@ function PullList({ repo }: { repo: string }) {
   </button>)}</div>;
 }
 function RunList({ repo }: { repo: string }) {
-  const data = useDetail<RunRow>(repo, "runs", true);
+  const data = useDetail(repo, "runs", true);
   const open = useOpenLink();
   if (!data) return <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
   if (data.error) return <p className="info-box warn">{t(data.error)}</p>;
@@ -270,7 +274,7 @@ function RunList({ repo }: { repo: string }) {
     <RunIcon run={r} /><span><strong>{r.title || r.name}</strong><small>{[r.name, r.branch, r.evt, `#${r.number}`, ago(r.at ?? 0)].filter(Boolean).join(" · ")}</small></span></button>)}</div>;
 }
 function ReleaseList({ repo }: { repo: string }) {
-  const data = useDetail<ReleaseRow>(repo, "releases", true);
+  const data = useDetail(repo, "releases", true);
   const open = useOpenLink();
   if (!data) return <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
   if (data.error) return <p className="info-box warn">{t(data.error)}</p>;
@@ -282,7 +286,7 @@ function ReleaseList({ repo }: { repo: string }) {
 }
 
 /* ---------------- new issue / feature request ---------------- */
-type Template = { file: string; name: string; description?: string; title?: string; labels: string[]; body?: string | null; form: boolean };
+export type Template = { file: string; name: string; description?: string; title?: string; labels: string[]; body?: string | null; form: boolean };
 export type IssueKind = "bug" | "feature";
 /** Composer with preview: type (bug report or feature request), template, title and text. Without a token it opens
  * GitHub's form prefilled in the browser; with one it creates the issue after a confirmation. */
@@ -304,7 +308,7 @@ export function IssueComposer({ repo, authenticated, onDone, preset }: {
   useEffect(() => {
     if (preset) return;
     let live = true;
-    void run<Listing<Template>>("github.details", { repo, part: "templates" }).then((r) => { if (live) setTemplates(r?.items ?? []); });
+    void run("github.details", { repo, part: "templates" }).then((r) => { if (live) setTemplates(r?.items ?? []); });
     return () => { live = false; };
   }, [repo, run, preset]);
   const chosen = templates?.find((x) => x.file === template);
@@ -317,12 +321,12 @@ export function IssueComposer({ repo, authenticated, onDone, preset }: {
     setBusy(true);
     try {
       if (direct && authenticated) {
-        const created = await run<{ number: number; url: string }>("github.createIssue", { repo, title: fullTitle, body, labels });
+        const created = await run("github.createIssue", { repo, title: fullTitle, body, labels });
         if (created) { toast(t("Issue #{n} angelegt.", { n: created.number })); setTitle(""); setBody(""); setPreview(false); onDone?.(); }
       } else {
         const file = preset ? preset.templates[kind] : chosen?.file;
         const fields = preset ? preset.fields(kind, body) : undefined;
-        const result = await run<{ url: string }>("github.issueUrl", { repo, title: fullTitle, body: preset ? "" : body, template: file, labels: chosen?.form || preset ? [] : labels, fields });
+        const result = await run("github.issueUrl", { repo, title: fullTitle, body: preset ? "" : body, template: file, labels: chosen?.form || preset ? [] : labels, fields });
         if (result?.url) { open(result.url); toast(t("GitHub öffnet sich im Browser. Dort prüfen und absenden.")); setPreview(false); }
       }
     } finally { setBusy(false); }

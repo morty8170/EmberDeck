@@ -21,13 +21,12 @@ const views: Record<string, Mode> = { viewStandard: "standard", viewGaming: "gam
 
 /** Runs the action `action` (unknown names do nothing). */
 export function runHotkeyAction(action: string, { snapshot, profile, mode, run, toast, update, selectMode }: HotkeyContext): void {
-  const send = (method: string, args?: unknown) => void run(method, args);
   if (views[action]) return selectMode(views[action]);
   switch (action) {
     case "micMute": {
       // Default and call microphone together (mixer.ts), like the tile.
       const mics = microphones(snapshot.audio?.devices);
-      if (mics.devices.length) for (const args of micMuteCalls(mics.devices, !mics.muted)) send("audio.set", args);
+      if (mics.devices.length) for (const args of micMuteCalls(mics.devices, !mics.muted)) void run("audio.set", args);
       else toast(t("Kein Mikrofon gefunden."));
       return;
     }
@@ -36,23 +35,23 @@ export function runHotkeyAction(action: string, { snapshot, profile, mode, run, 
       // Same target as the OLED tile: the configured monitor, otherwise the only other one.
       const { target, tile } = oledTarget(profile, snapshot);
       if (!snapshot.oledActive && !target) return toast(t("OLED-Schutz: kein Zielmonitor."));
-      return send("oled.toggle", { id: target?.id, key: tile?.config.hotkey ?? 79, exitOnInput: tile?.config.exitOnInput ?? false });
+      return void run("oled.toggle", { id: target?.id, key: tile?.config.hotkey ?? 79, exitOnInput: tile?.config.exitOnInput ?? false });
     }
-    case "mediaToggle": return send("media.control", { action: "toggle" });
-    case "mediaNext": return send("media.control", { action: "next" });
-    case "mediaPrevious": return send("media.control", { action: "previous" });
-    case "discordMute": return send("discord.action", { action: "mute" });
-    case "discordDeafen": return send("discord.action", { action: "deafen" });
+    case "mediaToggle": return void run("media.control", { action: "toggle" });
+    case "mediaNext": return void run("media.control", { action: "next" });
+    case "mediaPrevious": return void run("media.control", { action: "previous" });
+    case "discordMute": return void run("discord.action", { action: "mute" });
+    case "discordDeafen": return void run("discord.action", { action: "deafen" });
     case "nextView": return selectMode(modes[(modes.indexOf(mode) + 1) % modes.length]);
-    case "toggleWindow": return send("window.toggle");
-    case "lock": return send("power.action", { action: "lock" });
-    case "displayOff": return send("power.action", { action: "displayoff" });
+    case "toggleWindow": return void run("window.toggle");
+    case "lock": return void run("power.action", { action: "lock" });
+    case "displayOff": return void run("power.action", { action: "displayoff" });
     case "sleepTimer":
-      if (snapshot.sleepTimer?.active) { send("sleep.cancel"); toast(t("Sleep-Timer beendet.")); }
+      if (snapshot.sleepTimer?.active) { void run("sleep.cancel"); toast(t("Sleep-Timer beendet.")); }
       else void run("sleep.start", { mode: "time", minutes: 30, fade: 60 }).then((r) => { if (r) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); });
       return;
     case "powerPlanNext":
-      void run<{ active: string | null; plans: { id: string; name: string }[] }>("power.plans").then((state) => {
+      void run("power.plans").then((state) => {
         if (!state?.plans.length) return toast(t("Keine Energiepläne"));
         const next = state.plans[(state.plans.findIndex((p) => p.id === state.active) + 1) % state.plans.length];
         void run("power.setPlan", { id: next.id }).then((r) => { if (r) toast(t("Energiesparplan: {name}", { name: next.name })); });

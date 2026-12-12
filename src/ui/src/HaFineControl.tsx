@@ -8,6 +8,7 @@ import { useDeckActions } from "./DeckContext";
 import { Dialog } from "./dialogs";
 import { throttleLatest } from "./latestWins";
 import { fineControls, stepTemperature, type HaControl } from "./haControls";
+import type { HaFineAction } from "./commands";
 import { locale, t } from "./i18n";
 
 /** Long press (550 ms) without blocking the normal tap; the tap after a long press is swallowed. */
@@ -45,7 +46,7 @@ const hvacLabel = (mode: string) => ({ off: t("Aus"), heat: t("Heizen"), cool: t
 export function HaFineControlSheet({ control, onClose }: { control: HaControl; onClose: () => void }) {
   const { run } = useDeckActions();
   const fine = fineControls(control);
-  const call = (action: string, value?: number | string) => run("ha.call", { entity: control.id, action, value });
+  const call = (action: HaFineAction, value?: number | string) => run("ha.call", { entity: control.id, action, value });
   // One "newest wins" sender per slider kind; dropped when the sheet closes.
   const senders = useMemo(() => ({
     brightness: throttleLatest((v: number) => void call("brightness", v), 300),

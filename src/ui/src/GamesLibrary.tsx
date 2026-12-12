@@ -18,7 +18,7 @@ export function useLibrary(stamp = 0, force = false) {
   useEffect(() => {
     let live = true;
     const refresh = Boolean(stamp && force);
-    void run<LibraryEntry[]>(refresh ? "games.refresh" : "games.library").then((list) => {
+    void run(refresh ? "games.refresh" : "games.library").then((list) => {
       // "Neu einlesen": covers that were missing (or failed to load) are asked for again.
       if (refresh) clearArtworkCaches();
       if (live) setRaw(Array.isArray(list) ? list : []);
@@ -41,8 +41,8 @@ export function useLaunch() {
   };
 }
 
-type Owned = { ready: boolean; games: { id: string; title: string; playtime: number; lastPlayed?: number | null }[]; error?: string };
-type Suggestion = { title: string; path: string };
+export type Owned = { ready: boolean; games: { id: string; title: string; playtime: number; lastPlayed?: number | null }[]; error?: string };
+export type Suggestion = { title: string; path: string };
 
 export function GamesLibraryDialog({ onClose }: { onClose: () => void }) {
   const { run, update, toast } = useDeckActions();
@@ -68,7 +68,7 @@ export function GamesLibraryDialog({ onClose }: { onClose: () => void }) {
   const unhide = (id: string) => change((g) => { g.hidden = (g.hidden ?? []).filter((x) => x !== id); });
   useEffect(() => {
     if (view !== "available" || owned) return;
-    void run<Owned>("games.owned").then((r) => setOwned(r ?? { ready: false, games: [] }));
+    void run("games.owned").then((r) => setOwned(r ?? { ready: false, games: [] }));
   }, [view, owned, run]);
   const sources = useMemo(() => [...new Set((games ?? []).map((g) => g.source))].sort(), [games]);
   const shown = useMemo(() => games ? sortGames(filterGames(games, query, filter, favorites), sort, favorites) : [], [games, query, filter, favorites, sort]);
@@ -124,8 +124,8 @@ export function GamesLibraryDialog({ onClose }: { onClose: () => void }) {
     {view === "add" && <div className="library-add">
       <p className="muted">{t("Spiele ohne Launcher erkennt EmberDeck über die Spieleliste von Windows (Game Bar). Fehlt eines, hier eine EXE wählen oder einen Spieleordner einmal durchsuchen lassen; EmberDeck durchsucht nie selbstständig die Festplatte.")}</p>
       <div className="button-row">
-        <button className="primary-button" onClick={async () => { const r = await run<Suggestion>("games.pick"); if (r?.path) { addManual([r]); toast(t("{title} hinzugefügt.", { title: r.title })); setStamp((n) => n + 1); } }}><Plus size={16} />{t("EXE wählen")}</button>
-        <button className="secondary-button" onClick={async () => { const r = await run<{ canceled: boolean; suggestions: Suggestion[] }>("games.scanFolder"); if (r && !r.canceled) { setSuggestions(r.suggestions); setPicked(r.suggestions.map((s) => s.path)); } }}><FolderSearch size={16} />{t("Ordner durchsuchen")}</button>
+        <button className="primary-button" onClick={async () => { const r = await run("games.pick"); if (r?.path) { addManual([r]); toast(t("{title} hinzugefügt.", { title: r.title })); setStamp((n) => n + 1); } }}><Plus size={16} />{t("EXE wählen")}</button>
+        <button className="secondary-button" onClick={async () => { const r = await run("games.scanFolder"); if (r && !r.canceled) { setSuggestions(r.suggestions); setPicked(r.suggestions.map((s) => s.path)); } }}><FolderSearch size={16} />{t("Ordner durchsuchen")}</button>
       </div>
       {suggestions && (!suggestions.length ? <p className="muted">{t("In diesem Ordner wurde kein Spiel gefunden.")}</p> : <>
         <h3>{t("Gefunden ({n})", { n: suggestions.length })}</h3>

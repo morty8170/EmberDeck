@@ -27,7 +27,7 @@ export function useHaCatalog(): HaControl[] {
     if (!nativeAvailable()) return;
     let current = true;
     // No answer: the pickers keep the live list (see above); the host logs a failed command itself.
-    void call<unknown>("ha.controls").then((list) => { if (current) setCatalog(Array.isArray(list) ? list as HaControl[] : null); }).catch(() => undefined);
+    void call("ha.controls").then((list) => { if (current) setCatalog(Array.isArray(list) ? list : null); }).catch(() => undefined);
     return () => { current = false; };
   }, [status]);
   return catalog ?? live ?? [];

@@ -202,7 +202,7 @@ function usePowerPlans() {
   const choose = async (id: string) => {
     setBusy(id);
     try {
-      const next = await run<typeof state>("power.setPlan", { id });
+      const next = await run("power.setPlan", { id });
       if (next) patchSnapshot({ powerPlan: next });
     } finally { setBusy(""); }
   };

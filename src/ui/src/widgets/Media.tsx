@@ -8,6 +8,7 @@ import { SpotifyHeart, SpotifyLibraryButton, SpotifyNext, useSpotifyConnected } 
 import { spotifyExtras } from "../layoutRules";
 import { PlaybackTimes, usePlaybackPosition } from "../playbackTime";
 import type { Media, Widget } from "../types";
+import type { MediaAction } from "../commands";
 import { t } from "../i18n";
 import { Slider } from "./Basics";
 import { WeatherWidget } from "./Weather";
@@ -69,7 +70,7 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
           update((p) => { for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
         }}><CloudSun size={18} />{profile.settings.weather.enabled ? t("Wetter zeigen, solange nichts läuft") : t("Wetterstandort wählen")}</button>
       </>}</div>;
-  const control = (action: string) => {
+  const control = (action: MediaAction) => {
     if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
     void run("media.control", {action});
   };

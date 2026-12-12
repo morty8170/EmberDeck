@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BookOpen, LoaderCircle } from "lucide-react";
 import type { Place } from "../types";
+import type { CommandArgs, SettingsRead } from "../commands";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { placeChosen } from "../profile";
 import { openGuidePage } from "../GuidePage";
@@ -12,7 +13,7 @@ import { IntegrationGuide } from "../IntegrationGuide";
 import { ConnectedBanner, SavedSecret, SecretField } from "../ServiceStatus";
 import { ChoiceChips, Toggle } from "./controls";
 
-type IntegrationStatus ={ games: { steamGridDb: boolean; invalidKey?: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
+type IntegrationStatus = SettingsRead["integrations"];
 export function IntegrationSettings() {
   const { run, toast } = useDeckActions();
   // The Discord status here stays current (the host checks Discord only while something shows it).
@@ -22,12 +23,12 @@ export function IntegrationSettings() {
   const [busy, setBusy] = useState(false);
   const discordUser = snapshot.discord?.ready ? (snapshot.discord.user as { global_name?: string; username?: string } | undefined) : undefined;
   useEffect(() => {
-    void run<{ integrations?: IntegrationStatus }>("settings.read").then(result => setStatus(result?.integrations));
+    void run("settings.read").then(result => setStatus(result?.integrations));
   }, [run]);
-  async function save<T>(method: string, args: unknown, done: string, apply: (value: T) => void) {
+  async function save(args: CommandArgs<"games.configure">, done: string, apply: (value: IntegrationStatus["games"]) => void) {
     setBusy(true);
     try {
-      const result = await run<T>(method, args);
+      const result = await run("games.configure", args);
       if (result !== undefined) { apply(result); toast(done); }
     } finally { setBusy(false); }
   }
@@ -42,8 +43,8 @@ export function IntegrationSettings() {
         <button className="secondary-button" onClick={() => openGuidePage("steamgriddb")}><BookOpen size={16} />{t("Anleitung: Spielcover von SteamGridDB")}</button>
       </>}
       <SecretField label={t("SteamGridDB-API-Schlüssel")} saved={status.games.steamGridDb} busy={busy} saveLabel={t("Schlüssel speichern")}
-        onSave={(apiKey) => void save<IntegrationStatus["games"]>("games.configure", { apiKey }, t("SteamGridDB-Schlüssel gespeichert."), games => setStatus(s => s && { ...s, games }))}
-        onRemove={() => void save<IntegrationStatus["games"]>("games.configure", { remove: true }, t("SteamGridDB-Schlüssel entfernt."), games => setStatus(s => s && { ...s, games }))} />
+        onSave={(apiKey) => void save({ apiKey }, t("SteamGridDB-Schlüssel gespeichert."), games => setStatus(s => s && { ...s, games }))}
+        onRemove={() => void save({ remove: true }, t("SteamGridDB-Schlüssel entfernt."), games => setStatus(s => s && { ...s, games }))} />
     </>}
     <div className="section-divider" />
     <h3>{t("Discord-Anwendung")}</h3>
@@ -64,10 +65,10 @@ export function DiscordApplicationFields({ status, onStatus }: { status?: Integr
   const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  async function save(args: unknown, done: string) {
+  async function save(args: CommandArgs<"discord.configure">, done: string) {
     setBusy(true);
     try {
-      const result = await run<IntegrationStatus["discord"]>("discord.configure", args);
+      const result = await run("discord.configure", args);
       if (result !== undefined) { setClientSecret(""); setEditing(false); onStatus?.(result); toast(done); }
     } finally { setBusy(false); }
   }
@@ -98,7 +99,7 @@ export function WeatherLocation({ coordinatesAfterPlace = false }: { coordinates
     let live = true;
     const timer = setTimeout(async () => {
       setStatus(t("Orte werden gesucht …"));
-      const result = await run<Place[]>("weather.search", {name:query.trim()});
+      const result = await run("weather.search", {name:query.trim()});
       if (!live) return;
       setPlaces(result ?? []); setActive(-1);
       setStatus(!result ? t("Ortsuche momentan nicht erreichbar.") : result.length ? "" : t("Kein Ort gefunden."));

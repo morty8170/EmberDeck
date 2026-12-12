@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Download, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Moon, Palette, RotateCcw, Save, Sparkles, Sun, Trash2, Type, Upload, Wallpaper } from "lucide-react";
 import { BackgroundArt } from "./Backgrounds";
-import { useDeckActions, useProfile } from "./DeckContext";
+import { useDeckActions, useProfile, type Run } from "./DeckContext";
 import { ChoiceChips, Dialog, Toggle } from "./dialogs";
 import { uid } from "./profile";
 import { sceneCatalog } from "./Scenes";
@@ -195,7 +195,7 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
     }) });
   };
   const importTheme = async () => {
-    const theme = await run<unknown>("theme.import");
+    const theme = await run("theme.import");
     if (!theme) return;
     const candidate = { ...(theme as Theme), id: uid() };
     if (!validTheme(candidate)) return toast(t("Diese Datei ist kein gültiges EmberDeck-Theme."));
@@ -282,10 +282,10 @@ export function LookSettings() {
   </>;
 }
 
-function FontPicker({ which, value, onPick, onClose, run }: { which: "fontFamily" | "clockFont"; value?: string; onPick: (font: string | undefined) => void; onClose: () => void; run: <T>(method: string, args?: unknown) => Promise<T | undefined> }) {
+function FontPicker({ which, value, onPick, onClose, run }: { which: "fontFamily" | "clockFont"; value?: string; onPick: (font: string | undefined) => void; onClose: () => void; run: Run }) {
   const [fonts, setFonts] = useState<string[] | null>(null);
   const [search, setSearch] = useState("");
-  useEffect(() => { void run<string[]>("fonts.list").then((list) => setFonts(Array.isArray(list) ? list : [])); }, [run]);
+  useEffect(() => { void run("fonts.list").then((list) => setFonts(Array.isArray(list) ? list : [])); }, [run]);
   const shown = useMemo(() => (fonts ?? []).filter((f) => f.toLowerCase().includes(search.toLowerCase())).slice(0, 200), [fonts, search]);
   return <Dialog title={which === "clockFont" ? t("Schrift der Uhr") : t("Schrift der Oberfläche")} subtitle={t("Alle auf diesem PC installierten Schriften.")} onClose={onClose}>
     <input value={search} placeholder={t("Schrift suchen …")} onChange={(e) => setSearch(e.target.value)} aria-label={t("Schrift suchen")} />
@@ -298,7 +298,7 @@ function FontPicker({ which, value, onPick, onClose, run }: { which: "fontFamily
   </Dialog>;
 }
 
-type WallpaperItem = { id: string; kind: "video" | "web" | "scene"; title: string; preview: string | null; url: string; online?: boolean };
+export type WallpaperItem = { id: string; kind: "video" | "web" | "scene"; title: string; preview: string | null; url: string; online?: boolean };
 const kindLabel = labels({ video: msg("Video"), web: msg("Web"), scene: msg("Szene") });
 
 /** Where the background comes from: motif, picture, video, slideshow folder or Wallpaper Engine. */
@@ -308,8 +308,8 @@ export function BackgroundSources() {
   const media = profile.settings.backgroundMedia ?? null;
   const [browser, setBrowser] = useState(false);
   const set = (next: BackgroundMedia | null) => update((p) => { p.settings.backgroundMedia = next; });
-  const pick = async (kind: "image" | "video") => { const result = await run<BackgroundMedia>("background.pick", { kind }); if (result) set(result); };
-  const folder = async () => { const result = await run<BackgroundMedia>("background.pickFolder"); if (result) set(result); };
+  const pick = async (kind: "image" | "video") => { const result = await run("background.pick", { kind }); if (result) set(result); };
+  const folder = async () => { const result = await run("background.pickFolder"); if (result) set(result); };
   const source = media?.type ?? "art";
   return <>
     <h3>{t("Quelle")}</h3>
@@ -339,14 +339,14 @@ function WallpaperOnline({ id }: { id: string }) {
   const [online, setOnline] = useState<boolean | null>(null);
   useEffect(() => {
     let active = true;
-    void run<{ items: WallpaperItem[] }>("wallpaper.list").then((d) => { if (active) setOnline(d?.items.find((i) => i.id === id)?.online ?? false); });
+    void run("wallpaper.list").then((d) => { if (active) setOnline(d?.items.find((i) => i.id === id)?.online ?? false); });
     return () => { active = false; };
   }, [run, id]);
   if (online === null) return null;
   return <>
     <label className="check-row"><input type="checkbox" checked={online} onChange={async (e) => {
       const allowed = e.target.checked;
-      const r = await run<{ online: boolean }>("wallpaper.online", { id, allowed });
+      const r = await run("wallpaper.online", { id, allowed });
       if (r) { setOnline(r.online); toast(t("Gilt ab dem nächsten Laden des Hintergrunds.")); }
     }} />{t("Online-Zugriff für diesen Web-Hintergrund erlauben")}</label>
     <p className="muted">{t("Sonst dürfen Web-Hintergründe keine Daten aus dem Internet oder deinem Netzwerk abrufen (Abrufe, WebSockets, fremde Bilder). Nur für Hintergründe einschalten, die z. B. Wetter oder Nachrichten zeigen und denen du vertraust.")}</p>
@@ -358,7 +358,7 @@ function WallpaperBrowser({ selected, onPick, onClose }: { selected?: string; on
   const [data, setData] = useState<{ available: boolean; items: WallpaperItem[] } | null>(null);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<"all" | WallpaperItem["kind"]>("all");
-  useEffect(() => { void run<{ available: boolean; items: WallpaperItem[] }>("wallpaper.list").then((d) => setData(d ?? { available: false, items: [] })); }, [run]);
+  useEffect(() => { void run("wallpaper.list").then((d) => setData(d ?? { available: false, items: [] })); }, [run]);
   const items = (data?.items ?? []).filter((i) => (kind === "all" || i.kind === kind) && i.title.toLowerCase().includes(search.toLowerCase()));
   return <Dialog title="Wallpaper Engine" subtitle={t("Deine abonnierten Hintergründe aus dem Steam Workshop und deine eigenen Wallpaper-Engine-Projekte.")} onClose={onClose} wide>
     {data === null ? <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Hintergründe werden gelesen …")}</p>

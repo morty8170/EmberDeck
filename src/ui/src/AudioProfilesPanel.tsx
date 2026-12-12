@@ -10,14 +10,14 @@ import { msg, t } from "./i18n";
 import { modeLabels, modes, type Mode } from "./types";
 import {
   assignMode, audioProfileForMode, audioProfileHasParts, audioProfileLimits, audioProfileMessage, audioProfilePayload, captureAudioProfile,
-  type AudioProfile, type AudioProfileResult, type CaptureParts,
+  type AudioProfile, type CaptureParts,
 } from "./audioProfiles";
 
 /** Applies a profile and says what happened (also which devices were missing or which apps had no sound). */
 export function useApplyAudioProfile() {
   const { run, toast } = useDeckActions();
   return async (profile: AudioProfile) => {
-    const result = await run<AudioProfileResult>("audio.profile", audioProfilePayload(profile));
+    const result = await run("audio.profile", audioProfilePayload(profile));
     if (result === undefined) return false;
     toast(audioProfileMessage(profile.name, result).map((m) => t(m.text, m.vars)).join(" "));
     return true;

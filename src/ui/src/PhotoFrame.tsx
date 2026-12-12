@@ -10,13 +10,13 @@ import { locale, t } from "./i18n";
 
 /** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …);
  * truncated: the folder holds more pictures than the frame lists. */
-type Listing = { found: boolean; exists?: boolean; unsupported?: number; missing: number; items: Picture[]; truncated?: boolean };
+export type Listing = { found: boolean; exists?: boolean; unsupported?: number; missing: number; items: Picture[]; truncated?: boolean };
 
 /** Buttons to choose a folder or single pictures; the choice goes straight into this widget. */
 export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: PhotoSource) => void; compact?: boolean }) {
   const { run } = useDeckActions();
   const pick = async (method: "photos.pickFolder" | "photos.pickFiles") => {
-    const result = await run<{ id: string; name: string; kind: "folder" | "files" } | null>(method);
+    const result = await run(method);
     if (result?.id) onPicked({ id: result.id, name: result.name.slice(0, 120), kind: result.kind });
   };
   return <div className={`photo-picker ${compact ? "compact" : ""}`}>
@@ -42,7 +42,7 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   useEffect(() => {
     if (!source) { setListing(null); return; }
     let live = true;
-    const load = () => void run<Listing>("photos.list", { id: source.id }).then((result) => { if (live) setListing(result ?? { found: false, missing: 0, items: [] }); });
+    const load = () => void run("photos.list", { id: source.id }).then((result) => { if (live) setListing(result ?? { found: false, missing: 0, items: [] }); });
     load();
     // New pictures in the folder show up without a restart.
     const timer = window.setInterval(load, 600_000);
@@ -81,7 +81,7 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   useEffect(() => {
     if (!c.photoInfo || !current || failures > 0) { setInfo(null); return; }
     let live = true;
-    void run<{ name: string; taken?: number | null }>("photos.info", { url: current.url }).then((result) => { if (live) setInfo(result ?? null); });
+    void run("photos.info", { url: current.url }).then((result) => { if (live) setInfo(result ?? null); });
     return () => { live = false; };
   }, [c.photoInfo, current?.url, run, failures > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (picked: PhotoSource) => edit((config) => { config.photoSource = picked; });

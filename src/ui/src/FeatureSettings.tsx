@@ -165,7 +165,7 @@ function PowerPlanSettings({ draft, setDraft }: Props) {
 }
 
 /* ---------------- news ---------------- */
-type FeedCheck = { ok: boolean; title?: string; items?: number; error?: string };
+export type FeedCheck = { ok: boolean; title?: string; items?: number; error?: string };
 export function FeedEditor({ feeds, onChange }: { feeds: NewsFeed[]; onChange: (feeds: NewsFeed[]) => void }) {
   const { run } = useDeckActions();
   const [url, setUrl] = useState("");
@@ -177,7 +177,7 @@ export function FeedEditor({ feeds, onChange }: { feeds: NewsFeed[]; onChange: (
     if (!validFeedUrl(address)) { setResult({ ok: false, error: t("Keine gültige Adresse.") }); return; }
     setChecking(true); setResult(null);
     try {
-      const check = await run<FeedCheck>("feeds.test", { url: address });
+      const check = await run("feeds.test", { url: address });
       setResult(check ?? { ok: false, error: t("Feed nicht erreichbar.") });
       if (check?.ok) {
         onChange([...feeds, { id: newId(), url: address, title: check.title?.slice(0, 80), category: category.trim().slice(0, 40) || undefined }]);
@@ -215,7 +215,7 @@ function NewsSettings({ draft, setDraft }: Props) {
 }
 
 /* ---------------- markets ---------------- */
-type SymbolHit = { kind: "crypto" | "stock"; symbol: string; name: string; detail?: string };
+export type SymbolHit = { kind: "crypto" | "stock"; symbol: string; name: string; detail?: string };
 type PreviewQuote = { kind: string; symbol: string; price?: number | null; currency?: string | null; changePercent?: number | null; error?: string };
 const previewPrice = (q?: PreviewQuote) => q?.price == null ? null
   : (() => { try { return q.price.toLocaleString(locale(), { style: "currency", currency: q.currency || "EUR", maximumFractionDigits: Math.abs(q.price) < 1 ? 4 : 2 }); } catch { return q.price.toLocaleString(locale()); } })();
@@ -226,7 +226,7 @@ function PreviewValue({ quote, loading }: { quote?: PreviewQuote; loading?: bool
   return <span className="market-preview"><strong>{price}</strong>{change != null && <small className={change >= 0 ? "up" : "down"}>{change >= 0 ? "+" : ""}{change.toLocaleString(locale(), { maximumFractionDigits: 2 })} %</small>}</span>;
 }
 /** Current prices for a few symbols, for previews (no history requests). */
-function usePreviewQuotes(items: { kind: string; symbol: string }[], currency: string) {
+function usePreviewQuotes(items: { kind: MarketSymbol["kind"]; symbol: string }[], currency: string) {
   const { run } = useDeckActions();
   const [quotes, setQuotes] = useState<PreviewQuote[]>([]);
   const [loading, setLoading] = useState(false);
@@ -235,7 +235,7 @@ function usePreviewQuotes(items: { kind: string; symbol: string }[], currency: s
     if (!items.length) { setQuotes([]); return; }
     let live = true;
     setLoading(true);
-    void run<{ quotes: PreviewQuote[] }>("markets.quotes", { symbols: items, currency, range: "1d", charts: false })
+    void run("markets.quotes", { symbols: items, currency, range: "1d", charts: false })
       .then((r) => { if (live && r) setQuotes(r.quotes ?? []); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
@@ -259,7 +259,7 @@ export function SymbolEditor({ symbols, onChange, currency = "EUR" }: { symbols:
     const timer = window.setTimeout(async () => {
       setBusy(true);
       try {
-        const result = await run<{ items: SymbolHit[]; error?: string }>("markets.search", { kind, query: q });
+        const result = await run("markets.search", { kind, query: q });
         if (ticket !== latest.current) return;
         setHits(result?.items ?? []);
         setError(result?.error ?? "");
@@ -325,7 +325,7 @@ export function RepoEditor({ repos, onChange }: { repos: string[]; onChange: (re
     if (repos.some((r) => r.toLowerCase() === name.toLowerCase())) { setValue(""); return; }
     setBusy(true); setError("");
     try {
-      const check = await run<{ ok: boolean; fullName?: string; error?: string }>("github.check", { repo: name });
+      const check = await run("github.check", { repo: name });
       if (check?.ok) { onChange([...repos, check.fullName ?? name]); setValue(""); }
       else setError(check?.error ? t(check.error) : t("Repository nicht gefunden."));
     } finally { setBusy(false); }

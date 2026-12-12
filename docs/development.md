@@ -21,7 +21,7 @@ How EmberDeck is built, tested and released. The detailed internal notes are in 
 | Folder | Contents |
 | --- | --- |
 | `src/EmberDeck` | Windows host: window (`MainWindow.xaml.cs` and its parts `MainWindow.*.cs`), WebView2, command allowlist (`MainWindow.Commands()` in `MainWindow.Bridge.cs`, run by `Services/BridgeDispatcher.cs`), services |
-| `src/ui` | Interface: React 19, TypeScript, Vite, GridStack; contracts in `src/types.ts` and `src/bridge.ts` |
+| `src/ui` | Interface: React 19, TypeScript, Vite, GridStack; contracts in `src/types.ts`, `src/commands.ts` (every host command with its arguments and answer, and the host's events; a new command needs an entry here and in `MainWindow.Commands()`, `bridgeContract.test.ts` compares both) and `src/bridge.ts` |
 | `src/EmberDeck.CpuSensor` | The optional Windows service for CPU temperature and FPS |
 | `src/EmberDeck.Setup`, `installer/` | Branded WPF setup and the Inno Setup 7 engine |
 | `tests/EmberDeck.Tests` | .NET tests |

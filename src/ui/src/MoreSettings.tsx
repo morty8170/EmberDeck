@@ -10,6 +10,7 @@ import { displaySlotName } from "./slotNames";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { defaultGamingStats } from "./ModePages";
 import { labels, locale, msg, t } from "./i18n";
+import type { ProfileSlotList } from "./commands";
 const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
 
 export function HotkeySettings() {
@@ -116,8 +117,8 @@ function PingTargetSetting() {
   </>;
 }
 
-type Slot = { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean };
-type Slots = { active: string; items: Slot[] };
+type Slots = ProfileSlotList;
+type Slot = Slots["items"][number];
 export function ProfileSlotsSettings() {
   const { replace, run, toast, undo } = useDeckActions();
   const profile = useProfile();
@@ -128,8 +129,8 @@ export function ProfileSlotsSettings() {
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<Slot | null>(null);
   const load = () => {
-    void run<Slots>("profiles.list").then((s) => s && setSlots(s));
-    void run<{ id: string }[]>("backups.list").then((b) => setBackups(Array.isArray(b) ? b : []));
+    void run("profiles.list").then((s) => s && setSlots(s));
+    void run("backups.list").then((b) => setBackups(Array.isArray(b) ? b : []));
   };
   useEffect(load, [run]);
   // Two steps: the host hands over the target, the dashboard takes it over, and only then the host makes it the active
@@ -137,7 +138,7 @@ export function ProfileSlotsSettings() {
   const switchTo = async (id: string) => {
     setBusy(true);
     try {
-      const next = await run<Profile>("profiles.switch", { id, profile });
+      const next = await run("profiles.switch", { id, profile });
       if (!next) return;
       const { profile: loaded, repairs } = loadRepairedProfile(next);
       if (!replace(loaded)) return;
@@ -150,12 +151,12 @@ export function ProfileSlotsSettings() {
   // Restoring replaces pages, themes and shortcuts: the current state is kept as an automatic profile first, and the
   // message offers to take it back right away.
   const restore = async (day: string) => {
-    const old = await run<Profile>("backups.read", { day });
+    const old = await run("backups.read", { day });
     if (!old) return;
     let loaded: Profile;
     try { loaded = loadRepairedProfile(old).profile; }
     catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: profileErrorText(error) })); return; }
-    const saved = await run<Slots>("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
+    const saved = await run("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
     if (!saved) return;
     setSlots(saved);
     if (replace(loaded)) toast(t("Stand vom {value} wiederhergestellt. Der vorige Stand liegt als Profil „Vor der Wiederherstellung …“.", { value: new Date(day).toLocaleDateString(locale()) }), { label: t("Rückgängig"), run: undo });
@@ -168,7 +169,7 @@ export function ProfileSlotsSettings() {
         <UserRound size={20} />
         {renaming?.id === slot.id
           ? <input value={renaming.name} maxLength={40} autoFocus aria-label={t("Profilname")} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
-            onKeyDown={(e) => { if (e.key === "Enter") void run<Slots>("profiles.rename", renaming).then((s) => { if (s) setSlots(s); setRenaming(null); }); }} />
+            onKeyDown={(e) => { if (e.key === "Enter") void run("profiles.rename", renaming).then((s) => { if (s) setSlots(s); setRenaming(null); }); }} />
           : <strong>{displaySlotName(slot)}</strong>}
         {slot.auto && <small>{t("automatisch")}</small>}
         {slot.id === slots.active ? <small>{t("Aktiv")}</small>
@@ -182,10 +183,10 @@ export function ProfileSlotsSettings() {
     {/* Deleting takes a whole setup (perhaps another person's) and cannot be undone: ask first. */}
     {deleting && <ConfirmDialog title={t("Profil „{name}“ löschen?", { name: displaySlotName(deleting) })} detail={t("Seiten, Themes und Shortcuts dieses Profils gehen verloren.")}
       label={t("Löschen")} onCancel={() => setDeleting(null)}
-      onConfirm={() => { const id = deleting.id; setDeleting(null); void run<Slots>("profiles.delete", { id }).then((s) => s && setSlots(s)); }} />}
+      onConfirm={() => { const id = deleting.id; setDeleting(null); void run("profiles.delete", { id }).then((s) => s && setSlots(s)); }} />}
     <div className="theme-actions">
       <input value={name} maxLength={40} placeholder={t("Name, z. B. Lara")} aria-label={t("Name des neuen Profils")} onChange={(e) => setName(e.target.value)} />
-      <button className="secondary-button" onClick={() => void run<Slots>("profiles.create", { name: name.trim() || t("Neues Profil"), profile }).then((s) => { if (s) { setSlots(s); setName(""); toast(t("Profil angelegt: eine Kopie der aktuellen Einrichtung.")); } })}>
+      <button className="secondary-button" onClick={() => void run("profiles.create", { name: name.trim() || t("Neues Profil"), profile }).then((s) => { if (s) { setSlots(s); setName(""); toast(t("Profil angelegt: eine Kopie der aktuellen Einrichtung.")); } })}>
         <Plus size={18} />{t("Als neues Profil anlegen")}</button>
     </div>
     <div className="section-divider" />

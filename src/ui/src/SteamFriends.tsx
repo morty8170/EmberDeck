@@ -10,7 +10,7 @@ import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
 
 export type Friend = { id: string; name: string; state: "online" | "busy" | "away" | "snooze" | "offline"; game?: string | null; gameId?: string | null; lastOnline?: number | null; visible: boolean; avatar?: string | null };
-type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number; stale?: string; partial?: boolean };
+export type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number; stale?: string; partial?: boolean };
 /** Old or incomplete data stays visible but marked: Steam not reachable (with the time of the list), or parts of the
  * list missing. Online states from then are never shown as current. */
 export function friendsNote(data: Pick<FriendsResult, "stale" | "partial" | "at">): string | null {
@@ -26,7 +26,7 @@ export function useFriends(active = true) {
   useEffect(() => {
     if (!active) return;
     let live = true;
-    const load = () => void run<FriendsResult>("steam.friends").then((r) => { if (live && r) setData(r); });
+    const load = () => void run("steam.friends").then((r) => { if (live && r) setData(r); });
     const stop = startPolling(load, 60_000);
     return () => { live = false; stop(); };
   }, [active, run]);

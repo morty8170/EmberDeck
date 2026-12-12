@@ -84,7 +84,7 @@ describe("runHotkeyAction", () => {
     for (const action of ["mediaToggle", "mediaNext", "mediaPrevious", "discordMute", "discordDeafen", "toggleWindow", "lock", "displayOff"]) runHotkeyAction(action, ctx);
     expect(run.mock.calls).toEqual([
       ["media.control", { action: "toggle" }], ["media.control", { action: "next" }], ["media.control", { action: "previous" }],
-      ["discord.action", { action: "mute" }], ["discord.action", { action: "deafen" }], ["window.toggle", undefined],
+      ["discord.action", { action: "mute" }], ["discord.action", { action: "deafen" }], ["window.toggle"],
       ["power.action", { action: "lock" }], ["power.action", { action: "displayoff" }],
     ]);
   });
@@ -97,7 +97,7 @@ describe("runHotkeyAction", () => {
     expect(start.toast).toHaveBeenCalledWith("Die Musik stoppt in 30 Minuten.");
     const running = make({ snapshot: { ...emptySnapshot, sleepTimer: { active: true } } as Snapshot });
     runHotkeyAction("sleepTimer", running.ctx);
-    expect(running.run).toHaveBeenCalledWith("sleep.cancel", undefined);
+    expect(running.run).toHaveBeenCalledWith("sleep.cancel");
     expect(running.toast).toHaveBeenCalledWith("Sleep-Timer beendet.");
   });
 

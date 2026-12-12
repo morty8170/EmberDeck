@@ -72,7 +72,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const [removeData, setRemoveData] = useState(false);
   const uninstall = async () => {
     setAsking(null);
-    const r = await run<{ started: boolean }>("app.uninstall", { deleteData: removeData });
+    const r = await run("app.uninstall", { deleteData: removeData });
     if (r && !r.started) toast(t("Deinstallation abgebrochen. Es wurde nichts entfernt."));
   };
   const caps = capabilitiesFrom(snapshot, profile.settings);
@@ -139,7 +139,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     </div>
     {fpsPermit.dialog}
     <div className="help-actions">
-      <button className="secondary-button" onClick={async () => { const r = await run<{ saved: string | null }>("diagnostics.export"); if (r?.saved) toast(t("Diagnosebericht gespeichert: {saved}", { saved: r.saved })); }}>
+      <button className="secondary-button" onClick={async () => { const r = await run("diagnostics.export"); if (r?.saved) toast(t("Diagnosebericht gespeichert: {saved}", { saved: r.saved })); }}>
         <FileDown size={18} />{t("Diagnosebericht speichern")}</button>
       <button className="secondary-button" onClick={async () => { if (await run("diagnostics.copy")) toast(t("Diagnosebericht in die Zwischenablage kopiert.")); }}>
         <ClipboardCopy size={18} />{t("Bericht kopieren")}</button>

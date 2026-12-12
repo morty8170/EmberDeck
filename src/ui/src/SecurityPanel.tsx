@@ -21,7 +21,7 @@ export function SecurityPanel() {
 
   const check = async (quiet = false) => {
     setBusy(true);
-    const result = await run<SecurityReport>("security.check");
+    const result = await run("security.check");
     setBusy(false);
     if (!result) return;
     patchSnapshot({ security: result });
@@ -33,11 +33,11 @@ export function SecurityPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const openWindowsSecurity = async () => {
-    const result = await run<{ opened: boolean }>("security.open");
+    const result = await run("security.open");
     setOpenFailed(!result?.opened);
   };
   const exportReport = async () => {
-    const r = await run<{ saved: string | null }>("diagnostics.export");
+    const r = await run("diagnostics.export");
     if (r?.saved) toast(t("Diagnosebericht gespeichert: {saved}", { saved: r.saved }));
   };
 

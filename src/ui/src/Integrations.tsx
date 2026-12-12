@@ -11,6 +11,7 @@ import { setSpotifyStatus } from "./Spotify";
 import { useOpenLink } from "./InfoWidgets";
 import { locale, t } from "./i18n";
 import { keyCheckMessage, type KeyCheck } from "./keyCheck";
+import type { CommandArgs, IntegrationService } from "./commands";
 
 export type Integrations = {
   github: { authenticated: boolean; login?: string | null; limit?: number | null; remaining?: number | null; reset?: number | null };
@@ -29,7 +30,7 @@ export function useIntegrations() {
   const [value, setValue] = useState<Integrations | null>(cached);
   useEffect(() => {
     listeners.add(setValue);
-    void run<Integrations>("integrations.status").then((r) => { if (r) publish(r); });
+    void run("integrations.status").then((r) => { if (r) publish(r); });
     return () => { listeners.delete(setValue); };
   }, [run]);
   return value;
@@ -63,9 +64,9 @@ export function OnlineServices() {
   const status = useIntegrations();
   const open = useOpenLink();
   const [busy, setBusy] = useState("");
-  const set = async (service: string, args: Record<string, unknown>, done: string | ((result: Integrations) => string)) => {
+  const set = async (service: IntegrationService, args: Omit<CommandArgs<"integrations.set">, "service">, done: string | ((result: Integrations) => string)) => {
     setBusy(service);
-    try { const r = await run<Integrations>("integrations.set", { service, ...args }); if (r) { publish(r); toast(typeof done === "string" ? done : done(r)); } }
+    try { const r = await run("integrations.set", { service, ...args }); if (r) { publish(r); toast(typeof done === "string" ? done : done(r)); } }
     finally { setBusy(""); }
   };
   const [steamId, setSteamId] = useState("");
@@ -133,7 +134,7 @@ export function OnlineServices() {
         {status.spotify.clientId && <button className="primary-button" disabled={!!busy} onClick={async () => {
           setBusy("spotify");
           toast(t("Spotify öffnet sich im Browser. Dort zustimmen; danach verbindet sich EmberDeck."));
-          try { if (await run("spotify.signIn")) { const r = await run<Integrations>("integrations.status"); if (r) publish(r); toast(t("Spotify verbunden.")); } }
+          try { if (await run("spotify.signIn")) { const r = await run("integrations.status"); if (r) publish(r); toast(t("Spotify verbunden.")); } }
           finally { setBusy(""); }
         }}>{busy === "spotify" ? <LoaderCircle className="spin" size={16} /> : <LogIn size={16} />}{status.spotify.connected ? t("Neu verbinden") : t("Mit Spotify verbinden")}</button>}
         {(status.spotify.connected || status.spotify.clientId) && <button className="secondary-button" disabled={!!busy} onClick={() => setAskSpotify(true)}><Trash2 size={16} />{t("Trennen und löschen")}</button>}

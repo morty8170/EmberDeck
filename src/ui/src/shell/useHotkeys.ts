@@ -23,11 +23,11 @@ export function useHotkeys({ ready, profile, mode, selectMode, startPower }: {
   useEffect(() => {
     if (!ready || !nativeAvailable()) return;
     // A refusal is logged by the host ("command"); the shortcut settings then keep the last status they know.
-    void call<Record<string, string>>("hotkeys.set", { bindings: JSON.parse(hotkeyKey) }).then(setHotkeyStatus).catch(() => undefined);
+    void call("hotkeys.set", { bindings: JSON.parse(hotkeyKey) }).then(setHotkeyStatus).catch(() => undefined);
   }, [ready, hotkeyKey]);
   const onAction = useEffectEvent((action: string) => runHotkeyAction(action, { snapshot: store.get(), profile, mode, run, toast, update, selectMode }));
   const onLock = useEffectEvent(() => startPower("lock"));
-  useEffect(() => subscribe<{ action: string }>("hotkey", ({ action }) => onAction(action)), []);
+  useEffect(() => subscribe("hotkey", ({ action }) => onAction(action)), []);
   useEffect(() => {
     const listener = (event: Event) => {
       const action = (event as CustomEvent<string>).detail;

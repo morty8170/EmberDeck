@@ -294,7 +294,7 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
   // with the reason (widgetShare.ts).
   const [importing, setImporting] = useState<WidgetImport | null>(null);
   const importTemplate = async () => {
-    const data = await run<unknown>("json.import", { kind: "widget" });
+    const data = await run("json.import", { kind: "widget" });
     if (!data) return;
     const checked = checkWidgetImport(data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
     if (!checked.ok) return toast(t(checked.reason));
@@ -312,7 +312,7 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
     const name = templateName.trim() || "Widget";
     const file = shareableTemplate(name, draft);
     if ("error" in file) return toast(t(file.error));
-    const saved = await run<boolean>("json.export", { kind: "widget", name, data: file.data });
+    const saved = await run("json.export", { kind: "widget", name, data: file.data });
     if (saved && file.shortened) toast(t("Exportiert. Webadressen gekürzt: {n} (ohne Parameter, Anker und Anmeldedaten).", { n: file.shortened }));
   };
   return <Dialog title={t("Widget-Baukasten")} subtitle={t("Bausteine antippen, Daten und Aktionen auswählen. Die Vorschau zeigt Live-Werte.")} onClose={onClose} wide className="builder-dialog">
@@ -349,7 +349,7 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
             <label className="field">{t("Minimum")}<input type="number" value={block.min ?? 0} onChange={(e) => setBlock({ min: Number(e.target.value) })} /></label>
             <label className="field">{t("Maximum")}<input type="number" value={block.max ?? 100} onChange={(e) => setBlock({ max: Number(e.target.value) })} /></label></>}
         </div>}
-        {block.type === "image" && <button className="secondary-button" onClick={async () => { const image = await run<string>("icon.pick", { size: 384 }); if (image) setBlock({ image }); }}><ImagePlus size={16} />{t("Bild wählen")}</button>}
+        {block.type === "image" && <button className="secondary-button" onClick={async () => { const image = await run("icon.pick", { size: 384 }); if (image) setBlock({ image }); }}><ImagePlus size={16} />{t("Bild wählen")}</button>}
         <ChoiceChips label={t("Größe")} value={block.size ?? "m"} columns={3} options={[["s", t("Klein")], ["m", t("Mittel")], ["l", t("Groß")]] as const} onChange={(size) => setBlock({ size })} />
         <div className="widget-style-row"><span>{t("Farbe")}</span>
           <button className="secondary-button" aria-pressed={!block.color} onClick={() => setBlock({ color: undefined })}>{t("Akzent")}</button>

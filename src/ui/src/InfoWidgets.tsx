@@ -14,7 +14,7 @@ import { startPolling } from "./polling";
 /* ===================================== News ===================================== */
 type NewsItem = { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; imagePending?: boolean; published: number };
 type NewsFeedState = { id: string; title?: string | null; ok: boolean; error?: string | null; fetchedAt: number };
-type NewsResult = { feeds: NewsFeedState[]; items: NewsItem[] };
+export type NewsResult = { feeds: NewsFeedState[]; items: NewsItem[] };
 
 export function ago(ms: number, now = Date.now()): string {
   if (!ms || ms <= 0) return "";
@@ -54,13 +54,13 @@ export function NewsWidget({ widget }: { widget: Widget }) {
     setLoading(true);
     let result: NewsResult | undefined;
     try {
-      result = await run<NewsResult>("feeds.read", { feeds: feeds.map((f) => ({ id: f.id, url: f.url })), refresh, images, force });
+      result = await run("feeds.read", { feeds: feeds.map((f) => ({ id: f.id, url: f.url })), refresh, images, force });
       if (result) setData(result);
     } finally { setLoading(false); }
     // Headlines show at once; pictures the host does not know yet follow in a second step.
     const pending = (result?.items ?? []).filter((i) => i.imagePending).slice(0, 60).map((i) => i.id);
     if (pending.length) {
-      const pictures = await run<Record<string, string | null>>("feeds.images", { ids: pending });
+      const pictures = await run("feeds.images", { ids: pending });
       if (pictures) setData((current) => current ? { ...current, items: withImages(current.items, pictures) } : current);
     }
   };
@@ -138,7 +138,7 @@ type Quote = {
   kind: "crypto" | "stock"; symbol: string; name?: string | null; ticker?: string | null; price?: number | null; currency?: string | null; changePercent?: number | null;
   chart?: number[]; updated?: number | null; source?: string; delayed?: boolean; marketOpen?: boolean | null; exchange?: string | null; error?: string;
 };
-type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null; stale?: number | null };
+export type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null; stale?: number | null };
 const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 /** Time of a quote: the clock time today, otherwise the date (a closed exchange shows yesterday's close). */
 const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toDateString() ? clockTime(ms) : new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
@@ -181,7 +181,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
     if (!symbols.length) return;
     let live = true;
     // Every 5 minutes, quiet: the card shows a failure itself instead of a message each time.
-    const load = () => void run<QuoteResult>("markets.quotes", { symbols: symbols.map((s) => ({ kind: s.kind, symbol: s.symbol })), currency, range }, { quiet: true })
+    const load = () => void run("markets.quotes", { symbols: symbols.map((s) => ({ kind: s.kind, symbol: s.symbol })), currency, range }, { quiet: true })
       .then((r) => { if (!live) return; setFailed(!r); if (r) setData(r); });
     const stop = startPolling(load, 300_000);
     return () => { live = false; stop(); };
