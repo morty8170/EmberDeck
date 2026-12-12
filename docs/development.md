@@ -88,12 +88,29 @@ connection and deliberately shows no simulated data.
 ## Test
 
 ```powershell
-npm test --prefix src/ui                                   # Vitest
+npm test --prefix src/ui                                   # Vitest: logic (Node) and components (happy-dom)
+npm run lint --prefix src/ui                               # React hook rules (oxlint), no new warnings
 dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj    # .NET
 powershell -File scripts/Test-UI.ps1                       # real WebView2 host via DevTools (close running copies first)
 powershell -File scripts/Build.ps1 -Installer -TestBuild   # isolated test installer …
 powershell -File scripts/Test-Installer.ps1                # … installed, repaired and removed
 ```
+
+- **Component tests** (`src/ui/src/*.test.tsx`) render widgets into happy-dom with a replaced `useDeck`, without the
+  host, and check loading, empty, failed and stale states. Logic tests stay `*.test.ts` and run in Node.
+- **Hook lint**: only `rules-of-hooks` (error) and `exhaustive-deps` (warning) are on. The script allows the current
+  number of warnings (`--max-warnings` in `src/ui/package.json`) and fails on any new one; lower the number when you fix
+  one. oxlint is used because typescript-eslint does not support TypeScript 7 yet.
+- **Coverage** is reported, not enforced: `npm run test:coverage --prefix src/ui` writes `artifacts/coverage/ui/`;
+  `dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj -p:EmberDeckCoverage=true --collect "XPlat Code Coverage"
+  --results-directory artifacts/test-results` writes a Cobertura report (the switch keeps the real source paths, which
+  the collector needs). CI attaches both, plus the test results, as the `test-results` artifact.
+- **Warnings** are errors in Release builds and in CI (`Directory.Build.props`); local Debug builds only warn.
+- `Test-UI.ps1` starts both hosts with their own temporary data folder; the dashboard tests set up the default
+  dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed.
+- After a successful run, `Test-UI.ps1` and `Test-Installer.ps1` record which code they tested
+  (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than the
+  changelog, documentation, "what's new" and version numbers.
 
 UI checks run against the real host and real Windows data, not a browser mock. Touch is tested on a real panel;
 multi-monitor and DPI behaviour still need more setups (see [BUGS.md](../BUGS.md)).

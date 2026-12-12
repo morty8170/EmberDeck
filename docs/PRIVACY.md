@@ -48,7 +48,8 @@ only to its own interface, only from the folders and files you chose.
 Only with your consent does EmberDeck write outside its folder:
 
 - `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (set up in the AI centre).
-  A backup is made first; removing the connection removes only EmberDeck's entries.
+  A backup is made first (`settings.json.emberdeck-<time>.bak`; only the three newest are kept, because the file can
+  hold credentials); removing the connection removes only EmberDeck's entries.
 - Windows autostart (`HKCU\…\Run`), if you turn it on.
 - Installation for all users: the EmberDeck service (LocalSystem). It reads the CPU temperature and, while EmberDeck
   asks for it, counts the frames per second of running programs from Windows graphics events. It passes only process
@@ -102,7 +103,8 @@ The downloaded installer, its checksum list and a small note of which version an
   Switched off, the export is a complete copy of the profile with all of these.
 - **Diagnostic report** (Help & info, Security & compatibility): only states and counts, no credentials, contents,
   paths or names. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
-  EmberDeck parts are blocked and when), without program or folder names.
+  EmberDeck parts are blocked and when), without program or folder names. The data folder appears only as its kind
+  (default, portable or own folder); menu bar entries and Discord states only as EmberDeck's own values.
 - **Security & compatibility check:** reads locally the Smart App Control state (Microsoft Defender status), the Code
   Integrity and service manager event logs for EmberDeck's own files and test-starts its own executables suspended. No
   connection, no administrator rights; it changes no Windows setting.

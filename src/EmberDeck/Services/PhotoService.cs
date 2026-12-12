@@ -88,10 +88,14 @@ public sealed class PhotoService
     {
         Source? source;
         lock (_gate) _sources.TryGetValue(id, out source);
-        if (source == null) return new { found = false, missing = 0, items = Array.Empty<object>() };
+        if (source == null) return new { found = false, exists = false, unsupported = 0, missing = 0, items = Array.Empty<object>() };
+        // exists: the folder (or at least one chosen file) is still there; unsupported: pictures in a format the frame
+        // cannot show (HEIC, TIFF, RAW …), so an empty frame can say why instead of "moved or renamed".
+        var exists = source.Folder != null ? Directory.Exists(source.Folder) : source.Files!.Any(File.Exists);
         var files = source.Folder != null
-            ? (Directory.Exists(source.Folder) ? Pictures(source.Folder).Take(MaxPictures).ToArray() : [])
+            ? (exists ? Pictures(source.Folder).Take(MaxPictures).ToArray() : [])
             : source.Files!.Where(File.Exists).ToArray();
+        var unsupported = source.Folder != null && exists && files.Length == 0 ? CountUnsupported(source.Folder) : 0;
         var missing = source.Files == null ? 0 : source.Files.Length - files.Length;
         var root = source.Folder ?? "";
         var items = files.Select(file =>
@@ -101,7 +105,16 @@ public sealed class PhotoService
             var relative = source.Folder != null ? Path.GetRelativePath(root, file) : Array.IndexOf(source.Files!, file).ToString();
             return new { url = Url(id, relative), name = Path.GetFileNameWithoutExtension(file), date = date.ToUnixTimeMilliseconds() };
         }).ToArray();
-        return new { found = items.Length > 0, missing, items };
+        return new { found = items.Length > 0, exists, unsupported, missing, items };
+    }
+
+    /// <summary>Picture formats Windows cameras and phones produce that the frame does not show.</summary>
+    internal static readonly string[] OtherImageTypes = [".heic", ".heif", ".tif", ".tiff", ".jxl", ".dng", ".raw", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".psd"];
+    private static int CountUnsupported(string folder)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
+        try { return Directory.EnumerateFiles(folder, "*", options).Count(f => OtherImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant())); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>Date taken (EXIF), size in pixels and file name of one picture, for the optional caption.</summary>

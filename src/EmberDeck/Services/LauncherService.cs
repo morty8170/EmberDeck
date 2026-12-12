@@ -111,6 +111,14 @@ public static class LauncherService
             Process.Start(new ProcessStartInfo(tool, "-touch") { UseShellExecute = true });
             return;
         }
+        // The error log (no credentials or contents, see Log) in Notepad, by full path.
+        if (name == "log")
+        {
+            var log = Path.Combine(AppPaths.Root, "emberdeck.log");
+            if (!File.Exists(log)) throw new InvalidOperationException("Noch kein Protokoll vorhanden: Es wurden keine Fehler aufgezeichnet.");
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + log + "\"") { UseShellExecute = false });
+            return;
+        }
         // Folders for the help page: where EmberDeck keeps its data, and where it is installed (licences).
         if (name is "data" or "app")
         {

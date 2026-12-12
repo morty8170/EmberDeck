@@ -11,7 +11,7 @@ tools, Git or a GitHub account.
 
 | | |
 | --- | --- |
-| **Windows** | Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). ARM devices are not supported. |
+| **Windows** | Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). ARM devices are not supported; the setup does not install there. |
 | **Screen** | A second screen of any size. EmberDeck is designed for 7- to 10-inch touch panels (800 × 480 to 1920 × 1200) but works on any monitor. You can also try it on your main screen. |
 | **Touch** | Optional. Mouse and keyboard work everywhere. |
 | **WebView2** | The Microsoft Edge WebView2 Runtime. It is part of Windows 11 and most Windows 10 installations; the setup offers to install it if it is missing. |

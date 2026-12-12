@@ -92,7 +92,15 @@ function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Contex
   const label = block.label && <span className="cw-label">{block.label}</span>;
   switch (block.type) {
     case "text": return <div className={cls} style={style}>{label}<span className="cw-text-value">{(block.text ?? "{wert}").replaceAll("{wert}", shown)}</span></div>;
-    case "value": return <div className={cls} style={style} {...(block.action || block.longAction ? press : {})}>{label}<strong className="cw-number">{shown}{unit}</strong></div>;
+    case "value": {
+      // A value with an action is operable like a button (keyboard, screen reader) but keeps the value's look:
+      // Enter or Space runs the tap action, or the long-press action when only that one is set.
+      const action = block.action ?? block.longAction;
+      if (!action) return <div className={cls} style={style}>{label}<strong className="cw-number">{shown}{unit}</strong></div>;
+      return <div className={cls} style={style} role="button" tabIndex={0} aria-label={[block.label, shown].filter(Boolean).join(": ")} {...press}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(action); } }}>
+        {label}<strong className="cw-number">{shown}{unit}</strong></div>;
+    }
     case "ring": return <div className={cls} style={style}>{label}<Ring fraction={fraction}><strong>{shown}</strong>{unit}</Ring></div>;
     case "bar": return <div className={cls} style={style}><div className="cw-bar-head">{label}<strong>{shown}{unit}</strong></div>
       <div className="cw-bar"><span style={{ width: `${Math.max(0, Math.min(1, fraction)) * 100}%` }} /></div></div>;

@@ -42,16 +42,30 @@ Aus den Hexwerten berechnete WCAG-Kontraste auf `#242025`: Haupttext 14,94:1, Se
 
 ## Layout und Eingaben
 
-- Eine feste Leiste am unteren Rand enthält Ansichten, Mixer, KI-Center, Meldungen und Einstellungen. Ihre Position bleibt beim Ansichtswechsel gleich. In der Layoutbearbeitung stehen dort die Werkzeuge und Fertig.
+- Eine feste Leiste am unteren Rand enthält standardmäßig Ansichten, Mixer, KI-Center, Meldungen und Einstellungen; welche Einträge (auch Energieaktionen) sie zeigt, ist einstellbar (`dockItems`). Ihre Position bleibt beim Ansichtswechsel gleich. Passen nicht alle Namen, zeigt sie nur Symbole (`dockFit.ts`), die Namen bleiben als zugängliche Beschriftung. In der Layoutbearbeitung stehen dort die Werkzeuge und Fertig.
 - Standardraster: 12 Spalten, 6 Zeilen; im Hochformat 6 Spalten, 12 Zeilen mit eigener Anordnung (`portrait.ts`). Zielauflösungen der visuellen Softwareprüfung: 1280 × 720, 1024 × 600, 800 × 480.
 - Das Startraster hat zwei gleich hohe Reihen. Oben belegen Uhr, kompakte Wiedergabe und persönliche Shortcuts jeweils vier Spalten. Unten teilen sich Hardware und PC-Steuerung die zwölf Spalten. Die ersten zwei Shortcuts sind direkt erreichbar, Alle öffnet die vollständige Liste.
 - Medien zeigen nur die tatsächliche Windows-Mediensitzung. Kein Spotify-Logo, Albumcover, Titel oder Favoritenstatus wird ohne echte Daten vorgetäuscht. CPU-/GPU-Temperaturen und RAM-Größen erscheinen nur bei verfügbaren Messwerten.
 - Direkt unter Lautstärke liegen OLED-Schutz, Mikro stumm und Nicht stören. Das Mikrofon ist der Windows-Standardaufnahmeendpunkt. Der OLED-Schalter verwendet den expliziten Zielmonitor oder das einzige andere angeschlossene Display. Die bestehende Hardwarehelligkeitsabfrage liegt in den Monitoreinstellungen.
-- Kein Scrollen der normalen Dashboard-Seite. Lange Einstellungen, Sensorlisten und Agent-Verläufe scrollen innerhalb eines Dialogs. Das Bearbeitungsraster darf bei geringer Höhe scrollen, damit Griffe bedienbar bleiben. Die Seitenwahl ist bei nur einer Seite ausgeblendet; mehrere Seiten erhalten beschriftete Schaltflächen.
+- Kein Scrollen der normalen Dashboard-Seite. Lange Einstellungen, Sensorlisten und Agent-Verläufe scrollen innerhalb eines Dialogs. Das Bearbeitungsraster darf bei geringer Höhe scrollen, damit Griffe bedienbar bleiben. Die Seitenwahl ist bei nur einer Seite ausgeblendet; mehrere Seiten erhalten eine Punktreihe (`page-dots`) ohne sichtbaren Text, jeder Punkt trägt „Seite n: Name“ als zugängliche Beschriftung.
 - Container Queries reduzieren Details bei kleinen Widgets. Sie entfernen keine zentrale Sicherheitsaktion.
-- Hauptaktionen und Schrittasten erhalten mindestens 56 CSS-px, Ansichten- und Menükacheln mindestens 76 CSS-px Höhe. Regler besitzen 30-px-Griffe, eine 10-px-Spur und große Minus-/Plus-Aktionen in 1-%-Schritten. Zusätzliche Medien- und Mixeraktionen liegen in großen Dialogen. CSS-Maße sind keine Bestätigung der physischen Größe am noch nicht angeschlossenen Display.
+- Hauptaktionen und Schrittasten erhalten mindestens 56 CSS-px, Ansichten- und Menükacheln mindestens 76 CSS-px Höhe. Kleine Symbolknöpfe in Karten und Listen (`icon-button small`, z. B. Notiz löschen) sind bewusst kleiner (etwa 36 CSS-px) und nur für Nebenaktionen gedacht. Regler besitzen 30-px-Griffe, eine 10-px-Spur und große Minus-/Plus-Aktionen in 1-%-Schritten. Zusätzliche Medien- und Mixeraktionen liegen in großen Dialogen. CSS-Maße sind keine Bestätigung der physischen Größe am noch nicht angeschlossenen Display.
 - Im Bedienmodus kein Widget-Drag. **Einstellungen → Layout anpassen** aktiviert den sichtbaren Bearbeitungsmodus. Dort folgt Touch-Drag der kurzen GridStack-Halteverzögerung. Keine versteckte Langdruckaktion zum Eintritt in die Bearbeitung.
 - Tastaturfokus bleibt sichtbar. Dialoge begrenzen die Tab-Reihenfolge und unterstützen Escape. Beschriftungen müssen auch dann vorhanden sein, wenn sichtbarer Text bei kleinen Fenstern entfällt.
+
+### Ebenen
+
+Von unten nach oben (`z-index` in `styles.css`): Dashboard und Widgets (0–5, nur innerhalb des Rasters), OLED-Hinweis (15), Dialog-Hintergrund und Dialoge (20), Nachtabdunklung (30), Meldungsbanner (45), Freigabe-Anfragen der KI (50), schwebende Hinweise (60), Toasts (80), Anleitungsseiten (1300), Update-Bildschirm (2000). Neue Ebenen ordnen sich hier ein; Freigaben und Updates liegen über allem, was Bedienung nur anzeigt.
+
+### Bestätigungen
+
+- Unumkehrbares (z. B. Notiz oder Liste löschen, Energieaktionen) braucht eine Bestätigung. Im Dialog: `ConfirmActions` (`dialogs.tsx`), „Abbrechen“ hat den Fokus, die Bestätigung wird erst nach 900 ms aktiv, damit ein doppeltes Tippen nicht versehentlich bestätigt. Gefährliches ist als `danger` markiert.
+- In der Layoutbearbeitung genügt ein zweistufiger Knopf („Löschen“ → „Wirklich?“, z. B. für eine Seite), weil Rückgängig bereitsteht.
+- Was Rückgängig erlaubt (Widgets verschieben, entfernen, Seiten anlegen), wird nicht zusätzlich bestätigt.
+
+### Benennung
+
+Die Oberfläche ist deutsch, Englisch kommt aus `src/ui/src/locales/en.ts`. Feste Begriffe: **Widget** (eine Karte im Raster), **Seite** (ein Raster einer Ansicht), **Ansicht** (Standard, Gaming, Entwicklung, Medien, Discord, Standby), **Leiste** (untere Menüleiste), **Layout anpassen** (Bearbeitungsmodus), **KI-Center**, **Meldungen**, **Hilfe & Info**, **Profil** (gespeicherter Gesamtzustand). Bedienelemente in Doku und Hilfetexten werden wörtlich zitiert.
 
 ## Hintergründe und Material
 

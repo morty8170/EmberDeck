@@ -65,10 +65,18 @@ try {
     $licenseDirectory = Join-Path $projectRoot 'artifacts/publish/licenses'
     New-Item -ItemType Directory -Force $licenseDirectory | Out-Null
     Copy-Item -Path 'licenses/*' -Destination $licenseDirectory
-    foreach ($packageName in @('react','react-dom','gridstack','lucide-react')) {
-        Copy-Item -LiteralPath (Join-Path $projectRoot "src/ui/node_modules/$packageName/LICENSE") -Destination (Join-Path $licenseDirectory ($packageName + '.txt'))
+    # Licences follow the project files, so a dependency update cannot leave them behind: every runtime package of the
+    # interface ("dependencies" in src/ui/package.json; build tools are not shipped) ...
+    $uiPackages = @((Get-Content -LiteralPath 'src/ui/package.json' -Raw | ConvertFrom-Json).dependencies.PSObject.Properties.Name)
+    if (-not $uiPackages) { throw 'src/ui/package.json nennt keine Laufzeitpakete.' }
+    foreach ($packageName in $uiPackages) {
+        Copy-Item -LiteralPath (Join-Path $projectRoot "src/ui/node_modules/$packageName/LICENSE") -Destination (Join-Path $licenseDirectory ($packageName.TrimStart('@').Replace('/', '-') + '.txt'))
     }
-    $webviewPackage = Join-Path $env:USERPROFILE '.nuget/packages/microsoft.web.webview2/1.0.4370.26'
+    # ... and the WebView2 SDK in the version the lock file pins (the one the locked publish above restored).
+    $webviewVersion = @((Get-Content -LiteralPath 'src/EmberDeck/packages.lock.json' -Raw | ConvertFrom-Json).dependencies.PSObject.Properties.Value |
+        ForEach-Object { $_.'Microsoft.Web.WebView2'.resolved } | Where-Object { $_ } | Select-Object -Unique)
+    if ($webviewVersion.Count -ne 1) { throw "WebView2-Version in src/EmberDeck/packages.lock.json nicht eindeutig: '$($webviewVersion -join ', ')'" }
+    $webviewPackage = Join-Path $env:USERPROFILE ".nuget/packages/microsoft.web.webview2/$($webviewVersion[0])"
     Copy-Item -LiteralPath (Join-Path $webviewPackage 'LICENSE.txt') -Destination (Join-Path $licenseDirectory 'WebView2-SDK.txt')
     Copy-Item -LiteralPath (Join-Path $webviewPackage 'NOTICE.txt') -Destination (Join-Path $licenseDirectory 'WebView2-NOTICE.txt')
     $runtimeMetadata = Get-Content -LiteralPath 'artifacts/publish/EmberDeck.runtimeconfig.json' -Raw | ConvertFrom-Json

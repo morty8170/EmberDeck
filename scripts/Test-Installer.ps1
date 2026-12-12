@@ -187,3 +187,5 @@ try {
     Write-Host "`n$($results.Count - $failed) bestanden, $failed fehlgeschlagen"
     if ($failed) { exit 1 }
 }
+# Only reached when every check passed: recorded for Publish-Release.ps1 (scripts/release/TestRecord.ps1).
+& (Join-Path $PSScriptRoot 'release/TestRecord.ps1') -Kind installer -Write

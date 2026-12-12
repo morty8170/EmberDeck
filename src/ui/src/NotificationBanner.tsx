@@ -19,7 +19,7 @@ export function SourceIcon({ source }: { source: string }) {
 
 export function relativeTime(time: string, now = Date.now()) {
   const seconds = Math.max(0, Math.round((now - Date.parse(time)) / 1000));
-  if (!Number.isFinite(seconds) || seconds < 60) return "jetzt";
+  if (!Number.isFinite(seconds) || seconds < 60) return t("jetzt");
   if (seconds < 3600) return t("vor {n} Min.", { n: Math.floor(seconds / 60) });
   if (seconds < 86_400) return t("vor {n} Std.", { n: Math.floor(seconds / 3600) });
   return new Date(time).toLocaleDateString(locale(), { day: "numeric", month: "short" });

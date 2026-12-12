@@ -22,6 +22,14 @@ describe("widening a card next to another one", () => {
     const blocked = [...page, { id: "clock", x: 9, y: 0, w: 3, h: 2 }];
     expect(roomToTheRight(blocked, power, 5, 12)).toBeNull();
   });
+  it("pushes a whole row of neighbours along (cascade) and moves each just as far as needed", () => {
+    const row: Box[] = [{ id: "card", x: 0, y: 0, w: 3, h: 3 }, { id: "a", x: 3, y: 0, w: 3, h: 3 }, { id: "b", x: 6, y: 0, w: 3, h: 3 }];
+    expect(roomToTheRight(row, row[0], 6, 12)).toEqual([{ id: "b", x: 9 }, { id: "a", x: 6 }]);
+    const narrow: Box[] = [{ id: "card", x: 0, y: 0, w: 3, h: 3 }, { id: "a", x: 3, y: 0, w: 1, h: 3 }, { id: "b", x: 4, y: 0, w: 2, h: 3 }];
+    expect(roomToTheRight(narrow, narrow[0], 5, 12)).toEqual([{ id: "b", x: 6 }, { id: "a", x: 5 }]);
+    // Rightmost first: applied in this order, every card lands on free columns.
+    expect(roomToTheRight([...row, { id: "c", x: 9, y: 0, w: 3, h: 3 }], row[0], 6, 12)).toBeNull();
+  });
   it("does nothing when nothing is in the way or the card does not grow", () => {
     expect(roomToTheRight(page, page[2], 4, 12)).toBeNull();
     expect(roomToTheRight(page, power, 4, 12)).toBeNull();

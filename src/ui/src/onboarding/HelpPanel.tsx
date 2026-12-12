@@ -1,7 +1,7 @@
 // "Hilfe & Info" in the settings: setup and tour again, single tour chapters, the community server, what's new, a
 // check of every connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, MessageSquarePlus, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, ClipboardCopy, FileDown, FileText, FolderOpen, MessageSquarePlus, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useIntegrations } from "../Integrations";
 import { hasNewsTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
@@ -124,6 +124,10 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     <div className="help-actions">
       <button className="secondary-button" onClick={async () => { const r = await run<{ saved: string | null }>("diagnostics.export"); if (r?.saved) toast(t("Diagnosebericht gespeichert: {saved}", { saved: r.saved })); }}>
         <FileDown size={18} />{t("Diagnosebericht speichern")}</button>
+      <button className="secondary-button" onClick={async () => { if (await run("diagnostics.copy")) toast(t("Diagnosebericht in die Zwischenablage kopiert.")); }}>
+        <ClipboardCopy size={18} />{t("Bericht kopieren")}</button>
+      <button className="secondary-button" onClick={() => void run("system.open", { name: "log" })}>
+        <FileText size={18} />{t("Protokoll öffnen")}</button>
     </div>
     <p className="muted">{t("Der Bericht enthält nur Zustände und Anzahlen (Version, Monitore, Verbindungsstatus, Fehlercodes), keine Zugangsdaten, Orte, Shortcuts oder Inhalte. Er wird nirgendwohin gesendet.")}</p>
     <div className="section-divider" />
@@ -140,6 +144,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
         return next;
       })}><RotateCcw size={18} />{confirm === "all" ? t("Wirklich alles zurücksetzen?") : t("Alles zurücksetzen und neu einrichten")}</button>
     </div>
+    <p className="muted">{t("Verbindungen und Zugangsdaten (Home Assistant, Discord, Spotify, Steam, API-Schlüssel) bleiben dabei erhalten. Entfernen lassen sie sich unter Einstellungen → Integrationen.")}</p>
     <div className="section-divider" />
     <h3>{t("Über EmberDeck")}</h3>
     <dl className="diagnostic-list">

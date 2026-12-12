@@ -295,7 +295,9 @@ opens them.
   current state is saved as the profile "Before restoring …", and the message offers **Undo**.
 - **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
   first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
-  **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles.
+  **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles. Even **Reset
+  everything** keeps connections and credentials (Home Assistant, Discord, Spotify, Steam, API keys); remove them under
+  **Settings → Integrations**.
 - A profile, backup or import with values this version does not know (for example from a newer version) still opens:
   unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
@@ -373,6 +375,6 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Home Assistant | Address, token, entities, test |
 | Notifications | Sources, pop-ups, sound, do not disturb |
 | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report, reset, data folder, licences, removing EmberDeck completely |
+| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report (save or copy), log, reset, data folder, licences, removing EmberDeck completely |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

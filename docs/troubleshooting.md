@@ -57,8 +57,8 @@ message opens the overview.
 - **It is already running:** EmberDeck runs once per data folder and lives in the notification area next to the clock
   (perhaps under **Show hidden icons**), not in the taskbar. Click its icon, or start EmberDeck again from the Start
   menu: both bring the running deck back. A show/hide hotkey works as well, if you set one.
-- **Still nothing:** open `%LOCALAPPDATA%\EmberDeck\emberdeck.log`. It contains only error types and areas, no
-  personal content, and helps when you [report a problem](#reporting-a-problem).
+- **Still nothing:** open the log (**Help & info → Open log**, or `%LOCALAPPDATA%\EmberDeck\emberdeck.log`). It
+  contains only error types and areas, no personal content, and helps when you [report a problem](#reporting-a-problem).
 
 ## The second screen is not used or not found
 
@@ -233,8 +233,8 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
 
 ## Reporting a problem
 
-1. **Help & info → Save diagnostic report**. It contains only states and counts: no
-   credentials, contents, paths or names. Have a look before you share it.
+1. **Help & info → Save diagnostic report** (or **Copy report** to paste it straight into the bug report). It contains
+   only states and counts: no credentials, contents, paths or names. Have a look before you share it.
 2. [Open a bug report](../../../issues/new/choose) and attach the report. Do not include tokens, addresses, personal
    names or screenshots with private content.
 3. Security problems go [through a private report](../SECURITY.md), not an issue.

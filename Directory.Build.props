@@ -1,9 +1,17 @@
 <Project>
   <!-- Release builds carry no local build paths (the Windows user name was embedded via the PDB path) and ship no
-       debug symbols. Deterministic + PathMap make the output independent of where the repository is checked out. -->
+       debug symbols. Deterministic + PathMap make the output independent of where the repository is checked out.
+       A coverage run (-p:EmberDeckCoverage=true, see docs/development.md) keeps the real source paths: with PathMap the
+       collector cannot find the sources behind the PDBs and reports 0 lines. -->
   <PropertyGroup>
     <Deterministic>true</Deterministic>
-    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+    <PathMap Condition="'$(EmberDeckCoverage)' != 'true'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+  </PropertyGroup>
+  <!-- The projects build without warnings; Release builds and CI (GitHub sets CI=true) keep it that way. Local Debug
+       builds only warn. New NuGet advisories stay warnings here: the security gate (OSV) decides on those. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' or '$(CI)' == 'true'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>

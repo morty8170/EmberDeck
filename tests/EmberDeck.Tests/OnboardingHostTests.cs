@@ -83,6 +83,24 @@ public sealed class ProfileStoreRecoveryTests : IDisposable
     }
 }
 
+[Collection("AppPaths")]
+public sealed class HelpActionTests
+{
+    [Fact]
+    public void Open_log_explains_that_there_is_no_log_yet_instead_of_starting_an_editor()
+    {
+        var empty = Path.Combine(Path.GetTempPath(), "emberdeck-nolog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(empty);
+        try
+        {
+            AppPaths.Configure(["--data-dir=" + empty], AppContext.BaseDirectory);
+            var error = Assert.Throws<InvalidOperationException>(() => LauncherService.OpenSystem("log"));
+            Assert.Contains("Noch kein Protokoll", error.Message);
+        }
+        finally { TestDataFolder.Isolate(); Directory.Delete(empty, true); }
+    }
+}
+
 public sealed class DiagnosticReportTests
 {
     [Fact]
@@ -108,5 +126,42 @@ public sealed class DiagnosticReportTests
         Assert.Equal(1, report["sensors"]!["withValue"]!.GetValue<int>());
         Assert.True(report["integrations"]!["weatherConfigured"]!.GetValue<bool>());
         Assert.Single(report["log"]!.AsArray());
+    }
+
+    [Fact]
+    public void Report_names_only_the_kind_of_data_folder_and_known_dock_and_Discord_values()
+    {
+        var snapshot = JsonNode.Parse("""{"discord":{"ready":false,"message":"Secret text from somewhere else"}}""");
+        var profile = JsonNode.Parse("""{"settings":{"dockItems":["views","Secret free text","settings"]}}""");
+        var app = new { version = "0.25.2", portable = true, isolated = true, dataDir = @"D:\Secret Folder\EmberDeck\data" };
+        var report = DiagnosticReport.Build(snapshot, profile, [], app);
+        var text = report.ToJsonString();
+        Assert.DoesNotContain("Secret", text);
+        Assert.Equal("portable", report["app"]!["dataDir"]!.GetValue<string>());
+        Assert.Equal(["views", "other", "settings"], report["profile"]!["dock"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal("other", report["integrations"]!["discord"]!["message"]!.GetValue<string>());
+        Assert.Equal("custom", DiagnosticReport.Build(null, null, [], new { portable = false, isolated = true, dataDir = "x" })["app"]!["dataDir"]!.GetValue<string>());
+        Assert.Equal("default", DiagnosticReport.Build(null, null, [], new { portable = false, isolated = false, dataDir = "x" })["app"]!["dataDir"]!.GetValue<string>());
+        var known = JsonNode.Parse("""{"discord":{"ready":false,"message":"Discord wird geprüft."}}""");
+        Assert.Equal("Discord wird geprüft.", DiagnosticReport.Build(known, null, [], new { })["integrations"]!["discord"]!["message"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Every_state_text_of_the_Discord_connection_is_a_known_report_value()
+    {
+        // A new Discord message in DiscordConnection.cs must be added to DiagnosticReport.DiscordMessages (else "other").
+        var source = Repository.Read("src/EmberDeck/Services/DiscordConnection.cs");
+        var texts = System.Text.RegularExpressions.Regex.Matches(source, @"(?:InvalidDataException\(|message = (?:[^""]*\? ex\.Message : )?)""([^""]+)""").Select(m => m.Groups[1].Value).Distinct().ToArray();
+        Assert.NotEmpty(texts);
+        Assert.DoesNotContain(texts, t => !DiagnosticReport.DiscordMessages.Contains(t));
+    }
+
+    [Fact]
+    public void Report_dock_entries_match_the_interface()
+    {
+        var types = Repository.Read("src/ui/src/types.ts");
+        var labels = System.Text.RegularExpressions.Regex.Match(types, @"dockLabels = labels\(\{(.*?)\}\);", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
+        var ids = System.Text.RegularExpressions.Regex.Matches(labels, @"(\w+): msg\(").Select(m => m.Groups[1].Value).ToHashSet();
+        Assert.True(ids.SetEquals(DiagnosticReport.DockItems), string.Join(",", ids));
     }
 }

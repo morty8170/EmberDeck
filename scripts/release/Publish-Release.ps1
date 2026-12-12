@@ -6,7 +6,8 @@
 #   -MakePublic    publishes the existing draft as the latest release (separate approval: look at the draft first)
 #   -PreRelease    marks the release as a pre-release (release candidates only; "latest" links then skip it)
 # Before anything is sent: GitHub CLI signed in, clean working tree, on the default branch, release gate PASSED for
-# exactly this commit and version (artifacts/release-notes/v<version>.gate.txt), files present and matching
+# exactly this commit and version (artifacts/release-notes/v<version>.gate.txt), successful runs of scripts/Test-UI.ps1
+# and scripts/Test-Installer.ps1 on this code (scripts/release/TestRecord.ps1), files present and matching
 # SHA256SUMS.txt, release notes present, no repository placeholder left. Never force-pushes, never rewrites history.
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
@@ -67,6 +68,12 @@ else {
     if ($gate.version -ne $Version) { $problems += "gate record is for version $($gate.version)" }
     $headTree = (git rev-parse 'HEAD^{tree}').Trim()
     if ($gate.tree -ne $headTree) { $problems += 'the committed content differs from what passed the release gate (run Prepare-Release.ps1 again)' }
+}
+# Host end-to-end and installer tests need a desktop and are not in the gate: each successful run leaves a record, and
+# the committed code must be what they tested (only changelog, docs, "what's new" and version numbers may differ).
+foreach ($kind in 'ui', 'installer') {
+    $result = & (Join-Path $PSScriptRoot 'TestRecord.ps1') -Kind $kind -Check
+    if ($LASTEXITCODE) { $problems += "test record ($kind): $($result -join ' ')" } else { Write-Host "OK  $($result -join ' ')" }
 }
 $files = @(Get-ChildItem $release -File -ErrorAction SilentlyContinue)
 if (-not ($files | Where-Object Name -eq "EmberDeck-Setup-$Version.exe")) { $problems += "installer missing in $release" }

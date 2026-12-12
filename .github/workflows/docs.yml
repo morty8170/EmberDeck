@@ -1,5 +1,5 @@
-# Checks the public documentation: Markdown style (markdownlint) and links (lychee), on changes to Markdown files and
-# weekly for external links that may have moved. Read-only token, actions pinned to commit SHAs, no credentials kept.
+# Checks the public documentation: Markdown style (markdownlint) and local links (lychee, offline) on changes to
+# Markdown files; weekly (or by hand) also external links that may have moved, reported without failing. Read-only token, actions pinned to commit SHAs, no credentials kept.
 # Why these actions: both are the official actions of the respective tools (DavidAnson/markdownlint-cli2,
 # lycheeverse/lychee); the same checks run locally through scripts/release/Test-Docs.ps1.
 name: docs
@@ -33,7 +33,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: lychee (local and external links)
+      # Pushes and pull requests: local links and anchors only, as a hard check (a slow or rate-limiting website must not
+      # block a change). The weekly run checks external links and reports moved ones in the job summary.
+      - name: lychee (local links)
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --config lychee.toml --no-progress --offline
+            README.md README.de.md CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md THIRD_PARTY_NOTICES.md
+            docs/README.md docs/getting-started.md docs/user-guide.md docs/integrations.md docs/troubleshooting.md
+            docs/faq.md docs/screenshots.md docs/development.md docs/PRIVACY.md
+          lycheeVersion: v0.24.2 # same version as scripts/release/Install-ReleaseTools.ps1 (lychee.toml syntax)
+          fail: true
+          jobSummary: true
+      - name: lychee (local and external links, reported)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
@@ -42,5 +57,5 @@ jobs:
             docs/README.md docs/getting-started.md docs/user-guide.md docs/integrations.md docs/troubleshooting.md
             docs/faq.md docs/screenshots.md docs/development.md docs/PRIVACY.md
           lycheeVersion: v0.24.2 # same version as scripts/release/Install-ReleaseTools.ps1 (lychee.toml syntax)
-          fail: true
+          fail: false
           jobSummary: true

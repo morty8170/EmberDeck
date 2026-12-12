@@ -47,6 +47,14 @@ describe("portrait raster", () => {
     expect(() => validateProfile({ ...profile, settings: { ...profile.settings, orientation: "diagonal" } })).toThrow();
   });
 
+  it("gives AI Development and Home switches enough rows in portrait at their standard size", () => {
+    const page = [widget("ai", "agents", 0, 0, 4, 3), widget("home", "homecontrols", 4, 0, 4, 3), widget("clock", "clock", 8, 0, 4, 3)];
+    const places = portraitLayout(page);
+    expect(places.get("ai")!.h).toBe(4);
+    expect(places.get("home")!.h).toBe(4);
+    expect(places.get("clock")!.h).toBe(3);
+  });
+
   it("fits every page of every template in portrait", () => {
     for (const preset of presets)
       for (const page of presetPages(preset, allCapabilities()))

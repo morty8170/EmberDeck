@@ -52,7 +52,8 @@ Eine im Terminal gestartete Claude-Aufgabe wird kurz als `prompt-<id>.txt` abgel
 Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenordners:
 
 - `%USERPROFILE%\.claude\settings.json`: Hooks und Statuszeile für die Claude-Anzeige (KI-Center → Claude →
-  „Lokales Claude anbinden“), vorher wird eine Sicherung `settings.json.emberdeck-<Zeit>.bak` angelegt. Abschalten entfernt nur EmberDecks Einträge.
+  „Lokales Claude anbinden“), vorher wird eine Sicherung `settings.json.emberdeck-<Zeit>.bak` angelegt
+  (nur die drei neuesten bleiben, weil die Datei Zugangsdaten enthalten kann). Abschalten entfernt nur EmberDecks Einträge.
 - Windows-Autostart (`HKCU\…\Run`), wenn du ihn einschaltest.
 - Installation für alle Benutzer: EmberDeck-Dienst (`EmberDeck CPU-Sensor`, LocalSystem). Er liest die CPU-Temperatur und
   zählt, solange EmberDeck danach fragt, die Bilder pro Sekunde laufender Programme (Grafik-Ereignisse von Windows). Er gibt
@@ -107,7 +108,8 @@ das Update angekommen ist; davon wird nichts gesendet.
   der Export eine vollständige Kopie des Profils mit all diesen Werten.
 - Diagnosebericht (Hilfe & Info, Sicherheit & Kompatibilität): nur Zustände und Anzahlen, keine Zugangsdaten, Inhalte,
   Pfade oder Namen. Er enthält den Zustand des Windows-Schutzes (Intelligente App-Steuerung, SmartScreen, Code-Signatur,
-  welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen.
+  welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen. Der Datenordner erscheint nur als Art
+  (Standard, portabel, eigener Ordner), Menüleisten-Einträge und Discord-Zustände nur als EmberDecks eigene Werte.
 - Prüfung „Sicherheit & Kompatibilität“: liest lokal den Zustand der Intelligenten App-Steuerung (Status von Microsoft
   Defender), die Ereignisprotokolle von Code Integrity und Dienstverwaltung für EmberDeck-eigene Dateien und startet die
   eigenen Programmdateien probeweise angehalten. Keine Verbindung, keine Adminrechte; ändert keine Windows-Einstellung.

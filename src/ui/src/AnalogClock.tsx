@@ -55,6 +55,9 @@ export function AnalogFace({ date, config, showSeconds }: { date: Date; config: 
   </svg>;
 }
 
+/** Milliseconds until just after the next full second or minute (time zones differ by whole minutes only). */
+export const msUntilNextTick = (now: number, step: number) => step - (now % step) + 5;
+
 export function AnalogClock({ widget }: { widget: Widget }) {
   const { profile } = useDeck();
   const showSeconds = widget.config.showSeconds ?? false;
@@ -62,9 +65,13 @@ export function AnalogClock({ widget }: { widget: Widget }) {
   const zone = widget.config.timeZone;
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    // Seconds tick every second; otherwise every 15 s is enough for a smooth minute hand.
-    const timer = window.setInterval(() => setNow(new Date()), showSeconds ? 1000 : 15_000);
-    return () => window.clearInterval(timer);
+    // Wakes exactly at the next second (with seconds) or minute boundary and plans again from there, so the hands,
+    // the digital time and the date change on time instead of up to 15 s late.
+    const step = showSeconds ? 1000 : 60_000;
+    let timer = 0;
+    const plan = () => { timer = window.setTimeout(() => { setNow(new Date()); plan(); }, msUntilNextTick(Date.now(), step)); };
+    plan();
+    return () => window.clearTimeout(timer);
   }, [showSeconds]);
   const hour12 = profile.settings.clock24 === false;
   const digital = now.toLocaleTimeString(hour12 ? "en-US" : locale(), { hour: hour12 ? "numeric" : "2-digit", minute: "2-digit", hour12, timeZone: zone });

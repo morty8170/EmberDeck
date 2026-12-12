@@ -8,7 +8,11 @@
 2. `powershell -File scripts/release/Prepare-Release.ps1 -Version <x.y.z>`: Version setzen, Changelog-Abschnitt
    anlegen, Release-Gate (Tests, Scanner, Installer, Artefaktprüfung, SBOM), Doku- und Medienprüfung, Release Notes
    nach `artifacts/release-notes/v<x.y.z>.md`. Pusht nichts.
-3. Diff, Release Notes und Dateien prüfen, `Release <x.y.z>` committen.
+3. Diff, Release Notes und Dateien prüfen, `Release <x.y.z>` committen. `scripts/Test-UI.ps1` und
+   `scripts/Build.ps1 -Installer -TestBuild` + `scripts/Test-Installer.ps1` müssen auf diesem Code erfolgreich gelaufen
+   sein (davor oder danach): Jeder erfolgreiche Lauf hält in `artifacts/test-records/` fest, welchen Inhalt er geprüft
+   hat (`scripts/release/TestRecord.ps1`). `Publish-Release.ps1` verweigert sonst; danach dürfen sich nur Changelog,
+   Markdown/Doku, `whatsNew.ts` und Versionsnummern geändert haben.
 4. Nur nach ausdrücklicher Freigabe: `scripts/release/Publish-Release.ps1 -Version <x.y.z> -Approved` → Branch und Tag
    pushen und **Entwurf** auf GitHub mit allen Dateien anlegen. Der Tag `v<x.y.z>` entsteht erst beim Veröffentlichen;
    ein Entwurf lässt sich also löschen und neu anlegen. Veröffentlicht wird als normales „latest“-Release (auch vor 1.0,
@@ -58,8 +62,9 @@ Für eine neue Version: `<Version>` und `package.json` erhöhen, `CHANGELOG.md` 
 
 ```powershell
 npm test --prefix src/ui
+npm run lint --prefix src/ui                                          # Hook-Regeln (oxlint), Ratsche: keine neuen Warnungen
 dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj
-powershell -ExecutionPolicy Bypass -File scripts/Test-UI.ps1          # echter Host; startet zusätzlich einen isolierten Host für e2e/onboarding.spec.ts
+powershell -ExecutionPolicy Bypass -File scripts/Test-UI.ps1          # echter Host, beide Instanzen mit eigenem temporärem Datenordner (nie das echte Profil)
 powershell -ExecutionPolicy Bypass -File scripts/showcase/Test-Fit.ps1 # passt alles ins Fenster? alle Vorlagen und Ansichten, viele Bildschirme und Skalierungen (Prepare-Release führt -Quick aus)
 powershell -ExecutionPolicy Bypass -File scripts/showcase/Test-Fit.ps1 -Language both # voller Test (>20 min); Prepare-Release empfiehlt ihn ausdrücklich bei vielen Layout-Änderungen seit dem letzten Tag
 powershell -ExecutionPolicy Bypass -File scripts/Build.ps1 -Installer -TestBuild
@@ -86,7 +91,7 @@ Signiert werden alle unsignierten EXE und DLL des Programm- und Dienstordners, I
 
 Ein Update ist eine neue Setup-Datei: Der Setup erkennt die vorhandene Installation (Version, Ordner, Installationsart), aktualisiert an Ort und Stelle, beendet eine laufende Instanz vorher sauber und startet sie danach wieder. Profil, Sicherungen und Zugangsdaten bleiben unverändert; neue Profilfelder sind optional (Profilversion bleibt 1). Nach dem Update zeigt EmberDeck einmal „Was ist neu“.
 
-Ab 0.17 bringt EmberDeck das Update selbst (`src/EmberDeck/Services/UpdateService.cs`): Es fragt `api.github.com` nach dem neuesten stabilen Release (`/releases/latest`, also nie Entwürfe oder Vorabversionen; abschaltbar), meldet „Update verfügbar“ und lädt auf „Jetzt aktualisieren“ `EmberDeck-Setup-<v>-silent.exe`, `SHA256SUMS.txt` und `SHA256SUMS.txt.sig` nur von `github.com/<Repo>/releases/download/v<v>/`. Installiert wird nur, wenn die Signatur zum öffentlichen Schlüssel in `UpdateService.cs` passt und der Installer zu seiner Prüfsumme; dann läuft die Engine mit `/SILENT` in der Installationsart der vorhandenen Installation (bei „Für alle Benutzer“ einmal UAC). Ein Release ohne gültige Signatur bekommt also niemand automatisch.
+Ab 0.17 bringt EmberDeck das Update selbst (`src/EmberDeck/Services/UpdateService.cs`): Es fragt `api.github.com` nach dem neuesten stabilen Release (`/releases/latest`, also nie Entwürfe oder Vorabversionen; abschaltbar), meldet „Update verfügbar“ und lädt im Standardmodus „Automatisch“ nach einem Hinweis mit 60-Sekunden-Countdown (nie während eines Spiels), im Modus „Manuell“ erst auf „Jetzt aktualisieren“ `EmberDeck-Setup-<v>-silent.exe`, `SHA256SUMS.txt` und `SHA256SUMS.txt.sig` nur von `github.com/<Repo>/releases/download/v<v>/`. Installiert wird nur, wenn die Signatur zum öffentlichen Schlüssel in `UpdateService.cs` passt und der Installer zu seiner Prüfsumme; dann läuft die Engine mit `/VERYSILENT` (eigener Update-Bildschirm der Oberfläche statt Setup-Fenster) in der Installationsart der vorhandenen Installation (bei „Für alle Benutzer“ einmal UAC). Ein Release ohne gültige Signatur bekommt also niemand automatisch.
 
 ### Update-Signaturschlüssel
 
@@ -102,4 +107,4 @@ Grenzen: Bei einem Fehler mitten im Kopieren eines Updates stellt Inno die vorhe
 
 ## CI
 
-`.github/workflows/build.yml` baut und testet auf `windows-latest` (UI-Build, Vitest, .NET-Tests, Release-Build ohne Signatur) und lädt den Release-Ordner als Artefakt hoch. Es veröffentlicht nichts. Tests am echten Host und am Installer brauchen eine Windows-Sitzung mit Desktop und laufen lokal. Der Workflow ist vorbereitet, aber noch nicht auf GitHub gelaufen; das Chocolatey-Paket muss Inno Setup 7 liefern (das Skript nutzt Funktionen ab Version 7, z. B. den dunklen Assistenten).
+`.github/workflows/build.yml` baut und testet auf `windows-latest` (Hook-Lint, Vitest mit Abdeckungsbericht, UI-Build, .NET-Tests mit TRX- und Abdeckungsbericht, Release-Builds von Setup (net48) und CPU-Sensordienst; Warnungen sind dort Fehler; Zeitlimit 20 Minuten) und hängt die Berichte als Artefakt `test-results` an. Bei Tags `v*` folgt der Release-Build ohne Signatur, der Release-Ordner wird als Artefakt hochgeladen. Es veröffentlicht nichts. Jeder Schritt führt nur einen Befehl aus, weil ein mehrzeiliger PowerShell-Schritt nur am Exit-Code des letzten Befehls scheitert. Tests am echten Host und am Installer brauchen eine Windows-Sitzung mit Desktop und laufen lokal. Inno Setup 7.1.1 kommt als offizieller Installer von GitHub (`jrsoftware/issrc`) mit fest eingetragener SHA-256-Prüfsumme (Chocolatey bietet nur Inno Setup 6; das Skript nutzt Funktionen ab Version 7, z. B. den dunklen Assistenten). Bei einem Inno-Update Version, URL und Prüfsumme im Workflow gemeinsam ändern.

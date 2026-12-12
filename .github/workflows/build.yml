@@ -1,8 +1,11 @@
 # Build and test on every push and pull request (read-only token, pinned actions, no persisted credentials).
-# Release artifacts are built only for version tags and only after the security workflow's checks pass on that
-# commit (can be made a required status check in the repository rules).
-# Nothing is published from here. Host end-to-end tests need an interactive desktop and run locally; the installer
-# lifecycle (admin install, upgrade, cancel, uninstall) runs on a throwaway runner in installer-lifecycle.yml.
+# Release artifacts (an unsigned cross-check) are built only for version tags and only after the test job; the
+# security checks run separately in security.yml and are not a precondition here. Published releases are built
+# locally through the release gate (scripts/security/Invoke-SecurityAudit.ps1 -Mode Release). Nothing is published
+# from here. Host end-to-end and installer tests need an interactive desktop and run locally
+# (scripts/Test-UI.ps1, scripts/Test-Installer.ps1; Publish-Release.ps1 checks their records); the installer
+# lifecycle (admin install, upgrade, cancel, uninstall) also runs on a throwaway runner in installer-lifecycle.yml.
+# One command per step: a multi-line PowerShell step only fails on its last command's exit code.
 name: build
 on:
   push:
@@ -16,6 +19,7 @@ concurrency:
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,17 +32,38 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: src/ui/package-lock.json
-      - name: UI unit tests and build
-        run: |
-          npm ci --prefix src/ui --no-fund --no-audit --ignore-scripts
-          npm test --prefix src/ui
-          npm run build --prefix src/ui
-      - name: .NET tests
-        run: dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj
+      - name: UI dependencies (lock file, no install scripts)
+        run: npm ci --prefix src/ui --no-fund --no-audit --ignore-scripts
+      - name: UI hook lint (no new warnings beyond the recorded baseline)
+        run: npm run lint --prefix src/ui
+      - name: UI unit and component tests with coverage report
+        run: npm run test:coverage --prefix src/ui
+      - name: UI build
+        run: npm run build --prefix src/ui
+      # CI=true makes warnings errors (Directory.Build.props); EmberDeckCoverage keeps source paths for the coverage.
+      # Locked mode: the host restores exactly packages.lock.json (the test tools are pinned by exact version).
+      - name: .NET tests with results and coverage report
+        run: dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj -p:RestoreLockedMode=true -p:EmberDeckCoverage=true --logger trx --results-directory artifacts/test-results --collect "XPlat Code Coverage"
+      # Otherwise built only for version tags: the setup front end targets .NET Framework 4.8 (its engine rules are
+      # tested under .NET 10 above), the CPU sensor service is a separate program.
+      - name: Setup front end, release build (.NET Framework 4.8)
+        run: dotnet build src/EmberDeck.Setup/EmberDeck.Setup.csproj -c Release --nologo -p:RestoreLockedMode=true
+      - name: CPU sensor service, release build
+        run: dotnet build src/EmberDeck.CpuSensor/EmberDeck.CpuSensor.csproj -c Release --nologo -p:RestoreLockedMode=true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results
+          path: |
+            artifacts/test-results/
+            artifacts/coverage/
+          if-no-files-found: warn
+          retention-days: 14
   release-artifacts:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,9 +74,21 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Install Inno Setup 7
-        # Needs Inno Setup 7 (dark wizard, image lists); pinned to the version the installer is built with locally.
-        run: choco install innosetup --version 7.1.1 --no-progress -y
+      - name: Install Inno Setup 7.1.1 (official installer, SHA-256 pinned)
+        # Chocolatey only offers Inno Setup 6; the installer needs 7 (dark wizard, image lists). Pinned like the
+        # scanners: exact version and checksum (GitHub release jrsoftware/issrc is-7_1_1). Build.ps1 finds .tools/InnoSetup.
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
+          $sha256 = '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0'
+          $installer = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
+          if ($actual -ne $sha256) { throw "Inno Setup installer checksum mismatch: $actual" }
+          $target = Join-Path $env:GITHUB_WORKSPACE '.tools/InnoSetup'
+          $process = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=`"$target`"" -Wait -PassThru
+          if ($process.ExitCode) { throw "Inno Setup installation failed ($($process.ExitCode))" }
+          if (-not (Test-Path -LiteralPath (Join-Path $target 'ISCC.exe'))) { throw 'ISCC.exe missing after the installation' }
       - name: Install pinned scanners (gitleaks, TruffleHog, OSV, syft; SHA-256 checked)
         shell: pwsh
         run: ./scripts/security/Install-SecurityTools.ps1 -SkipPython

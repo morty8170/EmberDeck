@@ -82,6 +82,10 @@ if ($before -ne $after) {
         if (Test-Path -LiteralPath $SettingsPath) {
             $backup = $SettingsPath + '.emberdeck-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffff') + '.bak'
             [IO.File]::Replace($temporary, [IO.Path]::GetFullPath($SettingsPath), $backup)
+            # Keep only EmberDeck's three newest backups: settings.json can hold credentials in "env", and every
+            # switch on or off would otherwise leave another unencrypted copy (the name sorts by time).
+            Get-ChildItem -LiteralPath $parent -Filter ((Split-Path -Leaf $SettingsPath) + '.emberdeck-*.bak') -File |
+                Sort-Object Name -Descending | Select-Object -Skip 3 | Remove-Item -Force
         } else { [IO.File]::Move($temporary, [IO.Path]::GetFullPath($SettingsPath)) }
     } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
 }

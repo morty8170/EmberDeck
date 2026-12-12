@@ -41,8 +41,10 @@ UsePreviousPrivileges=yes
 DisableDirPage=auto
 DefaultGroupName={#AppTitle}
 DisableProgramGroupPage=yes
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+; Real x64 Windows only: the app is built for win-x64, and on ARM64 (x64 emulation) the CPU temperature driver cannot
+; load and WebView2/media/ETW are untested, so Setup stops there with Inno's message instead of a half-working install.
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
 ; Windows 10 2004 (19041) or newer: the WebView2/WinRT APIs EmberDeck uses.
 MinVersion=10.0.19041
 OutputDir=..\artifacts\installer

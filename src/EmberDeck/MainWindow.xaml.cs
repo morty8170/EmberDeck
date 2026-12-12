@@ -557,6 +557,7 @@ public partial class MainWindow : Window
                 "profile.preserve" => new { file = _profiles.Preserve() },
                 "ui.error" => _uiErrors.Record(args),
                 "diagnostics.export" => ExportDiagnostics(),
+            "diagnostics.copy" => CopyDiagnostics(),
                 "settings.read" => ReadSettings(),
                 "project.pick" => PickProject(),
                 "icon.pick" => PickIcon(args),
@@ -788,6 +789,12 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return new { saved = (string?)null };
         File.WriteAllText(dialog.FileName, report.ToJsonString(JsonOptions.Pretty));
         return new { saved = Path.GetFileName(dialog.FileName) };
+    }
+    /// <summary>The same report on the clipboard, for pasting into a support thread (nothing is sent anywhere).</summary>
+    private bool CopyDiagnostics()
+    {
+        System.Windows.Clipboard.SetText(DiagnosticReport.Build(_snapshot, _profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true)).ToJsonString(JsonOptions.Pretty));
+        return true;
     }
     private object? ExportProfile(JsonNode node)
     {

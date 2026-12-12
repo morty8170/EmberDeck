@@ -54,6 +54,22 @@ behaviour; a patch version (0.x.y) only fixes things.
   minutes instead of 12 hours, then less often, and once more shortly after the PC wakes from sleep.
 - The app accepts updates signed with a second, offline reserve key once one is built in, so a lost or leaked release
   key no longer has to mean a manual reinstall.
+- **Edit layout:** widening a card now pushes a whole row of neighbours to the right (each just as far as needed), not
+  only the first one; it still refuses when a card would leave the screen.
+- **Help & info:** below the reset buttons a note says that connections and credentials are kept.
+- The diagnostic report names the data folder only by its kind (default, portable or own folder) and lists only
+  EmberDeck's own menu bar entries and Discord states.
+- The setup no longer installs on Windows on ARM. EmberDeck is built for x64 only; under emulation the CPU temperature
+  driver cannot load and the rest is untested, so the setup now stops with a message instead.
+- Connecting the local Claude Code keeps only the three newest backups of Claude's `settings.json`
+  (`settings.json.emberdeck-<time>.bak`) instead of adding two more with every switch on and off; the file can hold
+  credentials.
+- Development: the host end-to-end tests (`scripts/Test-UI.ps1`) now run entirely in temporary data folders and never
+  read or change your own profile. Publishing a release requires a recorded successful run of the host and installer
+  tests on exactly the code being released.
+- Development: CI also checks the React hook rules, runs component tests, builds the setup and the CPU sensor service,
+  treats compiler warnings as errors, attaches test results and coverage reports, and installs a checksum-pinned
+  Inno Setup 7.1.1 for release builds. Build tools are pinned to exact versions.
 
 ### Fixed
 
@@ -119,6 +135,21 @@ behaviour; a patch version (0.x.y) only fixes things.
   signed-in user.
 - The uninstaller now closes a running EmberDeck of this installation first, so no program file stays in use and the
   taskbar setting is not changed again afterwards.
+- The analog clock (and its digital time and date) switched to the new minute up to 15 seconds late; it now changes
+  exactly on the minute.
+- The network widget showed very small rates as "< 0,01" with a German decimal comma in the English interface.
+- Notification banners said "jetzt" instead of "now" in the English interface; a few host messages (weather, media,
+  Home Assistant, GitHub, Claude) appeared in German there too.
+- Picture frame: a folder holding no supported pictures (for example only HEIC or TIFF photos) was reported as moved or
+  renamed; the frame now says that the pictures have a format it cannot show and lists the supported ones.
+- Portrait screens: AI Development and Home switches get one more row, so the session button and the third and fourth
+  switch are no longer cut off at their standard size.
+- Built widgets: a value with an action can now be reached and run with the keyboard and a screen reader.
+- The small sleep timer button told screen readers "on/off" although it only starts a 30-minute timer.
+- **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved
+  returns to its place instead of being dropped where the finger last was.
+- The third-party notices named an outdated version of the Lucide icons. The release build now takes the licences of
+  the bundled interface packages and the WebView2 SDK from the project files, so an update cannot leave them behind.
 
 ### Security
 
@@ -130,6 +161,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   its checksum is checked there, instead of next to the download in your temp folder.
 - Signed releases can be made mandatory once the code-signing certificate exists (`scripts/release/code-signing.json`);
   until then nothing changes.
+- **Help & info:** **Copy report** puts the diagnostic report on the clipboard for a bug report, and **Open log** opens
+  EmberDeck's error log.
 
 ## [0.25.2] - 2026-12-12
 

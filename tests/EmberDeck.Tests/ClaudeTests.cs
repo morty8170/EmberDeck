@@ -146,6 +146,21 @@ public sealed class ClaudeTests : IDisposable
         Assert.Equal("echo changed by user", remaining["statusLine"]!["command"]!.GetValue<string>());
     }
     [Fact]
+    public async Task SetupKeepsOnlyItsThreeNewestBackupsAndLeavesOtherFilesAlone()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        File.WriteAllText(path, "{\"env\":{\"EXAMPLE\":\"1\"}}");
+        for (var i = 1; i <= 5; i++) File.WriteAllText(path + $".emberdeck-2020010{i}T000000000000{i}.bak", "{}");
+        File.WriteAllText(path + ".user.bak", "{}");
+        await Configure(path);
+        await Configure(path, true);
+        var backups = Directory.GetFiles(_directory, "settings.json.emberdeck-*.bak").Select(Path.GetFileName).Order().ToArray();
+        Assert.Equal(3, backups.Length);
+        // Two new backups (switched on, then off) plus the newest of the five older ones.
+        Assert.Equal(["settings.json.emberdeck-20200105T0000000000005.bak"], backups.Where(name => name!.StartsWith("settings.json.emberdeck-2020", StringComparison.Ordinal)));
+        Assert.True(File.Exists(path + ".user.bak"));
+    }
+    [Fact]
     public async Task SetupWritesPowerShellByFullPathAndMatchesTheHostsCommand()
     {
         var path = Path.Combine(_directory, "settings.json");

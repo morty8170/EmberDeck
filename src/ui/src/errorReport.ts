@@ -8,7 +8,7 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 
 /** The parts of an error that may be sent: message, at most five stack lines, at most 300 characters each part. */
 export function describeError(kind: UiErrorKind, error: unknown, component = ""): UiErrorReport {
-  const message = error instanceof Error ? `${error.name}: ${error.message}` : typeof error === "string" ? error : "Unbekannter Fehler";
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : typeof error === "string" ? error : "Unknown error";
   const stack = error instanceof Error && error.stack ? error.stack.split("\n").slice(1, 6).map((line) => line.trim()).join(" | ") : "";
   return { kind, message: clip(message, 300), stack: clip(stack, 300), component: clip(component.trim().split("\n")[0]?.trim() ?? "", 120) };
 }

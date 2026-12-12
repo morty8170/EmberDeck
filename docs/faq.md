@@ -76,7 +76,8 @@ valid signature, and keeps your dashboards and settings. If you prefer to decide
 
 **Does it work on ARM, Linux or macOS?**
 No. EmberDeck is a Windows application for 64-bit x64 PCs and uses Windows interfaces for audio, media, sensors and
-windows.
+windows. On Windows on ARM the setup stops with a message instead of installing an x64 copy that would run only partly
+(no CPU temperature driver there, the rest untested).
 
 **Can I use EmberDeck without administrator rights?**
 Yes: choose **Just for me** under **Options** in the setup. EmberDeck then installs to your user folder; only the
