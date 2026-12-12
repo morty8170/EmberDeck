@@ -152,6 +152,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Restoring a daily backup first keeps the current state as the profile "Before restoring …", and the message offers
   **Undo** (it pointed to an arrow that is only there in edit mode).
 - Deleting a profile asks first, and removing a page with widgets in the settings takes a second tap, like in the dock.
+- Settings: the 16 sections are grouped under **Look**, **Dashboard**, **System**, **Connections** and **Help &
+  security**. The search moved behind a magnifier in the title bar and the quick actions (**Customise layout**,
+  **Sensor status**, **Minimise**, **Quit EmberDeck**) above the list of sections (on small panels: the overview), so
+  an open section gets the full height: 553 instead of 381 pixels on a 1280 × 720 panel.
 - The approval dialog for Codex and Claude Code (optional) opens by itself; its **Allow** buttons now arm after one
   second (they fill up visibly) and only count a press that started on them, and the focus starts on **Decline**, so a
   tap that was already on its way cannot approve a command. Declining works at once.

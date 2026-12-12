@@ -423,26 +423,30 @@ after the setup, a small card offers it once by itself:
 
 ## Settings overview
 
-The search field at the top of the settings finds any setting, also with typos, without umlauts and with other words
-("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the setting.
+The magnifier in the title bar of the settings opens the search. It finds any setting, also with typos, without umlauts
+and with other words ("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the
+setting; Escape closes the search. The quick actions (**Customise layout**, **Sensor status**, **Minimise**, **Quit
+EmberDeck**) sit above the list of sections, on small panels on the overview.
 
-| Tab | Contents |
-| --- | --- |
-| Themes | Theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
-| Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
-| Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
-| Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
-| Windows & monitor | Screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
-| Pages & profiles | Pages, profiles, backups, export and import |
-| Fixed pages | What the Gaming, Media, Discord and Standby views show |
-| Shortcuts | Programs, folders, websites, scripts |
-| Hotkeys | Global key combinations |
-| Weather | Location and unit |
-| Automatic modes | When which view appears |
-| Integrations | SteamGridDB key, Discord application |
-| Home Assistant | Address, token, entities, test |
-| Notifications | Sources, pop-ups, sound, do not disturb |
-| Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report (save or copy), log, reset, data folder, licences, removing EmberDeck completely |
+The sections are grouped under five headings:
+
+| Group | Section | Contents |
+| --- | --- | --- |
+| Look | Themes | Theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
+| Look | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
+| Look | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
+| Dashboard | Pages & profiles | Pages, profiles, backups, export and import |
+| Dashboard | Fixed pages | What the Gaming, Media, Discord and Standby views show |
+| Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
+| Dashboard | Shortcuts | Programs, folders, websites, scripts |
+| System | Windows & monitor | Screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
+| System | Hotkeys | Global key combinations |
+| System | Automatic modes | When which view appears |
+| Connections | Integrations | SteamGridDB key, Discord application |
+| Connections | Home Assistant | Address, token, entities, test |
+| Connections | Weather | Location and unit |
+| Connections | Notifications | Sources, pop-ups, sound, do not disturb |
+| Help & security | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
+| Help & security | Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report (save or copy), log, reset, data folder, licences, removing EmberDeck completely |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

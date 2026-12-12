@@ -43,7 +43,8 @@ Since 0.20.0 the automatic view switch (for example to Gaming while a game runs)
 setups, because it surprised people. Switch it on under **Settings → Automatic modes → Switch views automatically**.
 
 **How do I find a setting?**
-Type into the search field at the top of **Settings**; typos and other words are fine ("ton", "theme", "helligkeit").
+Tap the magnifier in the title bar of **Settings** and type; typos and other words are fine ("ton", "theme",
+"helligkeit").
 
 **Does EmberDeck send data anywhere?**
 Only for the features you use, plus a small network latency check (a ping to `1.1.1.1`, or the **Ping target** you choose, every 5 seconds while a ping is on screen) and, unless you

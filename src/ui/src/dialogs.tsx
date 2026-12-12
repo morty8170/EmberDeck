@@ -1,5 +1,5 @@
 import { controlTiles, dockLabels, type CardStyle, type ControlTile, type DockItem, type Place } from "./types";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   LifeBuoy,
@@ -34,6 +34,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Sparkles,
   Blocks,
   Trash2,
@@ -929,24 +930,15 @@ export function SettingsDialog({
     update((p) => {
       p.settings[key] = value;
     });
-  const tabs = [
-    ["themes", t("Themes")],
-    ["appearance", t("Darstellung")],
-    ["background", t("Hintergründe")],
-    ["navigation", t("Menüleiste")],
-    ["display", t("Windows & Monitor")],
-    ["layouts", t("Seiten & Profile")],
-    ["pages", t("Feste Seiten")],
-    ["shortcuts", t("Shortcuts")],
-    ["hotkeys", t("Tastenkürzel")],
-    ["weather", t("Wetter")],
-    ["automation", t("Automatische Modi")],
-    ["integrations", t("Integrationen")],
-    ["ha", t("Home Assistant")],
-    ["notifications", t("Mitteilungen")],
-    ["security", t("Sicherheit & Kompatibilität")],
-    ["help", t("Hilfe & Info")],
+  // Sections in five groups with a heading each (the ids stay: tour, search and links open sections by id).
+  const groups: [string, [string, string][]][] = [
+    [t("Aussehen"), [["themes", t("Themes")], ["appearance", t("Darstellung")], ["background", t("Hintergründe")]]],
+    [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
+    [t("System"), [["display", t("Windows & Monitor")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
+    [t("Verbindungen"), [["integrations", t("Integrationen")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
+    [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["help", t("Hilfe & Info")]]],
   ];
+  const tabs = groups.flatMap(([, sections]) => sections);
   const tabInfo: Record<string, [LucideIconType, string]> = {
     themes: [Sparkles, t("Vorlagen, eigene, je Ansicht")], appearance: [Palette, t("Farbe, Schrift, Kartenstil")], background: [ImageIcon, t("Motiv, Bild, Video, Wallpaper Engine")],
     navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Monitor, Vollbild, Helligkeit")],
@@ -974,54 +966,74 @@ export function SettingsDialog({
     }, 120);
     return () => window.clearTimeout(timer);
   }, [focusLabel, tab]);
-  const search = <div className="settings-search">
-    <input type="search" value={query} aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")} onChange={(e) => setQuery(e.target.value)} />
+  // The search sits in the title bar behind a magnifier, so it takes no height from the open section (1280 x 720: the
+  // section had 381 of 720 px before). Escape in the field closes only the search.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const closeSearch = () => { setSearchOpen(false); setQuery(""); };
+  const search = <div className={`settings-search in-header ${searchOpen ? "open" : ""}`}>
+    {searchOpen && <input type="search" value={query} autoFocus aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")}
+      onChange={(e) => setQuery(e.target.value)}
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeSearch(); searchToggle.current?.focus(); } }} />}
+    <button ref={searchToggle} className={`icon-button settings-search-toggle ${searchOpen ? "active" : ""}`} aria-expanded={searchOpen}
+      aria-label={searchOpen ? t("Suche schließen") : t("Einstellungen durchsuchen")} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}>
+      <Search size={21} aria-hidden="true" /></button>
     {/* Hits are ordinary buttons in a list (they open a section, there is nothing to select); the count is announced. */}
     <p className="sr-only" role="status">{query.trim() ? (hits.length ? t("{n} Treffer", { n: hits.length }) : t("Nichts gefunden.")) : ""}</p>
-    {query.trim() && <div className="settings-search-results">
-      {hits.length ? <ul aria-label={t("Treffer")}>{hits.map((hit) => <li key={hit.tab + hit.label}><button onClick={() => { setTab(hit.tab); setQuery(""); setFocusLabel(t(hit.label)); }}>
+    {searchOpen && query.trim() && <div className="settings-search-results">
+      {hits.length ? <ul aria-label={t("Treffer")}>{hits.map((hit) => <li key={hit.tab + hit.label}><button onClick={() => { setTab(hit.tab); closeSearch(); setFocusLabel(t(hit.label)); }}>
         <strong>{t(hit.label)}</strong><small>{tabs.find(([id]) => id === hit.tab)?.[1]}</small><ChevronRight size={16} aria-hidden="true" /></button></li>)}</ul>
         : <p className="muted">{t("Nichts gefunden. Ein anderes Wort probieren, etwa „Farbe“ statt „Theme“.")}</p>}
     </div>}
   </div>;
+  // Quick actions only where the sections are chosen: on the overview (small panels) or above the section list.
+  const quick = <div className="settings-quick" role="group" aria-label={t("Schnellaktionen")}>{actions}</div>;
   return (
     <Dialog
       title={compact && current ? tabs.find(([id]) => id === current)?.[1] ?? t("Dein EmberDeck") : t("Dein EmberDeck")}
       onClose={onClose}
       wide
       onBack={compact && current ? () => setTab("") : undefined}
+      headerExtra={search}
     >
-      {search}
       {compact && !current ? (
         <div className="settings-overview">
-          <div className="settings-quick">{actions}</div>
-          <div className="settings-tiles">
-            {tabs.map(([id, label]) => { const [Icon, hint] = tabInfo[id]; return (
-              <button key={id} className="settings-tile" aria-label={label} data-tour={`settings-tab-${id}`} onClick={() => setTab(id)}>
-                <span className="settings-tile-icon"><Icon size={24} /></span>
-                <span><strong>{label}</strong><small>{hint}</small></span>
-                <ChevronRight size={18} />
-              </button>); })}
-          </div>
+          {quick}
+          {groups.map(([name, sections]) => <section key={name} className="settings-group">
+            <h3 className="settings-group-title">{name}</h3>
+            <div className="settings-tiles">
+              {sections.map(([id, label]) => { const [Icon, hint] = tabInfo[id]; return (
+                <button key={id} className="settings-tile" aria-label={label} data-tour={`settings-tab-${id}`} onClick={() => setTab(id)}>
+                  <span className="settings-tile-icon"><Icon size={24} /></span>
+                  <span><strong>{label}</strong><small>{hint}</small></span>
+                  <ChevronRight size={18} />
+                </button>); })}
+            </div>
+          </section>)}
         </div>
       ) : (
       <>
-      {!compact && <div className="settings-quick">{actions}</div>}
       <div className={`settings-layout ${compact ? "compact" : ""}`}>
-        {!compact && <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
-          {tabs.map(([id, label]) => (
-            <button
-              key={id}
-              className={current === id ? "active" : ""}
-              aria-current={current === id ? "page" : undefined}
-              data-tour={`settings-tab-${id}`}
-              onClick={() => setTab(id)}
-            >
-              {label}
-              <ChevronRight size={14} />
-            </button>
-          ))}
-        </nav>}
+        {!compact && <div className="settings-side">
+          {quick}
+          <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
+            {groups.map(([name, sections]) => <Fragment key={name}>
+              <h3 className="settings-group-title">{name}</h3>
+              {sections.map(([id, label]) => (
+                <button
+                  key={id}
+                  className={current === id ? "active" : ""}
+                  aria-current={current === id ? "page" : undefined}
+                  data-tour={`settings-tab-${id}`}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                  <ChevronRight size={14} />
+                </button>
+              ))}
+            </Fragment>)}
+          </nav>
+        </div>}
         <div className="settings-pane">
           {compact && <nav className="settings-strip" aria-label={t("Einstellungsbereiche")}>
             {tabs.map(([id, label]) => <button key={id} className={current === id ? "active" : ""} aria-current={current === id ? "page" : undefined} data-tour={`settings-tab-${id}`}

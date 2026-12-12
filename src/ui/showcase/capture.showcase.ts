@@ -350,11 +350,12 @@ test("customise", async () => {
   await page.locator('[data-tour="settings-tab-help"]').first().click();
   await page.waitForTimeout(1200);
   await shot("settings-help");
-  // Search across the settings (typo on purpose: the search is forgiving).
+  // Search across the settings (typo on purpose: the search is forgiving); the magnifier in the title bar opens it.
+  await page.getByRole("button", { name: t("Einstellungen durchsuchen"), exact: true }).click();
   await page.locator(".settings-search input").fill(lang === "en" ? "brightnes" : "helligkiet");
   await page.waitForTimeout(600);
   await shot("settings-search");
-  await page.locator(".settings-search input").fill("");
+  await page.getByRole("button", { name: t("Suche schließen"), exact: true }).click();
   // Security & compatibility with the invented state (Smart App Control on, the CPU sensor service blocked).
   await page.locator('[data-tour="settings-tab-security"]').first().click();
   await page.waitForTimeout(1500);
