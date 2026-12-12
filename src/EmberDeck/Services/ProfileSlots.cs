@@ -70,6 +70,21 @@ public sealed class ProfileSlots
 
     private static string Clip(string name) { name = name.Trim(); return name.Length == 0 ? "Profil" : name.Length > 40 ? name[..40] : name; }
 
+    /// <summary>Of the widget ids the interface asks about (local state of widgets the active profile no longer has),
+    /// those no saved profile state mentions: the other profiles, the backups and kept unreadable profiles. Only plain
+    /// ids (letters, digits, '-', '_') can be released, at most 500 per call; nothing is released when a saved state
+    /// cannot be read.</summary>
+    public static string[] Unused(JsonNode? ids, ProfileReferences.Saved? saved)
+    {
+        if (saved == null || ids is not JsonArray list) return [];
+        return list.Take(500)
+            .Select(node => node is JsonValue value && value.TryGetValue<string>(out var id) ? id : null)
+            .OfType<string>()
+            .Where(id => id.Length is > 0 and <= 100 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') && !saved.Uses(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
+
     // ---------- daily backups ----------
 
     /// <summary>Copies the saved profile once a day into backups\ and keeps the newest 14.</summary>

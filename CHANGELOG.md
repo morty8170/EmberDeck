@@ -17,7 +17,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   only the first one; it still refuses when a card would leave the screen.
 - **Help & info:** below the reset buttons a note says that connections and credentials are kept.
 - Small widget state kept in the app's local storage (a timer's run, the chosen note or list, read news, price alert
-  marks) is cleared at start for widgets that no longer exist and for alerts of earlier days.
+  marks) is cleared at start for alerts of earlier days and for widgets that no saved profile has any more, including
+  your other profiles and the backups; switching back to another profile keeps its chosen note and running timer.
 - The diagnostic report names the data folder only by its kind (default, portable or own folder) and lists only
   EmberDeck's own menu bar entries and Discord states.
 - The setup no longer installs on Windows on ARM. EmberDeck is built for x64 only; under emulation the CPU temperature

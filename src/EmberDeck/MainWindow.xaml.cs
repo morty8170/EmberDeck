@@ -506,6 +506,7 @@ public partial class MainWindow : Window
                 "profiles.switch" => _slots.Switch(args["id"]!.GetValue<string>(), args["profile"]!.ToJsonString()),
                 "profiles.rename" => _slots.Rename(args["id"]!.GetValue<string>(), args["name"]?.GetValue<string>() ?? ""),
                 "profiles.delete" => _slots.Delete(args["id"]!.GetValue<string>()),
+                "profiles.unusedIds" => ProfileSlots.Unused(args["ids"], new ProfileReferences().Collect(_profile?.ToJsonString() ?? "")),
                 "backups.list" => _slots.Backups(),
                 "backups.read" => _slots.Backup(args["day"]!.GetValue<string>()),
                 "audio.set" => SetAudio(args),
