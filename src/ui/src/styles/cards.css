@@ -1,0 +1,191 @@
+/* Warm, quiet content cards: clock, sensors, quick controls, shortcuts. */
+/* Warm, quiet content cards; glass stays on navigation and controls. */
+.clock-landscape {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 70%;
+  z-index: -1;
+  pointer-events: none;
+}
+[data-widget-kind="clock"] .widget {
+  background: linear-gradient(180deg, #493141, #83423f 45%, #ce7951 72%, #39303b);
+}
+[data-widget-kind="clock"] .widget-body {
+  padding: 0;
+}
+.grid-stack:not(.editing) [data-widget-kind="clock"] .widget-drag-handle,
+.grid-stack:not(.editing) [data-widget-kind="shortcuts"] .widget-drag-handle,
+.grid-stack:not(.editing) [data-widget-kind="controls"] .widget-drag-handle,
+.grid-stack:not(.editing) [data-widget-kind="sensors"] .widget:has(.default-sensors.graphs) .widget-drag-handle {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  height: 24px;
+  z-index: 2;
+}
+.sensor-symbol,
+.sensor-detail {
+  display: none;
+}
+.default-sensors.graphs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.default-sensors.graphs .sensor-row,
+.quick-control {
+  background: linear-gradient(140deg, #2e282d, #211e23);
+  border: 1px solid #51464e;
+  border-radius: var(--card-radius);
+  box-shadow: inset 0 1px 0 #ffffff08;
+}
+.default-sensors.graphs .sensor-symbol {
+  display: block;
+  position: absolute;
+  left: 16px;
+  top: 21px;
+  color: var(--accent);
+}
+.default-sensors.graphs .sensor-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-left: 48px;
+  gap: 4px;
+}
+.default-sensors.graphs .sensor-caption > span {
+  font-weight: 600;
+  font-size: calc(15px * var(--font-scale));
+  color: #dce5f2;
+}
+.default-sensors.graphs .sensor-caption > .fit-label {
+  flex: none;
+  align-self: stretch;
+}
+.default-sensors.graphs .sensor-caption strong small {
+  color: inherit;
+  font-size: 0.6em;
+  margin-left: 2px;
+}
+.default-sensors.graphs .sensor-caption strong.unavailable {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.default-sensors.graphs .sensor-caption strong.unavailable small {
+  margin-left: 0;
+  font-size: calc(11px * var(--font-scale));
+  color: var(--muted);
+  font-weight: 400;
+  white-space: normal;
+}
+.default-sensors.graphs .sensor-detail {
+  margin-left: 48px;
+}
+.default-sensors.graphs .sparkline,
+.default-sensors.graphs .sparkline-placeholder {
+  height: 32px;
+  margin-top: auto;
+}
+.default-sensors.graphs .sensor-source {
+  display: none;
+}
+.grid-stack:not(.editing) [data-widget-kind="controls"] .widget-body,
+.grid-stack:not(.editing) [data-widget-kind="shortcuts"] .widget-body,
+.grid-stack:not(.editing) [data-widget-kind="sensors"] .widget:has(.default-sensors.graphs) .widget-body {
+  padding: 0;
+}
+.quick-controls {
+  height: 100%;
+}
+.quick-control {
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.quick-control > svg {
+  width: 44px;
+}
+.quick-control > div {
+  min-width: 0;
+  flex: 1;
+}
+.quick-control-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.quick-control-label strong {
+  font-weight: 500;
+}
+.quick-control .touch-slider {
+  display: block;
+  margin: 0;
+}
+.brightness-check {
+  text-align: left;
+}
+.shortcut-button {
+  border-radius: var(--card-radius);
+  box-shadow: inset 0 1px 0 #ffffff09;
+}
+.shortcut-button > span {
+  font-weight: 500;
+}
+.shortcut-button:hover {
+  border-color: var(--accent);
+}
+@container (min-width: 420px) and (min-height: 210px) {
+  .media-content {
+    display: grid;
+    grid-template-columns: minmax(100px, 30%) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto;
+    gap: 5px 20px;
+  }
+  .media-content .track { display: contents; }
+  .media-content .album-cover {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    width: 100%;
+    height: 100%;
+    max-height: 190px;
+    border-radius: 14px;
+  }
+  .track > div:last-child { grid-column: 2; justify-content: center; }
+  .media-content .track strong { font-size: calc(27px * var(--font-scale)); font-weight: 650; }
+  .media-content .track span { font-size: calc(18px * var(--font-scale)); }
+  .media-progress, .transport { grid-column: 2; margin: 0; }
+  .transport .play-button { width: 58px; height: 58px; }
+  .media-progress .touch-slider { height: 36px; }
+  .media-progress > span { display: flex; }
+}
+@container (max-width: 500px) {
+  .default-sensors.graphs .sensor-symbol { display: none; }
+  .default-sensors.graphs .sensor-caption,
+  .default-sensors.graphs .sensor-detail { margin-left: 0; }
+}
+@container (max-height: 175px) {
+  .clock-content p { gap: 8px; }
+  .clock-content p svg { width: 18px; height: 18px; }
+  .quick-control { gap: 4px; }
+  .default-sensors.graphs .sensor-symbol { top: 15px; width: 28px; height: 28px; }
+  .default-sensors.graphs .sensor-caption { margin-left: 37px; }
+  .default-sensors.graphs .sensor-detail { margin-left: 37px; }
+}
+@container (max-width: 500px) and (max-height: 175px) {
+  .default-sensors.graphs .sensor-caption, .default-sensors.graphs .sensor-detail { margin-left: 0; }
+}
+@container (max-height: 90px) {
+  .shortcut-button > span { line-height: 1.1; }
+}
+.reduce-transparency [data-widget-kind="clock"] .widget { background: #30252b; }
+@media (prefers-reduced-transparency: reduce) {
+  [data-widget-kind="clock"] .widget { background: #30252b; }
+}
+@media (forced-colors: active) {
+  .clock-landscape { display: none; }
+  [data-widget-kind="clock"] .widget, .default-sensors.graphs .sensor-row, .quick-control, .shortcut-button { background: Canvas; border: 1px solid CanvasText; }
+  .clock-digits, .clock-content p, .default-sensors.graphs .sensor-caption strong, .shortcut-button > span { color: CanvasText; }
+}

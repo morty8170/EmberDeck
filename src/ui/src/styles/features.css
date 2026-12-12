@@ -1,6 +1,6 @@
 /* Newer widgets and dialogs: analog clock, notes, checklists, picture frame, sleep timer, drives, batteries, power plans,
    news, markets, GitHub, Steam friends, Spotify, Discord text channels, game library and online services.
-   Same tokens as styles.css; every literal colour follows the active theme through the build step. Sizes follow the card
+   Same tokens as base.css; every literal colour follows the active theme through the build step. Sizes follow the card
    (container queries on deck-widget) and --font-scale. */
 
 /* ---------- shared ---------- */
@@ -14,7 +14,6 @@
 .feed-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .feed-add input { flex: 1 1 180px; min-width: 0; }
 .feed-add .primary-button { flex: 0 0 auto; }
-.market-selected > div { flex-wrap: wrap; }
 .alert-field { display: flex; align-items: center; gap: 6px; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .alert-field input { width: 92px; min-height: 40px; }
 /* Symbol search with live prices (settings and the dialog on the card). */
@@ -27,7 +26,7 @@
 .market-preview small.down { color: #ef6a5e; }
 .market-preview-wait { color: var(--muted); flex-shrink: 0; }
 .market-hits > button:disabled { opacity: 1; }
-.market-selected > div { padding: 10px 10px 10px 14px; }
+.market-selected > div { flex-wrap: wrap; padding: 10px 10px 10px 14px; }
 .market-selected .market-chosen-name { flex: 1 1 200px; }
 .market-selected .market-preview { flex: 0 0 auto; }
 .market-chosen-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
@@ -36,7 +35,6 @@
 .widget-setup { display: flex; flex-direction: column; gap: 6px; min-width: min(560px, 80vw); }
 .market-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; min-width: 0; }
 .market-foot .market-footer { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
-.market-foot .icon-button.small, .gh-footer-actions .icon-button.small { width: 44px; min-width: 44px; height: 40px; }
 .gh-footer-actions { display: inline-flex; gap: 4px; }
 /* Discord stream window over the dashboard: the way back sits in the free menu bar area. */
 .stream-return { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 16px; background: #5865f2; color: #fff; border: 0; font-weight: 600; box-shadow: 0 6px 18px #0006; }
@@ -112,7 +110,7 @@
 /* Edit button in the corner; the text can scroll out from under it. */
 .notes-widget { position: relative; }
 .notes-widget .note-read { padding-bottom: 46px; }
-.notes-widget .icon-button.small.note-edit { position: absolute; right: 0; bottom: 0; z-index: 1; width: 44px; min-width: 44px; height: 44px;
+.notes-widget .icon-button.small.note-edit { position: absolute; right: 0; bottom: 0; z-index: 1;
   background: #2a252be6; border: 1px solid #51464e; color: var(--accent); }
 .note-small-title { display: block; margin-bottom: 4px; font-size: calc(14px * var(--font-scale)); }
 .note-view { display: flex; flex-direction: column; gap: 3px; font-size: calc(var(--note-size, 15px) * var(--font-scale)); line-height: 1.45; color: #f3ebe7; overflow-wrap: break-word; }
@@ -142,7 +140,6 @@
 .dialog.note-dialog .note-editor textarea { font-size: calc(max(var(--note-size, 15px), 17px) * var(--font-scale)); }
 .note-dialog-tabs { flex-shrink: 0; }
 .note-toolbar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.note-toolbar .icon-button.small { width: 44px; min-width: 44px; height: 44px; }
 .note-format-b { font-weight: 800; font-size: 16px; }
 .note-toolbar-gap { flex: 1; }
 .note-done { color: var(--accent); }
@@ -155,7 +152,6 @@
 .check-head .notes-tabs { flex: 1; min-width: 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right: 14px; }
 .check-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(15px * var(--font-scale)); }
 .check-count { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
-.check-head .icon-button.small { width: 44px; min-width: 44px; height: 44px; }
 .check-progress { height: 6px; border-radius: 3px; background: #ffffff12; overflow: hidden; flex-shrink: 0; }
 .check-progress i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .25s ease; }
 .check-items { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
@@ -165,11 +161,9 @@
 .check-text { min-width: 0; overflow-wrap: anywhere; }
 .check-item.editing { gap: 4px; padding: 2px 0; }
 .check-item.editing input { flex: 1; min-width: 0; min-height: 44px; }
-.check-item.editing .icon-button.small { width: 44px; min-width: 44px; height: 44px; }
 .check-hidden, .check-none { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); padding: 4px 6px; }
 .check-add { display: flex; gap: 4px; flex-shrink: 0; }
 .check-add input { flex: 1; min-width: 0; min-height: 44px; }
-.check-add .icon-button.small { width: 44px; min-width: 44px; height: 44px; }
 .check-add-button:not(:disabled) { color: var(--accent); }
 .check-tools { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 0; border-top: 1px solid #ffffff10; flex-shrink: 0; }
 .check-tools > input { min-height: 44px; }
@@ -338,7 +332,6 @@
 
 /* ---------- news ---------- */
 .news-tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; min-width: 0; }
-.news-tools .icon-button.small { width: 44px; min-width: 44px; height: 44px; }
 .news-categories { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .news-categories button { flex: 0 0 auto; min-height: 44px; padding: 0 12px; border-radius: 20px; background: #2a252b; border: 1px solid #51464e; color: #d9ccd4; font-size: 12px; }
 .news-categories button.active { border-color: var(--accent); color: #fff; }
@@ -417,7 +410,6 @@
 .gh-commit, .gh-stale { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gh-stale { color: #f0b45c; }
 .gh-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; font-size: 11px; color: var(--muted); }
-.gh-footer .icon-button.small { width: 44px; min-width: 44px; height: 40px; }
 .gh-ok { color: #7fd18a; } .gh-fail { color: #ef6a5e; } .gh-running { color: #f0b45c; } .gh-neutral { color: var(--muted); } .gh-done { color: #c5a5ff; }
 .gh-tiny { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: none; border: 0; color: #f3ebe7; font: inherit; }
 .gh-tiny-name { font-size: 12px; color: var(--muted); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -472,7 +464,6 @@
 .friend-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .friend-row { display: flex; align-items: center; gap: 8px; min-height: 52px; }
 .friend-row.offline { opacity: .55; }
-.friend-row .icon-button.small { width: 44px; min-width: 44px; height: 44px; }
 .friend-row.narrow { width: 100%; padding: 2px 4px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; }
 .friend-row.narrow:active { background: #ffffff10; }
 .friend-avatar { width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; background: #2a252b; border: 2px solid #6b6470; overflow: hidden; }
@@ -526,7 +517,6 @@
 .audio-profile-mode { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .audio-profile-mode select { min-height: 44px; }
 .audio-profile-actions { display: flex; gap: 6px; align-items: center; }
-.audio-profile-actions .icon-button.small { width: 44px; min-width: 44px; height: 44px; }
 .audio-profile-new { display: flex; flex-direction: column; gap: 10px; }
 .audio-profile-parts { display: flex; flex-wrap: wrap; gap: 8px; }
 .audio-profile-parts button { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #4a4148; background: #221e25; color: #f3ebe7; font: inherit; display: inline-flex; align-items: center; gap: 6px; }
@@ -546,7 +536,7 @@
 .discord-text.off .discord-text-actions { display: inline-flex; align-items: center; gap: 6px; }
 .discord-text.off .muted { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 900px) { .discord-side:has(> .discord-text-card.off) { grid-template-rows: minmax(0, 1fr) minmax(110px, auto); } }
-/* Portrait panels: quick join and text channels below the call, over the full width (styles.css). */
+/* Portrait panels: quick join and text channels below the call, over the full width (views.css). */
 @media (orientation: portrait) and (max-width: 900px) {
   .discord-side:has(> .discord-text-card.off) { grid-template-rows: minmax(0, 1fr) minmax(132px, auto); }
   .discord-side:has(> .discord-text-card:not(.off)) { grid-template-rows: minmax(0, .7fr) minmax(0, 1.3fr); }
@@ -589,19 +579,18 @@
 .library-open-empty { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 auto; }
 .game-tile.favorite .game-tile-title svg { color: var(--accent); margin-right: 3px; vertical-align: -1px; }
 .gaming-library-button { min-height: 56px; display: inline-flex; align-items: center; gap: 8px; }
-.gaming-friends .friend-list { max-height: 100%; }
+.gaming-friends .friend-list { max-height: 100%; flex: 1; overflow-y: auto; }
 /* Steam friends as a third column of the Gaming view's bottom row (quick tiles, covers, friends): the covers keep
    their full height. */
 .gaming-bottom:has(> .gaming-friends) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, .95fr); }
 .gaming-bottom:has(> .gaming-friends):not(:has(> .gaming-library)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .gaming-friends .mode-card-body { gap: 6px; min-height: 0; }
-.gaming-friends .friend-list { flex: 1; overflow-y: auto; }
 /* Cover titles sit on a dark gradient in every theme, so they stay light (light themes made them dark on dark). */
 .gaming-library-list button > span { color: #fff /* keep-color */; }
 .library-tools { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .library-list { display: flex; flex-direction: column; gap: 4px; }
 .library-row { display: flex; align-items: center; gap: 6px; }
-.library-row .icon-button.small { width: 44px; min-width: 44px; height: 44px; flex-shrink: 0; }
+.library-row .icon-button.small { flex-shrink: 0; }
 .library-row > .secondary-button { flex-shrink: 0; min-height: 44px; display: inline-flex; gap: 6px; align-items: center; }
 .library-start { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 10px; border-radius: 14px; background: #221e25; border: 1px solid #4a4148; color: #f3ebe7; text-align: left; font: inherit; }
 .library-start.static { cursor: default; }

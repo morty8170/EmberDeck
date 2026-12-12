@@ -1,0 +1,162 @@
+/* Widgets added later (audio devices, home controls, network, timer, calendar …), their size fixes, audit fixes,
+   the compact settings strip, quick controls. */
+/* ===== New widgets ===== */
+.audio-devices-widget { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.audio-devices-widget h4 { margin: 6px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
+.home-controls { height: 100%; overflow-y: auto; display: grid; gap: 8px; align-content: start; }
+.home-control { display: flex; text-align: left; background: #2a252b; border: 1px solid #51464e; border-radius: 16px; color: #e9dfe2; min-width: 0; }
+.home-control > span { font-size: calc(14px * var(--font-scale)); font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; flex: 1; min-width: 0; -webkit-line-clamp: 2; }
+.home-control > small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); flex-shrink: 0; }
+.home-control > svg { color: #b9aebc; flex-shrink: 0; }
+.home-control.on { background: color-mix(in srgb, #ffd166 22%, #2a252b); border-color: #ffd16670; }
+.home-control.on > svg { color: #ffd166; }
+.home-control.pending { opacity: .7; }
+.home-control.missing { opacity: .5; border-style: dashed; }
+.network-widget { height: 100%; display: grid; grid-template-columns: 1.3fr 1fr 1fr; grid-template-rows: 1fr auto; gap: 8px 14px; align-items: center; }
+.net-ping, .net-rate { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.net-ping > span { display: flex; align-items: center; gap: 6px; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
+.net-ping strong, .net-rate strong { font-size: calc(clamp(22px, 8cqh, 36px) * var(--font-scale)); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.net-ping strong small { font-size: .45em; color: #d9ccd4; font-weight: 500; }
+.net-ping > small, .net-rate > small, .net-adapter { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.net-rate > svg { color: var(--accent); }
+.net-ping.high strong { color: #f0b45c; }
+.net-ping.bad strong { color: #ef6a5e; }
+.net-adapter { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@container deck-widget (max-width: 340px) { .network-widget { grid-template-columns: 1fr 1fr; } .net-ping { grid-column: 1 / -1; } }
+.timer-widget { height: 100%; display: grid; grid-template-rows: 1fr auto; gap: 10px 16px; align-items: center; grid-template-columns: auto minmax(0, 1fr); }
+.timer-face { grid-row: 1 / span 2; aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: min(36cqw, calc(100cqh - 76px));
+  min-width: 84px;
+  background: radial-gradient(closest-side, #221e25 82%, transparent 83%), conic-gradient(var(--accent) var(--progress, 0deg), #ffffff14 0); }
+.timer-face strong { font-size: calc(clamp(20px, 9cqh, 40px) * var(--font-scale)); font-variant-numeric: tabular-nums; }
+.timer-face small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.timer-actions { display: flex; align-items: center; }
+.timer-actions .play-button { border-radius: 50%; background: #fff2df; color: #36222a; display: grid; place-items: center; width: 52px; min-width: 52px; height: 52px; }
+.timer-dnd { color: var(--accent); }
+.timer-presets { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.timer-presets button { border-radius: 12px; background: #2a252b; border: 1px solid #51464e; font-size: max(12px, calc(13px * var(--font-scale))); }
+.timer-presets button.active { border-color: var(--accent); color: #fff; }
+.calendar-widget { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.calendar-next { padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 16%, #2a252b); border: 1px solid color-mix(in srgb, var(--accent) 45%, #51464e); }
+.calendar-next.soon { border-color: #f0b45c; }
+.calendar-next small { display: block; font-size: max(12px, calc(13px * var(--font-scale))); color: #ffd9b3; }
+.calendar-next strong { font-size: calc(17px * var(--font-scale)); }
+/* Flat calendar card: the next appointment on one line, the list (scrolls anyway) goes. */
+@container deck-widget (max-height: 170px) {
+  .app .widget .calendar-next { padding: 6px 12px; }
+  .app .widget .calendar-next small { display: none; }
+  .app .widget .calendar-list { display: none; }
+}
+.calendar-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.calendar-list h4 { margin: 0 0 4px; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
+.calendar-item { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid #ffffff10; }
+.calendar-time { flex: 0 0 74px; font-size: max(12px, calc(14px * var(--font-scale))); font-variant-numeric: tabular-nums; color: var(--accent); }
+.calendar-title { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.calendar-title strong { font-size: calc(15px * var(--font-scale)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.calendar-title small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.windows-widget { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.window-tile { display: flex; gap: 6px; }
+.window-focus { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; text-align: left; background: #2a252b; border: 1px solid #51464e; border-radius: 14px; }
+.window-tile.minimized .window-focus { opacity: .75; }
+.window-icon { width: 32px; height: 32px; flex-shrink: 0; display: grid; place-items: center; }
+.window-icon img { width: 32px; height: 32px; object-fit: contain; }
+.window-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.window-text strong { font-size: calc(14px * var(--font-scale)); font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.window-text small { font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
+.window-move { width: 52px; min-width: 52px; flex-shrink: 0; }
+.ha-selected, .ha-available { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.ha-selected > div { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; background: #2a252b; border: 1px solid #51464e; border-radius: 14px; }
+.ha-selected > div > span, .ha-available > button > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.ha-selected small, .ha-available small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.ha-available { max-height: 320px; overflow-y: auto; }
+.ha-available > button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 14px; background: #221e25; border: 1px solid #4a4148; border-radius: 14px; color: #e9dfe2; }
+/* New widgets: size fixes after the size matrix check. */
+/* auto-fit: a few switches share the full width instead of squeezing their names into narrow columns. */
+.home-controls { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); grid-auto-rows: minmax(60px, auto); }
+.home-control { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 8px 12px; min-height: 60px; }
+@container deck-widget (max-width: 340px) { .home-control > small { display: none; } }
+.timer-actions { gap: 8px; flex-wrap: nowrap; }
+.timer-actions .icon-button { width: 46px; min-width: 46px; height: 46px; }
+.timer-presets button { min-height: 44px; white-space: nowrap; }
+@container deck-widget (max-height: 230px) {
+  .timer-widget { grid-template-rows: 1fr; }
+  .timer-presets { display: none; }
+  .timer-face { grid-row: 1; width: min(34cqw, calc(100cqh - 64px)); }
+}
+@container deck-widget (max-height: 230px) {
+  .network-widget { grid-template-rows: 1fr; gap: 4px 12px; }
+  .net-adapter { display: none; }
+  .net-ping strong, .net-rate strong { font-size: calc(clamp(18px, 7cqh, 28px) * var(--font-scale)); }
+}
+@container deck-widget (max-height: 230px) and (max-width: 340px) {
+  .network-widget { grid-template-columns: 1fr 1fr 1fr; }
+  .net-ping { grid-column: auto; }
+  .net-ping > small { display: none; }
+  .net-rate > small { font-size: calc(12px * var(--font-scale)); }
+}/* Tiny widgets (about 3 x 2 on 800 x 480): essentials only. */
+@container deck-widget (max-width: 220px) {
+  .timer-actions .icon-button.timer-plus, .timer-dnd { display: none; }
+  .timer-widget { gap: 6px 8px; }
+  .timer-face { min-width: 64px; width: min(40cqw, calc(100cqh - 56px)); }
+  .timer-face small { display: none; }
+  .timer-actions .play-button { width: 44px; min-width: 44px; height: 44px; }
+  .timer-actions .icon-button { width: 44px; min-width: 44px; height: 44px; }
+  .network-widget { grid-template-columns: 1fr 1fr; }
+  .network-widget .net-rate:nth-of-type(3) { display: none; }
+  .net-ping > span { font-size: 0; gap: 0; }
+  .net-ping > span svg { width: 18px; height: 18px; }
+  .window-move { display: none; }
+  .window-text small { display: none; }
+}@container deck-widget (max-width: 300px) {
+  .timer-actions .icon-button.timer-plus { display: none; }
+  .timer-actions { flex-direction: row; }
+}
+@container deck-widget (max-width: 220px) {
+  .timer-actions { flex-direction: row; gap: 4px; }
+  .timer-face strong { font-size: calc(15px * var(--font-scale)); }
+}
+/* Audit fixes */
+.app .mixer-content .audio-controls > .icon-button, .app .mixer-content.expanded .audio-controls .icon-button { width: 52px; min-width: 52px; height: 52px; }
+.app .account-limits h4 .muted, .app .account-limits h4 span { font-size: max(12px, calc(13px * var(--font-scale))); font-weight: 500; }
+/* Edit mode: header of normally headerless widgets overlays the content instead of pushing it down. */
+.app .grid-stack.editing :is([data-widget-kind=clock], [data-widget-kind=shortcuts], [data-widget-kind=controls]) .widget-drag-handle,
+.app .grid-stack.editing .widget:has(.default-sensors.graphs) .widget-drag-handle {
+  position: absolute; inset: 0 0 auto; z-index: 4; background: linear-gradient(180deg, #221e25f2, #221e25c8); border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+/* The hardware widget's CPU/GPU/RAM labels sit at the very top of its columns: in edit mode its content starts
+   below the header instead of under it (the card itself keeps its place and size). */
+.app .grid-stack.editing [data-widget-kind=sensors] .widget:has(.default-sensors.graphs) .widget-body { padding: 44px 0 0; }
+.app .grid-stack.editing .widget .default-sensors.graphs .sensor-row { justify-content: flex-start; }
+/* Same for the other normally headerless widgets whose content starts at the top edge (PC controls, shortcuts). */
+.app .grid-stack.editing :is([data-widget-kind=shortcuts], [data-widget-kind=controls]) .widget-body { padding-top: 44px; }
+/* Compact settings: horizontal strip to jump between areas without going back. */
+.settings-strip { display: flex; gap: 6px; overflow-x: auto; margin: -4px -4px 14px; padding: 4px; scrollbar-width: none; }
+.settings-strip::-webkit-scrollbar { display: none; }
+.settings-strip > button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 22px; background: #2a252b; border: 1px solid #51464e; color: #d9ccd4; font-size: max(12px, calc(14px * var(--font-scale))); white-space: nowrap; }
+.settings-strip > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, #2a252b); color: #fff; }/* ===== Large touch panels (e.g. 1540x720 at 10"): secondary text grows with the card instead of
+   stopping at 13 px. Sizes are relative to the widget container (deck-widget) and multiplied by
+   --font-scale, which already includes the automatic window scale. ===== */
+.app .widget .clock-content p { font-size: calc(clamp(12px, 5.2cqw, 26px) * var(--font-scale)); margin: clamp(4px, 3cqh, 12px) 0 0; line-height: 1.2; }
+.app .widget .clock-content p svg { width: 1.1em; height: 1.1em; }
+.app .widget .discord-profile strong { font-size: calc(clamp(17px, 4.8cqw, 26px) * var(--font-scale)); line-height: 1.15; }
+.app .widget .discord-profile span { font-size: calc(clamp(12px, 3.2cqw, 18px) * var(--font-scale)); margin-top: 2px; line-height: 1.2; }
+.app .widget .discord-room > small { font-size: calc(clamp(12px, 3cqw, 17px) * var(--font-scale)); }
+.app .widget .discord-room > strong { font-size: calc(clamp(16px, 4.2cqw, 24px) * var(--font-scale)); }
+.app .widget .discord-switches button, .app .widget .discord-switches button span { font-size: calc(clamp(12px, 3cqw, 17px) * var(--font-scale)); }
+.app .widget .quick-switches strong, .app .widget .oled-toggle strong { font-size: calc(clamp(13px, min(2.5cqw, 9cqh), 21px) * var(--font-scale)); }
+.app .widget .quick-switches small, .app .widget .oled-toggle small { font-size: calc(clamp(11px, min(2.2cqw, 8cqh), 18px) * var(--font-scale)); }
+.app .widget .default-sensors.graphs .sensor-detail, .app .widget .sensor-detail { font-size: calc(clamp(12px, 2.1cqw, 18px) * var(--font-scale)); }
+/* The dock grows with the text so labels like "Einstellungen" are not cut off. Its margin is one card gap (spacing.css),
+   its rounding follows the cards, and the menu bar opacity is the background alpha (it was only mixed in at 31 %, so
+   40-100 % looked alike). */
+.app .deck-dock { width: min(calc(840px * var(--font-scale)), 100%); margin: calc(var(--card-gap, 12px) / 2) auto calc(var(--card-gap, 12px) / 2); border-radius: calc(var(--card-radius) + 1px); background: linear-gradient(132deg, #fff5e512, #ffffff02 48%, #b4c6df08), rgb(from #17181f r g b / var(--glass-opacity)); }
+/* Quick controls: wide cards put the switch icon beside its text so volume and switches fit two rows on flat panels
+   (the padding follows the card height, spacing.css). */
+@container deck-widget (min-width: 600px) {
+  .app .widget .quick-switches button, .app .widget .quick-switches .oled-toggle {
+    display: grid; grid-template-columns: auto minmax(0, auto); grid-template-rows: auto auto;
+    justify-content: center; align-content: center; column-gap: 12px; row-gap: 1px; text-align: left; padding: 6px 12px;
+  }
+  .app .widget .quick-switches button svg { grid-row: 1 / span 2; width: 26px; height: 26px; }
+  .app .widget .quick-switches button strong, .app .widget .quick-switches button small { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

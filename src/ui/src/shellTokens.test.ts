@@ -1,13 +1,11 @@
 // App shell rules read from the stylesheets: 44 px touch areas for the page dots and the small symbol buttons outside
 // the widgets, and WCAG AA (4.5:1) for values that are not available, the delete swipe and labels on the accent.
 // Rendered sizes are measured in the headless showcase; these checks keep the rules from sliding back.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { contrastRatio, inkOnAccent, parseHex, readableAccent, fromOklch } from "./color";
+import { readStyle, readStyles } from "./test/styles";
 
-const read = (name: string) => readFileSync(join(__dirname, name), "utf8");
-const styles = read("styles.css"), fx = read("themefx.css");
+const styles = readStyles(), fx = readStyle("themefx.css");
 /** The declarations of the first rule that starts with `selector` (exactly, followed by "{"). */
 function rule(css: string, selector: string): string {
   const at = css.search(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));

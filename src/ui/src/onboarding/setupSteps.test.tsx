@@ -29,6 +29,21 @@ import { LoadErrorDialog } from "./Recovery";
 import { firstRunProfile } from "./state";
 import { Dialog } from "../dialogs";
 import { topOverlay } from "../overlayStack";
+import { readStyles } from "../test/styles";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** Layer rules taken from the real stylesheets (component tests load no CSS), with the z-index scale resolved. */
+function realLayers(selectors: string[]): string {
+  const css = readStyles() + readFileSync(join(__dirname, "setup.css"), "utf8");
+  const scale = new Map([...css.matchAll(/--z-([\w-]+):\s*(\d+)/g)].map((m) => [m[1], m[2]]));
+  return selectors.map((selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = new RegExp(`(?:^|[}\\n])\\s*${escaped}\\s*\\{[^}]*?z-index:\\s*var\\(--z-([\\w-]+)\\)`).exec(css);
+    if (!m || !scale.has(m[1])) throw new Error(`No layer rule for ${selector}`);
+    return `${selector} { position: fixed; z-index: ${scale.get(m[1])}; }`;
+  }).join("\n");
+}
 
 const primary: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1 } as Monitor;
 const panel: Monitor = { id: "D2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 } as Monitor;
@@ -143,7 +158,7 @@ describe("other steps", () => {
   });
 
   it("lies in the modal stack: a dialog left open behind the setup no longer takes Escape", async () => {
-    // The real layers: setup 1500, dialogs 40 (styles.css / setup.css are not loaded in component tests).
+    // The real layers: setup 1500, dialogs 40 (the stylesheets are not loaded in component tests).
     const style = document.createElement("style");
     style.textContent = ".setup { position: fixed; z-index: 1500; } .dialog-backdrop { position: fixed; z-index: 40; }";
     document.head.append(style);
@@ -159,6 +174,26 @@ describe("other steps", () => {
       await render(behind(false));
       await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
       expect(onClose).toHaveBeenCalledTimes(1);
+    } finally { style.remove(); }
+  });
+
+  it("open the FPS explanation above the setup with the focus; Escape closes only the explanation", async () => {
+    const style = document.createElement("style");
+    style.textContent = realLayers([".setup", ".dialog-backdrop", ".dialog-backdrop.setup-backdrop"]);
+    document.head.append(style);
+    try {
+      setDeck("integrations", [panel], (p) => { p.settings.onboarding = { ...p.settings.onboarding, interests: ["gaming"] }; });
+      deck.value = { ...deck.value, snapshot: { ...(deck.value.snapshot as Snapshot), fps: { status: "Keine Freigabe", needsPermission: true } } };
+      await render(setup());
+      await press("FPS freischalten");
+      const explanation = [...document.querySelectorAll<HTMLElement>(".dialog")].find((d) => d.querySelector("h2")?.textContent === "FPS freischalten");
+      expect(explanation).toBeDefined();
+      expect(topOverlay()).toBe(explanation);
+      expect(explanation!.contains(document.activeElement)).toBe(true);
+      await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      expect(explanation!.isConnected).toBe(false);
+      expect(container.querySelector(".setup")).not.toBeNull();
+      expect(topOverlay()).toBe(container.querySelector(".setup"));
     } finally { style.remove(); }
   });
 

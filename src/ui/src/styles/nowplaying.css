@@ -8,26 +8,24 @@
 .eq-bars.mini { height: 14px; color: var(--accent); }
 
 /* ---------- media page ---------- */
-.np-page { --np-tint: var(--accent); position: relative; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--page-gap, 12px); }
+.np-page { --np-tint: var(--accent); position: relative; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--page-gap, 12px); container: np-page / size; }
 .np-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; background: #120f14; pointer-events: none; }
 .np-backdrop img { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(48px) saturate(1.5) brightness(.7); transform: scale(1.05); animation: np-drift 38s ease-in-out infinite alternate; }
 .np-backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 30% 40%, transparent, #0008 70%), linear-gradient(180deg, #0003, #000a); }
 @keyframes np-drift { from { transform: scale(1.05) translate(-2%, -1%) rotate(-1deg); } to { transform: scale(1.18) translate(2%, 2%) rotate(1.5deg); } }
 .np-page > * { position: relative; z-index: 1; }
 /* The player is its own card (rounded, clipped, thin edge); the spectrum stands on its bottom edge. */
-.np-hero { position: relative; isolation: isolate; border-radius: var(--card-radius); box-shadow: 0 0 0 1px #ffffff17, 0 12px 34px #0006; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(20px, 3.4vw, 52px); padding: clamp(14px, 2.4vw, 34px) clamp(18px, 3vw, 44px); min-height: 0; color: #fff; overflow: hidden; }
+.np-hero { position: relative; isolation: isolate; border-radius: var(--card-radius); box-shadow: 0 0 0 1px #ffffff17, 0 12px 34px #0006; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(20px, 3.4vw, 52px); padding: clamp(14px, 2.4vw, 34px) clamp(18px, 3vw, 44px); min-height: 0; color: #fff; overflow: hidden; container: np-hero / size; grid-template-rows: minmax(0, 1fr); }
 .np-cover { position: relative; z-index: 1; height: min(100%, 46vh, 360px); aspect-ratio: 1; border-radius: clamp(16px, 2vw, 26px); overflow: hidden; display: grid; place-items: center; background: #ffffff14; color: #ffffffb0; box-shadow: 0 24px 60px #000000a0, 0 0 0 1px #ffffff1a; transition: transform .5s cubic-bezier(.3, 1.3, .4, 1); }
 .np-page:not(.playing) .np-cover { transform: scale(.94); }
 .np-cover img { width: 100%; height: 100%; object-fit: cover; }
-.np-info { position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.np-info { position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; max-height: 100%; }
 .np-source { display: inline-flex; align-items: center; gap: 8px; font-size: calc(15px * var(--font-scale)); font-weight: 600; color: #ffffffc0; letter-spacing: .2px; }
 /* The title also follows the card's height (cqh): a long, two-line title must never push the controls below the card's
    edge (the card clips). Low cards keep the title on one line. */
-.np-hero { container: np-hero / size; grid-template-rows: minmax(0, 1fr); }
 .np-title { margin: 0; font-size: calc(min(clamp(28px, 3.9vw, 58px), 9cqh) * var(--font-scale)); font-weight: 800; line-height: 1.12; letter-spacing: -1px; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance; flex: 0 1 auto; min-height: 1.12em; }
 @container np-hero (max-height: 400px) { .np-title { display: block; white-space: nowrap; text-overflow: ellipsis; } }
 /* Last line of defence: the controls always stay; if anything has to give, it is the title. */
-.np-info { max-height: 100%; }
 .np-info > :is(.np-timeline, .np-controls, .np-spotify-row, .np-source, .np-artist) { flex: none; }
 .np-artist { margin: 0; font-size: calc(clamp(17px, 1.9vw, 26px) * var(--font-scale)); font-weight: 600; color: #ffffffd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-artist span { font-weight: 400; color: #ffffff99; }
@@ -77,7 +75,6 @@
 @media (max-width: 900px) { .np-strips { grid-template-columns: minmax(0, 1fr); } .np-output { display: none; } .np-play { width: 68px; height: 68px; } .np-skip { width: 52px; height: 52px; } }
 /* Portrait (the page taller than wide): the cover on top, title, timeline and controls below it, centred. Until 0.26
    the side-by-side player pushed the controls past the right edge on 600 × 1024 and 480 × 800 panels. */
-.np-page { container: np-page / size; }
 @container np-page (orientation: portrait) {
   .np-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-content: center;
     gap: clamp(12px, 2.6cqh, 28px); padding: clamp(18px, 5cqw, 34px) clamp(14px, 4cqw, 34px) calc(clamp(10px, 2cqh, 20px) + 6cqh); }

@@ -9,6 +9,7 @@ import { en } from "./locales/en";
 import { enHost } from "./locales/en-host";
 import { widgetCatalog } from "./profile";
 import { dockLabels } from "./types";
+import { readStyles } from "./test/styles";
 
 const read = (file: string) => readFileSync(join(__dirname, file), "utf8");
 function sources(dir: string): string[] {
@@ -41,7 +42,7 @@ describe("names of the AI Center", () => {
 });
 
 describe("input fields", () => {
-  const css = read("styles.css");
+  const css = readStyles();
   it("take their colour from one token that follows the surface", () => {
     expect(css).toMatch(/--field-bg:\s*oklch\(from var\(--surface\)/);
     expect(css).toMatch(/input:not\(\[type=range\]\):not\(\[type=checkbox\]\):not\(\[type=color\]\), select \{[^}]*background-color: var\(--field-bg\)/);

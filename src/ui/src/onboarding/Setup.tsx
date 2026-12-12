@@ -334,7 +334,8 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
 
 function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: DashboardPreset }) {
   const { run } = useDeckActions();
-  const fpsPermit = useFpsPermit();
+  // Its explanation lies above the setup (setup.css), not on the dialog layer below it.
+  const fpsPermit = useFpsPermit("setup-backdrop");
   const { app } = useDeckStatus();
   const snapshot = useSnapshotOf("claude", "codex", "cpuTemperatureIssue", "fps", "sensors");
   const needs = new Set(presetNeeds(preset));

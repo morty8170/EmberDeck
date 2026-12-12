@@ -1,0 +1,257 @@
+/* App frame from the first layout: side rail, workspace, top bar, button kinds, badges. */
+.app {
+  height: 100dvh;
+  width: 100vw;
+  display: flex;
+  position: relative;
+  font-size: calc(15px * var(--font-scale));
+  isolation: isolate;
+}
+.glass {
+  background:
+    linear-gradient(140deg, #ffffff09, transparent 65%),
+    rgb(from #272227 r g b / var(--glass-opacity));
+  border: 1px solid #ffffff1a;
+  box-shadow:
+    inset 0 1px 0 #ffffff0e,
+    0 6px 24px #0000001f;
+  backdrop-filter: blur(20px) saturate(1.25);
+}
+.rail {
+  width: 76px;
+  flex-shrink: 0;
+  border-radius: 23px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 8px 10px;
+}
+.brand-mark {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #21150c;
+  border-radius: 14px;
+  box-shadow: 0 3px 15px #f6a04d15;
+  margin-bottom: 24px;
+}
+.rail nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.rail-button {
+  min-height: 59px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 14px;
+  color: #a8abb3;
+  width: 100%;
+  position: relative;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.rail-button > span {
+  font-size: calc(10px * var(--font-scale));
+}
+.rail-button:hover {
+  background: #ffffff08;
+  color: #eee;
+}
+.rail-button.active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.rail-button.active:before {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 21px;
+  width: 3px;
+  height: 19px;
+  border-radius: 5px;
+  background: var(--accent);
+}
+.rail-bottom {
+  margin-top: auto;
+  width: 100%;
+}
+.rail-bottom .rail-button {
+  min-height: 48px;
+}
+.workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  height: 67px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1px 7px 12px;
+  gap: 14px;
+  flex-shrink: 0;
+}
+.page-title {
+  min-width: 0;
+}
+.eyebrow {
+  font-size: calc(9px * var(--font-scale));
+  letter-spacing: 1.7px;
+  font-weight: 600;
+  color: #92959e;
+  white-space: nowrap;
+}
+.eyebrow > span {
+  color: #545861;
+  margin: 0 7px;
+}
+h1 {
+  font-size: calc(28px * var(--font-scale));
+  letter-spacing: -0.8px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.mode-caption {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: calc(10px * var(--font-scale));
+  letter-spacing: 0;
+  font-weight: 400;
+  color: #a3a6ae;
+  border: 1px solid #33353b;
+  padding: 4px 8px;
+  border-radius: 6px;
+  margin-top: 5px;
+}
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.toolbar-group {
+  display: flex;
+  border-radius: 13px;
+  padding: 2px;
+}
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  position: relative;
+  color: #c4c6cc;
+  flex-shrink: 0;
+}
+.icon-button:hover:not(:disabled) {
+  background: #ffffff0b;
+  color: #fff;
+}
+/* Small symbol buttons keep a small symbol but a 44 px touch area (rename, delete, remove a key, the tour's X). */
+.icon-button.small {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+}
+.primary-button,
+.secondary-button,
+.danger-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.primary-button {
+  background: var(--accent);
+  color: #21160d;
+}
+.primary-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.secondary-button {
+  border: 1px solid #3a3c43;
+  color: #e3e3e7;
+}
+.secondary-button:hover:not(:disabled) {
+  background: #32343a;
+}
+.danger-button {
+  color: #ffaf9b;
+  background: #ff886616;
+  border: 1px solid #ff886630;
+}
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: calc(12px * var(--font-scale));
+  min-height: 44px;
+  padding: 6px 0;
+  text-align: left;
+}
+.auto-button {
+  font-size: calc(11px * var(--font-scale));
+  color: #a5a8b0;
+  min-height: 44px;
+  padding: 8px;
+}
+.auto-button.active {
+  color: var(--accent);
+}
+.window-controls {
+  display: flex;
+  gap: 0;
+  margin-left: 4px;
+  border-left: 1px solid #34363c;
+  padding-left: 4px;
+}
+.window-controls .icon-button {
+  width: 30px;
+  min-width: 30px;
+  height: 40px;
+}
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 700;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+/* Saving failed: red, so it is not mistaken for pending approvals. */
+.badge.save-failed { background: #ff6b6b; color: #1a0606; }
+.unread-dot {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}

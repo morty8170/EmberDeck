@@ -1,6 +1,4 @@
 // Logic of the data widgets (weather, hardware, Home switches, game covers): fixtures are invented.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Cloud, CloudLightning, CloudMoon, CloudSun, Moon, Sun } from "lucide-react";
 import { placeTime, usableWeather, weatherCondition, weatherExpired, WEATHER_KEPT_MS } from "./weather";
@@ -9,6 +7,7 @@ import { gpuSensorLabels } from "./hardwareNames";
 import { gridCapacity, overflowSplit } from "./gridCapacity";
 import { ArtworkCache } from "./artworkCache";
 import { setLanguage } from "./i18n";
+import { readStyle } from "./test/styles";
 import type { Sensor, Weather } from "./types";
 
 afterEach(() => setLanguage("de"));
@@ -103,7 +102,7 @@ describe("hardware rows", () => {
     expect(["MHz", "RPM", "W", "V", "GB", ""].some(thresholdUnit)).toBe(false);
   });
   it("lets many chosen sensors scroll in the card instead of cutting off the first rows", () => {
-    const css = readFileSync(join(__dirname, "features.css"), "utf8");
+    const css = readStyle("features.css");
     const rule = /\.app \.widget \.sensor-list:not\(\.default-sensors\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("justify-content: safe center");
     expect(rule).toContain("overflow-y: auto");

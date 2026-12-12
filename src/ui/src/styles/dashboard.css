@@ -1,0 +1,269 @@
+/* Dashboard grid: widget frame and heading, edit mode and resizing, save and connection status, status bar,
+   page navigation, empty states. */
+.dashboard {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.grid-stack {
+  height: 100% !important;
+  min-height: 100% !important;
+}
+.grid-stack-item-content.widget {
+  border-radius: var(--card-radius);
+  border: 1px solid #51464e;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+  container-name: deck-widget;
+}
+.widget-drag-handle {
+  height: 44px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.widget-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-heading svg {
+  flex: none;
+}
+/* The ellipsis needs a real text box: a bare text node in a flex row is only clipped. */
+.widget-heading-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widget-indicator {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #565961;
+}
+.widget-body {
+  padding: 0 16px 16px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.widget-drag-handle .small {
+  width: 32px;
+  min-width: 32px;
+  height: 38px;
+}
+/* The mixer's gear is the only title-bar action outside edit mode: a full 44 px target, the symbol stays small. */
+.widget-drag-handle .widget-options {
+  width: 44px;
+  min-width: 44px;
+  margin-right: -6px;
+}
+.drag-grip {
+  color: #656974;
+}
+.editing .widget {
+  border: 1px dashed #d9904590;
+  background: #1e2025;
+}
+.editing .widget-drag-handle:active {
+  cursor: grabbing;
+}
+.grid-stack > .grid-stack-item > .ui-resizable-se {
+  width: 44px;
+  height: 44px;
+  bottom: 4px !important;
+  right: 4px !important;
+  background: none;
+  z-index: 5;
+  touch-action: none;
+}
+.grid-stack > .grid-stack-item > .ui-resizable-se:before {
+  content: "";
+  position: absolute;
+  right: 9px;
+  bottom: 10px;
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  border-radius: 1px;
+}
+.grid-stack-placeholder > .placeholder-content {
+  border-radius: var(--card-radius);
+  background: #f6a04d0b;
+  border: 1px dashed #f6a04d60 !important;
+}
+/* Resizing: the card snaps to the size it will get (Grid.tsx); a dashed frame shows where the pointer is. */
+.grid-stack > .grid-stack-item.ui-resizable-resizing::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px dashed #f6a04d80;
+  border-radius: var(--card-radius);
+  pointer-events: none;
+}
+.grid-stack > .grid-stack-item.ui-resizable-resizing[data-blocked]::before { border-color: #e5584f; }
+.grid-stack > .grid-stack-item.ui-resizable-resizing[data-blocked]::after {
+  content: attr(data-blocked);
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #7a2a26;
+  color: #fff4f2;
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 600;
+  pointer-events: none;
+}
+.edit-hint {
+  min-height: 29px;
+  font-size: calc(11px * var(--font-scale));
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px 6px;
+  flex-shrink: 0;
+}
+.edit-hint span {
+  margin-left: auto;
+  color: #a8abb3;
+}
+.save-status {
+  font-size: calc(10px * var(--font-scale));
+  color: #a8abb3;
+}
+.connection-banner {
+  font-size: calc(11px * var(--font-scale));
+  padding: 6px 12px;
+  color: #f3be8a;
+  background: #c47e2a12;
+  border: 1px solid #d9904530;
+  border-radius: 9px;
+  margin: 0 6px 8px;
+}
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: calc(10px * var(--font-scale));
+  color: #969aa4;
+  padding: 2px 9px 0;
+  flex-shrink: 0;
+}
+.host-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.status-dot {
+  height: 5px;
+  width: 5px;
+  background: #83bf9a;
+  display: inline-block;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.status-dot.offline {
+  background: #999;
+}
+.status-dot.amber {
+  background: var(--accent);
+}
+.status-divider {
+  height: 10px;
+  width: 1px;
+  background: #3a3d44;
+  margin: 0 4px;
+}
+.page-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+.page-navigation > button:not(.icon-button) {
+  font-size: calc(10px * var(--font-scale));
+  color: #9296a0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  min-height: 44px;
+}
+.page-navigation > button.active {
+  color: #ececef;
+  background: #26282d;
+}
+.footer-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #999da7;
+  font-size: calc(10px * var(--font-scale));
+  min-height: 34px;
+}
+.empty-dashboard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  color: #9297a1;
+  pointer-events: none;
+}
+.empty-dashboard button {
+  pointer-events: all;
+}
+.empty-dashboard h2 {
+  color: #eee;
+}
+.empty-dashboard p {
+  font-size: calc(13px * var(--font-scale));
+}
+.empty-state {
+  height: 100%;
+  min-height: 90px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  color: #858b95;
+  padding: 4px 6px;
+}
+.empty-state svg {
+  color: #727885;
+  margin-bottom: 3px;
+}
+.empty-state strong {
+  font-size: calc(14px * var(--font-scale));
+  font-weight: 500;
+  color: #d5d7dc;
+}
+.empty-state > span {
+  font-size: calc(11px * var(--font-scale));
+  max-width: 240px;
+  line-height: 1.6;
+  color: #a0a5ae;
+}

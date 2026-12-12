@@ -18,8 +18,9 @@ export function fpsPermitMessage(result: unknown): string | null {
   return null;
 }
 
-/** `ask` opens the explanation (for the "FPS freischalten" buttons); `dialog` is rendered by the caller. */
-export function useFpsPermit(): { ask: () => void; dialog: ReactNode } {
+/** `ask` opens the explanation (for the "FPS freischalten" buttons); `dialog` is rendered by the caller.
+ *  `backdropClassName` puts it on another layer: "setup-backdrop" when opened from the setup (setup.css). */
+export function useFpsPermit(backdropClassName?: string): { ask: () => void; dialog: ReactNode } {
   const { run, toast } = useDeckActions();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,7 @@ export function useFpsPermit(): { ask: () => void; dialog: ReactNode } {
     } finally { setBusy(false); setOpen(false); }
   };
   const dialog = open && <Dialog title={t("FPS freischalten")} subtitle={t("Windows-Gruppe „Leistungsprotokollbenutzer“")} icon={<ShieldCheck size={22} />}
-    onClose={() => { if (!busy) setOpen(false); }}>
+    backdropClassName={backdropClassName} onClose={() => { if (!busy) setOpen(false); }}>
     <p>{t("EmberDeck fügt dein Windows-Konto der Gruppe „Leistungsprotokollbenutzer“ hinzu. Windows fragt dafür nach Administratorrechten.")}</p>
     <p>{t("Mitglieder dieser Gruppe dürfen Leistungsdaten und Ereignisprotokolle von Windows aufzeichnen. EmberDeck liest daraus nur, wie oft Spiele ein Bild ausgeben.")}</p>
     <p>{t("Die Mitgliedschaft gilt ab der nächsten Windows-Anmeldung und bleibt bestehen, auch wenn du EmberDeck deinstallierst. Entfernen: in PowerShell als Administrator „Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>“ oder in der Computerverwaltung.")}</p>

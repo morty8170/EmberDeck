@@ -1,0 +1,145 @@
+/* Settings that had no visible effect, settings on the panel, 2 × 2 cards, network, approvals, automatic modes. */
+/* ===== Settings that had no visible effect ===== */
+/* Card rounding: the glass surface set a fixed 25 px after the card rule; inner boxes follow the card. */
+.app .widget.glass-surface { border-radius: var(--card-radius); }
+.app .deck-tile:not(.solo), .app .limits-agent, .app .mix-strip, .app .discord-room, .app .discord-switches button { border-radius: calc(var(--card-radius) * .72); }
+/* Menu bar opacity: the value is the dock's background alpha (new-widgets.css); reduced transparency makes it opaque. */
+.app.reduce-transparency .deck-dock { background: #221e25; }
+
+/* ===== Settings on the panel: menu on the left stays, the open area scrolls on its own ===== */
+.app .dialog.wide:has(.settings-layout:not(.compact)) { width: min(1400px, 100%); height: calc(100dvh - 48px); }
+.app .dialog-content:has(> .settings-layout:not(.compact)) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 16px; overflow: hidden; padding-bottom: 0; }
+.app .settings-layout:not(.compact) { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.app .settings-layout:not(.compact) > .settings-side, .app .settings-layout:not(.compact) > .settings-pane {
+  min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 24px;
+}
+.app .settings-layout:not(.compact) > .settings-side { padding-right: 6px; }
+.app .settings-layout:not(.compact) > .settings-pane { padding-right: 8px; }
+/* Left column: the quick actions above the section list, both scrolling together; the section gets the full height. */
+.settings-side { display: flex; flex-direction: column; gap: 14px; }
+.settings-side .settings-quick { margin: 0; }
+.settings-side .settings-actions { flex-direction: column; flex-wrap: nowrap; gap: 6px; margin: 0; }
+/* One line each in the 220 px column: "EmberDeck beenden" broke at text scale 1.2 (1280 × 720) and above; with the
+   smaller gap and padding it stays on one line up to 1.3 (measured in Edge with Segoe UI). */
+.settings-side .settings-actions button { width: 100%; justify-content: flex-start; text-align: left; padding-inline: 10px; gap: 6px; white-space: nowrap; }
+.settings-side .settings-tabs { max-height: none; overflow: visible; padding-right: 0; }
+/* Group headings of the sections (side list and tile overview). */
+.settings-group-title { margin: 14px 12px 2px; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.settings-tabs > .settings-group-title:first-child { margin-top: 0; }
+.settings-group .settings-group-title { margin: 4px 4px 8px; }
+/* Colour picker large enough for a finger. */
+.app .color-field input[type=color] { display: block; width: 100%; height: 56px; margin-top: 6px; padding: 4px; border-radius: 14px; border: 1px solid #51464e; background: #1c191e; cursor: pointer; }
+/* ===== 2 × 2 cards (clock, weather, network and timer can be this small now) ===== */
+@container deck-widget (max-width: 300px) {
+  .app .widget .network-widget { grid-template-columns: 1fr !important; grid-template-rows: 1fr; place-items: center; text-align: center; }
+  .app .widget .network-widget .net-rate, .app .widget .network-widget .net-adapter { display: none; }
+  .app .widget .network-widget .net-ping { grid-column: 1; align-items: center; }
+  .app .widget .network-widget .net-ping > span { font-size: max(12px, calc(13px * var(--font-scale))); gap: 6px; }
+  .app .widget .network-widget .net-ping strong { font-size: calc(clamp(24px, 13cqw, 40px) * var(--font-scale)); }
+  .app .widget .network-widget .net-ping > small { display: block; }
+  .app .widget .timer-widget { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 6px; }
+  .app .widget .timer-face { grid-row: 1; width: auto; height: 100%; max-height: 100%; min-width: 0; aspect-ratio: 1; }
+  .app .widget .timer-face small, .app .widget .timer-presets { display: none; }
+  .app .widget .timer-face strong { font-size: calc(clamp(14px, 9cqw, 26px) * var(--font-scale)); }
+  .app .widget .timer-actions { flex-direction: row; gap: 8px; }
+  .app .widget .timer-actions .icon-button.timer-plus, .app .widget .timer-dnd { display: none; }
+  .app .widget .timer-actions .play-button, .app .widget .timer-actions .icon-button { width: 44px; min-width: 44px; height: 44px; }
+}
+@container deck-widget (max-width: 200px) {
+  .app .widget .weather-now span { display: none; }
+  .app .widget .weather-now > svg { width: 32px; height: 32px; }
+}
+/* Very flat small cards (about 120 px on 800 × 480): time and start only, ping only. */
+@container deck-widget (max-height: 150px) {
+  .app .widget .timer-widget { grid-template-columns: auto auto; grid-template-rows: 1fr; justify-content: center; align-items: center; gap: 8px; }
+  .app .widget .timer-face { height: auto; width: auto; aspect-ratio: auto; background: none; border: 0; box-shadow: none; }
+  .app .widget .timer-face::before, .app .widget .timer-face::after { display: none; }
+  .app .widget .timer-actions .icon-button { display: none; }
+  .app .widget .network-widget .net-ping > small { display: none; }
+}
+/* ===== Network: download and upload large with their recent history, ping below ===== */
+.net-view { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+.net-rates { min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.net-rate { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 10px 12px;
+  border-radius: calc(var(--card-radius) * .72); background: #ffffff07; border: 1px solid #ffffff10; overflow: hidden; }
+.net-rate .net-graph { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 58%; pointer-events: none; }
+.net-rate .net-graph polygon { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.net-rate .net-graph polyline { fill: none; stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.net-rate.up .net-graph polygon { fill: #7fbcff1f; }
+.net-rate.up .net-graph polyline { stroke: #7fbcffb0; }
+.net-rate-label { position: relative; display: flex; align-items: center; gap: 6px; margin-bottom: auto; font-size: calc(clamp(12px, 3cqw, 15px) * var(--font-scale)); color: #d9ccd4; }
+.net-rate-label svg { color: var(--accent); flex-shrink: 0; }
+.net-rate.up .net-rate-label svg { color: #7fbcff; }
+.net-rate strong { position: relative; font-size: calc(clamp(22px, min(9cqw, 22cqh), 52px) * var(--font-scale)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fff8f1; }
+.net-rate small { position: relative; font-size: calc(clamp(11px, 2.6cqw, 14px) * var(--font-scale)); color: var(--muted); }
+.net-ping-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: calc(clamp(13px, 3cqw, 16px) * var(--font-scale)); color: #d9ccd4; }
+.net-ping-row strong { color: #fff8f1; font-variant-numeric: tabular-nums; }
+.net-ping-row svg { color: var(--muted); flex-shrink: 0; }
+.net-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #6fcf8f; box-shadow: 0 0 8px #6fcf8f80; }
+.net-ping-row.high .net-dot { background: #f0b45c; box-shadow: 0 0 8px #f0b45c80; }
+.net-ping-row.bad .net-dot { background: #ef6a5e; box-shadow: 0 0 8px #ef6a5e80; }
+.net-loss { margin-left: auto; color: #f0b45c; white-space: nowrap; }
+@container deck-widget (max-width: 300px) {
+  .app .widget .net-rate { padding: 8px; }
+  .app .widget .net-rate-label { font-size: 0; gap: 0; }
+  .app .widget .net-rate-label svg { width: 18px; height: 18px; }
+  .app .widget .net-rates { gap: 6px; }
+}
+@container deck-widget (max-height: 150px) {
+  .app .widget .net-view { grid-template-rows: minmax(0, 1fr); }
+  .app .widget .net-ping-row { display: none; }
+  .app .widget .net-rate .net-graph { display: none; }
+  .app .widget .net-rate { padding: 4px 8px; justify-content: center; }
+  .app .widget .net-rate-label { margin-bottom: 0; }
+}
+/* ===== Approval: large, clear, and one tap away until answered ===== */
+.app .dialog.approval-dialog { width: min(760px, 100%); border-color: color-mix(in srgb, var(--accent) 55%, #51464e); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent), 0 24px 100px #000a; }
+.approval-summary { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 16px; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 9%, #1c191e); border: 1px solid color-mix(in srgb, var(--accent) 35%, #51464e); }
+.approval-action { font-size: calc(22px * var(--font-scale)); font-weight: 700; color: #fff4e6; }
+.approval-summary code { display: block; padding: 10px 12px; border-radius: 12px; background: #110f13; color: #ffd9b3; font-size: calc(16px * var(--font-scale)); white-space: pre-wrap; word-break: break-word; max-height: 30vh; overflow: auto; }
+.approval-summary p { margin: 0; color: #e9dfe2; font-size: calc(15px * var(--font-scale)); }
+.approval-summary small { color: var(--muted); font-size: calc(13px * var(--font-scale)); word-break: break-all; }
+/* Change preview of file approvals: old lines red, new lines green, scrollable and limited in height. */
+.approval-diff { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.approval-diff-file { display: flex; flex-direction: column; gap: 6px; }
+.approval-diff-file strong { font-size: calc(13px * var(--font-scale)); color: #e9dfe2; word-break: break-all; }
+.approval-diff pre { margin: 0; max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: 12px; background: #110f13; font-size: calc(13px * var(--font-scale)); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.approval-diff .diff-add { color: #9fe0a8; background: #2f8f4a1f; }
+.approval-diff .diff-del { color: #ffaaa0; background: #c4413a1f; }
+.approval-diff .diff-hunk { color: var(--muted); }
+.approval-diff .diff-same { color: #cfc4c9; }
+.app .approval-dialog .dialog-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.app .approval-dialog .dialog-actions button { min-height: 64px; font-size: calc(17px * var(--font-scale)); justify-content: center; border-radius: 18px; }
+.app .approval-dialog .text-button { margin-top: 10px; min-height: 48px; }
+.app .pending-float {
+  position: fixed; top: 14px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); z-index: var(--z-pending);
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 22px 8px 16px; border-radius: 30px;
+  background: color-mix(in srgb, var(--accent) 88%, #fff5ed); color: #2a1d12; box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: approval-pulse 2s ease-out infinite;
+}
+.app .pending-float span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+.app .pending-float strong { font-size: calc(17px * var(--font-scale)); }
+.app .pending-float small { font-size: calc(13px * var(--font-scale)); color: #4a3424; }
+@keyframes approval-pulse { 0% { box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 70% { box-shadow: 0 10px 40px #000a, 0 0 0 16px transparent; } 100% { box-shadow: 0 10px 40px #000a, 0 0 0 0 transparent; } }
+.reduce-motion .pending-float { animation: none; }
+@media (prefers-reduced-motion: reduce) { .app .pending-float { animation: none; } }
+/* Long press on touch selects text by default; on the deck a long press is an action (e.g. favourite). */
+.app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.app input, .app textarea, .app [contenteditable="true"], .app pre, .app code, .app .development-output { -webkit-user-select: text; user-select: text; }
+.discord-hint { margin-top: 10px; }
+.app .channel-row .channel-join { touch-action: manipulation; }
+/* ===== Automatic modes: which games switch to Gaming ===== */
+.mode-games { margin-top: 10px; }
+.mode-game-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 8px; }
+.app .mode-game { display: grid; grid-template-columns: 52px minmax(0, 1fr) 32px; align-items: center; gap: 12px; min-height: 68px; padding: 8px 12px 8px 8px; border-radius: 16px; background: #1c191e; border: 1px solid #4a4148; text-align: left; color: #d9ccd4; opacity: .7; }
+.app .mode-game.on { opacity: 1; background: color-mix(in srgb, var(--accent) 12%, #231f25); border-color: color-mix(in srgb, var(--accent) 60%, #4a4148); color: #fff4e6; }
+.app .mode-game .game-cover { width: 52px; height: 52px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: #2a252b; }
+.app .mode-game .game-cover img { width: 100%; height: 100%; object-fit: cover; }
+.app .mode-game .game-initials { font-weight: 700; font-size: calc(15px * var(--font-scale)); color: #d9ccd4; }
+.mode-game-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mode-game-text strong { font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mode-game-text small { font-size: calc(13px * var(--font-scale)); color: var(--muted); }
+.mode-game-state { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #5b5059; display: grid; place-items: center; }
+.app .mode-game.on .mode-game-state { background: var(--accent); border-color: var(--accent); color: #2a1d12; }
+.mode-more { margin-top: 12px; }
+.mode-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #d9ccd4; }
