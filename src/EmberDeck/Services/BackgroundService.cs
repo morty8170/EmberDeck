@@ -38,6 +38,79 @@ public sealed partial class BackgroundService
         core.SetVirtualHostNameToFolderMapping(MediaHost, _mediaFolder, CoreWebView2HostResourceAccessKind.DenyCors);
         if (_slides != null && Directory.Exists(_slides)) core.SetVirtualHostNameToFolderMapping(SlidesHost, _slides, CoreWebView2HostResourceAccessKind.DenyCors);
         if (_workshop != null) core.SetVirtualHostNameToFolderMapping(WallpaperHost, _workshop, CoreWebView2HostResourceAccessKind.DenyCors);
+        // Media and slides only for the dashboard itself; a web wallpaper's page gets them refused (it could otherwise
+        // probe file names and picture sizes with <img>). The wallpaper's page itself comes with a CSP (below).
+        core.AddWebResourceRequestedFilter($"https://{MediaHost}/*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter($"https://{SlidesHost}/*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter($"https://{WallpaperHost}/*", CoreWebView2WebResourceContext.Document);
+        core.WebResourceRequested += OnRequest;
+    }
+
+    private const string DashboardOrigin = "https://emberdeck.local/";
+    /// <summary>Web wallpapers may only talk to their own folder (no tracking, nothing from the internet or the LAN by
+    /// fetch/XHR/WebSocket, pictures only their own); "Online-Zugriff erlauben" lifts it for one wallpaper.</summary>
+    internal const string WallpaperCsp = "connect-src 'self'; img-src 'self' data: blob:";
+
+    /// <summary>Whether a request for the media or slides host comes from the dashboard (its Referer); a wallpaper frame,
+    /// or a request without Referer, gets nothing.</summary>
+    internal static bool FromDashboard(string? referrer) => referrer != null && referrer.StartsWith(DashboardOrigin, StringComparison.Ordinal);
+
+    private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (_core == null) return;
+        try
+        {
+            var uri = new Uri(e.Request.Uri);
+            if (uri.Host.Equals(MediaHost, StringComparison.OrdinalIgnoreCase) || uri.Host.Equals(SlidesHost, StringComparison.OrdinalIgnoreCase))
+            {
+                var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : null;
+                // From the dashboard the request goes on to the folder mapping unchanged (with range requests for videos).
+                if (!FromDashboard(referrer)) e.Response = _core.Environment.CreateWebResourceResponse(null, 403, "Forbidden", "");
+                return;
+            }
+            if (!uri.Host.Equals(WallpaperHost, StringComparison.OrdinalIgnoreCase) || _workshop == null || e.ResourceContext != CoreWebView2WebResourceContext.Document) return;
+            var id = uri.AbsolutePath.TrimStart('/').Split('/')[0];
+            if (OnlineAllowed(id)) return;
+            var file = WallpaperFile(_workshop, uri);
+            e.Response = file == null
+                ? _core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "")
+                : _core.Environment.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(file), writable: false), 200, "OK",
+                    $"Content-Type: text/html; charset=utf-8\nContent-Security-Policy: {WallpaperCsp}\nX-Content-Type-Options: nosniff");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UriFormatException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { Log.Error("background-serve", ex); }
+    }
+
+    /// <summary>The file a wallpaper page address points to, only inside the Workshop folder (null otherwise).</summary>
+    internal static string? WallpaperFile(string workshop, Uri uri)
+    {
+        var relative = Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
+        return Inside(workshop, relative) ? Path.GetFullPath(Path.Combine(workshop, relative)) : null;
+    }
+
+    // ---------- per-wallpaper opt-out of the network rule ----------
+    private readonly string _onlinePath = AppPaths.FilePath("wallpaper-online.json");
+    private HashSet<string>? _online;
+    private HashSet<string> Online
+    {
+        get
+        {
+            if (_online != null) return _online;
+            try { _online = File.Exists(_onlinePath) ? new HashSet<string>(JsonSerializer.Deserialize<string[]>(File.ReadAllText(_onlinePath)) ?? [], StringComparer.Ordinal) : []; }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _online = []; }
+            _online.RemoveWhere(id => !IdPattern().IsMatch(id));
+            return _online;
+        }
+    }
+    internal bool OnlineAllowed(string id) => Online.Contains(id);
+
+    /// <summary>"Online-Zugriff erlauben" for one web wallpaper (weather, news …): its page then loads without the CSP.</summary>
+    public object SetOnline(JsonNode args)
+    {
+        var id = args["id"]?.GetValue<string>() ?? "";
+        if (!IdPattern().IsMatch(id)) throw new InvalidDataException("Ungültiges Wallpaper.");
+        if (args["allowed"]?.GetValue<bool>() == true) Online.Add(id); else Online.Remove(id);
+        File.WriteAllText(_onlinePath, JsonSerializer.Serialize(Online.Order(StringComparer.Ordinal).ToArray()));
+        return new { id, online = Online.Contains(id) };
     }
 
     /// <summary>Lets the user choose a picture or video; it is copied into the data folder and its URL returned.</summary>
@@ -134,7 +207,7 @@ public sealed partial class BackgroundService
                 // A scene can only be drawn by Wallpaper Engine itself; EmberDeck shows its (often animated) preview.
                 var showUrl = kind == "scene" ? previewUrl : Inside(folder, file) ? Url(id, file!) : null;
                 if (showUrl == null) continue;
-                items.Add(new { id, kind, title = json?["title"]?.GetValue<string>() ?? id, preview = previewUrl, url = showUrl });
+                items.Add(new { id, kind, title = json?["title"]?.GetValue<string>() ?? id, preview = previewUrl, url = showUrl, online = OnlineAllowed(id) });
             }
             catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { }
         }

@@ -9,7 +9,21 @@ import { labels, locale, msg, t } from "../i18n";
 import type { UpdateMode, UpdateState } from "../types";
 import { updateModes } from "../types";
 import { isAppControlMessage, openSecuritySettings } from "../security";
-import { autoUpdateDelay, autoUpdateNote, updateAvailable, updateModeOf } from "./updatePolicy";
+import { autoUpdateDelay, autoUpdateNote, releaseNotesBlocks, updateAvailable, updateModeOf, type NotesBlock } from "./updatePolicy";
+
+/** Release notes from GitHub (English Markdown) as plain text: headings, lists and paragraphs, no links or HTML. */
+function ReleaseNotes({ markdown }: { markdown: string }) {
+  const groups: NotesBlock[][] = [];
+  for (const block of releaseNotesBlocks(markdown)) {
+    const last = groups[groups.length - 1];
+    if (block.kind === "item" && last?.[0].kind === "item") last.push(block); else groups.push([block]);
+  }
+  return <div className="update-notes-text" lang="en">
+    {groups.map((group, i) => group[0].kind === "heading" ? <h4 key={i}>{group[0].text}</h4>
+      : group[0].kind === "item" ? <ul key={i}>{group.map((item, j) => <li key={j}>{item.text}</li>)}</ul>
+      : <p key={i}>{group[0].text}</p>)}
+  </div>;
+}
 
 export { autoUpdateDelay, autoUpdateNote, autoUpdateReady, autoUpdateWaitingUntil, updateAvailable, updateFailed, updateModeOf } from "./updatePolicy";
 export const updateBusy = (u?: UpdateState) => !!u && ["downloading", "verifying", "installing"].includes(u.status);
@@ -104,7 +118,7 @@ export function UpdatesSection() {
     {note && <p className="muted">{note}</p>}
     {available && u.notes && <details className="update-notes">
       <summary>{t("Was ist neu in {latest}?", { latest: u.latest })}</summary>
-      <p>{u.notes}</p>
+      <ReleaseNotes markdown={u.notes} />
     </details>}
     {available && !u.canInstall && <p className="muted">{t("Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Die neue Version gibt es auf GitHub.")}</p>}
     <div className="help-actions">

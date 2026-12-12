@@ -15,6 +15,9 @@ try {
         $Paths = @(GitList @('ls-files') | Where-Object { $deleted -notcontains $_ })
     }
     $forbidden = @(Get-Content (Join-Path $PSScriptRoot 'forbidden-files.txt') -Encoding utf8 | Where-Object { $_ -and -not $_.StartsWith('#') })
+    # A rule with a comment glued on (" #" or "/#", e.g. a lost line break) would only match a nonsensical path: refuse it.
+    $broken = @($forbidden | Where-Object { $_ -match ' #|/#' })
+    if ($broken.Count) { throw "forbidden-files.txt: Regel mit angehängtem Kommentar (fehlender Zeilenumbruch?): $($broken -join ' | ')" }
     $findings = New-Object System.Collections.Generic.List[object]
     # Without -Base the files are checked as git holds them (index), so uncommitted local work does not block the gate;
     # with -Base (staged copies, export) the given copies are read.

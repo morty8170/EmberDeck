@@ -22,7 +22,17 @@ behaviour; a patch version (0.x.y) only fixes things.
   knows are left out instead of making the whole profile unreadable; EmberDeck keeps a copy of the original file.
 - If the Microsoft Edge WebView2 Runtime is missing, EmberDeck now explains that at start and offers to open
   Microsoft's download page instead of showing a technical error.
-
+- Web backgrounds from Wallpaper Engine can no longer connect to the internet or your network (requests, WebSockets,
+  outside pictures) and no longer load EmberDeck's own background pictures and slideshow files. For a web background
+  that needs online data (weather, news), **Allow online access for this web background** lifts the rule for it.
+- "What's new in …" in **Help & info → Updates** shows the release notes as headings and lists instead of raw
+  Markdown.
+- Approvals that wait after a restart are stored only as a short summary (commands and paths), no longer with the full
+  content of files or changes; a disk problem no longer stops an approval.
+- Going back one step in the tour into the previous chapter restores what that chapter showed (for example edit mode)
+  instead of a dark screen without a highlighted control.
+- Update downloads of the installed version or older are removed at start, also after updating with the setup by
+  hand; only one installer of EmberDeck runs at a time.
 - Automatic updates install a new version at the earliest 24 hours after its release, so a faulty release can be
   withdrawn first. Until then the update notice says from when; **Update now** still installs at once.
 - With an installation for all users, the automatic update's countdown only starts while someone is using the PC:
@@ -65,6 +75,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   its checksum is checked there, instead of next to the download in your temp folder.
 - Signed releases can be made mandatory once the code-signing certificate exists (`scripts/release/code-signing.json`);
   until then nothing changes.
+- The update check reads GitHub's answer with a size limit as it arrives instead of loading it completely first; the
+  setup's WebView2 download has a size limit and its temporary folder is removed also after a failure, and a leftover
+  empty WebView2 registry entry no longer counts as installed. An installed pre-release counts as older than the final
+  version of the same number.
 
 ## [0.25.2] - 2026-12-12
 

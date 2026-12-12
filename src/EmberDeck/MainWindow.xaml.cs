@@ -508,6 +508,7 @@ public partial class MainWindow : Window
                 "background.pickFolder" => _backgrounds.PickFolder(this),
                 "background.folder" => _backgrounds.Slides(),
                 "wallpaper.list" => await Task.Run(_backgrounds.Wallpapers),
+                "wallpaper.online" => _backgrounds.SetOnline(args),
                 "fonts.list" => Fonts(),
                 "theme.export" => ExportTheme(args),
                 "json.export" => ExportJson(args),

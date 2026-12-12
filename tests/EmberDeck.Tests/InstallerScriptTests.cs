@@ -137,6 +137,26 @@ public sealed class InstallerScriptTests
     }
 
     [Fact]
+    public void Only_one_installer_runs_at_a_time_and_an_empty_WebView2_key_does_not_count()
+    {
+        Assert.Contains("SetupMutex=EmberDeckSetup_{#AppIdGuid},Global\\EmberDeckSetup_{#AppIdGuid}", Script);
+        var present = Body("WebView2Present");
+        Assert.Contains("'pv'", present);
+        Assert.Contains("'0.0.0.0'", present);
+        Assert.DoesNotContain("not RegKeyExists(HKLM, 'SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate", Body("InitializeSetup"));
+    }
+
+    [Fact]
+    public async Task The_WebView2_download_has_a_size_limit()
+    {
+        using var target = new MemoryStream();
+        await Engine.CopyLimitedAsync(new MemoryStream(new byte[1000]), target, 1000, CancellationToken.None);
+        Assert.Equal(1000, target.Length);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Engine.CopyLimitedAsync(new MemoryStream(new byte[1001]), new MemoryStream(), 1000, CancellationToken.None));
+        Assert.Equal(10L * 1024 * 1024, Engine.WebView2BootstrapperLimit);
+    }
+
+    [Fact]
     public void The_engine_log_is_found_in_the_temp_folder_and_links_are_skipped()
     {
         var folder = Path.Combine(TestDataFolder.Root, "inno-log-" + Guid.NewGuid().ToString("N"));

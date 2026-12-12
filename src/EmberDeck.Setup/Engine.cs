@@ -461,24 +461,46 @@ public static class Engine
         var folder = Path.Combine(Path.GetTempPath(), "EmberDeckWebView2-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, "MicrosoftEdgeWebview2Setup.exe");
-        using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) })
-        using (var response = await http.GetAsync("https://go.microsoft.com/fwlink/p/?LinkId=2124703", token).ConfigureAwait(true))
+        try
         {
-            response.EnsureSuccessStatusCode();
-            using var file = File.Create(target);
-            await response.Content.CopyToAsync(file).ConfigureAwait(true);
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) })
+            using (var response = await http.GetAsync("https://go.microsoft.com/fwlink/p/?LinkId=2124703", HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(true))
+            {
+                response.EnsureSuccessStatusCode();
+                if (response.Content.Headers.ContentLength is long length && length > WebView2BootstrapperLimit) throw new InvalidDataException(WebView2TooLarge);
+                using var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(true);
+                using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await CopyLimitedAsync(input, file, WebView2BootstrapperLimit, token).ConfigureAwait(true);
+            }
+            // Only a file with a valid Authenticode signature from Microsoft is run, and it stays locked against changes
+            // from the check until it has finished.
+            using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (!SignedByMicrosoft(target)) throw new InvalidOperationException(L.T("Die heruntergeladene Datei ist nicht gültig von Microsoft signiert und wurde nicht ausgeführt.", "The downloaded file is not validly signed by Microsoft and was not run."));
+                using var process = Process.Start(new ProcessStartInfo(target, "/silent /install") { UseShellExecute = true });
+                if (process == null) return false;
+                await Task.Run(() => process.WaitForExit(), token).ConfigureAwait(true);
+            }
+            return WebView2Installed();
         }
-        // Only a file with a valid Authenticode signature from Microsoft is run, and it stays locked against changes
-        // from the check until it has finished.
-        using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+        // Also after a failed or refused download the temporary folder goes.
+        finally { try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    }
+
+    /// <summary>Microsoft's Evergreen bootstrapper is about 2 MB; anything far larger is not it.</summary>
+    internal const long WebView2BootstrapperLimit = 10L * 1024 * 1024;
+    private static string WebView2TooLarge => L.T("Die WebView2-Datei von Microsoft ist unerwartet groß und wurde nicht ausgeführt.", "The WebView2 file from Microsoft is unexpectedly large and was not run.");
+
+    /// <summary>Copies at most <paramref name="limit"/> bytes; more means the download is refused.</summary>
+    internal static async Task CopyLimitedAsync(Stream source, Stream target, long limit, CancellationToken token)
+    {
+        var buffer = new byte[81920]; long total = 0; int read;
+        while ((read = await source.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(true)) > 0)
         {
-            if (!SignedByMicrosoft(target)) throw new InvalidOperationException(L.T("Die heruntergeladene Datei ist nicht gültig von Microsoft signiert und wurde nicht ausgeführt.", "The downloaded file is not validly signed by Microsoft and was not run."));
-            using var process = Process.Start(new ProcessStartInfo(target, "/silent /install") { UseShellExecute = true });
-            if (process == null) return false;
-            await Task.Run(() => process.WaitForExit(), token).ConfigureAwait(true);
+            total += read;
+            if (total > limit) throw new InvalidDataException(WebView2TooLarge);
+            await target.WriteAsync(buffer, 0, read, token).ConfigureAwait(true);
         }
-        try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        return WebView2Installed();
     }
 
     /// <summary>The signer's subject names Microsoft Corporation exactly (O= and CN=), not merely contains the text.</summary>

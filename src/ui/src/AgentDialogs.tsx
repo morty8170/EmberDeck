@@ -389,6 +389,9 @@ type Question = {
 export function describeRequest(request: PendingRequest): { title: string; detail?: string; reason?: string; where?: string } | null {
   const p = request.payload as Record<string, unknown>;
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : undefined;
+  // A stale request read back after a restart only carries the host's short summary (commands and paths).
+  if (request.stale && typeof p.summary === "string" && Object.keys(p).length === 1)
+    return { title: t("Zusammenfassung der früheren Anfrage"), detail: text(p.summary) };
   if (typeof p.tool_name === "string") {
     const input = (p.tool_input ?? {}) as Record<string, unknown>;
     switch (p.tool_name) {

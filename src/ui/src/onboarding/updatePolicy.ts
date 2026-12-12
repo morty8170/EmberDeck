@@ -37,6 +37,36 @@ export function autoUpdateWaitingUntil(u: UpdateState | undefined, mode: UpdateM
   const from = autoUpdateFrom(u);
   return from !== null && now < from ? from : null;
 }
+/** A line of release notes as plain text: heading, list item or paragraph. */
+export interface NotesBlock { kind: "heading" | "item" | "text"; text: string }
+/**
+ * GitHub release notes (Markdown) as plain text blocks for React, which shows them as text, never as HTML. Headings
+ * and list items keep their structure; links keep only their text, images, emphasis marks, code ticks and HTML
+ * comments go.
+ */
+export function releaseNotesBlocks(markdown: string): NotesBlock[] {
+  const plain = (line: string) => line
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  const blocks: NotesBlock[] = [];
+  for (const raw of markdown.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
+    const heading = /^\s{0,3}#{1,6}\s+(.*)$/.exec(raw);
+    const item = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(raw);
+    const text = plain(heading?.[1] ?? item?.[1] ?? raw);
+    if (!text || /^[-*_]{3,}$/.test(text)) continue;
+    if (heading) blocks.push({ kind: "heading", text });
+    else if (item) blocks.push({ kind: "item", text });
+    // A wrapped line continues the item or paragraph before it.
+    else if (/^\s+\S/.test(raw) && blocks.length && blocks[blocks.length - 1].kind !== "heading") blocks[blocks.length - 1].text += " " + text;
+    else blocks.push({ kind: "text", text });
+  }
+  return blocks;
+}
+
 const time = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" });
 /** Extra line about the automatic installation: waiting for the release age, a failed attempt, a game. */
 export function autoUpdateNote(u: UpdateState | undefined, mode: UpdateMode, now: number, game: boolean): string | null {

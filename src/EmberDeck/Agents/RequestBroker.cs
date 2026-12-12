@@ -54,8 +54,41 @@ public sealed class RequestBroker
         Changed?.Invoke();
     }
     public void DismissStale() { lock (_gate) { _stale.Clear(); Save(); } Changed?.Invoke(); }
+    /// <summary>The file only lets the interface show requests that went stale after a restart. It never gets the full
+    /// payload (file contents, diffs): just who asked, what for and a short summary. A disk problem never stops an
+    /// approval: it is logged and the request lives on in memory.</summary>
     private void Save()
     {
-        var temp = _path + ".tmp"; File.WriteAllText(temp, JsonSerializer.Serialize(_pending.Values.Select(x => x.Request).Concat(_stale), JsonOptions.Default)); File.Move(temp, _path, true);
+        try
+        {
+            var temp = _path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(_pending.Values.Select(x => x.Request).Concat(_stale).Select(Persisted), JsonOptions.Default));
+            File.Move(temp, _path, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("pending-requests", ex); }
+    }
+
+    internal const int SummaryLimit = 2000;
+    private static readonly HashSet<string> SummaryKeys = new(StringComparer.OrdinalIgnoreCase) { "tool_name", "toolName", "command", "cmd", "cwd", "file_path", "filePath", "path", "paths", "url", "reason" };
+    /// <summary>What is written to disk: the request with its payload reduced to a summary of commands and paths
+    /// (at most <see cref="SummaryLimit"/> characters).</summary>
+    internal static PendingRequest Persisted(PendingRequest request) => request with { Payload = new JsonObject { ["summary"] = Summary(request.Payload) } };
+    internal static string Summary(JsonNode? payload)
+    {
+        var parts = new List<string>();
+        void Walk(JsonNode? node, string? key, int depth)
+        {
+            if (node == null || depth > 6 || parts.Sum(p => p.Length) > SummaryLimit) return;
+            switch (node)
+            {
+                case JsonObject obj: foreach (var (name, value) in obj) Walk(value, name, depth + 1); break;
+                case JsonArray array: foreach (var item in array) Walk(item, key, depth + 1); break;
+                case JsonValue value when key != null && SummaryKeys.Contains(key) && value.TryGetValue<string>(out var text) && text.Length > 0:
+                    parts.Add($"{key}: {text}"); break;
+            }
+        }
+        Walk(payload, null, 0);
+        var summary = string.Join("\n", parts);
+        return summary.Length > SummaryLimit ? summary[..SummaryLimit] + " …" : summary;
     }
 }

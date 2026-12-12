@@ -265,7 +265,7 @@ function FontPicker({ which, value, onPick, onClose, run }: { which: "fontFamily
   </Dialog>;
 }
 
-type WallpaperItem = { id: string; kind: "video" | "web" | "scene"; title: string; preview: string | null; url: string };
+type WallpaperItem = { id: string; kind: "video" | "web" | "scene"; title: string; preview: string | null; url: string; online?: boolean };
 const kindLabel = labels({ video: msg("Video"), web: msg("Web"), scene: msg("Szene") });
 
 /** Where the background comes from: motif, picture, video, slideshow folder or Wallpaper Engine. */
@@ -292,8 +292,30 @@ export function BackgroundSources() {
       options={[[15, "15 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]] as const}
       onChange={(seconds) => set({ ...media, seconds })} />}
     {media?.type === "wallpaper" && media.kind === "scene" && <p className="info-box">{t("Szenen kann nur Wallpaper Engine selbst abspielen. EmberDeck zeigt ihr Vorschaubild (oft animiert). Video- und Web-Hintergründe laufen vollständig.")}</p>}
+    {media?.type === "wallpaper" && media.kind === "web" && <WallpaperOnline id={media.id} />}
     {browser && <WallpaperBrowser selected={media?.type === "wallpaper" ? media.id : undefined} onClose={() => setBrowser(false)}
       onPick={(item) => { set({ type: "wallpaper", id: item.id, kind: item.kind, url: item.url, name: item.title.slice(0, 200) }); setBrowser(false); toast(t("„{title}“ ist dein Hintergrund.", { title: item.title })); }} />}
+  </>;
+}
+
+/** Web wallpapers may not reach the internet or the local network by default (host CSP); this lifts it for one
+ * wallpaper that needs online data (weather, news …). Applies the next time the wallpaper loads. */
+function WallpaperOnline({ id }: { id: string }) {
+  const { run, toast } = useDeck();
+  const [online, setOnline] = useState<boolean | null>(null);
+  useEffect(() => {
+    let active = true;
+    void run<{ items: WallpaperItem[] }>("wallpaper.list").then((d) => { if (active) setOnline(d?.items.find((i) => i.id === id)?.online ?? false); });
+    return () => { active = false; };
+  }, [run, id]);
+  if (online === null) return null;
+  return <>
+    <label className="check-row"><input type="checkbox" checked={online} onChange={async (e) => {
+      const allowed = e.target.checked;
+      const r = await run<{ online: boolean }>("wallpaper.online", { id, allowed });
+      if (r) { setOnline(r.online); toast(t("Gilt ab dem nächsten Laden des Hintergrunds.")); }
+    }} />{t("Online-Zugriff für diesen Web-Hintergrund erlauben")}</label>
+    <p className="muted">{t("Sonst dürfen Web-Hintergründe keine Daten aus dem Internet oder deinem Netzwerk abrufen (Abrufe, WebSockets, fremde Bilder). Nur für Hintergründe einschalten, die z. B. Wetter oder Nachrichten zeigen und denen du vertraust.")}</p>
   </>;
 }
 

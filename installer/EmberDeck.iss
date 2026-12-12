@@ -64,6 +64,8 @@ CloseApplications=yes
 RestartApplications=no
 LicenseFile=..\LICENSE
 SetupLogging=yes
+; Only one installer of this AppId at a time (also across sessions); a second one reports that Setup is already running.
+SetupMutex=EmberDeckSetup_{#AppIdGuid},Global\EmberDeckSetup_{#AppIdGuid}
 #ifdef SignTool
 SignTool={#SignTool}
 SignedUninstaller=yes
@@ -622,11 +624,19 @@ begin
     DelTree(ExpandConstant('{localappdata}\EmberDeck'), True, True, True);
 end;
 
+{ WebView2 counts as installed only with a real version in "pv" (an empty key or 0.0.0.0 is a leftover), the same rule
+  as the setup front end (Engine.WebView2Installed). }
+function WebView2Present(const Root: Integer; const Key: String): Boolean;
+var Version: String;
+begin
+  Result := RegQueryStringValue(Root, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
-  if not RegKeyExists(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') and
-     not RegKeyExists(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') then
+  if not WebView2Present(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') and
+     not WebView2Present(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') then
   begin
     if not WizardSilent then
       MsgBox(CustomMessage('WebView2Missing'), mbInformation, MB_OK);

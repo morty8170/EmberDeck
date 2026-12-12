@@ -28,6 +28,7 @@
 (^|/)[^/]*audit[-_ ]?report[^/]*$
 ^(TASKS|PROJECT_SPEC)\.md$
 ^docs/(VERIFICATION|FEATURE_INVENTORY)\.md$
-^docs/(reference|protocol)/# Product trailer and video project (local only: never on GitHub, not even as code in the showcase)
+^docs/(reference|protocol)/
+# Product trailer and video project (local only: never on GitHub, not even as code in the showcase)
 ^video/
 (^|/)[^/]*trailer[^/]*$

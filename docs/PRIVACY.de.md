@@ -28,10 +28,13 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `steam.json`, `spotify.json`, `photos.json` | Von Hand eingetragene SteamID (sonst aus Steam gelesen), Spotify-Client-ID, für Bilderrahmen gewählte Ordner und Bilder | Benutzerprofil |
 | `github-history.json` | Ein Wert pro Tag mit Sternen und Downloads der Repositories in deinen GitHub-Widgets | Benutzerprofil |
 | `notifications.json` | Mitteilungsverlauf (Titel, Text, Quelle) | Benutzerprofil |
-| `pending-requests.json` | Offene Freigaben von Codex/Claude mit der **genauen Aktion** (Befehle, Dateipfade), damit du weißt, was du freigibst; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
+| `pending-requests.json` | Offene und veraltete Freigaben von Codex/Claude: Agent, Sitzung, Projekt, Art der Anfrage, Zeit und eine kurze Zusammenfassung (Befehle und Dateipfade, höchstens etwa 2000 Zeichen). Die vollständige Anfrage (z. B. der Inhalt einer zu schreibenden Datei) bleibt nur im Arbeitsspeicher; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
+| `codex-managed.json` | Die letzten 50 aus EmberDeck gestarteten Codex-Aufgaben: Titel, Projektordner, Status, Plan, Token-Zahlen, Fehler und die letzte Ausgabe (bis 12 000 Zeichen), damit sie nach einem Neustart noch in der Liste stehen | Benutzerprofil, Klartext |
+| `prompt-<id>.txt` | Text einer im Terminal gestarteten Claude-Code-Aufgabe; das Startskript liest und löscht sie sofort | Benutzerprofil, Klartext, kurzlebig |
+| `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Sicherung deiner Claude-Code-Einstellungen, angelegt bei jedem Eintragen oder Entfernen der EmberDeck-Hooks | Benutzerprofil |
 | `emberdeck.log` | Fehlertyp, Bereich, Zeit; keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
-| `updates\` | Installer, Prüfsummenliste und Signatur eines von dir gestarteten Updates; das nächste Update ersetzt sie | Benutzerprofil |
-| `backgrounds\`, `backgrounds.json` | Kopien gewählter Hintergrundbilder/-videos, Pfad des Diashow-Ordners | Benutzerprofil |
+| `updates\` | Installer, Prüfsummenliste und Signatur eines von dir gestarteten Updates sowie `attempt.json` (welche Version installiert werden sollte); entfernt, sobald diese Version läuft, für eine Reparatur behalten, wenn sie nicht ankam | Benutzerprofil |
+| `backgrounds\`, `backgrounds.json`, `wallpaper-online.json` | Kopien gewählter Hintergrundbilder/-videos, Pfad des Diashow-Ordners, IDs der Web-Wallpaper mit erlaubtem Online-Zugriff | Benutzerprofil |
 | `artwork\`, `discord-icons\`, `media-last.json` | Spielcover, Discord-Symbole, zuletzt gespielte Medienquelle (Cache) | Benutzerprofil |
 | `claude-bridge\`, `claude-hooks\`, `claude-limits-mcp.json` | Hook-Skripte und kurzlebige Plugin-Ordner für Claude Code | Benutzerprofil |
 | `webview\` | Cache und Speicher der eingebetteten Oberfläche (WebView2) | Benutzerprofil |
@@ -41,13 +44,13 @@ Ist der Spiele-Launcher „Console“ installiert (Ordner `%LOCALAPPDATA%\io.loc
 dessen Spielebibliothek und Artwork-Cache nur lesend und kann dessen in der Windows-Anmeldeinformationsverwaltung
 hinterlegte Discord-Anwendung mitbenutzen, solange keine eigene eingetragen ist.
 
-Agent-Sitzungen (Titel = Anfang der Aufgabe, Projektordner, gekürzte Ausgabe) liegen nur im Arbeitsspeicher, ebenso
+Claude-Code-Sitzungen (Titel = Anfang der Aufgabe, Projektordner, gekürzte Ausgabe) liegen nur im Arbeitsspeicher;
+aus EmberDeck gestartete Codex-Aufgaben stehen in `codex-managed.json` (siehe oben). Nur im Arbeitsspeicher liegen auch
 Discord-Nachrichten, Nachrichten-Einträge, Kurse, Steam-Freunde und Spotify-Listen. Der Text der Widgets **Notizen**
 und **Checkliste**, Feed-Adressen, beobachtete Symbole, GitHub-Repositories und von Hand hinzugefügte Spiele sind
 Widget-Einstellungen: Sie stehen in `profile.json`, in dessen Sicherungen und in einem Profil-Export. Bilder im
 Bilderrahmen bleiben, wo sie sind; EmberDeck zeigt sie nur der eigenen Oberfläche und nur aus den gewählten Ordnern
 und Dateien.
-Eine im Terminal gestartete Claude-Aufgabe wird kurz als `prompt-<id>.txt` abgelegt und vom Startskript sofort gelöscht.
 
 Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenordners:
 

@@ -333,23 +333,36 @@ internal static class EventLogReader
             var handles = new IntPtr[16];
             var taken = 0;
             while (taken < max && EvtNext(results, handles.Length, handles, 2000, 0, out var returned))
-            {
-                for (var i = 0; i < returned; i++)
+                foreach (var xml in Batch(handles, returned, handle =>
                 {
-                    string? xml = null;
-                    try
-                    {
-                        EvtRender(IntPtr.Zero, handles[i], RenderEventXml, 0, IntPtr.Zero, out var needed, out _);
-                        var buffer = Marshal.AllocHGlobal(needed);
-                        try { if (EvtRender(IntPtr.Zero, handles[i], RenderEventXml, needed, buffer, out _, out _)) xml = Marshal.PtrToStringUni(buffer); }
-                        finally { Marshal.FreeHGlobal(buffer); }
-                    }
-                    finally { EvtClose(handles[i]); }
-                    if (xml != null && taken++ < max) yield return xml;
-                }
-            }
+                    EvtRender(IntPtr.Zero, handle, RenderEventXml, 0, IntPtr.Zero, out var needed, out _);
+                    var buffer = Marshal.AllocHGlobal(needed);
+                    try { return EvtRender(IntPtr.Zero, handle, RenderEventXml, needed, buffer, out _, out _) ? Marshal.PtrToStringUni(buffer) : null; }
+                    finally { Marshal.FreeHGlobal(buffer); }
+                }, handle => EvtClose(handle)))
+                    if (taken++ < max) yield return xml;
         }
         finally { EvtClose(results); }
+    }
+
+    /// <summary>
+    /// Renders one batch of event handles. Every handle is closed exactly once, also those not reached yet when the
+    /// caller stops early (e.g. FirstOrDefault after a found service block): the rest is closed in the finally.
+    /// </summary>
+    internal static IEnumerable<string> Batch(IntPtr[] handles, int returned, Func<IntPtr, string?> render, Action<IntPtr> close)
+    {
+        var next = 0;
+        try
+        {
+            while (next < returned)
+            {
+                string? xml;
+                try { xml = render(handles[next]); }
+                finally { close(handles[next]); next++; }
+                if (xml != null) yield return xml;
+            }
+        }
+        finally { for (; next < returned; next++) close(handles[next]); }
     }
     [DllImport("wevtapi.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr EvtQuery(IntPtr session, string path, string query, int flags);
     [DllImport("wevtapi.dll", SetLastError = true)] private static extern bool EvtNext(IntPtr results, int count, [Out] IntPtr[] events, int timeout, int flags, out int returned);

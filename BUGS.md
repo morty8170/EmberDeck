@@ -43,6 +43,9 @@
 
 ## Fixed
 
+- Unreleased: Web wallpapers could connect anywhere and probe EmberDeck's background and slideshow files; waiting
+  approvals were stored with full file contents; stepping back in the tour into the previous chapter left a dark
+  screen; release notes showed raw Markdown; old update downloads stayed after a manual update.
 - Unreleased: An automatic update could start although a game had been launched while it downloaded; a failed update
   was tried again automatically after every start; after a failed check (offline at start) the next one came only 12
   hours later.

@@ -1689,6 +1689,10 @@ export const en: Record<string, string> = {
   "Bin schon dabei": "I'm already in",
   "Zum Discord-Server": "Go to the Discord server",
   "Einige Teile deines Profils stammen aus einer neueren EmberDeck-Version und werden hier ausgelassen. Die Originaldatei ist gesichert ({file}).": "Some parts of your profile come from a newer EmberDeck version and are left out here. The original file is kept ({file}).",
+  "Zusammenfassung der früheren Anfrage": "Summary of the earlier request",
+  "Gilt ab dem nächsten Laden des Hintergrunds.": "Applies the next time the background loads.",
+  "Online-Zugriff für diesen Web-Hintergrund erlauben": "Allow online access for this web background",
+  "Sonst dürfen Web-Hintergründe keine Daten aus dem Internet oder deinem Netzwerk abrufen (Abrufe, WebSockets, fremde Bilder). Nur für Hintergründe einschalten, die z. B. Wetter oder Nachrichten zeigen und denen du vertraust.": "Otherwise web backgrounds may not fetch data from the internet or your network (requests, WebSockets, outside pictures). Only switch it on for backgrounds that show weather or news, for example, and that you trust.",
   // Removing EmberDeck from Help & info
   "EmberDeck entfernen": "Remove EmberDeck",
   "Nimmt zuerst für dein Windows-Konto zurück, was EmberDeck geändert hat (Taskleisten-Einstellung, Autostart, Claude-Code-Hooks), und startet dann die Deinstallation. Bei einer Installation für alle Benutzer fragt Windows um Erlaubnis. Zum Bestätigen ein zweites Mal tippen.": "First takes back for your Windows account what EmberDeck changed (taskbar setting, autostart, Claude Code hooks), then starts the uninstallation. With an installation for all users, Windows asks for permission. Tap a second time to confirm.",
