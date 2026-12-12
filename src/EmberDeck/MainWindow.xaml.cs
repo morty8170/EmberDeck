@@ -91,7 +91,7 @@ public partial class MainWindow : Window
         // One notice per channel: further mentions there replace it with a count (MentionGroups).
         _discordConnection.Mentioned += (key, title, body) => Dispatcher.BeginInvoke(() => _notifications.Replace("discord-mention:" + key + ":", "Discord", title, body, "normal"));
         _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
-        _games.SetManual(_profile);
+        _games.SetManual(_profile); ActivityService.Watch(_profile);
         _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();
@@ -582,6 +582,7 @@ public partial class MainWindow : Window
                 "audio.default" => SetDefaultAudio(args),
                 "media.control" => await ControlMediaAsync(args),
                 "audio.spectrum" => SetSpectrum(args),
+                "media.source" => await _media.PreferAsync(args["source"]?.GetValue<string>()),
                 "network.ping" => SetPing(args),
                 "weather.search" => await _weather.SearchAsync(args["name"]?.GetValue<string>() ?? "", Loc.English ? "en" : "de"),
                 "weather.read" => await _weather.ReadAsync(args),
@@ -709,7 +710,7 @@ public partial class MainWindow : Window
             else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
         }
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); _slots.DailyBackup(json); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); _slots.DailyBackup(json); return true; }
     /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
     /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
     private void PruneUnused(string json)

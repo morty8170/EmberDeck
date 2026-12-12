@@ -1449,6 +1449,7 @@ export const en: Record<string, string> = {
   "Wie Theme": "Like theme",
   "Wie übernehmen": "How to apply",
   "Wiedergabe": "Playback",
+  "Wiedergabequelle": "Playback source",
   "Wiedergabe / Pause": "Play / pause",
   "Wiedergabe, Lautstärke, Audiogeräte": "Playback, volume, audio devices",
   "Wiedergabeposition": "Playback position",

@@ -230,7 +230,8 @@ Windows games list and games you added yourself.
 - **Search**, filter (all, installed, available, favourites, hidden), sort (name, last played, play time, launcher)
   and **Group by launcher**. A game listed by two sources is shown once.
 - Tap a game to start it. **Rename or hide** corrects a name or hides a tool that is not a game; hidden games can be
-  shown again under **Hidden**.
+  shown again under **Hidden**. For games EmberDeck can only start through a file it guessed (EA app, Battle.net and
+  games from the Windows list), it shows that file once and asks before starting; the answer is remembered.
 - **Add a game yourself:** **Choose EXE**, or **Search folder** looks through one folder you choose, once. EmberDeck
   never searches your drives on its own.
 - **Read the library again** picks up games you installed while EmberDeck was running.
@@ -242,7 +243,10 @@ Windows games list and games you added yourself.
 - **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices and
   microphones. With a mouse, the wheel over a fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
-  repeat and seeking appear when the player supports them. While music plays, a small *audio island* at the top of
+  repeat and seeking appear when the player supports them. With several players at once (for example Spotify and a
+  video in the browser), the Media view shows one button per player; tap one to show and control it instead of the
+  one Windows picked (**Automatic** goes back). The choice lasts while that player is open. While music plays, a
+  small *audio island* at the top of
   the Home and Gaming views gives quick access to the player. If you already use your own dynamic island, switch it
   off under **Settings → Appearance → Audio island** (**Audio-Insel**).
 - **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them

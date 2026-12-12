@@ -40,12 +40,13 @@
 | Low | Market data coverage and delays | Twelve Data's free plan covers mainly US exchanges and may be delayed; CoinGecko without a key updates at most every 15 minutes. Price alerts are only checked while the widget refreshes |
 | Low | GitHub without a token: 60 requests per hour for the whole internet connection | EmberDeck caches and shows the remaining requests; several repositories with short intervals can reach the limit. The download history starts the day a repository is added |
 | Medium | Discord streams on the panel need Discord's own pop-out window | EmberDeck can only move the window Discord opens with "Pop out" (it cannot show a stream itself). Window detection and moving were checked against Discord's real windows (overlay and minimised main window are handled), but not yet with a live stream pop-out |
-| Low | Games of launchers other than Steam: only installed games | GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games do not give other programs a list of owned games; Battle.net, EA app and Rockstar Games were not installed on the reference PC and are tested with fixtures only |
+| Low | Games of launchers other than Steam: only installed games | GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games do not give other programs a list of owned games; Battle.net, EA app and Rockstar Games were not installed on the reference PC and are tested with fixtures only. EA app and Battle.net games start through a guessed file (confirmed once), not through the launchers' own start links, because EmberDeck does not know their product ids |
 
 ## Fixed
 
 - Unreleased: A Discord pop-out stayed "always on top" after EmberDeck ended unexpectedly; many Discord mentions created
   one notification each.
+- Unreleased: Guessed start files of EA app, Battle.net and Windows-listed games were started without asking.
 - Unreleased: Games without artwork were looked up on every start; a short network outage hid covers until a restart.
 - Unreleased: Own Wallpaper Engine projects were missing, and Wallpaper Engine installed later was only found after a
   restart.

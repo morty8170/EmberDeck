@@ -74,7 +74,20 @@ public sealed partial class GameService
         if (id.StartsWith("steam:", StringComparison.Ordinal)) target = "steam://rungameid/" + id[6..];
         else if (id.StartsWith("epic:", StringComparison.Ordinal)) target = game.LaunchUri ?? EpicLibrary.LaunchUri(null, null, id[5..]);
         else if (id.StartsWith("ubisoft:", StringComparison.Ordinal) && id[8..].All(char.IsAsciiDigit)) target = $"uplay://launch/{id[8..]}/0";
-        else target = MainExecutable(game) ?? throw new InvalidOperationException("Keine startbare Datei gefunden.");
+        else
+        {
+            target = MainExecutable(game) ?? throw new InvalidOperationException("Keine startbare Datei gefunden.");
+            // No launcher protocol and no known program (EA app, Battle.net, games found by Windows): the file is a guess
+            // (the largest EXE near the install folder) and could be a benchmark or a launcher. Asked once per game and file.
+            if (IsGuessed(game) && !_launchConfirmations.Confirmed(id, target))
+            {
+                if (System.Windows.MessageBox.Show(Loc.T($"EmberDeck kennt für „{game.Title}“ keinen offiziellen Start und hat diese Datei gefunden:\n\n{target}\n\nDamit starten? Die Antwort wird gemerkt.",
+                        $"EmberDeck knows no official way to start \"{game.Title}\" and found this file:\n\n{target}\n\nStart with it? The answer is remembered."),
+                        Loc.T("Spiel starten", "Start game"), System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.Cancel) != System.Windows.MessageBoxResult.OK)
+                    throw new OperationCanceledException("Start abgebrochen.");
+                _launchConfirmations.Remember(id, target);
+            }
+        }
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Directory.Exists(game.InstallPath) ? game.InstallPath : "" });
     }
 
@@ -229,6 +242,19 @@ public sealed partial class GameService
             return output.ToArray();
         }
         catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or IOException or OutOfMemoryException) { return null; }
+    }
+
+    private readonly LaunchConfirmations _launchConfirmations = new(AppPaths.FilePath("game-launch-confirmed.json"));
+
+    /// <summary>True when no listed program of the game exists, so <see cref="MainExecutable"/> has to guess.</summary>
+    internal static bool IsGuessed(GameEntry game)
+    {
+        try
+        {
+            return !(JsonSerializer.Deserialize<string[]>(game.Executables) ?? []).Any(file => !string.IsNullOrWhiteSpace(file)
+                && File.Exists(Path.IsPathFullyQualified(file) ? file : Path.Combine(game.InstallPath, file)));
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { return true; }
     }
 
     /// <summary>The game's own executable: launch executable if known, otherwise the largest EXE near the install root.</summary>

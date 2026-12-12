@@ -15,10 +15,21 @@ public static class ActivityService
         foreground = _lastForeground;
         var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);
         var idleSeconds = unchecked((uint)Environment.TickCount - input.Time) / 1000;
-        var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var process in Process.GetProcesses()) using (process) { try { processes.Add(process.ProcessName); } catch (InvalidOperationException) { } }
-        return new { foreground, idleSeconds, processes = processes.ToArray(), attention = Attention() };
+        var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in Process.GetProcesses()) using (process) { try { running.Add(process.ProcessName); } catch (InvalidOperationException) { } }
+        // Only the game processes the person listed ("Automatische Modi") and that run now leave the host, not the names
+        // of every program on the PC.
+        return new { foreground, idleSeconds, processes = Matches(_watched, running), attention = Attention() };
     }
+
+    private static volatile string[] _watched = [];
+    /// <summary>Takes the game process names from the profile (settings.gameProcesses).</summary>
+    public static void Watch(JsonNode? profile) =>
+        _watched = (profile?["settings"]?["gameProcesses"] as JsonArray ?? []).Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? Normalize(s) : "").Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(500).ToArray();
+    internal static string Normalize(string name) { var n = name.Trim().ToLowerInvariant(); return n.EndsWith(".exe", StringComparison.Ordinal) ? n[..^4] : n; }
+    /// <summary>The watched names that are running (normalised like the interface does: lower case, without ".exe").</summary>
+    internal static string[] Matches(IEnumerable<string> watched, IReadOnlySet<string> running) =>
+        watched.Where(name => running.Contains(name)).ToArray();
 
     /// <summary>What Windows says about interruptions right now (the same check it uses before showing toasts): a game or
     /// video in full screen, a presentation, or an app that asked not to be disturbed. Standby's optional OLED protection

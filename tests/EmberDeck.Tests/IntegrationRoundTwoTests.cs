@@ -66,6 +66,48 @@ public sealed class IntegrationRoundTwoTests : IDisposable
         Assert.True(File.Exists(Path.Combine(folder, "abc.jpg")));
     }
 
+    /// <summary>A picked player is shown and controlled while it is open; otherwise Windows' choice counts.</summary>
+    [Fact]
+    public void PickedPlayerWinsWhileItIsOpen()
+    {
+        string[] sessions = ["Spotify.exe", "Chrome"];
+        Assert.Equal("Chrome", MediaService.Choose("Chrome", sessions, "Spotify.exe"));
+        Assert.Equal("Spotify.exe", MediaService.Choose(null, sessions, "Spotify.exe"));
+        Assert.Equal("Spotify.exe", MediaService.Choose("VLC", sessions, "Spotify.exe")); // picked player closed
+        Assert.Null(MediaService.Choose("VLC", [], null));
+    }
+
+    /// <summary>Only listed game processes that run leave the host, normalised like the interface does.</summary>
+    [Fact]
+    public void OnlyListedGameProcessesAreReported()
+    {
+        var running = new HashSet<string>(["explorer", "Valorant", "chrome", "notepad"], StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(["valorant"], ActivityService.Matches(["valorant", "eldenring"], running));
+        Assert.Equal("valorant", ActivityService.Normalize("  Valorant.EXE "));
+        Assert.Empty(ActivityService.Matches([], running));
+    }
+
+    /// <summary>A guessed start file (no known program, no launcher protocol) is confirmed once per game and file.</summary>
+    [Fact]
+    public void GuessedGameStartIsConfirmedOncePerFile()
+    {
+        var path = Path.Combine(_root, "confirmed.json");
+        var store = new LaunchConfirmations(path);
+        Assert.False(store.Confirmed("ea:1", @"C:\Games\A\a.exe"));
+        store.Remember("ea:1", @"C:\Games\A\a.exe");
+        var reloaded = new LaunchConfirmations(path);
+        Assert.True(reloaded.Confirmed("ea:1", @"c:\games\a\A.EXE"));
+        Assert.False(reloaded.Confirmed("ea:1", @"C:\Games\A\benchmark.exe")); // another file asks again
+        Assert.False(reloaded.Confirmed("bnet:2", @"C:\Games\A\a.exe"));
+
+        var folder = Path.Combine(_root, "Game");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "game.exe"), "x");
+        Assert.False(GameService.IsGuessed(new GameEntry("gog:1", "G", "GOG", folder, "[\"game.exe\"]", "")));
+        Assert.True(GameService.IsGuessed(new GameEntry("ea:1", "G", "EA app", folder, "[]", "")));
+        Assert.True(GameService.IsGuessed(new GameEntry("gog:2", "G", "GOG", folder, "[\"missing.exe\"]", "")));
+    }
+
     /// <summary>Own Wallpaper Engine projects come from their own read-only host with escaped folder names and a hashed
     /// id; Workshop items keep their numeric id; files outside a project folder are never offered.</summary>
     [Fact]

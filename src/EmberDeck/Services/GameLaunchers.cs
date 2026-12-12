@@ -133,3 +133,29 @@ public sealed partial class GameService
 
     [GeneratedRegex("^manual:[a-f0-9]{8,32}$")] private static partial Regex ManualId();
 }
+
+/// <summary>Games whose guessed start file the person confirmed (game id and the exact file). A different file (an
+/// update renamed it, another EXE became larger) is asked for again.</summary>
+public sealed class LaunchConfirmations(string path)
+{
+    private Dictionary<string, string>? _confirmed;
+
+    private Dictionary<string, string> Load()
+    {
+        if (_confirmed != null) return _confirmed;
+        try { _confirmed = File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? [] : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { _confirmed = []; }
+        return _confirmed;
+    }
+
+    public bool Confirmed(string id, string file) => Load().TryGetValue(id, out var known) && string.Equals(known, file, StringComparison.OrdinalIgnoreCase);
+
+    public void Remember(string id, string file)
+    {
+        var confirmed = Load();
+        confirmed[id] = file;
+        if (confirmed.Count > 500) foreach (var old in confirmed.Keys.Take(confirmed.Count - 500).ToList()) confirmed.Remove(old);
+        try { File.WriteAllText(path, JsonSerializer.Serialize(confirmed)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-launch-confirm", ex); }
+    }
+}

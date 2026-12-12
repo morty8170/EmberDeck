@@ -99,3 +99,7 @@
 @keyframes island-spin { to { rotate: 360deg; } }
 .app.is-editing ~ .media-island, .reduce-motion .media-island * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .media-island * { animation: none !important; } }
+
+/* ---- Choice of the playback source (several players at once, MediaSources.tsx) ---- */
+.np-sources { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.np-sources .sleep-tiny { flex: 0 1 auto; min-height: 44px; padding: 4px 14px; }

@@ -23,6 +23,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   where the region uses one. Existing profiles are not changed.
 - Wallpaper Engine (optional): your own projects (made or imported in Wallpaper Engine) appear next to the subscribed
   Workshop items, and Wallpaper Engine installed while EmberDeck runs is found when you open the choice.
+- Media view: with several players at once (for example Spotify and a video in the browser), one button per player
+  lets you show and control another one than the player Windows picked, as long as it stays open.
 
 ### Changed
 
@@ -129,6 +131,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Game library: games without artwork were looked up again on every start, while a short network outage left covers
   empty until EmberDeck restarted. A game without artwork is now only looked up again after a day (or with **Read
   again**, or a new SteamGridDB key), and a cover that failed to load is tried again after ten minutes.
+- Game library: EA app, Battle.net and Windows-listed games start through a guessed file (the largest program in the
+  game folder), which could be a benchmark or launcher. EmberDeck now shows that file once and asks before starting;
+  the answer is remembered per game and file.
+- Automatic views no longer receive the names of every program running on the PC; the host only reports which of
+  your listed game processes run.
 
 ## [0.25.2] - 2026-12-12
 
