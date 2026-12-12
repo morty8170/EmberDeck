@@ -20,7 +20,10 @@ public sealed partial class GitHubService : IDisposable
     private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(15));
     private readonly Dictionary<string, (string? ETag, JsonNode? Body, DateTimeOffset At, string? Link)> _cache = [];
     private readonly Dictionary<string, (DateTimeOffset At, JsonNode Summary)> _summaries = [];
-    private readonly Dictionary<string, string?> _avatars = [];
+    // Avatars: a failed one is only remembered for ten minutes, then asked for again.
+    private readonly Dictionary<string, (string? Data, DateTimeOffset At)> _avatars = [];
+    // GitHub's secondary limits (403/429 with Retry-After): until then the cache answers.
+    private DateTimeOffset _pauseUntil;
     private readonly string _historyPath = AppPaths.FilePath("github-history.json");
     private readonly SemaphoreSlim _gate = new(3, 3);
     private JsonObject? _history;
@@ -81,7 +84,8 @@ public sealed partial class GitHubService : IDisposable
                 lock (_summaries) _summaries[repo.ToLowerInvariant()] = (DateTimeOffset.UtcNow, summary.DeepClone());
                 return summary;
             }
-            catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or TaskCanceledException or JsonException)
+            catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or TaskCanceledException or JsonException
+                or InvalidOperationException or FormatException or ArgumentException or KeyNotFoundException)
             {
                 lock (_summaries) if (_summaries.TryGetValue(repo.ToLowerInvariant(), out var old)) { var stale = old.Summary.DeepClone(); stale["error"] = Describe(ex); stale["stale"] = true; return stale; }
                 return JsonOptions.Node(new { repo, ok = false, error = Describe(ex) });
@@ -122,6 +126,8 @@ public sealed partial class GitHubService : IDisposable
             release = latest == null ? null : new { tag = latest["tag_name"]?.GetValue<string>(), name = Clip(latest["name"]?.GetValue<string>(), 80), date = Time(latest["published_at"]), url = latest["html_url"]?.GetValue<string>(), downloads = Downloads(latest), prerelease = latest["prerelease"]?.GetValue<bool>() == true },
             releases = published.Take(8).Select(r => new { tag = r?["tag_name"]?.GetValue<string>(), date = Time(r?["published_at"]), downloads = Downloads(r) }),
             downloadsTotal = total,
+            // Only the 30 newest releases are read: with that many the sum leaves out older versions.
+            downloadsPartial = releases.Count >= 30,
             actions = lastRun == null ? null : new { name = Clip(lastRun["name"]?.GetValue<string>(), 60), status = lastRun["status"]?.GetValue<string>(), conclusion = lastRun["conclusion"]?.GetValue<string>(), branch = lastRun["head_branch"]?.GetValue<string>(), at = Time(lastRun["created_at"]), url = lastRun["html_url"]?.GetValue<string>() },
             runs = new
             {
@@ -350,6 +356,7 @@ public sealed partial class GitHubService : IDisposable
         lock (_cache) _cache.TryGetValue(path, out known);
         if (known.Body != null && DateTimeOffset.UtcNow - known.At < fresh) return (known.Body.DeepClone(), known.Link);
         // Almost out of requests: keep what is known instead of failing.
+        if (DateTimeOffset.UtcNow < _pauseUntil) return known.Body != null ? (known.Body.DeepClone(), known.Link) : throw new InvalidDataException(PauseMessage(_pauseUntil));
         if (_remaining is <= 2 && _reset is { } reset && DateTimeOffset.FromUnixTimeSeconds(reset) > DateTimeOffset.UtcNow)
             return known.Body != null ? (known.Body.DeepClone(), known.Link) : throw new InvalidDataException("GitHub-Limit für diese Stunde erreicht.");
         using var request = new HttpRequestMessage(HttpMethod.Get, Api + path);
@@ -365,6 +372,12 @@ public sealed partial class GitHubService : IDisposable
         }
         if (response.StatusCode == HttpStatusCode.NotFound) throw new InvalidDataException("Nicht gefunden (privat oder falsch geschrieben).");
         if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests && _remaining == 0) throw new InvalidDataException("GitHub-Limit für diese Stunde erreicht.");
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests && response.Headers.RetryAfter is { } retry)
+        {
+            _pauseUntil = DateTimeOffset.UtcNow + SecondaryPause(retry, DateTimeOffset.UtcNow);
+            if (known.Body != null) return (known.Body.DeepClone(), known.Link);
+            throw new InvalidDataException(PauseMessage(_pauseUntil));
+        }
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new InvalidDataException("GitHub lehnt das Token ab (abgelaufen oder falsch).");
         if (!response.IsSuccessStatusCode) throw new InvalidDataException($"GitHub antwortet mit Fehler {(int)response.StatusCode}.");
         var body = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 3_000_000));
@@ -372,6 +385,14 @@ public sealed partial class GitHubService : IDisposable
         lock (_cache) { if (_cache.Count > 400) _cache.Clear(); _cache[path] = (response.Headers.ETag?.ToString(), body?.DeepClone(), DateTimeOffset.UtcNow, link); }
         return (body, link);
     }
+
+    /// <summary>How long GitHub wants a pause (Retry-After in seconds or as a date), at least 5 s, at most an hour.</summary>
+    internal static TimeSpan SecondaryPause(RetryConditionHeaderValue retry, DateTimeOffset now)
+    {
+        var wait = retry.Delta ?? (retry.Date is { } date ? date - now : TimeSpan.FromMinutes(1));
+        return wait < TimeSpan.FromSeconds(5) ? TimeSpan.FromSeconds(5) : wait > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : wait;
+    }
+    internal static string PauseMessage(DateTimeOffset until) => $"GitHub bittet um eine Pause bis {until.ToLocalTime():HH:mm} Uhr.";
 
     private void Rate(HttpResponseMessage response)
     {
@@ -384,9 +405,9 @@ public sealed partial class GitHubService : IDisposable
     private async Task<string?> AvatarAsync(string? url)
     {
         if (url == null) return null;
-        lock (_avatars) if (_avatars.TryGetValue(url, out var known)) return known;
+        lock (_avatars) if (_avatars.TryGetValue(url, out var known) && (known.Data != null || DateTimeOffset.UtcNow - known.At < TimeSpan.FromMinutes(10))) return known.Data;
         var data = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host.EndsWith("githubusercontent.com", StringComparison.OrdinalIgnoreCase) ? await SafeHttp.ThumbnailAsync(_http, url + (url.Contains('?') ? "&" : "?") + "s=96", 96) : null;
-        lock (_avatars) _avatars[url] = data;
+        lock (_avatars) { if (_avatars.Count > 200) _avatars.Clear(); _avatars[url] = (data, DateTimeOffset.UtcNow); }
         return data;
     }
 
@@ -395,7 +416,9 @@ public sealed partial class GitHubService : IDisposable
     internal static bool ValidRepo(string repo) => RepoRegex().IsMatch(repo) && !repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase) && !repo.Contains("..", StringComparison.Ordinal);
     private static long? Time(JsonNode? node) => node?.GetValue<string>() is { } text && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date) ? date.ToUnixTimeMilliseconds() : null;
     private static string? Clip(string? text, int max) => text == null ? null : text.Length <= max ? text : text[..(max - 1)] + "…";
-    private static string Describe(Exception ex) => ServiceErrors.Describe(ex, "GitHub");
+    /// <summary>An answer of an unexpected shape (wrong JSON types) fails for that repository only.</summary>
+    private static string Describe(Exception ex) => ex is InvalidOperationException or FormatException or ArgumentException or KeyNotFoundException
+        ? "Antwort von GitHub ist unerwartet." : ServiceErrors.Describe(ex, "GitHub");
 
     public void Dispose() { _http.Dispose(); _gate.Dispose(); }
 

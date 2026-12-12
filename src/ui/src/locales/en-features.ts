@@ -295,7 +295,8 @@ export const enFeatures: Record<string, string> = {
   "Unter {limit}: jetzt {price}.": "Below {limit}: now {price}.",
   "Noch nichts beobachtet": "Nothing watched yet",
   "Kurse werden geladen …": "Loading prices …",
-  "Aktien verzögert / Börse zu": "Shares delayed / exchange closed",
+  "Börse geschlossen": "Exchange closed",
+  "Anbieter nicht erreichbar, Werte von {time}": "Provider not reachable, values from {time}",
   "Twelve Data heute: {used} von {limit}": "Twelve Data today: {used} of {limit}",
   // ---- GitHub ----
   "Sterne": "Stars",
@@ -336,6 +337,7 @@ export const enFeatures: Record<string, string> = {
   "Forks": "Forks",
   "Beobachter": "Watchers",
   "Downloads gesamt": "Total downloads",
+  "Downloads (letzte 30 Versionen)": "Downloads (last 30 versions)",
   "{n} Downloads": "{n} downloads",
   "Vorabversion": "Pre-release",
   "Letzte 10: {ok} erfolgreich, {failed} fehlgeschlagen": "Last 10: {ok} succeeded, {failed} failed",

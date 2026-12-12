@@ -33,6 +33,14 @@ behaviour; a patch version (0.x.y) only fixes things.
 - SteamGridDB: the key is checked when it is saved. A key SteamGridDB refuses later shows a warning in the settings,
   and EmberDeck stops asking SteamGridDB until a new key is saved.
 - Discord: setup errors name Discord's reason (unknown client ID, signed in with another account, missing permission).
+- **GitHub**: a repository can be added with any GitHub link (with or without `https://`, with sub-pages). When GitHub
+  asks for a pause, the widget keeps the last values and says until when. "Downloads" names it when only the 30 newest
+  versions are counted.
+- **Markets**: when CoinGecko or Twelve Data does not answer, the last prices stay with the time they are from; each
+  share shows the time of its price, and "Exchange closed" is no longer mixed up with "delayed". The symbol search, its
+  preview and the widgets share the prices they already have.
+- **Weather**: the position goes to Open-Meteo rounded to about 1 km, and the place search waits for a short pause in
+  typing.
 - **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need
   EmberDeck started as administrator. The documentation wrongly promised them for the installation for all users.
 
@@ -60,6 +68,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Picture frame: pictures with two dots in their name (for example `Holiday...2024.png`) were listed but never shown,
   and a folder in which no picture can be read made the frame skip from error to error without a pause.
 - A feed at a public IPv6 address was treated like an address in the home network.
+- **News**: a single HTML entity such as `&nbsp;` made a whole feed fail; an entry dated in the future stayed at the
+  top for good; feed addresses whose host starts with "http" (for example `httpbin.org/rss`) were refused.
+- **GitHub**: one repository with an unexpected answer broke the whole widget; a failed avatar stayed missing until
+  restart.
+- **Markets**: a missing 30-day or 1-year history silently showed the 7-day chart; old price-alert markers piled up.
 
 ## [0.25.2] - 2026-12-12
 

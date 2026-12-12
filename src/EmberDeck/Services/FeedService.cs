@@ -188,7 +188,7 @@ public sealed partial class FeedService : IDisposable
     internal static FeedParsed Parse(byte[] bytes, Uri? baseUri = null)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, MaxCharactersInDocument = 4_000_000, MaxCharactersFromEntities = 1024, IgnoreComments = true, IgnoreProcessingInstructions = true };
-        using var stream = new MemoryStream(bytes);
+        using var stream = new MemoryStream(HtmlEntitiesToNumeric(bytes));
         using var reader = XmlReader.Create(stream, settings);
         var doc = XDocument.Load(reader, LoadOptions.None);
         var root = doc.Root ?? throw new XmlException("leer");
@@ -231,6 +231,14 @@ public sealed partial class FeedService : IDisposable
             }
         }
         else throw new XmlException("unbekanntes Format");
+        // The same guid twice (a feed error) must not give two entries the same id.
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var id = items[i].Id;
+            for (var n = 2; !ids.Add(id); n++) id = items[i].Id + "-" + n;
+            if (id != items[i].Id) items[i] = items[i] with { Id = id };
+        }
         return new(Clip(Plain(title), 80) ?? "Feed", items);
     }
 
@@ -242,7 +250,26 @@ public sealed partial class FeedService : IDisposable
         var absolute = Absolute(link, baseUri);
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key ?? absolute ?? text ?? summary ?? "")))[..16];
         var heading = text ?? (summary!.Length > 80 ? summary[..80] + "…" : summary);
+        // A date in the future would keep an entry at the top for good: it counts as "now".
+        if (date > DateTimeOffset.UtcNow) date = DateTimeOffset.UtcNow;
         items.Add(new(id, "", heading, absolute, summary == text ? null : summary, Absolute(image, baseUri), (date ?? DateTimeOffset.MinValue).ToUnixTimeMilliseconds()));
+    }
+
+    /// <summary>HTML entities such as &amp;nbsp; or &amp;auml; are not XML: one of them made the whole feed fail. They become
+    /// numeric references before the XML reader sees them (DTDs stay ignored). Byte for byte through Latin-1, so the
+    /// encoding of the feed is untouched; UTF-16 feeds are left as they are.</summary>
+    internal static byte[] HtmlEntitiesToNumeric(byte[] bytes)
+    {
+        if (bytes.Length >= 2 && (bytes[0], bytes[1]) is (0xFF, 0xFE) or (0xFE, 0xFF)) return bytes;
+        var text = Encoding.Latin1.GetString(bytes);
+        if (!text.Contains('&')) return bytes;
+        var changed = NamedEntity().Replace(text, m =>
+        {
+            if (m.Groups[1].Value is "amp" or "lt" or "gt" or "quot" or "apos") return m.Value;
+            var decoded = WebUtility.HtmlDecode(m.Value);
+            return decoded == m.Value ? m.Value : string.Concat(decoded.EnumerateRunes().Select(r => $"&#{r.Value};"));
+        });
+        return ReferenceEquals(changed, text) || changed == text ? bytes : Encoding.Latin1.GetBytes(changed);
     }
 
     /// <summary>Only http(s) links leave the feed; anything else (javascript:, file:, data:) is dropped.</summary>
@@ -298,4 +325,5 @@ public sealed partial class FeedService : IDisposable
     [GeneratedRegex("\\s([A-Za-z]{2,5})$")] private static partial Regex ZoneName();
     [GeneratedRegex("([+-])(\\d{2})(\\d{2})$")] private static partial Regex OffsetDigits();
     [GeneratedRegex("^[A-Za-z]{2,9},\\s*")] private static partial Regex WeekdayPrefix();
+    [GeneratedRegex("&([A-Za-z][A-Za-z0-9]{1,31});")] private static partial Regex NamedEntity();
 }

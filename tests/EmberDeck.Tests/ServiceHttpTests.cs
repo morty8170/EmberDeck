@@ -326,6 +326,105 @@ public sealed class ServiceHttpTests
         Assert.False(result["quotes"]![0]!["marketOpen"]!.GetValue<bool>());
     }
 
+    /* ---------------- Fine-tuning: GitHub, markets, feeds, Steam, weather ---------------- */
+    [Fact]
+    public async Task GitHubSecondaryLimitPausesAndAnOddAnswerFailsOnlyItsRepository()
+    {
+        var limited = true;
+        Task<HttpResponseMessage> Respond(HttpRequestMessage request)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (limited) { var r = FakeHttp.Json(new { message = "secondary rate limit" }, HttpStatusCode.Forbidden); r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(120)); return Answer(r); }
+            if (path == "/repos/octo/odd") return Answer(FakeHttp.Json(new { full_name = 42 })); // wrong type
+            if (path == "/repos/octo/demo") return Answer(FakeHttp.Json(new { full_name = "octo/demo", name = "demo", stargazers_count = 1 }));
+            if (path.EndsWith("/actions/runs")) return Answer(FakeHttp.Json(new { workflow_runs = Array.Empty<object>() }));
+            return Answer(FakeHttp.Json(Array.Empty<object>()));
+        }
+        var http = new FakeHttp(Respond);
+        using var scope = new FakeScope(http);
+        using var github = new GitHubService();
+        var error = JsonOptions.Node(await github.CheckAsync("octo/demo"))["error"]!.GetValue<string>();
+        Assert.StartsWith("GitHub bittet um eine Pause bis ", error);
+        var asked = http.Requests.Count;
+        await github.CheckAsync("octo/other");
+        Assert.Equal(asked, http.Requests.Count); // no request during the pause
+        Assert.Equal(TimeSpan.FromSeconds(5), GitHubService.SecondaryPause(new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero), DateTimeOffset.UtcNow));
+
+        limited = false;
+        using var scope2 = new FakeScope(new FakeHttp(Respond));
+        using var fresh = new GitHubService();
+        var repos = JsonOptions.Node(await fresh.ReposAsync(new JsonObject { ["repos"] = new JsonArray("octo/demo", "octo/odd") }))["repos"]!.AsArray();
+        Assert.True(repos.Single(r => r!["repo"]!.GetValue<string>() == "octo/demo")!["ok"]!.GetValue<bool>());
+        Assert.Equal("Antwort von GitHub ist unerwartet.", repos.Single(r => r!["repo"]!.GetValue<string>() == "octo/odd")!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task CryptoPricesStayWithTheirTimeWhenCoinGeckoFails()
+    {
+        var online = true;
+        using var scope = new FakeScope(new FakeHttp(_ => online
+            ? Answer(FakeHttp.Json(new[] { new { id = "bitcoin", name = "Bitcoin", symbol = "btc", current_price = 50000.0, sparkline_in_7d = new { price = new[] { 1.0, 2.0 } } } }))
+            : Answer(FakeHttp.Text("<html>busy</html>", "text/html", HttpStatusCode.ServiceUnavailable))));
+        using var markets = new MarketService();
+        var args = new JsonObject { ["symbols"] = new JsonArray(new JsonObject { ["kind"] = "crypto", ["symbol"] = "bitcoin" }), ["currency"] = "EUR", ["range"] = "1d" };
+        var first = JsonOptions.Node(await markets.QuotesAsync(args.DeepClone()));
+        Assert.Null(first["stale"]);
+        online = false;
+        var cacheField = typeof(MarketService).GetField("_cache", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var cache = (System.Collections.IDictionary)cacheField.GetValue(markets)!;
+        foreach (var key in cache.Keys.Cast<string>().ToList()) { dynamic entry = cache[key]!; cache[key] = ((DateTimeOffset)entry.Item1 - TimeSpan.FromHours(1), (JsonNode)entry.Item2); }
+        var kept = JsonOptions.Node(await markets.QuotesAsync(args.DeepClone()));
+        Assert.NotNull(kept["stale"]);
+        Assert.Empty(kept["errors"]!.AsArray());
+        Assert.Equal(50000.0, kept["quotes"]![0]!["price"]!.GetValue<double>());
+        Assert.Null(MarketService.Change([0, 5]));
+        Assert.Null(MarketService.Change([5]));
+        Assert.Equal(100, MarketService.Change([5, 10]));
+    }
+
+    [Fact]
+    public void FeedsTolerateHtmlEntitiesFutureDatesAndRepeatedGuids()
+    {
+        var future = DateTimeOffset.UtcNow.AddYears(2).ToString("R");
+        var feed = FeedService.Parse(Encoding.UTF8.GetBytes($"""
+            <?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Gr&uuml;&szlig;e&nbsp;News</title>
+            <item><title>Erste&hellip;</title><guid>same</guid><pubDate>{future}</pubDate></item>
+            <item><title>Zweite &amp; mehr</title><guid>same</guid></item>
+            </channel></rss>
+            """), new Uri("https://example.com/feed"));
+        Assert.Equal("Grüße News", feed.Title.Replace(' ', ' '));
+        Assert.Equal("Erste…", feed.Items[0].Title);
+        Assert.Equal("Zweite & mehr", feed.Items[1].Title);
+        Assert.NotEqual(feed.Items[0].Id, feed.Items[1].Id);
+        Assert.True(feed.Items[0].Published <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var latin = Encoding.Latin1.GetBytes("""<?xml version="1.0" encoding="iso-8859-1"?><rss version="2.0"><channel><title>Käse &auml;</title></channel></rss>""");
+        Assert.Equal("Käse ä", FeedService.Parse(latin).Title);
+    }
+
+    [Fact]
+    public async Task SteamFriendsAskedTogetherShareOneRequest()
+    {
+        var http = new FakeHttp(async request =>
+        {
+            await Task.Delay(150);
+            return request.RequestUri!.AbsoluteUri.Contains("GetFriendList") ? FakeHttp.Json(new { friendslist = new { friends = Array.Empty<object>() } }) : FakeHttp.Json(new { response = new { players = Array.Empty<object>() } });
+        });
+        using var scope = new FakeScope(http);
+        scope.Secrets["steam-key"] = new string('B', 32);
+        using var steam = new SteamService();
+        await steam.ConfigureAsync(new JsonObject { ["steamId"] = "76561198000000001" });
+        await Task.WhenAll(steam.FriendsAsync(), steam.FriendsAsync(), steam.FriendsAsync());
+        Assert.Equal(1, http.Count("GetFriendList"));
+        try { File.Delete(AppPaths.FilePath("steam.json")); } catch (IOException) { }
+    }
+
+    [Fact]
+    public void WeatherCoordinatesLeaveThePcRounded()
+    {
+        Assert.Equal(52.52, WeatherService.Coarse(52.520008));
+        Assert.Equal(-13.41, WeatherService.Coarse(-13.40954));
+    }
+
     /* ---------------- Discord and hotkeys ---------------- */
     [Fact]
     public void DiscordErrorCodesBecomeSetupHints()

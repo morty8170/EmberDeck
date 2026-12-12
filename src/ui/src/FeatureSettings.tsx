@@ -9,7 +9,7 @@ import { PhotoPicker } from "./PhotoFrame";
 import { defaultStorageDetails } from "./SystemWidgets";
 import { IntegrationStatusLine } from "./Integrations";
 import type { Widget } from "./types";
-import { githubParts, limits, newId, storageDetails, validFeedUrl, validRepo, type GithubPart, type MarketSymbol, type NewsFeed, type StorageDetail } from "./featureConfig";
+import { feedAddress, githubParts, limits, newId, repoFromInput, storageDetails, validFeedUrl, validRepo, type GithubPart, type MarketSymbol, type NewsFeed, type StorageDetail } from "./featureConfig";
 import { useDemand } from "./featureHooks";
 import { labels, locale, msg, t } from "./i18n";
 
@@ -172,7 +172,7 @@ export function FeedEditor({ feeds, onChange }: { feeds: NewsFeed[]; onChange: (
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<FeedCheck | null>(null);
   const add = async () => {
-    const address = url.trim().startsWith("http") ? url.trim() : "https://" + url.trim();
+    const address = feedAddress(url);
     if (!validFeedUrl(address)) { setResult({ ok: false, error: t("Keine gültige Adresse.") }); return; }
     setChecking(true); setResult(null);
     try {
@@ -318,7 +318,7 @@ export function RepoEditor({ repos, onChange }: { repos: string[]; onChange: (re
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const add = async () => {
-    const name = value.trim().replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/i, "").replace(/\/+$/, "");
+    const name = repoFromInput(value);
     if (!validRepo(name)) { setError(t("Bitte als Besitzer/Name eingeben, z. B. morty8170/EmberDeck.")); return; }
     if (repos.some((r) => r.toLowerCase() === name.toLowerCase())) { setValue(""); return; }
     setBusy(true); setError("");

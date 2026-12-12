@@ -22,7 +22,7 @@ export type RepoSummary = {
   repo: string; ok: boolean; error?: string; stale?: boolean; name?: string; description?: string | null; url?: string; avatar?: string | null;
   stars?: number; forks?: number; watchers?: number; openIssues?: number; openPulls?: number; archived?: boolean;
   release?: { tag?: string; name?: string; date?: number; url?: string; downloads: number; prerelease?: boolean } | null;
-  releases?: { tag?: string; date?: number; downloads: number }[]; downloadsTotal?: number;
+  releases?: { tag?: string; date?: number; downloads: number }[]; downloadsTotal?: number; downloadsPartial?: boolean;
   actions?: Run | null; runs?: { success: number; failure: number; running: number };
   commits?: { sha?: string; message?: string; author?: string; date?: number; url?: string }[];
   history?: { since?: string; points: { date: string; stars?: number; downloads?: number }[] };
@@ -195,7 +195,7 @@ function Overview({ summary }: { summary: RepoSummary }) {
       <div><Star size={18} /><strong>{count(summary.stars)}</strong><small>{t("Sterne")}</small></div>
       <div><GitFork size={18} /><strong>{count(summary.forks)}</strong><small>{t("Forks")}</small></div>
       <div><Eye size={18} /><strong>{count(summary.watchers)}</strong><small>{t("Beobachter")}</small></div>
-      <div><Download size={18} /><strong>{count(summary.downloadsTotal)}</strong><small>{t("Downloads gesamt")}</small></div>
+      <div><Download size={18} /><strong>{count(summary.downloadsTotal)}</strong><small>{summary.downloadsPartial ? t("Downloads (letzte 30 Versionen)") : t("Downloads gesamt")}</small></div>
       <div><CircleDot size={18} /><strong>{count(summary.openIssues)}</strong><small>{t("Offene Issues")}</small></div>
       <div><GitPullRequest size={18} /><strong>{count(summary.openPulls)}</strong><small>{t("Offene Pull Requests")}</small></div>
     </div>

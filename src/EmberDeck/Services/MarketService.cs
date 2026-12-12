@@ -58,6 +58,7 @@ public sealed class MarketService : IDisposable
         var symbols = (args["symbols"]?.AsArray() ?? []).Take(24).Select(s => (Kind: s?["kind"]?.GetValue<string>() ?? "", Symbol: s?["symbol"]?.GetValue<string>() ?? ""))
             .Where(s => s.Symbol.Length is > 0 and <= 40 && s.Symbol.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' or '^' or '=' or ':' or '/' or '_')).ToList();
         var quotes = new List<object>(); var errors = new List<string>();
+        lock (_cache) _staleAt = null;
         var coins = symbols.Where(s => s.Kind == "crypto").Select(s => s.Symbol.ToLowerInvariant()).Distinct().ToList();
         if (coins.Count > 0)
             try { quotes.AddRange(await CryptoAsync(coins, currency, charts ? range : "1d")); }
@@ -74,7 +75,8 @@ public sealed class MarketService : IDisposable
                 usage = await UsageAsync(key);
             }
         }
-        return new { quotes, errors, usage, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        long? stale; lock (_cache) stale = _staleAt?.ToUnixTimeMilliseconds();
+        return new { quotes, errors, usage, stale, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
     }
 
     private async Task<List<object>> CryptoAsync(List<string> ids, string currency, string range)
@@ -98,7 +100,8 @@ public sealed class MarketService : IDisposable
                     var history = await CoinGeckoAsync($"coins/{Uri.EscapeDataString(id)}/market_chart?vs_currency={vs}&days={days}" + (days > 90 ? "&interval=daily" : ""), range == "30d" ? TimeSpan.FromHours(1) : TimeSpan.FromHours(6));
                     chart = history?["prices"]?.AsArray().Select(p => Number(p?[1]) ?? double.NaN).Where(double.IsFinite).ToArray() ?? chart;
                 }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { }
+                // Without the history the chart would silently show 7 days for "30 days" or "1 year": leave it out.
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { chart = []; }
             var change = Number(coin?[range switch { "1d" => "price_change_percentage_24h_in_currency", "30d" => "price_change_percentage_30d_in_currency", "1y" => "price_change_percentage_1y_in_currency", _ => "price_change_percentage_7d_in_currency" }]);
             result.Add(new
             {
@@ -116,12 +119,26 @@ public sealed class MarketService : IDisposable
         static string Query(string symbol) => symbol.Split(':') is [var s, var mic] ? $"symbol={Uri.EscapeDataString(s)}&mic_code={Uri.EscapeDataString(mic)}" : "symbol=" + Uri.EscapeDataString(symbol);
         // While the exchange is closed (night, weekend) prices do not change: quotes and charts are asked for far less
         // often then, which keeps several shares within the free daily credits.
+        // Quotes are kept per symbol, so the symbol search preview, the settings and every widget share them and only the
+        // symbols without a fresh quote are asked for (each symbol costs a credit).
         var plain = symbols.Where(s => !s.Contains(':')).ToList();
-        var batch = plain.Count > 0 ? await TwelveAsync("quote?symbol=" + string.Join(',', plain.Select(Uri.EscapeDataString)), key, QuoteFresh(plain.All(Closed))) : null;
+        var known = new Dictionary<string, JsonNode?>();
+        foreach (var s in plain) if (Cached("td:q:" + s, QuoteFresh(Closed(s))) is { } hit) known[s] = hit;
+        var missing = plain.Where(s => !known.ContainsKey(s)).ToList();
+        if (missing.Count > 0)
+        {
+            var batch = await TwelveAsync("quote?symbol=" + string.Join(',', missing.Select(Uri.EscapeDataString)), key, QuoteFresh(missing.All(Closed)));
+            foreach (var s in missing)
+            {
+                var q = missing.Count == 1 ? batch : batch?[s];
+                known[s] = q;
+                if (q != null && q["status"]?.GetValue<string>() != "error") Store("td:q:" + s, q);
+            }
+        }
         var result = new List<object>();
         foreach (var symbol in symbols)
         {
-            var q = symbol.Contains(':') ? await TwelveAsync("quote?" + Query(symbol), key, QuoteFresh(Closed(symbol))) : plain.Count == 1 ? batch : batch?[symbol];
+            var q = symbol.Contains(':') ? await TwelveAsync("quote?" + Query(symbol), key, QuoteFresh(Closed(symbol))) : known.GetValueOrDefault(symbol);
             if (q?["is_market_open"] is JsonValue open && open.TryGetValue<bool>(out var isOpen)) lock (_open) _open[symbol] = isOpen;
             if (q == null || q["status"]?.GetValue<string>() == "error") { result.Add(new { kind = "stock", symbol, error = q?["message"]?.GetValue<string>() is { } m && m.Length < 160 ? m : "Kein Kurs" }); continue; }
             var (interval, size, ttl) = range switch { "1d" => ("15min", 32, TimeSpan.FromMinutes(30)), "30d" => ("1day", 30, TimeSpan.FromHours(6)), "1y" => ("1week", 52, TimeSpan.FromHours(24)), _ => ("1h", 40, TimeSpan.FromHours(1)) };
@@ -132,12 +149,12 @@ public sealed class MarketService : IDisposable
                 chart = series?["values"]?.AsArray().Select(v => Number(v?["close"]) ?? double.NaN).Where(double.IsFinite).Reverse().ToArray() ?? [];
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { }
-            double? change = range == "1d" || chart.Length < 2 ? Number(q["percent_change"]) : (chart[^1] - chart[0]) / chart[0] * 100;
+            double? change = range == "1d" ? Number(q["percent_change"]) : Change(chart) ?? Number(q["percent_change"]);
             result.Add(new
             {
                 kind = "stock", symbol, name = q["name"]?.GetValue<string>(), ticker = q["symbol"]?.GetValue<string>(), price = Number(q["close"]), currency = q["currency"]?.GetValue<string>(),
                 changePercent = change, chart, updated = q["last_quote_at"] is JsonValue at && at.TryGetValue<long>(out var unix) ? unix * 1000 : Date(q["datetime"]),
-                source = "Twelve Data", delayed = q["is_market_open"]?.GetValue<bool>() != true, marketOpen = q["is_market_open"]?.GetValue<bool>(), exchange = q["exchange"]?.GetValue<string>(),
+                source = "Twelve Data", delayed = false, marketOpen = q["is_market_open"]?.GetValue<bool>(), exchange = q["exchange"]?.GetValue<string>(),
             });
         }
         return result;
@@ -146,12 +163,17 @@ public sealed class MarketService : IDisposable
     private async Task<JsonNode?> CoinGeckoAsync(string path, TimeSpan fresh)
     {
         if (Cached("cg:" + path, fresh) is { } hit) return hit;
-        if (DateTimeOffset.UtcNow < _coinGeckoPause) return Cached("cg:" + path, TimeSpan.MaxValue) ?? throw new InvalidDataException("Limit erreicht, kurze Pause.");
+        if (DateTimeOffset.UtcNow < _coinGeckoPause) return Stale("cg:" + path) ?? throw new InvalidDataException("Limit erreicht, kurze Pause.");
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.coingecko.com/api/v3/" + path);
         if (CredentialStore.Read("coingecko-key") is { } key) request.Headers.TryAddWithoutValidation("x-cg-demo-api-key", key);
-        using var response = await _http.SendAsync(request);
-        if (response.StatusCode == HttpStatusCode.TooManyRequests) { _coinGeckoPause = DateTimeOffset.UtcNow.AddMinutes(2); return Cached("cg:" + path, TimeSpan.MaxValue) ?? throw new InvalidDataException("Limit erreicht, kurze Pause."); }
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new InvalidDataException("CoinGecko lehnt den Schlüssel ab.");
+        HttpResponseMessage sent;
+        try { sent = await _http.SendAsync(request); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { if (Stale("cg:" + path) is { } old) return old; throw; }
+        using var response = sent;
+        if (response.StatusCode == HttpStatusCode.TooManyRequests) { _coinGeckoPause = DateTimeOffset.UtcNow.AddMinutes(2); return Stale("cg:" + path) ?? throw new InvalidDataException("Limit erreicht, kurze Pause."); }
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new InvalidDataException(CredentialStore.HasOwn("coingecko-key") ? "CoinGecko lehnt den Schlüssel ab." : "CoinGecko lehnt den kostenlosen Zugang gerade ab.");
+        if ((int)response.StatusCode >= 500 && Stale("cg:" + path) is { } kept) return kept;
         if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Fehler {(int)response.StatusCode}");
         var data = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 3_000_000));
         Store("cg:" + path, data);
@@ -161,13 +183,17 @@ public sealed class MarketService : IDisposable
     private async Task<JsonNode?> TwelveAsync(string path, string key, TimeSpan fresh)
     {
         if (Cached("td:" + path, fresh) is { } hit) return hit;
-        if (DateTimeOffset.UtcNow < _twelvePause) return Cached("td:" + path, TimeSpan.MaxValue) ?? throw new InvalidDataException("Limit erreicht, kurze Pause.");
+        if (DateTimeOffset.UtcNow < _twelvePause) return Stale("td:" + path) ?? throw new InvalidDataException("Limit erreicht, kurze Pause.");
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.twelvedata.com/" + path);
         request.Headers.TryAddWithoutValidation("Authorization", "apikey " + key);
-        using var response = await _http.SendAsync(request);
+        HttpResponseMessage sent;
+        try { sent = await _http.SendAsync(request); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { if (Stale("td:" + path) is { } old) return old; throw; }
+        using var response = sent;
+        if ((int)response.StatusCode >= 500) { if (Stale("td:" + path) is { } kept) return kept; throw new HttpRequestException($"Fehler {(int)response.StatusCode}"); }
         var data = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 3_000_000));
         var code = data?["code"]?.GetValue<int>();
-        if (code == 429 || response.StatusCode == HttpStatusCode.TooManyRequests) { _twelvePause = DateTimeOffset.UtcNow.AddMinutes(1); return Cached("td:" + path, TimeSpan.MaxValue) ?? throw new InvalidDataException("Limit des kostenlosen Plans erreicht, gleich wieder."); }
+        if (code == 429 || response.StatusCode == HttpStatusCode.TooManyRequests) { _twelvePause = DateTimeOffset.UtcNow.AddMinutes(1); return Stale("td:" + path) ?? throw new InvalidDataException("Limit des kostenlosen Plans erreicht, gleich wieder."); }
         if (code is 401 or 403) throw new InvalidDataException(code == 401 ? "Twelve Data lehnt den Schlüssel ab." : "Dieser Wert ist im kostenlosen Plan nicht enthalten.");
         if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Fehler {(int)response.StatusCode}");
         Store("td:" + path, data);
@@ -191,6 +217,22 @@ public sealed class MarketService : IDisposable
             return Number(data?["daily_usage"]) is { } used && Number(data?["plan_daily_limit"]) is { } limit && limit > 0 ? new { used = (int)used, limit = (int)limit } : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>The change over the chart, or null when it cannot be computed (fewer than two values, a first value of 0).</summary>
+    internal static double? Change(double[] chart) => chart.Length >= 2 && chart[0] != 0 && (chart[^1] - chart[0]) / chart[0] * 100 is var pct && double.IsFinite(pct) ? pct : null;
+
+    // When a provider fails (time-out, network, server error, limit) the last values come back and the answer says from
+    // when they are (stale), instead of every price disappearing.
+    private DateTimeOffset? _staleAt;
+    private JsonNode? Stale(string key)
+    {
+        lock (_cache)
+        {
+            if (!_cache.TryGetValue(key, out var hit)) return null;
+            if (_staleAt == null || hit.At < _staleAt) _staleAt = hit.At;
+            return hit.Data.DeepClone();
+        }
     }
 
     private JsonNode? Cached(string key, TimeSpan fresh) { lock (_cache) return _cache.TryGetValue(key, out var hit) && (fresh == TimeSpan.MaxValue || DateTimeOffset.UtcNow - hit.At < fresh) ? hit.Data.DeepClone() : null; }

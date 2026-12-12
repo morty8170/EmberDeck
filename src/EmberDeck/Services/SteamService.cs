@@ -61,10 +61,21 @@ public sealed partial class SteamService : IDisposable
         return Status();
     }
 
-    /// <summary>Friends with status and game; cached for 60 seconds.</summary>
-    public async Task<object> FriendsAsync()
+    /// <summary>Friends with status and game; cached for 60 seconds. Several widgets asking at the same moment share one
+    /// request.</summary>
+    public Task<object> FriendsAsync()
     {
-        if (_last is { } last && DateTimeOffset.UtcNow - last.At < TimeSpan.FromSeconds(60)) return last.Data;
+        if (_last is { } last && DateTimeOffset.UtcNow - last.At < TimeSpan.FromSeconds(60)) return Task.FromResult(last.Data);
+        lock (_avatars)
+        {
+            if (_inflight is { IsCompleted: false } running) return running;
+            return _inflight = LoadFriendsAsync();
+        }
+    }
+    private Task<object>? _inflight;
+
+    private async Task<object> LoadFriendsAsync()
+    {
         var key = CredentialStore.Read("steam-key");
         var steamId = SteamId;
         if (key == null || steamId == null) return new { ready = false, error = key == null ? "Steam-Web-API-Schlüssel fehlt." : "Keine SteamID gefunden.", friends = Array.Empty<object>() };

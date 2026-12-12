@@ -6,7 +6,7 @@ import { MarketsSetup, NewsSetup } from "./WidgetSetup";
 import { useDeck } from "./DeckContext";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
-import { seriesChange, sparkline, withImages } from "./featureConfig";
+import { expiredMarketMarkers, seriesChange, sparkline, withImages } from "./featureConfig";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
 
@@ -134,7 +134,17 @@ type Quote = {
   kind: "crypto" | "stock"; symbol: string; name?: string | null; ticker?: string | null; price?: number | null; currency?: string | null; changePercent?: number | null;
   chart?: number[]; updated?: number | null; source?: string; delayed?: boolean; marketOpen?: boolean | null; exchange?: string | null; error?: string;
 };
-type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null };
+type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null; stale?: number | null };
+const clockTime = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+/** Time of a quote: the clock time today, otherwise the date (a closed exchange shows yesterday's close). */
+const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toDateString() ? clockTime(ms) : new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+// Price alert markers in browser storage: those older than a week are removed once per start.
+let markersCleaned = false;
+function cleanMarketMarkers() {
+  if (markersCleaned) return;
+  markersCleaned = true;
+  try { for (const key of expiredMarketMarkers(Object.keys(localStorage), new Date())) localStorage.removeItem(key); } catch { /* storage unavailable */ }
+}
 
 const money = (value: number | null | undefined, currency?: string | null) => {
   if (value == null) return "—";
@@ -172,6 +182,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   // Price alerts: one notice per symbol, direction and day while the widget is shown.
   useEffect(() => {
     if (!data) return;
+    cleanMarketMarkers();
     const day = new Date().toISOString().slice(0, 10);
     for (const s of symbols) {
       const q = data.quotes.find((x) => x.kind === s.kind && x.symbol === s.symbol);
@@ -191,8 +202,9 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   const rows = symbols.map((s) => ({ s, q: data.quotes.find((x) => x.kind === s.kind && x.symbol === s.symbol) }));
   const sources = [...new Set(data.quotes.map((q) => q.source).filter(Boolean))];
   const newest = Math.max(0, ...data.quotes.map((q) => q.updated ?? 0));
-  const delayed = data.quotes.some((q) => q.kind === "stock" && q.delayed);
-  const footer = <small className="market-footer">{[newest ? t("Stand {time}", { time: new Date(newest).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : null, sources.join(", "), delayed ? t("Aktien verzögert / Börse zu") : null,
+  const closed = data.quotes.some((q) => q.kind === "stock" && q.marketOpen === false);
+  const footer = <small className="market-footer">{[newest ? t("Stand {time}", { time: clockTime(newest) }) : null, sources.join(", "), closed ? t("Börse geschlossen") : null,
+    data.stale ? t("Anbieter nicht erreichbar, Werte von {time}", { time: clockTime(data.stale) }) : null,
     data.usage ? t("Twelve Data heute: {used} von {limit}", { used: data.usage.used, limit: data.usage.limit }) : null].filter(Boolean).join(" · ")}</small>;
   // Wide, flat cards: the symbols side by side.
   if (size.width >= 420 && size.height > 0 && size.height < 150) {
@@ -224,7 +236,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
       {rows.map(({ s, q }) => {
         const change = q?.changePercent ?? (q?.chart ? seriesChange(q.chart)?.pct : null) ?? null;
         return <div key={s.id} className="market-row" role="group" aria-label={`${s.name ?? s.symbol}: ${money(q?.price, q?.currency)}, ${percent(change)}`}>
-          <span className="market-label"><strong>{s.name ?? s.symbol}</strong><small>{q?.error ? t(q.error) : [q?.ticker ?? s.symbol, q?.exchange].filter(Boolean).join(" · ")}</small></span>
+          <span className="market-label"><strong>{s.name ?? s.symbol}</strong><small>{q?.error ? t(q.error) : [q?.ticker ?? s.symbol, q?.exchange, q?.kind === "stock" && q.updated ? quoteTime(q.updated) : null].filter(Boolean).join(" · ")}</small></span>
           {q?.chart && <Spark points={q.chart} up={(change ?? 0) >= 0} />}
           <span className="market-values"><strong>{money(q?.price, q?.currency)}</strong>
             <span className={`market-change ${change == null ? "" : change >= 0 ? "up" : "down"}`}>{percent(change)}</span></span>

@@ -27,12 +27,15 @@ public sealed class WeatherService
     }
     /// <summary>Weather for the place, cached for 15 minutes. When a refresh fails, the last weather of the same place
     /// comes back with <c>stale</c> (the reason) and its <c>updatedAt</c>, instead of an empty widget.</summary>
+    internal static double Coarse(double value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
     public async Task<JsonNode> ReadAsync(JsonNode config)
     {
         var latitude = config["latitude"]?.GetValue<double>() ?? throw new InvalidDataException("Wetterstandort fehlt.");
         var longitude = config["longitude"]?.GetValue<double>() ?? throw new InvalidDataException("Wetterstandort fehlt.");
         if (!double.IsFinite(latitude) || !double.IsFinite(longitude) || latitude is < -90 or > 90 || longitude is < -180 or > 180) throw new InvalidDataException("Ungültige Wetterkoordinaten.");
         var unit = config["unit"]?.GetValue<string>() == "fahrenheit" ? "fahrenheit" : "celsius";
+        // Two decimals (about 1 km) are enough for the weather; the exact position never leaves the PC.
+        (latitude, longitude) = (Coarse(latitude), Coarse(longitude));
         var key = FormattableString.Invariant($"{latitude},{longitude},{unit}");
         if (_key == key && _cached != null && DateTimeOffset.UtcNow - _updated < Fresh) return _cached.DeepClone();
         var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit={unit}&forecast_days=5&timezone=auto");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, pictureFailed, progressOf, withImages, seriesChange, sparkline, toggleNoteCheck,
+  batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, pictureFailed, progressOf, withImages, feedAddress, repoFromInput, expiredMarketMarkers, seriesChange, sparkline, toggleNoteCheck,
   usedPercent, validFeatureConfig, validFeedUrl, validRepo, validTimeZone, zonedParts, zoneOffset,
 } from "./featureConfig";
 import { defaultProfile, newWidget, validateProfile, widgetCatalog } from "./profile";
@@ -16,6 +16,24 @@ describe("picture frame errors", () => {
     // A single unreadable picture stops at once (nothing to skip to); an empty list never loops.
     expect(pictureFailed(0, 1).broken).toBe(true);
     expect(pictureFailed(0, 0).broken).toBe(true);
+  });
+});
+
+describe("price alert markers", () => {
+  it("removes only markers older than seven days", () => {
+    const keys = ["market-stock-AAPL-above-2026-12-01", "market-crypto-bitcoin-below-2026-12-10", "emberdeck-news-read-x", "market-stock-SAP:XETR-above-2026-11-20"];
+    expect(expiredMarketMarkers(keys, new Date("2026-12-12T10:00:00Z"))).toEqual(["market-stock-AAPL-above-2026-12-01", "market-stock-SAP:XETR-above-2026-11-20"]);
+  });
+});
+
+describe("pasted addresses", () => {
+  it("completes feed addresses whose host starts with http", () => {
+    expect(feedAddress("httpbin.org/rss")).toBe("https://httpbin.org/rss");
+    expect(feedAddress(" http://example.com/feed ")).toBe("http://example.com/feed");
+  });
+  it("takes owner/name from GitHub links in every common form", () => {
+    for (const input of ["github.com/octo/demo", "www.github.com/octo/demo/", "https://github.com/octo/demo/releases/tag/v1", "octo/demo.git", "https://github.com/octo/demo?tab=readme"])
+      expect(repoFromInput(input)).toBe("octo/demo");
   });
 });
 

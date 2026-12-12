@@ -1807,7 +1807,7 @@ export function WeatherLocation() {
       if (!live) return;
       setPlaces(result ?? []); setActive(-1);
       setStatus(!result ? t("Ortsuche momentan nicht erreichbar.") : result.length ? "" : t("Kein Ort gefunden."));
-    },350);
+    },600); // only after a short pause in typing: half-typed names are not sent to the provider
     return () => { live = false; clearTimeout(timer); };
   },[query,search,run]);
   function choose(place: Place) {
