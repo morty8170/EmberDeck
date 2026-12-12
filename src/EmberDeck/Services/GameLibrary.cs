@@ -172,22 +172,35 @@ public sealed partial class GameService
         return null;
     }
 
-    /// <summary>Downscales to a JPEG whose shorter side is at most <paramref name="size"/> px.</summary>
+    /// <summary>Largest picture (in pixels) that is decoded for a thumbnail. A small, highly compressed file (a news
+    /// feed's picture, for example) can describe 40,000 × 40,000 pixels and would take gigabytes when decoded.</summary>
+    internal const long MaxThumbnailPixels = 16_000_000;
+
+    /// <summary>Downscales to a JPEG whose shorter side is at most <paramref name="size"/> px. The size is read from the
+    /// file's header first; the picture is then decoded straight at the target size, never at full resolution.</summary>
     internal static byte[]? Thumbnail(byte[] source, int size)
     {
         try
         {
             using var input = new MemoryStream(source);
-            var frame = BitmapDecoder.Create(input, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
-            var scale = Math.Min(1.0, (double)size / Math.Min(frame.PixelWidth, frame.PixelHeight));
-            BitmapSource bitmap = scale < 1 ? new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(scale, scale)) : frame;
+            var header = BitmapDecoder.Create(input, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            int width = header.PixelWidth, height = header.PixelHeight;
+            if (width <= 0 || height <= 0 || (long)width * height > MaxThumbnailPixels) return null;
+            input.Position = 0;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            image.StreamSource = input;
+            if (width <= height) image.DecodePixelWidth = Math.Min(width, size); else image.DecodePixelHeight = Math.Min(height, size);
+            image.EndInit();
             var encoder = new JpegBitmapEncoder { QualityLevel = 86 };
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            encoder.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(image, System.Windows.Media.PixelFormats.Bgr24, null, 0)));
             using var output = new MemoryStream();
             encoder.Save(output);
             return output.ToArray();
         }
-        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or IOException) { return null; }
+        catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or IOException or OutOfMemoryException) { return null; }
     }
 
     /// <summary>The game's own executable: launch executable if known, otherwise the largest EXE near the install root.</summary>

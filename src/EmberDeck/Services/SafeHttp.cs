@@ -91,7 +91,8 @@ public static class SafeHttp
             using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentType?.MediaType is not ("image/jpeg" or "image/png" or "image/webp" or "image/gif")) return null;
             var bytes = await ReadLimitedAsync(response.Content, 6_000_000, token);
-            return GameService.Thumbnail(bytes, size) is { } jpeg ? "data:image/jpeg;base64," + Convert.ToBase64String(jpeg) : null;
+            // Off the UI thread: decoding takes a moment even at the reduced size.
+            return await Task.Run(() => GameService.Thumbnail(bytes, size), token) is { } jpeg ? "data:image/jpeg;base64," + Convert.ToBase64String(jpeg) : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or IOException) { return null; }
     }

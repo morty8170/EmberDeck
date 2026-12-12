@@ -1,10 +1,10 @@
 // Picture frame: a folder or a few chosen pictures as a slideshow. The host serves the pictures read-only from
 // https://photos.emberdeck.local/ (PhotoService); the profile stores only the source's random id and its name.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, LoaderCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import type { Widget } from "./types";
-import { orderPictures, type Picture, type PhotoSource } from "./featureConfig";
+import { orderPictures, photoFailureLimit, type Picture, type PhotoSource } from "./featureConfig";
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 
@@ -33,6 +33,9 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   const [previous, setPrevious] = useState<string | null>(null);
   const [info, setInfo] = useState<{ name: string; taken?: number | null } | null>(null);
   const seed = useRef(Date.now());
+  // Pictures that failed to load in a row; at the limit the frame stops (no endless requests) and offers to read again.
+  const [failures, setFailures] = useState(0);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     if (!source) { setListing(null); return; }
     let live = true;
@@ -41,9 +44,10 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     // New pictures in the folder show up without a restart.
     const timer = window.setInterval(load, 600_000);
     return () => { live = false; window.clearInterval(timer); };
-  }, [source?.id, run]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source?.id, run, reload]); // eslint-disable-line react-hooks/exhaustive-deps
   const pictures = useMemo(() => listing ? orderPictures(listing.items, c.photoOrder ?? "shuffle", seed.current) : [], [listing, c.photoOrder]);
   const current = pictures.length ? pictures[index % pictures.length] : null;
+  const stopped = pictures.length > 0 && failures >= photoFailureLimit(pictures.length);
   const reduced = profile.settings.reducedMotion;
   const transition = reduced ? "none" : c.photoTransition ?? "fade";
   const go = (by: number) => {
@@ -55,22 +59,22 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   const goRef = useRef(go);
   goRef.current = go;
   useEffect(() => {
-    if (pictures.length < 2) return;
+    if (pictures.length < 2 || stopped) return;
     const timer = window.setTimeout(() => goRef.current(1), Math.max(3, c.photoSeconds ?? 30) * 1000);
     return () => window.clearTimeout(timer);
-  }, [index, pictures.length, c.photoSeconds]);
+  }, [index, pictures.length, c.photoSeconds, stopped]);
   // Load the next picture ahead, so the change is not a blank moment.
   useEffect(() => {
-    if (pictures.length < 2) return;
+    if (pictures.length < 2 || failures > 0) return;
     const next = new Image();
     next.src = pictures[(index + 1) % pictures.length].url;
-  }, [index, pictures]);
+  }, [index, pictures, failures]);
   useEffect(() => {
-    if (!c.photoInfo || !current) { setInfo(null); return; }
+    if (!c.photoInfo || !current || failures > 0) { setInfo(null); return; }
     let live = true;
     void run<{ name: string; taken?: number | null }>("photos.info", { url: current.url }).then((result) => { if (live) setInfo(result ?? null); });
     return () => { live = false; };
-  }, [c.photoInfo, current?.url, run]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.photoInfo, current?.url, run, failures > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (picked: PhotoSource) => edit((config) => { config.photoSource = picked; });
   if (!source) return <div className="photo-frame empty">
     <Images size={32} strokeWidth={1.4} />
@@ -85,11 +89,24 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     <span>{t("„{name}“ wurde verschoben, umbenannt oder ist auf diesem PC nicht vorhanden.", { name: source.name })}</span>
     <PhotoPicker onPicked={choose} compact />
   </div>;
+  // Stop after the limit: ask the host for the list once more (files may be gone), then wait for "Neu einlesen".
+  const failed = () => {
+    const next = failures + 1;
+    setFailures(next);
+    if (next >= photoFailureLimit(pictures.length)) setReload((r) => r + 1);
+    else go(1);
+  };
+  if (stopped) return <div className="photo-frame empty">
+    <Images size={32} strokeWidth={1.4} />
+    <strong>{t("Bilder nicht lesbar")}</strong>
+    <span>{t("„{name}“ ist gerade nicht erreichbar, etwa ein getrenntes Laufwerk, oder die Bilder sind beschädigt.", { name: source.name })}</span>
+    <button className="secondary-button" onClick={() => { setFailures(0); setReload((r) => r + 1); }}><RefreshCw size={18} />{t("Neu einlesen")}</button>
+  </div>;
   const taken = info?.taken ?? current.date;
   return <div className={`photo-frame show fit-${c.photoFit ?? "cover"} ${c.photoRound ?? true ? "round" : ""} transition-${transition}`}>
     {previous && previous !== current.url && transition !== "none" && <img key={`old-${previous}`} className="photo-layer leaving" src={previous} alt="" draggable={false} onAnimationEnd={() => setPrevious(null)} />}
     <img key={current.url} className="photo-layer entering" src={current.url} alt={current.name} draggable={false}
-      onError={() => go(1)} />
+      onLoad={() => { if (failures) setFailures(0); }} onError={failed} />
     {pictures.length > 1 && <>
       <button className="photo-nav prev" aria-label={t("Vorheriges Bild")} onClick={() => go(-1)}><ChevronLeft size={26} /></button>
       <button className="photo-nav next" aria-label={t("Nächstes Bild")} onClick={() => go(1)}><ChevronRight size={26} /></button>

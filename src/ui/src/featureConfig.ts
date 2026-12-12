@@ -214,6 +214,11 @@ export const progressOf = (items: ChecklistItem[]) => ({ done: items.filter((i) 
 
 /* ---------------- picture frame ---------------- */
 export interface Picture { url: string; name: string; date: number }
+/** Pictures that fail to load one after another before the frame stops changing and says so (each picture once, at
+ * most five): a folder on a disconnected drive must not make the frame request pictures endlessly. */
+export function photoFailureLimit(count: number): number {
+  return Math.max(1, Math.min(count, 5));
+}
 /** Order of the slideshow; "shuffle" uses a seeded shuffle so a restart does not repeat the same start every time. */
 export function orderPictures(items: Picture[], order: "shuffle" | "name" | "date", seed = Date.now()): Picture[] {
   if (order === "name") return [...items].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));

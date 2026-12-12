@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferredWriter } from "./deferredWrite";
 import { confirmWindowMs, removalStep } from "./twoStep";
+import { photoFailureLimit } from "./featureConfig";
 
 afterEach(() => vi.useRealTimers());
 
@@ -36,5 +37,14 @@ describe("removing a page in the settings", () => {
     expect(removalStep(true, true)).toBe("remove");
     expect(removalStep(false, false)).toBe("remove");
     expect(confirmWindowMs).toBe(3500);
+  });
+});
+
+describe("picture frame with unreadable pictures", () => {
+  it("stops after each picture failed once, at most five, instead of requesting pictures endlessly", () => {
+    expect(photoFailureLimit(1)).toBe(1);
+    expect(photoFailureLimit(3)).toBe(3);
+    expect(photoFailureLimit(500)).toBe(5);
+    expect(photoFailureLimit(0)).toBe(1);
   });
 });

@@ -97,7 +97,10 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             summary.Add($"{rule.Title}: {(active.Length > 0 ? "steht an" : "nichts offen")} · " + string.Join(", ", rule.Entities.Select(id => (rule.Labels.TryGetValue(id, out var l) ? l + " " : "") + (states.TryGetValue(id, out var s) ? s : "nicht gefunden")))
                 + (missing > 0 ? $" ({missing} Entität fehlt)" : ""));
             var prefix = EventPrefix + rule.Tag + ":";
-            if (active.Length == 0) { center.DeletePrefix(prefix); continue; }
+            // Unknown is not done: right after a Home Assistant restart many entities are "unavailable" or not loaded
+            // yet. Only when every entity of the rule reports a known state and none is active is the notice cleared.
+            var unknown = rule.Entities.Any(id => !states.TryGetValue(id, out var state) || state is "unknown" or "unavailable");
+            if (active.Length == 0) { if (!unknown) center.DeletePrefix(prefix); continue; }
             if (center.HasPrefix(prefix)) continue;
             var names = string.Join(", ", active.Select(id => rule.Labels.TryGetValue(id, out var label) ? label : id));
             var message = rule.Message.Replace("{names}", names).Replace("{state}", states[active[0]]);

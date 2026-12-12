@@ -42,6 +42,12 @@
 
 ## Fixed
 
+- Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
+  clean-up on the interface thread).
+- Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.
+- Unreleased: Two Spotify requests at the same moment renewed the access token twice, which could end the connection.
+- Unreleased: Home Assistant state-rule notices were removed on reconnect while entities were still unavailable.
+- Unreleased: A picture frame whose pictures could not be loaded requested them endlessly.
 - Unreleased: The approval dialog opened by itself with **Allow** active at once, so a tap that was already on its way
   could approve an agent's command.
 - Unreleased: A notification banner covered the title of the approval dialog and other windows; the "Approval waiting"

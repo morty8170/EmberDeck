@@ -29,7 +29,10 @@ public sealed class SpotifyService : IDisposable
     private readonly Dictionary<string, DateTimeOffset> _paused = [];
     private readonly SpotifyLists _lists = new();
     private readonly LikedCache _liked = new();
-    private string? _access; private DateTimeOffset _accessUntil;
+    /// <summary>The access token and until when it is used; replaced as a whole, so no caller sees half of it.</summary>
+    private sealed record AccessToken(string Value, DateTimeOffset Until);
+    private volatile AccessToken? _access;
+    private readonly RenewOnce<AccessToken> _renew = new();
     private string? _user;
     private bool? _premium;
     private CancellationTokenSource? _signIn;
@@ -151,23 +154,24 @@ public sealed class SpotifyService : IDisposable
             if (data?["error"]?.GetValue<string>() == "invalid_grant") { CredentialStore.Delete("spotify-refresh"); throw new InvalidDataException("Die Spotify-Anmeldung ist abgelaufen. Bitte neu verbinden."); }
             throw new InvalidDataException("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.");
         }
-        _access = access;
-        _accessUntil = DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(data["expires_in"]?.GetValue<int>() ?? 3600, 60, 86_400) - 60);
         if (data["refresh_token"]?.GetValue<string>() is { Length: > 0 } refresh) CredentialStore.Write("spotify-refresh", refresh);
+        _access = new AccessToken(access, DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(data["expires_in"]?.GetValue<int>() ?? 3600, 60, 86_400) - 60));
     }
 
-    private async Task<string> AccessAsync()
-    {
-        if (_access != null && DateTimeOffset.UtcNow < _accessUntil) return _access;
-        var refresh = CredentialStore.Read("spotify-refresh") ?? throw new InvalidDataException("Spotify ist nicht verbunden.");
-        var clientId = ClientId ?? throw new InvalidDataException("Spotify ist nicht verbunden.");
-        using var response = await _http.PostAsync("https://accounts.spotify.com/api/token", new FormUrlEncodedContent(new Dictionary<string, string>
+    /// <summary>A valid access token. Parallel requests (player and queue when the library opens) share one renewal.</summary>
+    private async Task<string> AccessAsync() => (await _renew.GetAsync(
+        () => _access is { } token && DateTimeOffset.UtcNow < token.Until ? token : null,
+        async () =>
         {
-            ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = clientId,
-        }));
-        await StoreTokensAsync(response);
-        return _access!;
-    }
+            var refresh = CredentialStore.Read("spotify-refresh") ?? throw new InvalidDataException("Spotify ist nicht verbunden.");
+            var clientId = ClientId ?? throw new InvalidDataException("Spotify ist nicht verbunden.");
+            using var response = await _http.PostAsync("https://accounts.spotify.com/api/token", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = clientId,
+            }));
+            await StoreTokensAsync(response);
+            return _access ?? throw new InvalidDataException("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.");
+        })).Value;
 
     /// <summary>How long Spotify wants a pause after HTTP 429: Retry-After (seconds or a date), 30 s when missing,
     /// at least 5 s and at most a day.</summary>

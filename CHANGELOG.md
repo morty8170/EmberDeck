@@ -37,6 +37,20 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
+  meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
+  summary) and away from the interface thread.
+- News, game covers, GitHub avatars: a small picture file describing a huge picture (for example 40,000 × 40,000
+  pixels) took gigabytes of memory. The size is now read first; pictures over 16 megapixels are skipped and the others
+  are decoded straight at thumbnail size, away from the interface thread.
+- Spotify (optional): when the access token expired, two parts asking at the same moment (player and queue when the
+  library opens) renewed it twice, which could end the connection. They now share one renewal.
+- Home Assistant (optional): reconnecting while entities were still "unavailable" or not loaded (for example right
+  after a Home Assistant restart) removed state-rule notices such as "washing machine done". A notice is now only
+  removed when every entity of its rule reports a known state and none is active.
+- Picture frame: when no picture could be loaded (a disconnected drive, deleted or damaged files), the frame requested
+  pictures without pause. It now stops after each picture failed once (at most five), shows **Pictures cannot be
+  read** with **Read again**, and continues after a picture loads.
 - Claude Code (optional): on Windows' default PowerShell execution policy (Restricted), connecting local Claude, the
   status hooks, the approval hook and the terminal start failed, because EmberDeck's scripts were not allowed to run.
   They now start with `-ExecutionPolicy Bypass`; existing hook entries are updated once. A policy enforced by Group

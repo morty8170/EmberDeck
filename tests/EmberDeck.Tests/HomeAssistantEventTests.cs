@@ -59,5 +59,27 @@ public sealed class HomeAssistantEventTests : IDisposable
         Assert.Equal(before, center.Read().Select(n => n.Id).ToArray());
     }
 
+    [Fact]
+    public void ReconcileKeepsNoticesWhileEntitiesAreUnavailableOrMissing()
+    {
+        var center = Center();
+        var rules = HomeAssistantService.ParseRules(JsonNode.Parse("""
+            [{"tag":"container_full","entities":["binary_sensor.a","binary_sensor.b"],"activeState":"on","title":"Behälter voll","message":"Bitte leeren: {names}."}]
+            """));
+        HomeAssistantService.Reconcile(center, rules, new Dictionary<string, string> { ["binary_sensor.a"] = "on", ["binary_sensor.b"] = "off" });
+        Assert.Single(center.Read());
+        // Home Assistant restarted: everything unavailable, or not loaded yet. The notice stays.
+        HomeAssistantService.Reconcile(center, rules, new Dictionary<string, string> { ["binary_sensor.a"] = "unavailable", ["binary_sensor.b"] = "unavailable" });
+        Assert.Single(center.Read());
+        HomeAssistantService.Reconcile(center, rules, new Dictionary<string, string>());
+        Assert.Single(center.Read());
+        // One unavailable, the other inactive: still unclear, the notice stays.
+        HomeAssistantService.Reconcile(center, rules, new Dictionary<string, string> { ["binary_sensor.a"] = "unavailable", ["binary_sensor.b"] = "off" });
+        Assert.Single(center.Read());
+        // Every entity known and none active: done.
+        HomeAssistantService.Reconcile(center, rules, new Dictionary<string, string> { ["binary_sensor.a"] = "off", ["binary_sensor.b"] = "off" });
+        Assert.Empty(center.Read());
+    }
+
     public void Dispose() { try { Directory.Delete(_directory, true); } catch (IOException) { } }
 }

@@ -59,7 +59,7 @@ public sealed partial class FeedService : IDisposable
                 Cached? known; lock (_cache) _cache.TryGetValue(uri.AbsoluteUri, out known);
                 if (!force && known != null && DateTimeOffset.UtcNow - known.At < TimeSpan.FromMinutes(minutes)) return (f.Id, Cached: known);
                 try { return (f.Id, Cached: await FetchAsync(uri, f.Id, force)); }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or XmlException or IOException)
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or XmlException or IOException or RegexMatchTimeoutException)
                 {
                     var failed = new Cached(DateTimeOffset.UtcNow, known?.ETag, known?.Modified, known?.Feed, Describe(ex));
                     lock (_cache) _cache[uri.AbsoluteUri] = failed;
@@ -119,7 +119,8 @@ public sealed partial class FeedService : IDisposable
             _ => $"Server antwortet mit Fehler {(int)response.StatusCode}.",
         });
         var bytes = await SafeHttp.ReadLimitedAsync(response.Content, MaxFeed);
-        var feed = Parse(bytes, uri);
+        // Off the UI thread: cleaning up the texts of a large feed takes a moment.
+        var feed = await Task.Run(() => Parse(bytes, uri));
         var cached = new Cached(DateTimeOffset.UtcNow, response.Headers.ETag?.ToString(), response.Content.Headers.LastModified, feed, null);
         lock (_cache) _cache[uri.AbsoluteUri] = cached;
         return cached;
@@ -218,24 +219,38 @@ public sealed partial class FeedService : IDisposable
         ?? item.Elements(Media + "content").FirstOrDefault(c => ((string?)c.Attribute("medium")) == "image" || ((string?)c.Attribute("type"))?.StartsWith("image/") == true)?.Attribute("url")?.Value
         ?? item.Element(Media + "group")?.Elements(Media + "content").FirstOrDefault()?.Attribute("url")?.Value;
 
-    private static string? FirstImage(string? html) => html == null ? null : ImgTag().Match(html) is { Success: true } m ? WebUtility.HtmlDecode(m.Groups[1].Value) : null;
+    private static string? FirstImage(string? html)
+    {
+        if (html == null) return null;
+        try { return ImgTag().Match(html.Length > MaxPlainInput ? html[..MaxPlainInput] : html) is { Success: true } m ? WebUtility.HtmlDecode(m.Groups[1].Value) : null; }
+        catch (RegexMatchTimeoutException) { return null; }
+    }
     private static string? Text(XElement? element) => element?.Value;
 
-    /// <summary>HTML or text → plain text: tags removed, entities decoded, white space collapsed.</summary>
+    /// <summary>Longest text of one entry that is cleaned up; a summary needs far less, and a hostile feed with thousands
+    /// of unclosed &lt;script&gt; tags would otherwise keep the regex busy for minutes.</summary>
+    internal const int MaxPlainInput = 64_000;
+    /// <summary>HTML or text → plain text: tags removed, entities decoded, white space collapsed. Null when the text
+    /// cannot be cleaned in time (the entry then has no summary instead of failing the whole feed).</summary>
     internal static string? Plain(string? html)
     {
         if (string.IsNullOrWhiteSpace(html)) return null;
-        var text = ScriptOrStyle().Replace(html, " ");
-        text = Tag().Replace(text, " ");
-        text = WebUtility.HtmlDecode(WebUtility.HtmlDecode(text));
-        text = Space().Replace(text, " ").Trim();
-        return text.Length == 0 ? null : text;
+        if (html.Length > MaxPlainInput) html = html[..MaxPlainInput];
+        try
+        {
+            var text = ScriptOrStyle().Replace(html, " ");
+            text = Tag().Replace(text, " ");
+            text = WebUtility.HtmlDecode(WebUtility.HtmlDecode(text));
+            text = Space().Replace(text, " ").Trim();
+            return text.Length == 0 ? null : text;
+        }
+        catch (RegexMatchTimeoutException) { return null; }
     }
     private static string? Clip(string? text, int max) => text == null ? null : text.Length <= max ? text : text[..(max - 1)].TrimEnd() + "…";
 
     internal static DateTimeOffset? Date(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 200) return null;
         // RFC 822 starts with a weekday that feeds often get wrong; the date itself is what counts.
         value = WeekdayPrefix().Replace(value.Trim(), "");
         if (DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)) return parsed;
@@ -251,11 +266,11 @@ public sealed partial class FeedService : IDisposable
 
     public void Dispose() { _public.Dispose(); _local.Dispose(); _images.Dispose(); _gate.Dispose(); }
 
-    [GeneratedRegex("<img[^>]+src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOptions.IgnoreCase)] private static partial Regex ImgTag();
-    [GeneratedRegex("<(script|style)[^>]*>.*?</\\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex ScriptOrStyle();
-    [GeneratedRegex("<[^>]*>")] private static partial Regex Tag();
-    [GeneratedRegex("\\s+")] private static partial Regex Space();
-    [GeneratedRegex("\\s([A-Za-z]{2,5})$")] private static partial Regex ZoneName();
-    [GeneratedRegex("([+-])(\\d{2})(\\d{2})$")] private static partial Regex OffsetDigits();
-    [GeneratedRegex("^[A-Za-z]{2,9},\\s*")] private static partial Regex WeekdayPrefix();
+    [GeneratedRegex("<img[^>]+src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOptions.IgnoreCase, 250)] private static partial Regex ImgTag();
+    [GeneratedRegex("<(script|style)[^>]*>.*?</\\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 250)] private static partial Regex ScriptOrStyle();
+    [GeneratedRegex("<[^>]*>", RegexOptions.None, 250)] private static partial Regex Tag();
+    [GeneratedRegex("\\s+", RegexOptions.None, 250)] private static partial Regex Space();
+    [GeneratedRegex("\\s([A-Za-z]{2,5})$", RegexOptions.None, 250)] private static partial Regex ZoneName();
+    [GeneratedRegex("([+-])(\\d{2})(\\d{2})$", RegexOptions.None, 250)] private static partial Regex OffsetDigits();
+    [GeneratedRegex("^[A-Za-z]{2,9},\\s*", RegexOptions.None, 250)] private static partial Regex WeekdayPrefix();
 }
