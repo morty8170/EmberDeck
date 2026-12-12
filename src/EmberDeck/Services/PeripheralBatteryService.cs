@@ -200,7 +200,7 @@ public sealed class BluetoothBatteryProvider : IBatteryProvider
                 if (info.Properties.TryGetValue("System.Devices.Connected", out var on) && on is bool b) connected = b;
                 if (info.Properties.TryGetValue("System.Devices.CategoryIds", out var ids) && ids is string[] list) categories = list;
             }
-            catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is ArgumentException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { /* no container details: listed as "Bluetooth" with its level */ }
             result.Add(new("bt:" + container.Trim('{', '}'), name, Type(categories, name), "bluetooth", level, null, connected, Name));
         }
         return result;

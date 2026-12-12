@@ -85,7 +85,7 @@ internal sealed class FrameService : IDisposable
                 if (FpsProtocol.IsTemperatureRequest(line) && _temperature != null)
                 {
                     // Answer once a current value is in the registry, at the latest after a second.
-                    try { await _temperature.Ask().WaitAsync(TimeSpan.FromSeconds(1), stop); } catch (System.TimeoutException) { }
+                    try { await _temperature.Ask().WaitAsync(TimeSpan.FromSeconds(1), stop); } catch (System.TimeoutException) { /* no new value yet: the app reads what is there */ }
                     await using var answer = new StreamWriter(pipe, new UTF8Encoding(false), 256, true) { AutoFlush = true };
                     await answer.WriteLineAsync(FpsProtocol.TemperatureAnswer.AsMemory(), stop);
                     return;
@@ -103,7 +103,7 @@ internal sealed class FrameService : IDisposable
                 await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
                 await writer.WriteLineAsync(response.AsMemory(), stop);
             }
-            catch (Exception ex) when (ex is IOException or System.TimeoutException or OperationCanceledException or ObjectDisposedException) { }
+            catch (Exception ex) when (ex is IOException or System.TimeoutException or OperationCanceledException or ObjectDisposedException) { /* the app went away, was too slow or the service stops: it simply asks again (the service has no log) */ }
         }
     }
 

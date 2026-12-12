@@ -143,7 +143,7 @@ public sealed class AudioSpectrum : IDisposable
     private static void Release(IWaveIn? capture)
     {
         if (capture == null) return;
-        try { capture.StopRecording(); } catch (InvalidOperationException) { }
+        try { capture.StopRecording(); } catch (InvalidOperationException) { /* not recording (any more): disposing is enough */ }
         capture.Dispose();
     }
 

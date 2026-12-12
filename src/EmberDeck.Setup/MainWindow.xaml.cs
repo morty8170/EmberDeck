@@ -689,7 +689,7 @@ public partial class MainWindow : Window
     private void RoundCorners()
     {
         try { var preference = 2; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 33, ref preference, sizeof(int)); }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { /* older Windows: square corners */ }
     }
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 }

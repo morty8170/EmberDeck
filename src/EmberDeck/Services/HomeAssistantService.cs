@@ -98,7 +98,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     Clip(item?["title"]?.GetValue<string>() ?? tag, 120), Clip(item?["message"]?.GetValue<string>() ?? "", 500),
                     item?["priority"]?.GetValue<string>() == "high" ? "high" : "normal", labels));
             }
-            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { }
+            // A rule with a wrong value type is left out; the other rules still work. Only the type is logged, never the rule.
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { Log.Swallow("ha-rule", ex); }
         }
         return rules.ToArray();
     }

@@ -90,7 +90,7 @@ internal sealed class AudioWatcher : IDisposable
     private static void Quietly(Action release)
     {
         try { release(); }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { /* a device or session that vanished cannot be released again */ }
     }
 
     public void Dispose() { lock (_gate) { _disposed = true; ReleaseLocked(keepClient: false); } }

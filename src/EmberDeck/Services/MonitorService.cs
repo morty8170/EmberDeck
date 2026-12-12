@@ -38,7 +38,7 @@ public static class MonitorService
             foreach (var device in devices.Take((int)count))
                 if (device.Type == 3 && device.Monitor != IntPtr.Zero) result.Add(device.Monitor); // POINTER_DEVICE_TYPE_TOUCH
         }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { /* no pointer API on this Windows: no touch mapping known, no warning */ }
         return result;
     }
     private static double ScaleOf(int x, int y)

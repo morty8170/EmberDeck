@@ -11,7 +11,7 @@ public static class ActivityService
     {
         GetWindowThreadProcessId(GetForegroundWindow(), out var pid); var foreground = "";
         // No foreground window for a moment (pid 0 is the "Idle" process): keep the last known program.
-        if (pid != 0) try { using var process = Process.GetProcessById((int)pid); foreground = process.ProcessName; } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
+        if (pid != 0) try { using var process = Process.GetProcessById((int)pid); foreground = process.ProcessName; } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { /* the program ended in between: the last known one stays */ }
         foreground = _lastForeground = Foreground(foreground, _lastForeground);
         var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);
         var idleSeconds = unchecked((uint)Environment.TickCount - input.Time) / 1000;
@@ -146,7 +146,7 @@ public sealed class DiscordService
                 var title = new StringBuilder(512); GetWindowText(handle, title, title.Capacity);
                 if (title.Length > 0) windows.Add(new { id = handle.ToInt64().ToString(), title = title.ToString(), process = process.ProcessName, minimized = IsIconic(handle), moved = _positions.ContainsKey(handle) });
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { /* the window's program ended during the enumeration: skipped */ }
             return true;
         }, IntPtr.Zero);
         return windows.ToArray();

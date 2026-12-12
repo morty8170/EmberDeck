@@ -56,8 +56,17 @@ public static partial class Log
     public static void Warn(string area, Exception error, string? detail = null) => Write("W", area, error, detail, DateTimeOffset.UtcNow);
     /// <summary>A plain note without an error (for example the start of a session): level I.</summary>
     public static void Info(string area, string detail) => Write("I", area, null, detail, DateTimeOffset.UtcNow);
+    /// <summary>Window in which repeats of a swallowed failure are only counted (see <see cref="Swallow(string, Exception)"/>).</summary>
+    internal static readonly TimeSpan SwallowWindow = TimeSpan.FromHours(1);
+    /// <summary>An expected failure the caller handles by carrying on (a launcher file another program holds, an optional
+    /// picture that could not be fetched): level D, and repeats of the same problem are only counted for an hour, so a
+    /// part that fails on every update cannot fill the log but a quietly missing part stays traceable. Like every line
+    /// it holds the area, the error's type, code and origin, never its message (that can carry paths, addresses or
+    /// names).</summary>
+    public static void Swallow(string area, Exception error) => Swallow(area, error, DateTimeOffset.UtcNow);
+    internal static void Swallow(string area, Exception error, DateTimeOffset now) => Write("D", area, error, null, now, SwallowWindow);
 
-    internal static void Write(string level, string area, Exception? error, string? detail, DateTimeOffset now)
+    internal static void Write(string level, string area, Exception? error, string? detail, DateTimeOffset now, TimeSpan? window = null)
     {
         // Never log provider payloads, commands, credentials or user prompts. Paths, the user name, e-mail addresses and
         // token-like strings are removed from the detail (before counting repeats, so they count as one problem).
@@ -70,7 +79,7 @@ public static partial class Log
                 if (error != null)
                 {
                     var key = $"{area}|{error.GetType().Name}|{error.HResult}|{detail}";
-                    if (Seen.TryGetValue(key, out var seen) && now - seen.Since < RepeatWindow) { Seen[key] = (seen.Since, seen.Repeats + 1); return; }
+                    if (Seen.TryGetValue(key, out var seen) && now - seen.Since < (window ?? RepeatWindow)) { Seen[key] = (seen.Since, seen.Repeats + 1); return; }
                     repeated = seen.Repeats;
                     Seen[key] = (now, 0);
                     if (Seen.Count > 500) Seen.Clear();
@@ -84,9 +93,11 @@ public static partial class Log
                 }, LineOptions);
                 File.AppendAllText(file, line + Environment.NewLine);
             }
-            // A logger must never turn an error path into a crash: a read-only log, missing rights (antivirus, reset
-            // ACL) or an odd path only lose this line. Out of memory is not hidden.
-            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // A logger must never turn an error path into a crash: a read-only log, missing rights (antivirus, reset
+                // ACL) or an odd path only lose this line. Out of memory is not hidden.
+            }
         }
     }
 

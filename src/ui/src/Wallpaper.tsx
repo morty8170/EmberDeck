@@ -71,6 +71,7 @@ function Media({ media, paused, hidden }: { media: BackgroundMedia; paused: bool
   const fail = useRef(() => setFailed(true)).current;
   useEffect(() => setFailed(false), [media]);
   const still = paused || hidden;
+  // play() is refused when a pause or a new source interrupts it: nothing to do, this effect runs again on the next change.
   useEffect(() => { const v = video.current; if (!v) return; if (still) v.pause(); else void v.play().catch(() => undefined); }, [still, media]);
   const web = media.type === "wallpaper" && media.kind === "web";
   const preview = useWallpaperPreview(media.type === "wallpaper" ? media.id : "", web && paused);

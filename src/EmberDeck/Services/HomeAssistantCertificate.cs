@@ -92,7 +92,7 @@ public sealed partial class HomeAssistantService
                 },
             }, limit.Token);
         }
-        catch (AuthenticationException) when (seen != null) { } // refused as untrusted after it was read: expected
+        catch (AuthenticationException) when (seen != null) { /* refused as untrusted after it was read: expected */ }
         catch (Exception ex) when (ex is SocketException or IOException or AuthenticationException or OperationCanceledException)
         { throw new InvalidDataException(ServiceErrors.Describe(ex, "Home Assistant")); }
         if (seen == null) throw new InvalidDataException("Home Assistant hat kein Zertifikat gezeigt.");

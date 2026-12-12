@@ -80,7 +80,7 @@ public sealed class StorageService
                 notifications.Add($"storage:{letter}:{DateTimeOffset.Now:yyyyMMdd}", "Hardware", $"Laufwerk {letter} fast voll",
                     $"{Math.Round(used)} % belegt, noch {Math.Round(drive.TotalFreeSpace / 1e9, 1)} GB frei.", "normal");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { /* a drive removed or not ready between the checks: asked again next time */ }
         }
     }
 

@@ -14,7 +14,9 @@ public sealed class RequestBroker
     {
         var root = directory ?? AppPaths.Root; Directory.CreateDirectory(root); _path = Path.Combine(root, "pending-requests.json");
         try { var saved = JsonSerializer.Deserialize<List<PendingRequest>>(File.ReadAllText(_path), JsonOptions.Default); if (saved != null) _stale.AddRange(saved.TakeLast(50).Select(x => x with { Stale = true })); }
-        catch (Exception ex) when (ex is IOException or JsonException) { }
+        catch (FileNotFoundException) { /* nothing was pending when EmberDeck last closed */ }
+        // Unreadable or damaged: requests left from the last run are not listed; the file is written again with the next one.
+        catch (Exception ex) when (ex is IOException or JsonException) { Log.Warn("requests-read", ex); }
     }
     public string Add(string agent, string connectionId, string session, string project, string method, JsonNode payload, string[] choices, Func<JsonNode, Task> reply)
     {

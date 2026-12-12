@@ -87,7 +87,7 @@ public sealed class AudioService : IDisposable
                             if (pid != 0) { using var process = Process.GetProcessById((int)pid); name = process.ProcessName; } else name = "Systemklänge";
                             sessions.Add(new { id = session.GetSessionInstanceIdentifier, deviceId = device.ID, name, pid, volume = session.SimpleAudioVolume.Volume, mute = session.SimpleAudioVolume.Mute, playing = session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive });
                         }
-                        catch (Exception ex) when (SessionGone(ex)) { }
+                        catch (Exception ex) when (SessionGone(ex)) { /* see above: only this entry is missing */ }
                     }
                 }
         return JsonOptions.Node(new { devices, sessions, outputSelection = "in-app" });

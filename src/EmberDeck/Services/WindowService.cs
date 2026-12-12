@@ -24,7 +24,7 @@ public sealed class WindowService(IconStore? icons = null)
             var title = new StringBuilder(512); GetWindowText(handle, title, title.Capacity);
             if (title.Length == 0) return true;
             string process = "", path = "";
-            try { using var p = Process.GetProcessById((int)pid); process = p.ProcessName; try { path = p.MainModule?.FileName ?? ""; } catch (System.ComponentModel.Win32Exception) { } }
+            try { using var p = Process.GetProcessById((int)pid); process = p.ProcessName; try { path = p.MainModule?.FileName ?? ""; } catch (System.ComponentModel.Win32Exception) { /* an elevated or protected program: listed without its path */ } }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
             if (process is "TextInputHost" or "ApplicationFrameHost" or "ShellExperienceHost" or "SearchHost" or "StartMenuExperienceHost") return true;
             windows.Add(new { id = handle.ToInt64().ToString(), title = title.ToString(), process, minimized = IsIconic(handle), icon = _icons.Address(path) });

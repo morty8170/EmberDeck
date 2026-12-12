@@ -117,8 +117,11 @@ internal static class WindowsProtection
             foreach (var item in results)
                 using (item) return item["SmartAppControlState"] as string;
         }
-        // Defender missing or passive (another antivirus), an older Defender without the property, or no access.
-        catch (Exception ex) when (ex is System.Management.ManagementException or COMException or UnauthorizedAccessException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is System.Management.ManagementException or COMException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // Defender missing or passive (another antivirus), an older Defender without the property, or no access:
+            // the state is unknown (null) and the registry value decides.
+        }
         return null;
     }
 
@@ -170,7 +173,7 @@ internal static class WindowsProtection
         foreach (var uri in SettingsUris(WindowsVersion().Build, registered, state ?? ReadSmartAppControl().State))
         {
             try { using (Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true })) return uri; }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { /* this page is not offered: try the next one */ }
         }
         return null;
     }

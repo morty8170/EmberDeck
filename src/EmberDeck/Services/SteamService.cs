@@ -29,7 +29,8 @@ public sealed partial class SteamService : IDisposable
         get
         {
             try { if (File.Exists(_configPath) && JsonNode.Parse(File.ReadAllText(_configPath))?["steamId"]?.GetValue<string>() is { } id && ValidId(id)) return id; }
-            catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { }
+            // The account Steam itself signed in with is used instead of the one entered (no account id in the log).
+            catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { Log.Swallow("steam-config", ex); }
             return DetectSteamId();
         }
     }
@@ -41,7 +42,8 @@ public sealed partial class SteamService : IDisposable
         if (args["remove"]?.GetValue<bool>() == true)
         {
             CredentialStore.Delete("steam-key");
-            try { File.Delete(_configPath); } catch (IOException) { }
+            // The key is gone either way; a settings file that stays (held by another program) is at least logged.
+            try { File.Delete(_configPath); } catch (IOException ex) { Log.Warn("steam-remove", ex); }
             _last = null; _good = null;
             return Status();
         }

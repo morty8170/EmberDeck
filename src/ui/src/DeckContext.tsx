@@ -428,6 +428,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           saved.current = profile;
         }
       } catch { /* a failed save is shown by the autosave ("Nicht gespeichert"); closing goes on */ }
+      // Unanswered, the host stops waiting after 1.5 s anyway (CloseFlush).
       await call("profile.flushed").catch(() => undefined);
     })();
   }), [loaded]);

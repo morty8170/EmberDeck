@@ -39,7 +39,7 @@ internal static class AgentProcesses
     public static void Kill(Process process)
     {
         try { if (!process.HasExited) process.Kill(true); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { /* already ended or ending: nothing left to stop */ }
     }
 
     /// <summary>The first existing <paramref name="fileName"/> among the fixed candidates and the PATH entries. Relative

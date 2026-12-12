@@ -46,10 +46,10 @@ public sealed partial class GameService
             foreach (var file in Directory.EnumerateFiles(folder))
             {
                 if (keep.Contains(Path.GetFileNameWithoutExtension(file)) || now - File.GetLastWriteTimeUtc(file) <= TimeSpan.FromDays(30)) continue;
-                try { File.Delete(file); removed++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { File.Delete(file); removed++; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use: the next clean-up tries again */ }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* no artwork folder yet, or not readable: nothing to clean up */ }
         return removed;
     }
 
@@ -69,7 +69,7 @@ public sealed partial class GameService
                 if (found != null) return found;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Steam's cache is not readable: the picture is downloaded instead */ }
         return null;
     }
 
@@ -357,7 +357,7 @@ public sealed partial class GameService
                 if (File.Exists(full)) return full;
             }
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException) { }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { /* unusable list of known executables: the search below */ }
         if (!Directory.Exists(game.InstallPath)) return null;
         static bool Helper(string name) => name.Contains("unins", StringComparison.OrdinalIgnoreCase) || name.Contains("crash", StringComparison.OrdinalIgnoreCase)
             || name.Contains("redist", StringComparison.OrdinalIgnoreCase) || name.Contains("setup", StringComparison.OrdinalIgnoreCase) || name.StartsWith("vc_", StringComparison.OrdinalIgnoreCase)

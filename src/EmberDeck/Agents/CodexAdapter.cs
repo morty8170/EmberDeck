@@ -50,7 +50,9 @@ public sealed class CodexAdapter : IDisposable
                 _owned.Add(id); _sessions[id] = item;
             }
         }
-        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { }
+        catch (FileNotFoundException) { /* no task started from EmberDeck yet */ }
+        // Unreadable or damaged: the list of earlier tasks starts empty and is written again with the next task.
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { Log.Warn("codex-state-read", ex); }
     }
     public static string? FindExecutable() => FindExecutable(Environment.GetEnvironmentVariable("PATH"),
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
@@ -70,7 +72,8 @@ public sealed class CodexAdapter : IDisposable
         var roots = new List<string> { package };
         var platforms = Path.Combine(package, "node_modules", "@openai");
         try { if (Directory.Exists(platforms)) roots.AddRange(Directory.GetDirectories(platforms, "codex-win32-*")); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        // Only the older layout is searched then; Codex may show as missing although npm installed it.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("codex-find", ex); }
         return roots.Select(root => Path.Combine(root, "vendor", target, "codex", "codex.exe")).FirstOrDefault(File.Exists);
     }
     private readonly ExecutableCache _executable = new(FindExecutable, TimeSpan.FromMinutes(5));
@@ -232,7 +235,7 @@ public sealed class CodexAdapter : IDisposable
         _ = ReadLoopAsync(serverOutput, _connectionId);
         return _connectionId;
     }
-    private static async Task DrainErrorsAsync(Process process) { try { while (await process.StandardError.ReadLineAsync() != null) { } } catch (IOException) { } }
+    private static async Task DrainErrorsAsync(Process process) { try { while (await process.StandardError.ReadLineAsync() != null) { } } catch (IOException) { /* the server ended: nothing left to drain */ } }
     private async Task ReadLoopAsync(TextReader output, string connection)
     {
         try
@@ -416,7 +419,7 @@ public sealed class CodexAdapter : IDisposable
             }
             finally{_turnGate.Release();}
         }
-        catch(OperationCanceledException)when(_stop.IsCancellationRequested){ }
+        catch(OperationCanceledException)when(_stop.IsCancellationRequested){ /* EmberDeck is closing */ }
         catch(Exception ex){Log.Error("codex-idle-release",ex);}
     }
     public void Dispose() { _stop.Cancel(); if (_process is { HasExited: false }) _process.Kill(true); _process?.Dispose(); broker.Invalidate(_connectionId); }

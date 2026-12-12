@@ -136,7 +136,7 @@ public sealed partial class DiscordConnection : IDisposable
         if (_subscribedChannel != null)
             foreach (var evt in ChannelEvents)
                 try { await RequestAsync("UNSUBSCRIBE", new { channel_id = _subscribedChannel }, evt); }
-                catch (InvalidDataException) { }
+                catch (InvalidDataException) { /* Discord refused (channel gone, never subscribed): nothing left to undo */ }
         _subscribedChannel = channel; ClearSpeaking();
         if (channel == null) return;
         try { foreach (var evt in ChannelEvents) await RequestAsync("SUBSCRIBE", new { channel_id = channel }, evt); }
@@ -261,7 +261,8 @@ public sealed partial class DiscordConnection : IDisposable
         {
             foreach (var url in urls)
                 try { await IconAsync(url); }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException) { }
+                // That person shows initials instead of a picture; offline this fails for every one, hence throttled.
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException) { Log.Swallow("discord-member-avatar", ex); }
         }
         finally { _avatarFetching = false; }
         VoiceChanged?.Invoke();
@@ -293,10 +294,10 @@ public sealed partial class DiscordConnection : IDisposable
                 if (Path.GetFileName(file).Equals("index.json", StringComparison.OrdinalIgnoreCase)) continue;
                 var info = new FileInfo(file);
                 if (now - (info.LastAccessTimeUtc > info.LastWriteTimeUtc ? info.LastAccessTimeUtc : info.LastWriteTimeUtc) <= TimeSpan.FromDays(90)) continue;
-                try { info.Delete(); removed++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { info.Delete(); removed++; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use: the next clean-up tries again */ }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* no cache folder yet, or not readable: nothing to clean up */ }
         return removed;
     }
     private readonly string _iconIndexPath = Path.Combine(AppPaths.Root, "discord-icons", "index.json");
@@ -307,7 +308,7 @@ public sealed partial class DiscordConnection : IDisposable
     {
         if (_iconIndex != null) return _iconIndex;
         try { _iconIndex = File.Exists(_iconIndexPath) ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_iconIndexPath)) : null; }
-        catch (Exception ex) when (ex is IOException or JsonException) { }
+        catch (Exception ex) when (ex is IOException or JsonException) { /* the server icons are fetched again and the index is written anew */ }
         return _iconIndex ??= [];
     }
     private async Task<JsonNode> GuildsWithIconsAsync()
@@ -341,7 +342,8 @@ public sealed partial class DiscordConnection : IDisposable
                     var url = (await RequestAsync("GET_GUILD", new { guild_id = Snowflake(JsonValue.Create(id)) }))?["icon_url"]?.GetValue<string>();
                     IconIndex()[id] = url != null && await IconAsync(url) is { } && IconKey(url) is { } key ? key : "";
                 }
-                catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or TaskCanceledException or IOException or TimeoutException or OperationCanceledException) { }
+                // Not in the index: the server keeps its initial and the next server list asks again.
+                catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or TaskCanceledException or IOException or TimeoutException or OperationCanceledException) { Log.Swallow("discord-server-icon", ex); }
                 finally { _gate.Release(); }
             }
             Directory.CreateDirectory(Path.GetDirectoryName(_iconIndexPath)!);
@@ -576,7 +578,7 @@ public sealed partial class DiscordConnection : IDisposable
         if (operation == 2)
         {
             JsonNode? reason = null;
-            try { reason = JsonNode.Parse(bytes); } catch (JsonException) { }
+            try { reason = JsonNode.Parse(bytes); } catch (JsonException) { /* no readable reason: the general message below */ }
             if (RpcErrorMessage(reason, closed: true) is { } message) throw new InvalidDataException(message);
             throw new IOException("Discord hat die Verbindung geschlossen.");
         }

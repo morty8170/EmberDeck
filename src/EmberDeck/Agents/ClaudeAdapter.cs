@@ -291,7 +291,8 @@ public sealed partial class ClaudeAdapter : IDisposable
             { session["status"] = "ended"; session["step"] = null; session["updatedAt"] = DateTimeOffset.UtcNow; }
         _broker.Invalidate(id);
         process?.Dispose();
-        try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        // A hook still closing can hold a file for a moment; the folder then stays in the data folder (nothing removes it later).
+        try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-hooks-cleanup", ex); }
         Changed?.Invoke();
     }
 
@@ -352,7 +353,9 @@ public sealed partial class ClaudeAdapter : IDisposable
                 {
                     if (line.Length is 0 or > 2_000_000) continue;
                     try { finished |= ApplyStream(id, JsonNode.Parse(line)); }
-                    catch (JsonException) { }
+                    // A line that is not JSON is skipped; if Claude's stream format changed, every line fails, so it is
+                    // recorded (type only, never the line).
+                    catch (JsonException ex) { Log.Swallow("claude-stream", ex); }
                     Changed?.Invoke();
                 }
                 await process.WaitForExitAsync(); await stderr;
@@ -371,7 +374,7 @@ public sealed partial class ClaudeAdapter : IDisposable
                 }
                 _broker.Invalidate(id);
                 process.Dispose();
-                try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("claude-hooks-cleanup", ex); }
                 Changed?.Invoke();
             }
         });
@@ -475,7 +478,8 @@ public sealed partial class ClaudeAdapter : IDisposable
             {
                 if (!line.Contains("rate_limit_event", StringComparison.Ordinal)) continue;
                 try { lock (_gate) applied |= _telemetry.ApplyRateLimitEvent(JsonNode.Parse(line)?["rate_limit_info"]); }
-                catch (JsonException) { }
+                // The limits then stay as they were; a changed event format would fail every probe, so it is recorded.
+                catch (JsonException ex) { Log.Swallow("claude-limits-event", ex); }
             }
             await process.WaitForExitAsync(timeout.Token);
             if (applied) Changed?.Invoke();
@@ -487,7 +491,7 @@ public sealed partial class ClaudeAdapter : IDisposable
         {
             // A probe that timed out is ended with its children instead of staying in the background.
             if (process != null) { AgentProcesses.Kill(process); process.Dispose(); }
-            try { File.Delete(mcp); } catch (IOException) { }
+            try { File.Delete(mcp); } catch (IOException) { /* still held by the ending probe: the next probe overwrites the same file */ }
             Interlocked.Exchange(ref _probing, 0); Changed?.Invoke();
         }
     }
@@ -500,7 +504,7 @@ public sealed partial class ClaudeAdapter : IDisposable
             if (!_runs.TryGetValue(id, out process)) return false;
             if (_telemetry.Sessions.TryGetValue(id, out var session)) session["status"] = "interrupted";
         }
-        try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended: the run loop reports it */ }
         _broker.Invalidate(id); Changed?.Invoke();
         return true;
     }
@@ -608,14 +612,14 @@ public sealed partial class ClaudeAdapter : IDisposable
                 {
                     _broker.InvalidateKey(key);
                     if (first != closed && !_stop.IsCancellationRequested)
-                        try { await writer.WriteLineAsync(FallbackAnswer(kind, headless)); } catch (IOException) { }
+                        try { await writer.WriteLineAsync(FallbackAnswer(kind, headless)); } catch (IOException) { /* the hook closed meanwhile: nobody waits for an answer */ }
                 }
                 else await delivered.Task;
                 watch.Cancel();
                 if (kind == "PreToolUse") lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var resumed) && resumed["status"]?.GetValue<string>() == "waiting") resumed["status"] = "running";
                 Changed?.Invoke();
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) { /* EmberDeck is closing: the pipe closes with it */ }
             catch (ClaudeSessionRejectedException)
             {
                 // Expected: a hook of a session EmberDeck does not own or that belongs to another project. Not an error.
@@ -638,7 +642,7 @@ public sealed partial class ClaudeAdapter : IDisposable
     private static async Task WaitForCloseAsync(StreamReader reader, CancellationToken cancel)
     {
         try { while (await reader.ReadLineAsync(cancel) != null) { } }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { /* a broken or cancelled pipe counts as closed */ }
     }
     /// <summary>The person's decision for an approval hook.</summary>
     internal static string ApprovalAnswer(string kind, bool allow)
@@ -674,7 +678,7 @@ public sealed partial class ClaudeAdapter : IDisposable
         _stop.Cancel();
         lock (_gate)
         {
-            foreach (var process in _runs.Values) try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            foreach (var process in _runs.Values) try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already ended */ }
             foreach (var id in _telemetry.Sessions.Keys) { _broker.Invalidate(id); _broker.Invalidate(ExternalConnection(id)); }
         }
     }

@@ -31,6 +31,28 @@ public sealed class LogLevelTests
     }
 
     [Fact]
+    public void Swallowed_failures_are_level_D_without_message_and_counted_for_an_hour()
+    {
+        var area = "swallow-" + Guid.NewGuid().ToString("N")[..8];
+        var now = DateTimeOffset.UtcNow;
+        // A message can carry a path with the user name or an address: it never reaches the log.
+        var error = new IOException(@"C:\Users\<user>\data.json is in use; https://example.com/q?page=2");
+        Log.Swallow(area, error, now);
+        // Repeats within the hour are only counted (Log.Error would write again after 10 minutes).
+        Log.Swallow(area, error, now.AddSeconds(5));
+        Log.Swallow(area, error, now.AddMinutes(11));
+        Assert.Single(Lines(area));
+        Log.Swallow(area, error, now.AddMinutes(61));
+        var lines = Lines(area);
+        Assert.Equal(2, lines.Length);
+        Assert.All(lines, l => Assert.Equal("D", l["lvl"]!.GetValue<string>()));
+        Assert.All(lines, l => Assert.Equal("IOException", l["type"]!.GetValue<string>()));
+        Assert.Equal(2, lines[1]["repeated"]!.GetValue<int>());
+        Assert.All(lines, l => Assert.Null(l["detail"]));
+        Assert.DoesNotContain(lines, l => l.ToJsonString().Contains("example.com", StringComparison.Ordinal) || l.ToJsonString().Contains("data.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Lines_carry_level_and_session()
     {
         var area = "levels-" + Guid.NewGuid().ToString("N")[..8];

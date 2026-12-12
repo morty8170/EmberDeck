@@ -154,17 +154,17 @@ public sealed partial class ClaudeAdapter
                     _broker.InvalidateKey(key);
                     // No decision: Claude shows its own dialog. Nothing is written when the hook is gone or EmberDeck ends.
                     if (first != closed && !_stop.IsCancellationRequested)
-                        try { await writer.WriteLineAsync("{}"); } catch (IOException) { }
+                        try { await writer.WriteLineAsync("{}"); } catch (IOException) { /* the hook closed meanwhile: nobody waits for an answer */ }
                 }
                 else await delivered.Task;
                 watch.Cancel();
                 lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var resumed) && resumed["status"]?.GetValue<string>() == "waiting") resumed["status"] = "running";
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) { /* EmberDeck is closing: the pipe closes with it and Claude asks itself */ }
             catch (Exception ex) when (ex is ClaudeSessionRejectedException or InvalidDataException or JsonException or TimeoutException or IOException)
             {
                 // Expected: an unknown project, a malformed or slow request. No decision; Claude asks itself.
-                if (key == null) try { await writer.WriteLineAsync(ExternalRejected); } catch (Exception again) when (again is IOException or ObjectDisposedException) { }
+                if (key == null) try { await writer.WriteLineAsync(ExternalRejected); } catch (Exception again) when (again is IOException or ObjectDisposedException) { /* the hook is gone: no answer needed */ }
             }
             catch (Exception ex) { Log.Error("claude-approve", ex); }
             finally

@@ -366,6 +366,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   version, kind of installation and Windows build, numbers the lines of one run, and writes a problem that repeats only
   once every 10 minutes with the number of repeats. The diagnostic report now sums the log up per problem (how often,
   first and last time) instead of attaching the last 200 raw lines.
+- `emberdeck.log` also records failures EmberDeck works around without a message, such as a game library, a wallpaper
+  project, an avatar or a stock chart that could not be read, or an old update download that could not be removed:
+  each kind at most once an hour, with the number of repeats, so a part that is quietly missing can be traced.
 - The CPU sensor service (installation for all users) now records its last read failure; EmberDeck names it in the CPU
   temperature hint and in the diagnostic report instead of only showing no value.
 - Audio: volume, mute, default device and app changes made outside EmberDeck (volume keys, Windows settings, an app
