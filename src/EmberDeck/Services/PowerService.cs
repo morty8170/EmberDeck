@@ -8,7 +8,8 @@ public static class PowerService
 {
     public static readonly string[] Actions = ["lock", "sleep", "hibernate", "logoff", "restart", "shutdown", "displayoff"];
 
-    public static bool Run(string action)
+    /// <param name="window">EmberDeck's own window: "Bildschirme aus" is posted to it (see <see cref="DisplayOff"/>).</param>
+    public static bool Run(string action, IntPtr window = default)
     {
         switch (action)
         {
@@ -19,13 +20,19 @@ public static class PowerService
             case "logoff": return Shutdown("/l");
             case "restart": return Shutdown("/r /t 0");
             case "shutdown": return Shutdown("/s /t 0");
-            case "displayoff":
-                // All monitors into power saving; any input wakes them again.
-                SendMessage(new IntPtr(0xFFFF), 0x0112, new IntPtr(0xF170), new IntPtr(2));
-                return true;
+            case "displayoff": return DisplayOff(window);
             default: throw new InvalidOperationException("Unbekannte PC-Aktion.");
         }
     }
+
+    /// <summary>All monitors into power saving; any input wakes them again. The command goes to EmberDeck's own window as a
+    /// posted message (its default handling switches the displays off), not as a broadcast that waits for every window
+    /// on the PC: one hanging program used to freeze the dashboard. Without a window nothing is sent (a posted message
+    /// without a window would land in the thread's own queue).</summary>
+    internal static bool DisplayOff(IntPtr window) =>
+        window != IntPtr.Zero && PostMessage(window, WmSysCommand, new IntPtr(ScMonitorPower), new IntPtr(2));
+
+    internal const int WmSysCommand = 0x0112, ScMonitorPower = 0xF170;
 
     private static bool Shutdown(string arguments)
     {
@@ -36,5 +43,5 @@ public static class PowerService
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool LockWorkStation();
     [DllImport("powrprof.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetSuspendState([MarshalAs(UnmanagedType.Bool)] bool hibernate, [MarshalAs(UnmanagedType.Bool)] bool force, [MarshalAs(UnmanagedType.Bool)] bool disableWake);
-    [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 }

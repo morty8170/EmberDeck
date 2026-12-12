@@ -561,7 +561,7 @@ public partial class MainWindow : Window
                 "json.import" => ImportJson(args),
                 "theme.import" => ImportTheme(),
                 "hotkeys.set" => _hotkeys.Set(args["bindings"]),
-                "power.action" => PowerService.Run(args["action"]!.GetValue<string>()),
+                "power.action" => PowerService.Run(args["action"]!.GetValue<string>(), new WindowInteropHelper(this).Handle),
                 "profiles.list" => _slots.List(),
                 "profiles.create" => _slots.Create(args["name"]?.GetValue<string>() ?? "", args["profile"]!.ToJsonString(), args["auto"] is JsonValue auto && auto.TryGetValue<bool>(out var automatic) && automatic),
                 "profiles.switch" => _slots.Switch(args["id"]!.GetValue<string>(), args["profile"]!.ToJsonString()),
@@ -599,8 +599,10 @@ public partial class MainWindow : Window
                 "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
                 "display.apply" => ApplyDisplay(args),
-                "display.brightness" => await Task.Run(() => MonitorService.Brightness(args["id"]!.GetValue<string>(), args["value"]?.GetValue<uint>())).WaitAsync(TimeSpan.FromSeconds(5)),
-                "oled.toggle" => ToggleOled(args),
+                "display.brightness" => await (args["value"] is JsonValue brightness
+                    ? MonitorService.BrightnessChanges.SetAsync(args["id"]!.GetValue<string>(), brightness.GetValue<uint>())
+                    : Task.Run(() => MonitorService.Brightness(args["id"]!.GetValue<string>()))).WaitAsync(TimeSpan.FromSeconds(5)),
+                "oled.toggle" => await ToggleOledAsync(args),
                 "autostart.set" => SetAutostart(args),
                 "system.open" => OpenSystem(args),
                 "system.keyboard" => OpenKeyboard(),
@@ -826,7 +828,7 @@ public partial class MainWindow : Window
         if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject saved) { saved["enabled"] = false; File.WriteAllText(path, saved.ToJsonString()); }
         return true;
     }
-    private object ApplyDisplay(JsonNode args) { _oled.Stop(); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; Width = 1280; Height = 760; } return true; }
+    private object ApplyDisplay(JsonNode args) { _oled.Stop(); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
     private bool _panelMissing;
     /// <summary>
     /// Puts the window back on the configured panel. If the panel is gone (unplugged, switched off), the
@@ -890,7 +892,7 @@ public partial class MainWindow : Window
         var enabled = settings?["fullscreen"]?.GetValue<bool>() == true && settings["hideTaskbar"]?.GetValue<bool>() != false && !_panelMissing;
         TaskbarService.Apply(new WindowInteropHelper(this).Handle, enabled);
     }
-    private object ToggleOled(JsonNode args) { if (_oled.Active) _oled.Stop(); else _oled.Start(args["id"]!.GetValue<string>(), new WindowInteropHelper(this).Handle, args["key"]?.GetValue<uint>() ?? 0x4F, args["exitOnInput"]?.GetValue<bool>() ?? false); return _oled.Active; }
+    private async Task<object> ToggleOledAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(args["id"]!.GetValue<string>(), new WindowInteropHelper(this).Handle, args["key"]?.GetValue<uint>() ?? 0x4F, args["exitOnInput"]?.GetValue<bool>() ?? false); return _oled.Active; }
     /// <summary>A test copy with its own --data-dir must never take over the Windows autostart entry of the real one.</summary>
     private static bool AutostartAvailable => !AppPaths.Isolated;
     private static object SetAutostart(JsonNode args)

@@ -42,6 +42,10 @@
 
 ## Fixed
 
+- Unreleased: Full screen did not cover panels below 800 × 480 at their scaling (portrait 600 × 1024, bar panels, small
+  panels at high scaling); the window-mode minimum size stayed active.
+- Unreleased: **Screens off** waited for every window on the PC and could freeze the dashboard on a hanging program.
+- Unreleased: Quick brightness changes on a slow DDC/CI monitor could end on an older value.
 - Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
 - Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.

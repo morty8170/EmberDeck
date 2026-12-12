@@ -82,6 +82,15 @@ behaviour; a patch version (0.x.y) only fixes things.
   switched profiles, restored a backup or started over: the clean-up only looked at the profile being saved. It now
   keeps everything any profile, daily backup or kept unreadable profile still uses, waits 24 hours before removing a
   fresh choice, runs at most once an hour and removes nothing when one of these files cannot be read.
+- Full screen now covers panels smaller than 800 × 480 pixels at their Windows scaling: portrait panels such as
+  600 × 1024, bar panels lower than 480 and small panels at 150-300 % scaling got a window that stuck out of the
+  screen. The 800 × 480 minimum now only applies in window mode.
+- **Screens off** (power tile) could freeze the dashboard when another program on the PC did not respond, because
+  EmberDeck waited for every window. It now sends the command through its own window and does not wait.
+- Starting OLED protection no longer holds up the dashboard while the black window opens (up to five seconds when it
+  fails).
+- Display brightness (DDC/CI): moving the slider quickly on a slow monitor could end on an older value. Changes now go
+  to each monitor one at a time and the newest value always wins.
 
 ## [0.25.2] - 2026-12-12
 
