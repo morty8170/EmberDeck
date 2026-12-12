@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- The linked setup engine (Setup\Engine.cs) targets .NET Framework 4.8, where ServicePointManager and
+         CreateFromSignedFile are the right APIs; only this net10 test build calls them obsolete. -->
+    <NoWarn>$(NoWarn);SYSLIB0014;SYSLIB0057</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
