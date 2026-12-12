@@ -669,3 +669,5 @@
 @container deck-widget (max-height: 229px) {
   .app .limit-text small.limit-forecast { display: none; }
 }
+/* Approval preview: files beyond the listed ones are counted, never silently left out. */
+.approval-diff .approval-diff-more { margin: 0; font-size: calc(13px * var(--font-scale)); font-weight: 600; color: #f0b45c; }

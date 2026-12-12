@@ -184,7 +184,8 @@ Codex then runs commands inside the project folder in its own sandbox **without 
 when a command needs more (network access, writing outside the project). How strictly that sandbox works on your
 Windows version is up to Codex. Requests EmberDeck does not support (for example extra permissions) are declined and
 shown as a notification. When Codex reports that a request was settled elsewhere, its card is marked out of date.
-File approvals show the changed lines (old in red, new in green) above the full details.
+File approvals show the changed lines (old in red, new in green) above the full details; files without a readable
+preview are listed with a note, and from 21 files on the rest is counted ("… 5 more files, only in the details").
 
 **Codex retries:** when Codex reports an error it will retry itself, the task stays **running** and the error is only
 shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.

@@ -22,7 +22,7 @@ import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { locale, t } from "./i18n";
 import { useDemand } from "./featureHooks";
 import { codexContextTokens, limitsFreshness } from "./agentLimits";
-import { changePreview } from "./approvalPreview";
+import { changePreview, omittedFiles } from "./approvalPreview";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
   const { snapshot, run, toast, profile, update } = useDeck();
@@ -483,6 +483,7 @@ export function RequestDialog({
   };
   const summary = describeRequest(request);
   const preview = changePreview(request);
+  const omitted = omittedFiles(request);
   return (
     <Dialog
       title={
@@ -509,19 +510,20 @@ export function RequestDialog({
         {summary.reason && <p>{summary.reason}</p>}
         {summary.where && <small>{t("in")}{" "}{summary.where}</small>}
       </div>}
-      {preview.length > 0 && (
+      {(preview.length > 0 || omitted > 0) && (
         <div className="approval-diff" aria-label={t("Änderungsvorschau")}>
           {preview.map((f, i) => (
             <div key={i} className="approval-diff-file">
-              {f.path && <strong className="mono">{f.path}</strong>}
-              <pre>
+              <strong className="mono">{f.path ?? t("Datei ohne Pfadangabe")}</strong>
+              {f.noPreview ? <small className="muted">{t("Keine Vorschau – Inhalt nur in den Details")}</small> : <pre>
                 {f.lines.map((line, j) => (
                   <span key={j} className={`diff-${line.kind}`}>{line.kind === "add" ? "+ " : line.kind === "del" ? "- " : "  "}{line.text}{"\n"}</span>
                 ))}
-              </pre>
+              </pre>}
               {f.more > 0 && <small className="muted">{t("… {n} weitere Zeilen in den Details", { n: f.more })}</small>}
             </div>
           ))}
+          {omitted > 0 && <p className="approval-diff-more">{omitted === 1 ? t("… 1 weitere Datei, nur in den Details") : t("… {n} weitere Dateien, nur in den Details", { n: omitted })}</p>}
         </div>
       )}
       {request.stale ? (
@@ -561,7 +563,7 @@ export function RequestDialog({
         <p className="info-box">
           {t("Diese MCP-Anfrage benötigt eine Oberfläche, die das angeforderte Formular oder die Verifikation unterstützt. Hier sind nur Ablehnen und Abbrechen verfügbar.")}</p>
       )}
-      <details open={!questions.length && !summary}>
+      <details open={(!questions.length && !summary) || omitted > 0 || preview.some((f) => f.noPreview)}>
         <summary>{t("Genaue Aktion und betroffene Daten")}</summary>
         <pre className="request-payload">
           {JSON.stringify(request.payload, null, 2)}

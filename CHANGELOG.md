@@ -36,7 +36,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   a second per tool for EmberDeck; existing entries are updated once. Tasks started from EmberDeck only run the
   approval and question hooks and show the tokens of their latest turn in the AI Center.
 - File approvals of Codex and Claude Code (optional) show the changed lines (old in red, new in green) above the full
-  details. Requests Codex makes that EmberDeck does not support are still declined, now with a notification, and a
+  details. Files without a readable preview are still listed, more than 20 files are counted, and lines inside a
+  change that look like diff headers (`--- x`, `+++ y`) stay visible. Requests Codex makes that EmberDeck does not support are still declined, now with a notification, and a
   Codex request settled elsewhere is marked out of date on the panel.
 - Agent status and answers appear on the panel right away instead of with the next 2-second update; the lists of
   agent sessions no longer grow over days of uptime, and observed Claude sessions send only the end of their last
