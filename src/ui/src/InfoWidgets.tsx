@@ -9,6 +9,7 @@ import type { Widget } from "./types";
 import { expiredMarketMarkers, seriesChange, sparkline, withImages } from "./featureConfig";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
+import { startPolling } from "./polling";
 
 /* ===================================== News ===================================== */
 type NewsItem = { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; imagePending?: boolean; published: number };
@@ -59,11 +60,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
       if (pictures) setData((current) => current ? { ...current, items: withImages(current.items, pictures) } : current);
     }
   };
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), refresh * 60_000);
-    return () => window.clearInterval(timer);
-  }, [feedKey, refresh, images]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => startPolling(() => void load(), refresh * 60_000), [feedKey, refresh, images]); // eslint-disable-line react-hooks/exhaustive-deps
   const readSet = useMemo(() => new Set(read), [read]);
   const markRead = (ids: string[]) => setRead([...new Set([...ids, ...read])].slice(0, 800));
   const categories = [...new Set(feeds.map((f) => f.category).filter((x): x is string => !!x))];
@@ -175,9 +172,8 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
     if (!symbols.length) return;
     let live = true;
     const load = () => void run<QuoteResult>("markets.quotes", { symbols: symbols.map((s) => ({ kind: s.kind, symbol: s.symbol })), currency, range }).then((r) => { if (live && r) setData(r); });
-    load();
-    const timer = window.setInterval(load, 300_000);
-    return () => { live = false; window.clearInterval(timer); };
+    const stop = startPolling(load, 300_000);
+    return () => { live = false; stop(); };
   }, [key, run]); // eslint-disable-line react-hooks/exhaustive-deps
   // Price alerts: one notice per symbol, direction and day while the widget is shown.
   useEffect(() => {

@@ -2,7 +2,7 @@
 // tools, wallpaper engines and driver helpers. "smart" (default) keeps the mixer to what people adjust: the running
 // game, voice chat, music players, browsers and anything else that is playing right now, minus known background
 // tools. Apps can be pinned or hidden from the widget itself (gear button); "all" shows every session.
-import type { AudioSession, Widget } from "./types";
+import type { AudioDevice, AudioSession, Widget } from "./types";
 
 export type MixerMode = "smart" | "all";
 export interface MixerFilter { mode?: MixerMode; pinned?: string[]; hidden?: string[] }
@@ -30,6 +30,29 @@ export function mixerApps(sessions: AudioSession[], filter: MixerFilter = {}, ga
   const shown = sessions.filter(show);
   return { shown, hidden: new Set(sessions.filter((s) => !show(s)).map((s) => appKey(s.name))).size };
 }
+
+/** One group per app and output device: some apps (Discord, browsers) have several sessions; an app routed to another
+ *  output in the Windows app volume settings is its own group, so changes go to the device it plays on. */
+export function appGroups<T extends Pick<AudioSession, "name" | "deviceId">>(sessions: T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const session of sessions) {
+    const key = `${appKey(session.name)}\n${session.deviceId}`;
+    groups.set(key, [...(groups.get(key) ?? []), session]);
+  }
+  return [...groups.values()];
+}
+
+/** The microphones "Mikro stumm" covers: the default one and, when Windows uses another for calls (communications
+ *  role: Discord, Teams), that one too. Muted only when every one of them is muted; never "muted" while one is open. */
+export function microphones(devices: AudioDevice[] = []): { devices: AudioDevice[]; muted: boolean } {
+  const capture = devices.filter((d) => d.flow === "Capture");
+  const found = [capture.find((d) => d.active), capture.find((d) => d.communications)];
+  const mics = found.filter((d, i): d is AudioDevice => !!d && found.indexOf(d) === i);
+  return { devices: mics, muted: mics.length > 0 && mics.every((d) => d.mute) };
+}
+
+/** The audio.set arguments that bring every one of these microphones to `mute`. */
+export const micMuteCalls = (mics: AudioDevice[], mute: boolean) => mics.filter((d) => d.mute !== mute).map((d) => ({ deviceId: d.id, mute }));
 
 /** All apps with a session, one entry per app, for the chooser on the widget. */
 export function mixerAppNames(sessions: AudioSession[]): string[] {

@@ -5,7 +5,9 @@ namespace EmberDeck.Tests;
 
 public sealed class AudioDefaultTests
 {
-    [Fact]
+    // SetDefault writes all three roles (console, multimedia, communications): a different communications device of
+    // the person running the tests would be replaced. Opt-in only, see DeviceFactAttribute.
+    [DeviceFact]
     public void SettingTheCurrentDefaultAgainKeepsItAndUsesTheWindowsInterface()
     {
         string current;

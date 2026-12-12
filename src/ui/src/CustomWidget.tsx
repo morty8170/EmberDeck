@@ -13,6 +13,7 @@ import { demandsOf } from "./custom";
 import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, usesPing, validCustom, validTemplate,
   type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
+import { useApplyAudioProfile } from "./AudioProfilesPanel";
 
 export const deckActionEvent = "emberdeck:action";
 
@@ -21,7 +22,8 @@ const confirmPower = new Set(["lock", "sleep", "hibernate", "logoff", "restart",
 
 /** Runs an action of a block (or a widget's long press). Returns a power action that still needs confirmation. */
 export function useActionRunner() {
-  const { profile, run } = useDeck();
+  const { profile, run, toast } = useDeck();
+  const applyAudio = useApplyAudioProfile();
   const [ask, setAsk] = useState<{ title: string; subtitle: string; label: string; danger: boolean; go: () => void } | null>(null);
   const execute = (action: Action | undefined) => {
     if (!action) return;
@@ -48,6 +50,12 @@ export function useActionRunner() {
         const go = () => void run("power.action", { action: action.action });
         if (confirmPower.has(action.action)) setAsk({ title: `${powerTitles[action.action]}?`, subtitle: t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen."), label: powerTitles[action.action], danger: true, go });
         else go();
+        return;
+      }
+      case "audio": {
+        const target = profile.settings.audioProfiles?.find((p) => p.id === action.profile);
+        if (target) void applyAudio(target);
+        else toast(t("Dieses Audioprofil gibt es nicht mehr."));
         return;
       }
     }
@@ -194,16 +202,22 @@ function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSo
 }
 export function ActionPicker({ label, value, onChange }: { label: string; value?: Action; onChange: (a: Action | undefined) => void }) {
   const { profile, snapshot } = useDeck();
+  const audioProfiles = profile.settings.audioProfiles ?? [];
   const kind = value?.kind ?? "";
   return <div className="cw-picker"><span className="cw-picker-label">{label}</span>
     <select aria-label={label} value={kind} onChange={(e) => {
       const k = e.target.value;
       onChange(!k ? undefined : k === "deck" ? { kind: "deck", action: "micMute" } : k === "shortcut" ? { kind: "shortcut", id: profile.shortcuts[0]?.id ?? "" }
-        : k === "ha" ? { kind: "ha", entity: snapshot.haControls?.[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" } : { kind: "power", action: "lock" });
+        : k === "ha" ? { kind: "ha", entity: snapshot.haControls?.[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" }
+        : k === "audio" ? { kind: "audio", profile: audioProfiles[0]?.id ?? "" } : { kind: "power", action: "lock" });
     }}>
       <option value="">{t("Keine")}</option><option value="deck">{t("EmberDeck-Aktion")}</option><option value="shortcut">{t("Shortcut")}</option>
       <option value="ha">{t("Home Assistant schalten")}</option><option value="url">{t("Webseite öffnen")}</option><option value="power">{t("PC-Aktion")}</option>
+      <option value="audio" disabled={!audioProfiles.length && kind !== "audio"}>{audioProfiles.length ? t("Audioprofil") : t("Audioprofil (erst im Mixer anlegen)")}</option>
     </select>
+    {value?.kind === "audio" && <select aria-label={t("Audioprofil")} value={value.profile} onChange={(e) => onChange({ kind: "audio", profile: e.target.value })}>
+      {!audioProfiles.some((p) => p.id === value.profile) && <option value={value.profile}>{t("fehlt")}</option>}
+      {audioProfiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
     {value?.kind === "deck" && <select aria-label={t("Aktion")} value={value.action} onChange={(e) => onChange({ kind: "deck", action: e.target.value as HotkeyAction })}>
       {Object.entries(hotkeyActions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
     {value?.kind === "shortcut" && <select aria-label={t("Shortcut")} value={value.id} onChange={(e) => onChange({ kind: "shortcut", id: e.target.value })}>
@@ -307,7 +321,7 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
         {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Beim Tippen")} value={block.action} onChange={(action) => setBlock({ action })} />}
         {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Lang drücken")} value={block.longAction} onChange={(longAction) => setBlock({ longAction })} />}
         {block.type !== "image" && <><h4>{t("Regeln")}</h4><RulesEditor rules={block.rules ?? []} onChange={(rules) => setBlock({ rules: rules.length ? rules : undefined })} /></>}
-        {block.action && <p className="muted">{t("Aktion:")}{" "}{actionLabel(block.action, profile.shortcuts)}</p>}
+        {block.action && <p className="muted">{t("Aktion:")}{" "}{actionLabel(block.action, profile.shortcuts, profile.settings.audioProfiles)}</p>}
       </div>
     </div>}
     <div className="section-divider" />

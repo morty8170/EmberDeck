@@ -16,6 +16,7 @@ import { useElementSize } from "./featureHooks";
 import { ago, useOpenLink } from "./InfoWidgets";
 import { ReposSetup } from "./WidgetSetup";
 import { locale, t } from "./i18n";
+import { startPolling } from "./polling";
 
 type Run = { name?: string; status?: string; conclusion?: string | null; branch?: string; at?: number; url?: string };
 export type RepoSummary = {
@@ -54,11 +55,7 @@ function useRepos(widget: Widget) {
     finally { setLoading(false); }
   };
   const key = repos.join(",");
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), Math.max(5, refresh) * 60_000);
-    return () => window.clearInterval(timer);
-  }, [key, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => startPolling(() => void load(), Math.max(5, refresh) * 60_000), [key, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   return { repos, data, loading, load };
 }
 

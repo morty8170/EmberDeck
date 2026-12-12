@@ -79,6 +79,10 @@ public partial class MainWindow : Window
         _media.Changed += () => Dispatcher.BeginInvoke(() => PushMediaAsync().Forget("media-push"));
         // Visualizer bands (~20/s) go straight to the dashboard as a small event, not into the snapshot.
         _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => Emit("spectrum", bands));
+        // Audio changes reported by Windows (volume keys, another default device, an app starting) go out at once; the
+        // regular update then reads audio only every 30 s as a safety net (AudioService.Current).
+        _audio.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) PushAudio(); });
+        _audio.Watch();
         // Discord events: speaking is pushed as a tiny patch; member or channel changes re-read the voice state.
         _discordConnection.SpeakingChanged += () => Dispatcher.BeginInvoke(() =>
         {
@@ -111,7 +115,7 @@ public partial class MainWindow : Window
         SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
-            _closed = true; _timer.Stop(); _spectrum.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
+            _closed = true; _timer.Stop(); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
@@ -313,7 +317,8 @@ public partial class MainWindow : Window
             state["claude"] = Try("claude", () => _claude.Snapshot(), null);
             state["update"] = Try("update", () => _updates.Snapshot(), null);
             // Core Audio off the UI thread (thread pool = MTA), with the same time limit and single run as the sensors.
-            var audio = await BoundedAsync("audio", _audioRead is { IsCompleted: false } ? _audioRead : _audioRead = Task.Run<JsonNode?>(() => _audio.Read()), null);
+            // Current() reads Windows again only after a reported change or every 30 s (safety net), else the cached state.
+            var audio = await BoundedAsync("audio", _audioRead is { IsCompleted: false } ? _audioRead : _audioRead = Task.Run<JsonNode?>(() => _audio.Current()), null);
             if (audio != null) state["audio"] = audio;
             else if (_snapshot["audio"] is JsonNode lastAudio && !Stale("audio")) state["audio"] = lastAudio.DeepClone();
             else state["audioError"] = "Windows-Audio ist nicht verfügbar.";
@@ -686,6 +691,7 @@ public partial class MainWindow : Window
                 "audio.set" => SetAudio(args),
                 "cursor.touch" => TouchEnded(),
                 "audio.default" => SetDefaultAudio(args),
+                "audio.profile" => await ApplyAudioProfileAsync(args),
                 "media.control" => await ControlMediaAsync(args),
                 "audio.spectrum" => SetSpectrum(args),
                 "network.ping" => SetPing(args),
@@ -921,6 +927,8 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("audio-push", ex); }
     }
     private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(args["deviceId"]!.GetValue<string>()); PushAudio(); return true; }
+    // Several Windows audio calls in a row: off the UI thread.
+    private async Task<object> ApplyAudioProfileAsync(JsonNode args) { var result = await Task.Run(() => _audio.ApplyProfile(args)); PushAudio(); return result; }
     private static async Task<object> RunShortcutAsync(JsonNode args) { await LauncherService.RunAsync(args); return true; }
     private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
     private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(args["sessionId"]!.GetValue<string>()); return true; }

@@ -16,7 +16,7 @@ namespace EmberDeck.Services;
 /// refresh token stays in the Windows credential store. Controlling playback, the queue and devices needs Spotify
 /// Premium; reading the library works without. The universal Windows media control is not touched by any of this.
 /// </summary>
-public sealed class SpotifyService : IDisposable
+public sealed partial class SpotifyService : IDisposable
 {
     public const int CallbackPort = 43819;
     public static string RedirectUri => $"http://127.0.0.1:{CallbackPort}/callback";
@@ -29,6 +29,7 @@ public sealed class SpotifyService : IDisposable
     private readonly Dictionary<string, DateTimeOffset> _paused = [];
     private readonly SpotifyLists _lists = new();
     private readonly LikedCache _liked = new();
+    private readonly SharedReads _shared = new();
     /// <summary>The access token and until when it is used; replaced as a whole, so no caller sees half of it.</summary>
     private sealed record AccessToken(string Value, DateTimeOffset Until);
     private volatile AccessToken? _access;
@@ -100,7 +101,7 @@ public sealed class SpotifyService : IDisposable
     /// account signs in.</summary>
     private void ForgetAccount()
     {
-        _lists.Clear(); _liked.Clear();
+        _lists.Clear(); _liked.Clear(); _shared.Clear();
         lock (_paused) _paused.Clear();
         lock (_covers) _covers.Clear();
         _profileAsked = false;
@@ -179,10 +180,12 @@ public sealed class SpotifyService : IDisposable
 
     private async Task StoreTokensAsync(HttpResponseMessage response)
     {
-        var data = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 100_000));
+        var data = TryParse(await SafeHttp.ReadLimitedAsync(response.Content, 100_000));
         if (!response.IsSuccessStatusCode || data?["access_token"]?.GetValue<string>() is not { } access)
         {
             if (data?["error"]?.GetValue<string>() == "invalid_grant") { CredentialStore.Delete("spotify-refresh"); throw new InvalidDataException("Die Spotify-Anmeldung ist abgelaufen. Bitte neu verbinden."); }
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new InvalidDataException("Spotify bittet um eine kurze Pause.");
+            if (Unreachable(response.StatusCode)) throw new InvalidDataException("Spotify ist gerade nicht erreichbar.");
             throw new InvalidDataException("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.");
         }
         if (data["refresh_token"]?.GetValue<string>() is { Length: > 0 } refresh) CredentialStore.Write("spotify-refresh", refresh);
@@ -232,15 +235,16 @@ public sealed class SpotifyService : IDisposable
         using var response = await _http.SendAsync(request);
         if (response.StatusCode == HttpStatusCode.NoContent || response.StatusCode == HttpStatusCode.Accepted) return null;
         var bytes = await SafeHttp.ReadLimitedAsync(response.Content, 3_000_000);
-        var data = bytes.Length == 0 ? null : JsonNode.Parse(bytes);
-        if (response.IsSuccessStatusCode) return data;
+        if (response.IsSuccessStatusCode) return bytes.Length == 0 ? null : JsonNode.Parse(bytes);
+        // Error bodies are not always JSON (an HTML page, an empty 503): then the status alone decides.
+        var data = TryParse(bytes);
         var reason = data?["error"]?["reason"]?.GetValue<string>();
         // Only Spotify's own reason marks the account as without Premium; another 403 on the player keeps the state open.
         if (reason == "PREMIUM_REQUIRED") { _premium = false; throw new InvalidDataException("Steuern über Spotify braucht Spotify Premium."); }
         if (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Spotify hat die Steuerung abgelehnt (Premium nötig oder Gerät eingeschränkt).");
         if (reason == "NO_ACTIVE_DEVICE" || response.StatusCode == HttpStatusCode.NotFound && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.");
         if (response.StatusCode == HttpStatusCode.Unauthorized) { _access = null; throw new InvalidDataException("Spotify lehnt den Zugang ab. Bitte neu verbinden."); }
-        if (response.StatusCode == HttpStatusCode.Forbidden) throw new InvalidDataException("Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).");
+        if (response.StatusCode == HttpStatusCode.Forbidden) throw SpotifyRefused.Create(response.StatusCode, "Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).");
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             var now = DateTimeOffset.UtcNow;
@@ -249,8 +253,20 @@ public sealed class SpotifyService : IDisposable
             Log.Error("spotify-pause", new InvalidDataException("Spotify 429"), $"{endpoint} {Math.Round(wait.TotalSeconds)}s");
             throw new InvalidDataException(PauseMessage(now + wait, now));
         }
-        throw new InvalidDataException($"Spotify antwortet mit Fehler {(int)response.StatusCode}.");
+        throw SpotifyRefused.Create(response.StatusCode, ErrorMessage(response.StatusCode));
     }
+
+    /// <summary>A response body as JSON, or null when it is empty or not JSON.</summary>
+    internal static JsonNode? TryParse(byte[] bytes)
+    {
+        if (bytes.Length == 0) return null;
+        try { return JsonNode.Parse(bytes); }
+        catch (JsonException) { return null; }
+    }
+    /// <summary>Spotify's servers have a problem (5xx), not the request.</summary>
+    internal static bool Unreachable(HttpStatusCode status) => (int)status >= 500;
+    /// <summary>What the person reads for an error status without a more specific reason.</summary>
+    internal static string ErrorMessage(HttpStatusCode status) => Unreachable(status) ? "Spotify ist gerade nicht erreichbar." : $"Spotify antwortet mit Fehler {(int)status}.";
 
     private async Task ProfileAsync()
     {
@@ -267,6 +283,7 @@ public sealed class SpotifyService : IDisposable
         switch (part)
         {
             case "player":
+                return await _shared.GetAsync("player", async () =>
                 {
                     var player = await CallAsync(HttpMethod.Get, "me/player?additional_types=episode");
                     var item = player?["item"];
@@ -283,14 +300,15 @@ public sealed class SpotifyService : IDisposable
                             catch (InvalidDataException) { }
                     }
                     return new { active = player != null, playing = player?["is_playing"]?.GetValue<bool>() == true, device = Device(player?["device"]), track = Track(item, await CoverAsync(item)), liked, premium = _premium, user = _user };
-                }
+                });
             case "queue":
+                return await _shared.GetAsync("queue", async () =>
                 {
                     var queue = await CallAsync(HttpMethod.Get, "me/player/queue");
                     var items = new List<object?>();
                     foreach (var t in queue?["queue"]?.AsArray().Take(20) ?? []) items.Add(Track(t, await CoverAsync(t)));
                     return new { current = Track(queue?["currently_playing"], await CoverAsync(queue?["currently_playing"])), items };
-                }
+                });
             case "playlists":
                 return await ListAsync("playlists", async () =>
                 {
@@ -329,6 +347,8 @@ public sealed class SpotifyService : IDisposable
                     foreach (var p in found?["playlists"]?["items"]?.AsArray().Where(p => p != null) ?? []) playlists.Add(new { uri = p?["uri"]?.GetValue<string>(), name = p?["name"]?.GetValue<string>(), owner = p?["owner"]?["display_name"]?.GetValue<string>(), cover = await CoverUrlAsync(p?["images"]) });
                     return new { items, playlists };
                 }
+            case "playlist":
+                return await PlaylistAsync(query);
             default: throw new InvalidDataException("Unbekannte Spotify-Ansicht.");
         }
     }
@@ -336,9 +356,14 @@ public sealed class SpotifyService : IDisposable
     /// <summary>Playback actions (Premium): play a playlist or track, add to the queue, switch the device, like/unlike.</summary>
     public async Task<object?> ActAsync(JsonNode args)
     {
-        var result = await ActOnceAsync(args);
-        if (args["action"]?.GetValue<string>() is "play" or "queue" or "device") _premium = true; // control worked
-        return result;
+        // Player and queue change with every action: the next read asks Spotify again.
+        try
+        {
+            var result = await ActOnceAsync(args);
+            if (args["action"]?.GetValue<string>() is "play" or "queue" or "device") _premium = true; // control worked
+            return result;
+        }
+        finally { _shared.Clear(); }
     }
     private async Task<object?> ActOnceAsync(JsonNode args)
     {
@@ -348,6 +373,8 @@ public sealed class SpotifyService : IDisposable
         {
             case "play":
                 if (Valid(uri, "playlist", "album", "artist")) await CallAsync(HttpMethod.Put, "me/player/play", new { context_uri = uri });
+                // A song tapped in an opened playlist plays inside that playlist: next, previous and shuffle as in the Spotify app.
+                else if (args["context"] is JsonValue context && context.TryGetValue<string>(out var contextUri)) await CallAsync(HttpMethod.Put, "me/player/play", ContextPlay(contextUri, uri));
                 else if (Valid(uri, "track", "episode"))
                 {
                     // A song tapped in a list (liked songs) plays on with the songs after it, like in the Spotify app.
@@ -425,6 +452,32 @@ internal sealed class LikedCache(Func<DateTimeOffset>? clock = null)
 }
 
 /// <summary>
+/// Player and queue for several places at once (heart, media widget, Spotify library): a request that is still running
+/// is shared, and an answer from a request started less than <see cref="Fresh"/> ago is used again, so Spotify's strict
+/// limit for own apps is not spent twice. Failures are not kept; actions clear everything.
+/// </summary>
+internal sealed class SharedReads(Func<DateTimeOffset>? clock = null)
+{
+    public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(10);
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
+    private readonly Dictionary<string, (Task<object> Task, DateTimeOffset At)> _reads = [];
+
+    public Task<object> GetAsync(string part, Func<Task<object>> load)
+    {
+        lock (_reads)
+        {
+            if (_reads.TryGetValue(part, out var known) && (!known.Task.IsCompleted || (known.Task.IsCompletedSuccessfully && _now() - known.At < Fresh)))
+                return known.Task;
+            var task = load();
+            _reads[part] = (task, _now());
+            return task;
+        }
+    }
+
+    public void Clear() { lock (_reads) _reads.Clear(); }
+}
+
+/// <summary>
 /// The last library lists that loaded (liked songs, recently played, playlists). A list younger than <see cref="Fresh"/>
 /// comes from memory, so switching tabs does not ask Spotify again. When loading fails (Spotify pauses the endpoint, no
 /// connection) and a list is known, that list comes back with the reason in <c>stale</c> and its time in <c>at</c>,
@@ -448,7 +501,7 @@ internal sealed class SpotifyLists(Func<DateTimeOffset>? clock = null)
             lock (_lists) _lists[part] = (items, _now(), true);
             return new { items };
         }
-        catch (Exception ex) when (has && ex is InvalidDataException or HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (has && ex is InvalidDataException or HttpRequestException or TaskCanceledException or JsonException)
         {
             return new { items = known.Items, stale = ex is InvalidDataException ? ex.Message : "Spotify ist gerade nicht erreichbar.", at = known.At };
         }

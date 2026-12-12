@@ -12,6 +12,7 @@ import { openGuidePage } from "./GuidePage";
 import { usePingDemand } from "./pingDemand";
 import { useCardSize, useDemand } from "./featureHooks";
 import { eventTime } from "./calendarTime";
+import { startPolling } from "./polling";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -190,10 +191,9 @@ export function CalendarWidget() {
       setEvents(Array.isArray(list) ? list : []);
       setFailed(!Array.isArray(result) && Array.isArray(result?.failed) ? result.failed : []);
     });
-    load();
-    const timer = setInterval(() => { load(); setNow(Date.now()); }, 300_000);
+    const stop = startPolling(() => { load(); setNow(Date.now()); }, 300_000);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
-    return () => { live = false; clearInterval(timer); clearInterval(tick); };
+    return () => { live = false; stop(); clearInterval(tick); };
   }, [connected, calendars, run]);
   if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")} action={() => openGuidePage("ha")} />;
   if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
@@ -232,9 +232,8 @@ export function WindowsWidget() {
   useEffect(() => {
     let live = true;
     const load = () => void run<WindowEntry[]>("windows.list").then((list) => { if (live) setWindows(Array.isArray(list) ? list : []); });
-    load();
-    const timer = setInterval(load, 4000);
-    return () => { live = false; clearInterval(timer); };
+    const stop = startPolling(load, 4000);
+    return () => { live = false; stop(); };
   }, [run]);
   const other = snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
   if (windows === null) return <Empty icon={LoaderCircle} title={t("Fenster werden gesucht …")} />;

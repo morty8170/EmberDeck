@@ -344,7 +344,10 @@ shows owned but not installed games in the [game library](#games-and-fps).
 **What you get:** the media view keeps working with every player through Windows' media controls. With the optional
 Spotify connection, a heart next to the playing Spotify track (Media view and **Media** widget) adds it to or removes
 it from your liked songs, and **Open Spotify library** adds the queue, playlists with covers, **Liked songs** (play,
-queue, remove; a tapped song plays on with the ones after it), **Last played**, search and switching the playback device. On the **Media** widget these appear where
+queue, remove; a tapped song plays on with the ones after it), **Last played**, search and switching the playback device.
+Tapping a playlist (under **Playlists** or in the search) opens it: **Play all** plays the whole playlist, and a tapped
+song plays inside the playlist, so next, previous and shuffle work as in the Spotify app. The list shows the first 200
+songs and has a filter field. On the **Media** widget these appear where
 the card has room: the heart from 240 px width, the library button from 320 px, and on large cards (640 px high) the
 next three tracks of the queue.
 
@@ -362,5 +365,10 @@ account.
 
 **Limits (set by Spotify):** apps in development mode can be used by at most 5 people whom you add in the dashboard,
 and the app owner needs **Spotify Premium**. Playing, the queue and switching devices need Premium for the listening
-account too. Search shows at most 10 results per kind. Spotify changed its Web API for such apps in 2026 and may change
-it again.
+account too. Search shows at most 10 results per kind. Since February 2026 Spotify shows such apps the songs only of
+playlists you own or collaborate on; for other playlists (including Spotify's own editorial playlists) EmberDeck says
+so and offers **Play all** instead. Spotify changed its Web API for such apps in 2026 and may change it again. Spotify
+counts requests per developer account and does not publish the limits. To save that allowance, the heart, the **Media**
+widget and the library share one request for the playing track and the queue (reused for 10 seconds), a playlist's
+songs are read only when you open it (kept for a minute), and nothing is asked while the deck is hidden. When Spotify
+does not answer, the heart simply stays away instead of showing an error every 30 seconds.

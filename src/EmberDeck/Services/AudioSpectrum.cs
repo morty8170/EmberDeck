@@ -18,31 +18,63 @@ public sealed class AudioSpectrum : IDisposable
     private readonly Lock _gate = new();
     private readonly float[] _ring = new float[Size];
     private int _write;
-    private WasapiLoopbackCapture? _capture;
+    private IWaveIn? _capture;
+    private string? _device;
     private DateTimeOffset _leaseUntil, _lastEmit;
     private int _sampleRate = 48000;
+    private readonly Func<string?> _defaultDevice;
+    private readonly Func<IWaveIn> _open;
     public event Action<float[]>? Bands;
 
-    /// <summary>Starts the capture (if needed) or stops it; a start renews the lease.</summary>
+    // System-wide loopback of the default output.
+    public AudioSpectrum() : this(DefaultOutput, () => new WasapiLoopbackCapture()) { }
+    /// <summary>For tests: where the default output's id comes from and how a capture is opened.</summary>
+    internal AudioSpectrum(Func<string?> defaultDevice, Func<IWaveIn> open) { _defaultDevice = defaultDevice; _open = open; }
+
+    private static string? DefaultOutput()
+    {
+        try
+        {
+            using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.Role.Multimedia);
+            return device.ID;
+        }
+        catch (System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    /// <summary>Starts the capture (if needed) or stops it; a start renews the lease. When the default output changed
+    /// since the capture started (headset instead of speakers), the old, now silent device is left for the new one.</summary>
     public void Request(bool enabled)
     {
+        IWaveIn? old;
         lock (_gate)
         {
-            if (!enabled) { StopLocked(); return; }
-            _leaseUntil = DateTimeOffset.UtcNow.AddSeconds(10);
-            if (_capture != null) return;
-            try
+            if (!enabled) old = DetachLocked();
+            else
             {
-                // System-wide loopback of the default output.
-                var capture = new WasapiLoopbackCapture();
-                _sampleRate = capture.WaveFormat.SampleRate;
-                capture.DataAvailable += OnData;
-                capture.RecordingStopped += (_, e) => { if (e.Exception != null) Log.Error("audio-spectrum", e.Exception); lock (_gate) if (_capture == capture) { _capture.Dispose(); _capture = null; } };
-                capture.StartRecording();
-                _capture = capture;
+                _leaseUntil = DateTimeOffset.UtcNow.AddSeconds(10);
+                var device = _defaultDevice();
+                if (_capture != null && (device == null || device == _device)) return;
+                old = DetachLocked();
+                StartLocked(device);
             }
-            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException) { Log.Error("audio-spectrum", ex); }
         }
+        // Outside the lock: stopping waits for the capture thread, which may be waiting for the lock in OnData.
+        Release(old);
+    }
+
+    private void StartLocked(string? device)
+    {
+        try
+        {
+            var capture = _open();
+            _sampleRate = capture.WaveFormat.SampleRate;
+            capture.DataAvailable += OnData;
+            capture.RecordingStopped += (_, e) => { if (e.Exception != null) Log.Error("audio-spectrum", e.Exception); lock (_gate) if (_capture == capture) { _capture.Dispose(); _capture = null; _device = null; } };
+            capture.StartRecording();
+            _capture = capture; _device = device;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException) { Log.Error("audio-spectrum", ex); }
     }
 
     private void OnData(object? sender, WaveInEventArgs e)
@@ -52,7 +84,12 @@ public sealed class AudioSpectrum : IDisposable
         {
             if (_capture == null || sender != _capture) return;
             // Lease over: stop from another thread (disposing the capture on its own thread would wait for itself).
-            if (DateTimeOffset.UtcNow > _leaseUntil) { var expired = _capture; ThreadPool.QueueUserWorkItem(_ => { lock (_gate) if (_capture == expired) StopLocked(); }); return; }
+            if (DateTimeOffset.UtcNow > _leaseUntil)
+            {
+                var expired = _capture;
+                ThreadPool.QueueUserWorkItem(_ => { IWaveIn? old = null; lock (_gate) if (_capture == expired) old = DetachLocked(); Release(old); });
+                return;
+            }
             var format = _capture.WaveFormat;
             if (format.Encoding != WaveFormatEncoding.IeeeFloat || format.BitsPerSample != 32) return;
             var channels = format.Channels;
@@ -95,14 +132,20 @@ public sealed class AudioSpectrum : IDisposable
         return bands;
     }
 
-    private void StopLocked()
+    /// <summary>Takes the running capture out (its late data is ignored); <see cref="Release"/> stops it outside the lock.</summary>
+    private IWaveIn? DetachLocked()
     {
-        var capture = _capture; _capture = null;
+        var capture = _capture; _capture = null; _device = null;
+        if (capture != null) capture.DataAvailable -= OnData;
+        return capture;
+    }
+
+    private static void Release(IWaveIn? capture)
+    {
         if (capture == null) return;
-        capture.DataAvailable -= OnData;
         try { capture.StopRecording(); } catch (InvalidOperationException) { }
         capture.Dispose();
     }
 
-    public void Dispose() { lock (_gate) StopLocked(); }
+    public void Dispose() { IWaveIn? old; lock (_gate) old = DetachLocked(); Release(old); }
 }

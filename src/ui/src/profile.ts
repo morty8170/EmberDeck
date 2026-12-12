@@ -20,6 +20,7 @@ import {markImportedAction, markImportedCustom, sampleCustom, validAction, valid
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
+import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {validFeatureConfig} from "./featureConfig";
 import {validGameSettings} from "./gameLibrary";
@@ -376,6 +377,7 @@ const settingRules: SettingRule[] = [
   ["clock24", (s) => s.clock24 === undefined || typeof s.clock24 === "boolean"],
   ["widgetTemplates", (s) => s.widgetTemplates === undefined || (Array.isArray(s.widgetTemplates) && s.widgetTemplates.length <= 40 && s.widgetTemplates.every(validTemplate)),
     (s) => { s.widgetTemplates = keepValid<WidgetTemplate>(s.widgetTemplates, validTemplate, 40); }],
+  ["audioProfiles", (s) => validAudioProfiles(s.audioProfiles), (s) => { s.audioProfiles = keepAudioProfiles(s.audioProfiles); }],
   ["pages", (s) => s.pages === undefined || (typeof s.pages === "object" && s.pages !== null
     && (s.pages.gamingStats === undefined || (Array.isArray(s.pages.gamingStats) && s.pages.gamingStats.length >= 1 && s.pages.gamingStats.length <= 6
       && new Set(s.pages.gamingStats).size === s.pages.gamingStats.length && s.pages.gamingStats.every((x) => (gamingStats as readonly string[]).includes(x))))
