@@ -7,7 +7,9 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "lint": "oxlint --max-warnings 7 --report-unused-disable-directives"
   },
   "dependencies": {
     "gridstack": "14.1.1",
@@ -20,9 +22,12 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "latest",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "happy-dom": "21.0.4",
+    "oxlint": "1.95.0",
     "typescript": "^7.0.2",
-    "vite": "latest",
+    "vite": "8.4.1",
     "vitest": "5.1.2"
   }
 }

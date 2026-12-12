@@ -1,0 +1,171 @@
+// Component tests (happy-dom, no host): the widgets show loading, empty, failed and stale states openly and never
+// fill gaps with invented values. useDeck is replaced, so the WebView bridge is never reached. Fixtures are invented.
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Notification, PendingRequest, Profile, Snapshot, Weather, Widget } from "./types";
+
+const deck = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+vi.mock("./DeckContext", () => ({ useDeck: () => deck.value }));
+
+import { defaultProfile, newWidget } from "./profile";
+import { MediaWidget, WidgetContent } from "./widgets";
+
+const emptySnapshot = (): Snapshot => ({
+  sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
+  codex: { status: "Nicht verbunden", sessions: [] }, claude: { status: "Nicht verbunden", sessions: [] },
+});
+const sensorSnapshot = (): Snapshot => ({
+  ...emptySnapshot(),
+  sensors: [
+    { id: "windows/cpu/load", name: "CPU gesamt", group: "CPU", kind: "Load", unit: "%", value: 23 },
+    { id: "windows/ram/load", name: "RAM belegt", group: "RAM", kind: "Load", unit: "%", value: 47 },
+  ],
+});
+const mediaSnapshot = (controls: Record<string, boolean>): Snapshot => ({
+  ...emptySnapshot(),
+  media: { available: true, source: "Demo-Player", title: "Slow Ember", artist: "Demo Ensemble", playing: true, position: 10, positionAt: Date.now(), duration: 200, controls },
+} as Snapshot);
+function weather(): Weather {
+  const hours = Array.from({ length: 24 }, (_, i) => `2026-12-12T${String(i).padStart(2, "0")}:00`);
+  return {
+    provider: "Open-Meteo", attribution: "Testdaten", updatedAt: "2026-12-12T08:00:00Z",
+    data: {
+      current: { time: "2026-12-12T08:00", temperature_2m: 6.4, weather_code: 2, is_day: 1 },
+      hourly: { time: hours, temperature_2m: hours.map(() => 6), weather_code: hours.map(() => 2) },
+      daily: { time: ["2026-12-12", "2026-12-13", "2026-12-14"], weather_code: [2, 3, 61], temperature_2m_max: [9, 8, 7], temperature_2m_min: [3, 2, 4] },
+    },
+  } as Weather;
+}
+const notifications = (): Notification[] => ["Erste", "Zweite", "Dritte", "Vierte"].map((title, i) => ({
+  id: `n${i}`, source: "Hardware", title, message: "Testmeldung", priority: "normal", time: "2026-12-12T08:00:00Z", read: false,
+}));
+const request = (key: string, stale: boolean): PendingRequest => ({
+  key, agent: "Codex", connectionId: "c", sessionId: "s", project: "demo", method: "item/commandExecution/requestApproval",
+  payload: {}, choices: ["accept", "decline"], createdAt: "2026-12-12T08:00:00Z", stale,
+});
+
+function setDeck(values: { profile?: Profile; snapshot?: Snapshot; notifications?: Notification[]; requests?: PendingRequest[]; run?: (method: string, args?: unknown) => Promise<unknown> } = {}) {
+  deck.value = {
+    profile: defaultProfile(), snapshot: emptySnapshot(), notifications: [], requests: [],
+    run: vi.fn(async () => undefined), update: vi.fn(), toast: vi.fn(), ...values,
+  };
+}
+
+let container: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  setDeck();
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+async function render(node: ReactNode) {
+  await act(async () => { root.render(node); });
+  await act(async () => { await Promise.resolve(); });
+}
+const text = () => container.textContent ?? "";
+const widget = (kind: Widget["kind"], config: Widget["config"] = {}): Widget => ({ ...newWidget(kind), config });
+
+describe("weather widget", () => {
+  const enabled = () => { const profile = defaultProfile(); profile.settings.weather = { ...profile.settings.weather, enabled: true, latitude: 52.5, longitude: 13.4 }; return profile; };
+
+  it("asks for a location instead of showing any weather while none is chosen", async () => {
+    const run = vi.fn(async () => undefined);
+    setDeck({ run });
+    await render(<WidgetContent widget={widget("weather")} />);
+    expect(text()).toContain("Dein Wetter, dein Standort");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("shows that it is loading while the host has not answered", async () => {
+    setDeck({ profile: enabled(), run: () => new Promise(() => undefined) });
+    await render(<WidgetContent widget={widget("weather")} />);
+    expect(text()).toContain("Wetter wird geladen …");
+  });
+
+  it("says the service is unreachable when the host returns nothing, without invented temperatures", async () => {
+    setDeck({ profile: enabled(), run: async () => undefined });
+    await render(<WidgetContent widget={widget("weather")} />);
+    expect(text()).toContain("Wetter nicht erreichbar");
+    expect(text()).not.toMatch(/\d+°/);
+  });
+
+  it("shows the forecast with its source once data arrives", async () => {
+    const run = vi.fn(async () => weather());
+    setDeck({ profile: enabled(), run });
+    await render(<WidgetContent widget={widget("weather")} />);
+    expect(run).toHaveBeenCalledWith("weather.read", expect.objectContaining({ enabled: true, latitude: 52.5 }));
+    expect(text()).toContain("6°");
+    expect(text()).toContain("Open-Meteo · CC BY 4.0");
+  });
+});
+
+describe("hardware widget", () => {
+  it("marks processor, graphics and memory as unavailable before any sensor reports, without simulated values", async () => {
+    await render(<WidgetContent widget={widget("sensors")} />);
+    expect([...container.querySelectorAll("strong.unavailable")].map((e) => e.textContent)).toEqual(Array(3).fill("—Nicht verfügbar"));
+    expect(text()).toContain("Temperatur fehlt · Details");
+    expect(text()).not.toMatch(/\d/);
+  });
+
+  it("shows reported values and marks a chosen sensor that is missing as unavailable", async () => {
+    setDeck({ snapshot: sensorSnapshot() });
+    await render(<WidgetContent widget={widget("sensors", { display: "numbers", sensorIds: ["windows/cpu/load", "missing/sensor"] })} />);
+    expect(text()).toContain("23");
+    expect(text()).toContain("Nicht verfügbar");
+    expect(container.querySelectorAll("strong.unavailable")).toHaveLength(1);
+  });
+});
+
+describe("notifications widget", () => {
+  it("is calm when there is nothing", async () => {
+    await render(<WidgetContent widget={widget("notifications")} />);
+    expect(text()).toContain("Alles entspannt");
+  });
+
+  it("puts open requests first and ignores stale ones", async () => {
+    setDeck({ notifications: notifications(), requests: [request("a", false), request("b", true)] });
+    await render(<WidgetContent widget={widget("notifications")} />);
+    expect(text()).toContain("Eine offene Anfrage");
+  });
+
+  it("lists the three newest notifications when every request is stale", async () => {
+    setDeck({ notifications: notifications(), requests: [request("b", true)] });
+    await render(<WidgetContent widget={widget("notifications")} />);
+    expect(text()).not.toContain("offene Anfrage");
+    expect(container.querySelectorAll(".notification-preview > div")).toHaveLength(3);
+    expect(text()).toContain("Dritte");
+    expect(text()).not.toContain("Vierte");
+  });
+});
+
+describe("media widget", () => {
+  it("shows the player's error instead of a fake track when nothing plays", async () => {
+    setDeck({ snapshot: { ...emptySnapshot(), media: { available: false }, mediaError: "Medienwiedergabe nicht verfügbar." } as Snapshot });
+    await render(<MediaWidget />);
+    expect(text()).toContain("Keine Wiedergabe");
+    expect(text()).toContain("Medienwiedergabe nicht verfügbar.");
+  });
+
+  it("disables the controls the player does not offer", async () => {
+    setDeck({ snapshot: mediaSnapshot({ play: true, next: false, previous: true, seek: false, shuffle: false, repeat: false }) });
+    await render(<MediaWidget />);
+    expect(text()).toContain("Slow Ember");
+    const button = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+    expect(button("Nächster Titel").disabled).toBe(true);
+    expect(button("Vorheriger Titel").disabled).toBe(false);
+  });
+});
+
+describe("custom widget", () => {
+  it("says it is empty until it is put together", async () => {
+    await render(<WidgetContent widget={widget("custom")} />);
+    expect(text()).toContain("Noch leer");
+  });
+});
