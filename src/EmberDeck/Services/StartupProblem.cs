@@ -26,8 +26,9 @@ public static class StartupProblem
                 "EmberDeck's interface is missing (wwwroot\\index.html), for example after an incomplete installation or because an antivirus removed it. ") + repair;
         try
         {
-            Directory.CreateDirectory(dataRoot);
-            var probe = Path.Combine(dataRoot, ".write-test-" + Environment.ProcessId);
+            // The probe goes into the canonical data folder; Path.Join never lets a second part replace that folder.
+            var root = Directory.CreateDirectory(Path.GetFullPath(dataRoot)).FullName;
+            var probe = Path.Join(root, ".write-test-" + Environment.ProcessId);
             File.WriteAllText(probe, "");
             File.Delete(probe);
         }
