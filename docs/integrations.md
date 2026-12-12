@@ -416,6 +416,8 @@ results appear while you type, each with its current price and change; **+** add
   says how many requests are left today. Without an internet connection a new key cannot be saved.
 - Price alerts are checked only while the widget is shown (on the current page and view) and refreshes, so they are
   not a replacement for an exchange's own alerts. The settings say so as well.
+- A price alert appears as a notification from **Markets** with normal priority: as a banner (not with **Do not
+  disturb**) and in the notification centre.
 
 ## Steam friends
 

@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationBanner, deleteWithUndo } from "./NotificationBanner";
 import { toastDuration, type ToastAction } from "./toastQueue";
+import { setLanguage } from "./i18n";
 import type { Notification } from "./types";
 
 const item: Notification = { id: "n1", source: "Hardware", title: "CPU heiß", message: "92 °C", priority: "normal", time: new Date().toISOString(), read: false };
@@ -81,6 +82,19 @@ describe("notification banner", () => {
     await pointer("pointerover", "touch");
     await advance(5300);
     expect(calls.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the source in the interface language (a price alert comes from \"Kurse\", Markets)", async () => {
+    const alert: Notification = { ...item, id: "m1", source: "Kurse", title: "Kurswarnung: Demo" };
+    const source = () => container.querySelector(".banner-meta span")?.textContent;
+    await act(async () => { root.render(<NotificationBanner item={alert} seconds={5} onHide={vi.fn()} onDelete={vi.fn()} onOpen={vi.fn()} />); });
+    expect(source()).toBe("Kurse");
+    expect(container.querySelector(".banner-icon")?.getAttribute("data-source")).toBe("Kurse");
+    setLanguage("en");
+    try {
+      await act(async () => { root.render(<NotificationBanner item={{ ...alert }} seconds={5} onHide={vi.fn()} onDelete={vi.fn()} onOpen={vi.fn()} />); });
+      expect(source()).toBe("Markets");
+    } finally { setLanguage("de"); }
   });
 });
 

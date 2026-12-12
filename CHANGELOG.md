@@ -749,6 +749,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   reaches at least 4.5:1 in every theme; the order numbers are now filled with the accent.
 - **PC controls** at the smallest size (3 × 2): the state of the lower tiles was cut off ("Off" under **Mute mic**).
   Flat tiles from about 130 pixels wide now show the symbol beside name and state, so both are complete.
+- **Markets**: price alerts appeared in the notification centre as **Hardware** with high priority (**Important**).
+  They now come from **Markets** with normal priority; the banner still appears, except with do not disturb.
 
 ### Security
 

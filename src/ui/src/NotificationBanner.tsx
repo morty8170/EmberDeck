@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Bell, Bot, Cpu, House, ShieldAlert, Sparkles, Timer as TimerIcon, Trash2, X, type LucideIcon } from "lucide-react";
+import { Bell, Bot, ChartCandlestick, Cpu, House, ShieldAlert, Sparkles, Timer as TimerIcon, Trash2, X, type LucideIcon } from "lucide-react";
 import type { Notification } from "./types";
 import { locale, t } from "./i18n";
 import { toastDuration, type ToastAction } from "./toastQueue";
@@ -10,6 +10,8 @@ const sourceIcons: Record<string, LucideIcon> = {
   Codex: Bot,
   "Claude Code": Sparkles,
   Timer: TimerIcon,
+  // Price alerts of the Markets widget (same symbol as the widget).
+  Kurse: ChartCandlestick,
   // Parts of EmberDeck that Windows blocks (host SecurityCheck); no pop-up unless this source is switched on.
   Windows: ShieldAlert,
 };
@@ -133,7 +135,7 @@ export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: 
         <SourceIcon source={item.source} />
         <div className="banner-text">
           <div className="banner-meta">
-            <span>{item.source}</span>
+            <span>{t(item.source)}</span>
             {item.priority === "high" && <span className="banner-flag">{t("Wichtig")}</span>}
             <time dateTime={item.time}>{relativeTime(item.time)}</time>
           </div>

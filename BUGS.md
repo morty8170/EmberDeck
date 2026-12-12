@@ -62,6 +62,7 @@
 - Unreleased: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
   stayed below WCAG AA (2.8 to 4.4:1).
 - Unreleased: The smallest **PC controls** card (3 × 2) cut off the state of its lower tiles.
+- Unreleased: Price alerts of the **Markets** widget appeared as **Hardware** notifications with high priority.
 - Unreleased: A second tap on **Update now** during a download said "No update available."; a damaged update download
   failed a second time from disk before it was downloaded again.
 - Unreleased: Cancelling the setup during the driver download left the download in the temp folder; failed clean-ups

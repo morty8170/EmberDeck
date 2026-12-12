@@ -724,7 +724,7 @@ export function NotificationCenterDialog({
                 <SourceIcon source={item.source} />
                 <div className="banner-text">
                   <div className="banner-meta">
-                    <span>{item.source}</span>
+                    <span>{t(item.source)}</span>
                     {item.priority === "high" && <span className="banner-flag">{t("Wichtig")}</span>}
                     <time dateTime={item.time} title={new Date(item.time).toLocaleString(locale())}>{relativeTime(item.time)}</time>
                   </div>
