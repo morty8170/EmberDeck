@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   Redo2,
+  RotateCcw,
   Settings2,
   Trash2,
   Undo2,
@@ -25,6 +26,7 @@ import { useDeck } from "./DeckContext";
 import { call, nativeAvailable, subscribe } from "./bridge";
 import { setHotkeyStatus } from "./hotkeys";
 import { useOrientation, WidgetGrid } from "./Grid";
+import { useEditSession } from "./editSession";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
 import {Wallpaper, useImageColor} from "./Wallpaper";
 import {startDecorThrottle} from "./decorThrottle";
@@ -178,6 +180,9 @@ export default function App() {
   // Direction of the last page change, so the new page slides in from the matching side.
   const [pageSwipe, setPageSwipe] = useState<"next" | "prev" | undefined>();
   const [confirmRemove, setConfirmRemove] = useState(false);
+  // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
+  const session = useEditSession(editing);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const edge = useRef<{ from: "top" | "bottom"; y: number } | null>(null);
   const mode = modeState.current;
   // Standby burn-in care: shift the content by a few pixels every minute and dim at night.
@@ -678,6 +683,10 @@ export default function App() {
               <span className={`save-status ${saving==="Nicht gespeichert"?"error":""}`}>{t(saving)}</span>
               <button className="touch-action" aria-label={t("Rückgängig")} disabled={!history.past.length} onClick={undo}><Undo2 size={22}/></button>
               <button className="touch-action" aria-label={t("Wiederholen")} disabled={!history.future.length} onClick={redo}><Redo2 size={22}/></button>
+              {/* Back to the Start pages as they were when editing began (second tap within 3.5 s confirms). */}
+              <button className={`touch-action ${confirmDiscard?"danger-action":""}`} aria-label={confirmDiscard?t("Alle Änderungen wirklich verwerfen"):t("Alle Änderungen dieser Bearbeitung verwerfen")}
+                disabled={!session.changed} onClick={()=>{ if (!confirmDiscard) { setConfirmDiscard(true); window.setTimeout(()=>setConfirmDiscard(false),3500); return; } setConfirmDiscard(false); session.discard(); }}>
+                <RotateCcw size={22}/><span>{confirmDiscard?t("Wirklich?"):t("Verwerfen")}</span></button>
               <button className="touch-action" data-tour="add-widget" onClick={()=>setPanel("library")}><Plus size={23}/><span>Widget</span></button>
               <button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pages.length>=12} onClick={addPage}><LayoutDashboard size={22}/><span>{t("Seite")}</span></button>
               {pages.length>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
@@ -753,6 +762,7 @@ export default function App() {
           pageId={page.id}
           widget={widget}
           onClose={() => setWidgetId("")}
+          onPage={(index) => goToPage(index)}
         />
       )}
       {activeRequest && (

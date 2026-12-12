@@ -429,6 +429,18 @@ function invalidPlace(w: Widget, ids: Set<string>) {
     !finite(w.x, 0, 11) || !finite(w.y, 0, 5) || !finite(w.w, spec.minW, 12) || !finite(w.h, spec.minH, 6) ||
     ![w.x, w.y, w.w, w.h].every(Number.isInteger) || w.x + w.w > 12 || w.y + w.h > 6;
 }
+/** Pulls a widget with numeric but impossible geometry (past the edge, below its smallest size, half cells) back
+ * into the 12 × 6 raster; true when something changed. Only for loading – editing never saves such a widget. */
+function clampPlace(w: Widget): boolean {
+  const spec = widgetCatalog[w.kind];
+  if (!spec || ![w.x, w.y, w.w, w.h].every((n) => typeof n === "number" && Number.isFinite(n))) return false;
+  const width = Math.min(12, Math.max(spec.minW, Math.round(w.w)));
+  const height = Math.min(6, Math.max(spec.minH, Math.round(w.h)));
+  const next = { x: Math.min(12 - width, Math.max(0, Math.round(w.x))), y: Math.min(6 - height, Math.max(0, Math.round(w.y))), w: width, h: height };
+  if (next.x === w.x && next.y === w.y && next.w === w.w && next.h === w.h) return false;
+  Object.assign(w, next);
+  return true;
+}
 function invalidConfig(w: Widget) {
   const c = w.config;
   return (c.title !== undefined && (typeof c.title !== "string" || c.title.length > 60)) ||
@@ -515,6 +527,10 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
         const kind = broken(w) ? "?" : String(w.kind).slice(0, 40);
         // A repeated id (e.g. a widget copied by hand) gets a new one instead of losing the widget.
         if (repairs && !broken(w) && (typeof w.id !== "string" || ids.has(w.id))) { w.id = uid(); repairs.push(`widget:${kind}`); }
+        // A widget kind this version does not know (a profile from a newer version) has its own message.
+        if (!broken(w) && !Object.hasOwn(widgetCatalog, w.kind)) { fix(msg("Unbekannter Widget-Typ."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
+        // Loading: a widget past the edge or below its smallest size is pulled back into the raster instead of lost.
+        if (repairs && !broken(w) && clampPlace(w)) repairs.push(`widget:${kind}`);
         if (broken(w) || invalidPlace(w, ids)) { fix(msg("Ungültige Widget-Position oder -Größe."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
         ids.add(w.id);
         // A broken portrait place is only a hint: the page is then arranged automatically again.
@@ -524,7 +540,19 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
       for (let i = 0; i < page.widgets.length; i++)
         for (let j = i + 1; j < page.widgets.length; j++)
           if (overlaps(page.widgets[i], page.widgets[j]))
-            fix(msg("Widgets im Profil überschneiden sich."), `widget:${page.widgets[j].kind}`, () => { page.widgets.splice(j--, 1); });
+            fix(msg("Widgets im Profil überschneiden sich."), `widget:${page.widgets[j].kind}`, () => {
+              // Loading: the later widget moves to free room on its page, else onto a new page; lost only when
+              // the view already has 12 pages.
+              const [moved] = page.widgets.splice(j--, 1);
+              delete moved.portrait;
+              const spec = widgetCatalog[moved.kind];
+              const pos = freePosition(page.widgets, moved.w, moved.h, spec.minW, spec.minH, p.settings.columns === 6 ? 2 : 1);
+              if (pos) page.widgets.push({ ...moved, ...pos });
+              else if (pages.length < 12) {
+                ids.delete(moved.id);
+                pages.push({ id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets: [{ ...moved, x: 0, y: 0 }] });
+              }
+            });
     }
     if (!pages.length) fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => { p.layouts[mode] = defaults().layouts[mode]; });
   }
@@ -556,6 +584,12 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
     let valid: boolean;
     try { valid = ok(s); } catch { valid = false; }
     if (!valid) fix(msg("Ungültige Darstellung oder Moduseinstellungen."), `setting:${key}`, () => { if (repair) repair(s); if (!repair || !ok(s)) reset(key); });
+  }
+  // The coarse raster cannot show half cells. A Start layout with odd positions or widths (a preset, an import, a
+  // profile slot) switches to the fine raster instead of ending in a crooked page that cannot be edited.
+  if (s.columns === 6 && p.layouts.standard.some((page) => page.widgets.some((w) => w.x % 2 || w.w % 2))) {
+    s.columns = 12;
+    repairs?.push("setting:columns");
   }
   for (const key of booleanSettings)
     if (typeof s[key] !== "boolean") fix(msg("Ungültige Profileinstellung."), `setting:${key}`, () => reset(key));
@@ -643,6 +677,11 @@ export function commit<T>(state: History<T>, value: T): History<T> {
     present: value,
     future: [],
   };
+}
+/** Undo starts afresh (entering edit mode): only the steps of this editing session can be taken back, not an accent
+ *  colour or a note changed earlier. */
+export function restartHistory<T>(state: History<T>): History<T> {
+  return state.past.length || state.future.length ? { past: [], present: state.present, future: [] } : state;
 }
 export function undo<T>(state: History<T>): History<T> {
   return state.past.length

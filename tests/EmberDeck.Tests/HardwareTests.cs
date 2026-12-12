@@ -82,13 +82,23 @@ public sealed class HardwareTests : IDisposable
     public void HiddenPageThresholdsAreEvaluatedAndOnlyWarnAgainAfterRecovery()
     {
         var notifications = new NotificationCenter(_directory);
-        var profile = JsonNode.Parse("""{"layouts":{"gaming":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":70}}]}]}}""");
+        // A second Start page that is not shown right now still warns.
+        var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[]},{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":70}}]}]}}""");
         SensorReading[] readings = [new("cpu", "CPU", "CPU", "Temperature", "°C", 80)];
         notifications.CheckSensors(readings, profile); notifications.CheckSensors(readings, profile);
         Assert.Single(notifications.Read());
         notifications.CheckSensors([readings[0] with { Value = 50 }], profile);
         notifications.CheckSensors(readings, profile);
         Assert.Equal(2, notifications.Read().Length);
+    }
+    [Fact]
+    public void OldLayoutsOfFixedViewsDoNotWarn()
+    {
+        // Gaming, Media, … are fixed pages since 0.17; a threshold left in their old layout has no visible setting.
+        var notifications = new NotificationCenter(_directory);
+        var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[]}],"gaming":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":70}}]}]}}""");
+        notifications.CheckSensors([new("cpu", "CPU", "CPU", "Temperature", "°C", 80)], profile);
+        Assert.Empty(notifications.Read());
     }
     [Fact]
     public void MissingValuesAndMalformedThresholdsDoNotGenerateWarnings()

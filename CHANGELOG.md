@@ -12,8 +12,33 @@ behaviour; a patch version (0.x.y) only fixes things.
   location, monitor, hotkeys, game processes, program paths and addresses of shortcuts, notes, checklists, picture
   folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
   complete backup.
+- Edit mode: **Discard** in the menu bar brings back the Home pages as they were when editing began (a second tap
+  confirms). Undo now starts with each editing session, so it no longer also takes back an accent colour or a note
+  changed before.
+- Widget settings: **Position and size** moves and resizes a widget in steps (column, row, width, height), with the
+  keyboard or by tapping instead of dragging, also in portrait. A place that is taken, past the edge or below the
+  widget's smallest size is refused with a reason.
+- Portrait: edit mode lists the widgets that do not fit on the page, each with **Settings**, so they can be removed or
+  moved to another page without switching the orientation.
 
 ### Changed
+
+- Portrait: dense pages with many small tiles show every widget that fits; before, a page full of 2 × 2 tiles showed
+  only 12 of 18.
+- Widget library: the largest free area is given in cells of the grid you see (coarse grid, portrait), and a page with
+  less room than the smallest widget says it is full. In portrait a widget that portrait would hide goes onto a new
+  page.
+- Switching to the 6-column grid names the widgets on half cells and offers **Adjust automatically**; only the Home
+  pages count, no longer the hidden old layouts of the fixed views.
+- **Settings → Pages & profiles** always edits the Home pages, also when opened from another view (it edited that
+  view's old layout, which is never shown). Page names are saved when you leave the field (one undo step instead of
+  one per key); an empty name becomes "Page N" again.
+- Removing a notes, checklist or builder widget with content takes a second tap.
+- Moving a widget to another page shows that page; a copy or moved widget that had to be made smaller says so.
+- Loading a profile with overlapping widgets or widgets past the edge moves them to free room (or a new page) instead
+  of leaving them out; a widget kind this version does not know is named as such.
+- Hardware warning thresholds count only on the Home pages; a threshold left in an old layout of a fixed view (from
+  before 0.17) no longer warns without a visible setting.
 
 - A profile, backup, other profile or import with values this version does not know (for example from a newer
   version) now opens: unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their
@@ -37,6 +62,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- With the 6-column grid, resetting the Home dashboard, the first-run setup or an import placed widgets on half cells
+  that could no longer be moved or resized. Such layouts now switch to 12 columns, and the reset says so.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

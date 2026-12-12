@@ -47,8 +47,11 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     setConfirm("");
     const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
     if (!saved) return;
-    replace(change(structuredClone(profile)));
-    toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile."));
+    const next = change(structuredClone(profile));
+    replace(next);
+    // A preset with half cells of the coarse raster switches to the fine one (applyPreset): say so.
+    const finer = profile.settings.columns === 6 && next.settings.columns === 12;
+    toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile.") + (finer ? " " + t("Das Raster steht jetzt auf 12 Spalten, weil die Vorlage halbe Spalten des groben Rasters nutzt.") : ""));
   };
   const caps = capabilitiesFrom(snapshot, profile.settings);
   const sensorsWithValue = snapshot.sensors.filter((s) => s.value !== null).length;

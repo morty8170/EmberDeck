@@ -45,15 +45,18 @@ whether Standby shows seconds.
 
 ## Pages and widgets
 
-The Home view is a grid of 12 × 6 cells (a coarser 6-column grid is available for very small panels). Every widget is
-its own instance with its own settings, so you can have two hardware widgets showing different sensors.
+The Home view is a grid of 12 × 6 cells (a coarser 6-column grid is available for very small panels under
+**Settings → Pages & profiles → Grid**; widgets on half cells are named there and **Adjust automatically** straightens
+them, and a template with half cells switches back to 12 columns). Every widget is its own instance with its own
+settings, so you can have two hardware widgets showing different sensors.
 
 ### Portrait screens
 
 On a screen that is taller than wide, the Home pages use their own grid of 6 × 12 cells. EmberDeck arranges it from
 the landscape layout: top row first, each widget at half or full width. **Customise layout** in portrait moves and
-resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. If a widget
-does not fit, edit mode says so.
+resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. A dense page
+with many small tiles is arranged at their smallest widths so that every widget that fits is shown. If a widget still
+does not fit, edit mode lists it with **Settings** (**Einstellen**), so it can be removed or moved to another page.
 
 **Orientation** (**Ausrichtung**) is **Automatic** by default (by the window shape). **Landscape** or **Portrait** fix
 it, for example for a panel that is rotated later. You find it in the first-run setup and under
@@ -117,13 +120,19 @@ on the current page.
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
    next to it (cards below move down). If there is no room, the frame turns red with **No room**.
 3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
-   for example "lautstarke" or "sound"). If the new widget does not fit, EmberDeck puts it on a new page.
+   for example "lautstarke" or "sound"). The largest free area is given in cells of the grid you see (in portrait,
+   of the portrait grid). If the new widget does not fit, EmberDeck puts it on a new page.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
-   tiles: tap to add or remove, the order follows your taps), then title, card style, accent and moving to another
-   page. Changes take effect right away, also when you close the window with Escape, the X or a tap beside it;
-   **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the bottom of the window.
-6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.
+   tiles: tap to add or remove, the order follows your taps), then title, card style, accent, **Position and size**
+   (**Position und Größe**: column, row, width and height in steps, for the keyboard or instead of dragging) and
+   moving to another page, which then shows that page. Changes take effect right away, also when you close the window
+   with Escape, the X or a tap beside it; **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the
+   bottom of the window. Notes, checklists and builder widgets with content are removed only after a second tap. A
+   copy or a moved widget that had to be made smaller to fit says so.
+6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>. Undo starts with each
+   editing session; changes from before (an accent colour, a note) stay. **Discard** (**Verwerfen**, second tap
+   confirms) brings back the Home pages as they were when you started editing.
 7. **Done** locks the layout again. Everything is saved automatically.
 
 If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a

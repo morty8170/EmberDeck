@@ -19,7 +19,7 @@
 | Low | Standby's optional OLED protection relies on what Windows reports | It waits for media sessions, playing audio, detected games and Windows' full-screen/presentation/busy state. A borderless game that Windows does not report and EmberDeck does not detect could be blacked out after the idle time; any input ends it |
 | Low | The new Epic Games launcher is read from its own local files | Their format (`installations.jsonl`, `library-cache.json`, `last-played.json`) is not documented and may change; checked against the real files on the reference PC with Fortnite. The classic launcher's manifests are still read too |
 | Low | Spotify liked songs play on only within the loaded list | The library loads the latest 50 liked songs; a tapped song plays on to the end of that list (Spotify has no public way to start the whole liked-songs collection at a position) |
-| Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800; a community report showed a real 1080 × 1920 portrait panel | The automatic arrangement uses half or full width; fixed views (Gaming, Media …) keep their own responsive layout. The layout itself was measured without overflow at 17 sizes from 480 × 800 to 3840 × 2160 and 100-150 % scaling. The fix for a window larger than its panel (different scaling per monitor) was tried by distorting the window on a 100 % panel, not on a panel with another scaling |
+| Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800; a community report showed a real 1080 × 1920 portrait panel | The automatic arrangement uses half or full width (the smallest widths on dense pages); fixed views (Gaming, Media …) keep their own responsive layout. The layout itself was measured without overflow at 17 sizes from 480 × 800 to 3840 × 2160 and 100-150 % scaling. The fix for a window larger than its panel (different scaling per monitor) was tried by distorting the window on a 100 % panel, not on a panel with another scaling |
 | Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
 | Low | Only German and English; the English texts were translated without a native speaker's review | Feedback on wording is welcome; another language needs a catalog next to `src/ui/src/locales/en.ts` |
 | Low | No backup key for update signatures | Losing or leaking the key means one manually installed version with a new key (docs/security/UPDATES.md) |
@@ -42,6 +42,15 @@
 
 ## Fixed
 
+- Unreleased: With the 6-column grid, a template (reset, setup, import) put widgets on half cells; edit mode then
+  threw back every move.
+- Unreleased: Portrait hid widgets of dense pages although they would have fitted, and hidden widgets could not be
+  reached in edit mode.
+- Unreleased: **Pages & profiles** opened from a fixed view edited that view's old, invisible layout; each key in a
+  page name was its own undo step.
+- Unreleased: Undo in edit mode also took back changes from before editing (for example the accent colour).
+- Unreleased: Overlapping widgets in a saved profile were left out when loading instead of being moved.
+- Unreleased: A warning threshold in an old layout of a fixed view still raised hardware notices.
 - Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
 - Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.

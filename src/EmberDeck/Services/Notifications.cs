@@ -62,10 +62,11 @@ public sealed class NotificationCenter
     public void CheckSensors(SensorReading[] readings, JsonNode? profile)
     {
         var alerts = new Dictionary<string, (SensorReading Sensor, double Limit)>();
+        // Only the Start pages: the other views are fixed pages, their old layouts stay in the profile without a
+        // visible setting and must not warn.
         if (profile?["layouts"] is not JsonObject layouts) return;
-        foreach (var layout in layouts)
+        if (layouts["standard"] is JsonArray pages)
         {
-            if (layout.Value is not JsonArray pages) continue;
             foreach (var page in pages)
             {
                 if (page is not JsonObject pageObject || pageObject["widgets"] is not JsonArray widgets) continue;

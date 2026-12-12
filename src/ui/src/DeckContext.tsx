@@ -13,6 +13,7 @@ import {
   commit,
   defaultProfile,
   redo,
+  restartHistory,
   undo,
   validateProfile,
   loadSavedProfile,
@@ -73,6 +74,8 @@ interface Deck {
   history: History<Profile>;
   undo: () => void;
   redo: () => void;
+  /** Forgets the undo steps so far (entering edit mode); the profile itself stays. */
+  restartHistory: () => void;
   run: <T = unknown>(method: string, args?: unknown) => Promise<T | undefined>;
   /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
   toast: (text: string, action?: ToastAction) => void;
@@ -318,6 +321,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         history,
         undo: () => setHistory(undo),
         redo: () => setHistory(redo),
+        restartHistory: () => setHistory(restartHistory),
         run,
         toast,
         message,

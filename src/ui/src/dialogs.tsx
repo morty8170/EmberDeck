@@ -51,6 +51,32 @@ import {
   widgetCatalog,
 } from "./profile";
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "./profileShare";
+import { addToPage, cellsOf, fitsOnPage, hasOwnContent, largestFree, minCells, notCoarse, placeWidget, rasterSize, straightenForCoarse, type Raster } from "./layoutEdit";
+import { resolveOrientation, type Placement } from "./portrait";
+
+/** The raster the Start pages are shown in right now (landscape fine/coarse or portrait), as the grid resolves it. */
+function useRaster(): Raster {
+  const { profile } = useDeck();
+  return { portrait: resolveOrientation(profile.settings.orientation, window.innerWidth, window.innerHeight) === "portrait", columns: profile.settings.columns };
+}
+
+/** Page name: typed into a local draft and saved once on leaving the field or Enter (one undo step, not one per key);
+ *  an empty name becomes "Seite N" again. */
+function PageNameInput({ name, index, onCommit }: { name: string; index: number; onCommit: (name: string) => void }) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const save = () => {
+    const next = draft.trim() || t("Seite {v}", { v: index + 1 });
+    if (next !== draft) setDraft(next);
+    if (next !== name) onCommit(next);
+  };
+  // Closing the settings with Escape unmounts the field without a blur: what was typed is still saved.
+  const latest = useRef(save);
+  latest.current = save;
+  useEffect(() => () => latest.current(), []);
+  return <input aria-label={t("Seitenname")} maxLength={80} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={save}
+    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />;
+}
 import { confirmWindowMs, removalStep } from "./twoStep";
 import { DialogBoundary } from "./ErrorBoundary";
 import { deferredWriter, type DeferredWriter } from "./deferredWrite";
@@ -229,6 +255,7 @@ export function WidgetLibrary({
   onPage?: (index: number) => void;
 }) {
   const { profile, update, toast } = useDeck();
+  const step = profile.settings.columns === 6 ? 2 : 1;
   const pageCount = profile.layouts[mode].length;
   const canAddPage = pageCount < 12;
   /** Full page: the widget goes onto a new page right after this one, which is then shown. */
@@ -251,25 +278,23 @@ export function WidgetLibrary({
     onPage?.(at);
     onClose();
   };
+  const raster = useRaster();
   const add = (kind: WidgetKind, config?: Widget["config"]) => {
     const page = profile.layouts[mode].find((p) => p.id === pageId)!;
     const widget = newWidget(kind);
     if (config) widget.config = structuredClone(config);
-    const spec = widgetCatalog[kind];
-    const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
-    if (!pos) { addOnNewPage(kind, config); return; }
-    Object.assign(widget, pos);
-    update((p) =>
-      p.layouts[mode].find((page) => page.id === pageId)!.widgets.push(widget),
-    );
+    // In portrait a widget that would be hidden there goes onto a new page as well, so it is seen right away.
+    const widgets = addToPage(page.widgets, widget, raster, step);
+    if (!widgets) { addOnNewPage(kind, config); return; }
+    update((p) => { p.layouts[mode].find((page) => page.id === pageId)!.widgets = widgets; });
     onClose();
   };
   // Show up front what fits: the largest free area of the page, and per widget whether it fits there
   // (each widget is placed at the largest size that fits, down to its minimum).
   const current = profile.layouts[mode].find((p) => p.id === pageId)!;
-  const step = profile.settings.columns === 6 ? 2 : 1;
-  const largest = freePosition(current.widgets, 12, 6, step, 1, step);
-  const fits = (kind: WidgetKind) => { const spec = widgetCatalog[kind]; return !!freePosition(current.widgets, spec.w, spec.h, spec.minW, spec.minH, step); };
+  // In cells of the raster shown (coarse: two profile columns are one; portrait: the computed portrait places).
+  const largest = largestFree(current.widgets, raster);
+  const fits = (kind: WidgetKind) => fitsOnPage(current.widgets, newWidget(kind), raster, step);
   const [query, setQuery] = useState("");
   // Alphabetical in the interface language; the search also matches descriptions, typos and other words.
   const alphabetical = (Object.keys(widgetCatalog) as WidgetKind[]).sort((a, b) => widgetCatalog[a].name.localeCompare(widgetCatalog[b].name, locale()));
@@ -320,7 +345,7 @@ export function WidgetLibrary({
               </span>
               <strong>{spec.name}</strong>
               <span>{spec.description}</span>
-              {!ok && <span className="library-fit">{canAddPage ? t("Kommt auf eine neue Seite") : t("Braucht mindestens {minW} × {minH}", { minW: spec.minW, minH: spec.minH })}</span>}
+              {!ok && <span className="library-fit">{canAddPage ? t("Kommt auf eine neue Seite") : t("Braucht mindestens {minW} × {minH}", { minW: Math.ceil(spec.minW / rasterSize(raster).scale), minH: spec.minH })}</span>}
               <Plus size={18} />
             </button>
           );
@@ -334,13 +359,23 @@ export function WidgetSettings({
   pageId,
   widget,
   onClose,
+  onPage,
 }: {
   mode: Mode;
   pageId: string;
   widget: Widget;
   onClose: () => void;
+  /** Shows the page with this index (after the widget was moved there). */
+  onPage?: (index: number) => void;
 }) {
   const { profile, update, snapshot, toast, run } = useDeck();
+  const raster = useRaster();
+  const { cols, rows, scale } = rasterSize(raster);
+  const [armedRemove, setArmedRemove] = useState(false);
+  /** A short note when free room made a copy or a moved widget smaller than the original (in cells shown). */
+  const smaller = (pos: { w: number; h: number }, text: string) => {
+    if (pos.w < widget.w || pos.h < widget.h) toast(t(text, { w: Math.ceil(pos.w / scale), h: pos.h }));
+  };
   const [draft, setDraftState] = useState(structuredClone(widget.config));
   // Changes take effect right away (written shortly after the last change and on close), like every other setting;
   // closing with Escape, the X or a tap beside the dialog keeps them. Undo in edit mode takes them back.
@@ -378,26 +413,64 @@ export function WidgetSettings({
         .find((x) => x.id === pageId)!
         .widgets.push({ ...structuredClone(widget), config: structuredClone(draft), id: uid(), ...position }),
     );
+    smaller(position, msg("Die Kopie ist {w} × {h} groß: Mehr Platz war auf dieser Seite nicht frei."));
     onClose();
   };
   const move = () => {
     writer.current?.flush();
-    const page = profile.layouts[mode].find((p) => p.id === targetPage);
+    const index = profile.layouts[mode].findIndex((p) => p.id === targetPage);
+    const page = profile.layouts[mode][index];
     if (!page) return;
     const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
     if (!pos) {
       toast(t("Zielseite hat keinen freien Platz."));
       return;
     }
+    // The portrait place belonged to the old page; on the new one the widget is arranged in portrait again.
+    const moved = { ...widget };
+    delete moved.portrait;
     update((p) => {
       p.layouts[mode].find((x) => x.id === pageId)!.widgets = p.layouts[mode]
         .find((x) => x.id === pageId)!
         .widgets.filter((w) => w.id !== widget.id);
       p.layouts[mode]
         .find((x) => x.id === targetPage)!
-        .widgets.push({ ...widget, ...pos, config: draft });
+        .widgets.push({ ...moved, ...pos, config: draft });
+    });
+    // The result is shown: the target page comes into view, and a smaller size is named.
+    onPage?.(index);
+    smaller(pos, msg("Auf der Zielseite war Platz für {w} × {h}: Das Widget wurde so weit verkleinert."));
+    onClose();
+  };
+  const hasContent = hasOwnContent({ ...widget, config: draft });
+  const remove = () => {
+    // Widgets with something written by hand (notes, checklists, the widget builder) go only after a second tap.
+    if (removalStep(hasContent, armedRemove) === "arm") {
+      setArmedRemove(true);
+      window.setTimeout(() => setArmedRemove(false), confirmWindowMs);
+      return;
+    }
+    // Removing the card that switched OLED protection on must not leave a screen black with no way back.
+    if (snapshot.oledActive && (widget.kind === "oled" || widget.kind === "controls")) { void run("oled.toggle", {}); toast(t("OLED-Schutz beendet.")); }
+    update((p) => {
+      const page = p.layouts[mode].find((x) => x.id === pageId)!;
+      page.widgets = page.widgets.filter((w) => w.id !== widget.id);
     });
     onClose();
+  };
+  // Position and size with the keyboard or by tapping (instead of dragging), in cells of the raster shown.
+  const page = profile.layouts[mode].find((p) => p.id === pageId);
+  const cells = page ? cellsOf(page.widgets, widget.id, raster) : null;
+  const min = minCells(widget, raster);
+  const place = (change: Partial<Placement>) => {
+    if (!page || !cells) return;
+    const result = placeWidget(page.widgets, widget.id, { ...cells, ...change }, raster);
+    if ("error" in result) {
+      toast(result.error === "taken" ? t("Dort liegt schon ein anderes Widget. Erst dieses verschieben oder verkleinern.")
+        : result.error === "min" ? t("Kleiner geht dieses Widget nicht.") : t("Dort ist der Rand des Rasters."));
+      return;
+    }
+    update((p) => { p.layouts[mode].find((x) => x.id === pageId)!.widgets = result.widgets; });
   };
   return (
     <Dialog
@@ -550,6 +623,15 @@ export function WidgetSettings({
         </>
       )}
       <div className="section-divider" />
+      {cells ? <div className="field">
+        <span className="field-label">{t("Position und Größe")}</span>
+        <div className="form-row widget-place">
+          <Stepper label={t("Spalte")} value={cells.x + 1} min={1} max={cols} onChange={(v) => v !== undefined && place({ x: v - 1 })} />
+          <Stepper label={t("Zeile")} value={cells.y + 1} min={1} max={rows} onChange={(v) => v !== undefined && place({ y: v - 1 })} />
+          <Stepper label={t("Breite")} value={cells.w} min={min.w} max={cols} onChange={(v) => v !== undefined && place({ w: v })} />
+          <Stepper label={t("Höhe")} value={cells.h} min={min.h} max={rows} onChange={(v) => v !== undefined && place({ h: v })} />
+        </div>
+      </div> : <p className="muted">{t("Im Hochformat ist dieses Widget gerade ausgeblendet, weil es nicht auf die Seite passt. Entfernen oder auf eine andere Seite verschieben.")}</p>}
       {profile.layouts[mode].length > 1 ? <div className="form-row">
         <ChoiceChips label={t("Auf andere Seite verschieben")} value={targetPage}
           options={profile.layouts[mode].map((page) => [page.id, page.name] as const)} onChange={setTargetPage} />
@@ -561,20 +643,9 @@ export function WidgetSettings({
           {t("Verschieben")}</button>
       </div> : <p className="muted">{t("Zum Verschieben auf eine andere Seite zuerst im Bearbeiten-Modus eine Seite hinzufügen.")}</p>}
       <div className="dialog-actions split sticky">
-        <button
-          className="danger-button"
-          onClick={() => {
-            // Removing the card that switched OLED protection on must not leave a screen black with no way back.
-            if (snapshot.oledActive && (widget.kind === "oled" || widget.kind === "controls")) { void run("oled.toggle", {}); toast(t("OLED-Schutz beendet.")); }
-            update((p) => {
-              const page = p.layouts[mode].find((x) => x.id === pageId)!;
-              page.widgets = page.widgets.filter((w) => w.id !== widget.id);
-            });
-            onClose();
-          }}
-        >
+        <button className="danger-button" aria-label={armedRemove ? t("Widget mit Inhalt wirklich entfernen") : t("Entfernen")} onClick={remove}>
           <Trash2 size={16} />
-          {t("Entfernen")}</button>
+          {armedRemove ? t("Wirklich?") : t("Entfernen")}</button>
         <button className="secondary-button" onClick={duplicate}>
           <Copy size={16} />
           {t("Duplizieren")}</button>
@@ -1065,26 +1136,20 @@ export function SettingsDialog({
           )}
           {current === "layouts" && (
             <>
-              <h3>{t("Seiten ·")}{" "}{modeLabels[mode]}</h3>
-              {profile.layouts[mode].map((page, index) => (
+              {/* Only the Start view shows pages; the other views are fixed pages (ModePages.tsx), so their old
+                  layouts are never edited here, whichever view the settings were opened in. */}
+              <h3>{t("Seiten ·")}{" "}{t("Start")}</h3>
+              {profile.layouts.standard.map((page, index) => (
                 <div className="page-setting" key={page.id}>
-                  <input
-                    aria-label={t("Seitenname")}
-                    maxLength={80}
-                    value={page.name}
-                    onChange={(e) =>
-                      update((p) => {
-                        p.layouts[mode][index].name = e.target.value;
-                      })
-                    }
-                  />
+                  <PageNameInput name={page.name} index={index}
+                    onCommit={(name) => update((p) => { p.layouts.standard[index].name = name; })} />
                   <button
                     className="icon-button"
                     aria-label={t("Seite nach vorn")}
                     disabled={index === 0}
                     onClick={() =>
                       update((p) => {
-                        const pages = p.layouts[mode];
+                        const pages = p.layouts.standard;
                         [pages[index - 1], pages[index]] = [
                           pages[index],
                           pages[index - 1],
@@ -1097,10 +1162,10 @@ export function SettingsDialog({
                   <button
                     className="icon-button"
                     aria-label={t("Seite nach hinten")}
-                    disabled={index === profile.layouts[mode].length - 1}
+                    disabled={index === profile.layouts.standard.length - 1}
                     onClick={() =>
                       update((p) => {
-                        const pages = p.layouts[mode];
+                        const pages = p.layouts.standard;
                         [pages[index + 1], pages[index]] = [
                           pages[index],
                           pages[index + 1],
@@ -1114,7 +1179,7 @@ export function SettingsDialog({
                   <button
                     className={armedPage === page.id ? "danger-button" : "icon-button"}
                     aria-label={armedPage === page.id ? t("Seite wirklich löschen") : t("Seite entfernen")}
-                    disabled={profile.layouts[mode].length === 1}
+                    disabled={profile.layouts.standard.length === 1}
                     onClick={() => {
                       if (removalStep(page.widgets.length > 0, armedPage === page.id) === "arm") {
                         setArmedPage(page.id);
@@ -1123,7 +1188,7 @@ export function SettingsDialog({
                       }
                       setArmedPage(null);
                       update((p) => {
-                        p.layouts[mode] = p.layouts[mode].filter((x) => x.id !== page.id);
+                        p.layouts.standard = p.layouts.standard.filter((x) => x.id !== page.id);
                       });
                     }}
                   >
@@ -1135,9 +1200,9 @@ export function SettingsDialog({
                 className="secondary-button"
                 onClick={() =>
                   update((p) =>
-                    p.layouts[mode].push({
+                    p.layouts.standard.push({
                       id: uid(),
-                      name: t("Seite {v}", { v: p.layouts[mode].length + 1 }),
+                      name: t("Seite {v}", { v: p.layouts.standard.length + 1 }),
                       widgets: [],
                     }),
                   )
@@ -1147,8 +1212,24 @@ export function SettingsDialog({
                 {t("Seite hinzufügen")}</button>
               <ChoiceChips label={t("Raster")} value={profile.settings.columns} options={[[12, "12 Spalten · fein"], [6, "6 Spalten · grob"]] as const}
                 onChange={(columns) => {
-                  if (columns === 6 && modes.some((m) => profile.layouts[m].some((page) => page.widgets.some((w) => w.x % 2 || w.w % 2)))) {
-                    toast(t("Für das 6er-Raster müssen Widget-Breiten und X-Positionen gerade sein."));
+                  // Only the Start pages are shown in the raster. Half cells are named and can be straightened at once.
+                  const odd = notCoarse(profile.layouts.standard);
+                  if (columns === 6 && odd.length) {
+                    const names = [...new Set(odd.map((w) => w.config.title || widgetCatalog[w.kind].name))].join(", ");
+                    toast(t("Für das 6er-Raster müssen Widget-Breiten und X-Positionen gerade sein. Betroffen: {list}.", { list: names }), {
+                      label: t("Automatisch anpassen"),
+                      run: () => {
+                        const pages = profile.layouts.standard.map((page) => straightenForCoarse(page.widgets));
+                        if (pages.some((widgets) => !widgets)) { toast(t("Nicht genug Platz zum Anpassen. Ein Widget verkleinern oder auf eine andere Seite verschieben.")); return; }
+                        const ids = profile.layouts.standard.map((page) => page.id).join();
+                        update((p) => {
+                          // Pages changed since the hint appeared: nothing is straightened (a new attempt checks again).
+                          if (p.layouts.standard.map((page) => page.id).join() !== ids) return;
+                          p.layouts.standard.forEach((page, i) => { page.widgets = pages[i]!; });
+                          p.settings.columns = 6;
+                        });
+                      },
+                    });
                     return;
                   }
                   setting("columns", columns);
