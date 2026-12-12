@@ -676,3 +676,10 @@
 .discord-member-volume { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
 .discord-member-volume .icon-button[aria-pressed="true"] { color: #ff9b8f; }
 .discord-volumes .discord-hint { display: flex; align-items: center; gap: 6px; }
+/* ---------- Home Assistant finer controls (sheet) ---------- */
+.ha-fine { display: flex; flex-direction: column; gap: 12px; }
+.ha-fine-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; align-items: center; gap: 12px; min-width: 0; }
+.ha-fine-label { display: flex; flex-direction: column; min-width: 0; font-size: calc(14px * var(--font-scale)); overflow-wrap: anywhere; }
+.ha-fine-label small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ha-fine-stepper { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.ha-fine-stepper strong { min-width: 5.5ch; text-align: center; font-size: calc(22px * var(--font-scale)); font-variant-numeric: tabular-nums; }

@@ -48,6 +48,13 @@ EmberDeck connects only to your own Home Assistant in your network; it never cha
    which fires EmberDeck's event (see below). If the script does not exist yet, EmberDeck says so and shows it to copy.
 3. Add a **Home switches** widget and pick its entities in the widget's settings.
 
+**Finer control:** a long press on a light or fan in **Home switches** opens its finer controls: brightness, colour
+temperature or speed. Covers (blinds, shutters), thermostats and media players open them with a tap: open, stop, close
+and position; target temperature and mode; play/pause, skip and volume. EmberDeck offers only what Home Assistant
+reports for the device (supported features, temperature range and step, modes) and checks every value again before it
+calls Home Assistant; an empty value is refused instead of becoming 0. Garage doors, gates and doors (covers with that
+device class), locks and alarm panels are never offered. Room groups from Home Assistant areas are not built yet.
+
 **Security:**
 
 - The token is encrypted with Windows DPAPI for your Windows account and bound to the address. If you change the

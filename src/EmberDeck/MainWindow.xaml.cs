@@ -533,6 +533,7 @@ public partial class MainWindow : Window
                 "ha.test" => await _ha.TestAsync(),
                 "ha.forget" => ForgetHa(),
                 "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
+                "ha.call" => await _ha.CallAsync(args),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
                 "display.apply" => ApplyDisplay(args),
                 "display.brightness" => await Task.Run(() => MonitorService.Brightness(args["id"]!.GetValue<string>(), args["value"]?.GetValue<uint>())).WaitAsync(TimeSpan.FromSeconds(5)),

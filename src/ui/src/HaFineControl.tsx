@@ -1,0 +1,105 @@
+// Finer control of one Home Assistant device in a sheet: brightness and colour temperature, fan speed, cover position,
+// thermostat temperature and mode, player volume and transport. Opens with a long press on a switch tile (a tap there
+// still switches) or with a tap on covers, thermostats and players. Every value goes to the host as "ha.call", which
+// checks it against the device again; sliders send "newest wins".
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ArrowDown, ArrowUp, Minus, Pause, Plus, Power, SkipBack, SkipForward, Square } from "lucide-react";
+import { useDeck } from "./DeckContext";
+import { Dialog } from "./dialogs";
+import { throttleLatest } from "./latestWins";
+import { fineControls, stepTemperature, type HaControl } from "./haControls";
+import { locale, t } from "./i18n";
+
+/** Long press (550 ms) without blocking the normal tap; the tap after a long press is swallowed. */
+export function useHold(onHold: () => void) {
+  const timer = useRef(0);
+  const fired = useRef(false);
+  const cancel = () => window.clearTimeout(timer.current);
+  return {
+    fired,
+    handlers: {
+      onPointerDown: () => { fired.current = false; cancel(); timer.current = window.setTimeout(() => { fired.current = true; navigator.vibrate?.(15); onHold(); }, 550); },
+      onPointerUp: cancel, onPointerLeave: cancel, onPointerCancel: cancel,
+      onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+    },
+  };
+}
+
+function Slider({ label, value, min, max, step = 1, unit, onChange }: { label: string; value: number | null | undefined; min: number; max: number; step?: number; unit: string; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState<number | null>(value ?? null);
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => { if (!dragging) setDraft(value ?? null); }, [value, dragging]);
+  const shown = draft ?? min;
+  const text = draft === null ? t("unbekannt") : `${shown.toLocaleString(locale())} ${unit}`;
+  return <label className="ha-fine-row">
+    <span className="ha-fine-label">{label}<small>{text}</small></span>
+    <input className="touch-slider" type="range" min={min} max={max} step={step} value={shown} aria-label={label} aria-valuetext={text}
+      style={{ "--slider-fill": `${Math.round(((shown - min) / (max - min)) * 100)}%` } as CSSProperties}
+      onPointerDown={() => setDragging(true)} onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)} onBlur={() => setDragging(false)}
+      onChange={(e) => { const next = Number(e.target.value); setDraft(next); onChange(next); }} />
+  </label>;
+}
+
+const hvacLabel = (mode: string) => ({ off: t("Aus"), heat: t("Heizen"), cool: t("Kühlen"), heat_cool: t("Heizen und Kühlen"), auto: t("Automatisch"), dry: t("Entfeuchten"), fan_only: t("Nur Lüfter") } as Record<string, string>)[mode] ?? mode;
+
+export function HaFineControlSheet({ control, onClose }: { control: HaControl; onClose: () => void }) {
+  const { run } = useDeck();
+  const fine = fineControls(control);
+  const call = (action: string, value?: number | string) => run("ha.call", { entity: control.id, action, value });
+  // One "newest wins" sender per slider kind; dropped when the sheet closes.
+  const senders = useMemo(() => ({
+    brightness: throttleLatest((v: number) => void call("brightness", v), 300),
+    colorTemp: throttleLatest((v: number) => void call("colorTemp", v), 300),
+    percentage: throttleLatest((v: number) => void call("percentage", v), 300),
+    position: throttleLatest((v: number) => void call("position", v), 300),
+    volume: throttleLatest((v: number) => void call("volume", v), 300),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [control.id, run]);
+  useEffect(() => () => Object.values(senders).forEach((s) => s.cancel()), [senders]);
+  const [target, setTarget] = useState(fine?.temperature?.value ?? null);
+  useEffect(() => { setTarget(fine?.temperature?.value ?? null); }, [fine?.temperature?.value]);
+  const unavailable = control.state === "unavailable" || control.state === "unknown";
+  return <Dialog title={control.name} subtitle={t("Feinsteuerung · Home Assistant")} onClose={onClose}>
+    <div className="ha-fine">
+      {unavailable && <p className="muted">{t("Das Gerät ist gerade nicht erreichbar.")}</p>}
+      {!unavailable && !fine && <p className="muted">{t("Home Assistant meldet für dieses Gerät keine weiteren Einstellungen.")}</p>}
+      {!unavailable && fine && <>
+        {(control.domain === "light" || control.domain === "fan") && <button className="secondary-button" aria-pressed={control.state === "on"}
+          onClick={() => void run("ha.toggle", { entity: control.id })}><Power size={18} />{control.state === "on" ? t("Ausschalten") : t("Einschalten")}</button>}
+        {fine.brightness !== undefined && <Slider label={t("Helligkeit")} value={fine.brightness} min={1} max={100} unit="%" onChange={senders.brightness} />}
+        {fine.colorTemp && <Slider label={t("Farbtemperatur")} value={fine.colorTemp.value} min={fine.colorTemp.min} max={fine.colorTemp.max} step={50} unit="K" onChange={senders.colorTemp} />}
+        {fine.percentage !== undefined && <Slider label={t("Stufe")} value={fine.percentage} min={0} max={100} unit="%" onChange={senders.percentage} />}
+        {fine.cover && <>
+          <div className="button-row">
+            {fine.cover.open && <button className="secondary-button" onClick={() => void call("open")}><ArrowUp size={18} />{t("Öffnen")}</button>}
+            {fine.cover.stop && <button className="secondary-button" onClick={() => void call("stop")}><Square size={18} />{t("Anhalten")}</button>}
+            {fine.cover.close && <button className="secondary-button" onClick={() => void call("close")}><ArrowDown size={18} />{t("Schließen")}</button>}
+          </div>
+          {fine.cover.position !== undefined && <Slider label={t("Position (offen)")} value={fine.cover.position} min={0} max={100} unit="%" onChange={senders.position} />}
+        </>}
+        {fine.temperature && <div className="ha-fine-row">
+          <span className="ha-fine-label">{t("Zieltemperatur")}<small>{control.attributes?.current_temperature !== undefined ? t("Jetzt {value} °C", { value: control.attributes.current_temperature.toLocaleString(locale()) }) : ""}</small></span>
+          <div className="ha-fine-stepper">
+            <button className="icon-button" aria-label={t("Kälter")} disabled={target !== null && target <= fine.temperature.min}
+              onClick={() => { const next = stepTemperature({ ...fine.temperature!, value: target }, -1); setTarget(next); void call("temperature", next); }}><Minus size={20} /></button>
+            <strong aria-live="polite">{target === null ? "–" : `${target.toLocaleString(locale())} °C`}</strong>
+            <button className="icon-button" aria-label={t("Wärmer")} disabled={target !== null && target >= fine.temperature.max}
+              onClick={() => { const next = stepTemperature({ ...fine.temperature!, value: target }, 1); setTarget(next); void call("temperature", next); }}><Plus size={20} /></button>
+          </div>
+        </div>}
+        {fine.hvacModes && <div className="choice-chips" role="radiogroup" aria-label={t("Modus")}>
+          {fine.hvacModes.map((mode) => <button key={mode} role="radio" aria-checked={control.state === mode} className={control.state === mode ? "active" : ""}
+            onClick={() => void call("hvacMode", mode)}>{hvacLabel(mode)}</button>)}
+        </div>}
+        {fine.media && <>
+          <div className="button-row">
+            {fine.media.previous && <button className="icon-button" aria-label={t("Zurück")} onClick={() => void call("previous")}><SkipBack size={20} /></button>}
+            {fine.media.playPause && <button className="secondary-button" onClick={() => void call("playPause")}><Pause size={18} />{t("Wiedergabe/Pause")}</button>}
+            {fine.media.next && <button className="icon-button" aria-label={t("Weiter")} onClick={() => void call("next")}><SkipForward size={20} /></button>}
+          </div>
+          {fine.media.volume !== undefined && <Slider label={t("Lautstärke")} value={fine.media.volume} min={0} max={100} unit="%" onChange={senders.volume} />}
+        </>}
+      </>}
+    </div>
+  </Dialog>;
+}

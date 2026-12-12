@@ -20,6 +20,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   Ultimate, Viper V2 Pro, DeathAdder V2 Pro and V3 Pro, Basilisk X HyperSpeed, Basilisk Ultimate, Basilisk V3 Pro,
   Naga Pro). EmberDeck only asks for the battery, never changes a setting, and has not been able to try this with a real
   Razer mouse yet.
+- Home Assistant (optional): finer control in **Home switches**. A long press on a light or fan sets brightness, colour
+  temperature or speed; covers, thermostats and media players open their controls with a tap (position, target
+  temperature and mode, play/pause, skip, volume). Only what the device reports is offered, every value is checked
+  before Home Assistant is called, and garage doors, gates, doors and locks are never offered.
 
 ### Changed
 

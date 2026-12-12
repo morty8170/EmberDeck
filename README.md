@@ -102,7 +102,7 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 
 | Integration | What it adds | What you need |
 | --- | --- | --- |
-| [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, see appointments, get household notifications | Your Home Assistant address and a long-lived access token |
+| [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, dim lights, move blinds, set thermostats and speaker volume (checked against what each device reports), see appointments, get household notifications | Your Home Assistant address and a long-lived access token |
 | [Weather](docs/integrations.md#weather) | Current conditions, hourly and daily forecast (Open-Meteo) | A location you choose |
 | [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join, microphone, speaker and per-member volume; a popped-out stream onto the panel; optionally read text channels and mentions (writing stays in Discord) | Discord desktop app and your own free Discord application |
 | [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Task status, approvals on the panel, usage limits | The official CLI tools, installed and signed in |

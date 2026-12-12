@@ -133,6 +133,90 @@ public sealed class ControlFeatureTests
         Assert.Equal((20, false), (kept.Level, kept.Connected));
     }
 
+    // ---- Home Assistant finer controls ----
+    private static JsonObject HaControl(string id, string state, string attributes) => new()
+    {
+        ["id"] = id, ["domain"] = id.Split('.')[0], ["state"] = state, ["attributes"] = JsonNode.Parse(attributes),
+    };
+
+    [Fact]
+    public void HomeAssistantFineControlsBecomeCheckedServiceCalls()
+    {
+        var light = HaControl("light.desk", "on", """{"supported_color_modes":["color_temp"],"min_color_temp_kelvin":2000,"max_color_temp_kelvin":6500}""");
+        var (domain, service, data) = HomeAssistantService.ControlCall(light, "brightness", JsonValue.Create(40.2));
+        Assert.Equal(("light", "turn_on", """{"brightness_pct":40}"""), (domain, service, data.ToJsonString()));
+        Assert.Equal("""{"color_temp_kelvin":3000}""", HomeAssistantService.ControlCall(light, "colorTemp", JsonNode.Parse("3000")).Data.ToJsonString());
+
+        var cover = HaControl("cover.living_room", "open", """{"supported_features":15,"device_class":"shutter"}""");
+        Assert.Equal(("cover", "set_cover_position", """{"position":30}"""), Flat(HomeAssistantService.ControlCall(cover, "position", JsonNode.Parse("30"))));
+        Assert.Equal("stop_cover", HomeAssistantService.ControlCall(cover, "stop", null).Service);
+
+        var thermostat = HaControl("climate.office", "heat", """{"supported_features":1,"min_temp":7,"max_temp":30,"target_temp_step":0.5,"hvac_modes":["off","heat"]}""");
+        Assert.Equal("""{"temperature":21.5}""", HomeAssistantService.ControlCall(thermostat, "temperature", JsonNode.Parse("21.5")).Data.ToJsonString());
+        Assert.Equal("""{"hvac_mode":"off"}""", HomeAssistantService.ControlCall(thermostat, "hvacMode", JsonValue.Create("off")).Data.ToJsonString());
+
+        var player = HaControl("media_player.kitchen", "playing", """{"supported_features":16437}""");
+        Assert.Equal("""{"volume_level":0.25}""", HomeAssistantService.ControlCall(player, "volume", JsonNode.Parse("25")).Data.ToJsonString());
+        Assert.Equal("media_play_pause", HomeAssistantService.ControlCall(player, "playPause", null).Service);
+
+        var fan = HaControl("fan.ceiling", "on", """{"supported_features":1}""");
+        Assert.Equal("""{"percentage":66}""", HomeAssistantService.ControlCall(fan, "percentage", JsonNode.Parse("66")).Data.ToJsonString());
+
+        static (string, string, string) Flat((string Domain, string Service, JsonObject Data) call) => (call.Domain, call.Service, call.Data.ToJsonString());
+    }
+
+    [Fact]
+    public void HomeAssistantFineControlsRefuseWhatTheDeviceDoesNotReport()
+    {
+        var light = HaControl("light.desk", "on", """{"supported_color_modes":["color_temp"],"min_color_temp_kelvin":2000,"max_color_temp_kelvin":6500}""");
+        Assert.Throws<InvalidDataException>(() => HomeAssistantService.ControlCall(light, "brightness", null));               // empty never becomes 0
+        Assert.Throws<InvalidDataException>(() => HomeAssistantService.ControlCall(light, "brightness", JsonValue.Create("50"))); // text, not a number
+        Assert.Throws<InvalidDataException>(() => HomeAssistantService.ControlCall(light, "brightness", JsonNode.Parse("0")));   // off is its own action
+        Assert.Throws<InvalidDataException>(() => HomeAssistantService.ControlCall(light, "colorTemp", JsonNode.Parse("9000")));
+        var onOff = HaControl("light.hall", "on", """{"supported_color_modes":["onoff"]}""");
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(onOff, "brightness", JsonNode.Parse("50")));
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(onOff, "colorTemp", JsonNode.Parse("3000")));
+
+        var thermostat = HaControl("climate.office", "heat", """{"supported_features":1,"min_temp":7,"max_temp":30,"target_temp_step":0.5,"hvac_modes":["off","heat"]}""");
+        Assert.Throws<InvalidDataException>(() => HomeAssistantService.ControlCall(thermostat, "temperature", JsonNode.Parse("31")));
+        Assert.Throws<InvalidDataException>(() => HomeAssistantService.ControlCall(thermostat, "temperature", JsonNode.Parse("21.3")));
+        Assert.Throws<InvalidDataException>(() => HomeAssistantService.ControlCall(thermostat, "hvacMode", JsonValue.Create("cool")));
+        var noRange = HaControl("climate.old", "heat", """{"supported_features":1}""");
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(noRange, "temperature", JsonNode.Parse("21")));
+
+        var cover = HaControl("cover.blind", "open", """{"supported_features":3}""");
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(cover, "position", JsonNode.Parse("50"))); // no SET_POSITION
+        var garage = HaControl("cover.garage", "closed", """{"supported_features":15,"device_class":"garage"}""");
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(garage, "open", null));
+        var away = HaControl("fan.ceiling", "unavailable", """{"supported_features":1}""");
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(away, "percentage", JsonNode.Parse("50")));
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(HaControl("switch.plug", "on", "{}"), "brightness", JsonNode.Parse("50")));
+        Assert.Throws<InvalidOperationException>(() => HomeAssistantService.ControlCall(HaControl("lock.front", "locked", "{}"), "open", null));
+    }
+
+    [Fact]
+    public void HomeAssistantControlsCarryTheirAttributesAndLeaveGaragesOut()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "emberdeck-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var ha = new HomeAssistantService(new NotificationCenter(folder));
+            var watched = new Dictionary<string, (string State, string Name)>(StringComparer.Ordinal);
+            ha.ApplyEntities(JsonNode.Parse("""
+                {"a":{"cover.blind":{"s":"open","a":{"friendly_name":"Blind","supported_features":15,"current_position":100,"icon":"mdi:x"}},
+                      "cover.garage":{"s":"closed","a":{"friendly_name":"Garage","device_class":"garage","supported_features":3}}}}
+                """), [], watched);
+            ha.ApplyEntities(JsonNode.Parse("""
+                {"c":{"cover.blind":{"+":{"a":{"current_position":40}}},"cover.garage":{"+":{"s":"open"}}}}
+                """), [], watched);
+            var control = Assert.Single(ha.ControlsSnapshot());
+            Assert.Equal("cover.blind", control!["id"]!.GetValue<string>());
+            Assert.Equal("""{"supported_features":15,"current_position":40}""", control["attributes"]!.ToJsonString());
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [Fact]
     public void OnlyTheNewestSliderValuePerKeyIsSent()
     {

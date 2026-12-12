@@ -50,6 +50,14 @@ deine Automationen.
 4. Ein Widget **Home-Schalter** hinzufügen und im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen
    wählen. Termine zeigt das Widget **Kalender**, sobald in Home Assistant ein Kalender eingerichtet ist.
 
+**Feinsteuerung:** Langes Drücken auf ein Licht oder einen Ventilator in **Home-Schalter** öffnet die Feinsteuerung:
+Helligkeit, Farbtemperatur oder Stufe. Rollläden, Thermostate und Mediaplayer öffnen sie mit einem Tipp: öffnen,
+anhalten, schließen und Position; Zieltemperatur und Modus; Wiedergabe/Pause, Springen und Lautstärke. EmberDeck bietet
+nur an, was Home Assistant für das Gerät meldet (unterstützte Funktionen, Temperaturbereich und Schrittweite, Modi), und
+prüft jeden Wert vor dem Aufruf noch einmal; ein leerer Wert wird abgelehnt statt zu 0 zu werden. Garagentore, Tore und
+Türen (Rollläden mit dieser Geräteklasse), Schlösser und Alarmanlagen werden nie angeboten. Raumgruppen aus den
+Bereichen von Home Assistant gibt es noch nicht.
+
 **Sicherheit:**
 
 - Der Token wird mit Windows DPAPI für dein Windows-Konto verschlüsselt und an die Adresse gebunden. Änderst du die

@@ -111,9 +111,10 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     }
 
     // ---------- Controls (switch widget) and calendar ----------
-    private static readonly string[] ControlDomains = ["light", "switch", "input_boolean", "fan", "scene", "script"];
+    private static readonly string[] ControlDomains = ["light", "switch", "input_boolean", "fan", "scene", "script", "cover", "climate", "media_player"];
     private readonly object _controlsGate = new();
     private readonly SortedDictionary<string, JsonObject> _controls = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _excludedControls = new(StringComparer.Ordinal);
     private Uri? _httpBase; private string? _token;
     // Home network client (Home Assistant usually is local); no redirects, so the token never follows one elsewhere.
     private readonly System.Net.Http.HttpClient _http = SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(10), redirects: false);
@@ -123,11 +124,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     {
         var entity = Text(state?["entity_id"]);
         if (entity.Length == 0 || !Controllable(entity)) return;
-        _controls[entity] = new JsonObject
-        {
-            ["id"] = entity, ["domain"] = entity.Split('.')[0], ["state"] = Text(state!["state"]),
-            ["name"] = Clip(Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, 80),
-        };
+        if (Excluded(entity, state!["attributes"])) { _excludedControls.Add(entity); _controls.Remove(entity); return; }
+        _excludedControls.Remove(entity);
+        _controls[entity] = Control(entity, Text(state["state"]), Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, KeepAttributes(state["attributes"]));
     }
     public JsonArray ControlsSnapshot() { lock (_controlsGate) return new JsonArray(_controls.Values.Select(v => (JsonNode)v.DeepClone()).ToArray()); }
 
@@ -137,7 +136,13 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         if (socket?.State != WebSocketState.Open) throw new InvalidOperationException("Home Assistant ist nicht verbunden.");
         lock (_controlsGate) if (!_controls.ContainsKey(entity) || entity.StartsWith("calendar.", StringComparison.Ordinal)) throw new InvalidOperationException("Unbekannte oder nicht schaltbare Entität.");
         var domain = entity.Split('.')[0];
-        var (serviceDomain, service) = domain switch { "scene" => ("scene", "turn_on"), "script" => ("script", "turn_on"), _ => ("homeassistant", "toggle") };
+        // Covers open or close, players start or pause; thermostats have no plain on/off and use the finer controls.
+        var (serviceDomain, service) = domain switch
+        {
+            "scene" => ("scene", "turn_on"), "script" => ("script", "turn_on"), "cover" => ("cover", "toggle"), "media_player" => ("media_player", "media_play_pause"),
+            "climate" => throw new InvalidOperationException("Thermostate lassen sich nicht einfach umschalten. Temperatur und Modus über die Feinsteuerung einstellen."),
+            _ => ("homeassistant", "toggle"),
+        };
         var result = await CallServiceAsync(socket, serviceDomain, service, entity);
         if (result["success"]?.GetValue<bool>() != true) throw new InvalidOperationException(ServiceError(result["error"]));
         return true;
@@ -208,14 +213,16 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<JsonNode>> _calls = new();
     internal static TimeSpan CallTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
-    private async Task<JsonNode> CallServiceAsync(ClientWebSocket socket, string domain, string service, string? entity)
+    private async Task<JsonNode> CallServiceAsync(ClientWebSocket socket, string domain, string service, string? entity, JsonObject? data = null)
     {
         var id = Interlocked.Increment(ref _nextId);
         var waiter = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
         _calls[id] = waiter;
         try
         {
-            object message = entity == null ? new { id, type = "call_service", domain, service } : new { id, type = "call_service", domain, service, target = new { entity_id = entity } };
+            object message = entity == null ? new { id, type = "call_service", domain, service }
+                : data is { Count: > 0 } ? new { id, type = "call_service", domain, service, service_data = data, target = new { entity_id = entity } }
+                : new { id, type = "call_service", domain, service, target = new { entity_id = entity } };
             await SendLockedAsync(socket, message, CancellationToken.None);
             return await waiter.Task.WaitAsync(CallTimeout);
         }
@@ -353,7 +360,15 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         {
             var value = Text(state?["s"]); var name = Text(state?["a"]?["friendly_name"]) is { Length: > 0 } n ? n : entity;
             watched[entity] = (value, name);
-            if (Controllable(entity)) { lock (_controlsGate) _controls[entity] = Control(entity, value, name); controls = true; }
+            if (Controllable(entity))
+            {
+                lock (_controlsGate)
+                {
+                    if (Excluded(entity, state?["a"])) { _excludedControls.Add(entity); _controls.Remove(entity); }
+                    else { _excludedControls.Remove(entity); _controls[entity] = Control(entity, value, name, KeepAttributes(state?["a"])); }
+                }
+                controls = true;
+            }
         }
         foreach (var (entity, diff) in change?["c"] as JsonObject ?? [])
         {
@@ -362,7 +377,18 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             var value = plus?["s"] is JsonValue s && s.TryGetValue<string>(out var next) ? next : null;
             var name = Text(plus?["a"]?["friendly_name"]) is { Length: > 0 } n ? n : known?.Name ?? entity;
             watched[entity] = (value ?? known?.State ?? "", name);
-            if (Controllable(entity)) { lock (_controlsGate) _controls[entity] = Control(entity, value ?? known?.State ?? "", name); controls = true; }
+            if (Controllable(entity))
+            {
+                lock (_controlsGate)
+                {
+                    _controls.TryGetValue(entity, out var before);
+                    var attributes = KeepAttributes(plus?["a"], before?["attributes"] as JsonObject, diff?["-"]?["a"]);
+                    // An excluded cover stays out even when a change does not repeat its device class.
+                    if (_excludedControls.Contains(entity) || Excluded(entity, attributes)) { _excludedControls.Add(entity); _controls.Remove(entity); }
+                    else _controls[entity] = Control(entity, value ?? known?.State ?? "", name, attributes);
+                }
+                controls = true;
+            }
             if (value == null || !entities.Contains(entity) || value == known?.State || value is "unknown" or "unavailable") continue;
             var seconds = Number(plus?["lu"]) ?? Number(plus?["lc"]);
             var time = seconds is { } at ? DateTimeOffset.FromUnixTimeMilliseconds((long)(at * 1000)).ToString("O") : DateTimeOffset.UtcNow.ToString("O");
@@ -404,9 +430,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         }
     }
 
-    private static JsonObject Control(string entity, string state, string name) => new()
+    private static JsonObject Control(string entity, string state, string name, JsonObject attributes) => new()
     {
-        ["id"] = entity, ["domain"] = entity.Split('.')[0], ["state"] = state, ["name"] = Clip(name, 80),
+        ["id"] = entity, ["domain"] = entity.Split('.')[0], ["state"] = state, ["name"] = Clip(name, 80), ["attributes"] = attributes,
     };
     private static double? Number(JsonNode? node) => node is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
     [GeneratedRegex("^[a-z0-9_]+\\.[a-z0-9_]+$")] private static partial Regex EntityPattern();
