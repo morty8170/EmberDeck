@@ -95,6 +95,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The protection against requests into the home network also recognises IPv6 addresses that carry a local IPv4
   address (NAT64 as in IPv6-only networks and some mobile hotspots, 6to4, the old IPv4-compatible form) and refuses
   Teredo. Discord avatars and activity pictures now load only from public addresses, like the other online services.
+- WebView2 settings from environment variables (`WEBVIEW2_*`, for example a debugging port set for development) are
+  ignored by the published app, so they cannot open a way for other programs to control the interface.
+- The EmberDeck service answers FPS requests only about programs of the asking account's own Windows session.
+- Program icons are no longer read from network or device paths (opening one could log in to another computer).
 
 ## [0.25.2] - 2026-12-12
 

@@ -46,14 +46,13 @@ public sealed partial class BackgroundService
         core.WebResourceRequested += OnRequest;
     }
 
-    private const string DashboardOrigin = "https://emberdeck.local/";
     /// <summary>Web wallpapers may only talk to their own folder (no tracking, nothing from the internet or the LAN by
     /// fetch/XHR/WebSocket, pictures only their own); "Online-Zugriff erlauben" lifts it for one wallpaper.</summary>
     internal const string WallpaperCsp = "connect-src 'self'; img-src 'self' data: blob:";
 
     /// <summary>Whether a request for the media or slides host comes from the dashboard (its Referer); a wallpaper frame,
     /// or a request without Referer, gets nothing.</summary>
-    internal static bool FromDashboard(string? referrer) => referrer != null && referrer.StartsWith(DashboardOrigin, StringComparison.Ordinal);
+    internal static bool FromDashboard(string? referrer) => UiSecurity.IsDashboardReferrer(referrer);
 
     private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {

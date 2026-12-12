@@ -43,6 +43,16 @@ public static class LauncherService
         if (root == null || new DriveInfo(root).DriveType is DriveType.NoRootDirectory or DriveType.Unknown)
             throw new InvalidDataException($"{what}: Laufwerk {root} ist nicht vorhanden.");
     }
+    /// <summary>The icon of a program on a drive as a PNG data URI, or null. Network and device paths are refused before
+    /// any file access (reading an icon from \\server\share would log in to that host), like the programs themselves.</summary>
+    public static string? IconFromFile(string path)
+    {
+        try { RequireDrivePath(path, "Programm"); }
+        catch (InvalidDataException) { return null; }
+        if (!File.Exists(path)) return null;
+        var png = GameService.ExeIcon(path);
+        return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
+    }
     private static void Confirm(string title, string details)
     {
         if (MessageBox.Show(details, title, System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.Cancel) != System.Windows.MessageBoxResult.OK) throw new OperationCanceledException("Aktion abgebrochen.");
