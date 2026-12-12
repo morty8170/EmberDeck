@@ -58,7 +58,7 @@ import {
   GitBranch,
   Users,
 } from "lucide-react";
-import { appKey, mixerAppNames, mixerApps } from "./mixer";
+import { appGroups, appKey, micMuteCalls, microphones, mixerAppNames, mixerApps } from "./mixer";
 import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
 import { CustomWidgetView } from "./CustomWidget";
 import { useDeck } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
@@ -96,6 +96,8 @@ export const stepLabel = (step: string | undefined) =>
       )[step] ?? step)
     : "";
 import type {
+  AudioDevice,
+  AudioSession,
   ControlTile,
   AgentSession,
   DiscordVoiceMember,
@@ -751,18 +753,19 @@ function MixStrip({ channel }: { channel: MixChannel }) {
     </div>
   );
 }
-/** One channel per app name: Windows lists some apps (Discord, browsers) with several sessions. */
-function appChannels(sessions: { id: string; name: string; volume: number; mute: boolean }[], deviceId: string): MixChannel[] {
-  const groups = new Map<string, typeof sessions>();
-  for (const session of sessions) {
-    const key = session.name.trim().toLowerCase();
-    groups.set(key, [...(groups.get(key) ?? []), session]);
-  }
-  return [...groups.values()].map((group) => ({
-    key: group.map((s) => s.id).join("|"), name: t(group[0].name), label: t("{name} Lautstärke", { name: t(group[0].name) }),
-    volume: Math.max(...group.map((s) => s.volume)), mute: group.every((s) => s.mute),
-    deviceId, sessionIds: group.map((s) => s.id), kind: "app" as const,
-  }));
+/** One channel per app name and output: Windows lists some apps (Discord, browsers) with several sessions. An app that
+ *  plays on another output than the default one names that device below its name. */
+function appChannels(sessions: AudioSession[], outputId: string, devices: AudioDevice[]): MixChannel[] {
+  return appGroups(sessions).map((group) => {
+    const deviceId = group[0].deviceId || outputId;
+    const elsewhere = deviceId !== outputId ? devices.find((d) => d.id === deviceId) : undefined;
+    return {
+      key: group.map((s) => s.id).join("|"), name: t(group[0].name), label: t("{name} Lautstärke", { name: t(group[0].name) }),
+      detail: elsewhere ? deviceShort(elsewhere.name) : undefined,
+      volume: Math.max(...group.map((s) => s.volume)), mute: group.every((s) => s.mute),
+      deviceId, sessionIds: group.map((s) => s.id), kind: "app" as const,
+    };
+  });
 }
 /** Mixer as a desk: one vertical fader per channel (output, apps, microphone). In the pop-up it scrolls sideways; as
  *  a widget it shows only the strips that fit completely, the rest behind "+N" (opens the pop-up), and only the apps
@@ -816,7 +819,7 @@ export function MixerWidget({
     return <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={snapshot.audioError || t("Kein aktives Ausgabegerät.")} />;
   const channels: MixChannel[] = [
     ...(discordOnly ? [] : [{ key: output.id, name: t("Ausgabe"), detail: deviceShort(output.name), label: t("Master-Lautstärke"), volume: output.volume, mute: output.mute, deviceId: output.id, kind: "output" as const }]),
-    ...appChannels(sessions, output.id),
+    ...appChannels(sessions, output.id, snapshot.audio?.devices ?? []),
     ...(discordOnly || !mic ? [] : [{ key: mic.id, name: t("Mikro"), detail: deviceShort(mic.name), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id, kind: "input" as const }]),
   ];
   // As a widget: whole strips only. The microphone stays last; "+N" replaces the strips that do not fit.
@@ -895,16 +898,20 @@ export function VolumeTile({ onOpen, solo = false }: { onOpen?: () => void; solo
 }
 export function MicTile({ solo = false }: { solo?: boolean }) {
   const { snapshot, run } = useDeck();
-  const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
+  // The default microphone and, if Windows uses another one for calls, that one too: "Ein" only when both are muted.
+  const mics = microphones(snapshot.audio?.devices);
+  const mic = mics.devices[0];
   // Optimistic like the Discord buttons: flip at once, the pushed audio state confirms or corrects it.
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
-  useEffect(() => { setOptimistic(null); }, [mic?.mute, mic?.id]);
-  const muted = optimistic ?? mic?.mute ?? false;
+  const micKey = mics.devices.map((d) => `${d.id}:${d.mute}`).join("|");
+  useEffect(() => { setOptimistic(null); }, [micKey]);
+  const muted = optimistic ?? mics.muted;
   return <DeckTile icon={muted ? MicOff : Mic} title={t("Mikro stumm")} state={mic ? (muted ? t("Ein") : t("Aus")) : t("Kein Mikrofon")} solo={solo}
     pressed={muted} disabled={!mic} onClick={() => {
       if (!mic) return;
       setOptimistic(!muted);
-      void run("audio.set", { deviceId: mic.id, mute: !muted }).then((result) => { if (result === undefined) setOptimistic(null); });
+      void Promise.all(micMuteCalls(mics.devices, !muted).map((args) => run("audio.set", args)))
+        .then((results) => { if (results.some((result) => result === undefined)) setOptimistic(null); });
     }} />;
 }
 export function DndTile({ solo = false }: { solo?: boolean }) {

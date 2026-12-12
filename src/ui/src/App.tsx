@@ -58,7 +58,7 @@ import {
   RequestDialog,
   StreamReturnButton,
 } from "./AgentDialogs";
-import { mixerSelection } from "./mixer";
+import { micMuteCalls, microphones, mixerSelection } from "./mixer";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
@@ -422,8 +422,9 @@ export default function App() {
     if (views[action]) return selectMode(views[action]);
     switch (action) {
       case "micMute": {
-        const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
-        if (mic) send("audio.set", { deviceId: mic.id, mute: !mic.mute });
+        // Default and call microphone together (mixer.ts), like the tile.
+        const mics = microphones(snapshot.audio?.devices);
+        if (mics.devices.length) for (const args of micMuteCalls(mics.devices, !mics.muted)) send("audio.set", args);
         else toast(t("Kein Mikrofon gefunden."));
         return;
       }

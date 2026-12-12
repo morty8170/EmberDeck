@@ -29,6 +29,7 @@ public sealed class SpotifyService : IDisposable
     private readonly Dictionary<string, DateTimeOffset> _paused = [];
     private readonly SpotifyLists _lists = new();
     private readonly LikedCache _liked = new();
+    private readonly SharedReads _shared = new();
     /// <summary>The access token and until when it is used; replaced as a whole, so no caller sees half of it.</summary>
     private sealed record AccessToken(string Value, DateTimeOffset Until);
     private volatile AccessToken? _access;
@@ -64,7 +65,7 @@ public sealed class SpotifyService : IDisposable
     {
         if (args["remove"]?.GetValue<bool>() == true)
         {
-            CredentialStore.Delete("spotify-refresh"); _access = null; _user = null; _premium = null;
+            CredentialStore.Delete("spotify-refresh"); _access = null; _user = null; _premium = null; _shared.Clear();
             if (args["all"]?.GetValue<bool>() == true) try { File.Delete(_configPath); } catch (IOException) { }
             return Status();
         }
@@ -148,10 +149,12 @@ public sealed class SpotifyService : IDisposable
 
     private async Task StoreTokensAsync(HttpResponseMessage response)
     {
-        var data = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 100_000));
+        var data = TryParse(await SafeHttp.ReadLimitedAsync(response.Content, 100_000));
         if (!response.IsSuccessStatusCode || data?["access_token"]?.GetValue<string>() is not { } access)
         {
             if (data?["error"]?.GetValue<string>() == "invalid_grant") { CredentialStore.Delete("spotify-refresh"); throw new InvalidDataException("Die Spotify-Anmeldung ist abgelaufen. Bitte neu verbinden."); }
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new InvalidDataException("Spotify bittet um eine kurze Pause.");
+            if (Unreachable(response.StatusCode)) throw new InvalidDataException("Spotify ist gerade nicht erreichbar.");
             throw new InvalidDataException("Spotify hat keinen Zugang ausgestellt. Client-ID und Weiterleitungsadresse der App prüfen.");
         }
         if (data["refresh_token"]?.GetValue<string>() is { Length: > 0 } refresh) CredentialStore.Write("spotify-refresh", refresh);
@@ -201,8 +204,9 @@ public sealed class SpotifyService : IDisposable
         using var response = await _http.SendAsync(request);
         if (response.StatusCode == HttpStatusCode.NoContent || response.StatusCode == HttpStatusCode.Accepted) return null;
         var bytes = await SafeHttp.ReadLimitedAsync(response.Content, 3_000_000);
-        var data = bytes.Length == 0 ? null : JsonNode.Parse(bytes);
-        if (response.IsSuccessStatusCode) return data;
+        if (response.IsSuccessStatusCode) return bytes.Length == 0 ? null : JsonNode.Parse(bytes);
+        // Error bodies are not always JSON (an HTML page, an empty 503): then the status alone decides.
+        var data = TryParse(bytes);
         var reason = data?["error"]?["reason"]?.GetValue<string>();
         if (reason == "PREMIUM_REQUIRED" || (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal))) { _premium = false; throw new InvalidDataException("Steuern über Spotify braucht Spotify Premium."); }
         if (reason == "NO_ACTIVE_DEVICE" || response.StatusCode == HttpStatusCode.NotFound && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.");
@@ -216,8 +220,20 @@ public sealed class SpotifyService : IDisposable
             Log.Error("spotify-pause", new InvalidDataException("Spotify 429"), $"{endpoint} {Math.Round(wait.TotalSeconds)}s");
             throw new InvalidDataException(PauseMessage(now + wait, now));
         }
-        throw new InvalidDataException($"Spotify antwortet mit Fehler {(int)response.StatusCode}.");
+        throw new InvalidDataException(ErrorMessage(response.StatusCode));
     }
+
+    /// <summary>A response body as JSON, or null when it is empty or not JSON.</summary>
+    internal static JsonNode? TryParse(byte[] bytes)
+    {
+        if (bytes.Length == 0) return null;
+        try { return JsonNode.Parse(bytes); }
+        catch (JsonException) { return null; }
+    }
+    /// <summary>Spotify's servers have a problem (5xx), not the request.</summary>
+    internal static bool Unreachable(HttpStatusCode status) => (int)status >= 500;
+    /// <summary>What the person reads for an error status without a more specific reason.</summary>
+    internal static string ErrorMessage(HttpStatusCode status) => Unreachable(status) ? "Spotify ist gerade nicht erreichbar." : $"Spotify antwortet mit Fehler {(int)status}.";
 
     private async Task ProfileAsync()
     {
@@ -234,6 +250,7 @@ public sealed class SpotifyService : IDisposable
         switch (part)
         {
             case "player":
+                return await _shared.GetAsync("player", async () =>
                 {
                     var player = await CallAsync(HttpMethod.Get, "me/player?additional_types=episode");
                     var item = player?["item"];
@@ -248,14 +265,15 @@ public sealed class SpotifyService : IDisposable
                             catch (InvalidDataException) { }
                     }
                     return new { active = player != null, playing = player?["is_playing"]?.GetValue<bool>() == true, device = Device(player?["device"]), track = Track(item, await CoverAsync(item)), liked, premium = _premium, user = _user };
-                }
+                });
             case "queue":
+                return await _shared.GetAsync("queue", async () =>
                 {
                     var queue = await CallAsync(HttpMethod.Get, "me/player/queue");
                     var items = new List<object?>();
                     foreach (var t in queue?["queue"]?.AsArray().Take(20) ?? []) items.Add(Track(t, await CoverAsync(t)));
                     return new { current = Track(queue?["currently_playing"], await CoverAsync(queue?["currently_playing"])), items };
-                }
+                });
             case "playlists":
                 return await ListAsync("playlists", async () =>
                 {
@@ -300,6 +318,12 @@ public sealed class SpotifyService : IDisposable
 
     /// <summary>Playback actions (Premium): play a playlist or track, add to the queue, switch the device, like/unlike.</summary>
     public async Task<object?> ActAsync(JsonNode args)
+    {
+        // Player and queue change with every action: the next read asks Spotify again.
+        try { return await ActOnceAsync(args); }
+        finally { _shared.Clear(); }
+    }
+    private async Task<object?> ActOnceAsync(JsonNode args)
     {
         var uri = args["uri"]?.GetValue<string>();
         static bool Valid(string? u, params string[] kinds) => u != null && u.Length <= 120 && kinds.Any(k => u.StartsWith("spotify:" + k + ":", StringComparison.Ordinal)) && u.All(c => char.IsAsciiLetterOrDigit(c) || c == ':');
@@ -383,6 +407,32 @@ internal sealed class LikedCache(Func<DateTimeOffset>? clock = null)
 }
 
 /// <summary>
+/// Player and queue for several places at once (heart, media widget, Spotify library): a request that is still running
+/// is shared, and an answer from a request started less than <see cref="Fresh"/> ago is used again, so Spotify's strict
+/// limit for own apps is not spent twice. Failures are not kept; actions clear everything.
+/// </summary>
+internal sealed class SharedReads(Func<DateTimeOffset>? clock = null)
+{
+    public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(10);
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
+    private readonly Dictionary<string, (Task<object> Task, DateTimeOffset At)> _reads = [];
+
+    public Task<object> GetAsync(string part, Func<Task<object>> load)
+    {
+        lock (_reads)
+        {
+            if (_reads.TryGetValue(part, out var known) && (!known.Task.IsCompleted || (known.Task.IsCompletedSuccessfully && _now() - known.At < Fresh)))
+                return known.Task;
+            var task = load();
+            _reads[part] = (task, _now());
+            return task;
+        }
+    }
+
+    public void Clear() { lock (_reads) _reads.Clear(); }
+}
+
+/// <summary>
 /// The last library lists that loaded (liked songs, recently played, playlists). A list younger than <see cref="Fresh"/>
 /// comes from memory, so switching tabs does not ask Spotify again. When loading fails (Spotify pauses the endpoint, no
 /// connection) and a list is known, that list comes back with the reason in <c>stale</c> and its time in <c>at</c>,
@@ -406,7 +456,7 @@ internal sealed class SpotifyLists(Func<DateTimeOffset>? clock = null)
             lock (_lists) _lists[part] = (items, _now(), true);
             return new { items };
         }
-        catch (Exception ex) when (has && ex is InvalidDataException or HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (has && ex is InvalidDataException or HttpRequestException or TaskCanceledException or JsonException)
         {
             return new { items = known.Items, stale = ex is InvalidDataException ? ex.Message : "Spotify ist gerade nicht erreichbar.", at = known.At };
         }

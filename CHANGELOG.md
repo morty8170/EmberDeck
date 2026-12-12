@@ -34,9 +34,37 @@ behaviour; a patch version (0.x.y) only fixes things.
   other window.
 - Automatic profiles (before a reset, a new setup or a restore) are marked **automatic**; the five newest are kept and
   they no longer count towards the twelve own profiles, so after about twelve resets a reset is no longer blocked.
+- Audio: volume, mute, default device and app changes made outside EmberDeck (volume keys, Windows settings, an app
+  that starts playing) now show up right away instead of up to two seconds later. EmberDeck listens to Windows for
+  them and reads all audio devices only every 30 seconds as a safety net (every 2 seconds as before if Windows'
+  notifications are not available).
+- Mixer: apps that Windows plays on another output (Windows app volume settings, for example Discord on a headset)
+  now appear with that device below their name, and their faders change that device. Before, only apps on the default
+  output were listed.
+- Spotify (optional): the heart, the **Media** widget and the library share one request for the playing track and the
+  queue (reused for 10 seconds), so Spotify's allowance for own apps lasts longer.
+- Spotify, news, market prices, GitHub, calendar, the window list and Steam friends no longer reload while the deck is
+  hidden; they load once when it is visible again.
+- The live frequency bars of the Media view and the audio island are drawn directly instead of re-rendering the whole
+  page about 20 times a second, which takes less processor time while music plays.
 
 ### Fixed
 
+- **Mute mic**: when Windows uses a different microphone for calls (communications device, for example a headset for
+  Discord or Teams), the tile, the hotkey and the widget builder only muted the default microphone and showed **On**
+  while calls still heard the other one. They now mute both and show muted only when both are.
+- The live frequency bars stayed flat after switching the default output (for example from speakers to a headset)
+  until they were hidden once. They now follow the new device.
+- A program that ended at the moment EmberDeck read the audio state made the whole audio display "not available" for
+  one update; now only that program's entry is left out.
+- Choosing a default audio device reported success even if Windows did not apply it (EmberDeck has to use the
+  undocumented interface behind the Windows sound settings). It now reads the result back and says
+  "Windows did not apply the audio device." otherwise.
+- Spotify (optional): error answers that are not JSON (for example an HTML page during an outage) showed a technical
+  parser message and no list. They now show "Spotify is not reachable right now." for server errors and keep the last
+  loaded list.
+- Spotify (optional): while Spotify did not answer (offline, or a pause Spotify asked for), the heart showed an error
+  message every 30 seconds. It now simply stays away until Spotify answers; errors appear only after tapping it.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

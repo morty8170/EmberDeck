@@ -266,4 +266,7 @@ deinem Spotify-Konto kannst du der App den Zugriff zusätzlich entziehen.
 **Grenzen (von Spotify vorgegeben):** Apps im Entwicklungsmodus können höchstens 5 Personen nutzen, die du im
 Entwicklerbereich einträgst, und die Inhaberin oder der Inhaber der App braucht **Spotify Premium**. Abspielen,
 Warteschlange und Gerätewechsel brauchen Premium auch für das hörende Konto. Die Suche zeigt höchstens 10 Treffer je
-Art. Spotify hat seine Web-API für solche Apps 2026 geändert und kann sie wieder ändern.
+Art. Spotify hat seine Web-API für solche Apps 2026 geändert und kann sie wieder ändern. Um Spotifys Kontingent zu
+schonen, teilen sich Herz, Widget **Medien** und Bibliothek eine Abfrage für den laufenden Titel und die Warteschlange
+(10 Sekunden lang wiederverwendet), und bei verborgenem Deck wird nichts abgefragt. Antwortet Spotify nicht, bleibt das
+Herz einfach weg, statt alle 30 Sekunden einen Fehler zu zeigen.

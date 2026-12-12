@@ -71,7 +71,7 @@ portrait changes and arranges the pages automatically again.
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap |
-| **Volume**, **Mute mic**, **Do not disturb** | Single tiles |
+| **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
@@ -105,7 +105,9 @@ stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**
 the gear at the top right of the widget shows or hides single apps. Strips that do not fit completely are behind
 **+N**, which opens the full mixer. The full mixer shows the same app choice as the widget; **Show all apps**
 (**Alle Apps zeigen**) shows the hidden ones as well. Opened from the menu bar, it uses the choice of the mixer widget
-on the current page.
+on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
+Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
+Windows settings, an app that starts playing) show up right away.
 
 ## Editing the layout
 

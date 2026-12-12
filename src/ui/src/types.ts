@@ -411,6 +411,8 @@ export interface AudioDevice {
   volume: number;
   mute: boolean;
   active: boolean;
+  /** Default microphone for calls (Windows "communications" role); can differ from the default one (`active`). */
+  communications?: boolean;
 }
 export interface AudioSession {
   id: string;

@@ -340,4 +340,6 @@ account.
 **Limits (set by Spotify):** apps in development mode can be used by at most 5 people whom you add in the dashboard,
 and the app owner needs **Spotify Premium**. Playing, the queue and switching devices need Premium for the listening
 account too. Search shows at most 10 results per kind. Spotify changed its Web API for such apps in 2026 and may change
-it again.
+it again. To save Spotify's allowance, the heart, the **Media** widget and the library share one request for the
+playing track and the queue (reused for 10 seconds), and nothing is asked while the deck is hidden. When Spotify does
+not answer, the heart simply stays away instead of showing an error every 30 seconds.

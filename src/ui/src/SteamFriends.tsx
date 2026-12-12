@@ -7,6 +7,7 @@ import { Empty } from "./widgets";
 import type { Widget } from "./types";
 import { useElementSize, useWidgetEdit } from "./featureHooks";
 import { t } from "./i18n";
+import { startPolling } from "./polling";
 
 export type Friend = { id: string; name: string; state: "online" | "busy" | "away" | "snooze" | "offline"; game?: string | null; gameId?: string | null; lastOnline?: number | null; visible: boolean; avatar?: string | null };
 type FriendsResult = { ready: boolean; error?: string | null; friends: Friend[]; at?: number };
@@ -18,9 +19,8 @@ export function useFriends(active = true) {
     if (!active) return;
     let live = true;
     const load = () => void run<FriendsResult>("steam.friends").then((r) => { if (live && r) setData(r); });
-    load();
-    const timer = window.setInterval(load, 60_000);
-    return () => { live = false; window.clearInterval(timer); };
+    const stop = startPolling(load, 60_000);
+    return () => { live = false; stop(); };
   }, [active, run]);
   return data;
 }

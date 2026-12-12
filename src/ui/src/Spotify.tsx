@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Heart, Info, ListMusic, ListPlus, LoaderCircle, Monitor, Play, Search, Smartphone, Speaker, Laptop, Music2 } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { call } from "./bridge";
+import { startPolling } from "./polling";
 import { Dialog } from "./dialogs";
 import { openSettings } from "./SteamFriends";
 import { locale, t } from "./i18n";
@@ -38,11 +39,14 @@ export function SpotifyHeart({ title, className = "", size = 22 }: { title?: str
   useEffect(() => {
     if (!connected || !title) { setPlayer(null); return; }
     let live = true;
-    const load = () => void run<{ track?: Track | null; liked: boolean }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
-    load();
-    const timer = window.setInterval(load, 30_000);
-    return () => { live = false; window.clearInterval(timer); };
-  }, [connected, title, run]);
+    // Quiet like SpotifyNext: when Spotify does not answer (offline, a pause Spotify asked for), the heart simply goes
+    // away instead of a toast every 30 s; errors are shown only for a tap on it.
+    const load = () => void call<{ track?: Track | null; liked: boolean }>("spotify.read", { part: "player" })
+      .then((r) => { if (live) setPlayer(r ?? null); })
+      .catch(() => { if (live) setPlayer(null); });
+    const stop = startPolling(load, 30_000);
+    return () => { live = false; stop(); };
+  }, [connected, title]);
   const track = player?.track;
   if (!connected || !player || !track?.uri || (title && track.name && track.name.toLowerCase() !== title.toLowerCase())) return null;
   const liked = player.liked;
@@ -67,9 +71,8 @@ export function SpotifyNext({ title, count = 3 }: { title?: string; count?: numb
     const load = () => void call<{ items: Track[] }>("spotify.read", { part: "queue" })
       .then((r) => { if (live) setItems(r?.items?.slice(0, count) ?? null); })
       .catch(() => { if (live) setItems(null); });
-    load();
-    const timer = window.setInterval(load, 60_000);
-    return () => { live = false; window.clearInterval(timer); };
+    const stop = startPolling(load, 60_000);
+    return () => { live = false; stop(); };
   }, [title, count]);
   if (!items?.length) return null;
   return <div className="sp-next" role="group" aria-label={t("Als Nächstes")}>
@@ -146,9 +149,8 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let live = true;
     const load = () => void run<{ track?: Track | null; liked: boolean; active: boolean }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
-    load();
-    const timer = window.setInterval(load, 15_000);
-    return () => { live = false; window.clearInterval(timer); };
+    const stop = startPolling(load, 15_000);
+    return () => { live = false; stop(); };
   }, [run, stamp]);
   const act = async (args: Record<string, unknown>, done?: string) => {
     const result = await run("spotify.act", args);

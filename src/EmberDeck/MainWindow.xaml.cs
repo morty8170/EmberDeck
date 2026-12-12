@@ -79,6 +79,10 @@ public partial class MainWindow : Window
         _media.Changed += () => Dispatcher.BeginInvoke(() => _ = PushMediaAsync());
         // Visualizer bands (~20/s) go straight to the dashboard as a small event, not into the snapshot.
         _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => Emit("spectrum", bands));
+        // Audio changes reported by Windows (volume keys, another default device, an app starting) go out at once; the
+        // regular update then reads audio only every 30 s as a safety net (AudioService.Current).
+        _audio.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) PushAudio(); });
+        _audio.Watch();
         // Discord events: speaking is pushed as a tiny patch; member or channel changes re-read the voice state.
         _discordConnection.SpeakingChanged += () => Dispatcher.BeginInvoke(() =>
         {
@@ -111,7 +115,7 @@ public partial class MainWindow : Window
         SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
-            _closed = true; _timer.Stop(); _spectrum.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
+            _closed = true; _timer.Stop(); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
@@ -254,7 +258,7 @@ public partial class MainWindow : Window
             _lastSensors = sensors;
             _notifications.CheckSensors(sensors, _profile);
             var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["hardwareNames"] = HardwareNames.Current is { } hardwareNames ? JsonOptions.Node(hardwareNames) : null, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(monitors), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
-            try { state["audio"] = _audio.Read(); } catch (Exception ex) { state["audioError"] = "Windows-Audio ist nicht verfügbar."; Log.Error("audio", ex); }
+            try { state["audio"] = _audio.Current(); } catch (Exception ex) { state["audioError"] = "Windows-Audio ist nicht verfügbar."; Log.Error("audio", ex); }
             try { state["media"] = await _media.ReadAsync(); _mediaFailures = 0; }
             catch (Exception ex)
             {

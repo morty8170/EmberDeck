@@ -2,6 +2,7 @@
 // Pure logic only (no React), so the profile validation and the tests can use it.
 import { hotkeyActions, isHotkeyAction, type HotkeyAction } from "./hotkeys";
 import { isPowerAction, type PowerAction } from "./power";
+import { microphones } from "./mixer";
 import type { Notification, Snapshot } from "./types";
 import { labels, locale, msg, t } from "./i18n";
 
@@ -120,8 +121,8 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
       return { value: names.length, text: names.join(", ") || "niemand" };
     }
     case "audio": {
-      const out = s.audio?.devices.find((d) => d.active && d.flow === "Render"), mic = s.audio?.devices.find((d) => d.active && d.flow === "Capture");
-      return source.field === "volume" ? num(out ? Math.round(out.volume * 100) : null) : { value: mic ? (mic.mute ? 1 : 0) : null, text: mic ? (mic.mute ? "stumm" : "an") : null };
+      const out = s.audio?.devices.find((d) => d.active && d.flow === "Render"), mics = microphones(s.audio?.devices), mic = mics.devices.length > 0;
+      return source.field === "volume" ? num(out ? Math.round(out.volume * 100) : null) : { value: mic ? (mics.muted ? 1 : 0) : null, text: mic ? (mics.muted ? "stumm" : "an") : null };
     }
     case "game": return source.field === "title" ? txt(s.game?.title ?? null) : num(source.field === "fps" ? s.fps?.value : s.fps?.low1 ?? null);
     case "deck": return source.field === "unread" ? num(ctx.notifications.filter((n) => !n.read).length) : source.field === "pending" ? num(ctx.pending) : { value: ctx.dnd ? 1 : 0, text: ctx.dnd ? t("an") : t("aus") };

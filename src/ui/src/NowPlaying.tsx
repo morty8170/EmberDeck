@@ -6,6 +6,7 @@ import { ChevronRight, Headphones, ListMusic, LoaderCircle, Music2, Pause, Play,
 import { SleepTimerButton } from "./SleepTimer";
 import { SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
 import { call, nativeAvailable, subscribe } from "./bridge";
+import { barLevels } from "./bars";
 import { useDeck } from "./DeckContext";
 import { GlassSurface } from "./GlassSurface";
 import { AudioDevices } from "./widgets";
@@ -34,25 +35,30 @@ function release() {
   window.clearInterval(renewTimer); window.clearTimeout(silenceTimer); unsubscribe?.(); unsubscribe = null;
   void call("audio.spectrum", { enabled: false }).catch(() => undefined);
 }
-/** Live frequency bands (0..1) while `active`; empty while silent or inactive. */
-export function useSpectrum(active: boolean) {
-  const [bands, setBands] = useState<number[]>([]);
+/** Live frequency bars while `live`; `count` groups the 24 bands. React renders the bars once: the bands (about 20 a
+ *  second) are written straight to the bars, at most once per frame and only where a height changed, instead of
+ *  re-rendering the whole media page for every set. Flat while silent or not live. */
+export function Bars({ live, count, className = "" }: { live: boolean; count: number; className?: string }) {
+  const root = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!active) { setBands([]); return; }
-    acquire(); listeners.add(setBands);
-    return () => { listeners.delete(setBands); release(); };
-  }, [active]);
-  return bands;
-}
-/** Bars from the live bands; `count` groups the 24 bands. */
-export function Bars({ bands, count, className = "" }: { bands: number[]; count: number; className?: string }) {
-  const per = 24 / count;
-  return <span className={`eq-bars ${className}`} aria-hidden="true">
-    {Array.from({ length: count }, (_, i) => {
-      const group = bands.slice(Math.floor(i * per), Math.floor((i + 1) * per));
-      const value = group.length ? Math.max(...group) : 0;
-      return <i key={i} style={{ "--v": Math.max(.08, value).toFixed(3), "--i": i } as CSSProperties} />;
-    })}
+    const bars = Array.from(root.current?.children ?? []) as HTMLElement[];
+    const shown: string[] = [];
+    const paint = (bands: number[]) => barLevels(bands, count).forEach((level, i) => {
+      if (shown[i] === level || !bars[i]) return;
+      shown[i] = level; bars[i].style.setProperty("--v", level);
+    });
+    paint([]);
+    if (!live) return;
+    let frame = 0, latest: number[] = [];
+    const listener = (bands: number[]) => {
+      latest = bands;
+      if (!frame) frame = window.requestAnimationFrame(() => { frame = 0; paint(latest); });
+    };
+    acquire(); listeners.add(listener);
+    return () => { listeners.delete(listener); release(); window.cancelAnimationFrame(frame); paint([]); };
+  }, [live, count]);
+  return <span ref={root} className={`eq-bars ${className}`} aria-hidden="true">
+    {Array.from({ length: count }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}
   </span>;
 }
 
@@ -126,7 +132,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
   const last = snapshot.mediaLast;
   const control = useControl();
   const reduced = profile.settings.reducedMotion;
-  const bands = useSpectrum(!!media?.playing && !reduced);
+  const live = !!media?.playing && !reduced;
   const cover = media?.cover ?? (!media ? last?.cover : null) ?? null;
   // The spectrum takes its colours from the cover (falls back to the accent).
   const tint = useImageColor(cover);
@@ -143,7 +149,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
         {cover ? <img src={cover} alt="" draggable={false} /> : <Music2 size={88} />}
       </div>
       <div className="np-info">
-        <span className="np-source">{media ? <>{media.playing ? <Bars bands={bands} count={4} className="mini" /> : <Pause size={16} />}{appLabel(media.source) || t("Wiedergabe")}{media.playing ? "" : t(" · Pausiert")}</>
+        <span className="np-source">{media ? <>{media.playing ? <Bars live={live} count={4} className="mini" /> : <Pause size={16} />}{appLabel(media.source) || t("Wiedergabe")}{media.playing ? "" : t(" · Pausiert")}</>
           : last ? t("Zuletzt gehört") + (last.appName ? ` · ${last.appName}` : "") : t("Nichts läuft")}</span>
         <h2 className="np-title">{title || t("Noch nichts gehört")}</h2>
         <p className="np-artist">{media ? media.artist : last?.artist}{(media?.album || (!media && last?.album)) && <span> · {media ? media.album : last?.album}</span>}</p>
@@ -164,7 +170,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
             {resuming ? t("{app} startet …", { app: last?.appName ?? apps?.[0]?.name ?? t("App") }) : last ? t("Weiterhören") : t("{app} abspielen", { app: apps![0].name })}</button>}
         </div>}
       </div>
-      {media?.playing && <Bars bands={bands} count={24} className="np-spectrum" />}
+      {media?.playing && <Bars live={live} count={24} className="np-spectrum" />}
       <div className="np-corner">
         <SleepTimerButton className="np-sleep" />
         {(spotify || /spotify/i.test(media?.source ?? last?.appName ?? "")) && <button className="sleep-button np-spotify" aria-label={spotify ? t("Spotify-Bibliothek öffnen") : t("Spotify verbinden")}
@@ -206,7 +212,7 @@ export function MediaIsland() {
   const root = useRef<HTMLDivElement>(null);
   const idle = useRef(0);
   const reduced = profile.settings.reducedMotion;
-  const bands = useSpectrum(!!media?.playing && !reduced);
+  const live = !!media?.playing && !reduced;
   const control = useControl();
   const touch = () => { window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setOpen(false), 9000); };
   useEffect(() => {
@@ -222,7 +228,7 @@ export function MediaIsland() {
   return <div ref={root} className={`media-island ${open ? "open" : ""} ${media.playing ? "playing" : ""}`} onPointerDown={touch}>
     {!open ? <button className="mi-pill" aria-label={t("{title}: Player öffnen", { title: media.title ?? t("Wiedergabe") })} onClick={() => setOpen(true)}>
       <span className="mi-cover">{media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Music2 size={22} />}</span>
-      {media.playing ? <Bars bands={bands} count={5} className="mi-bars" /> : <Pause size={22} className="mi-paused" />}
+      {media.playing ? <Bars live={live} count={5} className="mi-bars" /> : <Pause size={22} className="mi-paused" />}
     </button> : <div className="mi-player" role="region" aria-label={t("Wiedergabe")}>
       <span className="mi-cover big">{media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Music2 size={30} />}</span>
       <div className="mi-text"><strong>{media.title || t("Wiedergabe")}</strong><span>{media.artist || appLabel(media.source)}</span><Timeline media={media} seekable={!!can?.seek} /></div>

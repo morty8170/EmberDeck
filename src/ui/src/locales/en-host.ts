@@ -83,6 +83,7 @@ export const enHost: Record<string, string> = {
   "Discord-Fenster ist nicht mehr verfügbar.": "The Discord window is no longer available.",
   "Audiogerät ist nicht aktiv oder nicht vorhanden.": "The audio device is not active or not present.",
   "Windows hat das Audiogerät abgelehnt ({code}).": "Windows refused the audio device ({code}).",
+  "Windows hat das Audiogerät nicht übernommen.": "Windows did not apply the audio device.",
   "Lautstärke muss zwischen 0 und 1 liegen.": "The volume must be between 0 and 1.",
   "Audiositzung ist nicht mehr aktiv.": "The audio session is no longer active.",
   "Windows-Audio ist nicht verfügbar.": "Windows audio is not available.",

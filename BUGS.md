@@ -38,10 +38,19 @@
 | Low | Market data coverage and delays | Twelve Data's free plan covers mainly US exchanges and may be delayed; CoinGecko without a key updates at most every 15 minutes. Price alerts are only checked while the widget refreshes |
 | Low | GitHub without a token: 60 requests per hour for the whole internet connection | EmberDeck caches and shows the remaining requests; several repositories with short intervals can reach the limit. The download history starts the day a repository is added |
 | Medium | Discord streams on the panel need Discord's own pop-out window | EmberDeck can only move the window Discord opens with "Pop out" (it cannot show a stream itself). Window detection and moving were checked against Discord's real windows (overlay and minimised main window are handled), but not yet with a live stream pop-out |
+| Medium | Audio change notifications, the mute of a separate call microphone and apps on other outputs only tested with fakes | Built on Windows' Core Audio notifications and unit-tested without touching real devices; not yet tried with two microphones (default and communications) or an app routed to a second output. If Windows' notifications cannot be subscribed, EmberDeck reads audio every 2 seconds as before |
 | Low | Games of launchers other than Steam: only installed games | GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games do not give other programs a list of owned games; Battle.net, EA app and Rockstar Games were not installed on the reference PC and are tested with fixtures only |
 
 ## Fixed
 
+- Unreleased: **Mute mic** only muted the default microphone; a different communications microphone (used by Discord
+  or Teams) stayed open while the tile showed muted.
+- Unreleased: The live frequency bars stayed flat after the default output changed, until they were hidden once.
+- Unreleased: A program ending during the audio read made the whole audio display "not available" for one update.
+- Unreleased: Choosing a default audio device reported success even when Windows did not apply it.
+- Unreleased: The mixer did not list apps that Windows plays on another output than the default one.
+- Unreleased: Spotify error answers that were not JSON showed a parser message instead of the last list.
+- Unreleased: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
 - Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
 - Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.
