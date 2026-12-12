@@ -302,6 +302,8 @@ public partial class MainWindow : Window
         var enabled = args["enabled"]?.GetValue<bool>() == true;
         var first = enabled && !_demand.Active(topic);
         _demand.Set(topic, enabled);
+        // Drive sensors follow the 2-second update only while drive values are shown (the lease ends by itself).
+        if (topic == "storage") _hardware.StorageShown = () => _demand.Active("storage");
         // The first request does not wait for the next 2-second poll.
         if (first) _ = Dispatcher.BeginInvoke(() => _ = PollAsync());
         return true;

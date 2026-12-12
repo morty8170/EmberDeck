@@ -58,21 +58,15 @@ public sealed class NetworkService
 
     public object Read()
     {
-        var adapter = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
-            .Select(n => (n, props: n.GetIPProperties()))
+        // The adapters and counters the sensor reader already took in this update (one enumeration instead of two).
+        var adapter = NetworkSnapshot.Current()
+            .Where(a => a.Interface.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+            .Select(a => (a, n: a.Interface, props: a.Interface.GetIPProperties()))
             .Where(x => x.props.GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
             .OrderByDescending(x => x.n.Speed).FirstOrDefault();
         if (adapter.n == null) return new { connected = false };
-        var stats = adapter.n.GetIPStatistics();
+        var (down, up) = Rates(adapter.n.Id, adapter.a.Received, adapter.a.Sent, adapter.a.At);
         var now = DateTimeOffset.UtcNow;
-        double? down = null, up = null;
-        if (adapter.n.Id == _adapterId && _at != default)
-        {
-            var seconds = (now - _at).TotalSeconds;
-            if (seconds > 0.2) { down = Math.Max(0, (stats.BytesReceived - _received) / seconds); up = Math.Max(0, (stats.BytesSent - _sent) / seconds); }
-        }
-        _adapterId = adapter.n.Id; _received = stats.BytesReceived; _sent = stats.BytesSent; _at = now;
         var gateway = adapter.props.GatewayAddresses.First(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).Address;
         bool start;
         lock (_gate)
@@ -91,6 +85,23 @@ public sealed class NetworkService
                 downBytes = down, upBytes = up, pingRouter = _pingRouter, pingInternet = _pingInternet,
                 lossPercent = _recent.Count == 0 ? (int?)null : _lossInternet * 100 / _recent.Count,
             };
+    }
+
+    private double? _down, _up;
+    /// <summary>Bytes per second since the last reading of the same adapter. A second read of the same shared counters
+    /// (an extra update right after a request) keeps the last rates instead of showing none.</summary>
+    internal (double? Down, double? Up) Rates(string adapterId, long received, long sent, DateTimeOffset at)
+    {
+        if (adapterId == _adapterId && at == _at) return (_down, _up);
+        double? down = null, up = null;
+        if (adapterId == _adapterId && _at != default)
+        {
+            var seconds = (at - _at).TotalSeconds;
+            if (seconds > 0.2) { down = Math.Max(0, (received - _received) / seconds); up = Math.Max(0, (sent - _sent) / seconds); }
+        }
+        _adapterId = adapterId; _received = received; _sent = sent; _at = at;
+        (_down, _up) = (down, up);
+        return (down, up);
     }
 
     private async Task PingAsync(IPAddress gateway)

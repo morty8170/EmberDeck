@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Net.NetworkInformation;
 using LibreHardwareMonitor.Hardware;
 
 namespace EmberDeck.Services;
@@ -34,7 +33,9 @@ public sealed class HardwareService : IDisposable
         try
         {
             if (!_opened) { _computer.Open(); _opened = true; }
-            foreach (var hardware in _computer.Hardware) ReadHardware(hardware, readings);
+            var storageNow = StorageDue(_storageAt, DateTimeOffset.UtcNow, StorageShown());
+            if (storageNow) _storageAt = DateTimeOffset.UtcNow;
+            foreach (var hardware in _computer.Hardware) ReadHardware(hardware, readings, hardware.HardwareType != HardwareType.Storage || storageNow);
         }
         catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); AppControl.Record("modules", ex); }
         var service = CpuSensorAccess.Read();
@@ -43,8 +44,10 @@ public sealed class HardwareService : IDisposable
         CpuTemperatureIssue = temperatures.Any(s => s.Value != null) ? null : service.Issue;
         foreach (var drive in DriveInfo.GetDrives().Where(x => x.IsReady && x.DriveType == DriveType.Fixed))
             readings.Add(new("drive/" + drive.Name, drive.Name + " belegt", "Laufwerke", "Load", "%", 100d * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize));
-        var now = DateTimeOffset.UtcNow;
-        var bytes = NetworkInterface.GetAllNetworkInterfaces().Where(x => x.OperationalStatus == OperationalStatus.Up && x.NetworkInterfaceType != NetworkInterfaceType.Loopback).Sum(x => { var s = x.GetIPStatistics(); return s.BytesReceived + s.BytesSent; });
+        // Shared with the network widget's reader in the same update (one adapter enumeration per update).
+        var adapters = NetworkSnapshot.Current();
+        var now = adapters.Length > 0 ? adapters[0].At : DateTimeOffset.UtcNow;
+        var bytes = adapters.Sum(a => a.Received + a.Sent);
         if (_networkBytes > 0 && now > _lastNetwork && bytes >= _networkBytes)
             readings.Add(new("windows/network/rate", "Netzwerk gesamt", "Windows", "Throughput", "MB/s", (bytes - _networkBytes) / (now - _lastNetwork).TotalSeconds / 1_000_000));
         _networkBytes = bytes; _lastNetwork = now;
@@ -66,15 +69,25 @@ public sealed class HardwareService : IDisposable
             readings[index] = readings[index] with { Value = temperature };
     }
 
-    private static void ReadHardware(IHardware hardware, List<SensorReading> readings)
+    /// <summary>True while something on screen shows drive values (demand "storage"); then drive sensors follow the
+    /// 2-second update. Otherwise they are read once a minute, which is enough for temperature warnings.</summary>
+    public Func<bool> StorageShown { get; set; } = () => false;
+    internal static readonly TimeSpan StorageInterval = TimeSpan.FromSeconds(60);
+    private DateTimeOffset _storageAt;
+    /// <summary>LibreHardwareMonitor's drive update asks every NVMe/SMART device; only when shown or once a minute.</summary>
+    internal static bool StorageDue(DateTimeOffset last, DateTimeOffset now, bool shown) =>
+        shown || last == default || now < last || now - last >= StorageInterval;
+
+    /// <param name="update">False: keep the last values (LibreHardwareMonitor keeps them on the sensors).</param>
+    private static void ReadHardware(IHardware hardware, List<SensorReading> readings, bool update = true)
     {
-        hardware.Update();
+        if (update) hardware.Update();
         foreach (var sensor in hardware.Sensors)
         {
             var unit = sensor.SensorType switch { SensorType.Temperature => "°C", SensorType.Load or SensorType.Control or SensorType.Level => "%", SensorType.Power => "W", SensorType.Clock => "MHz", SensorType.Fan => "RPM", SensorType.Data => "GB", SensorType.SmallData => "MB", SensorType.Throughput => "B/s", SensorType.Voltage => "V", _ => sensor.SensorType.ToString() };
             readings.Add(new(sensor.Identifier.ToString(), sensor.Name, hardware.Name, sensor.SensorType.ToString(), unit, sensor.Value is float f && float.IsFinite(f) ? f : null));
         }
-        foreach (var child in hardware.SubHardware) ReadHardware(child, readings);
+        foreach (var child in hardware.SubHardware) ReadHardware(child, readings, update);
     }
     public void Dispose() { _computer.Close(); }
     [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);

@@ -62,6 +62,46 @@ public sealed class ServiceDecisionTests
         Assert.Equal([5, 7, 5, 7], opened);
     }
 
+    // ---------- Sensors and network ----------
+
+    [Fact]
+    public void DriveSensorsAreReadOnceAMinuteUnlessShown()
+    {
+        var last = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        Assert.True(HardwareService.StorageDue(default, last, false));               // first reading
+        Assert.False(HardwareService.StorageDue(last, last.AddSeconds(2), false));   // next 2-second update
+        Assert.True(HardwareService.StorageDue(last, last.AddSeconds(2), true));     // drive widget on screen
+        Assert.True(HardwareService.StorageDue(last, last.AddSeconds(60), false));   // temperature warnings
+        Assert.True(HardwareService.StorageDue(last, last.AddSeconds(-30), false));  // clock set back
+    }
+
+    [Fact]
+    public void OneAdapterReadingServesSensorsAndTheNetworkWidget()
+    {
+        NetworkSnapshot.Reset();
+        var reads = 0;
+        NetworkSnapshot.Adapter[] Read(DateTimeOffset at) { reads++; return []; }
+        var start = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        NetworkSnapshot.Current(Read, start);
+        NetworkSnapshot.Current(Read, start.AddMilliseconds(30));
+        Assert.Equal(1, reads);
+        NetworkSnapshot.Current(Read, start.AddSeconds(2));
+        Assert.Equal(2, reads);
+        NetworkSnapshot.Reset();
+    }
+
+    [Fact]
+    public void NetworkRatesSurviveASecondReadOfTheSameCounters()
+    {
+        var network = new NetworkService();
+        var at = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal((null, null), network.Rates("eth", 1_000, 500, at));
+        Assert.Equal((500d, 250d), network.Rates("eth", 2_000, 1_000, at.AddSeconds(2)));
+        // An extra update right after a request reads the same shared counters: keep the rates, do not blank them.
+        Assert.Equal((500d, 250d), network.Rates("eth", 2_000, 1_000, at.AddSeconds(2)));
+        Assert.Equal((null, null), network.Rates("wifi", 9_000, 9_000, at.AddSeconds(4))); // other adapter: start over
+    }
+
     // ---------- Music ----------
 
     private static JsonNode Media(bool playing = true, string? title = "Song", string source = "Spotify.exe", string artist = "Artist") =>

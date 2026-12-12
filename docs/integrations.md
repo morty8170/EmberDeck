@@ -230,7 +230,8 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
 - **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and
   performance counters), read and write speed from Windows' disk counters. Temperature and remaining life need the
   sensor reader above (installation for all users) and are left empty otherwise. Drives are only read while a
-  **Drives** widget or a built widget with drive values is visible.
+  **Drives** widget or a built widget with drive values is visible; without one, the drive sensors are read once a
+  minute for the temperature warnings.
 - **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
   Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report
   it to Windows, Logitech devices on LIGHTSPEED, Unifying or Bolt receivers and by cable (HID++ protocol), and the

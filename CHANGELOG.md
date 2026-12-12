@@ -33,6 +33,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   tests on exactly the code being released.
 - Less background load: the activity reader and game detection share one list of running programs per update, and
   game detection only opens programs it has not seen before.
+- Drive sensors (temperature, remaining life) follow the 2-second update only while a **Drives** widget or a built widget
+  with drive values is on screen; otherwise they are read once a minute, which is enough for the temperature warnings. The sensor reader and the
+  network widget share one reading of the network adapters.
 - Games: the launcher libraries are read every 20 minutes instead of every minute, and again when a game ends or is
   started from EmberDeck; **Read the library again** still reads them at once.
 - The error log removes drive and network paths, the Windows user name, e-mail addresses, web address queries and
