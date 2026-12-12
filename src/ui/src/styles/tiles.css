@@ -33,11 +33,13 @@
 .app .deck-tile-level > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 /* Flat tiles from 130 px (128 px inside the border): icon beside the text. Stacked, a flat tile has no room for icon,
    name and state: on a 3 × 2 PC controls card (tiles 131 × 77 px at 1280 × 720) the state was cut off at the bottom.
-   Narrower flat tiles keep the stacked layout (it needs less width); below 104 px they show the icon only. */
+   Narrower flat tiles keep the stacked layout (it needs less width); below 104 px they show the icon only.
+   The icon grows with the height only up to a fifth of the width: on a 3 × 3 card in edit mode (tiles 131 × 106 px at
+   1280 × 720) a 34 px icon left 77 px and broke "OLED protection" and "Lautstärke"; now the text keeps 85 px as on 3 × 2. */
 @container tile (max-height: 104px) and (min-width: 128px) {
   .app .deck-tile-inner { flex-direction: row; justify-content: center; gap: 10px; text-align: left; padding: 6px 10px; }
   .app .deck-tile:has(.deck-tile-level) .deck-tile-inner { padding-bottom: 14px; }
-  .app .deck-tile-icon svg { width: clamp(20px, 34cqh, 34px); height: clamp(20px, 34cqh, 34px); }
+  .app .deck-tile-icon svg { width: clamp(20px, min(34cqh, 20cqw), 34px); height: clamp(20px, min(34cqh, 20cqw), 34px); }
   .app .deck-tile .deck-tile-text strong { font-size: calc(clamp(13px, min(8cqw, 19cqh), 22px) * var(--font-scale)); }
   .app .deck-tile .deck-tile-text small { font-size: max(12px, calc(clamp(11px, min(6.5cqw, 16cqh), 17px) * var(--font-scale))); }
 }
