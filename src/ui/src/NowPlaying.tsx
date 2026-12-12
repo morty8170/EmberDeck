@@ -13,6 +13,7 @@ import { AudioDevices } from "./widgets";
 import { useImageColor } from "./Wallpaper";
 import { MediaSources } from "./MediaSources";
 import type { Media } from "./types";
+import type { MediaAction } from "./commands";
 import { t } from "./i18n";
 import { formatClock as clock, PlaybackTimes, usePlaybackPosition } from "./playbackTime";
 
@@ -26,7 +27,7 @@ function acquire() {
   // The host stops by itself 10 s after the last request: a failed renewal needs no handling (the next follows in 4 s).
   const renew = () => void call("audio.spectrum", { enabled: true }).catch(() => undefined);
   renew(); renewTimer = window.setInterval(renew, 4000);
-  unsubscribe = subscribe<number[]>("spectrum", (bands) => {
+  unsubscribe = subscribe("spectrum", (bands) => {
     emit(bands);
     // Windows sends no loopback data during silence: let the bars fall.
     window.clearTimeout(silenceTimer); silenceTimer = window.setTimeout(() => emit([]), 300);
@@ -71,7 +72,7 @@ export const appLabel = (source?: string, appName?: string | null) => appName ? 
   : /chrome|msedge|firefox|opera|brave/i.test(source) ? t("Browser") : source.replace(/\.exe$/i, "").split(/[!\\._]/).filter(Boolean).at(-1) ?? source;
 function useControl() {
   const { run } = useDeckActions();
-  return (action: string, extra: Record<string, unknown> = {}) => void run("media.control", { action, ...extra });
+  return (action: MediaAction, extra: { position?: number } = {}) => void run("media.control", { action, ...extra });
 }
 /** Seconds the timeline keys jump: arrows 5 s, Page Up/Down 30 s; Home and End go to the start and the end. */
 export const timelineKeySteps: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -30, PageUp: 30 };
@@ -108,7 +109,7 @@ export function Timeline({ media, seekable }: { media: Media; seekable: boolean 
 }
 
 /* ---------------- media page ---------------- */
-type MusicApp = { id: string; name: string; icon?: string | null; running: boolean };
+export type MusicApp = { id: string; name: string; icon?: string | null; running: boolean };
 /** Icon of the app that is playing (Spotify, Apple Music, VLC …) from the installed music apps; a note otherwise. */
 export function MediaAppIcon({ size = 24 }: { size?: number }) {
   const { run } = useDeckActions();
@@ -118,7 +119,7 @@ export function MediaAppIcon({ size = 24 }: { size?: number }) {
     let live = true;
     const key = source.toLowerCase();
     if (!key) { setIcon(null); return; }
-    void run<{ id: string; name: string; icon?: string | null }[]>("media.apps").then((apps) => {
+    void run("media.apps").then((apps) => {
       if (!live) return;
       const app = (apps ?? []).find((a) => key.includes(a.id) || key.includes(a.name.toLowerCase().replace(/\s+/g, "")));
       setIcon(app?.icon ?? null);
@@ -134,7 +135,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
   const snapshot = useSnapshotOf("media", "mediaLast");
   const [apps, setApps] = useState<MusicApp[] | null>(null);
   const [resuming, setResuming] = useState(false);
-  const loadApps = () => void run<MusicApp[]>("media.apps").then((list) => setApps(Array.isArray(list) ? list : []));
+  const loadApps = () => void run("media.apps").then((list) => setApps(Array.isArray(list) ? list : []));
   useEffect(loadApps, [run]);
   const media = snapshot.media?.available ? snapshot.media : undefined;
   const last = snapshot.mediaLast;

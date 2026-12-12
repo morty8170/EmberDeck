@@ -107,7 +107,7 @@ function GamingPage() {
     if (!game) { setHero(null); return; }
     if (heroCache.has(game.id)) { setHero(heroCache.get(game.id) ?? running?.artwork ?? null); return; }
     let live = true;
-    void run<unknown>("games.hero", { id: game.id }).then((result) => {
+    void run("games.hero", { id: game.id }).then((result) => {
       // Only image data counts; a failed or unknown command must not become a broken background URL.
       const image = typeof result === "string" && result.startsWith("data:image/") ? result : null;
       heroCache.set(game.id, image);

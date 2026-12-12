@@ -11,7 +11,7 @@ function Slideshow({ seconds, paused }: { seconds: number; paused: boolean }) {
   const { run } = useDeckActions();
   const [urls, setUrls] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
-  useEffect(() => { void run<string[]>("background.folder").then((list) => setUrls(Array.isArray(list) ? list : [])); }, [run]);
+  useEffect(() => { void run("background.folder").then((list) => setUrls(Array.isArray(list) ? list : [])); }, [run]);
   useEffect(() => {
     if (paused || urls.length < 2) return;
     const timer = window.setInterval(() => setIndex((i) => (i + 1) % urls.length), seconds * 1000);
@@ -57,7 +57,7 @@ function useWallpaperPreview(id: string, active: boolean) {
   useEffect(() => {
     if (!active) return;
     let live = true;
-    if (!previews.has(id)) previews.set(id, run<{ items?: { id: string; preview: string | null }[] }>("wallpaper.list")
+    if (!previews.has(id)) previews.set(id, run("wallpaper.list")
       .then((list) => list?.items?.find((item) => item.id === id)?.preview ?? null).catch(() => null));
     void previews.get(id)!.then((url) => { if (live) setPreview(url); });
     return () => { live = false; };

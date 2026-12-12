@@ -9,10 +9,10 @@ import { GuildBadge } from "./widgets";
 import { openSettingsTab } from "./IntegrationGuide";
 import { locale, t } from "./i18n";
 
-type Server = { id: string; name: string; icon?: string | null };
-type Channel = { id: string; name: string; type: number };
+export type Server = { id: string; name: string; icon?: string | null };
+export type Channel = { id: string; name: string; type: number };
 export type DiscordMessage = { id: string; author: string; authorId?: string; avatarData?: string | null; content?: string | null; time?: number | null; mentioned: boolean; attachments: number; embeds: number; edited: boolean; channelId?: string };
-type Messages = { id: string; name?: string; guildId?: string; messages: DiscordMessage[] };
+export type Messages = { id: string; name?: string; guildId?: string; messages: DiscordMessage[] };
 export type TextFavorite = { id: string; name: string; guildId: string; guildName: string };
 
 export function DiscordTextCard() {
@@ -38,7 +38,7 @@ export function DiscordTextCard() {
   useEffect(() => {
     if (!ready || servers) return;
     let live = true, timer = 0, attempts = 0;
-    const load = () => void run<{ guilds: Server[] }>("discord.action", { action: "servers" }).then((r) => {
+    const load = () => void run("discord.action", { action: "servers" }).then((r) => {
       if (!live) return;
       if (r?.guilds) setServers(r.guilds);
       else if (attempts++ < 6) timer = window.setTimeout(load, 2500);
@@ -50,7 +50,7 @@ export function DiscordTextCard() {
   useEffect(() => {
     if (!ready || !server) return;
     let live = true; setChannels(null); setChannelsFailed(false);
-    void run<{ channels: Channel[] }>("discord.action", { action: "textChannels", id: server }).then((r) => {
+    void run("discord.action", { action: "textChannels", id: server }).then((r) => {
       if (!live) return;
       if (r?.channels) setChannels(r.channels); else { setChannels([]); setChannelsFailed(true); }
     });
@@ -59,7 +59,7 @@ export function DiscordTextCard() {
   useEffect(() => {
     if (!ready || !channel) return;
     let live = true; setMessages(null); setError(""); setFresh(new Set());
-    void run<Messages>("discord.action", { action: "messages", id: channel.id }).then((r) => {
+    void run("discord.action", { action: "messages", id: channel.id }).then((r) => {
       if (!live) return;
       if (!r) { setError(t("Discord liefert für diesen Kanal keine Nachrichten.")); setMessages([]); return; }
       setMessages(r.messages);
@@ -67,7 +67,7 @@ export function DiscordTextCard() {
     });
     return () => { live = false; void run("discord.action", { action: "watch" }); };
   }, [ready, channel?.id, run]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => subscribe<{ evt: string; message: DiscordMessage }>("discordText", ({ evt, message }) => {
+  useEffect(() => subscribe("discordText", ({ evt, message }) => {
     if (!channel || message.channelId !== channel.id) return;
     setMessages((old) => {
       const current = old ?? [];

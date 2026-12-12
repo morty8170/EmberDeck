@@ -355,7 +355,7 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
   useEffect(() => {
     if (!wants("gaming")) return;
     let live = true;
-    void run<unknown[]>("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list.length : 0); });
+    void run("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list.length : 0); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run]);
@@ -447,7 +447,7 @@ function SummaryStep({ preset, chosen, path, onEdit }: { preset: DashboardPreset
   const d = resolveDecor(s.style, s.decor);
   const monitor = snapshot.monitors.find((m) => m.id === s.displayId);
   const [autostart, setAutostart] = useState<boolean | null>(null);
-  useEffect(() => { void run<{ autostartEnabled: boolean; autostartAvailable?: boolean }>("settings.read").then((r) => setAutostart(r && r.autostartAvailable !== false ? r.autostartEnabled : null)); }, [run]);
+  useEffect(() => { void run("settings.read").then((r) => setAutostart(r && r.autostartAvailable !== false ? r.autostartEnabled : null)); }, [run]);
   const rows: [SetupStep, string, string][] = [
     ...(snapshot.monitors.length > 1 ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
     ["interests", t("Interessen"), chosen.length ? chosen.map((i) => interestLabels[i].name).join(", ") : path === "quick" ? t("Schnelleinrichtung") : t("Keine Auswahl")],

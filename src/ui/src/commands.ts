@@ -1,0 +1,324 @@
+// Every command the host accepts, with its arguments and its answer: the typed side of the host's allowlist
+// (MainWindow.Commands() in src/EmberDeck/MainWindow.Bridge.cs). `call` (bridge.ts) and `run` (DeckContext) take only
+// these names, so a misspelt command, a wrong field or a field of the wrong type is a compiler error.
+// bridgeContract.test.ts compares this list with the host's table in both directions and reads it from this text:
+// one entry per command, two spaces in, the name in quotes ("name": …); commands whose answer depends on the arguments
+// list one variant per kind ("discord.action", "github.details", "spotify.read"), and the arguments pick it.
+// Answers come as the host serialises them (camelCase, missing values as null). No runtime code: types only.
+import type { AppInfo } from "./DeckContext";
+import type { UiErrorReport } from "./errorReport";
+import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
+import type { FeedCheck, SymbolHit } from "./FeatureSettings";
+import type { PowerPlanState, SleepTimerState } from "./featureConfig";
+import type { DemandTopic } from "./featureHooks";
+import type { PowerAction } from "./power";
+import type { FpsPermitResult } from "./FpsPermit";
+import type { LibraryEntry } from "./gameLibrary";
+import type { Owned, Suggestion } from "./GamesLibrary";
+import type { IssueRow, Listing, PullRow, ReleaseRow, ReposResult, RunRow, Template } from "./GitHubWidget";
+import type { Certificate, CertificatePin } from "./HaCertificate";
+import type { HaControl } from "./haControls";
+import type { NewsResult, QuoteResult } from "./InfoWidgets";
+import type { Integrations } from "./Integrations";
+import type { CalendarResult, WindowEntry } from "./extraWidgets";
+import type { MusicApp } from "./NowPlaying";
+import type { Listing as PhotoListing } from "./PhotoFrame";
+import type { Device, Playlist, SpotifyPlayer, Stale, Track } from "./Spotify";
+import type { PlaylistItems } from "./spotifyPlaylist";
+import type { FriendsResult } from "./SteamFriends";
+import type { WallpaperItem } from "./ThemeSettings";
+import type { Channel, DiscordMessage, Messages, Server } from "./DiscordText";
+import type {
+  AgentState, BackgroundMedia, Notification, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot, Theme,
+  UpdateState, Weather,
+} from "./types";
+
+/** No arguments (the bridge sends `{}`). */
+type None = Record<string, never> | undefined;
+
+/** A profile as saved on disk (profile.json, a profile slot, a daily backup, a file). The host only checks that it is
+ * JSON with `version: 1` and `layouts`; the interface repairs or checks it (loadRepairedProfile) before it uses it. */
+export type SavedProfile = { version: 1; layouts: object; [field: string]: unknown };
+/** The profile slots (ProfileSlots.List): the active one and all of them in order. */
+export type ProfileSlotList = { active: string | null; items: { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean }[] };
+/** What "init" brings: everything the interface needs at start. */
+export type InitResult = {
+  profile: SavedProfile | null;
+  snapshot: Snapshot;
+  requests: PendingRequest[];
+  notifications: Notification[];
+  version: string;
+  app: AppInfo;
+  /** A profile file exists but the host could not read it (no first run then). */
+  profileError: string | null;
+  /** profile.json could not be read and the previous version (saved at this time) was loaded instead. */
+  profileRecovered: string | null;
+};
+/** SteamGridDB and the own Discord application ("settings.read", "games.configure", "discord.configure"). */
+export type GamesStatus = { steamGridDb: boolean; invalidKey: boolean };
+export type DiscordAppStatus = { configured: boolean; consoleFallback: boolean };
+/** home-assistant.json as saved (the token is never in it). */
+export type HaSettings = { enabled: boolean; url: string; entities: string[]; certificate?: CertificatePin | null; [field: string]: unknown };
+export type SettingsRead = {
+  autostartEnabled: boolean;
+  /** False in portable copies and copies with their own data folder. */
+  autostartAvailable: boolean;
+  ha: HaSettings | null;
+  integrations: { games: GamesStatus; discord: DiscordAppStatus };
+};
+/** A game the host found installed (Steam, Epic, … and the ones added by hand). */
+export type InstalledGame = LibraryEntry & { lastPlayed: number | null; manual: boolean };
+/** Configure-Claude.ps1's answer for "claude.observe" and "claude.approvals". */
+export type ClaudeHooksResult = { enabled: boolean; approvals: boolean; statusLineInstalled: boolean; preservedStatusLine: boolean; backupPath: string | null };
+/** The window list of "discord.windows" (Discord and its stream windows). */
+export type DiscordWindow = { id: string; title: string; process: string; minimized: boolean; /** Moved by EmberDeck ("Stream zurücklegen" puts it back). */ moved: boolean };
+export type IntegrationService = "github" | "coingecko" | "twelvedata" | "steam" | "spotify";
+/** "Freigaben": the answer to an agent's request (the host checks key, session and connection). */
+export type RequestAnswer = { key: string; sessionId: string; connectionId: string; choice: string; answers?: Record<string, { answers: string[] }> };
+export type GitHubDetailPart = "issues" | "mine" | "pulls" | "runs" | "releases" | "templates";
+export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | "repeat";
+/** What the voice buttons of the Discord widget send. */
+export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
+export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
+/** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
+export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
+
+export type Commands = {
+  // ---- start, profile and backups ----
+  "init": { args: None; result: InitResult };
+  "profile.preserve": { args: None; result: { file: string | null } };
+  "profile.backup.read": { args: None; result: SavedProfile };
+  "ui.error": { args: UiErrorReport; result: boolean };
+  "diagnostics.export": { args: None; result: { saved: string | null } };
+  "diagnostics.copy": { args: None; result: true };
+  "settings.read": { args: None; result: SettingsRead };
+  "project.pick": { args: None; result: string | null };
+  /** A picture as data URL, scaled to `size` px (default 256). */
+  "icon.pick": { args: { size?: number } | undefined; result: string | null };
+  "file.pick": { args: { kind?: Shortcut["type"] } | undefined; result: string | null };
+  "icon.fromFile": { args: { path: string }; result: string | null };
+  "notification.sound": { args: None; result: true };
+  "profile.save": { args: Profile; result: true };
+  "profile.flushed": { args: None; result: true };
+  /** False when the save dialog was cancelled. */
+  "profile.export": { args: Profile; result: boolean };
+  "profile.import": { args: None; result: SavedProfile | null };
+  // ---- backgrounds, themes, fonts, hotkeys ----
+  "background.pick": { args: { kind: "image" | "video" }; result: BackgroundMedia | null };
+  "background.pickFolder": { args: None; result: BackgroundMedia | null };
+  "background.folder": { args: None; result: string[] };
+  "wallpaper.list": { args: None; result: { available: boolean; items: WallpaperItem[] } };
+  "wallpaper.online": { args: { id: string; allowed: boolean }; result: { id: string; online: boolean } };
+  "fonts.list": { args: None; result: string[] };
+  "theme.export": { args: Theme; result: boolean };
+  "json.export": { args: { kind: "widget"; name: string; data: unknown }; result: boolean };
+  /** The file's JSON, checked by the interface; null when the dialog was cancelled. */
+  "json.import": { args: { kind: "widget" }; result: unknown };
+  "theme.import": { args: None; result: unknown };
+  /** Per action "ok", "belegt" (taken by another program) or "ungültig". */
+  "hotkeys.set": { args: { bindings: Record<string, string> }; result: Record<string, string> };
+  "power.action": { args: { action: PowerAction }; result: boolean };
+  // ---- profile slots ----
+  "profiles.list": { args: None; result: ProfileSlotList };
+  "profiles.create": { args: { name: string; profile: Profile; auto?: boolean }; result: ProfileSlotList };
+  "profiles.switch": { args: { id: string; profile: Profile }; result: SavedProfile };
+  "profiles.confirm": { args: { id: string; profile: Profile }; result: ProfileSlotList | null };
+  "profiles.rename": { args: { id: string; name: string }; result: ProfileSlotList };
+  "profiles.delete": { args: { id: string }; result: ProfileSlotList };
+  /** Of these widget ids, the ones no saved profile state uses (their local state may go). */
+  "profiles.unusedIds": { args: { ids: string[] }; result: string[] };
+  "backups.list": { args: None; result: { id: string; size: number }[] };
+  "backups.read": { args: { day: string }; result: SavedProfile };
+  "profiles.read": { args: { id: string }; result: SavedProfile };
+  // ---- audio and media ----
+  "audio.set": { args: { deviceId: string; sessionId?: string; volume?: number; mute?: boolean }; result: true };
+  "cursor.touch": { args: None; result: true };
+  "audio.default": { args: { deviceId: string }; result: true };
+  /** Applies output, microphone and volumes in this order (audioProfilePayload). */
+  "audio.profile": { args: Pick<AudioProfile, "name" | "output" | "input" | "devices" | "apps">; result: AudioProfileResult };
+  /** `position` (seconds) only with "seek". */
+  "media.control": { args: { action: MediaAction; position?: number }; result: boolean };
+  "audio.spectrum": { args: { enabled: boolean }; result: true };
+  /** null: the player Windows picks again. */
+  "media.source": { args: { source: string | null }; result: boolean };
+  "network.ping": { args: { enabled: boolean }; result: true };
+  "weather.search": { args: { name: string }; result: Place[] };
+  "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
+  "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
+  // ---- AI agents and approvals ----
+  "codex.connect": { args: None; result: AgentState };
+  /** The session id. */
+  "codex.start": { args: { cwd: string; prompt: string; sessionId?: string; model?: string }; result: string };
+  "codex.interrupt": { args: { sessionId: string }; result: true };
+  "codex.archive": { args: { sessionId: string }; result: true };
+  /** The session id. */
+  "claude.launch": { args: { cwd: string; prompt: string; sessionId?: string; model?: string; terminal?: boolean }; result: string };
+  "claude.interrupt": { args: { sessionId: string }; result: boolean };
+  "claude.observe": { args: { enabled: boolean }; result: ClaudeHooksResult };
+  "claude.approvals": { args: { enabled: boolean }; result: ClaudeHooksResult };
+  "agents.refresh": { args: None; result: true };
+  "request.answer": { args: RequestAnswer; result: true };
+  "requests.dismissStale": { args: None; result: true };
+  "notifications.delete": { args: { id?: string } | undefined; result: true };
+  "notifications.read": { args: None; result: true };
+  /** The host keeps only "Timer" as source (normal priority); anything else becomes "Hardware" with high priority. */
+  "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };
+  // ---- Home Assistant ----
+  "ha.configure": { args: { enabled: boolean; url: string; token: string; entities?: string[] }; result: true };
+  "ha.test": { args: None; result: { sent: boolean; missingScript: boolean } };
+  "ha.forget": { args: None; result: true };
+  "ha.certificate": { args: { url: string }; result: Certificate };
+  /** sha256 null forgets the confirmed certificate. */
+  "ha.trust": { args: { url: string; sha256: string | null }; result: { certificate: CertificatePin | null } };
+  "ha.toggle": { args: { entity: string }; result: true };
+  /** A finer control (HaFineControl); the host checks the entity's domain and features. */
+  "ha.call": { args: { entity: string; action: HaFineAction; value?: number | string }; result: true };
+  "ha.events": { args: { days?: number }; result: CalendarResult };
+  "ha.watch": { args: { entities: string[] }; result: true };
+  "ha.controls": { args: None; result: HaControl[] };
+  // ---- displays and system ----
+  "display.apply": { args: { id: string; fullscreen: boolean }; result: true };
+  /** With `value` it sets the brightness (DDC/CI, 0–100), without it reads it; null = the monitor does not say. */
+  "display.brightness": { args: { id: string; value?: number }; result: number | null };
+  /** Whether the black OLED cover is on afterwards. */
+  "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
+  "autostart.set": { args: { enabled: boolean }; result: true };
+  "system.open": { args: { name: string }; result: true };
+  "system.keyboard": { args: None; result: true };
+  // ---- Discord, games, music ----
+  "discord.action":
+    | { args: { action: "servers" }; result: { guilds: Server[]; iconsPending?: boolean } }
+    | { args: { action: "channels"; id: string }; result: { channels: Channel[] } }
+    | { args: { action: "textChannels"; id: string }; result: { channels: Channel[] } }
+    | { args: { action: "messages"; id: string }; result: Messages }
+    | { args: { action: "watch"; id?: string }; result: unknown }
+    /** `id` (the voice channel) only with "join". Discord's own answer. */
+    | { args: { action: DiscordVoiceAction; id?: string }; result: unknown }
+    | { args: { action: "inputVolume" | "outputVolume"; value: number } | { action: "userVolume"; id: string; value: number } | { action: "userMute"; id: string; mute: boolean }; result: unknown };
+  "discord.configure": { args: { clientId: string; clientSecret: string } | { remove: true }; result: DiscordAppStatus };
+  "games.configure": { args: { apiKey: string } | { remove: true }; result: GamesStatus };
+  "games.library": { args: None; result: InstalledGame[] };
+  /** Address of the cover picture (games.emberdeck.local, else a data URI), null when there is none. */
+  "games.cover": { args: { id: string }; result: string | null };
+  /** Wide artwork for the Gaming page as data URI, null when there is none. */
+  "games.hero": { args: { id: string }; result: string | null };
+  "media.apps": { args: None; result: MusicApp[] };
+  "media.launch": { args: { id: string }; result: boolean };
+  "media.resume": { args: None; result: boolean };
+  "fps.permit": { args: None; result: FpsPermitResult };
+  "games.launch": { args: { id: string }; result: true };
+  "discord.windows": { args: None; result: DiscordWindow[] };
+  "windows.list": { args: None; result: WindowEntry[] };
+  "windows.focus": { args: { id: string }; result: true };
+  "windows.move": { args: { id: string; monitorId: string }; result: true };
+  "discord.move": { args: { id: string; monitorId: string; reserveBottom?: number }; result: { onDashboard: boolean } };
+  "discord.restore": { args: None; result: true };
+  // ---- the window, updates, security ----
+  "window.minimize": { args: None; result: true };
+  "window.toggle": { args: None; result: true };
+  "window.drag": { args: None; result: true };
+  /** A text field or dialog has the focus: the panel takes the keyboard while `needed`. */
+  "window.keyboard": { args: { needed: boolean }; result: { protectedFocus: boolean } };
+  "window.close": { args: None; result: true };
+  "update.check": { args: None; result: UpdateState };
+  /** `automatic`: started by the countdown of mode "auto". */
+  "update.install": { args: { automatic?: boolean } | undefined; result: UpdateState };
+  "update.page": { args: None; result: true };
+  "app.uninstall": { args: { deleteData: boolean }; result: { started: boolean } };
+  "security.check": { args: None; result: SecurityReport };
+  "security.open": { args: None; result: { opened: boolean } };
+  /** A topic the interface shows right now (a lease, renewed while shown). */
+  "demand.set": { args: { topic: DemandTopic; enabled: boolean }; result: true };
+  "power.plans": { args: None; result: PowerPlanState };
+  "power.setPlan": { args: { id: string }; result: PowerPlanState };
+  // ---- picture frame and sleep timer ----
+  "photos.pickFolder": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
+  "photos.pickFiles": { args: None; result: { id: string; name: string; kind: "folder" | "files" } | null };
+  "photos.list": { args: { id: string }; result: PhotoListing };
+  "photos.info": { args: { url: string }; result: { name: string; taken?: number | null } | null };
+  "sleep.start": { args: { mode: "time" | "track"; minutes: number; fade: number }; result: SleepTimerState };
+  "sleep.pause": { args: None; result: SleepTimerState };
+  "sleep.resume": { args: None; result: SleepTimerState };
+  "sleep.extend": { args: { minutes: number }; result: SleepTimerState };
+  "sleep.cancel": { args: None; result: SleepTimerState };
+  // ---- online services (optional) ----
+  "feeds.test": { args: { url: string }; result: FeedCheck };
+  "feeds.read": { args: { feeds: { id: string; url: string }[]; refresh?: number; images?: boolean; force?: boolean }; result: NewsResult };
+  /** Picture address per news item id (null: none). */
+  "feeds.images": { args: { ids: string[] }; result: Record<string, string | null> };
+  "markets.search": { args: { kind: "crypto" | "stock"; query: string }; result: { items: SymbolHit[]; error?: string } };
+  "markets.quotes": { args: { symbols: { kind: "crypto" | "stock"; symbol: string }[]; currency: string; range: string; charts?: boolean }; result: QuoteResult };
+  "github.check": { args: { repo: string }; result: { ok: boolean; fullName?: string; error?: string } };
+  "github.repos": { args: { repos: string[]; refresh?: number; force?: boolean }; result: ReposResult };
+  "github.details":
+    | { args: { repo: string; part: "issues" | "mine" }; result: Listing<IssueRow> }
+    | { args: { repo: string; part: "pulls" }; result: Listing<PullRow> }
+    | { args: { repo: string; part: "runs" }; result: Listing<RunRow> }
+    | { args: { repo: string; part: "releases" }; result: Listing<ReleaseRow> }
+    | { args: { repo: string; part: "templates" }; result: Listing<Template> };
+  "github.stars": { args: { repo: string }; result: { complete: boolean; reason?: string; points?: { date: string; stars: number }[] } };
+  /** The address of GitHub's prefilled issue form (opened in the browser). */
+  "github.issueUrl": { args: { repo: string; title: string; body: string; template?: string; labels?: string[]; fields?: Record<string, string> }; result: { url: string } };
+  "github.createIssue": { args: { repo: string; title: string; body: string; labels?: string[] }; result: { number: number; url: string } };
+  "games.refresh": { args: None; result: InstalledGame[] };
+  "games.scanFolder": { args: None; result: { canceled: boolean; suggestions: Suggestion[] } };
+  "games.pick": { args: None; result: Suggestion | null };
+  "games.owned": { args: None; result: Owned };
+  "games.install": { args: { appId: string }; result: true };
+  "discord.openChannel": { args: { guildId: string; channelId: string }; result: true };
+  "steam.friends": { args: None; result: FriendsResult };
+  "steam.open": { args: { action: "profile" | "chat"; id: string } | { action: "friends" }; result: true };
+  /** Waits (up to 5 minutes) for the sign-in in the browser; the new Spotify status. */
+  "spotify.signIn": { args: None; result: Integrations["spotify"] };
+  "spotify.read":
+    | { args: { part: "player"; query?: string }; result: SpotifyPlayer }
+    | { args: { part: "queue"; query?: string }; result: { current?: Track | null; items: Track[] } }
+    | { args: { part: "playlists"; query?: string }; result: { items: Playlist[] } & Stale }
+    | { args: { part: "liked" | "recent"; query?: string }; result: { items: Track[] } & Stale }
+    | { args: { part: "devices"; query?: string }; result: { items: Device[] } }
+    /** `playlists` is missing when the query is empty or longer than 100 characters. */
+    | { args: { part: "search"; query?: string }; result: { items: Track[]; playlists?: Playlist[] } }
+    | { args: { part: "playlist"; query?: string }; result: PlaylistItems<Track> };
+  "spotify.act": {
+    args: { action: "play"; uri?: string; uris?: string[]; context?: string } | { action: "queue" | "like" | "unlike"; uri?: string } | { action: "device"; id?: string; play?: boolean };
+    result: true;
+  };
+  "integrations.status": { args: None; result: Integrations };
+  "integrations.set": { args: { service: IntegrationService; key?: string; steamId?: string; clientId?: string; remove?: boolean; all?: boolean }; result: Integrations };
+};
+
+export type Command = keyof Commands;
+export type CommandArgs<K extends Command> = Commands[K]["args"];
+/** Every answer the command can give (all variants). */
+export type CommandResult<K extends Command> = Commands[K]["result"];
+type Choose<V, A> = V extends { args: infer VA; result: infer R } ? (A extends VA ? R : never) : never;
+/** The answer to these arguments: for commands with variants, the one whose arguments match; arguments that fit no
+ * single variant (a part chosen at runtime, e.g. `{ part }` with `part: SpotifyPart`) get every possible answer. */
+export type ResultOf<K extends Command, A> = [Choose<Commands[K], A>] extends [never] ? CommandResult<K> : Choose<Commands[K], A>;
+type AllKeys<T> = T extends unknown ? keyof T : never;
+/** The arguments as given, with every field the command does not know turned into `never` (a misspelt or stale field
+ * is an error, also when the arguments come from a variable). Loose arguments are left as they are. */
+export type Exact<A, T> = object extends T ? A : A & Record<Exclude<keyof A, AllKeys<T>>, never>;
+/** Commands that may be sent without arguments. */
+export type OptionalArgsCommand = { [K in Command]: Record<never, never> extends CommandArgs<K> ? K : undefined extends CommandArgs<K> ? K : never }[Command];
+
+/** Host → interface events (MainWindow Emit, StatePublisher). */
+export type Events = {
+  /** The full state (first update after start or a reload). */
+  "snapshot": Snapshot;
+  /** Only the changed top-level keys of the regular update; null removes a key. */
+  "delta": Record<string, unknown>;
+  /** Some top-level keys right away (media, audio, Discord, Home Assistant …). */
+  "patch": Partial<Snapshot>;
+  "requests": PendingRequest[];
+  "notifications": Notification[];
+  /** The window closes: save what still waits and answer with "profile.flushed". */
+  "flush": null;
+  "hotkey": { action: string };
+  /** The displays changed (the next update carries them as well); nothing in the interface listens to it. */
+  "monitors": Snapshot["monitors"];
+  /** 24 bands of the default output (0–1), about 20 times a second while asked for ("audio.spectrum"). */
+  "spectrum": number[];
+  "discordText": { evt: string; message: DiscordMessage };
+};
+export type EventName = keyof Events;

@@ -28,7 +28,7 @@ export function WeatherWidget() {
     // weather marked stale); only without any weather, or after three hours, the widget shows the error. Quiet: the
     // card shows the failure itself, a message every quarter of an hour would only cover the dashboard.
     const load = async () => {
-      const result = await run<Weather>("weather.read", config, { quiet: true });
+      const result = await run("weather.read", config, { quiet: true });
       if (live) {
         const usable = usableWeather(result);
         if (usable) setWeather(result);

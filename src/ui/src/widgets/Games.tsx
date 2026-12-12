@@ -22,7 +22,7 @@ export function GameCover({ game }: { game: LibraryGame }) {
   useEffect(() => {
     if (coverCache.has(game.id)) { setSrc(coverCache.get(game.id)); return; }
     let live = true;
-    void coverCache.load(game.id, () => run<string | null>("games.cover", { id: game.id }, { quiet: true })).then((value) => {
+    void coverCache.load(game.id, () => run("games.cover", { id: game.id }, { quiet: true })).then((value) => {
       if (live) setSrc(value);
     });
     return () => { live = false; };

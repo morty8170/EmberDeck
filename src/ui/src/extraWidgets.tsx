@@ -205,8 +205,8 @@ export function TimerWidget({ widget }: { widget: Widget }) {
 }
 
 /* ---------- Calendar (Home Assistant) ---------- */
-type CalendarEvent = { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string };
-type CalendarResult = { events: CalendarEvent[]; failed: string[] };
+export type CalendarEvent = { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string };
+export type CalendarResult = { events: CalendarEvent[]; failed: string[] };
 const dayLabel = (date: Date) => {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const diff = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.getTime()) / 86_400_000);
@@ -228,7 +228,7 @@ export function CalendarWidget() {
     if (!connected) return;
     let live = true;
     // Quiet: the card shows the failure itself instead of a message every five minutes.
-    const load = () => void run<CalendarResult | CalendarEvent[]>("ha.events", { days: 7 }, { quiet: true }).then((result) => {
+    const load = () => void run("ha.events", { days: 7 }, { quiet: true }).then((result) => {
       if (!live) return;
       const list = Array.isArray(result) ? result : result?.events;
       const names = !Array.isArray(result) && Array.isArray(result?.failed) ? result.failed : [];
@@ -276,7 +276,7 @@ export function CalendarWidget() {
 }
 
 /* ---------- Window switcher ---------- */
-type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
+export type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
 export function WindowsWidget() {
   const { run, toast } = useDeckActions();
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
@@ -286,7 +286,7 @@ export function WindowsWidget() {
     let live = true;
     // Every 4 seconds, quiet: a failure keeps the last list instead of a message every 4 seconds, and never reads as
     // "Keine offenen Fenster".
-    const load = () => void run<WindowEntry[]>("windows.list", {}, { quiet: true }).then((list) => {
+    const load = () => void run("windows.list", {}, { quiet: true }).then((list) => {
       if (!live) return;
       setFailed(!Array.isArray(list));
       if (Array.isArray(list)) setWindows(list);

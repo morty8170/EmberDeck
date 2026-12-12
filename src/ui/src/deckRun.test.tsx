@@ -14,6 +14,7 @@ vi.mock("./bridge", async (original) => ({
 import { DeckProvider, useDeckActions, useToastState, type DeckActions } from "./DeckContext";
 
 let actions: DeckActions | undefined;
+const place = { enabled: true, name: "Example", latitude: 52.5, longitude: 13.4, unit: "celsius" as const };
 function Probe() {
   actions = useDeckActions();
   const { toasts } = useToastState();
@@ -33,9 +34,9 @@ it("keeps a failed background reload quiet and still reports a failed action", a
   await act(async () => { root.render(<DeckProvider><Probe /></DeckProvider>); });
   await act(async () => { await Promise.resolve(); });
   let result: unknown = "unset";
-  await act(async () => { result = await actions!.run("weather.read", {}, { quiet: true }); });
+  await act(async () => { result = await actions!.run("weather.read", place, { quiet: true }); });
   expect(result).toBeUndefined();
   expect(container.querySelector("output")?.textContent).toBe("");
-  await act(async () => { await actions!.run("weather.read", {}); });
+  await act(async () => { await actions!.run("weather.read", place); });
   expect(container.querySelector("output")?.textContent).toBe("Open-Meteo ist nicht erreichbar.");
 });

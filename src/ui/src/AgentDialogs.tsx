@@ -52,7 +52,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
     if (busy) return;
     setBusy(true);
     try {
-      const result = await run<string>(
+      const result = await run(
         provider === "codex" ? "codex.start" : "claude.launch",
         {
           cwd,
@@ -78,7 +78,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
   const configureClaude = async () => {
     setBusy(true);
     try {
-      const result = await run<{preservedStatusLine: boolean}>("claude.observe", {
+      const result = await run("claude.observe", {
         enabled: !state.observationEnabled,
       });
       if (result) toast(state.observationEnabled
@@ -344,7 +344,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                   className="icon-button"
                   aria-label={t("Projektordner auswählen")}
                   onClick={async () => {
-                    const result = await run<string | null>("project.pick");
+                    const result = await run("project.pick");
                     if (result) setCwd(result);
                   }}
                 >
@@ -777,7 +777,7 @@ export function DiscordDialog({ onClose, stream = false }: { onClose: () => void
   );
   const [busy, setBusy] = useState("");
   const load = () =>
-    void run<typeof windows>("discord.windows").then((result) =>
+    void run("discord.windows").then((result) =>
       setWindows(result ?? []),
     );
   useEffect(load, []);
@@ -786,7 +786,7 @@ export function DiscordDialog({ onClose, stream = false }: { onClose: () => void
   const move = async (id: string) => {
     setBusy(id);
     try {
-      const result = await run<{ onDashboard: boolean }>("discord.move", { id, monitorId, reserveBottom: menuBarReserve() });
+      const result = await run("discord.move", { id, monitorId, reserveBottom: menuBarReserve() });
       if (!result) return;
       if (result.onDashboard) { window.dispatchEvent(new CustomEvent(streamMovedEvent, { detail: true })); onClose(); }
       else toast(t("Fenster liegt jetzt auf dem gewählten Monitor."));

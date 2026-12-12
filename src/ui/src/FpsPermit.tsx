@@ -27,7 +27,7 @@ export function useFpsPermit(backdropClassName?: string): { ask: () => void; dia
   const request = async () => {
     setBusy(true);
     try {
-      const message = fpsPermitMessage(await run<FpsPermitResult>("fps.permit"));
+      const message = fpsPermitMessage(await run("fps.permit"));
       if (message) toast(message);
     } finally { setBusy(false); setOpen(false); }
   };

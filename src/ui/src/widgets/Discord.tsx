@@ -9,6 +9,7 @@ import { useDemand } from "../featureHooks";
 import { fitVoiceGrid, type VoiceLayout } from "../voice";
 import { DiscordVolumes } from "../DiscordVolume";
 import type { DiscordVoiceMember } from "../types";
+import type { DiscordVoiceAction } from "../commands";
 import { t } from "../i18n";
 
 export type RecentChannel = { id: string; name: string; guildId: string; guildName: string };
@@ -101,7 +102,7 @@ export function DiscordServerIcon({ size = 24 }: { size?: number }) {
     setIcon(null);
     if (!guild) return;
     let live = true;
-    void run<{ guilds: { id: string; icon?: string | null }[] }>("discord.action", { action: "servers" })
+    void run("discord.action", { action: "servers" })
       .then((data) => { if (live) setIcon(data?.guilds?.find((g) => g.id === guild)?.icon ?? null); });
     return () => { live = false; };
   }, [guild, run]);
@@ -136,7 +137,7 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
     if (!discord?.ready) return;
     let live = true, attempts = 0, timer = 0;
     // Logos are fetched by the host in the background; refresh quietly until they are complete.
-    const load = () => void run<{guilds:{id:string;name:string;icon?:string|null}[]; iconsPending?: boolean}>("discord.action",{action:"servers"}).then(data => {
+    const load = () => void run("discord.action",{action:"servers"}).then(data => {
       if (!live) return;
       const guilds = data?.guilds ?? [];
       setServers(guilds);
@@ -151,7 +152,7 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
   useEffect(() => {
     if (!server) return;
     let live = true; setChannels(null);
-    void run<{channels:{id:string;name:string;type:number}[]}>("discord.action",{action:"channels",id:server}).then(data => {
+    void run("discord.action",{action:"channels",id:server}).then(data => {
       if (live) setChannels((data?.channels ?? []).filter(c => c.type === 2 || c.type === 13));
     });
     return () => {live = false;};
@@ -160,7 +161,7 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
   const [optimistic, setOptimistic] = useState<{ mute?: boolean; deaf?: boolean } | null>(null);
   useEffect(() => { setOptimistic(null); }, [discord?.audio?.mute, discord?.audio?.deaf]);
   const audio = discord?.audio && { ...discord.audio, ...optimistic };
-  async function action(name: string, id?: string) {
+  async function action(name: DiscordVoiceAction, id?: string) {
     if (busy) return false;
     if (name === "mute" && audio) setOptimistic((o) => ({ ...o, mute: !audio.mute }));
     if (name === "deafen" && audio) setOptimistic((o) => ({ ...o, deaf: !audio.deaf }));

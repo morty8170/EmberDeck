@@ -97,7 +97,7 @@ export function SettingsDialog({
   useEffect(() => {
     if (tab !== "display" || !displayId) return;
     let live = true; setDdc("reading"); setBrightness(null);
-    void run<number | null>("display.brightness", { id: displayId }).then((result) => {
+    void run("display.brightness", { id: displayId }).then((result) => {
       if (!live) return;
       setBrightness(typeof result === "number" ? result : null); setDdc(typeof result === "number" ? "idle" : "none");
     });
@@ -115,11 +115,7 @@ export function SettingsDialog({
   // The test calls the script "emberdeck_test" in Home Assistant; when it does not exist yet, show how to create it.
   const [haScriptMissing, setHaScriptMissing] = useState(false);
   useEffect(() => {
-    void run<{
-      autostartEnabled: boolean;
-      autostartAvailable?: boolean;
-      ha?: { enabled: boolean; url: string; entities: string[]; certificate?: CertificatePin | null };
-    }>("settings.read").then((result) => {
+    void run("settings.read").then((result) => {
       if (result) {
         setAutostart(result.autostartAvailable === false ? null : result.autostartEnabled);
         if (result.ha)
@@ -543,7 +539,7 @@ export function SettingsDialog({
                 <button
                   className="secondary-button"
                   onClick={async () => {
-                    const imported = await run<Profile | null>(
+                    const imported = await run(
                       "profile.import",
                     );
                     if (imported) {
@@ -676,7 +672,7 @@ export function SettingsDialog({
                 className="secondary-button"
                 disabled={snapshot.haStatus !== "Verbunden"}
                 onClick={async () => {
-                  const result = await run<{ sent: boolean; missingScript: boolean }>("ha.test");
+                  const result = await run("ha.test");
                   setHaScriptMissing(!!result?.missingScript);
                   if (result?.sent) toast(t("Testskript gestartet. Die Meldung erscheint, sobald Home Assistant das Ereignis zurückschickt."));
                 }}

@@ -7,7 +7,7 @@ import { msg } from "./i18n";
 export type PlaylistItems<T> = { items: T[]; denied?: string; total?: number; limited?: boolean; stale?: string; at?: string };
 
 /** "Alles abspielen" (no song) or a tapped song played inside the playlist (next, previous and shuffle as in Spotify). */
-export function playlistPlayArgs(playlistUri: string, trackUri?: string): Record<string, string> {
+export function playlistPlayArgs(playlistUri: string, trackUri?: string): { action: "play"; uri: string; context?: string } {
   return trackUri ? { action: "play", uri: trackUri, context: playlistUri } : { action: "play", uri: playlistUri };
 }
 

@@ -8,7 +8,7 @@ import { useDeckActions } from "./DeckContext";
 import { locale, t } from "./i18n";
 
 export type CertificatePin = { address: string; sha256: string };
-type Certificate = CertificatePin & { trusted: boolean; subject: string; issuer: string; validUntil: number };
+export type Certificate = CertificatePin & { trusted: boolean; subject: string; issuer: string; validUntil: number };
 
 /** "AB12CD…" as "AB:12:CD:…", the way browsers show a fingerprint. */
 export function formatFingerprint(sha256: string): string {
@@ -31,14 +31,14 @@ export function HaCertificate({ url, pinned, onPinned }: { url: string; pinned?:
   const check = async () => {
     setBusy(true);
     try {
-      const result = await run<Certificate>("ha.certificate", { url });
+      const result = await run("ha.certificate", { url });
       setCertificate(result && typeof result === "object" && typeof result.sha256 === "string" ? result : null);
     } finally { setBusy(false); }
   };
   const trust = async (sha256: string | null) => {
     setBusy(true);
     try {
-      const result = await run<{ certificate: CertificatePin | null }>("ha.trust", { url, sha256 });
+      const result = await run("ha.trust", { url, sha256 });
       if (result && typeof result === "object") {
         onPinned(result.certificate ?? null);
         toast(sha256 ? t("Zertifikat bestätigt. EmberDeck verbindet sich neu.") : t("Bestätigung entfernt."));

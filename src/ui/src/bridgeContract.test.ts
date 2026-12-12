@@ -1,7 +1,9 @@
-// Contract between the interface and the host: every command the interface sends has an entry in the host's command
-// table (MainWindow.Commands(), run by BridgeDispatcher), and every host command has a caller (or is listed below with
-// its reason). Read from the sources, like the language checks, so a renamed or removed command on one side fails here
-// instead of in the running app.
+// Contract between the interface and the host: the typed command map (commands.ts: Commands) names exactly the commands
+// of the host's table (MainWindow.Commands(), run by BridgeDispatcher), and the event map (Events) exactly the events the
+// host sends; every command the interface sends has an entry in the host's table, and every host command has a caller
+// (or is listed below with its reason). Read from the sources, like the language checks, so a renamed or removed
+// command on one side fails here instead of in the running app. `call`/`run` take only names of the map, so together
+// with the compiler a misspelt command cannot reach the host.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,6 +11,29 @@ import { mainWindowSource } from "./test/hostSource";
 
 const ui = join(__dirname);
 const hostFile = mainWindowSource();
+
+/** The entries of a type in commands.ts (`export type Name = { … };`), in order, duplicates kept: one per line, two
+ * spaces in, the name in quotes. `strays` are other lines at that depth (an entry written differently would escape the
+ * comparison, so it fails the test instead). */
+function mapEntries(source: string, type: string): { names: string[]; strays: string[] } {
+  const start = source.indexOf(`export type ${type} = {`);
+  if (start < 0) return { names: [], strays: [`no "export type ${type} = {"`] };
+  const end = source.indexOf("\n};", start);
+  const lines = source.slice(source.indexOf("\n", start) + 1, end).split(/\r?\n/).filter((line) => /^ {2}\S/.test(line));
+  const names = lines.flatMap((line) => /^ {2}"([A-Za-z][\w.]*)":/.exec(line)?.[1] ?? []);
+  const strays = lines.filter((line) => !/^ {2}("[A-Za-z][\w.]*":|\/\/|\/\*\*|\};?\s*$)/.test(line));
+  return { names, strays };
+}
+/** What differs between the host's list and the map: names only on one side, and names given twice on either. */
+function compareLists(host: string[], map: string[]) {
+  const twice = (list: string[]) => [...new Set(list.filter((name, i) => list.indexOf(name) !== i))];
+  return {
+    missingInMap: [...new Set(host.filter((name) => !map.includes(name)))],
+    notOnHost: [...new Set(map.filter((name) => !host.includes(name)))],
+    duplicates: [...twice(host), ...twice(map)],
+  };
+}
+const commandsFile = readFileSync(join(ui, "commands.ts"), "utf8");
 
 /** The entries of the command table in MainWindow.Commands() ({ "name", args => … }), in order, duplicates kept. */
 function hostTable(): string[] {
@@ -22,9 +47,10 @@ function hostCommands(): Set<string> {
   return new Set(hostEntries);
 }
 
+/** The interface's code; the command map itself names every command and is no caller. */
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (e.name === "locales" || /\.test\.tsx?$/.test(e.name)) return [];
+    if (e.name === "locales" || /\.test\.tsx?$/.test(e.name) || join(dir, e.name) === join(ui, "commands.ts")) return [];
     if (e.isDirectory()) return sources(join(dir, e.name));
     return /\.(ts|tsx)$/.test(e.name) ? [join(dir, e.name)] : [];
   });
@@ -70,6 +96,33 @@ describe("bridge commands between interface and host", () => {
     expect(unused).toEqual([]);
     // The list stays honest: an entry that gained a caller or lost its host case is removed.
     expect(Object.keys(hostOnly).filter((c) => used.has(c) || !host.has(c))).toEqual([]);
+  });
+
+  it("types exactly the host's commands, each once (commands.ts: Commands)", () => {
+    const map = mapEntries(commandsFile, "Commands");
+    expect(map.strays).toEqual([]);
+    expect(map.names.length).toBeGreaterThan(100);
+    expect(compareLists(hostEntries, map.names)).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
+  });
+
+  it("types exactly the events the host sends, each once (commands.ts: Events)", () => {
+    // Emit("name", …) in MainWindow and send("name", …) in StatePublisher (snapshot, delta, patch).
+    const publisher = readFileSync(join(__dirname, "../../EmberDeck/Services/StatePublisher.cs"), "utf8");
+    const sent = [...new Set([...hostFile.matchAll(/\bEmit\("([A-Za-z]+)"/g), ...publisher.matchAll(/\bsend\("([A-Za-z]+)"/g)].map((m) => m[1]))];
+    expect(sent).toContain("snapshot");
+    expect(sent).toContain("flush");
+    const map = mapEntries(commandsFile, "Events");
+    expect(map.strays).toEqual([]);
+    expect(compareLists(sent, map.names)).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
+  });
+
+  it("notices a missing, an extra and a doubled entry (the comparison itself)", () => {
+    expect(compareLists(["init", "profile.save"], ["init"]).missingInMap).toEqual(["profile.save"]);
+    expect(compareLists(["init"], ["init", "profile.sav"]).notOnHost).toEqual(["profile.sav"]);
+    expect(compareLists(["init", "init"], ["init"]).duplicates).toEqual(["init"]);
+    expect(compareLists(["init"], ["init", "init"]).duplicates).toEqual(["init"]);
+    const sample = 'export type Commands = {\n  // ---- start ----\n  "init": { args: None; result: true };\n  /** Doc. */\n  "a.b":\n    | { args: None; result: true };\n  "c": {\n    args: None;\n  };\n  d: { args: None; result: true };\n};\n';
+    expect(mapEntries(sample, "Commands")).toEqual({ names: ["init", "a.b", "c"], strays: ["  d: { args: None; result: true };"] });
   });
 
   it("forwards only real host commands from the showcase", () => {

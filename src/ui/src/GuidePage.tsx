@@ -10,9 +10,10 @@ import { Dialog, DiscordApplicationFields } from "./dialogs";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useDemand } from "./featureHooks";
 import { language, msg, t } from "./i18n";
+import type { CommandArgs, SettingsRead } from "./commands";
 
 export type GuidePageTopic = "discord" | "ha" | "steamgriddb";
-type Status = { games: { steamGridDb: boolean; invalidKey?: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
+type Status = SettingsRead["integrations"];
 
 const titles: Record<GuidePageTopic, string> = {
   discord: msg("Discord einrichten"),
@@ -53,7 +54,7 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
   const [url, setUrl] = useState(""), [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [askRemove, setAskRemove] = useState(false);
-  useEffect(() => { void run<{ integrations?: Status }>("settings.read").then((r) => setStatus(r?.integrations)); }, [run]);
+  useEffect(() => { void run("settings.read").then((r) => setStatus(r?.integrations)); }, [run]);
   const web = (name: string) => void run("system.open", { name });
   const browserGuide = `guide-${topic}${language() === "de" ? "-de" : ""}`;
   const discordReady = !!snapshot.discord?.ready;
@@ -71,10 +72,10 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
     setBusy(false);
     if (ok) { setToken(""); toast(t("Home Assistant wird verbunden …")); }
   };
-  const saveKey = async (args: unknown, done: string) => {
+  const saveKey = async (args: CommandArgs<"games.configure">, done: string) => {
     setBusy(true);
     try {
-      const games = await run<Status["games"]>("games.configure", args);
+      const games = await run("games.configure", args);
       if (games !== undefined) { setApiKey(""); setStatus((s) => s && { ...s, games }); toast(done); }
     } finally { setBusy(false); }
   };

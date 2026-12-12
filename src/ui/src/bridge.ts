@@ -2,6 +2,7 @@ import { msg } from "./i18n";
 import { timeoutFor } from "./layoutRules";
 import { messageTooLarge } from "./sizeLimits";
 import { handleHostMessage, type Listener, type Pending } from "./bridgeCore";
+import type { Command, CommandArgs, CommandResult, EventName, Events, Exact, OptionalArgsCommand, ResultOf } from "./commands";
 
 type WebView = {
   postMessage: (data: unknown) => void;
@@ -22,10 +23,14 @@ let onListenerError: (error: unknown, event: string) => void = (error) => consol
 export function setListenerErrorHandler(handler: (error: unknown, event: string) => void) { onListenerError = handler; }
 window.chrome?.webview?.addEventListener("message", (event) => handleHostMessage(event.data, listeners, pending, (error, name) => onListenerError(error, name)));
 export const nativeAvailable = () => Boolean(window.chrome?.webview);
-export function call<T = unknown>(
-  method: string,
+/** Sends a command to the host and waits for its answer. Only commands of the host's allowlist (commands.ts), with
+ * their arguments; the answer has the command's type. */
+export function call<K extends OptionalArgsCommand>(method: K): Promise<CommandResult<K>>;
+export function call<K extends Command, A extends CommandArgs<K>>(method: K, args: Exact<A, CommandArgs<K>>): Promise<ResultOf<K, A>>;
+export function call(
+  method: Command,
   args: unknown = {},
-): Promise<T> {
+): Promise<unknown> {
   if (!nativeAvailable())
     return Promise.reject(
       new Error(msg("Windows-Host ist nicht verbunden. EmberDeck.exe starten.")),
@@ -34,7 +39,7 @@ export function call<T = unknown>(
   // The host does not read messages over its limit; say so at once instead of waiting for the timeout.
   if (messageTooLarge({ id, method, args }))
     return Promise.reject(new Error(msg("Die Daten sind zu groß für EmberDeck (höchstens 2,5 MB je Aktion).")));
-  return new Promise<T>((resolve, reject) => {
+  return new Promise<unknown>((resolve, reject) => {
     const timer = setTimeout(
       () => {
         pending.delete(id);
@@ -47,14 +52,15 @@ export function call<T = unknown>(
       timeoutFor(method),
     );
     pending.set(id, {
-      resolve: resolve as (value: unknown) => void,
+      resolve,
       reject,
       timer,
     });
     window.chrome!.webview!.postMessage({ id, method, args });
   });
 }
-export function subscribe<T>(name: string, listener: (value: T) => void) {
+/** Listens to a host event (commands.ts: Events); returns the function that stops listening. */
+export function subscribe<E extends EventName>(name: E, listener: (value: Events[E]) => void) {
   const set = listeners.get(name) ?? new Set();
   set.add(listener as (value: never) => void);
   listeners.set(name, set);

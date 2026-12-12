@@ -13,6 +13,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { call, nativeAvailable, subscribe } from "./bridge";
+import type { Command, CommandArgs, CommandResult, Exact, OptionalArgsCommand, ResultOf } from "./commands";
 import { flushEvent } from "./exitFlush";
 import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
 import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
@@ -48,9 +49,9 @@ function rememberedLanguage(): Language {
 }
 function rememberLanguage(value: Language) { try { localStorage.setItem(LANGUAGE_KEY, value); } catch { /* storage unavailable */ } }
 
-/** What the host reports about this copy (init.app); empty in the browser preview. */
-export interface AppInfo { version: string; firstRun: boolean; portable: boolean; isolated: boolean; dataDir: string; perUser: boolean; cpuSensorService: boolean; touch: boolean; /** Language chosen in the setup or the Windows display language (first-run default). */ language?: string;
-  /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string;
+/** What the host reports about this copy (init.app); empty in the browser preview. Missing values come as null. */
+export interface AppInfo { version: string; firstRun: boolean; portable: boolean; isolated: boolean; dataDir: string; perUser: boolean; cpuSensorService: boolean; touch: boolean; /** Language chosen in the setup or the Windows display language (first-run default). */ language?: string | null;
+  /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string | null;
   /** Installed by Setup: "EmberDeck vollständig entfernen" (host command "app.uninstall") is offered. */ canUninstall?: boolean;
   /** EmberDeck's GitHub repository ("owner/name"), see appRepository.ts. */ repository?: string }
 
@@ -62,7 +63,7 @@ function checkedSize(profile: Profile): Profile {
 }
 
 /** The installer's update choice ("auto" or "manual") wins over the profile once, right after an installation. */
-function withInstallerChoice(profile: Profile, updates?: string): Profile {
+function withInstallerChoice(profile: Profile, updates?: string | null): Profile {
   if (updates === "auto" || updates === "manual") { profile.settings.updateMode = updates; delete profile.settings.updateCheck; }
   return profile;
 }
@@ -80,9 +81,10 @@ export interface DeckActions {
   redo: () => void;
   /** Forgets the undo steps so far (entering edit mode); the profile itself stays. */
   restartHistory: () => void;
-  /** Calls the host; undefined when it failed. A failure shows a toast, except with `quiet` (regular background
-   * reloads such as weather or calendar): the widget then shows the failure itself, the host has logged it. */
-  run: <T = unknown>(method: string, args?: unknown, options?: RunOptions) => Promise<T | undefined>;
+  /** Calls the host (a command of commands.ts with its arguments); undefined when it failed. A failure shows a toast,
+   * except with `quiet` (regular background reloads such as weather or calendar): the widget then shows the failure
+   * itself, the host has logged it. */
+  run: Run;
   /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
   toast: (text: string, action?: ToastAction) => void;
   setSnapshot: (s: Snapshot) => void;
@@ -93,6 +95,11 @@ export interface DeckActions {
   dismissToast: (id: number) => void;
 }
 export interface RunOptions { quiet?: boolean }
+/** `call` with a toast instead of a rejection (DeckActions.run). */
+export interface Run {
+  <K extends OptionalArgsCommand>(method: K): Promise<CommandResult<K> | undefined>;
+  <K extends Command, A extends CommandArgs<K>>(method: K, args: Exact<A, CommandArgs<K>>, options?: RunOptions): Promise<ResultOf<K, A> | undefined>;
+}
 /** Start and connection state: changes a few times per session. */
 export interface DeckStatus {
   ready: boolean;
@@ -198,9 +205,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((queue) => queue.filter((item) => item.id !== id)), []);
   const run = useCallback(
-    async <T,>(method: string, args: unknown = {}, options?: RunOptions): Promise<T | undefined> => {
+    async (method: Command, args: unknown = {}, options?: RunOptions): Promise<unknown> => {
       try {
-        return await call<T>(method, args);
+        // The typed overloads of Run check method and arguments at every caller; here they are passed on as they are.
+        return await (call as (method: Command, args: unknown) => Promise<unknown>)(method, args);
       } catch (error) {
         // A reload in the background must not put up a message every few seconds while a service is down (the widget
         // keeps its last values and says how old they are); an action the person started always answers.
@@ -212,30 +220,30 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       }
     },
     [toast],
-  );
+  ) as Run;
   useEffect(() => {
     const cleanup = [
-      subscribe<Snapshot>("snapshot", (s) => {
+      subscribe("snapshot", (s) => {
         store.set(normalizeSnapshot(s));
         lastSnapshot.current = Date.now();
         setConnected(true);
       }),
       // Partial updates pushed right after media/Discord changes (no full snapshot needed).
-      subscribe<Partial<Snapshot>>("patch", (patch) => {
+      subscribe("patch", (patch) => {
         store.set(applyPatch(store.get(), patch));
         lastSnapshot.current = Date.now();
         setConnected(true);
       }),
       // Regular 2-second update with only the changed keys; null removes a key (e.g. no game running any more).
-      subscribe<Record<string, unknown>>("delta", (delta) => {
+      subscribe("delta", (delta) => {
         store.set(applyDelta(store.get(), delta));
         lastSnapshot.current = Date.now();
         // Data flows again after a gap: the "out of date" banner goes away (until 0.23 it stayed for good, because
         // only the very first full snapshot set the connection back).
         setConnected(true);
       }),
-      subscribe<PendingRequest[]>("requests", setRequests),
-      subscribe<Notification[]>("notifications", setNotifications),
+      subscribe("requests", setRequests),
+      subscribe("notifications", setNotifications),
     ];
     let active = true;
     const load = async () => {
@@ -243,18 +251,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       const notices: string[] = [];
       try {
         if (nativeAvailable()) {
-          const result = await withRetries(() => call<{
-            profile: Profile | null;
-            snapshot: Snapshot;
-            requests: PendingRequest[];
-            notifications: Notification[];
-            version?: string;
-            app?: AppInfo;
-            /** A profile file exists but the host could not read it (no first run then). */
-            profileError?: string | null;
-            /** profile.json could not be read and the previous version (saved at this time) was loaded instead. */
-            profileRecovered?: string | null;
-          }>("init"), INIT_ATTEMPTS, INIT_TIMEOUT_MS, msg("Der Windows-Host hat beim Start dreimal nicht rechtzeitig geantwortet."), () => active);
+          const result = await withRetries(() => call("init"), INIT_ATTEMPTS, INIT_TIMEOUT_MS, msg("Der Windows-Host hat beim Start dreimal nicht rechtzeitig geantwortet."), () => active);
           if (!active) return;
           setApp(result.app ?? null);
           setAppRepository(result.app?.repository);

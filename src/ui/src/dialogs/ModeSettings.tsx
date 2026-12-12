@@ -23,7 +23,7 @@ function GamingGames({ excluded, onChange }: { excluded: string[]; onChange: (ex
   const [games, setGames] = useState<LibraryGame[] | null>(null);
   useEffect(() => {
     let live = true;
-    void run<LibraryGame[]>("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list : []); });
+    void run("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list : []); });
     return () => { live = false; };
   }, [run]);
   if (games === null) return <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Spiele werden gelesen …")}</p>;

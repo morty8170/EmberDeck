@@ -86,8 +86,8 @@ describe("Spotify heart and visualizer", () => {
   it("asks for the player quietly (no error toast every 30 s)", () => {
     const spotify = source("Spotify.tsx");
     const heart = spotify.slice(spotify.indexOf("export function SpotifyHeart"), spotify.indexOf("export function SpotifyNext"));
-    expect(heart).toMatch(/call<[^>]*>\("spotify\.read", \{ part: "player" \}\)/);
-    expect(heart).not.toMatch(/run<[^>]*>\("spotify\.read"/);
+    expect(heart).toMatch(/call(<[^>]*>)?\("spotify\.read", \{ part: "player" \}\)/);
+    expect(heart).not.toMatch(/run(<[^>]*>)?\("spotify\.read"/);
   });
   it("draws the bars without React state per band set", () => {
     const page = source("NowPlaying.tsx");
