@@ -75,8 +75,8 @@ public partial class MainWindow : Window
         // Security & compatibility: a finished check goes out at once and updates the notices about blocked parts;
         // a start Windows refused (shortcut, update, library) is re-checked right away.
         _security.Checked += report => Dispatcher.BeginInvoke(() => { if (_closed) return; PublishSecurity(report); });
-        AppControl.Recorded += () => _ = _security.RunAsync();
-        _media.Changed += () => Dispatcher.BeginInvoke(() => _ = PushMediaAsync());
+        AppControl.Recorded += () => _security.RunAsync().Forget("security-check");
+        _media.Changed += () => Dispatcher.BeginInvoke(() => PushMediaAsync().Forget("media-push"));
         // Visualizer bands (~20/s) go straight to the dashboard as a small event, not into the snapshot.
         _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => Emit("spectrum", bands));
         // Discord events: speaking is pushed as a tiny patch; member or channel changes re-read the voice state.
@@ -85,7 +85,7 @@ public partial class MainWindow : Window
             if (_closed) return;
             Patch(new JsonObject { ["discordSpeaking"] = _discordConnection.Speaking() });
         });
-        _discordConnection.VoiceChanged += () => Dispatcher.BeginInvoke(() => _ = PushDiscordAsync());
+        _discordConnection.VoiceChanged += () => Dispatcher.BeginInvoke(() => PushDiscordAsync().Forget("discord-push"));
         // Text channels (opt-in): new messages of the open channel go straight to the dashboard; mentions become notices.
         _discordConnection.TextChanged += (evt, message) => Dispatcher.BeginInvoke(() => { if (!_closed) Emit("discordText", new JsonObject { ["evt"] = evt, ["message"] = message }); });
         _discordConnection.Mentioned += (title, body) => Dispatcher.BeginInvoke(() => _notifications.Add("discord-mention:" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "Discord", title, body, "normal"));
@@ -134,7 +134,7 @@ public partial class MainWindow : Window
         {
             await SetUpWebViewAsync();
             RestoreDisplay(); _timer.Start(); await PollAsync();
-            _ = ConnectAgentsAsync();
+            ConnectAgentsAsync().Forget("agents-connect");
             var haPath = AppPaths.FilePath("home-assistant.json");
             if (File.Exists(haPath)) _ha.Configure(JsonNode.Parse(File.ReadAllText(haPath))!, null);
         }
@@ -250,7 +250,7 @@ public partial class MainWindow : Window
         {
             try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }
             try { await _claude.RefreshAsync(); } catch (Exception ex) { Log.Error("claude-status", ex); }
-            _ = _claude.ProbeLimitsAsync();
+            _claude.ProbeLimitsAsync().Forget("claude-limits");
         }
         finally { _agentProbe = false; }
     }
@@ -287,17 +287,18 @@ public partial class MainWindow : Window
             state["discord"] = _discordConnection.Snapshot();
             state["discordSpeaking"] = _discordConnection.Speaking();
             try { state["network"] = JsonOptions.Node(_network.Read()); } catch (Exception ex) when (ex is System.Net.NetworkInformation.NetworkInformationException or InvalidOperationException) { Log.Error("network", ex); }
-            if (!_discordProbe) _ = ProbeDiscordAsync();
+            if (!_discordProbe) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);
             state["activity"] = activity == null ? _snapshot["activity"]?.DeepClone() : JsonOptions.Node(activity);
             using var process = Process.GetCurrentProcess(); state["resources"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds });
             if (_security.Last is { } security) state["security"] = JsonOptions.Node(security);
+            if (_security.LastError is { } securityError) state["securityError"] = securityError;
             await CollectOnDemandAsync(state, sensors);
             _snapshot = state; EmitState(state);
-            if (_security.Due) _ = _security.TickAsync();
-            if (DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(60)) _ = ConnectAgentsAsync();
+            if (_security.Due) _security.TickAsync().Forget("security-check");
+            if (DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(60)) ConnectAgentsAsync().Forget("agents-connect");
             // Update check (setting "Automatisch nach Updates suchen", default on): shortly after start, then every 12 hours.
-            if (_updates.Due && UpdateService.Enabled(_profile)) _ = _updates.CheckAsync();
+            if (_updates.Due && UpdateService.Enabled(_profile)) _updates.CheckAsync().Forget("update-check");
         }
         catch (Exception ex) { Log.Error("poll", ex); }
         finally { _polling = false; if (_closed) _hardware.Dispose(); }
@@ -313,18 +314,7 @@ public partial class MainWindow : Window
         try { return await task.WaitAsync(TimeSpan.FromSeconds(8)); }
         catch (TimeoutException ex) { LogOnce("poll-slow-" + part, ex); return fallback; }
     }
-    private static readonly Dictionary<string, DateTimeOffset> LoggedAt = [];
-    /// <summary>Logs a recurring problem at most every 10 minutes per area, so a hanging part shows up in the log
-    /// without filling it.</summary>
-    private static void LogOnce(string area, Exception ex)
-    {
-        lock (LoggedAt)
-        {
-            if (LoggedAt.TryGetValue(area, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromMinutes(10)) return;
-            LoggedAt[area] = DateTimeOffset.UtcNow;
-        }
-        Log.Error(area, ex);
-    }
+    private static void LogOnce(string area, Exception ex) => Log.Once(area, ex);
     /// <summary>Sleep timer, and the data only collected while something shows it (demand.set): drives every 3 s, power
     /// plans every 10 s, wireless batteries every 60 s (in the background, devices answer slowly). Warnings for full
     /// drives and low batteries run on their own slow schedule.</summary>
@@ -370,7 +360,7 @@ public partial class MainWindow : Window
         var first = enabled && !_demand.Active(topic);
         _demand.Set(topic, enabled);
         // The first request does not wait for the next 2-second poll.
-        if (first) _ = Dispatcher.BeginInvoke(() => _ = PollAsync());
+        if (first) _ = Dispatcher.BeginInvoke(() => PollAsync().Forget("poll"));
         return true;
     }
     /// <summary>Opens a text channel in the Discord app itself (answering happens there).</summary>
@@ -488,7 +478,7 @@ public partial class MainWindow : Window
                 var track = media["title"]?.ToString() + "|" + media["artist"]?.ToString();
                 if (track != _coverTrack) { _coverTrack = track; _coverRetries = 0; }
                 if (media["available"]?.GetValue<bool>() == true && media["cover"] == null && _coverRetries++ < 5)
-                    _ = Task.Delay(800).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = PushMediaAsync()));
+                    Task.Delay(800).ContinueWith(_ => Dispatcher.BeginInvoke(() => PushMediaAsync().Forget("media-push"))).Forget("media-push");
                 else if (media["cover"] != null) _coverRetries = 0;
             } while (_mediaPushAgain);
         }
@@ -498,8 +488,8 @@ public partial class MainWindow : Window
     {
         var result = await _media.ControlAsync(args);
         // Players apply the command asynchronously; read back shortly after, then once more.
-        _ = Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = PushMediaAsync()));
-        _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = PushMediaAsync()));
+        Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(() => PushMediaAsync().Forget("media-push"))).Forget("media-push");
+        Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(() => PushMediaAsync().Forget("media-push"))).Forget("media-push");
         return result;
     }
     private async Task<object?> DiscordActionAsync(JsonNode args)
@@ -508,7 +498,7 @@ public partial class MainWindow : Window
         if (args["action"]?.GetValue<string>() is "mute" or "deafen" or "join" or "leave") await PushDiscordAsync();
         return result;
     }
-    private async Task<object> ResumeMusicAsync() { var result = await _music.ResumeAsync(_media); _ = PushMediaAsync(); return result; }
+    private async Task<object> ResumeMusicAsync() { var result = await _music.ResumeAsync(_media); PushMediaAsync().Forget("media-push"); return result; }
     private bool _discordPushing, _discordPushAgain;
     private async Task PushDiscordAsync()
     {

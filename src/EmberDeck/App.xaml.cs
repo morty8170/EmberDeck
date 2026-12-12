@@ -9,10 +9,13 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // Data folder first: everything below (profile, logs, WebView data) reads it.
-        AppPaths.Configure(e.Args, AppContext.BaseDirectory);
+        // Handlers before anything else, so an error while choosing the data folder is logged too (then in the default
+        // folder). Background tasks nobody waits for report their failure instead of vanishing.
         DispatcherUnhandledException += (_, args) => { Log.Error("ui", args.Exception); args.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Log.Error("fatal", args.ExceptionObject as Exception ?? new Exception("Unknown fatal error"));
+        TaskScheduler.UnobservedTaskException += (_, args) => { Log.Once("task", args.Exception.GetBaseException()); args.SetObserved(); };
+        // Data folder first: everything below (profile, logs, WebView data) reads it.
+        AppPaths.Configure(e.Args, AppContext.BaseDirectory);
         if (e.Args.Contains("--self-test"))
         {
             var report = await EmberDeck.Services.Diagnostics.RunAsync();
@@ -30,11 +33,41 @@ public partial class App : Application
             catch (Exception ex) { Log.Error("show-running", ex); }
             Shutdown(); return;
         }
-        if (!AppPaths.Isolated) LauncherService.MigrateAutostart();
-        // Started by Windows sign-in: only on the configured panel. If it is missing (unplugged, switched
-        // off), wait a little for Windows to detect it, otherwise stay closed.
-        if (e.Args.Contains(LauncherService.AutostartArgument) && !await PanelPresentAsync()) { Shutdown(); return; }
-        var main = new MainWindow(e.Args); MainWindow = main; main.ListenForShow(mutexName + ".Show"); main.Show();
+        try
+        {
+            if (!AppPaths.Isolated) LauncherService.MigrateAutostart();
+            // Started by Windows sign-in: only on the configured panel. If it is missing (unplugged, switched
+            // off), wait a little for Windows to detect it, otherwise stay closed.
+            if (e.Args.Contains(LauncherService.AutostartArgument) && !await PanelPresentAsync()) { Shutdown(); return; }
+            var main = new MainWindow(e.Args); MainWindow = main; main.ListenForShow(mutexName + ".Show"); main.Show();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Without a window EmberDeck would stay as an invisible process holding the single-instance lock, and every
+            // further start would seem to do nothing. Say what happened, free the lock and end.
+            StartFailed(ex);
+        }
+    }
+    /// <summary>The window could not be built (for example a data folder without write access): log, explain, release
+    /// the single-instance lock and end with exit code 1.</summary>
+    private void StartFailed(Exception error)
+    {
+        Log.Error("start", error);
+        try
+        {
+            MessageBox.Show(Loc.T(
+                $"EmberDeck konnte nicht starten ({error.GetType().Name}). Häufige Ursache: Der Datenordner ist nicht beschreibbar ({AppPaths.Root}). Rechte des Ordners prüfen oder EmberDeck neu installieren; Einzelheiten stehen in emberdeck.log im Datenordner.",
+                $"EmberDeck could not start ({error.GetType().Name}). A common cause: the data folder cannot be written to ({AppPaths.Root}). Check the folder's permissions or reinstall EmberDeck; details are in emberdeck.log in the data folder."),
+                "EmberDeck", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        ReleaseInstance();
+        Shutdown(1);
+    }
+    private void ReleaseInstance()
+    {
+        try { _instance?.ReleaseMutex(); } catch (Exception ex) when (ex is ApplicationException or ObjectDisposedException) { }
+        _instance?.Dispose(); _instance = null;
     }
     private static async Task<bool> PanelPresentAsync()
     {
@@ -48,5 +81,4 @@ public partial class App : Application
         Log.Error("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));
         return false;
     }
-    protected override void OnExit(ExitEventArgs e) { _instance?.Dispose(); base.OnExit(e); }
-}
+    protected override void OnExit(ExitEventArgs e) { _instance?.Dispose(); base.OnExit(e); }}

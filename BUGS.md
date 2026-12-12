@@ -164,6 +164,11 @@
 - Unreleased: The ping to `1.1.1.1` only runs while a ping is shown.
 - Unreleased: CPU temperature on AMD Ryzen through the EmberDeck service; the graphics card is preferred over an
   integrated GPU.
+- Unreleased: A failed window start (for example a data folder without write access) left an invisible EmberDeck process
+  that blocked every further start.
+- Unreleased: A read-only or locked log file could turn an error report into a crash; failures of background tasks were
+  not logged.
+- Unreleased: A protection check that kept failing was repeated every two seconds.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.

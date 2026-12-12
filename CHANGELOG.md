@@ -221,6 +221,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **GitHub**: one repository with an unexpected answer broke the whole widget; a failed avatar stayed missing until
   restart.
 - **Markets**: a missing 30-day or 1-year history silently showed the 7-day chart; old price-alert markers piled up.
+- If EmberDeck could not build its window at start (for example when its data folder cannot be written to), it stayed
+  behind as an invisible process, and every further start seemed to do nothing. It now explains the cause in a message
+  and closes, so the next start works again.
+- A log file that could not be written (read-only, missing rights) could make an error report end EmberDeck instead of
+  being skipped. Failures of background work are now written to `emberdeck.log` instead of getting lost.
+- The check of Windows protection (Security & compatibility) ran again every two seconds when it kept failing. It now
+  waits 15 minutes, and the diagnostic report says that the last check failed.
 
 ### Security
 

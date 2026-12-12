@@ -57,6 +57,9 @@ message opens the overview.
 - **It is already running:** EmberDeck runs once per data folder and lives in the notification area next to the clock
   (perhaps under **Show hidden icons**), not in the taskbar. Click its icon, or start EmberDeck again from the Start
   menu: both bring the running deck back. A show/hide hotkey works as well, if you set one.
+- **"EmberDeck could not start":** EmberDeck could not build its window, most often because its data folder cannot be
+  written to (folder permissions, a portable copy in a read-only folder, antivirus). Check the folder named in the
+  message, or reinstall EmberDeck; the message closes EmberDeck, so the next start tries again.
 - **Still nothing:** open the log (**Help & info → Open log**, or `%LOCALAPPDATA%\EmberDeck\emberdeck.log`). It
   contains only error types and areas, no personal content, and helps when you [report a problem](#reporting-a-problem).
 

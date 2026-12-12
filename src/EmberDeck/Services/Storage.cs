@@ -55,8 +55,34 @@ public static class Log
                     : JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult, detail = detail.Length > 120 ? detail[..120] : detail });
                 File.AppendAllText(file, line + Environment.NewLine);
             }
-            catch (IOException) { }
+            // A logger must never turn an error path into a crash: a read-only log, missing rights (antivirus, reset
+            // ACL) or an odd path only lose this line. Out of memory is not hidden.
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
         }
+    }
+
+    private static readonly Dictionary<string, DateTimeOffset> OnceAt = [];
+    /// <summary>Logs a recurring problem at most every 10 minutes per area, so a hanging part shows up in the log
+    /// without filling it.</summary>
+    public static void Once(string area, Exception error)
+    {
+        lock (OnceAt)
+        {
+            if (OnceAt.TryGetValue(area, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromMinutes(10)) return;
+            OnceAt[area] = DateTimeOffset.UtcNow;
+        }
+        Error(area, error);
+    }
+}
+public static class TaskExtensions
+{
+    /// <summary>Starts work without waiting for it. A failure is logged (at most every 10 minutes per area) instead of
+    /// vanishing unobserved.</summary>
+    public static void Forget(this Task task, string area)
+    {
+        if (task.IsCompleted) { if (task.IsFaulted) Log.Once(area, task.Exception!.GetBaseException()); return; }
+        task.ContinueWith(t => Log.Once(area, t.Exception!.GetBaseException()), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 }
 public sealed class ProfileStore(string? directory = null)

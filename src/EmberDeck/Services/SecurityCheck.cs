@@ -43,13 +43,30 @@ public sealed class SecurityCheck
         await _gate.WaitAsync();
         try
         {
-            var report = await Task.Run(Build);
-            Last = report; _nextFull = DateTimeOffset.MaxValue; _nextState = DateTimeOffset.UtcNow.AddMinutes(15);
+            var report = await Task.Run(_build ?? Build);
+            Last = report; LastError = null; _nextFull = DateTimeOffset.MaxValue; _nextState = DateTimeOffset.UtcNow.AddMinutes(15);
             Checked?.Invoke(report);
             return report;
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A check that keeps failing must not run again with every poll (every 2 s): the next try comes in 15
+            // minutes, and the diagnostic report says that the last check failed.
+            LastError = ex.GetType().Name; _nextFull = DateTimeOffset.UtcNow.Add(RetryAfterFailure); _nextState = DateTimeOffset.MaxValue;
+            Log.Error("security-check", ex);
+            throw;
+        }
         finally { _gate.Release(); }
     }
+    /// <summary>Wait before the next full check after one failed.</summary>
+    internal static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(15);
+    /// <summary>Kind of error of the last failed check (null after a successful one), for the diagnostic report.</summary>
+    public string? LastError { get; private set; }
+    internal DateTimeOffset NextFull => _nextFull;
+    private readonly Func<Report>? _build;
+    public SecurityCheck() { }
+    /// <summary>For tests: a check that builds its report with <paramref name="build"/> instead of reading Windows.</summary>
+    internal SecurityCheck(Func<Report> build) { _build = build; }
 
     private Report Build()
     {
