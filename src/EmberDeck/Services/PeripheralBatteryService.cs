@@ -37,7 +37,7 @@ public sealed class PeripheralBatteryService : IDisposable
 
     public PeripheralBatteryService(IReadOnlyList<IBatteryProvider>? providers = null, TimeSpan? providerTimeout = null)
     {
-        _providers = providers ?? [new BluetoothBatteryProvider(), new GameControllerBatteryProvider(), new LogitechHidppProvider(), new SystemBatteryProvider()];
+        _providers = providers ?? [new BluetoothBatteryProvider(), new GameControllerBatteryProvider(), new LogitechHidppProvider(), new RazerBatteryProvider(), new SystemBatteryProvider()];
         _providerTimeout = providerTimeout ?? TimeSpan.FromSeconds(12);
     }
 

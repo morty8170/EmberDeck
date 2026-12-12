@@ -262,8 +262,12 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
 - **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
   Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report
   it to Windows, Logitech devices on LIGHTSPEED, Unifying or Bolt receivers and by cable (HID++ protocol), and the
-  battery of the PC itself. Devices with their own protocol (for example many Razer, Corsair or SteelSeries devices,
-  and some Logitech headsets) are listed as *Found, but not readable* instead of getting an estimated value. Older
+  battery of the PC itself. A list of wireless Razer mice (Mamba Wireless, Viper Ultimate, Viper V2 Pro, DeathAdder V2
+  Pro and V3 Pro, Basilisk X HyperSpeed, Basilisk Ultimate, Basilisk V3 Pro, Naga Pro) is asked for its level with
+  read-only queries; a value counts only when two readings agree. This follows public descriptions of Razer's protocol
+  and has not been tried with a real Razer mouse yet. Other devices with their own protocol (for example other Razer
+  devices, Corsair or SteelSeries devices, and some Logitech headsets) are listed as *Found, but not readable* instead
+  of getting an estimated value. Older
   Logitech devices that only report a voltage get a level from that voltage, marked with ≈. More manufacturers can be
   added as separate readers later.
 - **Power plans** are read and switched through Windows' power management functions (the same as **Control Panel →

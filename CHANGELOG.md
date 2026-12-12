@@ -16,6 +16,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Discord (optional): **Discord on your deck** has **Volume** controls for your microphone and speakers and, in a call,
   a volume slider and a mute button for each member (local to your Discord, as in Discord itself). No new Discord
   permission is needed.
+- **Batteries** widget: battery level and charging state of a list of wireless Razer mice (Mamba Wireless, Viper
+  Ultimate, Viper V2 Pro, DeathAdder V2 Pro and V3 Pro, Basilisk X HyperSpeed, Basilisk Ultimate, Basilisk V3 Pro,
+  Naga Pro). EmberDeck only asks for the battery, never changes a setting, and has not been able to try this with a real
+  Razer mouse yet.
 
 ### Changed
 

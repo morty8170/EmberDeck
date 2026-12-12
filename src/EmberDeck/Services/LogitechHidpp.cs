@@ -266,7 +266,20 @@ internal static class HidDevices
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { handle.Dispose(); return null; }
     }
 
-    /// <summary>Names of wireless-looking devices of other gaming vendors, read without opening them for I/O.</summary>
+    /// <summary>Vendor, product, feature report length and name of a HID collection, read on a handle without access rights
+    /// (no I/O is possible on it). Null when the collection cannot be read.</summary>
+    public static (ushort Vendor, ushort Product, int FeatureLength, string? Name)? Probe(string path)
+    {
+        using var handle = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (handle.IsInvalid) return null;
+        var attributes = new Attributes { Size = Marshal.SizeOf<Attributes>() };
+        if (!HidD_GetAttributes(handle, ref attributes) || !HidD_GetPreparsedData(handle, out var data)) return null;
+        try { return HidP_GetCaps(data, out var caps) == 0x00110000 ? (attributes.VendorID, attributes.ProductID, caps.FeatureReportByteLength, ProductString(handle)) : null; }
+        finally { HidD_FreePreparsedData(data); }
+    }
+
+    /// <summary>Names of wireless-looking devices of other gaming vendors, read without opening them for I/O. Razer
+    /// products on the battery allowlist are left out; <see cref="RazerBatteryProvider"/> reports them.</summary>
     public static IEnumerable<string> OtherWirelessProducts()
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -276,6 +289,7 @@ internal static class HidDevices
             if (handle.IsInvalid) continue;
             var attributes = new Attributes { Size = Marshal.SizeOf<Attributes>() };
             if (!HidD_GetAttributes(handle, ref attributes) || !OtherVendors.TryGetValue(attributes.VendorID, out var vendor)) continue;
+            if (attributes.VendorID == RazerBatteryProvider.Vendor && RazerBatteryProvider.Models.ContainsKey(attributes.ProductID)) continue;
             var product = ProductString(handle);
             if (product == null || !System.Text.RegularExpressions.Regex.IsMatch(product, "wireless|receiver|dongle|2\\.4|hyperspeed|slipstream|lightspeed", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
             names.Add(product.StartsWith(vendor, StringComparison.OrdinalIgnoreCase) || vendor == "Wireless" ? product : vendor + " " + product);

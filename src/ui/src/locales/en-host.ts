@@ -339,4 +339,6 @@ export const enHost: Record<string, string> = {
   // Discord volumes
   "Lautstärke muss zwischen 0 und {max} liegen.": "Volume must be between 0 and {max}.",
   "Ungültiger Stumm-Wert.": "Invalid mute value.",
+  // Razer batteries
+  "Antwortet nicht (schläft, ausgeschaltet oder nicht verbunden).": "Does not answer (asleep, switched off or not connected).",
 };

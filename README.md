@@ -87,7 +87,7 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 | --- | --- |
 | **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid (6 × 12 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views. Undo and redo; changes save automatically. |
 | **34 widget types** | Clock (digital or analog, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, calendar, home switches, Discord, AI development, usage limits, market prices, GitHub and a **widget builder** for your own. Small cards show the essentials, large ones add charts and controls. |
-| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it and EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
+| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it and EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers, a list of wireless Razer mice), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
 | **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, switches between headset and speakers with one tap, and pauses the music with a sleep timer (optionally fading out). Optional Spotify extension with queue, playlists, liked songs and devices. |
 | **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
@@ -184,8 +184,9 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   processor.
 - Discord voice features need your own Discord application, because Discord restricts its local API. Text channels can
   only be read; Discord offers no allowed way for EmberDeck to send messages.
-- Battery levels come only from devices that report them to Windows (Bluetooth, controllers) or speak Logitech's HID++;
-  other wireless gear (for example Razer, Corsair, SteelSeries) is listed as not readable instead of guessed.
+- Battery levels come only from devices that report them to Windows (Bluetooth, controllers), speak Logitech's HID++ or
+  are on a list of wireless Razer mice (from public protocol descriptions, not yet tried with a real mouse); other
+  wireless gear (for example other Razer devices, Corsair, SteelSeries) is listed as not readable instead of guessed.
 - The new widgets and integrations were checked with automated layout tests and demo data; GitHub, feeds, market data,
   Steam, Spotify and Discord text channels still need checks with real accounts (see [BUGS.md](BUGS.md)).
 - Releases are not code-signed yet (a publicly trusted certificate is being worked on, no date yet). With Smart App
