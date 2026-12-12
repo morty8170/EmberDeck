@@ -747,6 +747,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   buttons, the order numbers of **Your menu bar**, of the automatic views and of the **PC controls** tiles, the steps of
   the guides, play buttons and the **Approval waiting** pill. It now uses a dark or light ink chosen for the accent and
   reaches at least 4.5:1 in every theme; the order numbers are now filled with the accent.
+- **PC controls** at the smallest size (3 × 2): the state of the lower tiles was cut off ("Off" under **Mute mic**).
+  Flat tiles from about 130 pixels wide now show the symbol beside name and state, so both are complete.
 
 ### Security
 
