@@ -36,10 +36,8 @@ import {HelpPanel} from "./onboarding/HelpPanel";
 import {chapterById, chaptersFor, firstTour, type TourAction, type TourChapter} from "./onboarding/tourChapters";
 import {isNewsChapter, newsTour} from "./onboarding/newsTour";
 import {needsSetup, showWhatsNew} from "./onboarding/state";
-import {communityDone, communityLater, communityOfferDue, communityProgress} from "./onboarding/community";
 import {releaseFor} from "./onboarding/whatsNew";
-import {AutoUpdateCard, UpdateScreen, autoUpdateNote, autoUpdateReady, autoUpdateWaitingUntil, updateAvailable, updateFailed, updateModeOf} from "./onboarding/Updates";
-import { autoUpdatePresentSeconds } from "./onboarding/updatePolicy";
+import {AutoUpdateCard, UpdateScreen} from "./onboarding/Updates";
 import {InitErrorDialog, LoadErrorDialog} from "./onboarding/Recovery";
 import {WidgetBoundary} from "./ErrorBoundary";
 import "./onboarding/setup.css";
@@ -79,6 +77,8 @@ import { useNotificationPopup, useRequestQueue } from "./shell/useHostEvents";
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
+import { useCommunityOffer, useUpdateOffer } from "./shell/useOffers";
+import { CommunityCard, UpdateNoticeCard } from "./shell/HintCards";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -98,7 +98,6 @@ export default function App() {
   // and effects that need more read the store at that moment instead of rendering App on every update.
   const store = useSnapshotStore();
   const gameRunning = useSnapshot((s) => !!s.game);
-  const updateState = useSnapshot((s) => s.update);
   const oledActive = useSnapshot((s) => s.oledActive);
   // Timer widgets report when they run out whatever view or page is shown (timerAlarm.ts).
   useTimerAlarms();
@@ -210,22 +209,9 @@ export default function App() {
   };
   /* ---------- first run, tour, what's new, updates ---------- */
   const setupOpen = ready && !blocked && needsSetup(profile);
-  // Updates, never over the setup, the tour, another card or edit mode. Mode "auto": countdown, then the host
-  // installs (not while a game runs; "Später" waits 6 hours; after a failed attempt only the notice, and a version whose
-  // update did not arrive is never tried again by itself). Mode "manual" (and copies that cannot update themselves): notice once per version until "Später".
-  const updateMode = updateModeOf(profile.settings);
-  const [updateLater, setUpdateLater] = useState(0);
+  // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts).
   const calm = !setupOpen && !tourRun && hint === null && !editing;
-  // Mode "auto" also waits until a release is 24 hours old, skips a version whose update failed and, for all users,
-  // starts only while someone is at the PC (autoUpdateReady); the notice then says why it waits. Only whether someone
-  // used the PC in the last two minutes is read: the idle seconds themselves would render App on every host update.
-  const present = useSnapshot((s) => s.activity ? s.activity.idleSeconds < autoUpdatePresentSeconds : undefined);
-  const autoUpdate = calm && autoUpdateReady(updateState, { mode: updateMode, game: gameRunning, laterUntil: updateLater, idleSeconds: present === undefined ? undefined : present ? 0 : autoUpdatePresentSeconds, now: Date.now() });
-  const updateNotice = calm && !autoUpdate && updateMode !== "off" && updateAvailable(updateState)
-    && (updateMode === "manual" || !updateState.canInstall || !!updateState.error || updateFailed(updateState) || autoUpdateWaitingUntil(updateState, updateMode, Date.now()) !== null)
-    && updateState.latest !== profile.settings.updateSkip;
-  // "automatic": the host checks for a game once more right before the installer starts.
-  const installUpdate = useCallback(() => void run("update.install", { automatic: true }), [run]);
+  const updates = useUpdateOffer(profile.settings, calm, gameRunning);
   useEffect(() => {
     if (ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
     // Only when the app is ready or the version is known; later profile edits must not re-open it.
@@ -250,28 +236,11 @@ export default function App() {
     else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined }; });
   };
   const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
-  // Invitation to the community server (onboarding/community.ts): once, days after the setup, never to a member, and
-  // never in a session that already showed the setup, the tour or what's new; at the earliest two minutes after start.
-  const community = profile.settings.onboarding?.community;
-  const discordMember = useSnapshot((s) => s.discord?.community);
-  const [startedAt] = useState(Date.now);
-  const [busySession, setBusySession] = useState(false);
-  useEffect(() => { if (setupOpen || tourRun || hint !== null) setBusySession(true); }, [setupOpen, tourRun, hint]);
-  useEffect(() => {
-    if (!ready || blocked || setupOpen || editing) return;
-    const next = communityProgress(community, Date.now(), discordMember);
-    if (next) update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: next }; }, { history: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, blocked, setupOpen, editing, community?.since, community?.done, discordMember]);
-  const now = Date.now();
-  const communityNotice = calm && !autoUpdate && !updateNotice && !busySession && now - startedAt > 120_000
-    && communityOfferDue(profile.settings.onboarding, now, discordMember);
-  const setCommunity = (change: typeof communityDone) => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: change(p.settings.onboarding?.community) }; });
+  const community = useCommunityOffer(profile.settings.onboarding, { ready, blocked, setupOpen, editing,
+    busy: setupOpen || !!tourRun || hint !== null, free: calm && !updates.autoUpdate && !updates.updateNotice });
   // The quiet answer of each hint card (its first button, also Escape inside the card, HintCard.tsx).
   const declineTour = () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); };
   const closeNews = () => { setHint(null); markSeen(); };
-  const skipUpdate = () => update((p) => { p.settings.updateSkip = updateState?.latest ?? undefined; });
-  const communityLaterStep = () => { const last = community?.later !== undefined; setCommunity((c) => communityLater(c, Date.now())); if (!last) toast(t("EmberDeck fragt in zwei Wochen noch ein letztes Mal.")); };
   const openSettings = (tab: string) => { setSettingsTab(tab); setPanel("settings"); };
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
@@ -591,8 +560,7 @@ export default function App() {
             : <button className="primary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Mehr ansehen")}</button>}
         </div>
       </HintCard>}
-      {autoUpdate && <AutoUpdateCard latest={updateState!.latest!} onInstall={installUpdate}
-        onLater={() => { setUpdateLater(Date.now() + 6 * 3600_000); toast(t("Das Update wartet. EmberDeck fragt in 6 Stunden wieder.")); }} />}
+      {updates.autoUpdate && <AutoUpdateCard latest={updates.updateState!.latest!} onInstall={updates.installAutomatic} onLater={updates.later} />}
       <UpdateScreen />
       {powerDialog}
       {quitAsk && <QuitDialog onClose={() => setQuitAsk(false)} />}
@@ -603,28 +571,9 @@ export default function App() {
         <span>{t("OLED-Schutz aktiv: Der andere Bildschirm ist schwarz.")}</span>
         <button className="secondary-button" onClick={() => void run("oled.toggle", {})}>{t("OLED-Schutz beenden")}</button>
       </div>}
-      {updateNotice && <HintCard label={t("Update verfügbar")} onDismiss={skipUpdate}>
-        <h2>{t("Update verfügbar")}</h2>
-        <p>{t("EmberDeck {latest} ist da. Deine Einstellungen und Dashboards bleiben beim Aktualisieren erhalten.", { latest: updateState!.latest ?? "" })}</p>
-        {autoUpdateNote(updateState, updateMode, Date.now(), gameRunning) && <p className="muted">{autoUpdateNote(updateState, updateMode, Date.now(), gameRunning)}</p>}
-        <div className="hint-card-actions">
-          <button className="secondary-button" onClick={skipUpdate}>{t("Später")}</button>
-          <button className="secondary-button" onClick={() => openSettings("help")}>{t("Details")}</button>
-          {updateState!.canInstall
-            ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
-            : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
-        </div>
-      </HintCard>}
-      {communityNotice && <HintCard label={t("EmberDeck-Community auf Discord")} onDismiss={communityLaterStep}>
-        <h2><DiscordLogo size={20} />{t("Komm in die EmberDeck-Community")}</h2>
-        <p>{t("Auf dem EmberDeck-Server bei Discord stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen. Der Link bleibt unter Einstellungen → Hilfe & Info.")}</p>
-        <div className="hint-card-actions">
-          <button className="secondary-button" onClick={communityLaterStep}>
-            {community?.later !== undefined ? t("Nein, danke") : t("Später")}</button>
-          <button className="secondary-button" onClick={() => setCommunity(communityDone)}>{t("Bin schon dabei")}</button>
-          <button className="primary-button" onClick={() => { setCommunity(communityDone); void run("system.open", { name: "community" }); }}>{t("Zum Discord-Server")}</button>
-        </div>
-      </HintCard>}
+      {updates.updateNotice && <UpdateNoticeCard state={updates.updateState!} mode={updates.updateMode} game={gameRunning}
+        onSkip={updates.skip} onDetails={() => openSettings("help")} />}
+      {community.notice && <CommunityCard lastChance={community.lastChance} onLater={community.later} onMember={community.member} onJoin={community.join} />}
       {tourRun && <Tour run={tourRun} onAction={tourAction} onMove={setTourRun}
         onPause={(at, doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!isNewsRun(at)) saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step }); toast(t("Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.")); }}
         onEnd={(doneIds) => { const news = isNewsRun(tourRun); setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!news) saveTour(doneIds); if (doneIds.length && !news) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.")); }} />}
