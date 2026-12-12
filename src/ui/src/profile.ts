@@ -22,7 +22,7 @@ import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
 import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
 import {isLanguage, localize, msg, t} from "./i18n";
-import {validFeatureConfig} from "./featureConfig";
+import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import {validGameSettings} from "./gameLibrary";
 
 export const widgetCatalog: Record<
@@ -585,8 +585,9 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
 /** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets
  * switch Home Assistant entities and open web pages. After an import each shortcut asks for the Windows
  * confirmation first (switchable off per shortcut once checked), and Home Assistant and web actions of widgets and
- * saved widget templates ask in the dashboard. System shortcuts only open fixed Windows pages and stay as they are.
- * Games added by hand start an EXE too: the host asks before their first start. */
+ * saved widget templates ask in the dashboard. News feeds in the home network wait for a confirmation in the widget.
+ * System shortcuts only open fixed Windows pages and stay as they are. Games added by hand start an EXE too: the host
+ * asks before their first start. */
 export function markImportedActions(profile: Profile): Profile {
   for (const shortcut of profile.shortcuts) if (shortcut.type !== "system") shortcut.confirm = true;
   for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
@@ -595,6 +596,7 @@ export function markImportedActions(profile: Profile): Profile {
       for (const w of page.widgets) {
         if (w.config.custom) markImportedCustom(w.config.custom);
         markImportedAction(w.config.longPress);
+        if (w.config.newsFeeds) markImportedFeeds(w.config.newsFeeds);
       }
   for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom);
   return profile;

@@ -81,6 +81,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Edit layout:** widening a card now pushes a whole row of neighbours to the right (each just as far as needed), not
   only the first one; it still refuses when a card would leave the screen.
 - **Help & info:** below the reset buttons a note says that connections and credentials are kept.
+- **News:** feeds of an imported profile that point into your home network are no longer fetched on their own; the
+  widget shows their address and waits until you press **Allow fetching**.
+- Small widget state kept in the app's local storage (a timer's run, the chosen note or list, read news, price alert
+  marks) is cleared at start for alerts of earlier days and for widgets that no saved profile has any more, including
+  your other profiles and the backups; switching back to another profile keeps its chosen note and running timer.
 - The diagnostic report names the data folder only by its kind (default, portable or own folder) and lists only
   EmberDeck's own menu bar entries and Discord states.
 - The setup no longer installs on Windows on ARM. EmberDeck is built for x64 only; under emulation the CPU temperature
@@ -91,6 +96,20 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Development: the host end-to-end tests (`scripts/Test-UI.ps1`) now run entirely in temporary data folders and never
   read or change your own profile. Publishing a release requires a recorded successful run of the host and installer
   tests on exactly the code being released.
+- Less background load: the activity reader and game detection share one list of running programs per update, and
+  game detection only opens programs it has not seen before.
+- Drive sensors (temperature, remaining life) follow the 2-second update only while a **Drives** widget or a built widget
+  with drive values is on screen; otherwise they are read once a minute, which is enough for the temperature warnings. The sensor reader and the
+  network widget share one reading of the network adapters.
+- The CPU sensor service measures the CPU temperature and writes it to the registry only while EmberDeck asks for it
+  (renewed every 10 seconds), instead of every 2 seconds around the clock. An EmberDeck copy older than this version
+  (for example a portable one) next to the new service shows the temperature as outdated.
+- Games: the launcher libraries are read every 20 minutes instead of every minute, and again when a game ends or is
+  started from EmberDeck; **Read the library again** still reads them at once.
+- The error log removes drive and network paths, the Windows user name, e-mail addresses, web address queries and
+  token-like strings from the short detail a log line may carry.
+- The developer switch `--self-test` (a raw diagnostic dump without the redaction of the diagnostic report) only exists
+  in debug builds; release builds ignore it.
 - Development: CI also checks the React hook rules, runs component tests, builds the setup and the CPU sensor service,
   treats compiler warnings as errors, attaches test results and coverage reports, and installs a checksum-pinned
   Inno Setup 7.1.1 for release builds. Build tools are pinned to exact versions.
@@ -238,6 +257,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   taskbar setting is not changed again afterwards.
 - The analog clock (and its digital time and date) switched to the new minute up to 15 seconds late; it now changes
   exactly on the minute.
+- The window switcher marked minimised windows with the German "minimiert" in the English interface. It also loads each
+  program icon only once instead of sending all icons again with every refresh (every 4 seconds).
 - The network widget showed very small rates as "< 0,01" with a German decimal comma in the English interface.
 - Notification banners said "jetzt" instead of "now" in the English interface; a few host messages (weather, media,
   Home Assistant, GitHub, Claude) appeared in German there too.
@@ -249,6 +270,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The small sleep timer button told screen readers "on/off" although it only starts a 30-minute timer.
 - **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved
   returns to its place instead of being dropped where the finger last was.
+- Sleep timer: with slow media queries two of its half-second checks could run at once during the fade and remember
+  an already lowered volume as the original one.
 - The third-party notices named an outdated version of the Lucide icons. The release build now takes the licences of
   the bundled interface packages and the WebView2 SDK from the project files, so an update cannot leave them behind.
 - Batteries widget: a chosen controller was lost after every restart because its id changed with each start. Two equal

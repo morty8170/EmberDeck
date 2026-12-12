@@ -18,8 +18,14 @@ internal sealed class FrameService : IDisposable
     private readonly System.Threading.Timer _idle;
     private FrameCapture? _capture;
     private DateTime _lastRequest, _failedAt;
+    private readonly TemperatureDemand? _temperature;
 
-    public FrameService() => _idle = new System.Threading.Timer(_ => StopIfIdle(), null, 15_000, 15_000);
+    /// <param name="temperature">Requests of the app keep the CPU temperature published (null: frames only).</param>
+    public FrameService(TemperatureDemand? temperature = null)
+    {
+        _temperature = temperature;
+        _idle = new System.Threading.Timer(_ => StopIfIdle(), null, 15_000, 15_000);
+    }
 
     public async Task ServeAsync(CancellationToken stop)
     {
@@ -76,11 +82,21 @@ internal sealed class FrameService : IDisposable
             {
                 using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 1024, true);
                 var line = await ReadLineAsync(reader, FpsProtocol.MaxRequest, stop).WaitAsync(TimeSpan.FromSeconds(2), stop);
+                if (FpsProtocol.IsTemperatureRequest(line) && _temperature != null)
+                {
+                    // Answer once a current value is in the registry, at the latest after a second.
+                    try { await _temperature.Ask().WaitAsync(TimeSpan.FromSeconds(1), stop); } catch (System.TimeoutException) { }
+                    await using var answer = new StreamWriter(pipe, new UTF8Encoding(false), 256, true) { AutoFlush = true };
+                    await answer.WriteLineAsync(FpsProtocol.TemperatureAnswer.AsMemory(), stop);
+                    return;
+                }
                 var pids = FpsProtocol.ParseRequest(line);
                 if (pids == null) return;
                 // Each account sees only processes of its own Windows session (no game list of another signed-in user).
                 var session = ClientSession(pipe);
                 pids = OwnSession(pids, session, SessionOf);
+                // Frames are asked by a running app, which also shows the temperature.
+                _ = _temperature?.Ask();
                 var capture = await CaptureAsync();
                 var running = capture?.Running == true;
                 var response = FpsProtocol.Response(running, running ? OwnSession(capture!.Presenting, session, SessionOf) : new Dictionary<int, int>(), running ? capture!.Measure(pids) : null);
@@ -155,4 +171,45 @@ internal sealed class FrameService : IDisposable
         _idle.Dispose();
         lock (_gate) { _capture?.Dispose(); _capture = null; }
     }
+}
+
+/// <summary>
+/// Whether the app wants the CPU temperature. The service used to write it to the registry every 2 s around the
+/// clock (43 200 writes a day, also without the app); now it measures and writes only for
+/// <see cref="CpuSample.PublishFor"/> after the last request and otherwise waits for the next one.
+/// </summary>
+internal sealed class TemperatureDemand(Func<DateTime>? clock = null)
+{
+    private readonly Func<DateTime> _now = clock ?? (() => DateTime.UtcNow);
+    private readonly object _gate = new();
+    private readonly SemaphoreSlim _wake = new(0, 1);
+    private DateTime _last;
+    private TaskCompletionSource _published = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public bool Wanted { get { lock (_gate) return CpuSample.Publishing(_last, _now()); } }
+
+    /// <summary>The app asked. Completes at once while values are being published (the last one is at most a few
+    /// seconds old), otherwise with the next published value.</summary>
+    public Task Ask()
+    {
+        lock (_gate)
+        {
+            var publishing = CpuSample.Publishing(_last, _now());
+            _last = _now();
+            if (publishing) return Task.CompletedTask;
+            if (_wake.CurrentCount == 0) _wake.Release();
+            return _published.Task;
+        }
+    }
+
+    /// <summary>A value was written: answers the requests waiting for it.</summary>
+    public void Published()
+    {
+        TaskCompletionSource done;
+        lock (_gate) { done = _published; _published = new(TaskCreationOptions.RunContinuationsAsynchronously); }
+        done.TrySetResult();
+    }
+
+    /// <summary>Waits until the app asks again (the sampling loop sleeps here instead of polling).</summary>
+    public Task WaitAsync(CancellationToken stop) => _wake.WaitAsync(stop);
 }

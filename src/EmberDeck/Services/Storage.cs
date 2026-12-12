@@ -37,7 +37,7 @@ public static class AppPaths
         Root = DefaultRoot; Portable = false;
     }
 }
-public static class Log
+public static partial class Log
 {
     private static readonly object Gate = new();
     /// <summary>Four hex characters per program run, on every line, so lines of one session belong together.</summary>
@@ -45,6 +45,8 @@ public static class Log
     /// <summary>Window in which repeats of the same problem are only counted.</summary>
     internal static readonly TimeSpan RepeatWindow = TimeSpan.FromMinutes(10);
     private static readonly Dictionary<string, (DateTimeOffset Since, int Repeats)> Seen = [];
+
+    private static string Truncate(string text) => text.Length > 120 ? text[..120] : text;
 
     /// <summary>Something failed. Repeats of the same problem (area, type, code, detail) within 10 minutes are counted
     /// and written once as "repeated" with the next occurrence after that.</summary>
@@ -57,8 +59,9 @@ public static class Log
 
     internal static void Write(string level, string area, Exception? error, string? detail, DateTimeOffset now)
     {
-        // Never log provider payloads, commands, credentials or user prompts.
-        if (detail is { Length: > 120 }) detail = detail[..120];
+        // Never log provider payloads, commands, credentials or user prompts. Paths, the user name, e-mail addresses and
+        // token-like strings are removed from the detail (before counting repeats, so they count as one problem).
+        if (detail != null) detail = Truncate(Scrub(detail));
         lock (Gate)
         {
             try

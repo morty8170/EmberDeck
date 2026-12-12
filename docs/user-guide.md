@@ -210,6 +210,8 @@ actions, optionally in groups. For safety:
   folder, and says when the action comes from an imported profile. The profile's label only appears small and marked
   as such. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
   and arguments are highlighted. **Abbrechen** (Cancel) is preselected.
+- News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
+  a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the

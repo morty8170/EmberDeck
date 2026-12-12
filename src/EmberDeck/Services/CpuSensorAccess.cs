@@ -4,8 +4,17 @@ namespace EmberDeck.Services;
 
 internal static class CpuSensorAccess
 {
+    private static DateTimeOffset _asked;
+    private static readonly object AskGate = new();
+
+    /// <summary>True when the service's publishing should be renewed now (every <see cref="CpuSample.RenewEvery"/>).</summary>
+    internal static bool AskDue(DateTimeOffset asked, DateTimeOffset now) => asked == default || now < asked || now - asked >= CpuSample.RenewEvery;
+
     internal static (int? Temperature, string? Issue) Read()
     {
+        // The service measures only while the app asks; the first request waits until a value is there.
+        lock (AskGate)
+            if (AskDue(_asked, DateTimeOffset.UtcNow)) { _asked = DateTimeOffset.UtcNow; FpsServiceClient.AskTemperature(FpsProtocol.PipeName); }
         try
         {
             using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);

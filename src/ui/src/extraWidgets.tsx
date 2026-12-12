@@ -242,7 +242,7 @@ export function WindowsWidget() {
     {windows.map((w) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
       <button className="window-focus" onClick={() => void run("windows.focus", { id: w.id })} aria-label={t("{title} nach vorne holen", { title: w.title })}>
         <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
-        <span className="window-text"><strong>{w.title}</strong><small>{w.process}{w.minimized ? " · minimiert" : ""}</small></span>
+        <span className="window-text"><strong>{w.title}</strong><small>{w.minimized ? t("{process} · minimiert", { process: w.process }) : w.process}</small></span>
       </button>
       {other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
         onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}

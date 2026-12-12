@@ -55,6 +55,22 @@ describe("imported profiles", () => {
     const bad = JSON.parse(JSON.stringify(imported)); bad.settings.games.manual[0].confirm = "ja";
     expect(() => validateProfile(bad)).toThrow();
   });
+  it("holds back imported news feeds in the home network until they are allowed, public feeds unchanged", () => {
+    const profile = defaultProfile();
+    const news = newWidget("news");
+    news.config.newsFeeds = [
+      { id: "f1", url: "https://example.com/feed.xml" },
+      { id: "f2", url: "http://router/cgi-bin/status" },
+      { id: "f3", url: "http://homeassistant.local:8123/rss" },
+    ];
+    profile.layouts.standard[0].widgets = [news];
+    const imported = markImportedActions(validateProfile(JSON.parse(JSON.stringify(profile))));
+    expect(imported.layouts.standard[0].widgets[0].config.newsFeeds!.map((f) => f.confirm)).toEqual([undefined, true, true]);
+    // The mark survives saving and loading again; a wrong type is refused.
+    expect(validateProfile(JSON.parse(JSON.stringify(imported))).layouts.standard[0].widgets[0].config.newsFeeds![1].confirm).toBe(true);
+    const bad = JSON.parse(JSON.stringify(imported)); bad.layouts.standard[0].widgets[0].config.newsFeeds[1].confirm = "ja";
+    expect(() => validateProfile(bad)).toThrow();
+  });
   it("refuses shortcut fields of the wrong type or size", () => {
     const profile = defaultProfile();
     const bad = (patch: Record<string, unknown>) => {

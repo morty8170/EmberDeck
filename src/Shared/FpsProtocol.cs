@@ -15,6 +15,12 @@ internal static class FpsProtocol
 
     internal sealed record Answer(bool Running, IReadOnlyDictionary<int, int> Presenting, FrameReading? Reading);
 
+    /// <summary>The app shows the CPU temperature: the service publishes it while such requests keep coming
+    /// (<see cref="CpuSample.PublishFor"/>) and answers once a current value is published. A service from before this
+    /// request closes the connection without an answer and publishes all the time, as it always did.</summary>
+    internal const string TemperatureRequest = "{\"temperature\":true}", TemperatureAnswer = "{\"temperature\":\"published\"}";
+    internal static bool IsTemperatureRequest(string? line) => line == TemperatureRequest;
+
     internal static string Request(IReadOnlyCollection<int> pids) => JsonSerializer.Serialize(new { pids = pids.Where(p => p > 0).Distinct().Take(MaxPids).ToArray() });
 
     /// <summary>Process ids of a request, or null for anything that is not a small, valid request.</summary>

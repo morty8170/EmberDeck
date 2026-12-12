@@ -1,6 +1,6 @@
 // Component tests (happy-dom, no host): the widgets show loading, empty, failed and stale states openly and never
 // fill gaps with invented values. useDeck is replaced, so the WebView bridge is never reached. Fixtures are invented.
-import { act, type ReactNode } from "react";
+import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Notification, PendingRequest, Profile, Snapshot, Weather, Widget } from "./types";
@@ -67,8 +67,9 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
 });
+// StrictMode as in the dev build: effects run, clean up and run again, so a missing clean-up shows up here.
 async function render(node: ReactNode) {
-  await act(async () => { root.render(node); });
+  await act(async () => { root.render(<StrictMode>{node}</StrictMode>); });
   await act(async () => { await Promise.resolve(); });
 }
 const text = () => container.textContent ?? "";
@@ -200,6 +201,25 @@ describe("picture frame", () => {
     setDeck({ run: async (method) => method === "photos.list" ? { found: false, exists: false, unsupported: 0, missing: 0, items: [] } : undefined });
     await render(<WidgetContent widget={frame()} />);
     expect(text()).toContain("wurde verschoben, umbenannt");
+  });
+});
+
+describe("news widget", () => {
+  it("fetches nothing while an imported home network feed waits for a confirmation, and offers it", async () => {
+    const run = vi.fn(async () => undefined);
+    const update = vi.fn();
+    setDeck({ run });
+    deck.value.update = update;
+    await render(<WidgetContent widget={widget("news", { newsFeeds: [
+      { id: "f1", url: "https://example.com/feed.xml" },
+      { id: "f2", url: "http://router.local/status", confirm: true },
+    ] })} />);
+    expect(text()).toContain("Feed im Heimnetz aus einer importierten Datei");
+    expect(text()).toContain("http://router.local/status");
+    expect(run).not.toHaveBeenCalledWith("feeds.read", expect.anything());
+    const allow = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Abrufen erlauben"))!;
+    await act(async () => { allow.click(); });
+    expect(update).toHaveBeenCalledTimes(1);
   });
 });
 

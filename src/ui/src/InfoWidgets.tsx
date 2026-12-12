@@ -1,13 +1,13 @@
 // News (own RSS/Atom feeds) and market prices. Both are fetched by the host only (the dashboard has no internet access)
 // and only shown as plain text; links open in the browser.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, CheckCheck, ChartCandlestick, LoaderCircle, Newspaper, Plus, RefreshCw, TriangleAlert } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Check, CheckCheck, ChartCandlestick, LoaderCircle, Newspaper, Plus, RefreshCw, ShieldAlert, TriangleAlert } from "lucide-react";
 import { MarketsSetup, NewsSetup } from "./WidgetSetup";
 import { useDeck } from "./DeckContext";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
 import { expiredMarketMarkers, seriesChange, sparkline, withImages } from "./featureConfig";
-import { useElementSize, useStoredState } from "./featureHooks";
+import { useElementSize, useStoredState, useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
 
@@ -34,7 +34,10 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   const { run } = useDeck();
   const open = useOpenLink();
   const c = widget.config;
-  const feeds = c.newsFeeds ?? [];
+  const edit = useWidgetEdit(widget.id);
+  // Home network feeds from an imported profile: nothing is fetched until the person allows them here.
+  const pending = (c.newsFeeds ?? []).filter((f) => f.confirm);
+  const feeds = pending.length ? [] : c.newsFeeds ?? [];
   const [data, setData] = useState<NewsResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [category, setCategory] = useState("");
@@ -70,6 +73,9 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   const ticker = c.newsLayout === "ticker" || (size.height > 0 && size.height < 90);
   const openItem = (item: NewsItem) => { markRead([item.id]); open(item.link); };
   const setupDialog = setup && <NewsSetup widget={widget} onClose={() => setSetup(false)} />;
+  if (pending.length) return <div ref={root} className="news-widget"><Empty icon={ShieldAlert} title={t("Feed im Heimnetz aus einer importierten Datei")}
+    detail={t("Wird erst nach deiner Bestätigung abgerufen: {urls}", { urls: pending.map((f) => f.url).join(", ") })}
+    action={() => edit((config) => { for (const f of config.newsFeeds ?? []) delete f.confirm; })} actionLabel={t("Abrufen erlauben")} actionIcon={Check} />{setupDialog}</div>;
   if (!feeds.length) return <div ref={root} className="news-widget"><Empty icon={Newspaper} title={t("Noch keine Feeds")} detail={t("Die Adresse steht meist unter „RSS“ auf der Webseite.")}
     action={() => setSetup(true)} actionLabel={t("Feed hinzufügen")} actionIcon={Plus} />{setupDialog}</div>;
   if (!data) return <div ref={root} className="news-widget"><Empty icon={LoaderCircle} title={t("Nachrichten werden geladen …")} />{setupDialog}</div>;

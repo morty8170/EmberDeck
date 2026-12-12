@@ -203,6 +203,7 @@ public partial class MainWindow : Window
         _backgrounds.Attach(core);
         _photos.Attach(core);
         _covers.Attach(core);
+        _windows.Attach(core);
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.DownloadStarting += (_, e) => e.Cancel = true;
@@ -456,6 +457,8 @@ public partial class MainWindow : Window
         var enabled = args["enabled"]?.GetValue<bool>() == true;
         var first = enabled && !_demand.Active(topic);
         _demand.Set(topic, enabled);
+        // Drive sensors follow the 2-second update only while drive values are shown (the lease ends by itself).
+        if (topic == "storage") _hardware.StorageShown = () => _demand.Active("storage");
         // The first request does not wait for the next 2-second poll.
         if (first) _ = Dispatcher.BeginInvoke(() => PollAsync().Forget("poll"));
         return true;
@@ -689,6 +692,7 @@ public partial class MainWindow : Window
                 "profiles.confirm" => SaveProfile(args["profile"]!) is not null ? _slots.Confirm(args["id"]!.GetValue<string>()) : null,
                 "profiles.rename" => _slots.Rename(args["id"]!.GetValue<string>(), args["name"]?.GetValue<string>() ?? ""),
                 "profiles.delete" => _slots.Delete(args["id"]!.GetValue<string>()),
+                "profiles.unusedIds" => ProfileSlots.Unused(args["ids"], new ProfileReferences().Collect(_profile?.ToJsonString() ?? "")),
                 "backups.list" => _slots.Backups(),
                 "backups.read" => _slots.Backup(args["day"]!.GetValue<string>()),
                 "audio.set" => SetAudio(args),
@@ -704,7 +708,7 @@ public partial class MainWindow : Window
                 "codex.connect" => await ConnectCodexAsync(),
                 "codex.start" => await _codex.StartAsync(args),
                 "codex.interrupt" => await InterruptAsync(args),
-                "codex.archive" => await ArchiveCodexAsync(args),
+                "codex.archive" => await ArchiveCodexAsync(args), // no button: the host end-to-end tests clean up their test sessions with it
                 "claude.launch" => _claude.Launch(args),
                 "claude.interrupt" => _claude.Interrupt(args["sessionId"]!.GetValue<string>()),
                 "claude.observe" => await _claude.ConfigureObservationAsync(args["enabled"]!.GetValue<bool>()),
@@ -757,7 +761,6 @@ public partial class MainWindow : Window
                 "demand.set" => SetDemand(args),
                 "power.plans" => PowerPlanService.Read(),
                 "power.setPlan" => SetPowerPlan(args),
-                "batteries.refresh" => await _batteries.RefreshAsync(),
                 "photos.pickFolder" => _photos.PickFolder(this),
                 "photos.pickFiles" => _photos.PickFiles(this),
                 "photos.list" => await Task.Run(() => _photos.List(args["id"]!.GetValue<string>())),

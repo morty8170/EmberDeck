@@ -40,6 +40,11 @@ paths = ['''tests/EmberDeck\.Tests/SafetyTests\.cs''']
 targetRules = ["emberdeck-private-network-address", "generic-api-key"]
 
 [[allowlists]]
+description = "featureConfig.test.ts checks that feed addresses in every private, loopback, link-local and CGNAT range count as home network (same rule as SafeHttp.LooksLocal); the range samples are artificial."
+paths = ['''src/ui/src/featureConfig\.test\.ts''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
 description = "Placeholder user folders in docs and scripts (<user>, %USERPROFILE%) and runner paths are not personal."
 regexTarget = "match"
 regexes = ['''(?i)Users[\\/]{1,2}(?:<user>|%USERNAME%|Public|Default|runneradmin)[\\/]''']

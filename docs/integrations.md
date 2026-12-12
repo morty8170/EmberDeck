@@ -216,7 +216,9 @@ FPS with 1 % and 0.1 % lows and frame time.
   filter (installed, available, favourites, hidden), sort (name, last played, play time, launcher), **Group by
   launcher**, favourites, **Rename or hide** and **Read the library again**. A game that is listed twice (for example
   by its launcher and by Windows) is shown once. Epic Games: both the new per-user launcher (December 2026) and the
-  classic one are read from their local files; games start through the launcher.
+  classic one are read from their local files; games start through the launcher. The launcher files are read again
+  every 20 minutes, when a game ends and after you start one here; **Read the library again** shows a newly installed
+  game at once.
 - **Games EmberDeck does not find:** **Add a game yourself** → **Choose EXE**, or **Search folder** to look through one
   folder you pick, once. EmberDeck never searches your drives by itself.
 - **Not installed games:** with the optional Steam Web API key (see [Steam friends](#steam-friends)), the library also
@@ -257,7 +259,8 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   performance counters), read and write speed from Windows' disk counters. Temperature and remaining life are
   currently only available when EmberDeck itself was started as administrator; the service of the installation for all
   users does not read drives. Otherwise both stay empty and the widget says so. Drives are only read while a
-  **Drives** widget or a built widget with drive values is visible.
+  **Drives** widget or a built widget with drive values is visible; without one, the drive sensors are read once a
+  minute for the temperature warnings.
 - **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
   Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report
   it to Windows, Logitech devices on LIGHTSPEED, Unifying or Bolt receivers and by cable (HID++ protocol), and the

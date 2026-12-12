@@ -58,15 +58,11 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
     public void Remember(JsonNode media)
     {
         Load();
-        if (media["available"]?.GetValue<bool>() != true || media["playing"]?.GetValue<bool>() != true) return;
-        var title = media["title"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(title)) return;
+        if (!Worth(media, _lastKey, _last?["cover"] != null)) return;
+        var title = media["title"]!.GetValue<string>();
         var key = Key(media);
-        // Same track: only a cover that arrived since (none before, one now) is worth writing again. A track without any
-        // cover was rewritten on every update before (every 2 s).
-        if (key == _lastKey && (_last?["cover"] != null || media["cover"] == null)) return;
         var source = media["source"]?.GetValue<string>() ?? "";
-        var app = Catalog.FirstOrDefault(a => source.Contains(a.SessionMatch, StringComparison.OrdinalIgnoreCase));
+        var app = AppFor(source);
         _last = JsonOptions.Node(new { title, artist = media["artist"]?.GetValue<string>(), album = media["album"]?.GetValue<string>(), cover = media["cover"]?.GetValue<string>(), source, app = app?.Id, appName = app?.Name, at = DateTimeOffset.UtcNow });
         _lastKey = key;
         var saved = _last.DeepClone();
@@ -74,6 +70,21 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
         try { AtomicFile.WriteAllText(_lastPath, saved.ToJsonString()); Writes++; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("media-last", ex); }
     }
+
+    /// <summary>A track worth remembering: something plays with a title, and it is a different track than the last one
+    /// (or the same one whose cover arrived since: none before, one now). A track without any cover was rewritten on
+    /// every update before (every 2 s).</summary>
+    internal static bool Worth(JsonNode media, string? lastKey, bool lastHasCover)
+    {
+        if (media["available"]?.GetValue<bool>() != true || media["playing"]?.GetValue<bool>() != true) return false;
+        if (string.IsNullOrWhiteSpace(media["title"]?.GetValue<string>())) return false;
+        return Key(media) != lastKey || (!lastHasCover && media["cover"] != null);
+    }
+
+    /// <summary>The music app behind a Windows media session (its app id or process name), or null for other sources
+    /// such as a browser.</summary>
+    private static MusicApp? AppFor(string source) => Catalog.FirstOrDefault(a => source.Contains(a.SessionMatch, StringComparison.OrdinalIgnoreCase));
+    internal static string? AppIdFor(string source) => AppFor(source)?.Id;
 
     private static bool Installed(MusicApp app, out string? exe)
     {

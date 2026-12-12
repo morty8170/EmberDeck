@@ -40,6 +40,8 @@ public sealed partial class GameService
         var launched = _launched is { } last && DateTimeOffset.UtcNow - last.At < TimeSpan.FromMinutes(5) ? last.Id : null;
         var processes = Snapshot(presenting);
         var detection = Pick(processes, known, _current, launched, RunningSteamApp(), ProcessTitle);
+        // A game that ended may have changed its library entry (last played): read the libraries again.
+        if (detection == null && _current != null) _refreshed = default;
         _current = detection;
         if (detection == null) return _runningGame = null;
         var game = detection.Game;
@@ -47,18 +49,27 @@ public sealed partial class GameService
         return _runningGame = new RunningGame(new { game.Id, game.Title, game.Source, artwork = Artwork(game), process = name }, Family(processes, detection));
     }
 
+    private GameEntry[]? _knownFrom;
+    private GameEntry[] _known = [];
+
+    /// <summary>Library plus Windows' game list. The same array is returned while neither changed, so the detection
+    /// index built from it is reused (<see cref="CachedIndex"/>).</summary>
     private GameEntry[] Known()
     {
         var installed = Installed();
-        if (DateTimeOffset.UtcNow - _detectRefreshed > TimeSpan.FromMinutes(1))
+        var changed = !ReferenceEquals(_knownFrom, installed);
+        if (LibraryDue(_detectRefreshed, DateTimeOffset.UtcNow))
         {
             _detectRefreshed = DateTimeOffset.UtcNow;
             // Ubisoft and Windows-recognised games are part of the library now; Game Bar entries inside a launcher's
             // folder are still known here, so their process is matched even when the library left them out.
             _detectOnly = [.. ReadGameConfigStore().Where(g => !installed.Any(i => i.Id == g.Id))];
+            changed = true;
         }
+        if (!changed) return _known;
+        _knownFrom = installed;
         // Tools that Steam installs like games (Wallpaper Engine renders all the time) are never a running game.
-        return [.. installed.Where(g => !NotGames.Contains(g.Id)), .. _detectOnly];
+        return _known = [.. installed.Where(g => !NotGames.Contains(g.Id)), .. _detectOnly];
     }
 
     // ---------- Decision (pure, tested) ----------
@@ -100,7 +111,7 @@ public sealed partial class GameService
             }
             return current;
         }
-        var index = Index(known);
+        var index = CachedIndex(known);
         Detection? best = null;
         var bestScore = int.MinValue;
         foreach (var p in processes)
@@ -125,6 +136,19 @@ public sealed partial class GameService
         var game = Index([detection.Game]).Single();
         return processes.Where(p => p.Pid == detection.Pid || (p.Path != null && Belongs(Normalize(p.Path), game))).Select(p => p.Pid).Distinct().ToArray();
     }
+
+    private sealed record IndexFor(IReadOnlyList<GameEntry> Known, KnownGame[] Index);
+    private static IndexFor? _lastIndex;
+    /// <summary>The index of the last list again when the list is the same (normalized folders and parsed executables
+    /// per game; rebuilt only when the library changed).</summary>
+    private static KnownGame[] CachedIndex(IReadOnlyList<GameEntry> known)
+    {
+        if (_lastIndex is { } last && ReferenceEquals(last.Known, known)) return last.Index;
+        var index = Index(known);
+        _lastIndex = new IndexFor(known, index);
+        return index;
+    }
+    internal static bool IndexReused(IReadOnlyList<GameEntry> known) => _lastIndex is { } last && ReferenceEquals(last.Known, known);
 
     private static KnownGame[] Index(IReadOnlyList<GameEntry> known) => known.Select(g => new KnownGame(g, Root(g.InstallPath), Exes(g), !g.Id.StartsWith("win:", StringComparison.Ordinal))).ToArray();
 
@@ -253,22 +277,24 @@ public sealed partial class GameService
 
     // ---------- Windows: processes and windows ----------
 
+    private static readonly ImageCache Images = new(ImageInfo);
+
     private static List<ProcessView> Snapshot(IReadOnlyDictionary<int, int> presenting)
     {
         var windows = TopWindows(out var foreground);
         var list = new List<ProcessView>();
-        foreach (var process in Process.GetProcesses())
+        // The list the activity reader already took in this update; only processes not seen before are opened.
+        var processes = ProcessList.Current();
+        lock (Images)
         {
-            using (process)
+            foreach (var (pid, name) in processes)
             {
-                var pid = process.Id;
                 if (pid <= 4) continue;
-                string name;
-                try { name = process.ProcessName; } catch (InvalidOperationException) { continue; }
-                var (path, created) = ImageInfo(pid);
+                var (path, created) = Images.Get(pid, name);
                 var window = windows.TryGetValue(pid, out var fullscreen);
                 list.Add(new ProcessView(pid, name, path, created, window, pid == foreground, fullscreen, presenting.TryGetValue(pid, out var fps) ? fps : 0));
             }
+            Images.Keep(processes.Select(p => p.Pid).ToHashSet());
         }
         return list;
     }

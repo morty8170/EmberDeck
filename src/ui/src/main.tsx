@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { DeckProvider } from "./DeckContext";
@@ -19,14 +20,18 @@ window.addEventListener("error", (event) => { report("error", event.error ?? eve
 window.addEventListener("unhandledrejection", (event) => { report("promise", event.reason); });
 setListenerErrorHandler((error, name) => report("listener", error, name));
 
+// StrictMode only acts in the dev build (and the component tests): effects run twice there so a missing clean-up
+// shows up. The production build the host loads is unaffected.
 createRoot(document.getElementById("root")!, {
   // Caught by a boundary (one widget, card or dialog shows a notice) or not caught at all.
   onCaughtError: (error, info) => { report("render", error, info.componentStack ?? ""); },
   onUncaughtError: (error, info) => { report("render", error, info.componentStack ?? ""); },
 }).render(
-  <RootBoundary>
-    <DeckProvider>
-      <App />
-    </DeckProvider>
-  </RootBoundary>,
+  <StrictMode>
+    <RootBoundary>
+      <DeckProvider>
+        <App />
+      </DeckProvider>
+    </RootBoundary>
+  </StrictMode>,
 );

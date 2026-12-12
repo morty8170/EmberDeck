@@ -166,11 +166,15 @@ public sealed partial class BackgroundService
         {
             if (!Directory.Exists(folder)) return;
             foreach (var file in Directory.EnumerateFiles(folder).ToList())
-                if (!saved.Uses(Uri.EscapeDataString(Path.GetFileName(file))) && File.GetCreationTimeUtc(file) < utcNow - ProfileReferences.Grace)
-                    File.Delete(file);
+                if (Unused(saved, Path.GetFileName(file), File.GetCreationTimeUtc(file), utcNow)) File.Delete(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("backgrounds-prune", ex); }
     }
+
+    /// <summary>A copied file no saved profile state names any more. Files younger than the grace period stay: the
+    /// interface may have picked one that is not saved in a profile yet.</summary>
+    internal static bool Unused(ProfileReferences.Saved saved, string fileName, DateTime createdUtc, DateTime nowUtc) =>
+        !saved.Uses(Uri.EscapeDataString(fileName)) && createdUtc < nowUtc - ProfileReferences.Grace;
 
     // ---------- Wallpaper Engine ----------
 
@@ -202,23 +206,31 @@ public sealed partial class BackgroundService
             if (!IdPattern().IsMatch(id) || !File.Exists(project)) continue;
             try
             {
-                var json = JsonNode.Parse(File.ReadAllText(project));
-                var kind = json?["type"]?.GetValue<string>()?.ToLowerInvariant();
-                if (kind is not ("video" or "web" or "scene")) continue;
-                var file = json?["file"]?.GetValue<string>();
-                var preview = json?["preview"]?.GetValue<string>();
-                var previewUrl = Inside(folder, preview) ? Url(id, preview!) : null;
-                // A scene can only be drawn by Wallpaper Engine itself; EmberDeck shows its (often animated) preview.
-                var showUrl = kind == "scene" ? previewUrl : Inside(folder, file) ? Url(id, file!) : null;
-                if (showUrl == null) continue;
-                items.Add(new { id, kind, title = json?["title"]?.GetValue<string>() ?? id, preview = previewUrl, url = showUrl, online = OnlineAllowed(id) });
+                if (Item(id, JsonNode.Parse(File.ReadAllText(project)), relative => Inside(folder, relative), OnlineAllowed(id)) is { } item) items.Add(item);
             }
             catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { }
         }
         return new { available = true, items };
     }
 
-    private static bool Inside(string folder, string? relative)
+    /// <summary>One wallpaper from its project.json, or null when EmberDeck cannot show it. <paramref name="inside"/>
+    /// tells whether a file the project names exists inside the wallpaper's own folder; <paramref name="online"/> whether
+    /// this web wallpaper may reach the internet.</summary>
+    internal static object? Item(string id, JsonNode? json, Func<string?, bool> inside, bool online = false)
+    {
+        var kind = json?["type"]?.GetValue<string>()?.ToLowerInvariant();
+        if (kind is not ("video" or "web" or "scene")) return null;
+        var file = json?["file"]?.GetValue<string>();
+        var preview = json?["preview"]?.GetValue<string>();
+        var previewUrl = inside(preview) ? Url(id, preview!) : null;
+        // A scene can only be drawn by Wallpaper Engine itself; EmberDeck shows its (often animated) preview.
+        var showUrl = kind == "scene" ? previewUrl : inside(file) ? Url(id, file!) : null;
+        if (showUrl == null) return null;
+        return new { id, kind, title = json?["title"]?.GetValue<string>() ?? id, preview = previewUrl, url = showUrl, online };
+    }
+
+    /// <summary>The file exists inside <paramref name="folder"/> (a name with ".." cannot leave it).</summary>
+    internal static bool Inside(string folder, string? relative)
     {
         if (string.IsNullOrWhiteSpace(relative)) return false;
         var full = Path.GetFullPath(Path.Combine(folder, relative));

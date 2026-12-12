@@ -322,6 +322,25 @@ public sealed class MiscFeatureTests
     }
 
     [Fact]
+    public async Task SleepTimerTicksNeverOverlap()
+    {
+        // A slow media query must not let the next 500 ms tick run beside the current one.
+        var now = new DateTimeOffset(2026, 12, 10, 22, 0, 0, TimeSpan.Zero);
+        using var sleep = new SleepTimerService(new MediaService(), new AudioService(), () => now);
+        await sleep.StartAsync("time", 30, 0);
+        var release = new TaskCompletionSource();
+        var inside = 0;
+        sleep.BeforeTick = async () => { if (release.Task.IsCompleted) return; Interlocked.Increment(ref inside); await release.Task; };
+        var first = sleep.TickAsync();
+        var second = sleep.TickAsync();
+        Assert.True(second.IsCompleted);
+        release.SetResult();
+        await Task.WhenAll(first, second);
+        Assert.Equal(1, inside);
+        sleep.Cancel();
+    }
+
+    [Fact]
     public void SteamIdIsReadFromTheClientFile()
     {
         const string vdf = "\"users\"\n{\n\t\"76561190000000001\"\n\t{\n\t\t\"AccountName\"\t\t\"a\"\n\t\t\"MostRecent\"\t\t\"0\"\n\t}\n\t\"76561190000000002\"\n\t{\n\t\t\"AccountName\"\t\t\"b\"\n\t\t\"MostRecent\"\t\t\"1\"\n\t}\n}";

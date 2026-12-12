@@ -83,6 +83,25 @@ internal static class FpsServiceClient
         catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException or InvalidOperationException or AggregateException) { return null; }
     }
 
+    /// <summary>Asks the service to publish the CPU temperature (<see cref="FpsProtocol.TemperatureRequest"/>) and waits
+    /// up to 1.5 s until a current value is in the registry. False without a (current) service; an older service
+    /// publishes all the time anyway.</summary>
+    internal static bool AskTemperature(string pipeName)
+    {
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            pipe.Connect(150);
+            if (!OwnedBySystem(pipe)) return false;
+            using var writer = new StreamWriter(pipe, new System.Text.UTF8Encoding(false), 256, true) { AutoFlush = true };
+            using var reader = new StreamReader(pipe, new System.Text.UTF8Encoding(false), false, 256, true);
+            writer.WriteLine(FpsProtocol.TemperatureRequest);
+            var read = reader.ReadLineAsync();
+            return read.Wait(TimeSpan.FromSeconds(1.5)) && read.Result == FpsProtocol.TemperatureAnswer;
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException or InvalidOperationException or AggregateException) { return false; }
+    }
+
     /// <summary>Only a pipe owned by LocalSystem or the Administrators group (the EmberDeck service) may answer; a
     /// normal user's program that created the name first is ignored.</summary>
     internal static bool OwnedBySystem(NamedPipeClientStream pipe)

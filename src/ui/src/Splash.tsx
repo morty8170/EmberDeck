@@ -8,9 +8,11 @@ import { t } from "./i18n";
 const SESSION_KEY = "emberdeck-splash-shown", PREF_KEY = "emberdeck-splash", MOTION_KEY = "emberdeck-reduced-motion";
 const safe = <T,>(fn: () => T, fallback: T) => { try { return fn(); } catch { return fallback; } };
 
-/** True once per app start, unless the person turned the startup animation off. */
+/** True once per app start, unless the person turned the startup animation off. Decided on the first call and kept for
+ * this page load, so asking twice (StrictMode calls state initialisers twice) gives the same answer. */
+let decided: boolean | undefined;
 export function shouldShowSplash() {
-  return safe(() => {
+  return decided ??= safe(() => {
     if (sessionStorage.getItem(SESSION_KEY)) return false;
     sessionStorage.setItem(SESSION_KEY, "1");
     return localStorage.getItem(PREF_KEY) !== "off";

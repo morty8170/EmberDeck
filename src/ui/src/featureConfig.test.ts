@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, photoFailureLimit, pictureRetryMs, progressOf, withImages, feedAddress, repoFromInput, expiredMarketMarkers, seriesChange, sparkline, toggleNoteCheck,
-  usedPercent, validFeatureConfig, validFeedUrl, validRepo, validTimeZone, zonedParts, zoneOffset,
+  looksLocalFeed, usedPercent, validFeatureConfig, validFeedUrl, validRepo, validTimeZone, zonedParts, zoneOffset,
 } from "./featureConfig";
+
+describe("home network feeds (same rule as the host's SafeHttp.LooksLocal)", () => {
+  it("counts names without a dot, home suffixes and non-public IPs as local", () => {
+    for (const url of ["http://router/rss", "http://localhost:8080/", "http://nas.local/feed", "http://box.lan/", "http://a.home.arpa/",
+      "http://svc.internal/", "http://pc.localdomain./", "http://10.0.0.5/", "http://172.20.1.1/", "http://192.168.178.1/", "http://127.0.0.1/",
+      "http://169.254.1.1/", "http://100.64.0.1/", "http://2130706433/", "http://[::1]/", "http://[fe80::1]/", "http://[fd00::1]/",
+      "http://[::ffff:192.168.1.1]/", "http://[2001:db8::1]/", "not a url"]) expect(looksLocalFeed(url), url).toBe(true);
+  });
+  it("leaves public addresses alone", () => {
+    for (const url of ["https://example.com/feed.xml", "http://feeds.example.org/rss","http://172.32.0.1/", "http://[2606:4700::1111]/"])
+      expect(looksLocalFeed(url), url).toBe(false);
+  });
+});
 import { defaultProfile, newWidget, validateProfile, widgetCatalog } from "./profile";
 import type { Widget, WidgetKind } from "./types";
 

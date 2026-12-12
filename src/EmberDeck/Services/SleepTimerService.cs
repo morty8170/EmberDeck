@@ -113,7 +113,24 @@ public sealed class SleepTimerService : IDisposable
         return Snapshot();
     }
 
-    private async Task TickAsync()
+    private int _ticking;
+    /// <summary>Test hook: runs at the start of a tick, inside the tick lock.</summary>
+    internal Func<Task>? BeforeTick;
+
+    /// <summary>One tick at a time: media queries can take longer than the 500 ms between ticks, and two parallel
+    /// ticks could remember an already lowered volume as the original one.</summary>
+    internal async Task TickAsync()
+    {
+        if (Interlocked.Exchange(ref _ticking, 1) == 1) return;
+        try
+        {
+            if (BeforeTick != null) await BeforeTick();
+            await TickOnceAsync();
+        }
+        finally { Volatile.Write(ref _ticking, 0); }
+    }
+
+    private async Task TickOnceAsync()
     {
         State state;
         lock (_gate) { state = _state; if (!state.Active || state.PausedLeft != null || _finishing) return; }

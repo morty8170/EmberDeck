@@ -56,10 +56,10 @@ public sealed class NetworkService
         _recent.Clear(); _lossInternet = 0;
     }
 
-    /// <summary>How long the chosen adapter is kept; listing all adapters is the expensive part of a read (about 17 ms).
-    /// A network change (address, availability) chooses again at once.</summary>
+    /// <summary>How long the chosen adapter is kept; reading the gateways of all adapters is the expensive part of a
+    /// read. A network change (address, availability) or a vanished adapter chooses again at once.</summary>
     internal static readonly TimeSpan AdapterCache = TimeSpan.FromSeconds(10);
-    private (NetworkInterface? Adapter, IPAddress? Gateway, DateTimeOffset At)? _chosen;
+    private (string? AdapterId, IPAddress? Gateway, DateTimeOffset At)? _chosen;
     private volatile bool _networkChanged;
     internal int AdapterLookups { get; private set; }
     public NetworkService()
@@ -67,32 +67,31 @@ public sealed class NetworkService
         NetworkChange.NetworkAddressChanged += (_, _) => _networkChanged = true;
         NetworkChange.NetworkAvailabilityChanged += (_, _) => _networkChanged = true;
     }
-    private (NetworkInterface? Adapter, IPAddress? Gateway, DateTimeOffset At) Choose(DateTimeOffset now)
+    /// <summary>The fastest adapter with an IPv4 gateway and that gateway, or nulls.</summary>
+    private (string? AdapterId, IPAddress? Gateway, DateTimeOffset At) Choose(NetworkSnapshot.Adapter[] adapters, DateTimeOffset now)
     {
         AdapterLookups++;
-        var adapter = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
-            .Select(n => (n, props: n.GetIPProperties()))
+        var adapter = adapters
+            .Where(a => a.Interface.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+            .Select(a => (n: a.Interface, props: a.Interface.GetIPProperties()))
             .Where(x => x.props.GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
             .OrderByDescending(x => x.n.Speed).FirstOrDefault();
-        return (adapter.n, adapter.n == null ? null : adapter.props.GatewayAddresses.First(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).Address, now);
+        return (adapter.n?.Id, adapter.n == null ? null : adapter.props.GatewayAddresses.First(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).Address, now);
     }
 
     public object Read()
     {
         var now = DateTimeOffset.UtcNow;
-        if (_networkChanged || _chosen is not { } known || now - known.At > AdapterCache) { _networkChanged = false; _chosen = Choose(now); }
-        var (chosen, gateway, _) = _chosen.Value;
-        if (chosen == null || gateway == null) return new { connected = false };
-        var adapter = (n: chosen, gateway);
-        var stats = adapter.n.GetIPStatistics();
-        double? down = null, up = null;
-        if (adapter.n.Id == _adapterId && _at != default)
-        {
-            var seconds = (now - _at).TotalSeconds;
-            if (seconds > 0.2) { down = Math.Max(0, (stats.BytesReceived - _received) / seconds); up = Math.Max(0, (stats.BytesSent - _sent) / seconds); }
-        }
-        _adapterId = adapter.n.Id; _received = stats.BytesReceived; _sent = stats.BytesSent; _at = now;
+        // The adapters and counters the sensor reader already took in this update (one enumeration instead of two).
+        var adapters = NetworkSnapshot.Current();
+        if (_networkChanged || _chosen is not { } known || now - known.At > AdapterCache
+            || (known.AdapterId != null && !adapters.Any(a => a.Interface.Id == known.AdapterId)))
+        { _networkChanged = false; _chosen = Choose(adapters, now); }
+        var (chosenId, gateway, _) = _chosen.Value;
+        var current = chosenId == null ? null : adapters.FirstOrDefault(a => a.Interface.Id == chosenId);
+        if (current == null || gateway == null) return new { connected = false };
+        var adapter = (n: current.Interface, gateway);
+        var (down, up) = Rates(current.Interface.Id, current.Received, current.Sent, current.At);
         bool start;
         lock (_gate)
         {
@@ -110,6 +109,23 @@ public sealed class NetworkService
                 downBytes = down, upBytes = up, pingRouter = _pingRouter, pingInternet = _pingInternet,
                 lossPercent = _recent.Count == 0 ? (int?)null : _lossInternet * 100 / _recent.Count,
             };
+    }
+
+    private double? _down, _up;
+    /// <summary>Bytes per second since the last reading of the same adapter. A second read of the same shared counters
+    /// (an extra update right after a request) keeps the last rates instead of showing none.</summary>
+    internal (double? Down, double? Up) Rates(string adapterId, long received, long sent, DateTimeOffset at)
+    {
+        if (adapterId == _adapterId && at == _at) return (_down, _up);
+        double? down = null, up = null;
+        if (adapterId == _adapterId && _at != default)
+        {
+            var seconds = (at - _at).TotalSeconds;
+            if (seconds > 0.2) { down = Math.Max(0, (received - _received) / seconds); up = Math.Max(0, (sent - _sent) / seconds); }
+        }
+        _adapterId = adapterId; _received = received; _sent = sent; _at = at;
+        (_down, _up) = (down, up);
+        return (down, up);
     }
 
     private async Task PingAsync(IPAddress gateway)

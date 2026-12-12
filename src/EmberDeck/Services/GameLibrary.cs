@@ -13,9 +13,14 @@ public sealed partial class GameService
     private static readonly HashSet<string> NotGames = ["steam:228980", "steam:431960", "steam:1070560", "steam:1391110", "steam:1628350", "steam:1493710", "steam:250820"];
     private readonly SemaphoreSlim _coverGate = new(3, 3);
 
+    /// <summary>How long the library files are trusted. Game detection asks every few seconds and new installations are
+    /// rare; "Neu einlesen", a start from the widget, a game that ends and a changed manual list read them earlier.</summary>
+    internal static readonly TimeSpan LibraryLifetime = TimeSpan.FromMinutes(20);
+    internal static bool LibraryDue(DateTimeOffset refreshed, DateTimeOffset now) => refreshed == default || now < refreshed || now - refreshed > LibraryLifetime;
+
     private GameEntry[] Installed()
     {
-        if (DateTimeOffset.UtcNow - _refreshed > TimeSpan.FromMinutes(1) || _games.Length == 0)
+        if (LibraryDue(_refreshed, DateTimeOffset.UtcNow))
         {
             _refreshed = DateTimeOffset.UtcNow;
             _games = ReadAll();
@@ -23,8 +28,8 @@ public sealed partial class GameService
         return _games;
     }
 
-    /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after a minute.</summary>
-    public object Refresh() { _refreshed = default; return Library(); }
+    /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after <see cref="LibraryLifetime"/>.</summary>
+    public object Refresh() { _refreshed = default; _detectRefreshed = default; return Library(); }
 
     public object Library() => Installed()
         .Where(g => !NotGames.Contains(g.Id) && Directory.Exists(g.InstallPath))
@@ -54,6 +59,8 @@ public sealed partial class GameService
         ConfirmImported(game);
         // For a few minutes the detection prefers this game (its process may appear only after a launcher).
         _launched = (id, DateTimeOffset.UtcNow); _scannedGames = default;
+        // Read the libraries again on the next request: the launcher may update or install the game first.
+        _refreshed = default;
         string target;
         if (id.StartsWith("steam:", StringComparison.Ordinal)) target = "steam://rungameid/" + id[6..];
         else if (id.StartsWith("epic:", StringComparison.Ordinal)) target = game.LaunchUri ?? EpicLibrary.LaunchUri(null, null, id[5..]);

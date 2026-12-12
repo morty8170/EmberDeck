@@ -15,7 +15,7 @@ function sources(dir: string): string[] {
     return /\.(ts|tsx)$/.test(e.name) ? [join(dir, e.name)] : [];
   });
 }
-const german = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|wird|werden|jetzt|bitte|einrichten|Einstellungen|Seite|Fehler)\b/;
+const german = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|wird|werden|jetzt|bitte|einrichten|Einstellungen|Seite|Fehler|minimiert)\b/;
 // Intended German: [file, start of the literal].
 const allowed: [string, RegExp][] = [
   ["settingsSearch.ts", /./], // search words in both languages
