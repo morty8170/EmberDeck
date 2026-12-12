@@ -42,6 +42,12 @@
 
 ## Fixed
 
+- Unreleased: Claude Code hooks, setup and terminal start did not run on Windows' default execution policy
+  (Restricted).
+- Unreleased: Without EmberDeck, the approval hook of background Claude Code tasks gave no answer, so tools your own
+  Claude settings allowed ran without asking.
+- Unreleased: A Codex error that Codex retries itself marked the task as failed, and the idle check then stopped the
+  Codex app server in the middle of the task.
 - Unreleased: A crash of the embedded browser (WebView2) left the deck empty until a restart, without a log entry.
 - Unreleased: An error in one widget emptied the whole interface (no dock, no settings) until a restart, and interface
   errors left no trace in the log.

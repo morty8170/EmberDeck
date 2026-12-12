@@ -233,6 +233,62 @@ public sealed class ClaudeTests : IDisposable
         Assert.Single(notifications.Read());
         Assert.Equal("", await RunScript("Claude-Observe.ps1", ["-PipeName", "missing-" + pipe], payload.ToJsonString()));
     }
+    [Fact]
+    public async Task HookRunsUnderWindowsDefaultPolicyAndHeadlessHooksFailClosed()
+    {
+        var hook = Path.Combine(AppContext.BaseDirectory, "scripts", "Claude-Hook.ps1");
+        var missing = "missing-" + Guid.NewGuid().ToString("N");
+        var preToolUse = Payload("PreToolUse").ToJsonString();
+        // Process-wide "Restricted" (Windows' default on client editions) blocks a plain -File call ...
+        var (blockedExit, _) = await RunPowerShell(["-NoLogo", "-NoProfile", "-File", hook, "-PipeName", missing], preToolUse, restricted: true);
+        Assert.NotEqual(0, blockedExit);
+        // ... EmberDeck's hook arguments still run, and a headless session gets "deny" without EmberDeck.
+        var (exit, output) = await RunPowerShell(ClaudeAdapter.HookArguments(hook, missing, failClosed: true), preToolUse, restricted: true);
+        Assert.Equal(0, exit);
+        Assert.Contains("\"permissionDecision\":\"deny\"", output);
+        // Terminal sessions keep Claude's own permission dialog: no decision there.
+        Assert.Equal("{}", (await RunPowerShell(ClaudeAdapter.HookArguments(hook, missing, failClosed: false), preToolUse, restricted: true)).Output.Trim());
+        // An event the script cannot read is still recognised as PreToolUse and denied.
+        Assert.Contains("\"permissionDecision\":\"deny\"", (await RunPowerShell(ClaudeAdapter.HookArguments(hook, missing, failClosed: true), "{\"hook_event_name\":\"PreToolUse\",", restricted: true)).Output);
+        Assert.Contains("-ExecutionPolicy Bypass", ClaudeAdapter.HookCommand(hook, missing, true));
+        Assert.EndsWith("-FailClosed", ClaudeAdapter.HookCommand(hook, missing, true));
+        Assert.Contains("-ExecutionPolicy Bypass", ClaudeAdapter.ObserverCommand("C:\\bridge.ps1", "pipe", "Hook"));
+    }
+    [Fact]
+    public async Task SetupReplacesTheCommandsWithoutExecutionPolicyOfVersionsUntil025()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        var bridge = Path.Combine(Path.GetFullPath(Path.Combine(_directory, "bridge")), "Claude-Observe.ps1");
+        var previous = ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "Hook", ClaudeAdapter.CommandForm.NoPolicy);
+        Assert.DoesNotContain("ExecutionPolicy", previous);
+        File.WriteAllText(path, new JsonObject
+        {
+            ["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "StatusLine", ClaudeAdapter.CommandForm.NoPolicy) },
+            ["hooks"] = new JsonObject { ["Stop"] = new JsonArray(new JsonObject { ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = previous }) }) },
+        }.ToJsonString());
+        await Configure(path);
+        var text = File.ReadAllText(path);
+        Assert.DoesNotContain(previous, text);
+        var configured = JsonNode.Parse(text)!;
+        Assert.Equal(ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "StatusLine"), configured["statusLine"]!["command"]!.GetValue<string>());
+        Assert.Single(configured["hooks"]!["Stop"]!.AsArray());
+        await Configure(path, true);
+        Assert.DoesNotContain("powershell", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
+    }
+    private static async Task<(int Exit, string Output)> RunPowerShell(string[] args, string input, bool restricted)
+    {
+        var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8 };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        // Process scope outranks the machine and user settings (only Group Policy is stronger).
+        if (restricted) start.Environment["PSExecutionPolicyPreference"] = "Restricted";
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+        await process.StandardInput.WriteAsync(input);
+        process.StandardInput.Close();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        await errors;
+        return (process.ExitCode, await output);
+    }
     private Task<string> Configure(string path, bool disable = false) => RunScript("Configure-Claude.ps1", ["-BridgeDirectory", Path.Combine(_directory, "bridge"), "-PipeName", "test-pipe", "-SettingsPath", path, .. disable ? new[] { "-Disable" } : Array.Empty<string>()]);
     private static async Task<string> RunScript(string name, string[] args, string? input = null)
     {
@@ -247,4 +303,33 @@ public sealed class ClaudeTests : IDisposable
         return await output;
     }
     public void Dispose() => Directory.Delete(_directory, true);
+}
+
+/// <summary>Codex: an error Codex retries keeps the task running, and the idle pause never ends an open turn.</summary>
+public sealed class CodexRetryTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "EmberDeck.CodexTests." + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_directory, true); } catch (IOException) { } }
+
+    [Fact]
+    public void RetriedErrorKeepsTheTurnRunningAndBlocksTheIdlePause()
+    {
+        Directory.CreateDirectory(_directory);
+        var id = Guid.NewGuid().ToString();
+        File.WriteAllText(Path.Combine(_directory, "codex-managed.json"), $$$"""[{"id":"{{{id}}}","title":"Task","cwd":"C:\\project","status":"completed"}]""");
+        using var adapter = new CodexAdapter(new RequestBroker(_directory), new NotificationCenter(_directory), _directory);
+        string Status() => adapter.Snapshot()["sessions"]!.AsArray().Single()!["status"]!.GetValue<string>();
+        Assert.False(adapter.HasActiveWork());
+        adapter.HandleEvent("turn/started", JsonNode.Parse($$$"""{"threadId":"{{{id}}}","turn":{"id":"t1"}}""")!);
+        adapter.HandleEvent("error", JsonNode.Parse($$$"""{"threadId":"{{{id}}}","turnId":"t1","willRetry":true,"error":{"message":"stream disconnected, retrying"}}""")!);
+        Assert.Equal("running", Status());
+        Assert.True(adapter.HasActiveWork());
+        // Completed: nothing keeps the app server any more. An error without retry ends the turn.
+        adapter.HandleEvent("turn/completed", JsonNode.Parse($$$"""{"threadId":"{{{id}}}","turn":{"id":"t1","status":"completed"}}""")!);
+        Assert.False(adapter.HasActiveWork());
+        adapter.HandleEvent("turn/started", JsonNode.Parse($$$"""{"threadId":"{{{id}}}","turn":{"id":"t2"}}""")!);
+        adapter.HandleEvent("error", JsonNode.Parse($$$"""{"threadId":"{{{id}}}","turnId":"t2","willRetry":false,"error":{"message":"failed"}}""")!);
+        Assert.Equal("error", Status());
+        Assert.False(adapter.HasActiveWork());
+    }
 }

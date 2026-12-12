@@ -169,7 +169,13 @@ removes only EmberDeck's entries; do this before uninstalling if you want a clea
 
 **Approvals:** when a task started from EmberDeck wants to run a command or change files, the panel shows exactly what
 will happen, and a large **Approval waiting** button stays visible until you decide. If the
-connection is lost, the request is declined, never approved automatically.
+connection is lost, the request is declined, never approved automatically: for tasks EmberDeck runs in the background
+this also holds when EmberDeck is closed or cannot handle the request, so Claude Code does not fall back to rules in
+your own Claude settings. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
+default execution policy; a policy enforced by Group Policy still takes precedence.
+
+**Codex retries:** when Codex reports an error it will retry itself, the task stays **running** and the error is only
+shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.
 
 **Usage refresh:** to keep the Claude usage display current, EmberDeck sends a minimal request (".", small model, no
 tools) through your Claude Code CLI every 15 minutes while the dashboard is open.

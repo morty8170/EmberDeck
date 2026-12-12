@@ -21,17 +21,20 @@ $bridgeScript = Join-Path ([IO.Path]::GetFullPath($BridgeDirectory)) 'Claude-Obs
 # PowerShell by full, quoted path: Claude runs hooks in the project folder, where a bare "powershell.exe" could
 # resolve to a program from the project. Must stay identical to ClaudeAdapter.ObserverCommand.
 $powerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-function ObserverCommand([string]$mode, [switch]$Legacy) {
+# "-ExecutionPolicy Bypass": on Windows' default policy (Restricted) the observer script would not run at all.
+function ObserverCommand([string]$mode, [switch]$Legacy, [switch]$NoPolicy) {
     $code = "& '" + $bridgeScript.Replace("'", "''") + "' -PipeName '" + $PipeName.Replace("'", "''") + "' -Mode $mode"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
     $exe = if ($Legacy) { 'powershell.exe' } else { '"' + $powerShell + '"' }
-    return "$exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
+    $policy = if ($Legacy -or $NoPolicy) { '' } else { ' -ExecutionPolicy Bypass' }
+    return "$exe -NoLogo -NoProfile -NonInteractive$policy -WindowStyle Hidden -EncodedCommand $encoded"
 }
 $hookCommand = ObserverCommand 'Hook'
 $lineCommand = ObserverCommand 'StatusLine'
-# Entries written before 0.15 (bare powershell.exe) are EmberDeck's own and are replaced or removed with the others.
-$legacyHook = ObserverCommand 'Hook' -Legacy
-$legacyLine = ObserverCommand 'StatusLine' -Legacy
+# Entries written by older versions (before 0.15 a bare powershell.exe, until 0.25 without an execution policy) are
+# EmberDeck's own and are replaced or removed with the others.
+$legacyHooks = @((ObserverCommand 'Hook' -Legacy), (ObserverCommand 'Hook' -NoPolicy))
+$legacyLines = @((ObserverCommand 'StatusLine' -Legacy), (ObserverCommand 'StatusLine' -NoPolicy))
 if (!$Disable) {
     New-Item -ItemType Directory -Path $BridgeDirectory -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Claude-Observe.ps1') -Destination $bridgeScript -Force
@@ -43,7 +46,7 @@ foreach ($eventName in $events) {
     $entries = @()
     foreach ($entry in @($settings.hooks.$eventName)) {
         if (!$entry) { continue }
-        $remaining = @($entry.hooks | Where-Object { $_.command -ne $hookCommand -and $_.command -ne $legacyHook })
+        $remaining = @($entry.hooks | Where-Object { $_.command -ne $hookCommand -and $legacyHooks -notcontains $_.command })
         if ($remaining.Count -gt 0) {
             $entry.hooks = $remaining
             $entries += $entry
@@ -56,7 +59,7 @@ foreach ($eventName in $events) {
 if (@($settings.hooks.PSObject.Properties).Count -eq 0) { $settings.PSObject.Properties.Remove('hooks') }
 $statusLineInstalled = $false
 $preservedStatusLine = $false
-if ($settings.statusLine -and $settings.statusLine.command -eq $legacyLine) { $settings.PSObject.Properties.Remove('statusLine') }
+if ($settings.statusLine -and $legacyLines -contains $settings.statusLine.command) { $settings.PSObject.Properties.Remove('statusLine') }
 if ($Disable) {
     if ($settings.statusLine.command -eq $lineCommand) { $settings.PSObject.Properties.Remove('statusLine') }
 } elseif (!$settings.statusLine) {

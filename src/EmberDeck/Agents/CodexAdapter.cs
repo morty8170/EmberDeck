@@ -18,6 +18,9 @@ public sealed class CodexAdapter : IDisposable
     private readonly HashSet<string> _owned = [];
     private readonly HashSet<string> _loaded = [];
     private readonly Dictionary<(string Thread,string Item),JsonNode> _fileChanges=[];
+    /// <summary>Threads with a turn that started and has not completed yet (also while Codex retries after an error):
+    /// the idle pause must never end the app server under them.</summary>
+    private readonly HashSet<string> _openTurns = [];
     private readonly CancellationTokenSource _stop = new();
     private Process? _process;
     private string _connectionId = "";
@@ -62,7 +65,7 @@ public sealed class CodexAdapter : IDisposable
             if (_process is { HasExited: false } && Status == "Verbunden") return;
             var executable = FindExecutable() ?? throw new FileNotFoundException("Codex CLI ist nicht installiert oder nicht im PATH.");
             _process?.Dispose(); _connectionId = Guid.NewGuid().ToString("N");_pausedConnection=null;
-            lock (_stateGate) _loaded.Clear();
+            lock (_stateGate) { _loaded.Clear(); _openTurns.Clear(); }
             var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
             start.ArgumentList.Add("app-server"); start.ArgumentList.Add("--listen"); start.ArgumentList.Add("stdio://");
             _process = Process.Start(start) ?? throw new IOException("Codex App Server konnte nicht gestartet werden.");
@@ -146,7 +149,7 @@ public sealed class CodexAdapter : IDisposable
             SaveSessions();
         }
         var turn = await CallAsync("turn/start", new { threadId = id, input = new[] { new { type = "text", text = prompt, text_elements = Array.Empty<object>() } } });
-        lock (_stateGate) { _sessions[id]["turnId"] = turn["turn"]?["id"]?.DeepClone(); _sessions[id]["status"] = "running"; }
+        lock (_stateGate) { _sessions[id]["turnId"] = turn["turn"]?["id"]?.DeepClone(); _sessions[id]["status"] = "running"; _openTurns.Add(id); }
         SaveSessions(); Changed?.Invoke(); return id;
     }
     /// <summary>
@@ -205,11 +208,11 @@ public sealed class CodexAdapter : IDisposable
         finally
         {
             broker.Invalidate(connection);
-            lock (_stateGate) { if (connection == _connectionId) { foreach (var pending in _calls.Values) pending.TrySetException(new IOException("Codex-Verbindung unterbrochen.")); Status = _pausedConnection==connection?"Bereit (pausiert)":"Nicht verbunden"; foreach (var session in _sessions.Values.Where(x => x["owned"]?.GetValue<bool>() == true && x["status"]?.GetValue<string>() is "starting" or "running" or "waiting")) session["status"] = "disconnected"; SaveSessions(); } }
+            lock (_stateGate) { if (connection == _connectionId) { _openTurns.Clear(); foreach (var pending in _calls.Values) pending.TrySetException(new IOException("Codex-Verbindung unterbrochen.")); Status = _pausedConnection==connection?"Bereit (pausiert)":"Nicht verbunden"; foreach (var session in _sessions.Values.Where(x => x["owned"]?.GetValue<bool>() == true && x["status"]?.GetValue<string>() is "starting" or "running" or "waiting")) session["status"] = "disconnected"; SaveSessions(); } }
             Changed?.Invoke();
         }
     }
-    private void HandleEvent(string method, JsonNode data)
+    internal void HandleEvent(string method, JsonNode data)
     {
         lock (_stateGate)
         {
@@ -217,8 +220,10 @@ public sealed class CodexAdapter : IDisposable
             var id = data["threadId"]?.GetValue<string>();
             if (id != null && _sessions.TryGetValue(id, out var session))
             {
-                if (method == "turn/started") { session["status"] = "running"; session["turnId"] = data["turn"]?["id"]?.DeepClone(); }
-                if (method == "turn/completed") { session["status"] = data["turn"]?["status"]?.GetValue<string>() ?? "completed"; broker.Invalidate(_connectionId,id); notifications.Add("codex:" + id + ":" + data["turn"]?["id"], "Codex", "Aufgabe beendet", session["title"]?.GetValue<string>() ?? "", "normal"); _ = PauseIdleAsync(_connectionId); }
+                if (method == "turn/started") { session["status"] = "running"; session["turnId"] = data["turn"]?["id"]?.DeepClone(); _openTurns.Add(id); }
+                // Work goes on in a turn that is still open (e.g. after a retried error): it is running again.
+                if (method is "item/started" or "item/agentMessage/delta" && _openTurns.Contains(id) && session["status"]?.GetValue<string>() == "error") session["status"] = "running";
+                if (method == "turn/completed") { _openTurns.Remove(id); session["status"] = data["turn"]?["status"]?.GetValue<string>() ?? "completed"; broker.Invalidate(_connectionId,id); notifications.Add("codex:" + id + ":" + data["turn"]?["id"], "Codex", "Aufgabe beendet", session["title"]?.GetValue<string>() ?? "", "normal"); _ = PauseIdleAsync(_connectionId); }
                 if (method == "item/started")
                 {
                     session["step"] = data["item"]?["type"]?.DeepClone();
@@ -235,7 +240,14 @@ public sealed class CodexAdapter : IDisposable
                     var text = (session["output"]?.GetValue<string>() ?? "") + data["delta"]?.GetValue<string>();
                     session["output"] = text.Length > 12_000 ? text[^12_000..] : text;
                 }
-                if (method == "error") { session["error"] = data["error"]?["message"]?.DeepClone(); session["status"] = "error"; }
+                if (method == "error")
+                {
+                    // willRetry (required in Codex's ErrorNotification): Codex tries again in the same turn. The session
+                    // keeps running and the error is only a hint; otherwise the turn has failed.
+                    session["error"] = data["error"]?["message"]?.DeepClone();
+                    if (data["willRetry"] is JsonValue retry && retry.TryGetValue<bool>(out var willRetry) && willRetry) session["status"] = "running";
+                    else { session["status"] = "error"; _openTurns.Remove(id); }
+                }
                 if (method is "turn/completed" or "error")
                 {
                     SaveSessions();
@@ -299,6 +311,11 @@ public sealed class CodexAdapter : IDisposable
         var reviewable=changes is JsonArray{Count:>0} list&&list.All(change=>change is JsonObject item&&item["path"] is JsonValue path&&path.TryGetValue<string>(out var value)&&!string.IsNullOrWhiteSpace(value)&&(item["diff"] is JsonValue diff&&diff.TryGetValue<string>(out _)||item["kind"] is JsonObject));
         return reviewable?["accept","acceptForSession","decline","cancel"]:["decline","cancel"];
     }
+    /// <summary>A session EmberDeck manages is starting, running or waiting, or a turn has not completed yet.</summary>
+    internal bool HasActiveWork()
+    {
+        lock (_stateGate) return _openTurns.Count > 0 || _sessions.Values.Any(s => s["owned"]?.GetValue<bool>() == true && s["status"]?.GetValue<string>() is "starting" or "running" or "waiting");
+    }
     private async Task PauseIdleAsync(string expectedConnection)
     {
         try
@@ -308,7 +325,7 @@ public sealed class CodexAdapter : IDisposable
             {
                 lock(_stateGate)
                 {
-                    if(expectedConnection!=_connectionId||_pausedConnection==expectedConnection||_sessions.Values.Any(s=>s["owned"]?.GetValue<bool>()==true&&s["status"]?.GetValue<string>() is "starting" or "running" or "waiting")||broker.Read().Any(r=>!r.Stale&&r.ConnectionId==expectedConnection))return;
+                    if(expectedConnection!=_connectionId||_pausedConnection==expectedConnection||HasActiveWork()||broker.Read().Any(r=>!r.Stale&&r.ConnectionId==expectedConnection))return;
                 }
                 // Keep the user's MCP services and the CLI itself out of the gaming idle footprint.
                 string[] loaded;

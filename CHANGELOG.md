@@ -31,6 +31,16 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- Claude Code (optional): on Windows' default PowerShell execution policy (Restricted), connecting local Claude, the
+  status hooks, the approval hook and the terminal start failed, because EmberDeck's scripts were not allowed to run.
+  They now start with `-ExecutionPolicy Bypass`; existing hook entries are updated once. A policy enforced by Group
+  Policy still wins.
+- Claude Code (optional): a task started in the background could run tools without asking when EmberDeck was closed,
+  crashed or could not handle the request, if your own Claude settings allowed them; the approval hook gave no answer
+  instead of declining. It now declines in that case, as the documentation always said.
+- Codex (optional): when Codex reported an error it retries itself, EmberDeck marked the task as failed, and the next
+  idle check up to a minute later stopped the Codex app server in the middle of the task. Such errors are now only a
+  hint, and the app server is never paused while a task is still running.
 - If the embedded browser behind the interface crashed (for example after a graphics driver reset or a WebView2
   update), the deck stayed empty until EmberDeck was restarted. It now loads the interface again by itself, or
   replaces the browser when its main process ended; after three attempts in five minutes it stops and explains what
