@@ -36,6 +36,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Drive sensors (temperature, remaining life) follow the 2-second update only while a **Drives** widget or a built widget
   with drive values is on screen; otherwise they are read once a minute, which is enough for the temperature warnings. The sensor reader and the
   network widget share one reading of the network adapters.
+- The CPU sensor service measures the CPU temperature and writes it to the registry only while EmberDeck asks for it
+  (renewed every 10 seconds), instead of every 2 seconds around the clock. An EmberDeck copy older than this version
+  (for example a portable one) next to the new service shows the temperature as outdated.
 - Games: the launcher libraries are read every 20 minutes instead of every minute, and again when a game ends or is
   started from EmberDeck; **Read the library again** still reads them at once.
 - The error log removes drive and network paths, the Windows user name, e-mail addresses, web address queries and

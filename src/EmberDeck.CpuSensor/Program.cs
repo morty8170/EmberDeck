@@ -20,8 +20,9 @@ internal sealed class CpuSensorService : ServiceBase
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         var readings = machine.CreateSubKey(CpuSample.RegistryPath, true, RegistryOptions.Volatile);
         _stop = new CancellationTokenSource();
-        _poll = Task.Run(() => SampleAsync(readings, _stop.Token));
-        _frameService = new FrameService();
+        var demand = new TemperatureDemand();
+        _poll = Task.Run(() => SampleAsync(readings, demand, _stop.Token));
+        _frameService = new FrameService(demand);
         _frames = Task.Run(() => _frameService.ServeAsync(_stop.Token));
     }
 
@@ -55,7 +56,7 @@ internal sealed class CpuSensorService : ServiceBase
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return null; }
     }
 
-    private static async Task SampleAsync(RegistryKey readings, CancellationToken stop)
+    private static async Task SampleAsync(RegistryKey readings, TemperatureDemand demand, CancellationToken stop)
     {
         using (readings)
         {
@@ -67,6 +68,8 @@ internal sealed class CpuSensorService : ServiceBase
                 var model = vendor == Vendor.AmdZen ? ProcessorName() : null;
                 while (!stop.IsCancellationRequested)
                 {
+                    // Nothing is measured or written while no app asks (no registry writes around the clock).
+                    if (!demand.Wanted) { await demand.WaitAsync(stop); continue; }
                     int? temperature = null;
                     if (vendor == Vendor.Intel)
                     {
@@ -88,6 +91,7 @@ internal sealed class CpuSensorService : ServiceBase
                         if (!temperature.HasValue) { amdReader?.Close(); amdReader = null; }
                     }
                     readings.SetValue(CpuSample.ValueName, CpuSample.Pack(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), temperature), RegistryValueKind.QWord);
+                    demand.Published();
                     await Task.Delay(TimeSpan.FromSeconds(temperature.HasValue ? 2 : 5), stop);
                 }
             }

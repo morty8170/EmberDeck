@@ -65,4 +65,12 @@ internal static class CpuSample
         int value = (int)(sample & 255) - 21;
         return age is >= 0 and < 10 && value is >= -20 and <= 125 ? value : null;
     }
+
+    /// <summary>How long one request of the app keeps the service publishing the temperature (FpsProtocol
+    /// TemperatureRequest). Without an app nothing is written to the registry.</summary>
+    internal static readonly System.TimeSpan PublishFor = System.TimeSpan.FromSeconds(30);
+    /// <summary>How often the app renews its request (well inside <see cref="PublishFor"/>).</summary>
+    internal static readonly System.TimeSpan RenewEvery = System.TimeSpan.FromSeconds(10);
+    internal static bool Publishing(System.DateTime lastRequest, System.DateTime now) =>
+        lastRequest != default && now >= lastRequest && now - lastRequest < PublishFor;
 }

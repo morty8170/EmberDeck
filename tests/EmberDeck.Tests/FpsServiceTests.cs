@@ -106,5 +106,48 @@ public sealed class FpsServiceTests
         await Task.WhenAny(serve, Task.Delay(2000));
         // Without any service there is simply no answer (no exception, no wait beyond the connect timeout).
         Assert.Null(FpsServiceClient.Query("EmberDeck.Tests.Missing." + Guid.NewGuid().ToString("N"), [1]));
+        Assert.False(FpsServiceClient.AskTemperature("EmberDeck.Tests.Missing." + Guid.NewGuid().ToString("N")));
+    }
+
+    [Fact]
+    public void TemperatureRequestIsExactAndOlderServicesIgnoreIt()
+    {
+        Assert.True(FpsProtocol.IsTemperatureRequest(FpsProtocol.TemperatureRequest));
+        Assert.False(FpsProtocol.IsTemperatureRequest("{\"temperature\":true,\"pids\":[1]}"));
+        Assert.False(FpsProtocol.IsTemperatureRequest(null));
+        // A service from before the request sees no process ids and closes without an answer (it publishes always).
+        Assert.Null(FpsProtocol.ParseRequest(FpsProtocol.TemperatureRequest));
+    }
+
+    [Fact]
+    public async Task ServicePublishesTheTemperatureOnlyWhileTheAppAsks()
+    {
+        var now = new DateTime(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
+        var demand = new TemperatureDemand(() => now);
+        Assert.False(demand.Wanted);                               // no app: nothing is measured or written
+        var first = demand.Ask();
+        Assert.True(demand.Wanted);
+        Assert.False(first.IsCompleted);                           // waits for the next value
+        Assert.True(demand.WaitAsync(CancellationToken.None).IsCompleted); // the sampling loop wakes up
+        demand.Published();
+        await first.WaitAsync(TimeSpan.FromSeconds(1));
+        now = now.AddSeconds(10);
+        Assert.True(demand.Ask().IsCompleted);                     // renewal while publishing: current value is there
+        now = now.AddSeconds(29);
+        Assert.True(demand.Wanted);
+        now = now.AddSeconds(2);
+        Assert.False(demand.Wanted);                               // app closed: the loop goes back to sleep
+        Assert.False(demand.WaitAsync(CancellationToken.None).IsCompleted);
+    }
+
+    [Fact]
+    public void AppRenewsItsTemperatureRequestEveryTenSeconds()
+    {
+        var asked = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        Assert.True(CpuSensorAccess.AskDue(default, asked));
+        Assert.False(CpuSensorAccess.AskDue(asked, asked.AddSeconds(2)));
+        Assert.True(CpuSensorAccess.AskDue(asked, asked.AddSeconds(10)));
+        Assert.True(CpuSensorAccess.AskDue(asked, asked.AddSeconds(-1)));
+        Assert.True(CpuSample.RenewEvery < CpuSample.PublishFor);
     }
 }
