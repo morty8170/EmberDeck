@@ -93,11 +93,13 @@ public sealed class StorageService
                     if (widget?["kind"]?.GetValue<string>() == kind) yield return widget;
     }
 
+    /// <summary>Every WMI query gives up after 5 s (a hanging storage provider must not hold the drive reading).</summary>
+    internal static System.Management.EnumerationOptions WmiOptions() => new() { Timeout = TimeSpan.FromSeconds(5) };
     private static Dictionary<char, Disk> ReadDisks()
     {
         var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
         var physical = new Dictionary<uint, Disk>();
-        using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT DeviceId, FriendlyName, MediaType, BusType, HealthStatus FROM MSFT_PhysicalDisk")))
+        using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT DeviceId, FriendlyName, MediaType, BusType, HealthStatus FROM MSFT_PhysicalDisk"), WmiOptions()))
             foreach (ManagementObject disk in searcher.Get())
                 using (disk)
                 {
@@ -108,7 +110,7 @@ public sealed class StorageService
                     physical[number] = new(number, (disk["FriendlyName"]?.ToString() ?? "").Trim(), media, bus, health);
                 }
         var letters = new Dictionary<char, Disk>();
-        using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT DriveLetter, DiskNumber FROM MSFT_Partition")))
+        using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT DriveLetter, DiskNumber FROM MSFT_Partition"), WmiOptions()))
             foreach (ManagementObject partition in searcher.Get())
                 using (partition)
                 {
@@ -123,7 +125,7 @@ public sealed class StorageService
     private Dictionary<string, (double, double)> ReadRates()
     {
         var now = new Dictionary<string, Counter>();
-        using (var searcher = new ManagementObjectSearcher("SELECT Name, DiskReadBytesPersec, DiskWriteBytesPersec, Timestamp_PerfTime, Frequency_PerfTime FROM Win32_PerfRawData_PerfDisk_LogicalDisk"))
+        using (var searcher = new ManagementObjectSearcher(new ManagementScope(@"\\.\root\cimv2"), new ObjectQuery("SELECT Name, DiskReadBytesPersec, DiskWriteBytesPersec, Timestamp_PerfTime, Frequency_PerfTime FROM Win32_PerfRawData_PerfDisk_LogicalDisk"), WmiOptions()))
             foreach (ManagementObject item in searcher.Get())
                 using (item)
                 {

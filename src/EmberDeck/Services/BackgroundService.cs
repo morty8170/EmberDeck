@@ -41,7 +41,7 @@ public sealed partial class BackgroundService
     }
 
     /// <summary>Lets the user choose a picture or video; it is copied into the data folder and its URL returned.</summary>
-    public object? Pick(Window owner, string kind)
+    public async Task<object?> PickAsync(Window owner, string kind)
     {
         var video = kind == "video";
         var dialog = new Microsoft.Win32.OpenFileDialog
@@ -58,7 +58,8 @@ public sealed partial class BackgroundService
         var name = $"{DateTime.Now:yyyyMMdd-HHmmss}-{SafeName().Replace(Path.GetFileNameWithoutExtension(source.Name), "_")}";
         if (name.Length > 80) name = name[..80];
         var target = Path.Combine(_mediaFolder, name + extension);
-        source.CopyTo(target, true);
+        // Off the UI thread: a video may be up to 600 MB, the window stays responsive meanwhile.
+        await Task.Run(() => source.CopyTo(target, true));
         return new { type = video ? "video" : "image", url = $"https://{MediaHost}/{Uri.EscapeDataString(name + extension)}", name = Path.GetFileNameWithoutExtension(source.Name) };
     }
 

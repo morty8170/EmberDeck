@@ -56,16 +56,36 @@ public sealed class NetworkService
         _recent.Clear(); _lossInternet = 0;
     }
 
-    public object Read()
+    /// <summary>How long the chosen adapter is kept; listing all adapters is the expensive part of a read (about 17 ms).
+    /// A network change (address, availability) chooses again at once.</summary>
+    internal static readonly TimeSpan AdapterCache = TimeSpan.FromSeconds(10);
+    private (NetworkInterface? Adapter, IPAddress? Gateway, DateTimeOffset At)? _chosen;
+    private volatile bool _networkChanged;
+    internal int AdapterLookups { get; private set; }
+    public NetworkService()
     {
+        NetworkChange.NetworkAddressChanged += (_, _) => _networkChanged = true;
+        NetworkChange.NetworkAvailabilityChanged += (_, _) => _networkChanged = true;
+    }
+    private (NetworkInterface? Adapter, IPAddress? Gateway, DateTimeOffset At) Choose(DateTimeOffset now)
+    {
+        AdapterLookups++;
         var adapter = NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
             .Select(n => (n, props: n.GetIPProperties()))
             .Where(x => x.props.GatewayAddresses.Any(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
             .OrderByDescending(x => x.n.Speed).FirstOrDefault();
-        if (adapter.n == null) return new { connected = false };
-        var stats = adapter.n.GetIPStatistics();
+        return (adapter.n, adapter.n == null ? null : adapter.props.GatewayAddresses.First(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).Address, now);
+    }
+
+    public object Read()
+    {
         var now = DateTimeOffset.UtcNow;
+        if (_networkChanged || _chosen is not { } known || now - known.At > AdapterCache) { _networkChanged = false; _chosen = Choose(now); }
+        var (chosen, gateway, _) = _chosen.Value;
+        if (chosen == null || gateway == null) return new { connected = false };
+        var adapter = (n: chosen, gateway);
+        var stats = adapter.n.GetIPStatistics();
         double? down = null, up = null;
         if (adapter.n.Id == _adapterId && _at != default)
         {
@@ -73,7 +93,6 @@ public sealed class NetworkService
             if (seconds > 0.2) { down = Math.Max(0, (stats.BytesReceived - _received) / seconds); up = Math.Max(0, (stats.BytesSent - _sent) / seconds); }
         }
         _adapterId = adapter.n.Id; _received = stats.BytesReceived; _sent = stats.BytesSent; _at = now;
-        var gateway = adapter.props.GatewayAddresses.First(g => g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).Address;
         bool start;
         lock (_gate)
         {

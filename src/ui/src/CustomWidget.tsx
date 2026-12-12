@@ -123,6 +123,7 @@ export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
   useDemand("storage", demands.includes("storage"));
   useDemand("batteries", demands.includes("batteries"));
   useDemand("power", demands.includes("power"));
+  useDemand("network", demands.includes("network"));
   useEffect(() => { if (!usesTime) return; const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, [usesTime]);
   const ctx: Context = { snapshot, notifications, pending: requests.filter((r) => !r.stale).length, dnd: profile.settings.dnd, now };
   // Graph history: one value per host update (about every 2 s), last 40.

@@ -78,8 +78,8 @@ export function useDebounced<T>(effect: (value: T) => void, delay: number) {
 // Drives, wireless batteries and power plans are only read by the host while something on screen shows them. Each
 // topic is renewed every 10 s; the host stops by itself 25 s after the last renewal, so a closed or reloaded interface
 // never leaves a reader running.
-export type DemandTopic = "storage" | "batteries" | "power";
-const users: Record<DemandTopic, number> = { storage: 0, batteries: 0, power: 0 };
+export type DemandTopic = "storage" | "batteries" | "power" | "network";
+const users: Record<DemandTopic, number> = { storage: 0, batteries: 0, power: 0, network: 0 };
 const timers: Partial<Record<DemandTopic, ReturnType<typeof setInterval>>> = {};
 const releases: Partial<Record<DemandTopic, ReturnType<typeof setTimeout>>> = {};
 const send = (topic: DemandTopic, enabled: boolean) => void call("demand.set", { topic, enabled }).catch(() => undefined);

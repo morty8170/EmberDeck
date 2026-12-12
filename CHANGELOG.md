@@ -240,6 +240,17 @@ behaviour; a patch version (0.x.y) only fixes things.
   is switched on without a token.
 - Settings files (Home Assistant, notifications, profiles list, Steam, Spotify, picture frame, music, backgrounds,
   GitHub history) are now written completely or not at all, so a power cut cannot leave half a file behind.
+- One part of the regular update that failed (for example a drive that disappears while it is read, or a locked
+  notifications file) threw away the whole update, so every widget kept old values. Each part now fails on its own, is
+  logged, and the rest stays current. A part that keeps failing or hanging is marked: the sensors say "The sensors are
+  not responding", the Drives widget says that drive data is not answering right now.
+- The drive reading had no time limit, so a hanging Windows storage provider could freeze all Windows data while the
+  Drives widget was visible. It now has the same 8-second limit as the sensors, and every storage query gives up after 5
+  seconds.
+- Audio devices and network values are now read in the background with a time limit instead of on the interface thread,
+  and network values only while a network widget, a ping or a built widget with network values is shown. Copying a large
+  video as background, reading game covers and pictures, starting a game and searching a games folder no longer make the
+  deck stall.
 
 ### Security
 

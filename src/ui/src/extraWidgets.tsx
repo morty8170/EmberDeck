@@ -10,7 +10,7 @@ import { rate, rateUnitLabel } from "./network";
 import { locale, t } from "./i18n";
 import { openGuidePage } from "./GuidePage";
 import { usePingDemand } from "./pingDemand";
-import { useCardSize } from "./featureHooks";
+import { useCardSize, useDemand } from "./featureHooks";
 import { eventTime } from "./calendarTime";
 
 /* ---------- Audio device switcher ---------- */
@@ -71,6 +71,7 @@ export function NetworkWidget() {
   const { snapshot, profile } = useDeck();
   const net = snapshot.network;
   usePingDemand();
+  useDemand("network");
   // Last 30 readings (one per 2-second update) for the graphs.
   const history = useRef<{ down: number[]; up: number[] }>({ down: [], up: [] });
   const [, redraw] = useState(0);

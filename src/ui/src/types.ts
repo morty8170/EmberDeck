@@ -542,6 +542,8 @@ export interface Snapshot {
   time?: string;
   sensors: Sensor[];
   sensorError?: string;
+  /** The activity reading (foreground, idle time) did not answer three updates in a row; the values are old. */
+  activityStale?: boolean;
   audio?: { devices: AudioDevice[]; sessions: AudioSession[] };
   audioError?: string;
   media?: Media;

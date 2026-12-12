@@ -103,12 +103,17 @@ public sealed partial class GameService
 
     /// <summary>Only on request: the person picked a folder (e.g. D:\Games); EmberDeck looks two levels deep for game
     /// programs and suggests one per sub-folder. Nothing is added until confirmed.</summary>
-    public static object ScanFolder(System.Windows.Window owner)
+    public static async Task<object> ScanFolderAsync(System.Windows.Window owner)
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("Ordner mit Spielen durchsuchen", "Search a folder with games") };
         if (dialog.ShowDialog(owner) != true) return new { canceled = true };
         var folder = dialog.FolderName;
         LauncherService.RequireDrivePath(folder, "Ordner");
+        // Off the UI thread: a large games folder can mean thousands of files.
+        return await Task.Run(() => Scan(folder));
+    }
+    internal static object Scan(string folder)
+    {
         var suggestions = new List<object>();
         var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System };
         foreach (var sub in Directory.EnumerateDirectories(folder).Take(300))

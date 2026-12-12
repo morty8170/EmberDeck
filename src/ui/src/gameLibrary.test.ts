@@ -74,6 +74,9 @@ describe("widget builder system values", () => {
     const custom = { layout: "row" as const, blocks: [{ id: "x", type: "value" as const, source: { kind: "formula" as const, expr: "a", vars: { a: { kind: "system" as const, field: "battery" as const } } } }] };
     expect(validCustom(custom)).toBe(true);
     expect(demandsOf(custom)).toEqual(["batteries"]);
+    // Network values are only read while something shows them, so a built widget with a rate asks for them.
+    const rate = { layout: "row" as const, blocks: [{ id: "n", type: "value" as const, source: { kind: "network" as const, field: "down" as const } }] };
+    expect(demandsOf(rate)).toEqual(["network"]);
     expect(validCustom({ layout: "row", blocks: [{ id: "x", type: "value", source: { kind: "system", field: "secret" } }] })).toBe(false);
   });
 });

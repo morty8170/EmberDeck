@@ -1,13 +1,14 @@
 namespace EmberDeck.Services;
 
 /// <summary>
-/// Host data that is only collected while something on screen shows it (drives, wireless batteries, power plans).
+/// Host data that is only collected while something on screen shows it (drives, wireless batteries, power plans,
+/// network values; a shown ping also keeps the network read, see NetworkService.Request).
 /// The interface renews a topic every 10 s ("demand.set"); without a renewal for 25 s the topic is off again, so a
 /// closed or reloaded interface never leaves a reader running.
 /// </summary>
 public sealed class DemandService
 {
-    public static readonly string[] Topics = ["storage", "batteries", "power"];
+    public static readonly string[] Topics = ["storage", "batteries", "power", "network"];
     private readonly Dictionary<string, DateTimeOffset> _until = [];
     private readonly Func<DateTimeOffset> _now;
     private readonly object _gate = new();

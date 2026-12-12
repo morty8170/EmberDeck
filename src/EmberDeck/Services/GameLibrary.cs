@@ -41,7 +41,14 @@ public sealed partial class GameService
         _ => source,
     };
 
-    public void Launch(string id)
+    /// <summary>Finds what to start (reads the libraries and may search the game folder) off the UI thread; the start
+    /// itself stays on the calling thread (ShellExecute for steam:// and similar links wants the UI thread).</summary>
+    public async Task LaunchAsync(string id)
+    {
+        var (target, folder) = await Task.Run(() => LaunchTarget(id));
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
+    }
+    private (string Target, string Folder) LaunchTarget(string id)
     {
         var game = Installed().FirstOrDefault(g => g.Id == id) ?? throw new InvalidOperationException("Spiel nicht gefunden.");
         // For a few minutes the detection prefers this game (its process may appear only after a launcher).
@@ -51,7 +58,7 @@ public sealed partial class GameService
         else if (id.StartsWith("epic:", StringComparison.Ordinal)) target = game.LaunchUri ?? EpicLibrary.LaunchUri(null, null, id[5..]);
         else if (id.StartsWith("ubisoft:", StringComparison.Ordinal) && id[8..].All(char.IsAsciiDigit)) target = $"uplay://launch/{id[8..]}/0";
         else target = MainExecutable(game) ?? throw new InvalidOperationException("Keine startbare Datei gefunden.");
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Directory.Exists(game.InstallPath) ? game.InstallPath : "" });
+        return (target, Directory.Exists(game.InstallPath) ? game.InstallPath : "");
     }
 
     /// <summary>Square cover as data URI (cached on disk, max 360 px), or null if nothing is available.</summary>

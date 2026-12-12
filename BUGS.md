@@ -175,6 +175,11 @@
   unreadable or missing token showed "EmberDeck could not start" at every start although the app ran.
 - Unreleased: Several settings files were written directly, so a power cut could leave half a file (for example the
   profiles list, which then fell back to "My profile").
+- Unreleased: An error in one part of the regular update (drive removed while read, locked notifications file) discarded
+  the whole update; values that kept timing out were shown as current.
+- Unreleased: A hanging Windows storage provider could freeze all Windows data while the Drives widget was visible.
+- Unreleased: Audio, network, background copies and game artwork, game start and folder scan ran on the interface thread
+  and could make the deck stall.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.
