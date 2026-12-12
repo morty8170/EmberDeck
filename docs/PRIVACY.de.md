@@ -54,6 +54,11 @@ Bilderrahmen bleiben, wo sie sind; EmberDeck zeigt sie nur der eigenen Oberfläc
 und Dateien.
 Eine im Terminal gestartete Claude-Aufgabe wird direkt an Claude übergeben und nicht als Datei abgelegt.
 
+Das Setup schreibt ein eigenes Protokoll nur, wenn ein optionaler Schritt oder das Aufräumen fehlschlägt:
+`EmberDeck-Setup-errors-<Zeit>.log` im Temp-Ordner von Windows (`%TEMP%`), je Fehler eine Zeile mit Zeit, Schritt,
+Fehlerart und Fehlercode, ohne Meldungstext, Pfade oder Namen. Das eigene Protokoll von Inno Setup
+(`Setup Log <Datum>.txt`, gleicher Ordner) nennt den Installationsordner.
+
 Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenordners:
 
 - `%USERPROFILE%\.claude\settings.json`: Hooks und Statuszeile für die Claude-Anzeige (KI-Center → Claude →

@@ -50,6 +50,10 @@ watched symbols, GitHub repository names and games you added by hand are widget 
 `profile.json`, its backups and a profile export. Pictures in a picture frame stay where they are; EmberDeck shows them
 only to its own interface, only from the folders and files you chose.
 
+The setup writes a log of its own only when an optional step or a clean-up fails: `EmberDeck-Setup-errors-<time>.log`
+in the Windows temp folder (`%TEMP%`), one line per failure with the time, the step, the error type and its code, no
+messages, paths or names. Inno Setup's own log (`Setup Log <date>.txt`, same folder) names the installation folder.
+
 Only with your consent does EmberDeck write outside its folder:
 
 - `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (set up in the AI centre).

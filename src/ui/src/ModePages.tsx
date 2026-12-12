@@ -19,6 +19,7 @@ import { FriendRow, useFriends } from "./SteamFriends";
 import { DiscordTextCard } from "./DiscordText";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "./hardware";
 import { usePingDemand } from "./pingDemand";
+import { useFpsPermit } from "./FpsPermit";
 import {
   AgentBadge, ClockWidget, DiscordWidget, DndTile, GameCover, GuildBadge, LimitGauge, MicTile,
   OledWidget, readRecent, rememberRecent, stepLabel, VolumeTile, WeatherWidget, type LibraryGame, type RecentChannel,
@@ -87,7 +88,8 @@ function Stat({ icon, label, value, unit, detail, history, tone = "" }: {
   </Card>;
 }
 function GamingPage() {
-  const { snapshot, run, toast, profile } = useDeck();
+  const { snapshot, run, profile } = useDeck();
+  const fpsPermit = useFpsPermit();
   const [hero, setHero] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const running = snapshot.game;
@@ -136,9 +138,7 @@ function GamingPage() {
       <span className="stat-label"><Gauge size={18} />FPS</span>
       <strong className={`stat-value ${running && fps?.value != null ? "" : "none"}`}>{running && fps?.value != null ? fps.value : "—"}</strong>
       <span className="stat-detail">{!running ? t("Startet mit dem Spiel") : fps?.low1 != null ? t("1 %: {low1} · 0,1 %: {low01}", { low1: Math.round(fps.low1), low01: Math.round(fps.low01 ?? 0) }) : fps?.status ? t(fps.status) : t("Hauptbildschirm")}</span>
-      {fps?.needsPermission && <button className="secondary-button fps-permit" onClick={async () => {
-        if (await run("fps.permit")) toast(t("Windows fragt nach der Freigabe. Danach einmal ab- und wieder anmelden, dann misst EmberDeck die FPS."));
-      }}><ShieldCheck size={18} />{t("FPS freischalten")}</button>}
+      {fps?.needsPermission && <button className="secondary-button fps-permit" onClick={fpsPermit.ask}><ShieldCheck size={18} />{t("FPS freischalten")}</button>}
     </Card>,
     frametime: () => <Stat key="frametime" icon={<Activity size={18} />} label="Frametime" value={running && fps?.frameTime != null ? fps.frameTime.toLocaleString(locale(), { maximumFractionDigits: 1 }) : "—"}
       unit="ms" history={frames.length > 1 ? frames : undefined} detail={running && frames.length ? `max. ${Math.max(...frames).toLocaleString(locale(), { maximumFractionDigits: 1 })} ms` : t("Zeit je Bild")} />,
@@ -164,6 +164,7 @@ function GamingPage() {
       <button className="secondary-button gaming-library-button" onClick={() => setLibraryOpen(true)}><LayoutGrid size={20} />{t("Bibliothek")}</button>
     </header>
     {libraryOpen && <GamesLibraryDialog onClose={() => setLibraryOpen(false)} />}
+    {fpsPermit.dialog}
     <section className="gaming-stats" aria-label={t("Leistung")} style={{ "--stat-count": stats.length } as CSSProperties}>
       {stats.map((stat) => statCards[stat]())}
     </section>

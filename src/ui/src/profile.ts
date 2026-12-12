@@ -25,6 +25,7 @@ import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
 import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
+import {appRepository} from "./appRepository";
 import {validGameSettings} from "./gameLibrary";
 import {compareVersions} from "./onboarding/newsTour";
 
@@ -162,8 +163,10 @@ for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "desc
 export const uid = () => crypto.randomUUID();
 export function newWidget(kind: WidgetKind, x = 0, y = 0): Widget {
   const spec = widgetCatalog[kind];
-  // A new GitHub widget starts with EmberDeck's own repository (public, works without an account); any other is a tap away.
-  return { id: uid(), kind, x, y, w: spec.w, h: spec.h, config: kind === "custom" ? { custom: sampleCustom() } : kind === "github" ? { githubRepos: ["morty8170/EmberDeck"] } : {} };
+  // A new GitHub widget starts with EmberDeck's own repository (public, works without an account; known from the host,
+  // appRepository.ts); any other is a tap away.
+  const repository = appRepository();
+  return { id: uid(), kind, x, y, w: spec.w, h: spec.h, config: kind === "custom" ? { custom: sampleCustom() } : kind === "github" && repository ? { githubRepos: [repository] } : {} };
 }
 type Slot = [WidgetKind, number, number, number, number, Widget["config"]?];
 const presets: Record<Mode, Slot[]> = {

@@ -31,7 +31,15 @@ Datenschutz: [docs/PRIVACY.md](../PRIVACY.md#update-check).
    Schlüssel oder Reserveschlüssel; ECDSA P-256 über SHA-256, IEEE-P1363-Format, Base64). Danach wird der Installer
    gegen Änderungen gesperrt und seine SHA-256 mit der Zeile in der Liste verglichen. Die Sperre (`FileShare.Read`) hält,
    bis der Installer beendet ist, also auch über den erhöhten Neustart nach der UAC-Abfrage. Schlägt etwas fehl, läuft
-   nichts und die Oberfläche sagt, warum.
+   nichts, der Download wird verworfen (der nächste Versuch lädt neu) und die Oberfläche sagt, warum.
+   Zweite, unabhängige Prüfung, sobald EmberDeck code-signiert ist ([CODE_SIGNING.md](CODE_SIGNING.md)): Trägt die
+   laufende `EmberDeck.exe` eine gültige Authenticode-Signatur, muss der Installer gültig (Sperrprüfung der ganzen Kette)
+   von genau demselben Herausgeber signiert sein (Organisation und Common Name als Zertifikatsattribute,
+   `src/Shared/Authenticode.cs`, dieselbe Prüfung wie im Setup für WebView2 und PawnIO). Solange EmberDeck nicht signiert
+   ist, entfällt sie und die signierte Prüfsummenliste entscheidet allein. Sind die Sperrlisten der Zertifizierungsstelle
+   nicht erreichbar, läuft das Update nicht; die neue Version lässt sich dann von Hand installieren.
+   Ein zweiter Tipp auf „Jetzt aktualisieren“ (oder der Countdown) während Download, Prüfung oder Installation ändert
+   nichts und ist kein Fehler.
 6. Vor dem Start schreibt EmberDeck `updates/attempt.json` (Zielversion, Zeit, Zähler). Start der Engine mit
    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG=… /ALLUSERS|/CURRENTUSER` passend zur Installationsart
    (aus dem Uninstall-Eintrag von Inno Setup in HKCU bzw. HKLM; die Ordnerregel nur als Rückfall). Ohne `/LOG`-Pfad:
@@ -84,5 +92,5 @@ Der Reserveschlüssel wird einmal erzeugt und nur offline aufbewahrt:
 
 - Der Reserveschlüssel ist vorbereitet, aber noch nicht erzeugt (`ReservePublicKey` leer): Bis dahin bedeutet ein
   verlorener oder kompromittierter Schlüssel eine Version, die alle einmal von Hand installieren (siehe docs/RELEASE.md).
-- Releases sind nicht Authenticode-signiert; ist ein Zertifikat vorhanden, sollte der Updater zusätzlich den
-  erwarteten Herausgeber prüfen.
+- Releases sind nicht Authenticode-signiert. Die Herausgeberprüfung im Updater ist eingebaut (Schritt 5) und greift von
+  selbst ab der ersten signierten Version; bis dahin entscheidet allein die signierte Prüfsummenliste.

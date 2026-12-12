@@ -7,7 +7,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
-using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -82,7 +83,8 @@ public static class PawnIoDriver
                 using var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO");
                 if (key != null) return true;
             }
-            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { }
+            // Not readable: counted as not installed, so Setup offers the driver (its installer notices an existing one).
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { SetupLog.Failed("pawnio-installed", ex); }
         }
         return false;
     }
@@ -126,24 +128,23 @@ public static class PawnIoDriver
             }
             return Verify(target) ?? Fail();
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { return Fail(); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { SetupLog.Failed("pawnio-download", ex); return Fail(); }
 
-        FileStream? Fail() { try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } return null; }
+        FileStream? Fail() { Engine.RemoveFolder(folder, "pawnio-download-cleanup"); return null; }
     }
 
     /// <summary>Opens the file against changes and returns it only if size, SHA-256 and signer match.</summary>
     internal static FileStream? Verify(string path, string sha256 = Sha256, long size = Size, bool checkSignature = true)
     {
         var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (locked.Length == size && Engine.Sha256(locked) == sha256 && (!checkSignature || Engine.SignedBy(path, NamazsoSigner))) return locked;
+        if (locked.Length == size && Engine.Sha256(locked) == sha256 && (!checkSignature || EmberDeck.Services.Authenticode.SignedBy(path, NamazsoSigner))) return locked;
         locked.Dispose();
         return null;
     }
 
     /// <summary>The signer's organisation (O) and common name (CN) are exactly the PawnIO author's (read as attributes,
-    /// not from the subject text).</summary>
-    internal static bool NamazsoSigner(System.Security.Cryptography.X509Certificates.X509Certificate certificate) =>
-        Engine.SubjectAttribute(certificate, Engine.OrganizationOid) == "namazso" && Engine.SubjectAttribute(certificate, Engine.CommonNameOid) == "namazso.eu";
+    /// not from the subject text; src/Shared/Authenticode.cs).</summary>
+    internal static readonly Func<System.Security.Cryptography.X509Certificates.X509Certificate, bool> NamazsoSigner = EmberDeck.Services.Authenticode.Signer("namazso", "namazso.eu");
 }
 
 public static class Engine
@@ -169,7 +170,8 @@ public static class Engine
                     AllUsers = allUsers,
                 };
             }
-            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { }
+            // Not readable: the other place is still looked at; without an entry Setup offers a new installation.
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { SetupLog.Failed("existing-install", ex); }
         }
         return null;
     }
@@ -244,8 +246,53 @@ public static class Engine
                 throw new InvalidOperationException(L.T("Die Installationsdateien sind beschädigt (Prüfsumme stimmt nicht). Bitte das Setup neu herunterladen.", "The installation files are damaged (checksum does not match). Please download the setup again."));
             return locked;
         }
-        catch { locked.Dispose(); try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } throw; }
+        catch { locked.Dispose(); RemoveFolder(folder, "engine-extract-cleanup"); throw; }
     }
+
+    /// <summary>Removes one of Setup's temporary folders. A failure only leaves it in the temp folder: it is logged
+    /// (<see cref="SetupLog"/>) and Setup goes on.</summary>
+    internal static void RemoveFolder(string folder, string step, SetupLog? log = null)
+    {
+        try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { (log ?? SetupLog.Current).Write(step, ex); }
+    }
+
+    /// <summary>
+    /// Before Windows elevates the engine: processes of the signed-in user can no longer add, replace or change anything
+    /// in the engine folder (engine.exe and the progress file the elevated engine writes there), nor change its
+    /// permissions; they may still read it (this window reads the progress), run and delete it (clean-up afterwards).
+    /// Administrators and SYSTEM keep full access, so the elevated engine writes its progress as before. "OWNER RIGHTS"
+    /// takes the implicit right of the folder's owner (this account) to change the permissions again. Not inherited from
+    /// the temp folder, and passed on to the files in it. The cancel signal lives in a folder of its own: the engine only
+    /// asks whether it exists. A failure (e.g. a temp folder without permissions) is logged; the installation goes on as
+    /// before.
+    /// </summary>
+    internal static bool ProtectFromUser(string folder, SetupLog? log = null)
+    {
+        try
+        {
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("no user SID");
+            const InheritanceFlags everything = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            const FileSystemRights readRunDelete = FileSystemRights.ReadAndExecute | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles;
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, everything, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, everything, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(user, readRunDelete, everything, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(OwnerRightsSid), readRunDelete, everything, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(folder).SetAccessControl(security);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or NotSupportedException or InvalidOperationException or ArgumentException or System.Security.SecurityException)
+        {
+            (log ?? SetupLog.Current).Write("engine-folder-protect", ex);
+            return false;
+        }
+    }
+
+    /// <summary>OWNER RIGHTS: an entry for it replaces what the owner of an object may do implicitly (read and change
+    /// its permissions).</summary>
+    internal const string OwnerRightsSid = "S-1-3-4";
 
     internal static string Sha256(Stream stream)
     {
@@ -296,7 +343,10 @@ public static class Engine
         public void Request()
         {
             Requested = true;
-            try { if (File != null) System.IO.File.WriteAllText(File, "cancel"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            // Without the file the engine does not see the request; the window still treats the run as cancelled where
+            // it can (before the engine starts, a declined Windows confirmation).
+            try { if (File != null) System.IO.File.WriteAllText(File, "cancel"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetupLog.Failed("cancel-signal", ex); }
         }
     }
 
@@ -313,8 +363,13 @@ public static class Engine
         var engineLock = ExtractEngine(payload);
         var engine = engineLock.Name;
         var folder = Path.GetDirectoryName(engine)!;
+        // Elevated engine: from now on only it (and SYSTEM) can write into its folder (ProtectFromUser).
+        if (options.AllUsers && !payload.TestBuild) ProtectFromUser(folder);
+        var signalFolder = folder + "-cancel";
+        try { Directory.CreateDirectory(signalFolder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetupLog.Failed("cancel-folder", ex); }
         cancel ??= new CancelSignal();
-        cancel.File = Path.Combine(folder, "cancel.txt");
+        cancel.File = Path.Combine(signalFolder, "cancel.txt");
         if (cancel.Requested) cancel.Request();
         // PawnIO (CPU temperature) only for all users; without it, or offline, the installation simply goes on.
         FileStream? pawnIo = null;
@@ -326,9 +381,10 @@ public static class Engine
         // Cancelled while the driver was downloading: the engine is not started at all.
         if (cancel.Requested || token.IsCancellationRequested)
         {
-            pawnIo?.Dispose();
+            if (pawnIo != null) { var driverFolder = Path.GetDirectoryName(pawnIo.Name)!; pawnIo.Dispose(); RemoveFolder(driverFolder, "driver-cleanup"); }
             engineLock.Dispose();
-            try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            RemoveFolder(folder, "engine-cleanup");
+            RemoveFolder(signalFolder, "cancel-cleanup");
             return new Result { ExitCode = 2, Cancelled = true, Error = CancelledText(options.Update) };
         }
         try { return await RunEngineAsync(engine, folder, payload, options, progress, token, pawnIo?.Name, cancel).ConfigureAwait(true); }
@@ -336,12 +392,13 @@ public static class Engine
         {
             // Released only after the engine has finished; then the temporary folders go.
             engineLock.Dispose();
-            try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            RemoveFolder(folder, "engine-cleanup");
+            RemoveFolder(signalFolder, "cancel-cleanup");
             if (pawnIo != null)
             {
                 var driverFolder = Path.GetDirectoryName(pawnIo.Name)!;
                 pawnIo.Dispose();
-                try { Directory.Delete(driverFolder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                RemoveFolder(driverFolder, "driver-cleanup");
             }
         }
     }
@@ -349,8 +406,9 @@ public static class Engine
     private static async Task<Result> RunEngineAsync(string engine, string folder, PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token, string? pawnIo, CancelSignal cancel)
     {
         var started = DateTime.Now;
-        // Progress and cancel files sit in the engine's own folder, which cannot be renamed or replaced while the
-        // locked engine.exe in it is open.
+        // The progress file sits in the engine's own folder, which cannot be renamed or replaced while the locked
+        // engine.exe in it is open, and in which (elevated) the user's processes cannot add or change files
+        // (ProtectFromUser). The cancel file is only checked for existence, so it may lie in a folder of the user.
         var progressFile = Path.Combine(folder, "progress.txt");
         // /SILENT with an invisible Inno window (/HIDDENUI=1) instead of /VERYSILENT: only then does Inno honour a cancel
         // and roll back. /CANCELFILE is how this window asks; /ALLOWCANCEL only for a new installation, because Inno
@@ -418,7 +476,8 @@ public static class Engine
                 if (error != null) return error.Substring(6);
             }
         }
-        catch (IOException) { }
+        // Unreadable: the general text for the exit code below.
+        catch (IOException ex) { SetupLog.Failed("progress-read", ex); }
         return code switch
         {
             1 => L.T("Setup konnte nicht starten.", "Setup could not start."),
@@ -450,7 +509,8 @@ public static class Engine
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\EmberDeck");
             key?.SetValue("UpdateMode", automatic ? "auto" : "manual");
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        // Not written: EmberDeck then starts with its default (automatic updates), changeable in its settings.
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("update-mode", ex); }
     }
 
     /// <summary>Downloads Microsoft's WebView2 Evergreen bootstrapper and installs the runtime (only when missing and asked for).</summary>
@@ -483,7 +543,7 @@ public static class Engine
             return WebView2Installed();
         }
         // Also after a failed or refused download the temporary folder goes.
-        finally { try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        finally { RemoveFolder(folder, "webview2-cleanup"); }
     }
 
     /// <summary>Microsoft's Evergreen bootstrapper is about 2 MB; anything far larger is not it.</summary>
@@ -503,58 +563,11 @@ public static class Engine
     }
 
     /// <summary>The signer's organisation (O) and common name (CN) are exactly "Microsoft Corporation", read as attributes
-    /// of the certificate: a quoted organisation such as O="Contoso, O=Microsoft Corporation, CN=Microsoft Corporation"
-    /// is one value and does not pass (splitting the subject text at commas would have let it through).</summary>
-    internal static bool MicrosoftSigner(System.Security.Cryptography.X509Certificates.X509Certificate certificate) =>
-        SubjectAttribute(certificate, OrganizationOid) == "Microsoft Corporation" && SubjectAttribute(certificate, CommonNameOid) == "Microsoft Corporation";
+    /// of the certificate (src/Shared/Authenticode.cs).</summary>
+    internal static readonly Func<System.Security.Cryptography.X509Certificates.X509Certificate, bool> MicrosoftSigner = EmberDeck.Services.Authenticode.Signer("Microsoft Corporation", "Microsoft Corporation");
 
-    internal const string OrganizationOid = "2.5.4.10", CommonNameOid = "2.5.4.3";
-
-    /// <summary>The value of a subject attribute (by OID) of the certificate, or null if it has none (CertGetNameString,
-    /// CERT_NAME_ATTR_TYPE: the attribute itself, not a parsed text form).</summary>
-    internal static string? SubjectAttribute(System.Security.Cryptography.X509Certificates.X509Certificate certificate, string oid)
-    {
-        var oidPointer = Marshal.StringToHGlobalAnsi(oid);
-        try
-        {
-            var size = CertGetNameString(certificate.Handle, 3, 0, oidPointer, null, 0); // CERT_NAME_ATTR_TYPE
-            if (size <= 1) return null;
-            var name = new char[size];
-            var written = CertGetNameString(certificate.Handle, 3, 0, oidPointer, name, size);
-            return written <= 1 ? null : new string(name, 0, (int)written - 1);
-        }
-        finally { Marshal.FreeHGlobal(oidPointer); }
-    }
-    [DllImport("crypt32.dll", EntryPoint = "CertGetNameStringW", CharSet = CharSet.Unicode)]
-    private static extern uint CertGetNameString(IntPtr certificate, uint type, uint flags, IntPtr typePara, [Out] char[]? name, uint size);
-
-    private static bool SignedByMicrosoft(string path) => SignedBy(path, MicrosoftSigner);
-
-    /// <summary>Valid Authenticode signature (revocation checked for the whole chain) by a signer that passes
-    /// <paramref name="signerOk"/>.</summary>
-    internal static bool SignedBy(string path, Func<System.Security.Cryptography.X509Certificates.X509Certificate, bool> signerOk)
-    {
-        var file = new WinTrustFileInfo { StructSize = (uint)Marshal.SizeOf<WinTrustFileInfo>(), FilePath = path };
-        var filePointer = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustFileInfo>());
-        try
-        {
-            Marshal.StructureToPtr(file, filePointer, false);
-            // WTD_REVOKE_WHOLECHAIN + WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT: a revoked Microsoft certificate is refused.
-            var data = new WinTrustData { StructSize = (uint)Marshal.SizeOf<WinTrustData>(), UiChoice = 2, RevocationChecks = 1, UnionChoice = 1, FileInfo = filePointer, StateAction = 0, ProvFlags = 0x80 };
-            var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
-            if (WinVerifyTrust(IntPtr.Zero, ref action, ref data) != 0) return false;
-        }
-        finally { Marshal.FreeHGlobal(filePointer); }
-        try
-        {
-            using var signer = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(path);
-            return signerOk(signer);
-        }
-        catch (System.Security.Cryptography.CryptographicException) { return false; }
-    }
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct WinTrustFileInfo { public uint StructSize; [MarshalAs(UnmanagedType.LPWStr)] public string FilePath; public IntPtr File; public IntPtr KnownSubject; }
-    [StructLayout(LayoutKind.Sequential)] private struct WinTrustData { public uint StructSize; public IntPtr PolicyCallbackData, SipClientData; public uint UiChoice, RevocationChecks, UnionChoice; public IntPtr FileInfo; public uint StateAction; public IntPtr StateData; public IntPtr UrlReference; public uint ProvFlags, UiContext; public IntPtr SignatureSettings; }
-    [DllImport("wintrust.dll", CharSet = CharSet.Unicode)] private static extern int WinVerifyTrust(IntPtr window, ref Guid action, ref WinTrustData data);
+    /// <summary>Valid signature, revocation checked for the whole chain: a revoked Microsoft certificate is refused.</summary>
+    private static bool SignedByMicrosoft(string path) => EmberDeck.Services.Authenticode.SignedBy(path, MicrosoftSigner);
 
     /// <summary>Windows application control refused the start: 4551 = Smart App Control or App Control for Business,
     /// 1260 = AppLocker or a software restriction policy. EmberDeck's files are not code-signed yet.</summary>

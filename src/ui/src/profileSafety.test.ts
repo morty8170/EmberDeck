@@ -5,6 +5,7 @@ import { defaultProfile, loadRepairedProfile, newWidget, repairProfile, validate
 import { autosaveAllowed } from "./loadState";
 import { keepDeviceSettings, shareableProfile } from "./profileShare";
 import { modes, type Profile } from "./types";
+import { setAppRepository } from "./appRepository";
 
 const copy = (p: Profile) => JSON.parse(JSON.stringify(p)) as Profile;
 
@@ -105,11 +106,14 @@ describe("export for sharing", () => {
     notes.config.notes = [{ id: "n", title: "Privat", text: "PIN 1234" }] as never;
     const news = { ...newWidget("news", 4, 0), w: 4, h: 3 };
     news.config.newsFeeds = [{ id: "f", url: "https://example.com/feed?token=abc", name: "Feed" }] as never;
+    setAppRepository("octo/demo"); // the repository a new GitHub widget starts with (from the host)
     const github = { ...newWidget("github", 8, 0), w: 4, h: 3 };
+    setAppRepository(undefined);
+    expect(github.config.githubRepos).toEqual(["octo/demo"]);
     p.layouts.development[0].widgets = [notes, news, github];
     const shared = shareableProfile(p);
     const text = JSON.stringify(shared);
-    for (const secret of ["THIS-PC", "Zuhause", "50.1", "<user>", "--secret", "PIN 1234", "token=abc", "morty8170/EmberDeck", "Raum"])
+    for (const secret of ["THIS-PC", "Zuhause", "50.1", "<user>", "--secret", "PIN 1234", "token=abc", "octo/demo", "Raum"])
       expect(text).not.toContain(secret);
     expect(shared.shortcuts.find((s) => s.id === "a")?.label).toBe("Tool");
     expect(shared.layouts.development[0].widgets).toHaveLength(3);

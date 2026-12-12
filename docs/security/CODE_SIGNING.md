@@ -90,8 +90,10 @@ die Update-Signatur: auf dem Release-PC, im Release-Gate.
    „Signiert von …“ und keine Blockade.
 8. `BUGS.md`, `README.md`, `README.de.md`, `SECURITY.md`, die Seiten zur Windows-Sicherheit in `docs/` und die Website
    anpassen: „nicht signiert“ entfernen. Die App selbst braucht keine Änderung.
-9. Optional, danach: Der Updater könnte zusätzlich prüfen, dass der heruntergeladene Installer vom selben Herausgeber
-   signiert ist wie die laufende Version ([UPDATES.md](UPDATES.md), offener Punkt).
+9. Der Updater prüft dann von selbst zusätzlich, dass der heruntergeladene Installer gültig vom selben Herausgeber
+   signiert ist wie die laufende Version ([UPDATES.md](UPDATES.md), Schritt 5); dafür ist nichts einzutragen. Deshalb
+   müssen ab dem ersten signierten Release alle Releases signiert sein (Schritt 6, `requiredForReleases`), sonst lehnen
+   die signierten Versionen das Update ab und es bleibt nur die Installation von Hand.
 
 ## Grenzen
 

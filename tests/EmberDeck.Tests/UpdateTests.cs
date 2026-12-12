@@ -119,6 +119,31 @@ public sealed class UpdateTests
     public void Downloads_and_redirects_stay_on_GitHub(string url, bool allowed) => Assert.Equal(allowed, UpdateService.AllowedUrl(new Uri(url)));
 
     [Fact]
+    public void The_publisher_check_reads_only_valid_signatures_and_compares_exactly()
+    {
+        // No certificate is made here: an unsigned file, a missing one, and the Microsoft-signed runtime library.
+        var unsigned = Path.Combine(TestDataFolder.Root, "unsigned-" + Guid.NewGuid().ToString("N") + ".exe");
+        File.WriteAllBytes(unsigned, Encoding.UTF8.GetBytes("not a signed program"));
+        try
+        {
+            Assert.Null(Authenticode.ValidSigner(unsigned));
+            Assert.False(Authenticode.SignedBy(unsigned, _ => true));
+        }
+        finally { File.Delete(unsigned); }
+        Assert.Null(Authenticode.ValidSigner(Path.Combine(TestDataFolder.Root, "missing.exe")));
+        Assert.Null(Authenticode.ValidSigner(null));
+        // The .NET runtime library is signed by Microsoft (its common name is Microsoft's business, so it is only read).
+        var runtime = typeof(object).Assembly.Location;
+        var signer = Authenticode.ValidSigner(runtime);
+        Assert.NotNull(signer);
+        Assert.Equal("Microsoft Corporation", signer.Value.Organization);
+        Assert.True(Authenticode.SignedBy(runtime, Authenticode.Signer(signer.Value.Organization, signer.Value.CommonName), checkRevocation: false));
+        Assert.False(Authenticode.SignedBy(runtime, Authenticode.Signer(signer.Value.Organization, signer.Value.CommonName + " "), checkRevocation: false));
+        Assert.False(Authenticode.SignedBy(runtime, Authenticode.Signer("Microsoft", signer.Value.CommonName), checkRevocation: false));
+        Assert.False(Authenticode.SignedBy(runtime, Authenticode.Signer(null, signer.Value.CommonName), checkRevocation: false));
+    }
+
+    [Fact]
     public void The_release_key_is_built_in() => Assert.Equal(64, Convert.FromBase64String(UpdateService.PublicKey).Length);
 
     [Fact]

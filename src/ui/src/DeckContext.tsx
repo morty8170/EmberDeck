@@ -34,6 +34,7 @@ import { applyQuietly, startOver } from "./profileHistory";
 import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
 import { pruneWidgetStorage } from "./widgetStorage";
+import { setAppRepository } from "./appRepository";
 
 // Language before the profile is there (splash, load errors): the last one used on this PC, else the Windows
 // language. Kept in localStorage only as a hint; the profile setting decides.
@@ -47,7 +48,8 @@ function rememberLanguage(value: Language) { try { localStorage.setItem(LANGUAGE
 /** What the host reports about this copy (init.app); empty in the browser preview. */
 export interface AppInfo { version: string; firstRun: boolean; portable: boolean; isolated: boolean; dataDir: string; perUser: boolean; cpuSensorService: boolean; touch: boolean; /** Language chosen in the setup or the Windows display language (first-run default). */ language?: string;
   /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string;
-  /** Installed by Setup: "EmberDeck vollständig entfernen" (host command "app.uninstall") is offered. */ canUninstall?: boolean }
+  /** Installed by Setup: "EmberDeck vollständig entfernen" (host command "app.uninstall") is offered. */ canUninstall?: boolean;
+  /** EmberDeck's GitHub repository ("owner/name"), see appRepository.ts. */ repository?: string }
 
 /** A change that would make the profile larger than the host saves is refused right away with a clear reason
  * (otherwise every following autosave would fail). */
@@ -245,6 +247,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           }>("init"), INIT_ATTEMPTS, INIT_TIMEOUT_MS, msg("Der Windows-Host hat beim Start dreimal nicht rechtzeitig geantwortet."), () => active);
           if (!active) return;
           setApp(result.app ?? null);
+          setAppRepository(result.app?.repository);
           // No saved profile: a first run, which starts the setup. A profile that is there but cannot be
           // read must not be overwritten with defaults by the autosave below.
           if (result.profile) {

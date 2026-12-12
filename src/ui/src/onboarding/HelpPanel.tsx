@@ -16,6 +16,7 @@ import { releases, type Release } from "./whatsNew";
 import { UpdatesSection } from "./Updates";
 import { language, locale, t } from "../i18n";
 import { summaryText } from "../security";
+import { useFpsPermit } from "../FpsPermit";
 
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
@@ -67,7 +68,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const caps = capabilitiesFrom(snapshot, profile.settings);
   const sensorsWithValue = snapshot.sensors.filter((s) => s.value !== null).length;
   const fps = snapshot.fps;
-  const permitFps = async () => { if (await run("fps.permit")) toast(t("Windows fragt nach der Freigabe. Nach dem nächsten Ab- und Anmelden misst EmberDeck die FPS.")); };
+  const fpsPermit = useFpsPermit();
   const checks: [string, State, string, string?, (() => void)?][] = [
     ["Home Assistant", snapshot.haStatus === "Verbunden" ? "ok" : snapshot.haStatus === "Nicht eingerichtet" ? "off" : "warn",
       snapshot.haStatus === "Verbunden" ? t("Verbunden.") : snapshot.haStatus === "Nicht eingerichtet" ? t("Optional, für Lichter, Szenen, Termine und Meldungen.") : t("{status} Ursachen und Lösungen stehen in der Anleitung.", { status: /[.…]$/.test(t(snapshot.haStatus)) ? t(snapshot.haStatus) : t(snapshot.haStatus) + "." }), "ha"],
@@ -75,7 +76,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     [t("Sensoren"), snapshot.sensorError ? "warn" : sensorsWithValue ? "ok" : "warn", snapshot.sensorError ? t(snapshot.sensorError) : t("{n} Sensoren liefern Werte.", { n: sensorsWithValue }) + (snapshot.cpuTemperatureIssue ? " " + t(snapshot.cpuTemperatureIssue) : "")],
     [t("FPS in Spielen"), fps?.status == null ? "ok" : fps.needsPermission ? "off" : "warn",
       fps?.status == null ? (fps?.source === "service" ? t("Bereit (über den EmberDeck-Dienst).") : t("Bereit.")) : fps.needsPermission ? t("Einmal freischalten; gilt ab der nächsten Windows-Anmeldung. Mit der Installation „Für alle Benutzer“ ist es sofort bereit.") : t(fps.status),
-      undefined, fps?.needsPermission ? permitFps : undefined],
+      undefined, fps?.needsPermission ? fpsPermit.ask : undefined],
     [t("Audio & Medien"), snapshot.audioError ? "warn" : "ok", snapshot.audioError ? t(snapshot.audioError) : t("{n} Audiogeräte", { n: snapshot.audio?.devices.length ?? 0 }) + (snapshot.media?.available ? t(", Wiedergabe erkannt") : "") + "."],
     ["Codex", caps.has("codex") ? "ok" : "off", caps.has("codex") ? t("Verbunden.") : t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")],
     ["Claude Code", caps.has("claude") ? "ok" : "off", caps.has("claude") ? t("Installiert.") : t("Nicht gefunden. Nach der Installation erscheint es automatisch.")],
@@ -127,6 +128,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
         {action && state !== "ok" ? <button onClick={action}>{t("Freischalten")}</button> : tab && state !== "ok" ? <button onClick={() => onOpenTab(tab)}>{tab === "security" ? t("Ansehen") : t("Einrichten")}</button> : <i />}
       </div>; })}
     </div>
+    {fpsPermit.dialog}
     <div className="help-actions">
       <button className="secondary-button" onClick={async () => { const r = await run<{ saved: string | null }>("diagnostics.export"); if (r?.saved) toast(t("Diagnosebericht gespeichert: {saved}", { saved: r.saved })); }}>
         <FileDown size={18} />{t("Diagnosebericht speichern")}</button>
