@@ -1294,6 +1294,7 @@ export const en: Record<string, string> = {
   "Ton aus": "Deafened",
   "Touch": "Touch",
   "Touch dem Bildschirm zuordnen": "Assign touch to the screen",
+  "Der Touch ist laut Windows einem anderen Bildschirm zugeordnet: Antippen auf diesem Panel landet dann dort.": "Windows maps the touch to another screen: taps on this panel then land there.",
   "Touchbildschirm erkannt": "Touch screen detected",
   "Tour anbieten": "Offer tour",
   "Tour beenden": "End tour",

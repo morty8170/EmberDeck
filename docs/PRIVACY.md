@@ -99,7 +99,9 @@ carries a valid signature from the EmberDeck release key built into the app and 
   Switched off, the export is a complete copy of the profile with all of these.
 - **Diagnostic report** (Help & info, Security & compatibility): only states and counts, no credentials, contents,
   paths or names. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
-  EmberDeck parts are blocked and when), without program or folder names.
+  EmberDeck parts are blocked and when), without program or folder names, and for compatibility questions the Windows
+  edition and build, the architecture, the makers of processor and graphics chip (makers only, no models or serial
+  numbers) and whether touch is present and mapped to a monitor.
 - **Security & compatibility check:** reads locally the Smart App Control state (Microsoft Defender status), the Code
   Integrity and service manager event logs for EmberDeck's own files and test-starts its own executables suspended. No
   connection, no administrator rights; it changes no Windows setting.

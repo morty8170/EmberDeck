@@ -77,7 +77,9 @@ message opens the overview.
 
 ## Touching the panel controls the wrong screen
 
-Windows sometimes assigns a touch panel to the main monitor. Choose **Help & info → Assign touch to the screen** and follow Windows' instructions: touch the screen that shows the text, and press
+Windows sometimes assigns a touch panel to the main monitor. The setup's screen step says so when Windows reports the
+touch on another screen than the one you chose (some drivers report no screen; then only the general hint appears).
+Choose **Help & info → Assign touch to the screen** and follow Windows' instructions: touch the screen that shows the text, and press
 <kbd>Enter</kbd> on the other screens. The same tool is in Windows **Control Panel → Tablet PC Settings → Setup**.
 
 ## Everything is too small or too large

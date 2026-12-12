@@ -500,6 +500,8 @@ export interface Monitor {
   /** Windows display scaling (1 = 100 %). */
   scale?: number;
   portrait?: boolean;
+  /** Windows maps a touch digitizer to this monitor. */
+  touch?: boolean;
 }
 /** One person in the selected voice channel (Discord RPC voice state; avatarData is added by the host). */
 export interface DiscordVoiceMember {

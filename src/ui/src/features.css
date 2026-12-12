@@ -658,3 +658,21 @@
   .powerplan-widget.small .plan-current > svg { display: none; }
   .powerplan-widget.small .plan-current strong { font-size: calc(13px * var(--font-scale)); overflow-wrap: anywhere; }
 }
+
+/* ---- Windows contrast themes (forced colors): bars, fills and switches ----
+   Windows replaces backgrounds with system colours in a contrast theme, so a level drawn only as a coloured fill on a
+   coloured track disappeared, and a switch looked the same on and off. Tracks get an outline, fills and the "on"
+   state the system highlight colour (kept as they are with forced-color-adjust: none, using system colours only). */
+@media (forced-colors: active) {
+  .meter, .check-progress, .drive-bar, .battery-bar, .gh-bar, .np-track { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+  .meter > span, .check-progress i, .drive-bar i, .battery-bar i, .gh-bar i, .np-track i, .eq-bars i, .mi-bars i { forced-color-adjust: none; background: Highlight; }
+  .ac-track { stroke: CanvasText; }
+  .ac-progress { stroke: Highlight; }
+  .toggle-row input { forced-color-adjust: none; background: ButtonFace; border: 1px solid ButtonText; }
+  .toggle-row input:after { background: ButtonText; }
+  .toggle-row input:checked { background: Highlight; border-color: Highlight; }
+  .toggle-row input:checked:after { background: HighlightText; }
+  .toggle-row input:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  [aria-pressed="true"], [role="switch"][aria-checked="true"], .sleep-button.on, .sleep-tiny.on, .np-small.on { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+/* ---- end of Windows contrast themes ---- */

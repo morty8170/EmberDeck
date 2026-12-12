@@ -620,7 +620,7 @@ public partial class MainWindow : Window
                 "media.apps" => _music.Apps(),
                 "media.launch" => _music.Launch(args["id"]!.GetValue<string>()),
                 "media.resume" => await ResumeMusicAsync(),
-                "fps.permit" => PermitFps(),
+                "fps.permit" => await PermitFpsAsync(),
                 "games.launch" => LaunchGame(args),
                 "discord.windows" => _discord.Windows(),
                 "windows.list" => _windows.List(),
@@ -762,13 +762,24 @@ public partial class MainWindow : Window
     private object TouchEnded() { _cursorGuard.TouchEnded(); return true; }
     // Only on the user's tap on the Gaming page: Windows asks (UAC) whether this account may join
     // "Performance Log Users" (S-1-5-32-559), which allows the FPS measurement. Takes effect after signing in again.
-    private static object PermitFps()
+    // The result is checked (membership by SID, see FpsService.PermitScript) instead of reporting success once UAC was
+    // confirmed: Microsoft and work accounts could fail silently before.
+    private static async Task<object> PermitFpsAsync()
     {
-        var user = System.Security.Principal.WindowsIdentity.GetCurrent().Name.Replace("'", "''");
-        var command = $"Add-LocalGroupMember -SID 'S-1-5-32-559' -Member '{user}' -ErrorAction SilentlyContinue";
-        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
-        try { Process.Start(new ProcessStartInfo(AppPaths.PowerShell, $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}") { UseShellExecute = true, Verb = "runas" }); return true; }
+        var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Windows nennt das angemeldete Konto nicht.");
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(FpsService.PermitScript(sid)));
+        Process? process;
+        try { process = Process.Start(new ProcessStartInfo(AppPaths.PowerShell, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encoded}") { UseShellExecute = true, Verb = "runas" }); }
         catch (System.ComponentModel.Win32Exception) { return false; } // UAC declined
+        if (process == null) return false;
+        using (process)
+        {
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)); }
+            catch (TimeoutException) { return true; } // still working: the person sees the result after signing in again
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException("Windows hat dieses Konto nicht in die Gruppe „Leistungsprotokollbenutzer“ aufgenommen (bei manchen Microsoft- oder Arbeitskonten). Alternative: EmberDeck für alle Benutzer installieren, dann misst der EmberDeck-Dienst die FPS ohne diese Gruppe.");
+        }
+        return true;
     }
     /// <summary>Saves the troubleshooting report (states and counts only, see DiagnosticReport) where the person picks.</summary>
     private object ExportDiagnostics()

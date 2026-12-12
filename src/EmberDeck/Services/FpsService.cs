@@ -22,6 +22,26 @@ public sealed class FpsService : IDisposable
     public FpsService(bool serviceOnly = false) { if (!serviceOnly) _local = StartLocal(); }
     private FrameCapture StartLocal() { _localStopped = false; var capture = new FrameCapture(SessionName); capture.Stopped += () => _localStopped = true; return capture; }
 
+    /// <summary>PowerShell run elevated (UAC) by "FPS freischalten": adds this account to "Performance Log Users"
+    /// (S-1-5-32-559). The account is given by its SID, not by name: names of Microsoft and work (Entra) accounts
+    /// ("AzureAD\…") are not accepted by Add-LocalGroupMember on every Windows version; if it still fails, `net localgroup`
+    /// is tried with the group's local name. Afterwards membership is checked by SID. Exit code 0 = member, 2 = not.</summary>
+    internal static string PermitScript(string userSid)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(userSid, "^S-1-[0-9]+(-[0-9]+)+$")) throw new InvalidDataException("Ungültige Konto-ID.");
+        return string.Join("; ",
+            "$ErrorActionPreference = 'Stop'",
+            $"$user = New-Object System.Security.Principal.SecurityIdentifier '{userSid}'",
+            "$group = New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-559'",
+            "$name = $group.Translate([System.Security.Principal.NTAccount]).Value.Split('\\')[-1]",
+            // Get-LocalGroupMember fails on groups with members it cannot resolve (seen with work accounts): then the
+            // output of `net localgroup` is searched for the account's name.
+            "function Test-Member { try { return @(Get-LocalGroupMember -SID 'S-1-5-32-559' | Where-Object { $_.SID -eq $user }).Count -gt 0 } catch { try { $account = $user.Translate([System.Security.Principal.NTAccount]).Value; return [bool](& \"$env:SystemRoot\\System32\\net.exe\" localgroup $name | Where-Object { $_.Trim() -eq $account -or $_.Trim() -eq $account.Split('\\')[-1] }) } catch { return $false } } }",
+            "if (Test-Member) { exit 0 }",
+            "try { Add-LocalGroupMember -SID 'S-1-5-32-559' -Member $user } catch { try { & \"$env:SystemRoot\\System32\\net.exe\" localgroup $name $user.Translate([System.Security.Principal.NTAccount]).Value /add | Out-Null } catch { } }",
+            "if (Test-Member) { exit 0 } else { exit 2 }");
+    }
+
     /// <summary>Whether an in-process session should be started again: it ended by itself or failed (for example
     /// across standby). One Windows refused stays refused; one that is still starting is left alone.</summary>
     internal static bool ShouldRevive(bool running, bool denied, bool failed, bool stopped) => !running && !denied && (failed || stopped);

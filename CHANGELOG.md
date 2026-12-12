@@ -12,6 +12,15 @@ behaviour; a patch version (0.x.y) only fixes things.
   location, monitor, hotkeys, game processes, program paths and addresses of shortcuts, notes, checklists, picture
   folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
   complete backup.
+- Setup: the screen step warns when Windows maps the touch to another screen than the chosen panel, with the link to
+  Windows' touch assignment right there.
+- The troubleshooting report also names the Windows edition, build, processor and system architecture, the makers of
+  the processor and graphics chip (makers only, no models) and whether a touch screen is mapped to each monitor.
+- Windows contrast themes: level bars (drives, batteries, checklists, meters, playback progress) get an outline and the
+  system highlight colour, and switches look different when on; before, levels could disappear and switches looked
+  the same either way.
+- A new profile starts with **Reduce motion** on when Windows' animation effects are off, and with a 12-hour clock
+  where the region uses one. Existing profiles are not changed.
 
 ### Changed
 
@@ -107,6 +116,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   afterwards. Keyboard shortcut tiles send their keys to the program you used before EmberDeck and ask once per key
   combination each time EmberDeck runs instead of on every tap (multi-step actions and tiles set to
   **Confirm before running** still ask every time).
+- **Enable** FPS (installation just for you) reported success as soon as Windows' permission prompt was confirmed,
+  even when adding the account to "Performance Log Users" failed (seen with some Microsoft and work accounts). The
+  account is now added by its ID, the membership is checked, and a failure says so and points to the installation for
+  all users.
 
 ## [0.25.2] - 2026-12-12
 

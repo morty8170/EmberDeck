@@ -276,6 +276,45 @@ public sealed class WindowsCompatibilityTests
         Assert.False(LauncherService.ConfirmedBefore(script));
     }
 
+    /// <summary>The troubleshooting report names edition, build, architecture, hardware makers and touch, but only as
+    /// short known values: no model names or other free text from the registry.</summary>
+    [Fact]
+    public void DiagnosticsNameHardwareMakersOnly()
+    {
+        Assert.Equal("Intel", DiagnosticReport.Maker("GenuineIntel"));
+        Assert.Equal("AMD", DiagnosticReport.Maker("AuthenticAMD"));
+        Assert.Equal("AMD", DiagnosticReport.Maker("Advanced Micro Devices, Inc."));
+        Assert.Equal("NVIDIA", DiagnosticReport.Maker("NVIDIA"));
+        Assert.Equal("Microsoft", DiagnosticReport.Maker("Microsoft"));
+        Assert.Equal("other", DiagnosticReport.Maker("Some Vendor GmbH (serial 1234)"));
+        var facts = DiagnosticReport.SystemFacts();
+        foreach (var key in new[] { "edition", "build", "displayVersion", "osArchitecture", "processArchitecture", "cpuMaker", "gpuMakers", "touch" }) Assert.True(facts.ContainsKey(key), key);
+        foreach (var maker in facts["gpuMakers"]!.AsArray()) Assert.Contains(maker!.GetValue<string>(), new[] { "Intel", "AMD", "NVIDIA", "Qualcomm", "Microsoft", "other" });
+        var report = DiagnosticReport.Build(null, null, [], new { version = "1.0.0" }, new System.Text.Json.Nodes.JsonObject { ["edition"] = "Professional" });
+        Assert.Equal("Professional", report["system"]!["edition"]!.GetValue<string>());
+    }
+
+    /// <summary>"FPS freischalten" names the account by SID (Microsoft and work accounts), checks the membership afterwards
+    /// and reports it by exit code. The script is only parsed here (PowerShell's parser), never run.</summary>
+    [Fact]
+    public void FpsPermissionScriptUsesTheSidAndChecksTheResult()
+    {
+        const string sid = "S-1-12-1-1111111111-2222222222-3333333333-4444444444"; // shape of a work (Entra) account
+        var script = FpsService.PermitScript(sid);
+        Assert.Contains($"'{sid}'", script);
+        Assert.Contains("S-1-5-32-559", script);
+        Assert.Contains("exit 2", script);
+        Assert.Throws<InvalidDataException>(() => FpsService.PermitScript("S-1-5'; Remove-Item x; '"));
+        Assert.Throws<InvalidDataException>(() => FpsService.PermitScript("AzureAD\\Someone"));
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+        var parse = "$errors = $null; [void][System.Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + encoded + "')), [ref]$null, [ref]$errors); if ($errors.Count) { $errors | ForEach-Object { $_.Message }; exit 1 }";
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppPaths.PowerShell, "-NoProfile -NonInteractive -Command -") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true })!;
+        process.StandardInput.WriteLine(parse); process.StandardInput.Close();
+        var output = process.StandardOutput.ReadToEnd();
+        Assert.True(process.WaitForExit(30_000));
+        Assert.True(process.ExitCode == 0, "PowerShell parse errors: " + output);
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
 

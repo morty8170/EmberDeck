@@ -7,16 +7,40 @@ using Screen = System.Windows.Forms.Screen;
 namespace EmberDeck.Services;
 
 /// <param name="Scale">Windows display scaling of that monitor (1 = 100 %).</param>
-public record MonitorInfo(string Id, string DeviceName, bool Primary, int X, int Y, int Width, int Height, double Scale = 1, bool Portrait = false);
+/// <param name="Touch">Windows maps a touch digitizer to this monitor (Tablet PC settings → Setup).</param>
+public record MonitorInfo(string Id, string DeviceName, bool Primary, int X, int Y, int Width, int Height, double Scale = 1, bool Portrait = false, bool Touch = false);
 public static class MonitorService
 {
-    public static MonitorInfo[] Read() => Screen.AllScreens.Select(screen =>
+    public static MonitorInfo[] Read()
     {
-        var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
-        var id = EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !string.IsNullOrEmpty(device.DeviceId) ? device.DeviceId : screen.DeviceName;
-        var b = screen.Bounds;
-        return new MonitorInfo(id, screen.DeviceName, screen.Primary, b.X, b.Y, b.Width, b.Height, ScaleOf(b.X + b.Width / 2, b.Y + b.Height / 2), b.Height > b.Width);
-    }).ToArray();
+        var touch = TouchMonitors();
+        return Screen.AllScreens.Select(screen =>
+        {
+            var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
+            var id = EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !string.IsNullOrEmpty(device.DeviceId) ? device.DeviceId : screen.DeviceName;
+            var b = screen.Bounds;
+            var monitor = MonitorFromPoint(new PointNative { X = b.X + b.Width / 2, Y = b.Y + b.Height / 2 }, 2);
+            return new MonitorInfo(id, screen.DeviceName, screen.Primary, b.X, b.Y, b.Width, b.Height, ScaleOf(b.X + b.Width / 2, b.Y + b.Height / 2), b.Height > b.Width, touch.Contains(monitor));
+        }).ToArray();
+    }
+
+    /// <summary>Monitors that a touch digitizer is mapped to, as Windows reports it (read-only, no rights needed). The
+    /// setup warns when the panel's touch lands on another screen, the most common panel pitfall.</summary>
+    private static HashSet<IntPtr> TouchMonitors()
+    {
+        var result = new HashSet<IntPtr>();
+        try
+        {
+            uint count = 0;
+            if (!GetPointerDevices(ref count, null) || count is 0 or > 32) return result;
+            var devices = new PointerDeviceInfo[count];
+            if (!GetPointerDevices(ref count, devices)) return result;
+            foreach (var device in devices.Take((int)count))
+                if (device.Type == 3 && device.Monitor != IntPtr.Zero) result.Add(device.Monitor); // POINTER_DEVICE_TYPE_TOUCH
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        return result;
+    }
     private static double ScaleOf(int x, int y)
     {
         try { return GetDpiForMonitor(MonitorFromPoint(new PointNative { X = x, Y = y }, 2), 0, out var dpi, out _) == 0 && dpi > 0 ? Math.Round(dpi / 96d, 2) : 1; }
@@ -98,6 +122,8 @@ public static class MonitorService
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct DisplayDevice { public int Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description; public int Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceId; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key; }
     [StructLayout(LayoutKind.Sequential)] private struct PointNative { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] private struct RectNative { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct PointerDeviceInfo { public uint Orientation; public IntPtr Device; public uint Type; public IntPtr Monitor; public uint StartingCursorId; public ushort MaxContacts; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 520)] public string Product; }
+    [DllImport("user32.dll")] private static extern bool GetPointerDevices(ref uint count, [Out] PointerDeviceInfo[]? devices);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr handle, out RectNative rect);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct PhysicalMonitor { public IntPtr Handle; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevices(string name, uint index, ref DisplayDevice device, uint flags);
