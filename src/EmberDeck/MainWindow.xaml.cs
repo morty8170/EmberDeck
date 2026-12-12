@@ -489,33 +489,35 @@ public partial class MainWindow : Window
     }
     private static string[]? Labels(JsonNode args) => args["labels"]?.AsArray().Select(l => l?.GetValue<string>()).OfType<string>().Take(5).ToArray();
     /// <summary>State of the optional internet integrations for "Einstellungen → Integrationen" (never the keys themselves).</summary>
-    private object IntegrationStatus() => new
+    /// <param name="check">The result of a key check just made (market keys: checked, today's usage), else null.</param>
+    private object IntegrationStatus(object? check = null) => new
     {
         github = _github.RateStatus(), markets = MarketService.Status(), steam = _steam.Status(), spotify = _spotify.Status(),
-        discordText = new { enabled = _discordConnection.TextEnabled },
+        discordText = new { enabled = _discordConnection.TextEnabled }, check,
     };
     /// <summary>Stores or removes the key of one integration; keys go only into the Windows credential store.</summary>
     private async Task<object> SetIntegrationAsync(JsonNode args)
     {
         var remove = args["remove"]?.GetValue<bool>() == true;
+        object? check = null;
         switch (args["service"]?.GetValue<string>())
         {
             case "github": await _github.SetTokenAsync(remove ? null : args["key"]?.GetValue<string>()); break;
             case "coingecko":
             case "twelvedata":
                 {
-                    var name = args["service"]!.GetValue<string>() + "-key";
+                    // Format, test request with this key and storing happen in the service ("Speichern und prüfen").
+                    var service = args["service"]!.GetValue<string>();
                     var key = args["key"]?.GetValue<string>()?.Trim() ?? "";
-                    if (remove || key.Length == 0) CredentialStore.Delete(name);
-                    else if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace) || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) throw new InvalidDataException("Der Schlüssel hat ein unerwartetes Format.");
-                    else CredentialStore.Write(name, key);
+                    if (remove || key.Length == 0) CredentialStore.Delete(service + "-key");
+                    else check = await _markets.SaveKeyAsync(service, key);
                     break;
                 }
             case "steam": await _steam.ConfigureAsync(args); break;
             case "spotify": _spotify.Configure(args); break;
             default: throw new InvalidDataException("Unbekannte Integration.");
         }
-        return IntegrationStatus();
+        return IntegrationStatus(check);
     }
     private object SetPowerPlan(JsonNode args)
     {
@@ -742,6 +744,8 @@ public partial class MainWindow : Window
                 "ha.configure" => await ConfigureHaAsync(args),
                 "ha.test" => await _ha.TestAsync(),
                 "ha.forget" => await ForgetHaAsync(),
+                "ha.certificate" => await HomeAssistantService.CertificateAsync(args["url"]?.GetValue<string>() ?? ""),
+                "ha.trust" => await TrustHaCertificateAsync(args),
                 "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
                 "ha.call" => await _ha.CallAsync(args),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
@@ -977,6 +981,17 @@ public partial class MainWindow : Window
         if (AtomicFile.TryReadJson(path, "ha-config") is { } saved)
             foreach (var (key, value) in saved) if (!config.AsObject().ContainsKey(key)) config[key] = value?.DeepClone();
         await _ha.ConfigureAsync(config, token); AtomicFile.WriteAllText(path, config.ToJsonString()); return true;
+    }
+    /// <summary>Confirms the certificate fingerprint the person compared (sha256) or forgets it (null) for the saved
+    /// address, then connects again with it; the rules are in HomeAssistantService.Trust.</summary>
+    private async Task<object> TrustHaCertificateAsync(JsonNode args)
+    {
+        var path = AppPaths.FilePath("home-assistant.json");
+        var config = AtomicFile.TryReadJson(path, "ha-config") ?? throw new InvalidDataException("Zuerst die Verbindung mit dieser Adresse speichern.");
+        var pin = HomeAssistantService.Trust(config, args["url"]?.GetValue<string>() ?? "", args["sha256"]?.GetValue<string>());
+        AtomicFile.WriteAllText(path, config.ToJsonString());
+        if (config["enabled"]?.GetValue<bool>() == true) await _ha.ConfigureAsync(config, null);
+        return new { certificate = pin };
     }
     /// <summary>Disconnects Home Assistant and deletes the saved token. Address and state rules stay for a later connect.
     /// The token goes only after the configuration says "off", so no file is left with "on" but without a token.</summary>

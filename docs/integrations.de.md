@@ -65,6 +65,13 @@ Bereichen von Home Assistant gibt es noch nicht.
 - `https://` ist vorzuziehen. Einfaches `http://` funktioniert nur für Adressen im lokalen Netzwerk (private
   IP-Adressen, Kurznamen und Namen mit `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` oder `.fritz.box`;
   EmberDeck weist darauf hin); öffentliche `http://`-Adressen werden abgelehnt.
+- **Eigenes (selbst signiertes) Zertifikat:** Windows vertraut ihm nicht, die Verbindung meldet deshalb *Zertifikat
+  nicht vertraut*. Unter **Einstellungen → Home Assistant** zeigt **Zertifikat prüfen** den SHA-256-Fingerabdruck des
+  Zertifikats. Vergleiche ihn mit dem, den dein Browser für Home Assistant zeigt (Schloss-Symbol), und wähle
+  **Diesem Zertifikat vertrauen** nur, wenn er genau übereinstimmt. EmberDeck nimmt dann genau dieses Zertifikat für
+  genau diese Adresse an; ein neues Zertifikat (etwa nach einer Erneuerung) wird mit *Das Zertifikat hat sich
+  geändert* abgelehnt, bis du es erneut bestätigst. **Bestätigung entfernen** macht es rückgängig. Zertifikate, denen
+  Windows vertraut, brauchen keine Bestätigung.
 - **Token löschen und trennen** entfernt den Token von deinem PC. Um ihn ganz zu widerrufen, lösche ihn zusätzlich in
   Home Assistant.
 
@@ -140,8 +147,10 @@ und dem Live-Status.
 
 **Sicherheit:** Client-ID und Secret liegen in der Windows-Anmeldeinformationsverwaltung. EmberDeck spricht mit
 Discord nur über die lokale Verbindung auf deinem PC (und prüft, dass sie zu deinem Windows-Konto gehört) und mit
-`discord.com`, um den Zugang abzurufen. Dein persönlicher Discord-Zugang wird nie verwendet, und nichts geht an
-andere Dienste. **Entfernen** löscht die gespeicherte Anwendung; im Developer Portal kannst du sie ebenfalls löschen.
+`discord.com`, um den Zugang abzurufen, und das nur, solange die Discord-App läuft. Dein persönlicher Discord-Zugang
+wird nie verwendet, und nichts geht an andere Dienste. Lehnt Discord die Anwendung wiederholt ab, wartet EmberDeck
+zwischen den Versuchen länger (bis zu 10 Minuten); erneutes Speichern der Verbindung versucht es sofort.
+**Entfernen** löscht die gespeicherte Anwendung; im Developer Portal kannst du sie ebenfalls löschen.
 
 **Grenzen:** Ohne Anwendung kann EmberDeck Discord öffnen, zeigt aber keinen Sprachkanal. (Ist der Spiele-Launcher
 *Console* installiert und hat er eine eigene Discord-Anwendung in Windows gespeichert, nutzt EmberDeck diese, bis du
@@ -188,8 +197,8 @@ lehnt die lokale Verbindung ab. EmberDeck einmal schließen und normal starten (
 
 ## SteamGridDB (Spielcover)
 
-**Was du bekommst:** Cover und breite Bilder für Spiele, die im Steam-Ordner kein eigenes Bild haben, zum Beispiel
-Epic-Games-Titel. Optional; Steam-Spiele haben ihre Bilder auch ohne.
+**Was du bekommst:** Cover und breite Bilder für Spiele, für die Steam kein Bild hat, zum Beispiel Epic-Games-Titel.
+Optional; Steam-Spiele haben ihre Bilder auch ohne.
 
 1. Auf [steamgriddb.com](https://www.steamgriddb.com/) mit deinem Steam-Konto anmelden.
 2. Unter **Profil → Preferences → API** einen Schlüssel erstellen und kopieren.
@@ -197,7 +206,9 @@ Epic-Games-Titel. Optional; Steam-Spiele haben ihre Bilder auch ohne.
    und **Schlüssel speichern** wählen.
 
 Fehlende Cover erscheinen danach nach und nach von selbst. Der Schlüssel liegt nur in der
-Windows-Anmeldeinformationsverwaltung; SteamGridDB erfährt nur die Namen der Spiele, für die ein Cover fehlt.
+Windows-Anmeldeinformationsverwaltung. Mit deinem Schlüssel erfährt SteamGridDB die Titel deiner Spiele aus anderen
+Launchern (und deren SteamGridDB-IDs) und die App-IDs von Steam-Spielen nur dann, wenn weder der lokale Steam-Cache
+noch Steams Bildserver ein Bild hat. Gefundene Bilder bleiben auf diesem PC und werden nicht erneut abgefragt.
 
 ## GitHub
 
@@ -259,6 +270,10 @@ Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderun
   Schlüssel (**Twelve-Data-Schlüssel**). Der kostenlose Plan gilt für die persönliche Nutzung und umfasst vor allem
   US-Börsen; Kurse können verzögert sein. Das Widget nennt Quelle und Zeitpunkt jedes Werts und kennzeichnet
   verzögerte Kurse und geschlossene Börsen.
+- **Speichern und prüfen** schickt mit dem neuen Schlüssel eine kostenlose Testanfrage (bei CoinGecko die
+  Statusabfrage, bei Twelve Data die Nutzungsabfrage, die keine Credits kostet) und speichert ihn nur, wenn der Dienst
+  ihn annimmt; bei Twelve Data nennt die Meldung die heute noch verfügbaren Abfragen. Ohne Internetverbindung lässt
+  sich ein neuer Schlüssel nicht speichern.
 - Kurswarnungen werden nur geprüft, während das Widget aktualisiert; sie ersetzen keine Warnung deines Brokers.
 
 ## Steam-Freunde

@@ -14,6 +14,7 @@
 | Medium | MCP form/URL elicitation not fully supported | Only a visible decline or cancel; never accepted automatically |
 | Medium | Discord voice features need your own Discord application | Without it, no voice, mute or participant status is shown; the pop-out is experimental. Discord officially reserves its local interface for approved applications and may suspend an own application (the Developer Portal shows why) |
 | Low | Discord stream notification (someone starts "Go Live") not built | Checked: whether Discord reports stream starts over the local interface needs a live test; watching cannot be started from outside Discord, a stream window could only be moved and sized once opened, and only all of Discord can be muted |
+| Low | HTTPS with Home Assistant's own certificate not yet tried against a real installation | Reading the certificate, confirming its fingerprint, connecting with it and refusing a changed one are tested against local TLS test servers with a self-signed certificate. Comparing the fingerprint is up to you; plain `http://` in the local network stays possible (with a warning) |
 | Medium | Home Assistant finer control (brightness, colour temperature, fan speed, covers, thermostats, media players) not yet tried against a real installation | Services and checks follow Home Assistant's documented services and attributes and are tested with fixtures. Room groups from Home Assistant areas are not built; a room still needs one tile per device |
 | Low | Discord volume controls not yet tried live | Microphone, speaker and per-member volume and mute follow Discord's documented voice commands and are tested for their checked values only; member settings apply only to your own Discord client |
 | Low | Key combination shortcuts: punctuation keys and the number pad's Enter are not available | Their virtual keys differ between keyboard layouts. Keys never reach a window that runs as administrator (Windows UIPI); EmberDeck reports that instead |
@@ -70,6 +71,11 @@
 - Unreleased: Audio profiles could not be used as a step of a shortcut's action chain.
 - Unreleased: Spotify error answers that were not JSON showed a parser message instead of the last list.
 - Unreleased: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
+- Unreleased: An access token Spotify refused before it ran out showed "Please connect again", although a renewed token
+  worked.
+- Unreleased: **Save and check** stored CoinGecko and Twelve Data keys without checking them.
+- Unreleased: The settings and documentation said SteamGridDB only learned games without a cover, while it was asked
+  for nearly every installed Steam game; Steam games now use Steam's own pictures first.
 - Unreleased: Falling back to the previous profile version happened silently, and two saves later the unreadable file
   was gone; now it is announced and the file is kept.
 - Unreleased: A profile saved just under 2 MB could be unreadable at the next start (the indented file is larger).

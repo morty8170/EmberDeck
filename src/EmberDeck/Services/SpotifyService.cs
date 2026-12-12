@@ -227,12 +227,7 @@ public sealed partial class SpotifyService : IDisposable
         lock (_paused)
             if (_paused.TryGetValue(endpoint, out var pausedUntil) && pausedUntil > DateTimeOffset.UtcNow)
                 throw new InvalidDataException(PauseMessage(pausedUntil, DateTimeOffset.UtcNow));
-        var token = await AccessAsync();
-        using var request = new HttpRequestMessage(method, "https://api.spotify.com/v1/" + path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
-        else if (method != HttpMethod.Get) request.Content = new StringContent("", Encoding.UTF8, "application/json");
-        using var response = await _http.SendAsync(request);
+        using var response = await SendAuthorizedAsync(method, path, body);
         if (response.StatusCode == HttpStatusCode.NoContent || response.StatusCode == HttpStatusCode.Accepted) return null;
         var bytes = await SafeHttp.ReadLimitedAsync(response.Content, 3_000_000);
         if (response.IsSuccessStatusCode) return bytes.Length == 0 ? null : JsonNode.Parse(bytes);
@@ -254,6 +249,26 @@ public sealed partial class SpotifyService : IDisposable
             throw new InvalidDataException(PauseMessage(now + wait, now));
         }
         throw SpotifyRefused.Create(response.StatusCode, ErrorMessage(response.StatusCode));
+    }
+
+    /// <summary>Sends a Web API request with the access token. A token Spotify refuses before it expires (changed rights,
+    /// revoked) is renewed once and the request sent again (a refused request did nothing); only a second refusal reaches
+    /// the caller, which then asks the person to connect again.</summary>
+    private async Task<HttpResponseMessage> SendAuthorizedAsync(HttpMethod method, string path, object? body)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var token = await AccessAsync();
+            using var request = new HttpRequestMessage(method, "https://api.spotify.com/v1/" + path);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+            else if (method != HttpMethod.Get) request.Content = new StringContent("", Encoding.UTF8, "application/json");
+            var response = await _http.SendAsync(request);
+            if (response.StatusCode != HttpStatusCode.Unauthorized || attempt > 0) return response;
+            response.Dispose();
+            // Dropped only if no other request has renewed it meanwhile; parallel requests then share one renewal.
+            if (_access?.Value == token) _access = null;
+        }
     }
 
     /// <summary>A response body as JSON, or null when it is empty or not JSON.</summary>

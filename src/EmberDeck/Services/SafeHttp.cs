@@ -19,11 +19,18 @@ public static class SafeHttp
     /// (simulated responses: 429, 401, time-outs, broken JSON). Never set by the app itself.</summary>
     internal static readonly AsyncLocal<Func<HttpMessageHandler>?> TestHandler = new();
 
-    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true)
+    /// <summary>Most a client keeps in memory for an answer that is read completely before it is handed over (the
+    /// largest expected one, a Steam library, has a few megabytes). Pictures, feeds and downloads are read as they
+    /// arrive, with their own limits.</summary>
+    public const int MaxBuffered = 16_000_000;
+
+    /// <param name="certificate">Own certificate check for this client only (Home Assistant: Windows trust or the one
+    /// confirmed fingerprint); null keeps Windows' check.</param>
+    public static HttpClient Create(bool publicOnly, TimeSpan timeout, bool redirects = true, System.Net.Security.RemoteCertificateValidationCallback? certificate = null)
     {
         if (TestHandler.Value is { } fake)
         {
-            var test = new HttpClient(fake()) { Timeout = timeout };
+            var test = new HttpClient(fake()) { Timeout = timeout, MaxResponseContentBufferSize = MaxBuffered };
             test.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
             return test;
         }
@@ -33,7 +40,8 @@ public static class SafeHttp
             PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(8),
         };
         if (publicOnly) GuardPublic(handler);
-        var client = new HttpClient(handler) { Timeout = timeout };
+        if (certificate != null) handler.SslOptions.RemoteCertificateValidationCallback = certificate;
+        var client = new HttpClient(handler) { Timeout = timeout, MaxResponseContentBufferSize = MaxBuffered };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         return client;
     }

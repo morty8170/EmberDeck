@@ -31,7 +31,7 @@ public sealed partial class DiscordConnection
         {
             if (_textEnabled == value) return;
             _textEnabled = value; _textRefused = false;
-            _pipe?.Dispose(); _pipe = null; _retry = default;
+            _pipe?.Dispose(); _pipe = null; _retry = default; _refusals = 0;
         }
     }
 

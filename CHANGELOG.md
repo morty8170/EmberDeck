@@ -53,6 +53,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   temperature or speed; covers, thermostats and media players open their controls with a tap (position, target
   temperature and mode, play/pause, skip, volume). Only what the device reports is offered, every value is checked
   before Home Assistant is called, and garage doors, gates, doors and locks are never offered.
+- Home Assistant (optional): HTTPS with Home Assistant's own (self-signed) certificate. **Settings → Home Assistant →
+  Check certificate** shows its SHA-256 fingerprint; after you compared it, **Trust this certificate** lets EmberDeck
+  accept exactly this certificate for exactly this address, so the token no longer has to cross the home network over
+  plain `http://`. A changed certificate is refused until you confirm it again; there is no general "ignore certificate
+  errors".
 - Edit mode: **Discard** in the menu bar brings back the Home pages as they were when editing began (a second tap
   confirms).
 - Widget settings: **Position and size** moves and resizes a widget in steps (column, row, width, height), with the
@@ -266,16 +271,30 @@ behaviour; a patch version (0.x.y) only fixes things.
   while the browser sign-in waits opens the same page instead of failing with "port in use".
 - Home Assistant: an entity whose every change is reported notifies at most once a minute; further changes follow in
   one notice with the latest state.
+- Home Assistant (optional): **Home switches** are only updated when a device changed in what EmberDeck shows (state,
+  name, brightness and the other values of the finer control); changes such as a light's colour or a timestamp no
+  longer send the whole switch list to the interface, and several changes within a quarter of a second arrive as one
+  update.
+- Spotify (optional): when Spotify refuses the access token before it runs out (for example after its permissions
+  changed), EmberDeck renews it once and asks again; "Please connect again" only appears when Spotify refuses the new
+  token too.
 - Media: Apple Music and Amazon Music are named as such instead of "Media player"; the position bar can be moved with
   the arrow keys (5 s), Home and End.
 - Discord: a followed text channel keeps receiving new messages after a quiet reconnect; cached avatars are limited in
   memory and deleted after 90 days without use.
+- Discord (optional): EmberDeck first looks for the running Discord app and only then asks discord.com for access, so
+  a closed Discord costs no request. When Discord keeps refusing the application (wrong client ID or secret, another
+  account), each new attempt waits longer, up to 10 minutes; saving the Discord connection again tries at once.
 - **Batteries** widget: when one source fails (for example Bluetooth), the widget names it instead of its devices
   silently missing; disconnected devices no longer warn from their last level.
 - **Picture frame**: large photos are scaled while they are read (much less memory); in folders with more than 5000
   pictures the frame says that it shows 5000.
 - Game artwork comes first from Steam's own cache on this PC; SteamGridDB covers are only taken for a matching title;
   old artwork of games no longer installed is cleaned up after 30 days.
+- Game artwork (optional SteamGridDB key): Steam games now take Steam's own public pictures before SteamGridDB, which
+  is asked only for Steam games Steam has no picture for and for games of other launchers. The settings and
+  documentation said SteamGridDB only learned the names of games without a cover, while it was asked for nearly every
+  installed Steam game; they now say what SteamGridDB learns.
 - Network widget: shows the adapter Windows uses for the internet (not the one with the fastest link, for example
   with a VPN); "network total" no longer counts virtual adapters twice.
 - Sleep timer: "after this track" says when the track length is unknown (up to 1 hour); if EmberDeck ends during a
@@ -354,6 +373,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   loaded list.
 - Spotify (optional): while Spotify did not answer (offline, or a pause Spotify asked for), the heart showed an error
   message every 30 seconds. It now simply stays away until Spotify answers; errors appear only after tapping it.
+- **Markets** (optional keys): **Save and check** stored CoinGecko and Twelve Data keys without checking them, so a
+  typo only showed up later in the widget. Saving now sends one free test request with the new key and stores it only
+  when the provider accepts it; for Twelve Data the message says how many requests are left today.
 - When `profile.json` could not be read and the previous version was loaded, nothing said so and two saves later the
   unreadable file (perhaps from a newer version) was gone; now a message names the time of the loaded state and the
   file is kept as `profile.unreadable-…json`.
@@ -587,6 +609,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The protection against requests into the home network also recognises IPv6 addresses that carry a local IPv4
   address (NAT64 as in IPv6-only networks and some mobile hotspots, 6to4, the old IPv4-compatible form) and refuses
   Teredo. Discord avatars and activity pictures now load only from public addresses, like the other online services.
+- Weather, place search, SteamGridDB answers and Discord's access token are now read with a size limit as they
+  arrive, also when the server does not say how large the answer is, and no online service can make EmberDeck keep
+  more than 16 MB of one answer in memory.
 - WebView2 settings from environment variables (`WEBVIEW2_*`, for example a debugging port set for development) are
   ignored by the published app, so they cannot open a way for other programs to control the interface.
 - The EmberDeck service answers FPS requests only about programs of the asking account's own Windows session.

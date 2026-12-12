@@ -63,6 +63,12 @@ device class), locks and alarm panels are never offered. Room groups from Home A
 - `https://` addresses are preferred. Plain `http://` works only for local network addresses (private IP addresses, short
   names and names ending in `.local`, `.lan`, `.home.arpa`, `.internal`, `.localdomain` or `.fritz.box`; EmberDeck warns
   you); public `http://` addresses are refused.
+- **Own (self-signed) certificate:** Windows does not trust it, so the connection reports *Certificate not trusted*.
+  Under **Settings → Home Assistant**, **Check certificate** shows the certificate's SHA-256 fingerprint. Compare it
+  with the one your browser shows for Home Assistant (padlock icon) and choose **Trust this certificate** only if it
+  matches exactly. EmberDeck then accepts exactly this certificate for exactly this address; a new certificate (for
+  example after a renewal) is refused with *The certificate has changed* until you confirm it again. **Remove
+  confirmation** undoes it. Certificates Windows trusts need no confirmation.
 - **Delete token and disconnect** removes the token from your PC. To revoke it
   completely, also delete it in Home Assistant.
 
@@ -140,8 +146,10 @@ you create your own (free) Discord application once:
 
 **Security:** the Client ID and secret are stored in the Windows Credential Manager. EmberDeck talks to Discord only
 through Discord's local connection on your PC (it checks that it belongs to your Windows account) and to
-`discord.com` to get its access token. It never uses a personal Discord token, and nothing is sent to other services.
-**Remove** deletes the stored application; you can also delete the application in the Developer Portal.
+`discord.com` to get its access token, and only while the Discord app is running. It never uses a personal Discord
+token, and nothing is sent to other services. If Discord keeps refusing the application, EmberDeck waits longer
+between attempts (up to 10 minutes); saving the connection again tries at once. **Remove** deletes the stored
+application; you can also delete the application in the Developer Portal.
 
 **Limits:** without an application, EmberDeck can open Discord but shows no voice state. (If the game launcher
 *Console* is installed and has its own Discord application stored in Windows, EmberDeck uses that one until you enter
@@ -291,11 +299,13 @@ FPS with 1 % and 0.1 % lows and frame time.
   so (or why not). The membership stays after uninstalling; remove it with
   `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator, or in Computer
   Management.
-- **Artwork:** Steam games use Steam's public images. With an optional free [SteamGridDB](https://www.steamgriddb.com/)
-  API key (**Settings → Integrations**, or the guide page **Guide: game covers from SteamGridDB**) EmberDeck fetches
-  covers and wide artwork for more games: sign in on steamgriddb.com with Steam, create a key under
-  **Profile → Preferences → API** and paste it. The key is stored in the Windows Credential Manager; SteamGridDB only
-  learns the names of games that lack a cover.
+- **Artwork:** Steam games use the pictures in Steam's local cache, then Steam's public images. With an optional free
+  [SteamGridDB](https://www.steamgriddb.com/) API key (**Settings → Integrations**, or the guide page
+  **Guide: game covers from SteamGridDB**) EmberDeck fetches covers and wide artwork for more games: sign in on
+  steamgriddb.com with Steam, create a key under **Profile → Preferences → API** and paste it. The key is stored in the
+  Windows Credential Manager. With your key, SteamGridDB learns the titles of games from other launchers (and their
+  SteamGridDB IDs), and the app IDs of Steam games only when Steam itself has no picture for them. Pictures that were
+  found stay on this PC and are not asked for again.
 
 ## Hardware sensors
 
@@ -392,6 +402,9 @@ results appear while you type, each with its current price and change; **+** add
 - **Shares, ETFs and indices** come from [Twelve Data](https://twelvedata.com/) and need a free key (**Twelve Data
   key**). The free plan is for personal use and covers mainly US exchanges; prices can be delayed. The widget names the
   source and the time of each value and marks delayed prices and closed markets.
+- **Save and check** sends one free test request with the new key (CoinGecko's status check, Twelve Data's usage
+  query, which costs no credits) and stores the key only when the provider accepts it; for Twelve Data the message
+  says how many requests are left today. Without an internet connection a new key cannot be saved.
 - Price alerts are checked only while the widget refreshes, so they are not a replacement for an exchange's own alerts.
 
 ## Steam friends

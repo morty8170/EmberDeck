@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -71,13 +73,29 @@ internal sealed class FakeHomeAssistant : IAsyncDisposable
     public Func<JsonNode, object?> CallResult { get; set; } = call => new { id = call["id"]!.GetValue<int>(), type = "result", success = true, result = new { } };
     public int EntityEvents;
     public ConcurrentQueue<Session> Sessions { get; } = new();
-    public Uri Url { get; }
+    /// <summary>With a certificate the server speaks HTTPS (TLS before the WebSocket handshake).</summary>
+    public X509Certificate2? Certificate { get; init; }
+    private readonly int _port;
+    public Uri Url => new($"{(Certificate != null ? "https" : "http")}://127.0.0.1:{_port}");
 
     public FakeHomeAssistant()
     {
         _listener.Start();
-        Url = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}");
+        _port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _ = AcceptAsync();
+    }
+
+    /// <summary>A self-signed certificate like Home Assistant's own. SChannel needs a stored key for a server certificate;
+    /// without PersistKeySet .NET removes that key again when the certificate is disposed.</summary>
+    internal static X509Certificate2 SelfSigned(string name = "homeassistant.local")
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName(name);
+        request.CertificateExtensions.Add(names.Build());
+        using var ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        return X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pfx), null);
     }
 
     private async Task AcceptAsync()
@@ -100,7 +118,13 @@ internal sealed class FakeHomeAssistant : IAsyncDisposable
         {
             try
             {
-                var stream = client.GetStream();
+                Stream stream = client.GetStream();
+                if (Certificate != null)
+                {
+                    var tls = new SslStream(stream);
+                    await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = Certificate }, _stop.Token);
+                    stream = tls;
+                }
                 var head = new StringBuilder();
                 var one = new byte[1];
                 while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal) && await stream.ReadAsync(one, _stop.Token) == 1) head.Append((char)one[0]);
@@ -112,7 +136,7 @@ internal sealed class FakeHomeAssistant : IAsyncDisposable
                 Sessions.Enqueue(session);
                 await RunAsync(session);
             }
-            catch (Exception ex) when (ex is IOException or WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { }
+            catch (Exception ex) when (ex is IOException or WebSocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException or System.Security.Authentication.AuthenticationException) { }
         }
     }
 

@@ -155,6 +155,11 @@ export const enHost: Record<string, string> = {
   "Ungültige Home-Assistant-Adresse.": "Invalid Home Assistant address.",
   "Für öffentliche Home-Assistant-Adressen ist HTTPS erforderlich.": "Public Home Assistant addresses need HTTPS.",
   "Home Assistant ist nicht verbunden.": "Home Assistant is not connected.",
+  "Home Assistant: Das Zertifikat hat sich geändert. Den neuen Fingerabdruck in den Einstellungen prüfen und bestätigen.": "Home Assistant: the certificate has changed. Check and confirm the new fingerprint in the settings.",
+  "Zuerst die Verbindung mit dieser Adresse speichern.": "Save the connection with this address first.",
+  "Ein Zertifikat gibt es nur bei einer https://-Adresse.": "Only an https:// address has a certificate.",
+  "Ungültiger Zertifikat-Fingerabdruck.": "Invalid certificate fingerprint.",
+  "Home Assistant hat kein Zertifikat gezeigt.": "Home Assistant did not present a certificate.",
   "Unbekannte oder nicht schaltbare Entität.": "Unknown entity or one that cannot be switched.",
   "Home-Assistant-Anmeldung fehlgeschlagen.": "Home Assistant sign-in failed.",
   "Home Assistant hat die Verbindung geschlossen.": "Home Assistant closed the connection.",
@@ -305,6 +310,11 @@ export const enHost: Record<string, string> = {
   "Limit des kostenlosen Plans erreicht, gleich wieder.": "Free plan limit reached, back shortly.",
   "Twelve Data lehnt den Schlüssel ab.": "Twelve Data rejects the key.",
   "Dieser Wert ist im kostenlosen Plan nicht enthalten.": "This value is not included in the free plan.",
+  // Checking a new market key before it is stored ("Speichern und prüfen").
+  "CoinGecko lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.": "CoinGecko rejects this key. It was not saved.",
+  "Twelve Data lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.": "Twelve Data rejects this key. It was not saved.",
+  "Twelve Data hat den Schlüssel nicht bestätigt. Er wurde nicht gespeichert.": "Twelve Data did not confirm the key. It was not saved.",
+  "Schlüssel nicht gespeichert: {reason}": "Key not saved: {reason}",
   "Zeitüberschreitung.": "Timeout.",
   // Shared reasons of failed integration requests (ServiceErrors); {service} is the integration's name.
   "Zeitüberschreitung: {service} antwortet nicht.": "Time-out: {service} does not answer.",

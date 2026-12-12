@@ -112,6 +112,7 @@ import { ModeTriggerFields } from "./ModeTriggerSettings";
 import { ChainAudioSteps } from "./ChainAudioSteps";
 import { labels, languages, locale, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
 import { IntegrationGuide } from "./IntegrationGuide";
+import { HaCertificate, type CertificatePin } from "./HaCertificate";
 import { FeatureSettings } from "./FeatureSettings";
 import { OnlineServices } from "./Integrations";
 import { ConnectedBanner, SavedSecret, SecretField } from "./ServiceStatus";
@@ -866,7 +867,7 @@ export function SettingsDialog({
   const [displayId, setDisplayId] = useState(profile.settings.displayId);
   const [fullscreen, setFullscreen] = useState(profile.settings.fullscreen);
   const [autostart, setAutostart] = useState<boolean | null>(null);
-  const [ha, setHa] = useState({
+  const [ha, setHa] = useState<{ enabled: boolean; url: string; entities: string; token: string; certificate?: CertificatePin | null }>({
     enabled: false,
     url: "",
     entities: "",
@@ -906,7 +907,7 @@ export function SettingsDialog({
     void run<{
       autostartEnabled: boolean;
       autostartAvailable?: boolean;
-      ha?: { enabled: boolean; url: string; entities: string[] };
+      ha?: { enabled: boolean; url: string; entities: string[]; certificate?: CertificatePin | null };
     }>("settings.read").then((result) => {
       if (result) {
         setAutostart(result.autostartAvailable === false ? null : result.autostartEnabled);
@@ -1408,7 +1409,7 @@ export function SettingsDialog({
               </label>
               {/^http:\/\//i.test(ha.url.trim()) && (
                 <p className="info-box" role="note">
-                  {t("Ohne HTTPS gehen Token und Meldungen unverschlüsselt durch dein Netzwerk. Wenn Home Assistant HTTPS anbietet, die Adresse mit https:// eintragen.")}</p>
+                  {t("Ohne HTTPS gehen Token und Meldungen unverschlüsselt durch dein Netzwerk. Wenn Home Assistant HTTPS anbietet (auch mit eigenem Zertifikat), die Adresse mit https:// eintragen.")}</p>
               )}
               <label className="field">
                 {t("Long-Lived Access Token")}<input
@@ -1420,6 +1421,7 @@ export function SettingsDialog({
                 />
               </label>
               </>}
+              {/^https:\/\//i.test(ha.url.trim()) && <HaCertificate url={ha.url.trim()} pinned={ha.certificate} onPinned={(certificate) => setHa({ ...ha, certificate })} />}
               <label className="field">
                 {t("Zusätzlich jede Zustandsänderung melden (optional, eine Entitäts-ID pro Zeile)")}<textarea
                   value={ha.entities}
@@ -1861,7 +1863,7 @@ function IntegrationSettings() {
     {!status ? <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p> : <>
       {status.games.steamGridDb && !status.games.invalidKey && <ConnectedBanner title={t("SteamGridDB ist eingerichtet")} detail={t("Fehlende Spielcover kommen von SteamGridDB.")} />}
       {status.games.steamGridDb && status.games.invalidKey && <p className="info-box" role="alert">{t("SteamGridDB lehnt den gespeicherten Schlüssel ab. Bis ein neuer Schlüssel gespeichert ist, fragt EmberDeck SteamGridDB nicht mehr.")}</p>}
-      <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, danach von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
+      <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, dann von Steam und nur für Spiele ohne Steam-Bild von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
       {!status.games.steamGridDb && <>
         <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
         <button className="secondary-button" onClick={() => openGuidePage("steamgriddb")}><BookOpen size={16} />{t("Anleitung: Spielcover von SteamGridDB")}</button>

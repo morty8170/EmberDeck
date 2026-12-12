@@ -39,14 +39,16 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         if (string.IsNullOrWhiteSpace(storedToken)) throw new InvalidDataException("Home-Assistant-Zugangstoken fehlt.");
         var entities = (config["entities"] as JsonArray ?? []).Select(x => x!.GetValue<string>()).Where(x => x.Length < 256).ToHashSet(StringComparer.Ordinal);
         var rules = ParseRules(config["stateNotifications"]);
-        Connect(uri, storedToken, entities, rules);
+        Connect(uri, storedToken, entities, rules, PinnedCertificate(config["certificate"], uri));
     }
 
-    /// <summary>Starts the connection loop (also used by the tests with a local test server, without the token store).</summary>
-    internal void Connect(Uri uri, string token, HashSet<string> entities, StateRule[] rules)
+    /// <summary>Starts the connection loop (also used by the tests with a local test server, without the token store).
+    /// <paramref name="pinned"/>: the certificate fingerprint confirmed for this https address.</summary>
+    internal void Connect(Uri uri, string token, HashSet<string> entities, StateRule[] rules, string? pinned = null)
     {
         _stop?.Cancel();
         _token = token;
+        _pinned = pinned; _certificateChanged = false;
         _httpBase = new UriBuilder(uri) { Scheme = uri.Scheme == "wss" ? "https" : "http", Path = "/" }.Uri;
         _stop = new CancellationTokenSource();
         var generation = Interlocked.Increment(ref _generation);
@@ -145,17 +147,42 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     private readonly SortedDictionary<string, JsonObject> _controls = new(StringComparer.Ordinal);
     private readonly HashSet<string> _excludedControls = new(StringComparer.Ordinal);
     private Uri? _httpBase; private string? _token;
-    // Home network client (Home Assistant usually is local); no redirects, so the token never follows one elsewhere.
-    private readonly System.Net.Http.HttpClient _http = SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(10), redirects: false);
+    // Home network client (Home Assistant usually is local); no redirects, so the token never follows one elsewhere. Its
+    // certificate check is the connection's own (Windows trust, or the confirmed fingerprint), so it is made on first use.
+    private System.Net.Http.HttpClient? _client;
+    private System.Net.Http.HttpClient Http => LazyInitializer.EnsureInitialized(ref _client, () => SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(10), redirects: false, certificate: AcceptCertificate));
     public event Action? ControlsChanged;
     private static bool Controllable(string entity) => ControlDomains.Contains(entity.Split('.')[0]) || entity.StartsWith("calendar.", StringComparison.Ordinal);
-    private void StoreControl(JsonNode? state)
+    /// <summary>Stores a control from a full state; true when the control list changed.</summary>
+    private bool StoreControl(JsonNode? state)
     {
         var entity = Text(state?["entity_id"]);
-        if (entity.Length == 0 || !Controllable(entity)) return;
-        if (Excluded(entity, state!["attributes"])) { _excludedControls.Add(entity); _controls.Remove(entity); return; }
+        if (entity.Length == 0 || !Controllable(entity)) return false;
+        if (Excluded(entity, state!["attributes"])) { _excludedControls.Add(entity); return _controls.Remove(entity); }
         _excludedControls.Remove(entity);
-        _controls[entity] = Control(entity, Text(state["state"]), Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, KeepAttributes(state["attributes"]));
+        return SetControl(entity, Control(entity, Text(state["state"]), Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, KeepAttributes(state["attributes"])));
+    }
+    /// <summary>True when the control is new or differs in what EmberDeck shows: state, name or a kept attribute (other
+    /// attributes, such as a light's colour or a timestamp, are not kept and change nothing).</summary>
+    private bool SetControl(string entity, JsonObject control)
+    {
+        if (_controls.TryGetValue(entity, out var before) && JsonNode.DeepEquals(before, control)) return false;
+        _controls[entity] = control;
+        return true;
+    }
+    /// <summary>Changes within this time reach the interface as one update (a dimmer or a scene sends several in a row).</summary>
+    internal TimeSpan ControlsBatch { get; set; } = TimeSpan.FromMilliseconds(250);
+    private int _controlsPending;
+    private void ControlsTouched()
+    {
+        if (Interlocked.Exchange(ref _controlsPending, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(ControlsBatch);
+            // Cleared before the event: a change while the interface reads the list schedules the next update.
+            Volatile.Write(ref _controlsPending, 0);
+            ControlsChanged?.Invoke();
+        });
     }
     /// <summary>The switches and their states; empty once the connection has been down for 30 seconds (or after
     /// disconnecting), so built widgets never show old states as current.</summary>
@@ -217,8 +244,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     {
         using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, new Uri(_httpBase!, $"api/calendars/{Uri.EscapeDataString(calendar)}?start={Uri.EscapeDataString(start.ToString("O"))}&end={Uri.EscapeDataString(end.ToString("O"))}"));
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token);
-        using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
-        using var response = await _http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        using var limit = new CancellationTokenSource(SafeHttp.Deadline(Http));
+        using var response = await Http.SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, limit.Token);
         if (!response.IsSuccessStatusCode) throw new System.Net.Http.HttpRequestException(ServiceErrors.Status(response.StatusCode, "Home Assistant"));
         return JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 2_000_000, limit.Token)) as JsonArray ?? throw new InvalidDataException("Antwort von Home Assistant ist nicht lesbar.");
     }
@@ -306,7 +333,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             using var socket = new ClientWebSocket();
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
             socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(15);
+            socket.Options.RemoteCertificateValidationCallback = AcceptCertificate;
             var connected = false;
+            _certificateChanged = false; // each attempt names its own reason
             try
             {
                 Status = "Verbinde …"; Changed?.Invoke();
@@ -362,8 +391,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     var data = message["event"]?["data"]; var entity = data?["entity_id"]?.GetValue<string>();
                     if (entity != null && Controllable(entity))
                     {
-                        lock (_controlsGate) { if (data!["new_state"] is JsonNode next) StoreControl(next); else _controls.Remove(entity); }
-                        ControlsChanged?.Invoke();
+                        bool changed;
+                        lock (_controlsGate) changed = data!["new_state"] is JsonNode next ? StoreControl(next) : _controls.Remove(entity);
+                        if (changed) ControlsTouched();
                     }
                     if (entity == null || !entities.Contains(entity)) continue;
                     var current = data!["new_state"]; var previous = data["old_state"];
@@ -379,7 +409,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             {
                 // A readable reason: address not found, connection refused (port), certificate not trusted, time-out …
                 Log.Error("home-assistant", ex);
-                Status = ex is InvalidOperationException or MessageTooLargeException ? ex.Message : connected ? "Verbindung zu Home Assistant unterbrochen." : ServiceErrors.Describe(ex, "Home Assistant");
+                Status = ex is InvalidOperationException or MessageTooLargeException ? ex.Message : connected ? "Verbindung zu Home Assistant unterbrochen." : _certificateChanged ? CertificateChanged : ServiceErrors.Describe(ex, "Home Assistant");
                 _disconnectedAt ??= DateTimeOffset.UtcNow;
                 Changed?.Invoke();
                 if (ex is MessageTooLargeException) tooLarge = true;
@@ -412,10 +442,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             {
                 lock (_controlsGate)
                 {
-                    if (Excluded(entity, state?["a"])) { _excludedControls.Add(entity); _controls.Remove(entity); }
-                    else { _excludedControls.Remove(entity); _controls[entity] = Control(entity, value, name, KeepAttributes(state?["a"])); }
+                    if (Excluded(entity, state?["a"])) { _excludedControls.Add(entity); controls |= _controls.Remove(entity); }
+                    else { _excludedControls.Remove(entity); controls |= SetControl(entity, Control(entity, value, name, KeepAttributes(state?["a"]))); }
                 }
-                controls = true;
             }
         }
         foreach (var (entity, diff) in change?["c"] as JsonObject ?? [])
@@ -432,10 +461,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     _controls.TryGetValue(entity, out var before);
                     var attributes = KeepAttributes(plus?["a"], before?["attributes"] as JsonObject, diff?["-"]?["a"]);
                     // An excluded cover stays out even when a change does not repeat its device class.
-                    if (_excludedControls.Contains(entity) || Excluded(entity, attributes)) { _excludedControls.Add(entity); _controls.Remove(entity); }
-                    else _controls[entity] = Control(entity, value ?? known?.State ?? "", name, attributes);
+                    if (_excludedControls.Contains(entity) || Excluded(entity, attributes)) { _excludedControls.Add(entity); controls |= _controls.Remove(entity); }
+                    else controls |= SetControl(entity, Control(entity, value ?? known?.State ?? "", name, attributes));
                 }
-                controls = true;
             }
             if (value == null || !entities.Contains(entity) || value == known?.State || value is "unknown" or "unavailable") continue;
             var seconds = Number(plus?["lu"]) ?? Number(plus?["lc"]);
@@ -444,7 +472,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         }
         foreach (var removed in change?["r"] as JsonArray ?? [])
             if (Text(removed) is { Length: > 0 } entity) { watched.Remove(entity); lock (_controlsGate) controls |= _controls.Remove(entity); }
-        if (controls) ControlsChanged?.Invoke();
+        if (controls) ControlsTouched();
     }
     // ---------- Reported entities: at most one notice per entity and minute ----------
     // A sensor that changes often would otherwise create a notice (and a write of the notification file) per change.
@@ -506,5 +534,5 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     /// <summary>Wait after a message larger than <see cref="MaxMessage"/> before the next attempt.</summary>
     internal static readonly TimeSpan TooLargeWait = TimeSpan.FromMinutes(5);
     internal sealed class MessageTooLargeException() : IOException("Home-Assistant-Nachricht ist zu groß.");
-    public void Dispose() { _stop?.Cancel(); _stop?.Dispose(); _http.Dispose(); }
+    public void Dispose() { _stop?.Cancel(); _stop?.Dispose(); _client?.Dispose(); }
 }
