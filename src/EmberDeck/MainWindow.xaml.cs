@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly MusicService _music;
     private readonly BackgroundService _backgrounds = new();
     private readonly ProfileSlots _slots = new();
+    private readonly ProfileReferences _references = new();
     private readonly HotkeyService _hotkeys;
     private bool _discordProbe;
     private readonly AudioService _audio = new();
@@ -636,7 +637,15 @@ public partial class MainWindow : Window
             else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
         }
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _photos.Prune(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); _slots.DailyBackup(json); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); _slots.DailyBackup(json); return true; }
+    /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
+    /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
+    private void PruneUnused(string json)
+    {
+        if (!_references.Due(DateTime.UtcNow) || _references.Collect(json) is not { } saved) return;
+        _backgrounds.Prune(saved);
+        _photos.Prune(saved);
+    }
     /// <summary>Installed font families (names only), for the interface and clock font choice.</summary>
     private static string[] Fonts() => System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).Where(n => n.Length is > 0 and <= 100 && n.IndexOfAny(['"', '\'', ';', '{', '}', '<', '>', '(', ')', '\\']) < 0).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
     private object ExportTheme(JsonNode node)

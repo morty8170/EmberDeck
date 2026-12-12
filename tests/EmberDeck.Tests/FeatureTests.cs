@@ -207,7 +207,7 @@ public sealed class PhotoTests
             Directory.Delete(Path.Combine(folder, "pics"), true);
             Assert.False(JsonOptions.Node(photos.List("0123456789abcdef"))["found"]!.GetValue<bool>());
             // Sources no saved profile uses are forgotten (after the grace period).
-            photos.Prune("{}");
+            photos.Prune(new ProfileReferences(Path.Combine(folder, "empty")).Collect("{}")!);
             Assert.NotNull(JsonNode.Parse(File.ReadAllText(registry))!["0123456789abcdef"]);
         }
         finally { Directory.Delete(folder, true); }

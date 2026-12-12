@@ -1,0 +1,93 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+
+namespace EmberDeck.Tests;
+
+/// <summary>Clean-ups of own backgrounds and picture frame folders keep everything another saved profile state uses.</summary>
+public sealed class ProfileReferenceTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "emberdeck-refs-" + Guid.NewGuid().ToString("N"));
+
+    public ProfileReferenceTests() => Directory.CreateDirectory(_root);
+    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
+
+    private string Media(string name, DateTime created)
+    {
+        var folder = Path.Combine(_root, "backgrounds");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, name);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        File.SetCreationTimeUtc(path, created);
+        return path;
+    }
+
+    [Fact]
+    public void Background_of_another_profile_or_a_backup_survives_a_save()
+    {
+        var old = DateTime.UtcNow.AddDays(-3);
+        var otherProfile = Media("20261201-other.mp4", old);
+        var inBackup = Media("20261202-backup.jpg", old);
+        var inUnreadable = Media("20261203-kept.png", old);
+        var unused = Media("20261204-unused.jpg", old);
+        var fresh = Media("20261205-fresh.jpg", DateTime.UtcNow.AddHours(-2));
+        Directory.CreateDirectory(Path.Combine(_root, "profiles"));
+        File.WriteAllText(Path.Combine(_root, "profiles", "abc123.json"), """{"settings":{"background":{"url":"https://media.emberdeck.local/20261201-other.mp4"}}}""");
+        Directory.CreateDirectory(Path.Combine(_root, "backups"));
+        File.WriteAllText(Path.Combine(_root, "backups", "profile-2026-12-01.json"), """{"url":"https://media.emberdeck.local/20261202-backup.jpg"}""");
+        File.WriteAllText(Path.Combine(_root, "profile.unreadable-20261201-101010.json"), "{ broken https://media.emberdeck.local/20261203-kept.png");
+
+        var saved = new ProfileReferences(_root).Collect("""{"version":1,"layouts":{}}""");
+        Assert.NotNull(saved);
+        BackgroundService.PruneFolder(Path.Combine(_root, "backgrounds"), saved, DateTime.UtcNow);
+
+        Assert.True(File.Exists(otherProfile));
+        Assert.True(File.Exists(inBackup));
+        Assert.True(File.Exists(inUnreadable));
+        Assert.True(File.Exists(fresh)); // younger than the 24 h grace period (undo history of a session)
+        Assert.False(File.Exists(unused));
+    }
+
+    [Fact]
+    public void Nothing_is_collected_when_a_saved_state_cannot_be_read()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "profiles"));
+        var slot = Path.Combine(_root, "profiles", "locked.json");
+        File.WriteAllText(slot, "{}");
+        using (File.Open(slot, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Null(new ProfileReferences(_root).Collect("{}"));
+        Assert.NotNull(new ProfileReferences(_root).Collect("{}"));
+    }
+
+    [Fact]
+    public void Clean_up_runs_at_most_once_an_hour()
+    {
+        var references = new ProfileReferences(_root);
+        var now = DateTime.UtcNow;
+        Assert.True(references.Due(now));
+        Assert.False(references.Due(now.AddMinutes(30)));
+        Assert.True(references.Due(now.AddMinutes(61)));
+    }
+
+    [Fact]
+    public void Picture_frame_folder_of_another_profile_is_not_forgotten()
+    {
+        var registry = Path.Combine(_root, "photos.json");
+        File.WriteAllText(registry, JsonSerializer.Serialize(new Dictionary<string, PhotoService.Source>
+        {
+            ["0123456789abcdef"] = new(Path.Combine(_root, "pics"), null, "pics", DateTimeOffset.UtcNow.AddDays(-2)),
+            ["fedcba9876543210"] = new(Path.Combine(_root, "old"), null, "old", DateTimeOffset.UtcNow.AddDays(-2)),
+            ["00000000aaaaaaaa"] = new(Path.Combine(_root, "new"), null, "new", DateTimeOffset.UtcNow.AddHours(-1)),
+        }, JsonOptions.Default));
+        Directory.CreateDirectory(Path.Combine(_root, "profiles"));
+        File.WriteAllText(Path.Combine(_root, "profiles", "abc123.json"), """{"widgets":[{"type":"photo","sourceId":"0123456789abcdef"}]}""");
+
+        var photos = new PhotoService(registry);
+        photos.Prune(new ProfileReferences(_root).Collect("""{"version":1,"layouts":{}}""")!);
+
+        var kept = JsonNode.Parse(File.ReadAllText(registry))!.AsObject();
+        Assert.True(kept.ContainsKey("0123456789abcdef"));
+        Assert.True(kept.ContainsKey("00000000aaaaaaaa"));
+        Assert.False(kept.ContainsKey("fedcba9876543210"));
+    }
+}

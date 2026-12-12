@@ -83,13 +83,17 @@ public sealed partial class BackgroundService
     private static IEnumerable<string> Images(string folder) =>
         Directory.EnumerateFiles(folder).Where(f => ImageTypes.Contains(Path.GetExtension(f).ToLowerInvariant())).Order(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Removes copied pictures/videos that no profile setting or theme uses any more.</summary>
-    public void Prune(string profileJson)
+    /// <summary>Removes copied pictures/videos that no saved profile state (any profile, backup, kept unreadable
+    /// profile) uses any more and that are older than the grace period.</summary>
+    public void Prune(ProfileReferences.Saved saved) => PruneFolder(_mediaFolder, saved, DateTime.UtcNow);
+
+    internal static void PruneFolder(string folder, ProfileReferences.Saved saved, DateTime utcNow)
     {
         try
         {
-            foreach (var file in Directory.EnumerateFiles(_mediaFolder))
-                if (!profileJson.Contains(Uri.EscapeDataString(Path.GetFileName(file)), StringComparison.Ordinal) && File.GetCreationTimeUtc(file) < DateTime.UtcNow.AddMinutes(-10))
+            if (!Directory.Exists(folder)) return;
+            foreach (var file in Directory.EnumerateFiles(folder).ToList())
+                if (!saved.Uses(Uri.EscapeDataString(Path.GetFileName(file))) && File.GetCreationTimeUtc(file) < utcNow - ProfileReferences.Grace)
                     File.Delete(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("backgrounds-prune", ex); }

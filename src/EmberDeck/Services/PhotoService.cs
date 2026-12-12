@@ -121,13 +121,13 @@ public sealed class PhotoService
         { return new { name = Path.GetFileNameWithoutExtension(file), taken = (long?)null, width = 0, height = 0 }; }
     }
 
-    /// <summary>Forgets chosen folders and files no widget of the saved profile uses any more (after 10 minutes, so a
-    /// fresh choice that is not applied yet survives).</summary>
-    public void Prune(string profileJson)
+    /// <summary>Forgets chosen folders and files that no saved profile state (any profile, backup, kept unreadable
+    /// profile) uses any more, after the grace period, so a fresh choice and the undo history survive.</summary>
+    public void Prune(ProfileReferences.Saved saved)
     {
         lock (_gate)
         {
-            var unused = _sources.Where(kv => !profileJson.Contains(kv.Key, StringComparison.Ordinal) && DateTimeOffset.UtcNow - kv.Value.Added > TimeSpan.FromMinutes(10)).Select(kv => kv.Key).ToList();
+            var unused = _sources.Where(kv => !saved.Uses(kv.Key) && DateTimeOffset.UtcNow - kv.Value.Added > ProfileReferences.Grace).Select(kv => kv.Key).ToList();
             if (unused.Count == 0) return;
             foreach (var id in unused) _sources.Remove(id);
             Save();

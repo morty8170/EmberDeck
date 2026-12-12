@@ -31,7 +31,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `pending-requests.json` | Offene Freigaben von Codex/Claude mit der **genauen Aktion** (Befehle, Dateipfade), damit du weißt, was du freigibst; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
 | `emberdeck.log` | Fehlertyp, Bereich, Zeit; keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
 | `updates\` | Installer, Prüfsummenliste und Signatur eines von dir gestarteten Updates; das nächste Update ersetzt sie | Benutzerprofil |
-| `backgrounds\`, `backgrounds.json` | Kopien gewählter Hintergrundbilder/-videos, Pfad des Diashow-Ordners | Benutzerprofil |
+| `backgrounds\`, `backgrounds.json` | Kopien gewählter Hintergrundbilder/-videos (bleiben, solange ein Profil, eine Tagessicherung oder ein aufbewahrtes unlesbares Profil sie nutzt, mindestens 24 Stunden), Pfad des Diashow-Ordners | Benutzerprofil |
 | `artwork\`, `discord-icons\`, `media-last.json` | Spielcover, Discord-Symbole, zuletzt gespielte Medienquelle (Cache) | Benutzerprofil |
 | `claude-bridge\`, `claude-hooks\`, `claude-limits-mcp.json` | Hook-Skripte und kurzlebige Plugin-Ordner für Claude Code | Benutzerprofil |
 | `webview\` | Cache und Speicher der eingebetteten Oberfläche (WebView2) | Benutzerprofil |

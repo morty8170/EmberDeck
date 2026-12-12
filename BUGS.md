@@ -41,6 +41,9 @@
 
 ## Fixed
 
+- Unreleased: Switching profiles, restoring a backup or starting over deleted the own backgrounds (copied pictures and
+  videos) and forgot the picture frame folders of the other profiles; the clean-up only looked at the profile being
+  saved.
 - Unreleased: Narrow Media widgets let their buttons run past the card's edge, and in English the timer kept "+1
   minute" on small cards; two CSS rules matched the German button labels only.
 - Unreleased: The deck stuck out of a portrait 1080 × 1920 panel (cut off on the right) when that panel used another

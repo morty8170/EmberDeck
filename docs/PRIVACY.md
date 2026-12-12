@@ -30,7 +30,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `pending-requests.json` | Open approvals from Codex or Claude Code with the **exact action** (commands, file paths), so you know what you approve; after a restart only shown as outdated | Your Windows user profile, plain text |
 | `emberdeck.log` | Error type, area and time; no prompts, commands or credentials | Your Windows user profile |
 | `updates\` | The installer, checksum list and signature of an update you started; replaced by the next update | Your Windows user profile |
-| `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds, game covers, Discord icons, last played track (cache) | Your Windows user profile |
+| `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds (kept as long as any profile, daily backup or kept unreadable profile still uses them, at least 24 hours), game covers, Discord icons, last played track (cache) | Your Windows user profile |
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
 | `webview\` | Cache and storage of the embedded interface (WebView2) | Your Windows user profile |
 | `backgrounds.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |

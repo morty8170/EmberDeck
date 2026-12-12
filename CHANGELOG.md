@@ -6,6 +6,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- Own backgrounds (copied pictures and videos) and picture frame folders of other profiles were removed when you
+  switched profiles, restored a backup or started over: the clean-up only looked at the profile being saved. It now
+  keeps everything any profile, daily backup or kept unreadable profile still uses, waits 24 hours before removing a
+  fresh choice, runs at most once an hour and removes nothing when one of these files cannot be read.
+
 ## [0.25.2] - 2026-12-12
 
 ### Fixed
