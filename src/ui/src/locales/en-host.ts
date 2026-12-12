@@ -186,6 +186,8 @@ export const enHost: Record<string, string> = {
   "Die Laufwerksdaten antworten gerade nicht.": "Drive data is not answering right now.",
   "Token ungültig": "Token invalid",
   "Home Assistant lehnt den gespeicherten Token ab. In den Einstellungen einen neuen Long-Lived Access Token eintragen.": "Home Assistant refuses the saved token. Enter a new long-lived access token in the settings.",
+  "Meldungen aus Home Assistant nicht abonniert": "Notifications from Home Assistant not subscribed",
+  "Home Assistant erlaubt das Ereignis „emberdeck_notification“ nur mit dem Token eines Administrators. Schalter, Kalender und Regeln laufen weiter; für Meldungen einen Token eines Administrator-Benutzers eintragen.": "Home Assistant allows the event “emberdeck_notification” only with an administrator's token. Switches, calendars and rules keep working; for notifications, enter a token of an administrator user.",
   "Home Assistant hat nicht rechtzeitig geantwortet.": "Home Assistant did not answer in time.",
   "Home Assistant kennt diesen Dienst nicht.": "Home Assistant does not know this service.",
   "Keine Berechtigung in Home Assistant. Gehört der Token einem Benutzer mit Zugriff?": "No permission in Home Assistant. Does the token belong to a user with access?",

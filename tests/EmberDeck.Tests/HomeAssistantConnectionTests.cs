@@ -140,6 +140,29 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         _ = ha;
     }
 
+    /// <summary>A token without administrator rights may not subscribe to EmberDeck's own event: the connection stays,
+    /// switches and live updates keep running, nothing reconnects, and one notification names the cause.</summary>
+    [Fact]
+    public async Task ARefusedOwnEventKeepsSwitchesConnected()
+    {
+        await using var server = Server();
+        server.OwnEventRefused = true;
+        var (ha, notes, waits) = Start(server.Url);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && server.EntityEvents == 1 && ha.ControlsSnapshot().Count == 2 && ha.NotificationsRefused);
+        await Task.Delay(400); // with 30 ms between tries a refused subscription would have reconnected many times
+        Assert.Equal(1, server.Connections);
+        Assert.Empty(waits);
+        Assert.Equal("Verbunden", ha.Status);
+        Assert.Single(notes.Read(), n => n.Title == "Meldungen aus Home Assistant nicht abonniert");
+        Assert.DoesNotContain(notes.Read(), n => n.Title == "Verbindung unterbrochen");
+        // Switching still works over the same connection.
+        await server.Sessions.Single().SendAsync(new
+        {
+            id = 2, type = "event", @event = new { c = new Dictionary<string, object> { ["light.desk"] = new Dictionary<string, object> { ["+"] = new { s = "off", lc = 1_700_000_100.0 } } } },
+        });
+        await FakeScope.Until(() => ControlState(ha, "light.desk") == "off");
+    }
+
     [Fact]
     public async Task StartsTheBackOffAgainOnlyAfterTheStatesArrived()
     {

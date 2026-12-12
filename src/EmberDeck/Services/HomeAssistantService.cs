@@ -328,6 +328,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     {
         var attempt = 0;
         var tooLarge = false;
+        NotificationsRefused = false; // another token may be allowed to subscribe
         while (!stop.IsCancellationRequested)
         {
             using var socket = new ClientWebSocket();
@@ -372,7 +373,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                         if (id is { } callId && _calls.TryRemove(callId, out var call)) { call.TrySetResult(message); continue; }
                         if (id == 2 && message["success"]?.GetValue<bool>() != true && Text(message["error"]?["code"]) == "unknown_command")
                         { await SendLockedAsync(socket, new { id = 4, type = "subscribe_events", event_type = "state_changed" }, stop); continue; }
-                        if (message["success"]?.GetValue<bool>() != true && id is 1 or 2 or 4) throw new InvalidOperationException("Home-Assistant-Abonnement abgelehnt.");
+                        if (id == 1 && message["success"]?.GetValue<bool>() != true) { EventsRefused(); continue; }
+                        if (message["success"]?.GetValue<bool>() != true && id is 2 or 4) throw new InvalidOperationException("Home-Assistant-Abonnement abgelehnt.");
                         if (id is 2 or 4) attempt = 0; // states known and live updates running: the connection is stable
                         if (id == 3 && message["result"] is JsonArray all)
                         {
@@ -420,6 +422,20 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             try { await Task.Delay(tooLarge ? TooLargeWait : RetryWait(attempt), stop); } catch (OperationCanceledException) { break; }
             tooLarge = false;
         }
+    }
+
+    /// <summary>True once Home Assistant refused the subscription to EmberDeck's own event (its permissions let only
+    /// administrators subscribe to custom events). Optional: switches, calendars and rules keep running.</summary>
+    public bool NotificationsRefused { get; private set; }
+    /// <summary>The refused own event (id 1) does not end the connection; the person learns once a day why notifications
+    /// from Home Assistant do not arrive.</summary>
+    private void EventsRefused()
+    {
+        if (NotificationsRefused) return;
+        NotificationsRefused = true;
+        Log.Warn("home-assistant", new UnauthorizedAccessException("subscribe_events " + EventType));
+        notifications.Add("ha-events-refused:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 86400, "Home Assistant", "Meldungen aus Home Assistant nicht abonniert",
+            "Home Assistant erlaubt das Ereignis „emberdeck_notification“ nur mit dem Token eines Administrators. Schalter, Kalender und Regeln laufen weiter; für Meldungen einen Token eines Administrator-Benutzers eintragen.");
     }
 
     /// <summary>The entities EmberDeck follows live: controllable ones (switch widget, calendars), the ones whose every
