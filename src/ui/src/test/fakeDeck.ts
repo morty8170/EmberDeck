@@ -1,0 +1,93 @@
+// Component tests (happy-dom): a stand-in for DeckContext with a profile that really changes. update and replace apply
+// the change (checked like the provider does, one undo step each) and render the subscribed components again; run,
+// toast and the other host actions are spies, so the WebView bridge is never reached. Fixtures are invented.
+//
+//   vi.mock("./DeckContext", async (original) => ({ ...(await original()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
+//   import { fakeDeck } from "./test/fakeDeck";   // fakeDeck.reset({ profile }) in beforeEach
+import { useSyncExternalStore } from "react";
+import { vi } from "vitest";
+import type { DeckActions, DeckStatus } from "../DeckContext";
+import { commit, defaultProfile, redo, undo, validateProfile, type History } from "../profile";
+import { createSnapshotStore, emptySnapshot } from "../snapshotStore";
+import type { Profile, Snapshot } from "../types";
+
+type Run = (method: string, args?: unknown) => Promise<unknown>;
+type Toast = (text: string, action?: { label: string; run: () => void }) => void;
+
+let history: History<Profile> = { past: [], present: defaultProfile(), future: [] };
+let saving = "";
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+const emit = () => { for (const listener of listeners) listener(); };
+const setHistory = (next: History<Profile>) => { history = next; emit(); };
+let store = createSnapshotStore(emptySnapshot);
+
+function createActions() {
+  const toast = vi.fn<Toast>();
+  return {
+    run: vi.fn<Run>(async () => undefined),
+    toast,
+    update: vi.fn((change: (p: Profile) => void) => {
+      const next = structuredClone(history.present);
+      change(next);
+      try { setHistory(commit(history, validateProfile(next))); }
+      catch (error) { toast((error as Error).message); }
+    }),
+    replace: vi.fn((profile: Profile) => {
+      try { setHistory(commit(history, validateProfile(profile))); return true; }
+      catch (error) { toast((error as Error).message); return false; }
+    }),
+    undo: vi.fn(() => setHistory(undo(history))),
+    redo: vi.fn(() => setHistory(redo(history))),
+    restartHistory: vi.fn(() => setHistory({ past: [], present: history.present, future: [] })),
+    setEditing: vi.fn(),
+    clearLoadError: vi.fn(),
+    dismissToast: vi.fn(),
+    setSnapshot: vi.fn((snapshot: Snapshot) => store.set(snapshot)),
+    patchSnapshot: vi.fn((patch: Partial<Snapshot>) => store.set({ ...store.get(), ...patch })),
+  };
+}
+let actions = createActions();
+const status: DeckStatus = { ready: true, connected: true, version: "0.0.0-test", app: null, loadError: "", initError: "" };
+const inbox = { requests: [], notifications: [] };
+const toastState = { message: "", messageAction: null, toasts: [] };
+
+export const fakeDeck = {
+  /** Fresh profile, live data and spies for the next test. */
+  reset({ profile = defaultProfile(), snapshot = emptySnapshot }: { profile?: Profile; snapshot?: Snapshot } = {}) {
+    history = { past: [], present: validateProfile(profile), future: [] };
+    saving = "";
+    store = createSnapshotStore(snapshot);
+    actions = createActions();
+    emit();
+  },
+  get profile() { return history.present; },
+  get history() { return history; },
+  get actions() { return actions; },
+  setSaving(text: string) { saving = text; emit(); },
+};
+
+function useHistory() { return useSyncExternalStore(subscribe, () => history); }
+function useSnapshotOfStore() {
+  const current = useSyncExternalStore(subscribe, () => store);
+  return useSyncExternalStore(current.subscribe, current.get);
+}
+/** The hooks of DeckContext, reading the fake above. */
+export const fakeDeckHooks = {
+  useDeckActions: () => actions as unknown as DeckActions,
+  useProfile: () => useHistory().present,
+  useHistory,
+  useSaving: () => useSyncExternalStore(subscribe, () => saving),
+  useDeckStatus: () => status,
+  useInbox: () => inbox,
+  useToastState: () => toastState,
+  useSnapshotStore: () => useSyncExternalStore(subscribe, () => store),
+  useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(useSnapshotOfStore()),
+  useSnapshotOf: () => useSnapshotOfStore(),
+  useDeck: () => {
+    const state = useHistory();
+    const snapshot = useSnapshotOfStore();
+    const text = useSyncExternalStore(subscribe, () => saving);
+    return { ...(actions as unknown as DeckActions), ...status, ...inbox, ...toastState, profile: state.present, history: state, saving: text, snapshot };
+  },
+};
