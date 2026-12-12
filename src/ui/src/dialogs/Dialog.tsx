@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, X } from "lucide-react";
 import { DialogBoundary } from "../ErrorBoundary";
 import { GlassSurface } from "../GlassSurface";
-import { isTopOverlay, registerOverlay, tabbable, topOverlay } from "../overlayStack";
+import { isTopOverlay, keepTabInside, registerOverlay, topOverlay } from "../overlayStack";
 import { BrandMark } from "../Splash";
 import { t } from "../i18n";
 
@@ -68,24 +68,8 @@ export function Dialog({
         event.stopImmediatePropagation();
         closeRef.current();
       }
-      if (event.key === "Tab") {
-        const items = tabbable(root.current);
-        if (!items.length) {
-          event.preventDefault();
-          return;
-        }
-        const first = items[0], last = items.at(-1)!;
-        const active = document.activeElement;
-        // Focus outside this layer (e.g. left behind in the dialog below) comes back in with the next Tab.
-        const outside = active === root.current || !root.current.contains(active);
-        if (event.shiftKey && (active === first || outside)) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && (active === last || outside)) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
+      // Focus left outside this layer (e.g. in the dialog below) comes back in with the next Tab.
+      if (event.key === "Tab") keepTabInside(root.current, event);
     };
     document.addEventListener("keydown", key);
     return () => {
