@@ -170,6 +170,11 @@ details {
 summary {
   font-size: calc(12px * var(--font-scale));
   padding: 12px 0;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: #d7cadf;
 }
 .input-action {
   display: flex;

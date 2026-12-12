@@ -120,11 +120,10 @@
 
 .mixer-all-toggle { margin: 6px auto 0; display: block; }
 
-/* Hardware widget, 0.20.1: sizes follow the space of each CPU/GPU/RAM card (its own container), so the values are
+/* Hardware widget, 0.20.1: sizes follow the space of each CPU/GPU/RAM card (its own container, spacing.css), so the values are
    large in every widget size and never cut off; temperature and memory sit under the value over the full card width
    and may wrap onto a second line instead of being cut. The list layout (own sensors) gets larger values as well. */
 .app .widget .default-sensors.graphs { align-content: stretch; }
-.app .widget .default-sensors.graphs .sensor-row { container: sensor-row / size; min-height: 0; }
 .app .widget .default-sensors.graphs .sensor-caption strong { font-size: calc(clamp(24px, min(26cqi, 24cqh), 52px) * var(--font-scale)); }
 .app .widget .default-sensors.graphs .sensor-caption > span { font-size: calc(clamp(13px, min(10cqi, 9cqh), 19px) * var(--font-scale)); }
 .app .widget .default-sensors.graphs .sensor-detail.ram { white-space: nowrap; display: block; font-size: calc(clamp(12px, min(11.5cqi, 11cqh), 24px) * var(--font-scale)); }

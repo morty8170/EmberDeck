@@ -124,7 +124,6 @@
 .discord-connect button { justify-content: center; }
 .discord-channels { display: flex; flex-direction: column; gap: 7px; }
 .discord-window-tools { margin-top: 24px; }
-summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; color: #d7cadf; }
 
 .app .media-player-large .media-title { justify-self: stretch; }
 @container (max-width: 430px) {

@@ -1,8 +1,7 @@
 /* Spacing system (16 px inside every card), sizes that follow the card, flat cards on small panels. */
 /* ===== Spacing system: 16 px inside every card on all sides, the same edge around the whole screen. ===== */
-/* Cards have gap/2 margin, so the outer edge is app padding + gap/2. The dock gets the same: one gap
-   below the cards and the same distance to the bottom edge as the cards have to the other edges. */
-.app .deck-dock { margin: calc(var(--card-gap, 12px) / 2) auto calc(var(--card-gap, 12px) / 2); }
+/* Cards have gap/2 margin, so the outer edge is app padding + gap/2. The dock gets the same (its rule in
+   new-widgets.css): one gap below the cards and the same distance to the bottom edge as the cards have to the other edges. */
 /* Heading icon and chevron line up with the card content (the 48 px tap target keeps its padding). */
 .app .widget-drag-handle .widget-open { margin-inline: -6px; }
 /* Clock: time and date are one centred group that always fits the card height. */
@@ -11,15 +10,13 @@
 /* Media without playback: the placeholder follows the card height so the label is not pushed to the edge. */
 .app .widget .media-rest-art { width: clamp(44px, min(42%, 49cqh), 120px); }
 /* System values: same padding on every side; the columns never exceed the card. */
-.app .widget .default-sensors.graphs .sensor-row { padding: clamp(8px, 8.3cqh, 16px); height: 100%; box-sizing: border-box; overflow: hidden; }
+.app .widget .default-sensors.graphs .sensor-row { padding: clamp(8px, 8.3cqh, 16px); height: 100%; box-sizing: border-box; overflow: hidden; container: sensor-row / size; min-height: 0; }
 /* Quick controls: 16 px like the other cards once the card is high enough. */
 .app .widget .quick-controls { padding: clamp(8px, 8.3cqh, 16px); }
 /* Digits carry empty space above their top edge; lift the group so the visible gaps above and below match. */
 .app .widget .clock-digits { margin-top: -.1em; }
 /* Discord: the profile row takes the height its (scaled) text needs instead of a fixed 52 px. */
 .app .discord-panel.compact:has(> .discord-room) { grid-template-rows: auto minmax(100px, 1fr) auto; }
-.app .widget .discord-profile span { margin-top: 2px; line-height: 1.2; }
-.app .widget .discord-profile strong { line-height: 1.15; }
 /* Weather: sizes follow the card like the other widgets (base sizes were 8-10 px). */
 .app .widget .weather-content { gap: clamp(6px, 4.4cqh, 16px); }
 .app .widget .weather-now { gap: clamp(10px, 3.4cqw, 20px); }

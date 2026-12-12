@@ -8,7 +8,7 @@
 .eq-bars.mini { height: 14px; color: var(--accent); }
 
 /* ---------- media page ---------- */
-.np-page { --np-tint: var(--accent); position: relative; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--page-gap, 12px); }
+.np-page { --np-tint: var(--accent); position: relative; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--page-gap, 12px); container: np-page / size; }
 .np-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; background: #120f14; pointer-events: none; }
 .np-backdrop img { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(48px) saturate(1.5) brightness(.7); transform: scale(1.05); animation: np-drift 38s ease-in-out infinite alternate; }
 .np-backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 30% 40%, transparent, #0008 70%), linear-gradient(180deg, #0003, #000a); }
@@ -75,7 +75,6 @@
 @media (max-width: 900px) { .np-strips { grid-template-columns: minmax(0, 1fr); } .np-output { display: none; } .np-play { width: 68px; height: 68px; } .np-skip { width: 52px; height: 52px; } }
 /* Portrait (the page taller than wide): the cover on top, title, timeline and controls below it, centred. Until 0.26
    the side-by-side player pushed the controls past the right edge on 600 × 1024 and 480 × 800 panels. */
-.np-page { container: np-page / size; }
 @container np-page (orientation: portrait) {
   .np-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-content: center;
     gap: clamp(12px, 2.6cqh, 28px); padding: clamp(18px, 5cqw, 34px) clamp(14px, 4cqw, 34px) calc(clamp(10px, 2cqh, 20px) + 6cqh); }

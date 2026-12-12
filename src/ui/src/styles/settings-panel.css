@@ -2,10 +2,8 @@
 /* ===== Settings that had no visible effect ===== */
 /* Card rounding: the glass surface set a fixed 25 px after the card rule; inner boxes follow the card. */
 .app .widget.glass-surface { border-radius: var(--card-radius); }
-.app .deck-dock { border-radius: calc(var(--card-radius) + 1px); }
 .app .deck-tile:not(.solo), .app .limits-agent, .app .mix-strip, .app .discord-room, .app .discord-switches button { border-radius: calc(var(--card-radius) * .72); }
-/* Menu bar opacity: the value is the background alpha (it was only mixed in at 31 %, so 40-100 % looked alike). */
-.app .deck-dock { background: linear-gradient(132deg, #fff5e512, #ffffff02 48%, #b4c6df08), rgb(from #17181f r g b / var(--glass-opacity)); }
+/* Menu bar opacity: the value is the dock's background alpha (new-widgets.css); reduced transparency makes it opaque. */
 .app.reduce-transparency .deck-dock { background: #221e25; }
 
 /* ===== Settings on the panel: menu on the left stays, the open area scrolls on its own ===== */

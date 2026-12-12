@@ -38,7 +38,7 @@
   .app .limits-agent { flex-direction: row; align-items: center; gap: 12px; padding: 5px 12px; }
   .app .limits-agent h4 { flex: 0 0 auto; width: 3.4em; text-align: left; }
   .app .limits-agent .limits-age { display: none; }
-  .app .limits-gauges { flex: 1 1 auto; height: 100%; }
+  .app .limits-gauges { flex: 1 1 auto; height: 100%; grid-template-columns: repeat(2, minmax(0, 240px)); justify-content: start; column-gap: 24px; }
   .app .limit-gauge { --ring: clamp(28px, calc((100cqh - 64px) / 2 - 10px), 76px); flex-direction: row; justify-content: flex-start; gap: 10px; }
   .app .limits-widget.single .limit-gauge { --ring: clamp(28px, calc(100cqh - 84px), 96px); }
   .app .limit-text { align-items: flex-start; text-align: left; }
@@ -81,7 +81,6 @@
 }
 /* Very wide flat cards: keep both windows of an agent together instead of spreading them apart. */
 @container deck-widget (max-height: 229px) {
-  .app .limits-gauges { grid-template-columns: repeat(2, minmax(0, 240px)); justify-content: start; column-gap: 24px; }
 }
 /* ===== Media card while nothing plays: the weather fills the card (header hidden, like the clock) ===== */
 .grid-stack:not(.editing) .widget:has(.media-weather) .widget-drag-handle { display: none; }

@@ -83,8 +83,7 @@ input[type=range] { min-height: 56px; }
 .widget-open::after { content: "›"; margin-left: auto; font-size: calc(24px * var(--font-scale)); color: var(--muted); }
 /* Media uses the same header as every other card (was 48 px). */
 .default-sensors.graphs { gap: 10px; }
-.default-sensors.graphs .sensor-row { background: linear-gradient(140deg,#ffffff07,transparent),#101b2be8; border-color: #ffffff25; padding: 20px 14px 12px; }
-.default-sensors.graphs .sensor-caption > span { font-size: calc(15px * var(--font-scale)); color: #dce5f2; }
+.default-sensors.graphs .sensor-row { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: center; background: linear-gradient(140deg,#ffffff07,transparent),#101b2be8; border-color: #ffffff25; padding: 20px 14px 12px; }
 .default-sensors.graphs .sensor-caption strong { line-height: 1; font-weight: 650; font-size: calc(clamp(28px,6cqw,44px) * var(--font-scale)); color: #f2f5fc; }
 .default-sensors.graphs .sensor-detail { display: block; font-size: calc(13px * var(--font-scale)); color: #c4cfdf; margin-top: 9px; }
 .sensor-issue { text-align: left; font-size: calc(12px * var(--font-scale)); color: var(--accent); min-height: 48px; line-height: 1.4; padding: 4px 0; margin-top: 4px; }

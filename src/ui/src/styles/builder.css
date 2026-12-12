@@ -32,7 +32,7 @@ button.cw-block { align-items: center; justify-content: center; text-align: cent
 button.cw-block:active { background: color-mix(in srgb, var(--block-color) 22%, transparent); }
 .cw-button-label { font-weight: 650; font-size: calc(clamp(13px, min(7cqh, 5cqw), 22px) * var(--font-scale)); }
 button.cw-block small { color: #d9ccd4; }
-.cw-toggle { flex-direction: row !important; gap: 10px !important; }
+.cw-toggle { flex-direction: row; gap: 10px; }
 .cw-switch { width: 46px; height: 26px; border-radius: 13px; background: #ffffff26; position: relative; flex: none; transition: background .2s; }
 .cw-switch > span { position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .cw-toggle.on .cw-switch { background: var(--block-color); }

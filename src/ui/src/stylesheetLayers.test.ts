@@ -7,7 +7,7 @@ import { cssRules, deadDeclarations } from "./test/cssRules";
 import { readStyle, styleFiles } from "./test/styles";
 
 /** !important declarations at the last consolidation; a new one needs a reason (and this number raised with it). */
-const IMPORTANT_LIMIT = 72;
+const IMPORTANT_LIMIT = 68;
 const files = styleFiles();
 const rules = files.flatMap((file) => cssRules(readStyle(file), file));
 

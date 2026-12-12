@@ -37,7 +37,7 @@
 .stepper > button { height: 52px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; display: grid; place-items: center; color: #f4ece8; }
 .stepper > button:disabled { opacity: .4; }
 .stepper > output { text-align: center; font-size: calc(18px * var(--font-scale)); font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; }
-.hotkey-chips { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)) !important; }
+.hotkey-chips { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
 /* ===== 7-10" panels: full-screen dialogs, settings overview with tiles ===== */
 .dialog-header { align-items: center; }
 .dialog-title { flex: 1; min-width: 0; }

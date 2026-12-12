@@ -39,13 +39,6 @@
   border-radius: var(--card-radius);
   box-shadow: inset 0 1px 0 #ffffff08;
 }
-.default-sensors.graphs .sensor-row {
-  position: relative;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
 .default-sensors.graphs .sensor-symbol {
   display: block;
   position: absolute;
@@ -62,6 +55,8 @@
 }
 .default-sensors.graphs .sensor-caption > span {
   font-weight: 600;
+  font-size: calc(15px * var(--font-scale));
+  color: #dce5f2;
 }
 .default-sensors.graphs .sensor-caption > .fit-label {
   flex: none;
