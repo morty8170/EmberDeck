@@ -6,8 +6,33 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- Home Assistant: **Send test notification** now reports whether Home Assistant ran the test script. If the script
+  `emberdeck_test` does not exist yet, the settings show it ready to copy (also in the guide).
+- **Markets** widget: shows today's used and allowed Twelve Data credits.
+
 ### Changed
 
+- Home Assistant accepts local addresses such as `http://homeassistant:8123` and names ending in `.lan`,
+  `.home.arpa` or `.internal` without HTTPS, with the same rules the news feeds use. The status names the cause of a
+  failed connection (address not found, connection refused, certificate not trusted, time-out). After a refused token
+  EmberDeck stops retrying until a new one is saved, and after other failures it waits longer between attempts instead
+  of every 4 seconds. EmberDeck now follows only the entities it uses; entities added in Home Assistant later appear
+  after the next connection.
+- **Calendar**: all calendars load at the same time and are sorted by their real time; calendars that could not be
+  read are named instead of silently missing.
+- **News**: headlines appear at once and pictures follow; a picture that failed is tried again after 10 minutes.
+- **Markets**: while the exchange is closed, share prices are asked for hourly and charts every three hours, which
+  saves Twelve Data credits.
+- Weather, place search, feeds, markets, GitHub and Home Assistant explain failures with the same readable reasons in
+  both languages instead of raw messages.
+- Shortcut tiles send key combinations in one go with the left modifier keys and real scan codes, so games and voice
+  chat programs that read raw input recognise them. When the window in front runs as administrator, EmberDeck says so
+  instead of silently losing the keys.
+- SteamGridDB: the key is checked when it is saved. A key SteamGridDB refuses later shows a warning in the settings,
+  and EmberDeck stops asking SteamGridDB until a new key is saved.
+- Discord: setup errors name Discord's reason (unknown client ID, signed in with another account, missing permission).
 - **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need
   EmberDeck started as administrator. The documentation wrongly promised them for the installation for all users.
 
@@ -21,6 +46,20 @@ behaviour; a patch version (0.x.y) only fixes things.
   below the threshold, and each sensor reports at most once every 10 minutes.
 - An unreachable network drive could stall the hardware sensor update.
 - AMD Ryzen: an in-process CPU temperature of 0 °C could hide the real value from the EmberDeck service.
+- Home Assistant: switching an entity or sending the test notification looked successful even when Home Assistant
+  refused it; the reason now appears.
+- **Calendar**: all-day appointments could appear on the wrong day or last too long, depending on the time zone.
+- **Weather**: a single failed refresh replaced the weather with an English error. The widget keeps the last values
+  and shows "As of 14:05 · update failed".
+- **Steam friends**: while Steam was unreachable the last online states looked current, and friends silently went
+  missing when part of the list failed. Old lists are marked with their time, incomplete ones say so.
+- A feed or picture server that sends its data very slowly could keep the news widget loading for good; game artwork
+  and update downloads that stall now end as well.
+- Games library: different games with similar names (for example "Age of Empires II" and "Age of Empires II:
+  Definitive Edition") were merged into one entry, and one of them was missing.
+- Picture frame: pictures with two dots in their name (for example `Holiday...2024.png`) were listed but never shown,
+  and a folder in which no picture can be read made the frame skip from error to error without a pause.
+- A feed at a public IPv6 address was treated like an address in the home network.
 
 ## [0.25.2] - 2026-12-12
 

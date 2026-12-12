@@ -10,15 +10,21 @@ public static class CredentialStore
     private const string Prefix = "EmberDeck/";
     private const string ConsolePrefix = "io.local.consolelauncher/";
 
-    public static string? Read(string name, bool consoleFallback = false) =>
-        ReadTarget(Prefix + name) ?? (consoleFallback ? ReadTarget(ConsolePrefix + name) : null);
+    /// <summary>Tests only: an in-memory store for the same async flow, so service tests never read or write the real
+    /// Windows credentials. Never set by the app itself.</summary>
+    internal static readonly AsyncLocal<System.Collections.Concurrent.ConcurrentDictionary<string, string>?> TestStore = new();
 
-    public static bool HasOwn(string name) => ReadTarget(Prefix + name) != null;
+    public static string? Read(string name, bool consoleFallback = false) =>
+        TestStore.Value is { } test ? test.GetValueOrDefault(name)
+        : ReadTarget(Prefix + name) ?? (consoleFallback ? ReadTarget(ConsolePrefix + name) : null);
+
+    public static bool HasOwn(string name) => TestStore.Value is { } test ? test.ContainsKey(name) : ReadTarget(Prefix + name) != null;
 
     public static void Write(string name, string value)
     {
         byte[] data = Encoding.UTF8.GetBytes(value);
         if (data.Length is < 1 or > 2560) throw new InvalidDataException("Zugangsdaten sind leer oder zu lang.");
+        if (TestStore.Value is { } test) { test[name] = value; return; }
         var pointer = Marshal.AllocHGlobal(data.Length);
         try
         {
@@ -34,7 +40,7 @@ public static class CredentialStore
         finally { Marshal.FreeHGlobal(pointer); }
     }
 
-    public static void Delete(string name) => CredDelete(Prefix + name, 1, 0);
+    public static void Delete(string name) { if (TestStore.Value is { } test) test.TryRemove(name, out _); else CredDelete(Prefix + name, 1, 0); }
 
     private static string? ReadTarget(string target)
     {

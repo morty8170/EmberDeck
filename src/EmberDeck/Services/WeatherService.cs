@@ -5,19 +5,28 @@ namespace EmberDeck.Services;
 
 public sealed class WeatherService
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(15));
     private DateTimeOffset _updated;
     private string? _key;
     private JsonNode? _cached;
+    /// <summary>How long the weather of a place is reused (tests set it to zero to force a refresh).</summary>
+    internal TimeSpan Fresh { get; set; } = TimeSpan.FromMinutes(15);
     /// <param name="language">Language of the place names ("de" or "en", the interface language).</param>
     public async Task<JsonNode> SearchAsync(string name, string language = "de")
     {
         name = name.Trim();
         if (name.Length is < 2 or > 100) return new JsonArray();
         string url = "https://geocoding-api.open-meteo.com/v1/search?name=" + Uri.EscapeDataString(name) + "&count=6&language=" + (language == "en" ? "en" : "de") + "&format=json";
-        var data = JsonNode.Parse(await _http.GetStringAsync(url));
-        return data?["results"]?.DeepClone() ?? new JsonArray();
+        try
+        {
+            var data = JsonNode.Parse(await _http.GetStringAsync(url));
+            return data?["results"]?.DeepClone() ?? new JsonArray();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        { Log.Error("weather-search", ex); throw new InvalidDataException(ServiceErrors.Describe(ex, "Open-Meteo")); }
     }
+    /// <summary>Weather for the place, cached for 15 minutes. When a refresh fails, the last weather of the same place
+    /// comes back with <c>stale</c> (the reason) and its <c>updatedAt</c>, instead of an empty widget.</summary>
     public async Task<JsonNode> ReadAsync(JsonNode config)
     {
         var latitude = config["latitude"]?.GetValue<double>() ?? throw new InvalidDataException("Wetterstandort fehlt.");
@@ -25,9 +34,19 @@ public sealed class WeatherService
         if (!double.IsFinite(latitude) || !double.IsFinite(longitude) || latitude is < -90 or > 90 || longitude is < -180 or > 180) throw new InvalidDataException("Ungültige Wetterkoordinaten.");
         var unit = config["unit"]?.GetValue<string>() == "fahrenheit" ? "fahrenheit" : "celsius";
         var key = FormattableString.Invariant($"{latitude},{longitude},{unit}");
-        if (_key == key && _cached != null && DateTimeOffset.UtcNow - _updated < TimeSpan.FromMinutes(15)) return _cached.DeepClone();
+        if (_key == key && _cached != null && DateTimeOffset.UtcNow - _updated < Fresh) return _cached.DeepClone();
         var url = string.Create(CultureInfo.InvariantCulture, $"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit={unit}&forecast_days=5&timezone=auto");
-        var response = JsonNode.Parse(await _http.GetStringAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort.");
+        JsonNode response;
+        try { response = JsonNode.Parse(await _http.GetStringAsync(url)) ?? throw new InvalidDataException("Leere Wetterantwort."); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException)
+        {
+            Log.Error("weather", ex);
+            var reason = ServiceErrors.Describe(ex, "Open-Meteo");
+            if (_key != key || _cached == null) throw new InvalidDataException(reason);
+            var stale = _cached.DeepClone();
+            stale["stale"] = reason;
+            return stale;
+        }
         _updated = DateTimeOffset.UtcNow; _key = key;
         _cached = JsonOptions.Node(new { provider = "Open-Meteo", attribution = "Wetterdaten: Open-Meteo · CC BY 4.0", updatedAt = _updated, data = response });
         return _cached.DeepClone();

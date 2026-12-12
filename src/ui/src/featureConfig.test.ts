@@ -1,12 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
-  batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, progressOf, seriesChange, sparkline, toggleNoteCheck,
+  batteryBand, bytes, formatSelection, handAngles, moveItem, orderPictures, parseNote, pictureFailed, progressOf, withImages, seriesChange, sparkline, toggleNoteCheck,
   usedPercent, validFeatureConfig, validFeedUrl, validRepo, validTimeZone, zonedParts, zoneOffset,
 } from "./featureConfig";
 import { defaultProfile, newWidget, validateProfile, widgetCatalog } from "./profile";
 import type { Widget, WidgetKind } from "./types";
 
 const kinds: WidgetKind[] = ["notes", "checklist", "photos", "storage", "batteries", "powerplan", "news", "markets", "github", "friends"];
+
+describe("picture frame errors", () => {
+  it("skips a broken picture but stops once every picture failed in a row", () => {
+    let state = { failures: 0, broken: false };
+    for (let i = 0; i < 2; i++) { state = pictureFailed(state.failures, 3); expect(state.broken).toBe(false); }
+    expect(pictureFailed(state.failures, 3)).toEqual({ failures: 3, broken: true });
+    // A single unreadable picture stops at once (nothing to skip to); an empty list never loops.
+    expect(pictureFailed(0, 1).broken).toBe(true);
+    expect(pictureFailed(0, 0).broken).toBe(true);
+  });
+});
+
+describe("news pictures after the headlines", () => {
+  it("fills only the pending items the host answered", () => {
+    const items = [{ id: "a", imagePending: true }, { id: "b", imagePending: true }, { id: "c", image: "data:x" }];
+    const next = withImages(items, { a: "data:a", b: null });
+    expect(next).toEqual([{ id: "a", image: "data:a", imagePending: false }, { id: "b", image: null, imagePending: false }, { id: "c", image: "data:x" }]);
+    expect(withImages(items, {})[0]).toEqual({ id: "a", imagePending: true });
+  });
+});
 
 describe("new widget kinds", () => {
   it("are in the catalog with sizes that fit the raster", () => {

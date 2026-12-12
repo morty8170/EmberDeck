@@ -11,6 +11,7 @@ import { locale, t } from "./i18n";
 import { openGuidePage } from "./GuidePage";
 import { usePingDemand } from "./pingDemand";
 import { useCardSize } from "./featureHooks";
+import { eventTime } from "./calendarTime";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -34,8 +35,9 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
   if (!selected.length) return <Empty icon={Lightbulb} title={t("Noch keine Schalter")} detail={t("Im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen wählen.")} />;
   const toggle = async (id: string) => {
     setPending((p) => ({ ...p, [id]: Date.now() }));
-    await run("ha.toggle", { entity: id });
-    window.setTimeout(() => setPending((p) => { const next = { ...p }; delete next[id]; return next; }), 2500);
+    const done = () => setPending((p) => { const next = { ...p }; delete next[id]; return next; });
+    // Home Assistant answers each command: a refusal shows its reason (toast) and the tile is released at once.
+    if (await run("ha.toggle", { entity: id })) window.setTimeout(done, 2500); else done();
   };
   return <div className="home-controls">
     {selected.map((id) => {
@@ -165,6 +167,7 @@ export function TimerWidget({ widget }: { widget: Widget }) {
 
 /* ---------- Calendar (Home Assistant) ---------- */
 type CalendarEvent = { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string };
+type CalendarResult = { events: CalendarEvent[]; failed: string[] };
 const dayLabel = (date: Date) => {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const diff = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.getTime()) / 86_400_000);
@@ -173,13 +176,19 @@ const dayLabel = (date: Date) => {
 export function CalendarWidget() {
   const { snapshot, run } = useDeck();
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const [now, setNow] = useState(Date.now());
   const connected = snapshot.haStatus === "Verbunden";
   const calendars = (snapshot.haControls ?? []).filter((c) => c.domain === "calendar").length;
   useEffect(() => {
     if (!connected) return;
     let live = true;
-    const load = () => void run<CalendarEvent[]>("ha.events", { days: 7 }).then((list) => { if (live) setEvents(Array.isArray(list) ? list : []); });
+    const load = () => void run<CalendarResult | CalendarEvent[]>("ha.events", { days: 7 }).then((result) => {
+      if (!live) return;
+      const list = Array.isArray(result) ? result : result?.events;
+      setEvents(Array.isArray(list) ? list : []);
+      setFailed(!Array.isArray(result) && Array.isArray(result?.failed) ? result.failed : []);
+    });
     load();
     const timer = setInterval(() => { load(); setNow(Date.now()); }, 300_000);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
@@ -188,25 +197,29 @@ export function CalendarWidget() {
   if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")} action={() => openGuidePage("ha")} />;
   if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
   if (events === null) return <Empty icon={LoaderCircle} title={t("Termine werden geladen …")} />;
-  const upcoming = events.filter((e) => Date.parse(e.end) > now);
-  if (!upcoming.length) return <Empty icon={CalendarDays} title={t("Keine Termine")} detail={t("In den nächsten 7 Tagen steht nichts an.")} />;
+  const missing = failed.length > 0 && <small className="calendar-failed" role="status">{t("Nicht geladen: {names}", { names: failed.join(", ") })}</small>;
+  const upcoming = events.filter((e) => eventTime(e.end, e.allDay) > now);
+  if (!upcoming.length) return failed.length && !events.length
+    ? <Empty icon={CalendarDays} title={t("Termine nicht geladen")} detail={t("Nicht geladen: {names}", { names: failed.join(", ") })} />
+    : <Empty icon={CalendarDays} title={t("Keine Termine")} detail={failed.length ? t("Nicht geladen: {names}", { names: failed.join(", ") }) : t("In den nächsten 7 Tagen steht nichts an.")} />;
   const next = upcoming.find((e) => !e.allDay);
-  const minutes = next ? Math.round((Date.parse(next.start) - now) / 60_000) : null;
+  const minutes = next ? Math.round((eventTime(next.start, false) - now) / 60_000) : null;
   const groups = new Map<string, CalendarEvent[]>();
-  for (const e of upcoming.slice(0, 12)) { const key = dayLabel(new Date(e.start)); groups.set(key, [...(groups.get(key) ?? []), e]); }
+  for (const e of upcoming.slice(0, 12)) { const key = dayLabel(new Date(eventTime(e.start, e.allDay))); groups.set(key, [...(groups.get(key) ?? []), e]); }
   return <div className="calendar-widget">
     {next && minutes !== null && <div className={`calendar-next ${minutes <= 15 ? "soon" : ""}`}>
-      <small>{minutes <= 0 ? t("Läuft gerade") : minutes < 60 ? t("In {minutes} Min.", { minutes }) : minutes < 1440 ? t("In {hours} Std. {minutes} Min.", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : dayLabel(new Date(next.start))}</small>
+      <small>{minutes <= 0 ? t("Läuft gerade") : minutes < 60 ? t("In {minutes} Min.", { minutes }) : minutes < 1440 ? t("In {hours} Std. {minutes} Min.", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : dayLabel(new Date(eventTime(next.start, false)))}</small>
       <strong>{next.title || t("Termin")}</strong>
     </div>}
     <div className="calendar-list">
       {[...groups].map(([day, list]) => <section key={day}><h4>{day}</h4>
         {list.map((e, i) => <div key={i} className="calendar-item">
-          <span className="calendar-time">{e.allDay ? t("Ganztägig") : new Date(e.start).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</span>
+          <span className="calendar-time">{e.allDay ? t("Ganztägig") : new Date(eventTime(e.start, false)).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</span>
           <span className="calendar-title"><strong>{e.title || t("Termin")}</strong><small>{[e.location, e.calendar].filter(Boolean).join(" · ")}</small></span>
         </div>)}
       </section>)}
     </div>
+    {missing}
   </div>;
 }
 

@@ -8,7 +8,7 @@
 | Medium | Claude Desktop does not provide status line data | Account limits, reset times and context come from the separately signed-in Claude Code CLI; without its data the values stay unavailable or old |
 | Medium | Interactive Claude Code CLI approvals not yet tried live | Observation and session isolation are tested; the actual way back of a permission request still needs a live check |
 | Medium | Media transport actions not tried with every player | Media control uses Windows media sessions; players that do not report their controls cannot be controlled |
-| Medium | Home Assistant not tried against a real installation in the published tests | The connection code is there and tested with fixtures; no smart home events are claimed as verified |
+| Medium | Home Assistant not tried against a real installation in the published tests | The connection is tested against a local test server (sign-in, refused token, back-off, live subscription with `subscribe_entities`, service results, calendars) and with fixtures; no smart home events are claimed as verified. Entities added in Home Assistant after connecting appear after the next connection |
 | Medium | MCP form/URL elicitation not fully supported | Only a visible decline or cancel; never accepted automatically |
 | Medium | Discord voice features need your own Discord application | Without it, no voice, mute or participant status is shown; the pop-out is experimental. Discord officially reserves its local interface for approved applications and may suspend an own application (the Developer Portal shows why) |
 | Low | Discord stream notification (someone starts "Go Live") not built | Checked: whether Discord reports stream starts over the local interface needs a live test; watching cannot be started from outside Discord, a stream window could only be moved and sized once opened, and only all of Discord can be muted |
@@ -45,6 +45,14 @@
   similarly named mice were merged into one entry, hiding the lower battery.
 - Unreleased: Sensor thresholds warned again on every swing around the limit; they now use a 5 % hysteresis and at
   most one notice per sensor every 10 minutes.
+- Unreleased: Home Assistant refused local short names, `.lan` and `.home.arpa` addresses as "public", retried a
+  refused token every 30 s for good and reported switching and the test notification as successful even when Home
+  Assistant refused them; the test needed an undocumented script.
+- Unreleased: All-day appointments were read as midnight UTC (wrong day or too long outside Central Europe); a failed
+  calendar silently disappeared from the list.
+- Unreleased: A failed weather refresh hid the last weather; Steam friends showed old online states as current; a slow
+  feed or picture server could keep the news widget loading for good.
+- Unreleased: Similar game names were merged in the library; pictures with ".." in their name were never shown.
 - Unreleased: An unreachable network drive could block the hardware sensor update; an AMD in-process CPU temperature
   of 0 °C could hide the service value.
 - Unreleased: Narrow Media widgets let their buttons run past the card's edge, and in English the timer kept "+1

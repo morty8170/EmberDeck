@@ -6,12 +6,12 @@ import { MarketsSetup, NewsSetup } from "./WidgetSetup";
 import { useDeck } from "./DeckContext";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
-import { seriesChange, sparkline } from "./featureConfig";
+import { seriesChange, sparkline, withImages } from "./featureConfig";
 import { useElementSize, useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
 
 /* ===================================== News ===================================== */
-type NewsItem = { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; published: number };
+type NewsItem = { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; imagePending?: boolean; published: number };
 type NewsFeedState = { id: string; title?: string | null; ok: boolean; error?: string | null; fetchedAt: number };
 type NewsResult = { feeds: NewsFeedState[]; items: NewsItem[] };
 
@@ -47,10 +47,17 @@ export function NewsWidget({ widget }: { widget: Widget }) {
   const load = async (force = false) => {
     if (!feeds.length) return;
     setLoading(true);
+    let result: NewsResult | undefined;
     try {
-      const result = await run<NewsResult>("feeds.read", { feeds: feeds.map((f) => ({ id: f.id, url: f.url })), refresh, images, force });
+      result = await run<NewsResult>("feeds.read", { feeds: feeds.map((f) => ({ id: f.id, url: f.url })), refresh, images, force });
       if (result) setData(result);
     } finally { setLoading(false); }
+    // Headlines show at once; pictures the host does not know yet follow in a second step.
+    const pending = (result?.items ?? []).filter((i) => i.imagePending).slice(0, 60).map((i) => i.id);
+    if (pending.length) {
+      const pictures = await run<Record<string, string | null>>("feeds.images", { ids: pending });
+      if (pictures) setData((current) => current ? { ...current, items: withImages(current.items, pictures) } : current);
+    }
   };
   useEffect(() => {
     void load();
@@ -127,7 +134,7 @@ type Quote = {
   kind: "crypto" | "stock"; symbol: string; name?: string | null; ticker?: string | null; price?: number | null; currency?: string | null; changePercent?: number | null;
   chart?: number[]; updated?: number | null; source?: string; delayed?: boolean; marketOpen?: boolean | null; exchange?: string | null; error?: string;
 };
-type QuoteResult = { quotes: Quote[]; errors: string[]; at: number };
+type QuoteResult = { quotes: Quote[]; errors: string[]; at: number; usage?: { used: number; limit: number } | null };
 
 const money = (value: number | null | undefined, currency?: string | null) => {
   if (value == null) return "—";
@@ -185,7 +192,8 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   const sources = [...new Set(data.quotes.map((q) => q.source).filter(Boolean))];
   const newest = Math.max(0, ...data.quotes.map((q) => q.updated ?? 0));
   const delayed = data.quotes.some((q) => q.kind === "stock" && q.delayed);
-  const footer = <small className="market-footer">{[newest ? t("Stand {time}", { time: new Date(newest).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : null, sources.join(", "), delayed ? t("Aktien verzögert / Börse zu") : null].filter(Boolean).join(" · ")}</small>;
+  const footer = <small className="market-footer">{[newest ? t("Stand {time}", { time: new Date(newest).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : null, sources.join(", "), delayed ? t("Aktien verzögert / Börse zu") : null,
+    data.usage ? t("Twelve Data heute: {used} von {limit}", { used: data.usage.used, limit: data.usage.limit }) : null].filter(Boolean).join(" · ")}</small>;
   // Wide, flat cards: the symbols side by side.
   if (size.width >= 420 && size.height > 0 && size.height < 150) {
     return <div ref={root} className="markets-widget strip">

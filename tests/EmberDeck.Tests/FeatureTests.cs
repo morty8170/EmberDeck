@@ -255,10 +255,18 @@ public sealed class PhotoTests
             Assert.Null(photos.Resolve("https://photos.emberdeck.local/ffffffffffffffff/a.jpg"));
             Assert.Null(photos.Resolve("https://evil.example/0123456789abcdef/a.jpg"));
             Assert.Null(photos.Resolve(PhotoService.Url("0123456789abcdef", "missing.jpg")));
+            // Two or more dots inside a name are normal names; only a whole ".." segment (also ".. " or %5C) is refused.
+            File.WriteAllBytes(Path.Combine(folder, "pics", "Urlaub...2024.png"), [1, 2, 3]);
+            Directory.CreateDirectory(Path.Combine(folder, "pics", "Fotos..alt"));
+            File.WriteAllBytes(Path.Combine(folder, "pics", "Fotos..alt", "IMG..001.jpg"), [1, 2, 3]);
+            Assert.NotNull(photos.Resolve(PhotoService.Url("0123456789abcdef", "Urlaub...2024.png")));
+            Assert.NotNull(photos.Resolve(PhotoService.Url("0123456789abcdef", "Fotos..alt/IMG..001.jpg")));
+            Assert.Null(photos.Resolve("https://photos.emberdeck.local/0123456789abcdef/sub/..%5C..%5Csecret.txt"));
+            Assert.Null(photos.Resolve("https://photos.emberdeck.local/0123456789abcdef/..%20/secret.txt"));
             // Listing: pictures in name order; a vanished folder reports found = false.
             var list = JsonOptions.Node(photos.List("0123456789abcdef"));
             Assert.True(list["found"]!.GetValue<bool>());
-            Assert.Equal(2, list["items"]!.AsArray().Count);
+            Assert.Equal(4, list["items"]!.AsArray().Count);
             Directory.Delete(Path.Combine(folder, "pics"), true);
             Assert.False(JsonOptions.Node(photos.List("0123456789abcdef"))["found"]!.GetValue<bool>());
             // Sources no saved profile uses are forgotten (after the grace period).

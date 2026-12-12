@@ -45,7 +45,7 @@ public sealed class MarketService : IDisposable
             return new { items };
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException)
-        { return new { items = Array.Empty<object>(), error = Describe(ex) }; }
+        { return new { items = Array.Empty<object>(), error = Describe(ex, kind == "crypto" ? "CoinGecko" : "Twelve Data") }; }
     }
 
     /// <summary>Current price, change over the chosen range and a small chart per symbol.</summary>
@@ -61,16 +61,20 @@ public sealed class MarketService : IDisposable
         var coins = symbols.Where(s => s.Kind == "crypto").Select(s => s.Symbol.ToLowerInvariant()).Distinct().ToList();
         if (coins.Count > 0)
             try { quotes.AddRange(await CryptoAsync(coins, currency, charts ? range : "1d")); }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException) { errors.Add("CoinGecko: " + Describe(ex)); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException) { errors.Add(Describe(ex, "CoinGecko")); }
         var stocks = symbols.Where(s => s.Kind == "stock").Select(s => s.Symbol).Distinct().ToList();
+        object? usage = null;
         if (stocks.Count > 0)
         {
             if (TwelveKey() is not { } key) errors.Add("Aktien brauchen einen Twelve-Data-Schlüssel (Einstellungen → Integrationen).");
             else
+            {
                 try { quotes.AddRange(await StocksAsync(stocks, key, range, charts)); }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException) { errors.Add("Twelve Data: " + Describe(ex)); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException) { errors.Add(Describe(ex, "Twelve Data")); }
+                usage = await UsageAsync(key);
+            }
         }
-        return new { quotes, errors, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
+        return new { quotes, errors, usage, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() };
     }
 
     private async Task<List<object>> CryptoAsync(List<string> ids, string currency, string range)
@@ -110,18 +114,21 @@ public sealed class MarketService : IDisposable
         // Free plan: 8 credits per minute, 800 a day; quotes for 15 minutes, charts longer. "SAP:XETR" = symbol on an
         // exchange (MIC); those are asked one by one, plain (US) symbols together.
         static string Query(string symbol) => symbol.Split(':') is [var s, var mic] ? $"symbol={Uri.EscapeDataString(s)}&mic_code={Uri.EscapeDataString(mic)}" : "symbol=" + Uri.EscapeDataString(symbol);
+        // While the exchange is closed (night, weekend) prices do not change: quotes and charts are asked for far less
+        // often then, which keeps several shares within the free daily credits.
         var plain = symbols.Where(s => !s.Contains(':')).ToList();
-        var batch = plain.Count > 0 ? await TwelveAsync("quote?symbol=" + string.Join(',', plain.Select(Uri.EscapeDataString)), key, TimeSpan.FromMinutes(15)) : null;
+        var batch = plain.Count > 0 ? await TwelveAsync("quote?symbol=" + string.Join(',', plain.Select(Uri.EscapeDataString)), key, QuoteFresh(plain.All(Closed))) : null;
         var result = new List<object>();
         foreach (var symbol in symbols)
         {
-            var q = symbol.Contains(':') ? await TwelveAsync("quote?" + Query(symbol), key, TimeSpan.FromMinutes(15)) : plain.Count == 1 ? batch : batch?[symbol];
+            var q = symbol.Contains(':') ? await TwelveAsync("quote?" + Query(symbol), key, QuoteFresh(Closed(symbol))) : plain.Count == 1 ? batch : batch?[symbol];
+            if (q?["is_market_open"] is JsonValue open && open.TryGetValue<bool>(out var isOpen)) lock (_open) _open[symbol] = isOpen;
             if (q == null || q["status"]?.GetValue<string>() == "error") { result.Add(new { kind = "stock", symbol, error = q?["message"]?.GetValue<string>() is { } m && m.Length < 160 ? m : "Kein Kurs" }); continue; }
             var (interval, size, ttl) = range switch { "1d" => ("15min", 32, TimeSpan.FromMinutes(30)), "30d" => ("1day", 30, TimeSpan.FromHours(6)), "1y" => ("1week", 52, TimeSpan.FromHours(24)), _ => ("1h", 40, TimeSpan.FromHours(1)) };
             double[] chart = [];
             if (charts) try
             {
-                var series = await TwelveAsync($"time_series?{Query(symbol)}&interval={interval}&outputsize={size}", key, ttl);
+                var series = await TwelveAsync($"time_series?{Query(symbol)}&interval={interval}&outputsize={size}", key, ChartFresh(ttl, Closed(symbol)));
                 chart = series?["values"]?.AsArray().Select(v => Number(v?["close"]) ?? double.NaN).Where(double.IsFinite).Reverse().ToArray() ?? [];
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { }
@@ -167,6 +174,25 @@ public sealed class MarketService : IDisposable
         return data;
     }
 
+    private readonly Dictionary<string, bool> _open = [];
+    private bool Closed(string symbol) { lock (_open) return _open.TryGetValue(symbol, out var open) && !open; }
+    /// <summary>Quotes: 15 minutes while the exchange is open (or unknown), an hour while it is closed.</summary>
+    internal static TimeSpan QuoteFresh(bool closed) => closed ? TimeSpan.FromHours(1) : TimeSpan.FromMinutes(15);
+    /// <summary>Charts: their own time while open, at least three hours while closed (the chart cannot change).</summary>
+    internal static TimeSpan ChartFresh(TimeSpan open, bool closed) => closed && open < TimeSpan.FromHours(3) ? TimeSpan.FromHours(3) : open;
+
+    /// <summary>Today's used and allowed Twelve Data credits (api_usage), asked at most every 30 minutes; null when
+    /// Twelve Data does not say (then nothing is shown).</summary>
+    private async Task<object?> UsageAsync(string key)
+    {
+        try
+        {
+            var data = await TwelveAsync("api_usage", key, TimeSpan.FromMinutes(30));
+            return Number(data?["daily_usage"]) is { } used && Number(data?["plan_daily_limit"]) is { } limit && limit > 0 ? new { used = (int)used, limit = (int)limit } : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException) { return null; }
+    }
+
     private JsonNode? Cached(string key, TimeSpan fresh) { lock (_cache) return _cache.TryGetValue(key, out var hit) && (fresh == TimeSpan.MaxValue || DateTimeOffset.UtcNow - hit.At < fresh) ? hit.Data.DeepClone() : null; }
     private void Store(string key, JsonNode? data) { if (data == null) return; lock (_cache) { if (_cache.Count > 300) _cache.Clear(); _cache[key] = (DateTimeOffset.UtcNow, data.DeepClone()); } }
     private static string? TwelveKey() => CredentialStore.Read("twelvedata-key");
@@ -184,13 +210,10 @@ public sealed class MarketService : IDisposable
         var step = (double)(values.Length - 1) / (max - 1);
         return Enumerable.Range(0, max).Select(i => values[(int)Math.Round(i * step)]).ToArray();
     }
-    private static string Describe(Exception ex) => ex switch
-    {
-        TaskCanceledException => "Zeitüberschreitung.",
-        InvalidDataException d => d.Message,
-        HttpRequestException h when h.Message.StartsWith("Fehler", StringComparison.Ordinal) => h.Message,
-        _ => "Nicht erreichbar.",
-    };
+    /// <summary>The provider's own texts (limits, keys) keep "CoinGecko: …" in front; network reasons name it themselves.</summary>
+    private static string Describe(Exception ex, string service) =>
+        ex is InvalidDataException || (ex is HttpRequestException h && h.Message.StartsWith("Fehler", StringComparison.Ordinal))
+            ? service + ": " + ServiceErrors.Describe(ex, service) : ServiceErrors.Describe(ex, service);
 
     public void Dispose() => _http.Dispose();
 }

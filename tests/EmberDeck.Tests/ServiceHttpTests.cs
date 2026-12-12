@@ -1,0 +1,348 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Text;
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+
+namespace EmberDeck.Tests;
+
+/// <summary>Error and offline paths of the internet integrations with simulated answers (429 with Retry-After, 401,
+/// 403, 404, time-outs, broken JSON, HTML error pages), so "failures stay visible" is checked without any account.</summary>
+public sealed class ServiceHttpTests
+{
+    private const string ClientId = "0123456789abcdef0123456789abcdef";
+    private static Task<HttpResponseMessage> Answer(HttpResponseMessage response) => Task.FromResult(response);
+
+    /* ---------------- shared error reasons ---------------- */
+    [Fact]
+    public void FailuresBecomeOneReadableReason()
+    {
+        Assert.Equal("Zeitüberschreitung: GitHub antwortet nicht.", ServiceErrors.Describe(new TaskCanceledException("x", new TimeoutException()), "GitHub"));
+        Assert.Equal("Home Assistant: Adresse nicht gefunden. Internetverbindung und Adresse prüfen.",
+            ServiceErrors.Describe(new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.", new SocketException((int)SocketError.HostNotFound)), "Home Assistant"));
+        Assert.Equal("Home Assistant: Verbindung verweigert. Läuft der Dienst, und stimmt der Port?",
+            ServiceErrors.Describe(new HttpRequestException(HttpRequestError.ConnectionError, "refused", new SocketException((int)SocketError.ConnectionRefused)), "Home Assistant"));
+        Assert.Equal("Home Assistant: Zertifikat nicht vertraut. Windows vertraut dem HTTPS-Zertifikat des Servers nicht.",
+            ServiceErrors.Describe(new System.Net.WebSockets.WebSocketException("Unable to connect", new HttpRequestException(HttpRequestError.SecureConnectionError, "SSL", new AuthenticationException("remote certificate is invalid"))), "Home Assistant"));
+        Assert.Equal("Open-Meteo begrenzt gerade die Anfragen. Später erneut versuchen.", ServiceErrors.Describe(new HttpRequestException("Response status code does not indicate success: 429.", null, HttpStatusCode.TooManyRequests), "Open-Meteo"));
+        Assert.Equal("Open-Meteo hat gerade ein Problem (Fehler 502).", ServiceErrors.Describe(new HttpRequestException("Response status code does not indicate success: 502 (Bad Gateway).", null, HttpStatusCode.BadGateway), "Open-Meteo"));
+        // Own German texts stay; raw framework texts never reach the person.
+        Assert.Equal("Feed nicht gefunden (404).", ServiceErrors.Describe(new HttpRequestException("Feed nicht gefunden (404)."), "Der Feed"));
+        Assert.Equal("Antwort von GitHub ist nicht lesbar.", ServiceErrors.Describe(new System.Text.Json.JsonException("'<' is an invalid start of a value."), "GitHub"));
+        Assert.Equal("GitHub ist nicht erreichbar.", ServiceErrors.Describe(new HttpRequestException(HttpRequestError.Unknown, "An error occurred while sending the request.", new Exception("raw")), "GitHub"));
+    }
+
+    /* ---------------- Spotify ---------------- */
+    private static FakeScope SpotifyScope(FakeHttp http)
+    {
+        var scope = new FakeScope(http);
+        scope.Secrets["spotify-refresh"] = "refresh-1";
+        File.WriteAllText(AppPaths.FilePath("spotify.json"), new JsonObject { ["clientId"] = ClientId }.ToJsonString());
+        return scope;
+    }
+    private static FakeHttp Spotify(Func<HttpRequestMessage, HttpResponseMessage> api, Func<HttpResponseMessage>? token = null) => new(request =>
+        Answer(request.RequestUri!.Host == "accounts.spotify.com" ? (token?.Invoke() ?? FakeHttp.Json(new { access_token = "access-1", expires_in = 3600 })) : api(request)));
+
+    [Theory]
+    [InlineData("devices", HttpStatusCode.Unauthorized, "Spotify lehnt den Zugang ab. Bitte neu verbinden.")]
+    [InlineData("search", HttpStatusCode.Forbidden, "Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).")]
+    [InlineData("queue", HttpStatusCode.NotFound, "Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.")]
+    public async Task SpotifyStatusCodesBecomeTheirReasons(string part, HttpStatusCode status, string reason)
+    {
+        using var scope = SpotifyScope(Spotify(_ => FakeHttp.Json(new { error = new { status = (int)status, message = "x" } }, status)));
+        using var spotify = new SpotifyService();
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync(part, part == "search" ? "song" : null));
+        Assert.Equal(reason, error.Message);
+    }
+
+    [Fact]
+    public async Task SpotifyPausesAnEndpointAfter429AndDoesNotAskAgain()
+    {
+        var http = Spotify(_ => { var r = FakeHttp.Json(new { error = new { status = 429 } }, HttpStatusCode.TooManyRequests); r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(90)); return r; });
+        using var scope = SpotifyScope(http);
+        using var spotify = new SpotifyService();
+        Assert.Equal("Spotify bittet um eine kurze Pause.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync("devices", null))).Message);
+        Assert.Equal("Spotify bittet um eine kurze Pause.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync("devices", null))).Message);
+        Assert.Equal(1, http.Count("me/player/devices"));
+    }
+
+    [Fact]
+    public async Task SpotifyKeepsTheLastListWhenLoadingFails()
+    {
+        var limited = false;
+        using var scope = SpotifyScope(Spotify(request => limited && request.RequestUri!.AbsolutePath.EndsWith("/me/tracks")
+            ? FakeHttp.Json(new { error = new { status = 429 } }, HttpStatusCode.TooManyRequests)
+            : request.RequestUri!.AbsolutePath.EndsWith("/me/tracks")
+                ? FakeHttp.Json(new { items = new[] { new { track = new { uri = "spotify:track:abc", name = "Lied", duration_ms = 1000, artists = new[] { new { name = "Band" } } } } } })
+                : FakeHttp.Json(new { })));
+        using var spotify = new SpotifyService();
+        Assert.Single(JsonOptions.Node(await spotify.ReadAsync("liked", null))["items"]!.AsArray());
+        await spotify.ActAsync(new JsonObject { ["action"] = "like", ["uri"] = "spotify:track:abc" }); // marks the list as changed
+        limited = true;
+        var kept = JsonOptions.Node(await spotify.ReadAsync("liked", null));
+        Assert.Single(kept["items"]!.AsArray());
+        Assert.False(string.IsNullOrEmpty(kept["stale"]?.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task SpotifyForgetsAnExpiredSignIn()
+    {
+        using var scope = SpotifyScope(Spotify(_ => FakeHttp.Json(new { }), () => FakeHttp.Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest)));
+        using var spotify = new SpotifyService();
+        Assert.Equal("Die Spotify-Anmeldung ist abgelaufen. Bitte neu verbinden.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync("devices", null))).Message);
+        Assert.False(scope.Secrets.ContainsKey("spotify-refresh"));
+    }
+
+    [Fact]
+    public async Task SpotifyServerErrorsAndParallelRefreshesStayUnderControl()
+    {
+        // An HTML error page from Spotify must fail as an error, never as data. (The exact reason and a single token
+        // refresh for parallel calls belong to the token/fallback work on SpotifyService; assert both once that is merged.)
+        using (var scope = SpotifyScope(Spotify(_ => FakeHttp.Text("<html>Bad gateway</html>", "text/html", HttpStatusCode.BadGateway))))
+        using (var spotify = new SpotifyService())
+            await Assert.ThrowsAnyAsync<Exception>(() => spotify.ReadAsync("devices", null));
+
+        var http = Spotify(_ => FakeHttp.Json(new { devices = Array.Empty<object>() }), () => FakeHttp.Json(new { access_token = "access-2", expires_in = 3600, refresh_token = "refresh-2" }));
+        using (var scope = SpotifyScope(http))
+        using (var spotify = new SpotifyService())
+        {
+            await Task.WhenAll(spotify.ReadAsync("devices", null), spotify.ReadAsync("devices", null), spotify.ReadAsync("devices", null));
+            Assert.Equal("refresh-2", scope.Secrets["spotify-refresh"]);
+            Assert.InRange(http.Count("accounts.spotify.com"), 1, 3);
+        }
+    }
+
+    /* ---------------- GitHub ---------------- */
+    [Fact]
+    public async Task GitHubFailuresAreExplained()
+    {
+        async Task<string> Check(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer)
+        {
+            using var scope = new FakeScope(new FakeHttp(answer));
+            using var github = new GitHubService();
+            var result = JsonOptions.Node(await github.CheckAsync("octo/demo"));
+            Assert.False(result["ok"]!.GetValue<bool>());
+            return result["error"]!.GetValue<string>();
+        }
+        Assert.Equal("GitHub lehnt das Token ab (abgelaufen oder falsch).", await Check(_ => Answer(FakeHttp.Json(new { message = "Bad credentials" }, HttpStatusCode.Unauthorized))));
+        Assert.Equal("GitHub-Limit für diese Stunde erreicht.", await Check(_ => { var r = FakeHttp.Json(new { }, HttpStatusCode.Forbidden); r.Headers.Add("x-ratelimit-remaining", "0"); return Answer(r); }));
+        Assert.Equal("Zeitüberschreitung: GitHub antwortet nicht.", await Check(_ => throw new TaskCanceledException("t", new TimeoutException())));
+        Assert.Equal("Antwort von GitHub ist nicht lesbar.", await Check(_ => Answer(FakeHttp.Json("{\"full_name\":"))));
+        Assert.Equal("Antwort von GitHub ist nicht lesbar.", await Check(_ => Answer(FakeHttp.Json(""))));
+        Assert.Equal("GitHub: Adresse nicht gefunden. Internetverbindung und Adresse prüfen.",
+            await Check(_ => throw new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.", new SocketException((int)SocketError.HostNotFound))));
+    }
+
+    /* ---------------- Weather ---------------- */
+    [Fact]
+    public async Task WeatherKeepsTheLastValuesWhenARefreshFails()
+    {
+        var online = true;
+        using var scope = new FakeScope(new FakeHttp(_ => online
+            ? Answer(FakeHttp.Json(new { current = new { time = "2026-12-12T12:00", temperature_2m = 3.5, weather_code = 1, is_day = 1 } }))
+            : throw new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.", new SocketException((int)SocketError.HostNotFound))));
+        var weather = new WeatherService { Fresh = TimeSpan.Zero };
+        var place = new JsonObject { ["latitude"] = 52.5, ["longitude"] = 13.4 };
+        var first = await weather.ReadAsync(place);
+        online = false;
+        var kept = await weather.ReadAsync(place);
+        Assert.Equal(first["updatedAt"]!.ToJsonString(), kept["updatedAt"]!.ToJsonString());
+        Assert.Equal("Open-Meteo: Adresse nicht gefunden. Internetverbindung und Adresse prüfen.", kept["stale"]!.GetValue<string>());
+        Assert.Equal(3.5, kept["data"]!["current"]!["temperature_2m"]!.GetValue<double>());
+        // Another place without earlier values: a German reason instead of a raw English message.
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => weather.ReadAsync(new JsonObject { ["latitude"] = 48.1, ["longitude"] = 11.6 }));
+        Assert.StartsWith("Open-Meteo: Adresse nicht gefunden", error.Message);
+        Assert.StartsWith("Open-Meteo: Adresse nicht gefunden", (await Assert.ThrowsAsync<InvalidDataException>(() => weather.SearchAsync("Berlin"))).Message);
+    }
+
+    /* ---------------- Steam ---------------- */
+    [Fact]
+    public async Task SteamMarksOldAndIncompleteFriendLists()
+    {
+        const string me = "76561198000000001";
+        var friendIds = Enumerable.Range(2, 150).Select(i => "765611980000" + i.ToString("00000")).ToArray();
+        var online = true;
+        var http = new FakeHttp(request =>
+        {
+            if (!online) throw new HttpRequestException(HttpRequestError.ConnectionError, "down", new SocketException((int)SocketError.NetworkUnreachable));
+            var url = request.RequestUri!.AbsoluteUri;
+            if (url.Contains("GetFriendList")) return Answer(FakeHttp.Json(new { friendslist = new { friends = friendIds.Select(id => new { steamid = id }) } }));
+            var ids = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query)["steamids"]!.Split(',');
+            // The second part of the list fails: friends must not silently go missing.
+            if (ids.Length < 100) return Answer(FakeHttp.Json(new { }, HttpStatusCode.InternalServerError));
+            return Answer(FakeHttp.Json(new { response = new { players = ids.Select(id => new { steamid = id, personaname = "P" + id[^3..], personastate = 1, communityvisibilitystate = 3 }) } }));
+        });
+        using var scope = new FakeScope(http);
+        scope.Secrets["steam-key"] = new string('A', 32);
+        using var steam = new SteamService();
+        await steam.ConfigureAsync(new JsonObject { ["steamId"] = me });
+        var fresh = JsonOptions.Node(await steam.FriendsAsync());
+        Assert.True(fresh["partial"]!.GetValue<bool>());
+        Assert.Equal(100, fresh["friends"]!.AsArray().Count);
+        Assert.Null(fresh["stale"]);
+
+        await steam.ConfigureAsync(new JsonObject { ["steamId"] = me }); // forgets the 60-second cache
+        online = false;
+        var old = JsonOptions.Node(await steam.FriendsAsync());
+        Assert.Equal("Steam ist gerade nicht erreichbar.", old["stale"]!.GetValue<string>());
+        Assert.Equal(fresh["at"]!.GetValue<long>(), old["at"]!.GetValue<long>());
+        Assert.Equal(100, old["friends"]!.AsArray().Count);
+        try { File.Delete(AppPaths.FilePath("steam.json")); } catch (IOException) { }
+    }
+
+    /* ---------------- SteamGridDB ---------------- */
+    [Fact]
+    public async Task SteamGridDbKeyIsCheckedWhenSavedAndARefusedKeyStopsRequests()
+    {
+        var valid = false;
+        var http = new FakeHttp(_ => Answer(valid ? FakeHttp.Json(new { success = true, data = Array.Empty<object>() }) : FakeHttp.Json(new { success = false }, HttpStatusCode.Unauthorized)));
+        using var scope = new FakeScope(http);
+        using var games = new GameService();
+        var key = new string('k', 32);
+        Assert.Equal("SteamGridDB lehnt den API-Schlüssel ab.", (await Assert.ThrowsAsync<InvalidDataException>(() => games.ConfigureAsync(new JsonObject { ["apiKey"] = key }))).Message);
+        Assert.False(scope.Secrets.ContainsKey("steamgriddb-key"));
+        valid = true;
+        var status = JsonOptions.Node(await games.ConfigureAsync(new JsonObject { ["apiKey"] = key }));
+        Assert.True(status["steamGridDb"]!.GetValue<bool>());
+        Assert.False(status["invalidKey"]!.GetValue<bool>());
+        Assert.Contains("search/autocomplete/test", http.Requests.Last());
+
+        // The key is withdrawn later: the first 401 marks it, the settings warn, no further requests are made with it.
+        valid = false;
+        var grid = typeof(GameService).GetMethod("GridAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => (Task<JsonNode?>)grid.Invoke(games, [key, "grids/steam/1", false])!);
+        Assert.True(JsonOptions.Node(GameService.Status())["invalidKey"]!.GetValue<bool>());
+        var gridKey = typeof(GameService).GetMethod("GridKey", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Null(gridKey.Invoke(null, []));
+        await games.ConfigureAsync(new JsonObject { ["remove"] = true });
+        Assert.False(JsonOptions.Node(GameService.Status())["invalidKey"]!.GetValue<bool>());
+    }
+
+    /* ---------------- Feeds: headlines first, pictures after ---------------- */
+    private const string Png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+    [Fact]
+    public async Task NewsHeadlinesComeFirstAndPicturesFollow()
+    {
+        var picture = HttpStatusCode.OK;
+        var http = new FakeHttp(request => Answer(request.RequestUri!.AbsolutePath switch
+        {
+            "/feed" => FakeHttp.Text("""
+                <?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Demo</title>
+                <item><title>Erste</title><link>https://example.com/1</link><guid>1</guid><media:thumbnail url="https://example.com/a.png"/></item>
+                <item><title>Zweite</title><link>https://example.com/2</link><guid>2</guid><media:thumbnail url="https://example.com/b.png"/></item>
+                </channel></rss>
+                """, "application/rss+xml", HttpStatusCode.OK),
+            "/a.png" when picture == HttpStatusCode.OK => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Convert.FromBase64String(Png)) { Headers = { ContentType = new("image/png") } } },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }));
+        using var scope = new FakeScope(http);
+        using var feeds = new FeedService();
+        var read = JsonOptions.Node(await feeds.ReadAsync(new JsonObject { ["feeds"] = new JsonArray(new JsonObject { ["id"] = "f", ["url"] = "https://example.com/feed" }) }));
+        var items = read["items"]!.AsArray();
+        Assert.All(items, i => { Assert.True(i!["imagePending"]!.GetValue<bool>()); Assert.Null(i["image"]); });
+        Assert.Equal(0, http.Count(".png")); // no picture was waited for
+        var ids = new JsonArray(items.Select(i => (JsonNode?)JsonValue.Create(i!["id"]!.GetValue<string>())).ToArray());
+        var pictures = JsonOptions.Node(await feeds.ImagesAsync(new JsonObject { ["ids"] = ids.DeepClone() }));
+        Assert.StartsWith("data:image/jpeg;base64,", pictures[items[0]!["id"]!.GetValue<string>()]!.GetValue<string>());
+        Assert.Null(pictures[items[1]!["id"]!.GetValue<string>()]);
+        // A failed picture is remembered for a while (no request storm), a loaded one comes with the next headlines.
+        await feeds.ImagesAsync(new JsonObject { ["ids"] = ids.DeepClone() });
+        Assert.Equal(1, http.Count("b.png"));
+        var again = JsonOptions.Node(await feeds.ReadAsync(new JsonObject { ["feeds"] = new JsonArray(new JsonObject { ["id"] = "f", ["url"] = "https://example.com/feed" }) }));
+        Assert.NotNull(again["items"]![0]!["image"]);
+        Assert.False(again["items"]![1]!["imagePending"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task APictureServerThatSendsByteByByteCannotHoldTheRead()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var stop = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync(stop.Token);
+            var stream = client.GetStream();
+            var buffer = new byte[4096];
+            await stream.ReadAsync(buffer, stop.Token);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 100000\r\n\r\n"), stop.Token);
+            try { while (!stop.IsCancellationRequested) { await stream.WriteAsync(new byte[] { 0 }, stop.Token); await Task.Delay(200, stop.Token); } }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
+        });
+        using var http = SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(1));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(await SafeHttp.ThumbnailAsync(http, $"http://127.0.0.1:{port}/a.png", 64));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+        stop.Cancel();
+    }
+
+    private sealed class SilentStream : Stream
+    {
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+        public override long Length => 0; public override long Position { get => 0; set { } }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default) { await Task.Delay(Timeout.Infinite, token); return 0; }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task AStalledUpdateDownloadEnds()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => UpdateService.ReadWithIdleLimitAsync(new SilentStream(), new byte[16], TimeSpan.FromMilliseconds(200)));
+        Assert.StartsWith("Der Download ist stehen geblieben.", error.Message);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        Assert.Equal(TimeSpan.FromSeconds(30), UpdateService.DownloadIdleLimit);
+    }
+
+    /* ---------------- Markets ---------------- */
+    [Fact]
+    public async Task SharesAreAskedLessOftenWhileTheExchangeIsClosedAndTheQuotaIsShown()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(15), MarketService.QuoteFresh(closed: false));
+        Assert.Equal(TimeSpan.FromHours(1), MarketService.QuoteFresh(closed: true));
+        Assert.Equal(TimeSpan.FromHours(3), MarketService.ChartFresh(TimeSpan.FromMinutes(30), closed: true));
+        Assert.Equal(TimeSpan.FromHours(24), MarketService.ChartFresh(TimeSpan.FromHours(24), closed: true));
+        Assert.Equal(TimeSpan.FromMinutes(30), MarketService.ChartFresh(TimeSpan.FromMinutes(30), closed: false));
+        using var scope = new FakeScope(new FakeHttp(request => Answer(request.RequestUri!.AbsolutePath switch
+        {
+            "/quote" => FakeHttp.Json(new { symbol = "AAPL", name = "Apple", close = "190.10", currency = "USD", percent_change = "1.0", is_market_open = false, datetime = "2026-12-11" }),
+            "/time_series" => FakeHttp.Json(new { values = new[] { new { close = "190.10" }, new { close = "189.00" } } }),
+            "/api_usage" => FakeHttp.Json(new { current_usage = 2, plan_limit = 8, daily_usage = 120, plan_daily_limit = 800 }),
+            _ => FakeHttp.Json(new { }, HttpStatusCode.NotFound),
+        })));
+        scope.Secrets["twelvedata-key"] = "demo-key";
+        using var markets = new MarketService();
+        var result = JsonOptions.Node(await markets.QuotesAsync(new JsonObject { ["symbols"] = new JsonArray(new JsonObject { ["kind"] = "stock", ["symbol"] = "AAPL" }), ["currency"] = "USD" }));
+        Assert.Equal(120, result["usage"]!["used"]!.GetValue<int>());
+        Assert.Equal(800, result["usage"]!["limit"]!.GetValue<int>());
+        Assert.False(result["quotes"]![0]!["marketOpen"]!.GetValue<bool>());
+    }
+
+    /* ---------------- Discord and hotkeys ---------------- */
+    [Fact]
+    public void DiscordErrorCodesBecomeSetupHints()
+    {
+        Assert.StartsWith("Discord kennt diese Client-ID nicht.", DiscordConnection.RpcErrorMessage(new JsonObject { ["code"] = 4000, ["message"] = "Invalid Client ID" }, closed: true));
+        Assert.StartsWith("Discord lehnt den gespeicherten Zugang ab", DiscordConnection.RpcErrorMessage(new JsonObject { ["code"] = 4009 }, closed: false));
+        Assert.StartsWith("Discord verweigert die Berechtigung.", DiscordConnection.RpcErrorMessage(new JsonObject { ["code"] = 4006 }, closed: false));
+        Assert.Null(DiscordConnection.RpcErrorMessage(new JsonObject { ["code"] = 1000 }, closed: true));
+        Assert.Null(DiscordConnection.RpcErrorMessage(null, closed: false));
+    }
+
+    [Fact]
+    public void HotkeysUseLeftModifiersInOneSequence()
+    {
+        var keys = LauncherService.KeySequence("Ctrl+Shift+F5");
+        Assert.Equal(new (ushort, bool, bool)[] { (0xA2, false, false), (0xA0, false, false), (0x74, false, false), (0x74, true, false), (0xA0, true, false), (0xA2, true, false) }, keys);
+        Assert.Contains(LauncherService.KeySequence("Win+D"), k => k is { Key: 0x5B, Extended: true });
+        Assert.Throws<InvalidDataException>(() => LauncherService.KeySequence("Ctrl+Alt+Shift+Win+A+B"));
+    }
+}

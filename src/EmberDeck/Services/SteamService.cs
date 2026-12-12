@@ -38,7 +38,7 @@ public sealed partial class SteamService : IDisposable
         {
             CredentialStore.Delete("steam-key");
             try { File.Delete(_configPath); } catch (IOException) { }
-            _last = null;
+            _last = null; _good = null;
             return Status();
         }
         if (args["steamId"]?.GetValue<string>() is { } id)
@@ -77,11 +77,19 @@ public sealed partial class SteamService : IDisposable
             var ids = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(list.Content, 2_000_000))?["friendslist"]?["friends"]?.AsArray()
                 .Select(f => f?["steamid"]?.GetValue<string>()).OfType<string>().Where(ValidId).Take(500).ToList() ?? [];
             var friends = new List<object>();
+            var partial = false;
             foreach (var chunk in ids.Chunk(100))
             {
-                using var summaries = await _http.GetAsync($"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={string.Join(',', chunk)}");
-                if (!summaries.IsSuccessStatusCode) continue;
-                foreach (var p in JsonNode.Parse(await SafeHttp.ReadLimitedAsync(summaries.Content, 4_000_000))?["response"]?["players"]?.AsArray() ?? [])
+                // A part of the list that fails is reported (partial), instead of friends silently missing.
+                JsonArray players;
+                try
+                {
+                    using var summaries = await _http.GetAsync($"https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key={key}&steamids={string.Join(',', chunk)}");
+                    if (!summaries.IsSuccessStatusCode) { partial = true; continue; }
+                    players = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(summaries.Content, 4_000_000))?["response"]?["players"]?.AsArray() ?? [];
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException) { Log.Error("steam-friends", ex); partial = true; continue; }
+                foreach (var p in players)
                 {
                     var id = p?["steamid"]?.GetValue<string>(); if (id == null || !ValidId(id)) continue;
                     var state = p?["personastate"]?.GetValue<int>() ?? 0;
@@ -93,14 +101,19 @@ public sealed partial class SteamService : IDisposable
                     });
                 }
             }
-            return Remember(new { ready = true, error = (string?)null, friends, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            var at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _good = (friends, at, partial);
+            return Remember(new { ready = true, error = (string?)null, friends, at, partial });
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException)
         {
             Log.Error("steam-friends", ex);
+            // The last list stays, but marked as old (with its time), never as the current online state.
+            if (_good is { } good) return new { ready = true, error = (string?)null, friends = good.Friends, at = good.At, partial = good.Partial, stale = "Steam ist gerade nicht erreichbar." };
             return _last?.Data ?? new { ready = false, error = "Steam ist gerade nicht erreichbar.", friends = Array.Empty<object>() };
         }
     }
+    private (List<object> Friends, long At, bool Partial)? _good;
     private object Remember(object data) { _last = (DateTimeOffset.UtcNow, data); return data; }
 
     private (DateTimeOffset At, JsonArray Games)? _owned;

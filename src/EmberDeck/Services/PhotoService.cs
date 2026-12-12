@@ -151,7 +151,9 @@ public sealed class PhotoService
         string file;
         if (source.Folder != null)
         {
-            if (relative.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)) return null;
+            // Only a whole segment of dots is a way up ("..", also ".. " after Windows trims trailing dots and spaces);
+            // "Urlaub...2024.png" is a normal name. The canonical check below stays the real guard.
+            if (relative.Split(['\\', '/']).Any(segment => segment.TrimEnd('.', ' ').Length == 0) || Path.IsPathRooted(relative)) return null;
             file = Path.GetFullPath(Path.Combine(source.Folder, relative));
             if (!GameService.IsInside(file, source.Folder)) return null;
         }

@@ -71,17 +71,49 @@ public static class LauncherService
                 var start = new ProcessStartInfo(target) { UseShellExecute = true, Arguments = action["arguments"]?.GetValue<string>() ?? "", WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? Path.GetDirectoryName(target)! : workingDirectory };
                 Process.Start(start); break;
             case "hotkey":
-                var keys = target.Split('+').Select(ParseKey).ToArray();
-                if (keys.Length is 0 or > 5) throw new InvalidDataException("Ungültige Tastenkombination.");
-                // Key release always runs, including when a later key fails.
-                try { foreach (var key in keys) keybd_event(key, 0, 0, UIntPtr.Zero); }
-                finally { foreach (var key in keys.Reverse()) keybd_event(key, 0, 2, UIntPtr.Zero); }
+                var sequence = KeySequence(target);
+                // Windows silently drops input to a window that runs with administrator rights (UIPI), and SendInput does
+                // not report it; say so instead of pretending the keys arrived.
+                if (!Environment.IsPrivilegedProcess && ForegroundIsElevated())
+                    throw new InvalidOperationException("Das Fenster im Vordergrund läuft mit Administratorrechten. Windows lässt Tastenkürzel von EmberDeck dort nicht durch.");
+                SendKeys(sequence);
                 break;
             default: throw new InvalidDataException("Unbekannter Aktionstyp.");
         }
         return Task.CompletedTask;
     }
-    private static byte ParseKey(string key) => key.Trim().ToUpperInvariant() switch { "CTRL" => 0x11, "ALT" => 0x12, "SHIFT" => 0x10, "WIN" => 0x5B, "ENTER" => 0x0D, "ESC" => 0x1B, var s when s.Length == 1 && char.IsAsciiLetterOrDigit(s[0]) => (byte)s[0], var s when s.StartsWith('F') && int.TryParse(s[1..], out var n) && n is >= 1 and <= 24 => (byte)(0x6F + n), _ => throw new InvalidDataException("Nicht unterstützte Taste.") };
+    /// <summary>The key presses of a combination as one sequence: all keys down in order, then up in reverse. Modifiers
+    /// are the left keys (VK_LCONTROL, VK_LMENU, VK_LSHIFT) rather than the generic ones, so programs that read raw
+    /// input see a real key; the Windows key is an extended key.</summary>
+    internal static (ushort Key, bool Up, bool Extended)[] KeySequence(string target)
+    {
+        var keys = target.Split('+').Select(ParseKey).ToArray();
+        if (keys.Length is 0 or > 5) throw new InvalidDataException("Ungültige Tastenkombination.");
+        return [.. keys.Select(k => ((ushort)k, false, k == 0x5B)), .. keys.Reverse().Select(k => ((ushort)k, true, k == 0x5B))];
+    }
+    /// <summary>Sends the whole sequence atomically with SendInput, with the scan code of every key.</summary>
+    private static void SendKeys((ushort Key, bool Up, bool Extended)[] sequence)
+    {
+        var inputs = sequence.Select(s => new Input
+        {
+            Type = 1, // INPUT_KEYBOARD
+            Data = new InputUnion { Keyboard = new KeyboardInput { Key = s.Key, Scan = (ushort)MapVirtualKey(s.Key, 0), Flags = (s.Up ? 0x0002u : 0) | (s.Extended ? 0x0001u : 0) } },
+        }).ToArray();
+        if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) != inputs.Length)
+            throw new InvalidOperationException("Windows hat das Tastenkürzel nicht angenommen.");
+    }
+    /// <summary>True when the foreground window belongs to a process with an elevated token; false when that cannot be
+    /// read (then the keys are sent anyway).</summary>
+    private static bool ForegroundIsElevated()
+    {
+        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out var pid) == 0 || pid == Environment.ProcessId) return false;
+        using var process = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+        if (process.IsInvalid || !OpenProcessToken(process, 0x0008, out var token)) return false; // TOKEN_QUERY
+        using (token)
+            return GetTokenInformation(token, 20, out var elevated, sizeof(int), out _) && elevated != 0; // TokenElevation
+    }
+    private static byte ParseKey(string key) => key.Trim().ToUpperInvariant() switch { "CTRL" => 0xA2, "ALT" => 0xA4, "SHIFT" => 0xA0, "WIN" => 0x5B, "ENTER" => 0x0D, "ESC" => 0x1B, var s when s.Length == 1 && char.IsAsciiLetterOrDigit(s[0]) => (byte)s[0], var s when s.StartsWith('F') && int.TryParse(s[1..], out var n) && n is >= 1 and <= 24 => (byte)(0x6F + n), _ => throw new InvalidDataException("Nicht unterstützte Taste.") };
     /// <summary>Marks a start by Windows sign-in, so EmberDeck can stay closed without its panel.</summary>
     public const string AutostartArgument = "--autostart";
     private static string AutostartCommand => "\"" + Environment.ProcessPath + "\" " + AutostartArgument;
@@ -142,5 +174,16 @@ public static class LauncherService
         _ => null,
     };
     private static string Guide(string file, string anchor) => $"https://github.com/{UpdateService.Repository}/blob/main/docs/{file}#{anchor}";
-    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [StructLayout(LayoutKind.Sequential)] private struct KeyboardInput { public ushort Key, Scan; public uint Flags, Time; public IntPtr Extra; }
+    // INPUT is a union of mouse, keyboard and hardware input; the mouse part is the largest, so the size must match it.
+    [StructLayout(LayoutKind.Sequential)] private struct MouseInput { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Explicit)] private struct InputUnion { [FieldOffset(0)] public MouseInput Mouse; [FieldOffset(0)] public KeyboardInput Keyboard; }
+    [StructLayout(LayoutKind.Sequential)] private struct Input { public uint Type; public InputUnion Data; }
+    [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
+    [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint mapType);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern Microsoft.Win32.SafeHandles.SafeProcessHandle OpenProcess(uint access, bool inherit, int processId);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(Microsoft.Win32.SafeHandles.SafeProcessHandle process, uint access, out Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token, int informationClass, out int information, int length, out int returned);
 }

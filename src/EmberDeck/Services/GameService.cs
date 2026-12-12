@@ -24,25 +24,35 @@ public sealed partial class GameService : IDisposable
     private const long MaxArtwork = 2_500_000;
     private readonly string _consoleRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "io.local.consolelauncher");
     private readonly string _cache = Path.Combine(AppPaths.Root, "artwork");
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
+    // Public addresses only: artwork addresses come from SteamGridDB answers and must never reach the home network.
+    private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(12));
     private readonly ConcurrentDictionary<string, byte> _fetching = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = new();
     private GameEntry[] _games = [];
     private DateTimeOffset _refreshed;
     private string? _imageKey, _image;
 
-    public GameService() => _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EmberDeck", "0.1"));
+    /// <summary>SteamGridDB refused the stored key (HTTP 401): no further requests with it until a new key is saved; the
+    /// settings show a warning instead of "set up" while every cover silently failed.</summary>
+    internal static bool InvalidKey { get; private set; }
 
-    public static object Status() => new { steamGridDb = CredentialStore.HasOwn("steamgriddb-key") };
+    public static object Status() => new { steamGridDb = CredentialStore.HasOwn("steamgriddb-key"), invalidKey = InvalidKey };
 
-    public static object Configure(JsonNode args)
+    /// <summary>Saves (after a light check request, like the Steam and GitHub keys) or removes the SteamGridDB key.</summary>
+    public async Task<object> ConfigureAsync(JsonNode args)
     {
         var key = args["apiKey"]?.GetValue<string>()?.Trim() ?? "";
-        if (args["remove"]?.GetValue<bool>() == true || key.Length == 0) CredentialStore.Delete("steamgriddb-key");
-        else if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace)) throw new InvalidDataException("SteamGridDB-API-Schlüssel ist ungültig.");
-        else CredentialStore.Write("steamgriddb-key", key);
+        if (args["remove"]?.GetValue<bool>() == true || key.Length == 0) { CredentialStore.Delete("steamgriddb-key"); InvalidKey = false; return Status(); }
+        if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace)) throw new InvalidDataException("SteamGridDB-API-Schlüssel ist ungültig.");
+        try { await GridAsync(key, "search/autocomplete/test", checking: true); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { throw new InvalidDataException("SteamGridDB ist gerade nicht erreichbar. Der Schlüssel wurde nicht gespeichert."); }
+        CredentialStore.Write("steamgriddb-key", key);
+        InvalidKey = false;
+        _failed.Clear();
         return Status();
     }
+    /// <summary>The stored key, unless SteamGridDB refused it.</summary>
+    private static string? GridKey() => InvalidKey ? null : CredentialStore.Read("steamgriddb-key");
 
     internal static bool IsInside(string path, string folder)
     {
@@ -105,7 +115,7 @@ public sealed partial class GameService : IDisposable
         _ = Task.Run(async () =>
         {
             try { if (!await FetchAsync(game)) _failed[game.Id] = DateTimeOffset.UtcNow; }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
             { _failed[game.Id] = DateTimeOffset.UtcNow; Log.Error("game-artwork", ex); }
             finally { _fetching.TryRemove(game.Id, out _); }
         });
@@ -115,7 +125,7 @@ public sealed partial class GameService : IDisposable
     {
         var steamId = game.Id.StartsWith("steam:", StringComparison.Ordinal) ? game.Id[6..] : null;
         var urls = new List<string>();
-        if (CredentialStore.Read("steamgriddb-key") is { } key)
+        if (GridKey() is { } key)
         {
             string? gridId = null;
             if (steamId == null)
@@ -138,11 +148,13 @@ public sealed partial class GameService : IDisposable
         foreach (var url in urls)
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+            // The time limit also covers reading the picture (the client's own ends with the headers).
+            using var limit = new CancellationTokenSource(SafeHttp.Deadline(_http));
+            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxArtwork) continue;
             var ext = response.Content.Headers.ContentType?.MediaType switch { "image/jpeg" => ".jpg", "image/png" => ".png", "image/webp" => ".webp", _ => null };
             if (ext == null) continue;
-            var bytes = await response.Content.ReadAsByteArrayAsync();
+            byte[] bytes; try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, MaxArtwork, limit.Token); } catch (InvalidDataException) { continue; }
             if (bytes.Length is 0 or > (int)MaxArtwork) continue;
             Directory.CreateDirectory(_cache);
             await File.WriteAllBytesAsync(CacheBase(game.Id) + ext, bytes);
@@ -151,12 +163,18 @@ public sealed partial class GameService : IDisposable
         return false;
     }
 
-    private async Task<JsonNode?> GridAsync(string key, string path)
+    private async Task<JsonNode?> GridAsync(string key, string path, bool checking = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://www.steamgriddb.com/api/v2/" + path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         using var response = await _http.SendAsync(request);
-        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized) throw new InvalidOperationException("SteamGridDB lehnt den API-Schlüssel ab.");
+        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            // A refused stored key stops all further requests with it (a key being checked is simply not saved).
+            if (!checking) InvalidKey = true;
+            throw checking ? new InvalidDataException("SteamGridDB lehnt den API-Schlüssel ab.") : new InvalidOperationException("SteamGridDB lehnt den API-Schlüssel ab.");
+        }
+        if (checking && !response.IsSuccessStatusCode) throw new InvalidDataException($"SteamGridDB antwortet mit Fehler {(int)response.StatusCode}. Der Schlüssel wurde nicht gespeichert.");
         return response.IsSuccessStatusCode ? JsonNode.Parse(await response.Content.ReadAsStringAsync()) : null;
     }
 

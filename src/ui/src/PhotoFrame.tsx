@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, LoaderCircle } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import type { Widget } from "./types";
-import { orderPictures, type Picture, type PhotoSource } from "./featureConfig";
+import { orderPictures, pictureFailed, pictureRetryMs, type Picture, type PhotoSource } from "./featureConfig";
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 
@@ -71,6 +71,21 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     void run<{ name: string; taken?: number | null }>("photos.info", { url: current.url }).then((result) => { if (live) setInfo(result ?? null); });
     return () => { live = false; };
   }, [c.photoInfo, current?.url, run]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pictures that fail in a row: once none of them is readable the frame stops (instead of skipping on without a
+  // pause) and tries again after five minutes.
+  const failures = useRef(0);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { failures.current = 0; setBroken(false); }, [listing]);
+  useEffect(() => {
+    if (!broken) return;
+    const timer = window.setTimeout(() => { failures.current = 0; setBroken(false); }, pictureRetryMs);
+    return () => window.clearTimeout(timer);
+  }, [broken]);
+  const failed = () => {
+    const next = pictureFailed(failures.current, pictures.length);
+    failures.current = next.failures;
+    if (next.broken) setBroken(true); else go(1);
+  };
   const choose = (picked: PhotoSource) => edit((config) => { config.photoSource = picked; });
   if (!source) return <div className="photo-frame empty">
     <Images size={32} strokeWidth={1.4} />
@@ -85,11 +100,17 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     <span>{t("„{name}“ wurde verschoben, umbenannt oder ist auf diesem PC nicht vorhanden.", { name: source.name })}</span>
     <PhotoPicker onPicked={choose} compact />
   </div>;
+  if (broken) return <div className="photo-frame empty">
+    <Images size={32} strokeWidth={1.4} />
+    <strong>{t("Bilder nicht lesbar")}</strong>
+    <span>{t("Keines der Bilder aus „{name}“ ließ sich öffnen. Neuer Versuch in 5 Minuten.", { name: source.name })}</span>
+    <PhotoPicker onPicked={choose} compact />
+  </div>;
   const taken = info?.taken ?? current.date;
   return <div className={`photo-frame show fit-${c.photoFit ?? "cover"} ${c.photoRound ?? true ? "round" : ""} transition-${transition}`}>
     {previous && previous !== current.url && transition !== "none" && <img key={`old-${previous}`} className="photo-layer leaving" src={previous} alt="" draggable={false} onAnimationEnd={() => setPrevious(null)} />}
     <img key={current.url} className="photo-layer entering" src={current.url} alt={current.name} draggable={false}
-      onError={() => go(1)} />
+      onLoad={() => { failures.current = 0; }} onError={failed} />
     {pictures.length > 1 && <>
       <button className="photo-nav prev" aria-label={t("Vorheriges Bild")} onClick={() => go(-1)}><ChevronLeft size={26} /></button>
       <button className="photo-nav next" aria-label={t("Nächstes Bild")} onClick={() => go(1)}><ChevronRight size={26} /></button>

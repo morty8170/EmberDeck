@@ -56,7 +56,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const permitFps = async () => { if (await run("fps.permit")) toast(t("Windows fragt nach der Freigabe. Nach dem nächsten Ab- und Anmelden misst EmberDeck die FPS.")); };
   const checks: [string, State, string, string?, (() => void)?][] = [
     ["Home Assistant", snapshot.haStatus === "Verbunden" ? "ok" : snapshot.haStatus === "Nicht eingerichtet" ? "off" : "warn",
-      snapshot.haStatus === "Verbunden" ? t("Verbunden.") : snapshot.haStatus === "Nicht eingerichtet" ? t("Optional, für Lichter, Szenen, Termine und Meldungen.") : t("{status}. Adresse und Token prüfen.", { status: t(snapshot.haStatus) }), "ha"],
+      snapshot.haStatus === "Verbunden" ? t("Verbunden.") : snapshot.haStatus === "Nicht eingerichtet" ? t("Optional, für Lichter, Szenen, Termine und Meldungen.") : t("{status} Ursachen und Lösungen stehen in der Anleitung.", { status: /[.…]$/.test(t(snapshot.haStatus)) ? t(snapshot.haStatus) : t(snapshot.haStatus) + "." }), "ha"],
     [t("Wetter"), profile.settings.weather.enabled ? "ok" : "off", profile.settings.weather.enabled ? t("Ort: {name}.", { name: t(profile.settings.weather.name) }) : t("Optional, dafür einen Ort festlegen."), "weather"],
     [t("Sensoren"), snapshot.sensorError ? "warn" : sensorsWithValue ? "ok" : "warn", snapshot.sensorError ? t(snapshot.sensorError) : t("{n} Sensoren liefern Werte.", { n: sensorsWithValue }) + (snapshot.cpuTemperatureIssue ? " " + t(snapshot.cpuTemperatureIssue) : "")],
     [t("FPS in Spielen"), fps?.status == null ? "ok" : fps.needsPermission ? "off" : "warn",

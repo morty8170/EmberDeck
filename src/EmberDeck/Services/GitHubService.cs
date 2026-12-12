@@ -61,7 +61,7 @@ public sealed partial class GitHubService : IDisposable
             var data = await GetAsync($"repos/{repo}", TimeSpan.FromMinutes(5));
             return new { ok = true, fullName = data.Body?["full_name"]?.GetValue<string>() ?? repo };
         }
-        catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or TaskCanceledException) { return new { ok = false, error = Describe(ex) }; }
+        catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or TaskCanceledException or JsonException) { return new { ok = false, error = Describe(ex) }; }
     }
 
     /// <summary>Summaries for the widget; each repository at most once per refresh interval (at least 5 minutes, more
@@ -395,13 +395,7 @@ public sealed partial class GitHubService : IDisposable
     internal static bool ValidRepo(string repo) => RepoRegex().IsMatch(repo) && !repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase) && !repo.Contains("..", StringComparison.Ordinal);
     private static long? Time(JsonNode? node) => node?.GetValue<string>() is { } text && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date) ? date.ToUnixTimeMilliseconds() : null;
     private static string? Clip(string? text, int max) => text == null ? null : text.Length <= max ? text : text[..(max - 1)] + "…";
-    private static string Describe(Exception ex) => ex switch
-    {
-        InvalidDataException d => d.Message,
-        TaskCanceledException => "Zeitüberschreitung bei GitHub.",
-        HttpRequestException => "GitHub ist nicht erreichbar.",
-        _ => "GitHub ist nicht erreichbar.",
-    };
+    private static string Describe(Exception ex) => ServiceErrors.Describe(ex, "GitHub");
 
     public void Dispose() { _http.Dispose(); _gate.Dispose(); }
 

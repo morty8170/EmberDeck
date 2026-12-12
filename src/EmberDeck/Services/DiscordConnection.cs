@@ -330,6 +330,23 @@ public sealed partial class DiscordConnection : IDisposable
         return _iconCache[key] = "data:image/png;base64," + Convert.ToBase64String(bytes);
     }
 
+    /// <summary>A readable reason for Discord's error codes (ERROR answers carry data.code; a closed pipe carries the close
+    /// code), or null for codes without a known meaning. The codes follow Discord's RPC documentation; the most common
+    /// setup error is a Discord client signed in with another account than the one that connected or owns the application.</summary>
+    internal static string? RpcErrorMessage(JsonNode? data, bool closed)
+    {
+        if (data?["code"] is not JsonValue value || !value.TryGetValue<int>(out var code)) return null;
+        return (closed, code) switch
+        {
+            (true, 4000) or (false, 4007) => "Discord kennt diese Client-ID nicht. Client-ID der Anwendung unter Einstellungen → Integrationen prüfen.",
+            (true, 4002) => "Discord bremst gerade neue Verbindungen. In einer Minute geht es wieder.",
+            (true, 4003) or (false, 4009) or (false, 4010) => "Discord lehnt den gespeicherten Zugang ab: Discord ist vermutlich mit einem anderen Konto angemeldet. Unter Einstellungen → Integrationen neu verbinden (Anleitung dort).",
+            (false, 4006) => "Discord verweigert die Berechtigung. Discord muss mit dem Konto angemeldet sein, dem die Anwendung gehört oder das in ihr als Tester eingetragen ist (Anleitung unter Einstellungen → Integrationen).",
+            (false, 5000) => "Discord hat die Anmeldung der Anwendung abgelehnt. Client-ID und Secret unter Einstellungen → Integrationen prüfen.",
+            _ => null,
+        };
+    }
+
     internal static string Snowflake(JsonNode? value)
     {
         string id = value?.GetValue<string>() ?? "";
@@ -394,7 +411,12 @@ public sealed partial class DiscordConnection : IDisposable
             await WriteAsync(0, new { v = 1, client_id = id });
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
             JsonNode? ready;
-            do { ready = await FrameAsync(pipe, timeout.Token); } while (ready?["evt"]?.GetValue<string>() != "READY");
+            do
+            {
+                ready = await FrameAsync(pipe, timeout.Token);
+                // Discord answers a refused handshake with an ERROR frame before it closes the pipe: keep its reason.
+                if (ready?["evt"]?.GetValue<string>() == "ERROR") throw new InvalidDataException(RpcErrorMessage(ready["data"], closed: false) ?? "Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
+            } while (ready?["evt"]?.GetValue<string>() != "READY");
             _ = ReadLoopAsync(pipe);
             var auth = await RequestAsync("AUTHENTICATE", new { access_token = _token });
             _user = auth?["user"]?.DeepClone();
@@ -422,7 +444,7 @@ public sealed partial class DiscordConnection : IDisposable
                 if (frame["nonce"] is JsonValue nonce && nonce.TryGetValue<string>(out var key) && _pending.TryRemove(key, out var waiter))
                 {
                     if (frame["evt"] is JsonValue evt && evt.TryGetValue<string>(out var name) && name == "ERROR")
-                        waiter.TrySetException(new InvalidDataException("Discord hat die Aktion abgelehnt."));
+                        waiter.TrySetException(new InvalidDataException(RpcErrorMessage(frame["data"], closed: false) ?? "Discord hat die Aktion abgelehnt."));
                     else waiter.TrySetResult(frame["data"]?.DeepClone());
                 }
                 else if (frame["cmd"] is JsonValue cmd && cmd.TryGetValue<string>(out var command) && command == "DISPATCH")
@@ -434,7 +456,7 @@ public sealed partial class DiscordConnection : IDisposable
             // The next ReadAsync sees the closed pipe and reconnects; waiting requests fail right away.
             pipe.Dispose();
             foreach (var key in _pending.Keys)
-                if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(new IOException("Discord hat die Verbindung geschlossen."));
+                if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(ex is InvalidDataException known ? new InvalidDataException(known.Message) : new IOException("Discord hat die Verbindung geschlossen."));
             ClearSpeaking();
         }
     }
@@ -477,7 +499,13 @@ public sealed partial class DiscordConnection : IDisposable
         if (length is < 0 or > 2_000_000) throw new InvalidDataException("Ungültiger Discord-Datenrahmen.");
         byte[] bytes = new byte[length];
         await pipe.ReadExactlyAsync(bytes, token);
-        if (operation == 2) throw new IOException("Discord hat die Verbindung geschlossen.");
+        if (operation == 2)
+        {
+            JsonNode? reason = null;
+            try { reason = JsonNode.Parse(bytes); } catch (JsonException) { }
+            if (RpcErrorMessage(reason, closed: true) is { } message) throw new InvalidDataException(message);
+            throw new IOException("Discord hat die Verbindung geschlossen.");
+        }
         if (operation == 3)
         {
             await WriteAsync(4, JsonNode.Parse(bytes) ?? new JsonObject());

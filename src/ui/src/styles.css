@@ -1282,6 +1282,13 @@ h1 {
   font-size: calc(8px * var(--font-scale));
   color: #9ca7b5;
 }
+.weather-stale {
+  font-size: calc(10px * var(--font-scale));
+  color: #f0b45c;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .dialog-backdrop {
   position: fixed;
   inset: 0;

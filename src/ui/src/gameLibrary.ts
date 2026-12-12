@@ -37,14 +37,16 @@ export function manualId(path: string): string {
   return `manual:${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 
-/** Titles that are the same game in different spellings ("DOOM Eternal™" / "Doom Eternal"). */
-export const titleKey = (title: string) => title.toLowerCase().replace(/[™®©]/g, "").replace(/\b(game of the year|goty|definitive|edition|remastered)\b/g, "").replace(/[^a-z0-9]+/g, "");
+/** Titles that are the same game in different spellings ("DOOM Eternal™" / "Doom Eternal"). Only marks, case and
+ * punctuation are ignored; edition words stay ("Dark Souls" and "Dark Souls Remastered" are two games). */
+export const titleKey = (title: string) => title.toLowerCase().replace(/[™®©]/g, "").replace(/[^a-z0-9]+/g, "");
 
-/** The library as shown: own names, without hidden ones, duplicates (same title from two sources) merged with the
- * launcher entry first; last start from EmberDeck fills "zuletzt gespielt" where the launcher reports nothing. */
+/** The library as shown: own names, without hidden ones, duplicates (same title from two different sources, e.g. a
+ * launcher and Windows) merged with the launcher entry first; two games of the same source always stay two entries.
+ * The last start from EmberDeck fills "zuletzt gespielt" where the launcher reports nothing. */
 export function applyCorrections(list: LibraryEntry[], settings: GameSettings | undefined, includeHidden = false): LibraryEntry[] {
   const hidden = new Set(settings?.hidden ?? []);
-  const seen = new Map<string, LibraryEntry>();
+  const result: { key: string; sources: Set<string>; entry: LibraryEntry }[] = [];
   const rank = (s: string) => ["Steam", "Epic Games", "GOG", "EA app", "Ubisoft Connect", "Battle.net", "Rockstar Games"].includes(s) ? 0 : s === "Manuell" ? 1 : 2;
   for (const game of list) {
     if (!includeHidden && hidden.has(game.id)) continue;
@@ -53,12 +55,14 @@ export function applyCorrections(list: LibraryEntry[], settings: GameSettings | 
     const lastPlayed = Math.max(game.lastPlayed ?? 0, launched ? Math.round(launched / 1000) : 0) || null;
     const entry = { ...game, title, lastPlayed };
     const key = titleKey(title) || game.id;
-    const other = seen.get(key);
-    if (!other) { seen.set(key, entry); continue; }
+    const twin = result.find((r) => r.key === key && !r.sources.has(entry.source));
+    if (!twin) { result.push({ key, sources: new Set([entry.source]), entry }); continue; }
+    const other = twin.entry;
     const keep = rank(entry.source) < rank(other.source) || (rank(entry.source) === rank(other.source) && (entry.lastPlayed ?? 0) > (other.lastPlayed ?? 0)) ? entry : other;
-    seen.set(key, { ...keep, lastPlayed: Math.max(entry.lastPlayed ?? 0, other.lastPlayed ?? 0) || null });
+    twin.entry = { ...keep, lastPlayed: Math.max(entry.lastPlayed ?? 0, other.lastPlayed ?? 0) || null };
+    twin.sources.add(entry.source);
   }
-  return [...seen.values()];
+  return result.map((r) => r.entry);
 }
 
 export type GameSort = "recent" | "name" | "source";

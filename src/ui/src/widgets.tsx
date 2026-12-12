@@ -80,7 +80,7 @@ import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
 import { sortGames } from "./gameLibrary";
 
 import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
-import { forecastStart } from './weather';
+import { forecastStart, weatherStaleNote } from './weather';
 import { fitVoiceGrid, type VoiceLayout } from "./voice";
 export const stepLabel = (step: string | undefined) =>
   step
@@ -368,13 +368,16 @@ export function WeatherWidget() {
       return;
     }
     let live = true;
+    // A failed refresh keeps the last weather of this place and says how old it is (the host also delivers its last
+    // weather marked stale); only without any weather the widget shows the error.
     const load = async () => {
       const result = await run<Weather>("weather.read", config);
       if (live) {
-        setWeather(result);
+        if (result) setWeather(result);
         setError(!result);
       }
     };
+    setWeather(undefined);
     void load();
     const timer = setInterval(() => void load(), 900_000);
     return () => {
@@ -400,6 +403,7 @@ export function WeatherWidget() {
     );
   const data = weather.data;
   const start = forecastStart(data.hourly.time,data.current.time);
+  const staleNote = weatherStaleNote(weather.updatedAt, error || !!weather.stale);
   return (
     <div className="weather-content">
       <div className="weather-now">
@@ -432,6 +436,7 @@ export function WeatherWidget() {
           </span>
         ))}
       </div>
+      {staleNote && <small className="weather-stale" role="status" title={weather.stale ? t(weather.stale) : undefined}>{staleNote}</small>}
       <small className="attribution">{t("Open-Meteo · CC BY 4.0")}</small>
     </div>
   );

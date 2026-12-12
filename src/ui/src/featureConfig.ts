@@ -224,6 +224,19 @@ export function orderPictures(items: Picture[], order: "shuffle" | "name" | "dat
   for (let i = next.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [next[i], next[j]] = [next[j], next[i]]; }
   return next;
 }
+/** After a picture failed to load: skip to the next one, or stop once as many pictures in a row failed as there are
+ * (none is readable; skipping on would loop without a pause). A picture that loads resets the count. */
+export function pictureFailed(failures: number, total: number): { failures: number; broken: boolean } {
+  const next = failures + 1;
+  return { failures: next, broken: next >= Math.max(1, total) };
+}
+/** News pictures that arrived after the headlines (feeds.images) go into their items; an item the answer does not
+ * mention keeps waiting, one with null stays without a picture. */
+export function withImages<T extends { id: string; image?: string | null; imagePending?: boolean }>(items: T[], images: Record<string, string | null | undefined>): T[] {
+  return items.map((i) => i.imagePending && i.id in images ? { ...i, image: images[i.id] ?? null, imagePending: false } : i);
+}
+/** How long the frame waits before it tries unreadable pictures again. */
+export const pictureRetryMs = 300_000;
 
 /* ---------------- drives and batteries ---------------- */
 /** Bytes as "512 GB" / "1,8 TB" in the interface language. */
