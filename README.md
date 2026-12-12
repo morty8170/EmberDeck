@@ -48,7 +48,7 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
   panel leaves your mouse cursor on the main screen.
 - **Follows what you do, if you want.** Switch on the automatic views and EmberDeck changes on its own: Gaming while a
   game runs, Media while music plays, Development while AI coding agents work, Standby when you step away. Off by
-  default; every rule can be changed.
+  default; every rule can be changed, and any view can follow programs or times of day you choose.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
   without code, and choose from ten themes in light and dark.
 - **Local and honest.** No account, no cloud service, no telemetry. Values that are not available are shown as

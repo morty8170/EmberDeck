@@ -216,9 +216,11 @@ public sealed class AudioService : IDisposable
     /// <summary>Applies a saved audio profile (see <see cref="AudioProfile"/>) and reports skipped and refused steps.</summary>
     public object ApplyProfile(JsonNode profile)
     {
-        var result = AudioProfile.Apply(profile, Read, SetDefault, Set);
+        var result = ApplyProfileResult(profile);
         return new { applied = result.Applied, missing = result.Missing, idle = result.Idle, failed = result.Failed };
     }
+    /// <summary>The same with the result as it is, for the chain step "Audioprofil" of a shortcut (LauncherService).</summary>
+    internal AudioProfile.Result ApplyProfileResult(JsonNode profile) => AudioProfile.Apply(profile, Read, SetDefault, Set);
     public void Set(JsonNode args)
     {
         using var enumerator = new MMDeviceEnumerator(); using var device = enumerator.GetDevice(args["deviceId"]!.GetValue<string>());

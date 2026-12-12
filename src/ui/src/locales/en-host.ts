@@ -244,6 +244,8 @@ export const enHost: Record<string, string> = {
   // Shortcuts and actions
   "Aktionsketten benötigen 1 bis 12 Schritte.": "Action chains need 1 to 12 steps.",
   "Verschachtelte Aktionsketten sind nicht erlaubt.": "Nested action chains are not allowed.",
+  "Ein Audioprofil dieser Aktionskette gibt es nicht mehr.": "An audio profile of this action chain no longer exists.",
+  "Audioprofil nur teilweise angewendet, übersprungen: {list}.": "Audio profile only partly applied, skipped: {list}.",
   "{what}: nur vollständige Pfade auf einem Laufwerk sind erlaubt (keine Netzwerkadressen).": "{what}: only full paths on a drive are allowed (no network addresses).",
   "{what}: Laufwerk {root} ist nicht vorhanden.": "{what}: drive {root} does not exist.",
   "Aktion abgebrochen.": "Action cancelled.",

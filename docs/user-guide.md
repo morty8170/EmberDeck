@@ -154,8 +154,20 @@ message says why. Outside edit mode, widgets cannot be moved, so tapping a busy 
 - **Actions:** on tap or long press, for example run a shortcut, toggle a Home Assistant entity or apply an
   [audio profile](#audio-profiles). The same actions are available for a long press on any card (widget settings).
 
-Save a widget as a template, and export or import it as `*.emberdeck-widget.json`. Actions from an imported widget
-ask before they run for the first time.
+Save a widget as a template, and export or import it as `*.emberdeck-widget.json`:
+
+- **Export** (**Exportieren**) shortens web links to their address and path: parameters after `?`, anchors after `#`
+  and a name or password before the host are left out, so a shared file does not carry access keys. The builder says
+  how many links it shortens.
+- **Import** (**Importieren**) first shows a preview: the widget's name, its blocks, the data it reads (sensors,
+  media, Home Assistant entities …) and every action with what it does (switch a Home Assistant entity, open a web
+  page, a PC action, an EmberDeck action, a shortcut or audio profile that is missing on this PC). Nothing runs or is
+  saved until you tap **Load into the builder** (**In den Baukasten laden**).
+- A file is refused, not loaded in part, when it is not a valid template, when a text contains hidden control or
+  direction characters, when a web address has a name or password before the host, or when a Home Assistant entity
+  is not a valid entity ID.
+- Home Assistant and web actions from an imported widget ask before every run until you choose them again in the
+  builder.
 
 ## Themes and backgrounds
 
@@ -203,6 +215,18 @@ by default; the first-run setup explains it in the last step and lets you switch
 
 You can turn each rule on or off, change their order and pick the view to return to. Choosing a view yourself pauses
 the automatic switching until your activity changes; it can be turned back on in the settings.
+
+**Own triggers** (**Eigene Auslöser**, under each rule) add your own reasons for a view:
+
+- **Programs in the foreground**: process names, one per line (for example `vlc` for Media or `obs64` for Discord
+  Stream), compared like Development's **More programs**: the program you work in, with or without `.exe`, in any
+  case. Development keeps its own list.
+- **At set times** (**zu festen Uhrzeiten**): a daily window in whole hours, also past midnight (for example Standby
+  from 23 to 7). The end hour is outside the window; the same hour for both never applies.
+
+A trigger only makes its view apply. When several views apply, the higher one in the list still wins, and the switch
+delay applies as for every rule. Standby's OLED protection still starts only after the idle time, not from a time
+window or program.
 
 **Also turn on OLED protection** (**Auch OLED-Schutz einschalten**, under the Standby rule, off by default) blacks out
 the other screen as well when Standby starts after the idle time, like the OLED tile. It waits while music or a video
@@ -302,6 +326,9 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
 - **With view** (**Bei Ansicht**) applies a profile automatically when the dashboard switches to that view, for
   example a headset profile for **Gaming**. Each view can have one profile; nothing changes when EmberDeck starts.
 - In the widget builder, and for a long press on any card, **Audio profile** is available as an action.
+- In a shortcut's multi-step action (**Settings → Shortcuts → Advanced**), **Add as step** (**Als Schritt anhängen**)
+  adds a profile as a step. The chain asks once and names the profile; devices that were missing are named after the
+  chain has run. A chain that names a deleted profile does not start.
 - A device that is not connected is skipped and named, and so is an app that has no sound at that moment. A device
   whose Windows ID changed (for example after a driver update) is found by its exact name.
 - The refresh button saves the current state into an existing profile; deleting asks once more.

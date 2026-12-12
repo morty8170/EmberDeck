@@ -10,14 +10,16 @@ import { uid } from "./profile";
 import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
 import { demandsOf } from "./custom";
-import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, usesPing, validCustom, validTemplate,
+import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, usesPing, validCustom,
   type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
 import { useApplyAudioProfile } from "./AudioProfilesPanel";
+import { checkWidgetImport, linksToShorten, shareableTemplate, type WidgetImport } from "./widgetShare";
+import { WidgetImportPreview } from "./WidgetImportPreview";
 
 export const deckActionEvent = "emberdeck:action";
 
-const powerTitles: Record<string, string> = labels({ lock: msg("Sperren"), sleep: msg("Energiesparen"), displayoff: msg("Bildschirme aus"), hibernate: msg("Ruhezustand"), logoff: msg("Abmelden"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
+export const powerTitles: Record<string, string> = labels({ lock: msg("Sperren"), sleep: msg("Energiesparen"), displayoff: msg("Bildschirme aus"), hibernate: msg("Ruhezustand"), logoff: msg("Abmelden"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
 const confirmPower = new Set(["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"]);
 
 /** Runs an action of a block (or a widget's long press). Returns a power action that still needs confirmation. */
@@ -153,8 +155,8 @@ export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
 }
 
 /* ===================================== Editor ===================================== */
-const sourceKinds = labels({ sensor: msg("Sensor"), media: msg("Medien"), ha: msg("Home Assistant"), network: msg("Netzwerk"), time: msg("Zeit"), discord: msg("Discord"), audio: msg("Audio"), game: msg("Spiel"), deck: msg("EmberDeck"), system: msg("System"), formula: msg("Formel") });
-const sourceFields: Record<string, [string, string][]> = {
+export const sourceKinds = labels({ sensor: msg("Sensor"), media: msg("Medien"), ha: msg("Home Assistant"), network: msg("Netzwerk"), time: msg("Zeit"), discord: msg("Discord"), audio: msg("Audio"), game: msg("Spiel"), deck: msg("EmberDeck"), system: msg("System"), formula: msg("Formel") });
+export const sourceFields: Record<string, [string, string][]> = {
   media: [["title", msg("Titel")], ["artist", msg("Interpret")], ["album", msg("Album")], ["progress", msg("Fortschritt %")], ["playing", msg("Läuft (1/0)")]],
   network: [["down", msg("Download Mbit/s")], ["up", msg("Upload Mbit/s")], ["ping", msg("Ping ms")]],
   time: [["time", msg("Uhrzeit")], ["date", msg("Datum")], ["weekday", msg("Wochentag")], ["seconds", msg("Sekunden")]],
@@ -275,14 +277,30 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
     update((p) => { p.settings.widgetTemplates = [...(p.settings.widgetTemplates ?? []), { id: uid(), name: name.slice(0, 60), custom: draft }].slice(-40); });
     toast(t("Vorlage „{name}“ gespeichert. Du findest sie beim Hinzufügen von Widgets.", { name: name }));
   };
+  // Import: a preview first lists what the file reads and does; a file with invalid or dangerous content is refused
+  // with the reason (widgetShare.ts).
+  const [importing, setImporting] = useState<WidgetImport | null>(null);
   const importTemplate = async () => {
     const data = await run<unknown>("json.import", { kind: "widget" });
     if (!data) return;
-    const tpl = { ...(data as object), id: uid() };
-    if (!validTemplate(tpl)) return toast(t("Diese Datei ist keine gültige EmberDeck-Widget-Vorlage."));
+    const checked = checkWidgetImport(data, { shortcuts: profile.shortcuts, audioProfiles: profile.settings.audioProfiles ?? [] });
+    if (!checked.ok) return toast(t(checked.reason));
+    setImporting(checked.widget);
+  };
+  const loadImport = (widget: WidgetImport) => {
+    setImporting(null);
     // The template opens in the builder (nothing runs and nothing is saved yet). Its Home Assistant and web actions
     // keep asking before each run until they are chosen again here.
-    setDraft(markImportedCustom(structuredClone(tpl.custom))); setSelected(tpl.custom.blocks[0].id); toast(t("„{name}“ geladen. Aktionen der Bausteine vor dem Speichern prüfen.", { name: tpl.name }));
+    setDraft(markImportedCustom(structuredClone(widget.custom))); setSelected(widget.custom.blocks[0].id); toast(t("„{name}“ geladen. Aktionen der Bausteine vor dem Speichern prüfen.", { name: widget.name }));
+  };
+  // Export: web links keep scheme, host and path only (no query, fragment or sign-in data).
+  const shortenLinks = linksToShorten(draft);
+  const exportTemplate = async () => {
+    const name = templateName.trim() || "Widget";
+    const file = shareableTemplate(name, draft);
+    if ("error" in file) return toast(t(file.error));
+    const saved = await run<boolean>("json.export", { kind: "widget", name, data: file.data });
+    if (saved && file.shortened) toast(t("Exportiert. Webadressen gekürzt: {n} (ohne Parameter, Anker und Anmeldedaten).", { n: file.shortened }));
   };
   return <Dialog title={t("Widget-Baukasten")} subtitle={t("Bausteine antippen, Daten und Aktionen auswählen. Die Vorschau zeigt Live-Werte.")} onClose={onClose} wide className="builder-dialog">
     <div className="builder">
@@ -333,9 +351,11 @@ export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: Cust
     <div className="theme-actions">
       <input value={templateName} maxLength={60} placeholder={t("Name für die Vorlage")} aria-label={t("Name für die Vorlage")} onChange={(e) => setTemplateName(e.target.value)} />
       <button className="secondary-button" onClick={() => { storeTemplate(templateName.trim() || t("Mein Widget")); setTemplateName(""); }}><Save size={16} />{t("Als Vorlage speichern")}</button>
-      <button className="secondary-button" disabled={!valid} onClick={() => void run("json.export", { kind: "widget", name: templateName.trim() || "Widget", data: { name: templateName.trim() || "Widget", custom: draft } })}><Download size={16} />{t("Exportieren")}</button>
+      <button className="secondary-button" disabled={!valid} onClick={() => void exportTemplate()}><Download size={16} />{t("Exportieren")}</button>
       <button className="secondary-button" onClick={() => void importTemplate()}><Upload size={16} />{t("Importieren")}</button>
     </div>
+    {valid && shortenLinks > 0 && <p className="muted"><small>{t("Beim Exportieren werden Webadressen gekürzt (betrifft {n}): Parameter nach „?“, Anker nach „#“ und Anmeldedaten fallen weg.", { n: shortenLinks })}</small></p>}
+    {importing && <WidgetImportPreview widget={importing} onCancel={() => setImporting(null)} onLoad={() => loadImport(importing)} />}
     <div className="power-confirm">
       <button className="secondary-button" onClick={onClose}>{t("Abbrechen")}</button>
       <button className="primary-button" disabled={!valid} onClick={() => onSave(draft)}>{t("Übernehmen")}</button>

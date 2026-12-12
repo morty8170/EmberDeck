@@ -29,8 +29,9 @@ public static class LaunchConfirmation
 
     private const int LabelLimit = 80;
 
-    /// <summary>The rows for a shortcut action or an action chain (each step with its own rows).</summary>
-    public static IReadOnlyList<Row> Rows(JsonNode action)
+    /// <summary>The rows for a shortcut action or an action chain (each step with its own rows).
+    /// <paramref name="audioProfile"/> names the audio profile of an "audio" step by its id.</summary>
+    public static IReadOnlyList<Row> Rows(JsonNode action, Func<string, string?>? audioProfile = null)
     {
         var rows = new List<Row>();
         if (action["steps"] is JsonArray steps)
@@ -42,10 +43,10 @@ public static class LaunchConfirmation
             {
                 if (step == null) continue;
                 number++;
-                foreach (var row in StepRows(step)) rows.Add(row with { Label = Loc.T($"Schritt {number}", $"Step {number}") + " · " + row.Label });
+                foreach (var row in StepRows(step, audioProfile)) rows.Add(row with { Label = Loc.T($"Schritt {number}", $"Step {number}") + " · " + row.Label });
             }
         }
-        else { rows.AddRange(StepRows(action)); AddLabel(rows, action); }
+        else { rows.AddRange(StepRows(action, audioProfile)); AddLabel(rows, action); }
         if (action["confirm"] is JsonValue imported && imported.TryGetValue<bool>(out var marked) && marked)
             rows.Add(new Row(Loc.T("Herkunft", "Origin"), Loc.T("Aus einem importierten Profil (noch nicht bestätigt)", "From an imported profile (not confirmed yet)"), Exact: false));
         return rows;
@@ -61,7 +62,7 @@ public static class LaunchConfirmation
         new(Loc.T("Herkunft", "Origin"), Loc.T("Aus einem importierten Profil (noch nicht bestätigt)", "From an imported profile (not confirmed yet)"), Exact: false),
     ];
 
-    private static IEnumerable<Row> StepRows(JsonNode step)
+    private static IEnumerable<Row> StepRows(JsonNode step, Func<string, string?>? audioProfile)
     {
         var type = Text(step, "type");
         yield return new Row(Loc.T("Art", "Kind"), type switch
@@ -72,9 +73,16 @@ public static class LaunchConfirmation
             "url" => Loc.T("Webseite öffnen", "Open a web page"),
             "folder" => Loc.T("Ordner öffnen", "Open a folder"),
             "system" => Loc.T("Windows-Seite öffnen", "Open a Windows page"),
+            "audio" => Loc.T("Audioprofil anwenden", "Apply an audio profile"),
             _ => Loc.T("Unbekannt", "Unknown") + " (" + Visible(Shorten(type)) + ")",
         }, Exact: false);
         var target = Text(step, "target");
+        if (type == "audio")
+        {
+            // The profile's name instead of its id; the name comes from the profile, like a label.
+            yield return new Row(Loc.T("Audioprofil (vom Profil)", "Audio profile (from the profile)"), Visible(Shorten(audioProfile?.Invoke(target) ?? target)), Exact: false);
+            yield break;
+        }
         yield return new Row(type switch { "url" => Loc.T("Adresse", "Address"), "folder" => Loc.T("Ordner", "Folder"), "hotkey" => Loc.T("Tasten", "Keys"), _ => Loc.T("Programm", "Program") }, Visible(target));
         if (Text(step, "arguments") is { Length: > 0 } arguments) yield return new Row(Loc.T("Argumente", "Arguments"), Visible(arguments));
         if (Text(step, "workingDirectory") is { Length: > 0 } folder) yield return new Row(Loc.T("Startordner", "Start folder"), Visible(folder));

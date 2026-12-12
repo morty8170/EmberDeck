@@ -29,6 +29,17 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Audio profiles: save output device, microphone, device volumes and app volumes under a name in the **Mixer** and
   apply them with one tap, automatically when switching to a chosen view, or as a button or long-press action. Missing
   devices and apps without sound are skipped and named.
+- Shortcuts: an audio profile can also be a step of a multi-step action (**Settings → Shortcuts → Advanced → Step
+  "Audio profile"**). Devices that were missing are named once the chain has run; a chain that names a deleted audio
+  profile does not start.
+- **Automatic modes:** every automatic view can have its own triggers: programs in the foreground (like Development's
+  program list) and a daily time window, also past midnight (for example Standby from 23:00 to 7:00). When several views
+  apply, their order still decides; Standby's OLED protection still starts only after the idle time.
+- Widget builder: **Import** first shows what a widget file contains (name, blocks, data sources and every action:
+  Home Assistant entities, web pages, PC actions, missing shortcuts) and loads it only after **Load into the builder**.
+  Files with hidden control characters, web addresses with a name or password before the host, or invalid Home
+  Assistant entities are refused. **Export** shortens web links to their address and path (no parameters, anchors or
+  sign-in data) and says so.
 - Key combination shortcuts know more keys: arrow keys, Home/End/Page Up/Page Down, Insert/Delete, Tab, Space,
   Backspace, the number pad, the right-hand modifier keys and the media keys. The shortcut dialog lists them.
 - Discord (optional): **Discord on your deck** has **Volume** controls for your microphone and speakers and, in a call,
