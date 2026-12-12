@@ -31,6 +31,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Development: the host end-to-end tests (`scripts/Test-UI.ps1`) now run entirely in temporary data folders and never
   read or change your own profile. Publishing a release requires a recorded successful run of the host and installer
   tests on exactly the code being released.
+- Less background load: the activity reader and game detection share one list of running programs per update, and
+  game detection only opens programs it has not seen before.
 - The error log removes drive and network paths, the Windows user name, e-mail addresses, web address queries and
   token-like strings from the short detail a log line may carry.
 - The developer switch `--self-test` (a raw diagnostic dump without the redaction of the diagnostic report) only exists

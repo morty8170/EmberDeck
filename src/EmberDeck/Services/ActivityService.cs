@@ -10,15 +10,22 @@ public static class ActivityService
     public static object Read()
     {
         GetWindowThreadProcessId(GetForegroundWindow(), out var pid); var foreground = "";
-        try { using var process = Process.GetProcessById((int)pid); foreground = process.ProcessName; } catch (ArgumentException) { }
-        if (!foreground.Equals("EmberDeck", StringComparison.OrdinalIgnoreCase) && foreground.Length > 0) _lastForeground = foreground;
-        foreground = _lastForeground;
+        try { using var process = Process.GetProcessById((int)pid); foreground = process.ProcessName; } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
+        foreground = _lastForeground = Foreground(foreground, _lastForeground);
         var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);
         var idleSeconds = unchecked((uint)Environment.TickCount - input.Time) / 1000;
-        var processes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var process in Process.GetProcesses()) using (process) { try { processes.Add(process.ProcessName); } catch (InvalidOperationException) { } }
-        return new { foreground, idleSeconds, processes = processes.ToArray(), attention = Attention() };
+        // The same list game detection uses in this update (one enumeration instead of two).
+        return new { foreground, idleSeconds, processes = Names(ProcessList.Current()), attention = Attention() };
     }
+
+    /// <summary>The app the person works in: the foreground process, but EmberDeck itself (touching the panel) or no
+    /// window keeps the app before it.</summary>
+    internal static string Foreground(string current, string last) =>
+        current.Length > 0 && !current.Equals("EmberDeck", StringComparison.OrdinalIgnoreCase) ? current : last;
+
+    /// <summary>Running program names, each once regardless of case (rules ask "is Spotify running").</summary>
+    internal static string[] Names(IEnumerable<ProcessList.Entry> processes) =>
+        [.. processes.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>What Windows says about interruptions right now (the same check it uses before showing toasts): a game or
     /// video in full screen, a presentation, or an app that asked not to be disturbed. Standby's optional OLED protection

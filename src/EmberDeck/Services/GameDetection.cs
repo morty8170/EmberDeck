@@ -253,22 +253,24 @@ public sealed partial class GameService
 
     // ---------- Windows: processes and windows ----------
 
+    private static readonly ImageCache Images = new(ImageInfo);
+
     private static List<ProcessView> Snapshot(IReadOnlyDictionary<int, int> presenting)
     {
         var windows = TopWindows(out var foreground);
         var list = new List<ProcessView>();
-        foreach (var process in Process.GetProcesses())
+        // The list the activity reader already took in this update; only processes not seen before are opened.
+        var processes = ProcessList.Current();
+        lock (Images)
         {
-            using (process)
+            foreach (var (pid, name) in processes)
             {
-                var pid = process.Id;
                 if (pid <= 4) continue;
-                string name;
-                try { name = process.ProcessName; } catch (InvalidOperationException) { continue; }
-                var (path, created) = ImageInfo(pid);
+                var (path, created) = Images.Get(pid, name);
                 var window = windows.TryGetValue(pid, out var fullscreen);
                 list.Add(new ProcessView(pid, name, path, created, window, pid == foreground, fullscreen, presenting.TryGetValue(pid, out var fps) ? fps : 0));
             }
+            Images.Keep(processes.Select(p => p.Pid).ToHashSet());
         }
         return list;
     }
