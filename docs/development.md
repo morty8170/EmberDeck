@@ -175,7 +175,7 @@ The images in `docs/media` and `docs/assets` come from the real application with
 
 ```powershell
 powershell -File scripts/release/Install-ReleaseTools.ps1     # gh, lychee, ffmpeg (portable, pinned)
-powershell -File scripts/showcase/Update-Showcase.ps1          # all scenes; -Only views,themes for a subset
+powershell -File scripts/showcase/Update-Showcase.ps1          # all scenes; -Only views,themes or clip-views for a subset
 ```
 
 The pictures show the English interface (`-Language de` renders German ones). English runs list any German text they
