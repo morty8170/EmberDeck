@@ -161,7 +161,8 @@ export type Commands = {
   "requests.dismissStale": { args: None; result: true };
   "notifications.delete": { args: { id?: string } | undefined; result: true };
   "notifications.read": { args: None; result: true };
-  /** The host keeps only "Timer" as source (normal priority); anything else becomes "Hardware" with high priority. */
+  /** The host keeps "Timer" (finished timer) and "Kurse" (price alert of the Markets widget) as source, both with normal
+   * priority (NotificationCenter.FromInterface); anything else becomes "Hardware" with high priority. */
   "notification.add": { args: { id: string; source: "Timer" | "Kurse"; title: string; message: string }; result: true };
   // ---- Home Assistant ----
   "ha.configure": { args: { enabled: boolean; url: string; token: string; entities?: string[] }; result: true };

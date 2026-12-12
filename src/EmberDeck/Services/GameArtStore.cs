@@ -24,8 +24,7 @@ public sealed class GameArtStore
     public void Attach(CoreWebView2 core)
     {
         _core = core;
-        core.AddWebResourceRequestedFilter($"https://{Host}/*", CoreWebView2WebResourceContext.Image);
-        core.WebResourceRequested += OnRequest;
+        PictureHost.Attach(core, Host, OnRequest);
     }
 
     /// <summary>The address of a picture in the artwork cache (a JPEG cover or a PNG program icon).</summary>
@@ -67,7 +66,8 @@ public sealed class GameArtStore
 
     private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
-        if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
+        if (_core == null || PictureHost.Serves(e.Request.Uri, Host, e.ResourceContext) is not { } picture) return;
+        if (!picture) { PictureHost.Refuse(_core, e, "game-art-serve"); return; }
         // Only the dashboard shows covers (a web wallpaper in its frame gets nothing).
         var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
         var file = UiSecurity.IsDashboardReferrer(referrer) ? Resolve(e.Request.Uri) : null;

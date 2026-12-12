@@ -277,6 +277,8 @@ Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderun
   sich ein neuer Schlüssel nicht speichern.
 - Kurswarnungen werden nur geprüft, solange das Widget angezeigt wird (auf der aktuellen Seite und Ansicht) und
   aktualisiert; sie ersetzen keine Warnung deines Brokers. Das steht auch in den Einstellungen.
+- Eine Kurswarnung erscheint als Mitteilung der Quelle **Kurse** mit normaler Priorität: als Banner (nicht bei **Nicht
+  stören**) und in der Mitteilungszentrale.
 
 ## Steam-Freunde
 

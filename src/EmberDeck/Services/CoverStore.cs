@@ -24,8 +24,7 @@ public sealed class CoverStore
     public void Attach(CoreWebView2 core)
     {
         _core = core;
-        core.AddWebResourceRequestedFilter($"https://{Host}/*", CoreWebView2WebResourceContext.Image);
-        core.WebResourceRequested += OnRequest;
+        PictureHost.Attach(core, Host, OnRequest);
     }
 
     /// <summary>Keeps a cover and returns its address; the same picture always gets the same address.</summary>
@@ -68,7 +67,8 @@ public sealed class CoverStore
 
     private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
-        if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
+        if (_core == null || PictureHost.Serves(e.Request.Uri, Host, e.ResourceContext) is not { } picture) return;
+        if (!picture) { PictureHost.Refuse(_core, e, "cover-serve"); return; }
         // Only the dashboard shows covers (a web wallpaper in its frame gets nothing).
         var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
         var cover = UiSecurity.IsDashboardReferrer(referrer) ? Find(e.Request.Uri) : null;

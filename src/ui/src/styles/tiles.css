@@ -31,13 +31,19 @@
 .app .deck-tile .deck-tile-text small { font-size: calc(clamp(12px, min(8cqw, 10.5cqh), 19px) * var(--font-scale)); line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app .deck-tile-level { position: absolute; left: clamp(12px, 8cqw, 20px); right: clamp(12px, 8cqw, 20px); bottom: clamp(8px, 7cqh, 16px); height: 5px; border-radius: 3px; background: #ffffff16; overflow: hidden; }
 .app .deck-tile-level > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-/* Flat, wide tiles: icon beside the text (narrow flat tiles keep the stacked layout, it needs less width). */
-@container tile (max-height: 104px) and (min-width: 170px) {
+/* Flat tiles from 130 px (128 px inside the border): icon beside the text. Stacked, a flat tile has no room for icon,
+   name and state: on a 3 × 2 PC controls card (tiles 131 × 77 px at 1280 × 720) the state was cut off at the bottom.
+   Narrower flat tiles keep the stacked layout (it needs less width); below 104 px they show the icon only. */
+@container tile (max-height: 104px) and (min-width: 128px) {
   .app .deck-tile-inner { flex-direction: row; justify-content: center; gap: 10px; text-align: left; padding: 6px 10px; }
   .app .deck-tile:has(.deck-tile-level) .deck-tile-inner { padding-bottom: 14px; }
   .app .deck-tile-icon svg { width: clamp(20px, 34cqh, 34px); height: clamp(20px, 34cqh, 34px); }
   .app .deck-tile .deck-tile-text strong { font-size: calc(clamp(13px, min(8cqw, 19cqh), 22px) * var(--font-scale)); }
   .app .deck-tile .deck-tile-text small { font-size: max(12px, calc(clamp(11px, min(6.5cqw, 16cqh), 17px) * var(--font-scale))); }
+}
+/* Up to 170 px the text needs every pixel beside the icon ("Lautstärke" broke inside the word at 10 px gaps). */
+@container tile (max-height: 104px) and (min-width: 128px) and (max-width: 169.98px) {
+  .app .deck-tile-inner { gap: 6px; padding-inline: 6px; }
 }
 /* PC controls: one row on wide cards, 2 × 2 otherwise. */
 .app .tile-grid { height: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(6px, 1.2cqw, 10px); padding: clamp(8px, 8.3cqh, 16px); box-sizing: border-box; }

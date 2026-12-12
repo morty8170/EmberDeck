@@ -2,7 +2,7 @@
 
 ## Grundlage
 
-Visuelle Richtung: dunkles, warmes Anthrazit, pfirsichfarbene Orange-/Amber-Akzente, abgerundete Karten, dezenter Glaseindruck, große kräftige Uhr, klare Mediensteuerung und gut lesbare Hardwarekacheln.
+Visuelle Richtung: dunkles, warmes Anthrazit, pfirsichfarbene Orange-/Amber-Akzente, abgerundete Karten, dezenter Glaseindruck, große kräftige Uhr, klare Mediensteuerung und gut lesbare Hardwarekacheln. In der Umsetzung bestimmt die Glasschicht den Grundton: kühles Blauschwarz mit Glasscheiben über dem Motiv, warm bleiben Akzent und Hintergrundmotive (Werte unter „Tokens“).
 
 Rückmeldungen aus der Nutzung verlangten größere Touchflächen, verständliche Navigation, sichtbare optische Glaswirkung und mehrere farblich anpassbare Hintergründe. Die ruhige Landschaft gehört deshalb jetzt zum gesamten Dashboard. Keine RGB-, Science-Fiction-, Parallax- oder Daueranimationen.
 
@@ -22,24 +22,29 @@ Ember ist das Hauptdesign und bleibt ruhig wie oben beschrieben. Auf ausdrückli
 
 ## Tokens
 
-| Rolle | Standard |
-| --- | --- |
-| Hintergrund | `#100e11` |
-| Inhaltsfläche | `#242025` |
-| Haupttext | `#fff5ee` |
-| Sekundärtext | `#bcb3bd` |
-| Kartenkontur | `#51464e` |
-| Akzent | `#ffb47a` |
-| Kartenradius | `22px` |
-| Kartenabstand | `12px` |
-| Glasdeckkraft | `0.78` |
-| Glasbrechung | SVG-Displacement `7`, geometrieabhängige Randtextur |
-| Glasunschärfe | `1.25` im optischen Filter; Blur-Fallback vor Texturerzeugung |
-| Schrift | Segoe UI Variable, Segoe UI, sans-serif |
+Die Tabelle nennt die Werte, die in Ember (dunkel) tatsächlich wirken. Den Grundton bestimmt die Glasschicht (`styles/glass.css`): Sie legt den App-Hintergrund `#0b111c` über den Seitenhintergrund und macht jede Widgetfläche zu einer halbtransparenten Glasscheibe über dem Hintergrundmotiv. Die ursprünglich warmen Grundwerte (Hintergrund `#100e11`, Fläche `#242025`, Haupttext `#fff5ee`, Sekundärtext `#bcb3bd`, Kontur `#51464e`) wirken nur noch an einzelnen Stellen: `#100e11` als Seitenhintergrund unter `.app`, `#242025` als Grundlage der Eingabefelder (`--surface`, `--field-bg`), `#fff5ee` auf Zifferblättern und großen Ziffern, `#51464e` als Rand von Listen, Chips und Karten in Dialogen.
 
-`--accent`, `--font-scale`, `--card-radius` und `--glass-opacity` sind zentral konfigurierbar. Tabellen und Messwerte verwenden tabellarische Ziffern. Primäraktionen haben dunklen Text auf Amber. Status wird zusätzlich als Text angegeben. Abzeichen auf dem Akzent (Dock-Zähler, „Aktiv“) nutzen 12 px fett und `--accent-ink`: App setzt es je Akzent (`inkOnAccent` in `color.ts`) auf die dunkle Tinte `#21160d`, solange sie 4,5:1 erreicht, sonst auf Schwarz oder Weiß. Nicht verfügbare Werte („—“) bleiben ruhiger als echte Werte, erreichen aber WCAG AA.
+| Rolle | Wert | Herkunft |
+| --- | --- | --- |
+| App-Hintergrund | `#0b111c` | `.app` in `glass.css` |
+| Inhaltsfläche (Widget) | Glasscheibe: `#17181f` mit Deckkraft 0,29 + Glasdeckkraft × 0,31 (Standard 0,53) über dem Motiv, darüber ein heller Verlauf; ohne Transparenz `#20232c` | `--pane-fill` in `glass.css` |
+| Haupttext | `#f3f5fa` (gerendert `#f9f3f5`, siehe unten) | `:root` in `base.css` |
+| Sekundärtext | `#b6c0d0` | `--muted` in `base.css` |
+| Linie | `#ffffff20`; Rand der Widgetscheiben `#fff4e030` | `--line` in `base.css`, `--pane-edge` in `glass.css` |
+| Akzent | `#ffb47a` | `--accent` |
+| Schrift auf dem Akzent | `#21160d`, sonst Schwarz oder Weiß (je Akzent berechnet) | `--accent-ink` |
+| Kartenradius | `22px` | `--card-radius` |
+| Kartenabstand | `12px` | |
+| Glasdeckkraft | `0.78` | `--glass-opacity` |
+| Glasbrechung | SVG-Displacement `7`, geometrieabhängige Randtextur | |
+| Glasunschärfe | `1.25` im optischen Filter; Blur-Fallback vor Texturerzeugung | |
+| Schrift | Segoe UI Variable, Segoe UI, sans-serif | |
 
-Aus den Hexwerten berechnete WCAG-Kontraste auf `#242025`: Haupttext 14,94:1, Sekundärtext 7,89:1, Akzent 9,22:1. Verlaufsflächen und die Uhr sind zusätzlich gerendert zu beurteilen; diese Zahlen beziehen sich nicht auf das JPEG.
+Alle festen Farben laufen beim Build durch den Farbumbau der Themes (`themableColors.ts`). Ohne Theme-Variablen bleibt eine Farbe gleich; bei fast neutralem Grau verliert Chromium dabei den Farbton, deshalb erscheint der Haupttext `#f3f5fa` gerendert als `#f9f3f5` (gemessen mit Showcase-Shim und Demodaten, Edge headless). `--muted` bleibt `#b6c0d0`.
+
+`--accent`, `--font-scale`, `--card-radius` und `--glass-opacity` sind zentral konfigurierbar. Tabellen und Messwerte verwenden tabellarische Ziffern. Status wird zusätzlich als Text angegeben. Jede Schrift und jedes Symbol auf einer Akzentfläche nutzt `--accent-ink`: Primärknöpfe, die Reihenfolge-Nummern (Menüleiste, automatische Ansichten, Kacheln der PC-Steuerung), Abzeichen (Dock-Zähler, „Aktiv“, 12 px fett), Schrittnummern der Anleitungen, Wiedergabeknöpfe, der aktive Modus im Mixer und die Pille „Freigabe wartet“. Die Fläche dahinter ist dann genau `var(--accent)`. App setzt `--accent-ink` je Akzent (`inkOnAccent` in `color.ts`) auf die dunkle Tinte `#21160d`, solange sie 4,5:1 erreicht, sonst auf Schwarz oder Weiß. Gemessen in allen zehn Themes, hell und dunkel: mindestens 4,68:1 (Schlicht hell), vorher in hellen Themes 2,8–4,4:1, weil eine feste dunkle Schriftfarbe dort hell umgerechnet wurde. `shellTokens.test.ts` sichert die Regel. Nicht verfügbare Werte („—“) bleiben ruhiger als echte Werte, erreichen aber WCAG AA.
+
+Aus den Hexwerten berechnete WCAG-Kontraste auf dem App-Hintergrund `#0b111c` / auf der Widgetscheibe über diesem Hintergrund (`#11151e`) / ohne Transparenz (`#20232c`): Haupttext 17,3 / 16,7 / 14,4:1, Sekundärtext 10,3 / 10,0 / 8,6:1, Akzent 10,9 / 10,5 / 9,0:1. Über hellen Stellen des Motivs ist die Scheibe heller; Verlaufsflächen und die Uhr sind deshalb gerendert zu beurteilen.
 
 ## Layout und Eingaben
 

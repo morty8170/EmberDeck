@@ -31,7 +31,7 @@ export function NotificationsWidget({ onOpen }: { onOpen?: () => void }) {
           <div>
             <strong>{t(item.title)}</strong>
             <span>{t(item.message)}</span>
-            <small>{item.source}</small>
+            <small>{t(item.source)}</small>
           </div>
         </div>
       ))}

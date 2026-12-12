@@ -743,9 +743,21 @@ behaviour; a patch version (0.x.y) only fixes things.
   numbers ("1.999", "7"), and texts like "0x10" were read as numbers. State words (playing, paused, muted, nobody) and
   PC action names were German in the English interface; a text rule such as "= pausiert" now also matches after a
   language change.
+- Light themes: text on accent-coloured surfaces was hard to read (2.8 to 4.4:1 instead of at least 4.5:1): primary
+  buttons, the order numbers of **Your menu bar**, of the automatic views and of the **PC controls** tiles, the steps of
+  the guides, play buttons and the **Approval waiting** pill. It now uses a dark or light ink chosen for the accent and
+  reaches at least 4.5:1 in every theme; the order numbers are now filled with the accent.
+- **PC controls** at the smallest size (3 × 2): the state of the lower tiles was cut off ("Off" under **Mute mic**).
+  Flat tiles from about 130 pixels wide now show the symbol beside name and state, so both are complete.
+- **Markets**: price alerts appeared in the notification centre as **Hardware** with high priority (**Important**).
+  They now come from **Markets** with normal priority; the banner still appears, except with do not disturb.
 
 ### Security
 
+- The internal picture addresses of the dashboard (picture frame, album covers, game covers, program icons) are never
+  looked up in the network any more. Before, only picture loads were answered inside EmberDeck; another kind of
+  request for these names went out as a name lookup in the home network. Now every request for them stays inside
+  EmberDeck: pictures are served as before, anything else is refused.
 - Updates: once EmberDeck is code-signed, the updater also requires the installer to carry a valid Windows signature of
   exactly the publisher of the running version, in addition to the signed checksum list. EmberDeck is not code-signed
   yet, so nothing changes until then.

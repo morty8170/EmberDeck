@@ -30,10 +30,11 @@ export function useRequestQueue(requests: PendingRequest[]) {
 }
 
 /** Whether a new notification may appear as a banner: "Nicht stören" holds back everything but timers and urgent
- * household alerts from Home Assistant; sources switched off in the settings never appear (timers always do). */
+ * household alerts from Home Assistant; sources switched off in the settings never appear (timers always do). Price
+ * alerts ("Kurse") were set up in the Markets widget itself and appear like an enabled source (not with "Nicht stören"). */
 export function mayPopUp(item: Notification, settings: Profile["settings"]): boolean {
   if (settings.dnd && !(item.source === "Home Assistant" && item.priority === "high") && item.source !== "Timer") return false;
-  return item.source === "Timer" || settings.notificationSources.includes(item.source);
+  return item.source === "Timer" || item.source === "Kurse" || settings.notificationSources.includes(item.source);
 }
 
 /** The banner for a new notification (with its sound if switched on). Only ids never seen before count as new:

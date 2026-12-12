@@ -75,6 +75,12 @@ describe("mayPopUp", () => {
     expect(mayPopUp(note("1", "Home Assistant", "high"), dnd)).toBe(true);
     expect(mayPopUp(note("1", "Timer"), dnd)).toBe(true);
   });
+
+  it("shows price alerts of the Markets widget like an enabled source, but not with Nicht stören", () => {
+    // Until the host kept "Kurse" they arrived as "Hardware" (an enabled source by default); they must not go quiet.
+    expect(mayPopUp(note("1", "Kurse"), settings())).toBe(true);
+    expect(mayPopUp(note("1", "Kurse"), settings((s) => { s.dnd = true; }))).toBe(false);
+  });
 });
 
 describe("useNotificationPopup", () => {

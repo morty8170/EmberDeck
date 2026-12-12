@@ -38,6 +38,12 @@ public sealed class NotificationCenter
     }
     public DeckNotification[] Read() { lock (_gate) return _items.ToArray(); }
 
+    /// <summary>Source and priority of a notification the interface adds itself (notification.add): a finished timer
+    /// ("Timer") and a price alert of the Markets widget ("Kurse") keep their source with normal priority; anything
+    /// else counts as "Hardware" with high priority, as before.</summary>
+    internal static (string Source, string Priority) FromInterface(string? source) =>
+        source is "Timer" or "Kurse" ? (source, "normal") : ("Hardware", "high");
+
     // One visible entry per tag: older entries with the same prefix are replaced by a fresh one,
     // so an update pops up again instead of stacking duplicates.
     public void Replace(string prefix, string source, string title, string message, string priority)

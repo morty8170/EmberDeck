@@ -99,7 +99,7 @@ public partial class MainWindow
         return true;
     }
     private object MarkNotifications() { _notifications.MarkRead(); return true; }
-    private object AddNotification(JsonNode args) { var timer = Arg.OptStr(args, "source") == "Timer"; _notifications.Add(Arg.Str(args, "id"), timer ? "Timer" : "Hardware", Arg.Str(args, "title"), Arg.Str(args, "message"), timer ? "normal" : "high"); return true; }
+    private object AddNotification(JsonNode args) { var (source, priority) = NotificationCenter.FromInterface(Arg.OptStr(args, "source")); _notifications.Add(Arg.Str(args, "id"), source, Arg.Str(args, "title"), Arg.Str(args, "message"), priority); return true; }
     /// <summary>A test copy with its own --data-dir must never take over the Windows autostart entry of the real one.</summary>
     private static bool AutostartAvailable => !AppPaths.Isolated;
     private static object SetAutostart(JsonNode args)

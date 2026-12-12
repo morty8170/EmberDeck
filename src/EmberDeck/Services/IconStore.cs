@@ -26,8 +26,7 @@ public sealed class IconStore
     public void Attach(CoreWebView2 core)
     {
         _core = core;
-        core.AddWebResourceRequestedFilter($"https://{Host}/*", CoreWebView2WebResourceContext.Image);
-        core.WebResourceRequested += OnRequest;
+        PictureHost.Attach(core, Host, OnRequest);
     }
 
     /// <summary>The address of a program's icon (read once per program), or null when it has none.</summary>
@@ -59,7 +58,8 @@ public sealed class IconStore
 
     private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
-        if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
+        if (_core == null || PictureHost.Serves(e.Request.Uri, Host, e.ResourceContext) is not { } picture) return;
+        if (!picture) { PictureHost.Refuse(_core, e, "icon-serve"); return; }
         // Only the dashboard shows icons (a web wallpaper in its frame gets nothing).
         var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
         var png = referrer.StartsWith(Origin + "/", StringComparison.Ordinal) ? Find(e.Request.Uri) : null;

@@ -191,7 +191,7 @@
   height: 42px;
   width: 42px;
   border-radius: 50%;
-  color: #191713;
+  color: var(--accent-ink);
   background: var(--accent);
   display: grid;
   place-items: center;
