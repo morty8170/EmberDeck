@@ -5,7 +5,9 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="brand.css">
 <style>
-  body { width: 300px; height: 60px; display: grid; place-items: center; }
+  /* The viewport sets the size (brand.showcase.ts: 300 x 60, German 340 x 60); the label never wraps. */
+  body { width: 100vw; height: 100vh; display: grid; place-items: center; }
+  .label { white-space: nowrap; }
   .button {
     display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 26px 0 20px; border-radius: 14px;
     background: linear-gradient(135deg, #ff8a5c, #e3527a); color: #1b0f16;

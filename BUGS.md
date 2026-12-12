@@ -100,6 +100,22 @@
 - Unreleased: Spotify error answers that were not JSON showed a parser message instead of the last list.
 - Unreleased: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
 - Unreleased: A Spotify search text longer than 100 characters broke the library window.
+- Unreleased: The Spotify library showed an error message every 15 seconds while Spotify did not answer, and a
+  dashboard without Spotify wrote a Spotify error to the log at start.
+- Unreleased: In light themes the saved-key and connection rows in **Integrations** and **Home Assistant** were dark
+  boxes with dark text (1.04-1.19:1).
+- Unreleased: Secondary widget text (times, units, sources) was below 4.5:1 in many places in the light themes (up to
+  53 texts in **Honey bear** with demo data) and on bright scenes in the dark ones; price changes in red reached 3.7:1.
+- Unreleased: The **Development** view let the agents' limits freeze and showed old values as current; its approval
+  button read "2 Approvaln open" in English.
+- Unreleased: Messages at start came in the last session's language instead of the profile's.
+- Unreleased: The **Flat dark** theme was called "Plain" in English (two translations for one German text).
+- Unreleased: A **Shortcuts** widget showing a group without shortcuts was an empty card.
+- Unreleased: **Leave out personal data** kept Home Assistant entities and full web addresses (with access parameters)
+  of built widgets, widget templates and long-press actions in the shared file.
+- Unreleased: The setup's template descriptions, the top of the settings' section list and the last entry of the
+  **Notifications** widget were cut at their edge; the setup's screen, template, take-over and theme choices had no
+  arrow keys.
 - Unreleased: An access token Spotify refused before it ran out showed "Please connect again", although a renewed token
   worked.
 - Unreleased: **Save and check** stored CoinGecko and Twelve Data keys without checking them.

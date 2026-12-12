@@ -26,7 +26,8 @@ try {
         New-Item -ItemType Directory -Force $data | Out-Null
         for ($wait = 0; $wait -lt 30 -and (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue); $wait++) { Start-Sleep -Milliseconds 500 }
         if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is in use." }
-        $hostProcess = Start-Process -FilePath $hostPath -ArgumentList "--inspect-ui=$Port", "--data-dir=$data", "--language=$lang" -WindowStyle Hidden -PassThru
+        # --no-agents: the check never asks Codex or Claude with this PC's accounts.
+        $hostProcess = Start-Process -FilePath $hostPath -ArgumentList "--inspect-ui=$Port", "--data-dir=$data", "--language=$lang", '--no-agents' -WindowStyle Hidden -PassThru
         try {
             $ready = $false
             for ($i = 0; $i -lt 60; $i++) {
@@ -46,7 +47,7 @@ try {
                 $null = $hostProcess.CloseMainWindow()
                 if (-not $hostProcess.WaitForExit(5000)) { Stop-Process -Id $hostProcess.Id }
             }
-            Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
+            & (Join-Path $PSScriptRoot 'Remove-HostData.ps1') -Path $data
             Remove-Item Env:EMBERDECK_SHOWCASE_PORT, Env:EMBERDECK_SHOWCASE_LANG, Env:EMBERDECK_FIT_QUICK, Env:EMBERDECK_FIT_ONLY -ErrorAction SilentlyContinue
         }
     }

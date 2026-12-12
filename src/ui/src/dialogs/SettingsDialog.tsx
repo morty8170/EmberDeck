@@ -1,6 +1,6 @@
 // The settings window: sections in five groups (a side list, or tiles on small panels), the search in the title bar,
 // and the sections written inline here. Sections that are their own components live in the files next to this one.
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, Bell, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
   LoaderCircle, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, Upload,
@@ -154,6 +154,16 @@ export function SettingsDialog({
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
   const compact = useCompactScreen();
   const current = compact ? tab : tab || "themes";
+  // The side list shows its beginning (the quick actions in full) whenever the chosen section is visible from there;
+  // otherwise it scrolls just far enough. It used to keep an older position, so its top entry was cut in half.
+  const side = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const box = side.current, active = box?.querySelector<HTMLElement>('.settings-tabs [aria-current="page"]');
+    if (!box || !active) return;
+    const bottom = active.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop;
+    if (bottom <= box.clientHeight) box.scrollTop = 0;
+    else active.scrollIntoView({ block: "nearest" });
+  }, [current, compact]);
   // Search across all sections: a hit opens its section, scrolls to the control and highlights it for a moment.
   const [query, setQuery] = useState("");
   const [focusLabel, setFocusLabel] = useState("");
@@ -218,7 +228,7 @@ export function SettingsDialog({
       ) : (
       <>
       <div className={`settings-layout ${compact ? "compact" : ""}`}>
-        {!compact && <div className="settings-side">
+        {!compact && <div className="settings-side" ref={side}>
           {quick}
           <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
             {groups.map(([name, sections]) => <Fragment key={name}>

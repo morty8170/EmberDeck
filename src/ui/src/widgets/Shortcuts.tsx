@@ -1,8 +1,9 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle".
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Gamepad2, LayoutGrid, Monitor } from "lucide-react";
+import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
+import { openSettingsTab } from "../IntegrationGuide";
 import { Empty } from "./Basics";
 
 export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?: boolean; onOpen?: () => void; group?: string }) {
@@ -63,6 +64,17 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
           icon={Gamepad2}
           title={t("Platz für deine Favoriten")}
           detail={t("Shortcuts in den Einstellungen hinzufügen.")}
+        />
+      )}
+      {/* A chosen group without shortcuts (renamed, or its last one deleted): say so instead of an empty card. */}
+      {profile.shortcuts.length > 0 && all.length === 0 && (
+        <Empty
+          icon={LayoutGrid}
+          title={t("Keine Shortcuts in der Gruppe {name}", { name: group ?? "" })}
+          detail={t("Shortcuts einer Gruppe zuordnen oder in den Widget-Einstellungen eine andere Gruppe wählen.")}
+          action={() => openSettingsTab("shortcuts")}
+          actionLabel={t("Shortcuts bearbeiten")}
+          actionIcon={Settings2}
         />
       )}
     </div>

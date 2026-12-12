@@ -21,7 +21,8 @@ import { DiscordTextCard } from "./DiscordText";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "./hardware";
 import { usePingDemand } from "./pingDemand";
 import { useFpsPermit } from "./FpsPermit";
-import { useDemand } from "./featureHooks";
+import { useDemand, useMinuteTick } from "./featureHooks";
+import { limitsFreshness } from "./agentLimits";
 import {
   AgentBadge, ClockWidget, DiscordWidget, DndTile, GameCover, GuildBadge, LimitGauge, MicTile,
   OledWidget, readRecent, rememberRecent, stepLabel, VolumeTile, WeatherWidget, type LibraryGame, type RecentChannel,
@@ -270,6 +271,11 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
   const pending = requests.filter((r) => !r.stale && r.agent === name).length;
   const project = session?.cwd.split(/[\\/]/).filter(Boolean).at(-1);
   const limits = state.limits?.rateLimits;
+  // Same rule as the KI-Center and the limit widgets: old values stay, dimmed and with their time ("Stand 14:05"); the
+  // minute tick lets them turn old while the host reports nothing new.
+  useMinuteTick();
+  const fresh = limitsFreshness(provider, state.limitsAt);
+  const old = fresh.stale && fresh.at ? t("Stand {time}", { time: fresh.at }) : undefined;
   return <Card className={`agent-card ${pending ? "attention" : ""}`} label={name}>
     <div className="agent-card-head">
       <span className="agent-card-icon">{provider === "codex" ? <Bot size={22} /> : <Rocket size={22} />}</span>
@@ -281,15 +287,18 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
       <h3>{session?.title || t("Bereit für die nächste Aufgabe")}</h3>
       <small>{[project, session?.step ? stepLabel(session.step) : null].filter(Boolean).join(" · ") || t("Kein Projekt aktiv")}</small>
     </div>
-    {pending > 0 && <button className="primary-button" onClick={() => onOpen(provider === "claude" ? "claude" : "agents")}><ShieldCheck size={18} />{pending} {" "}{t("Freigabe")}{pending === 1 ? "" : "n"} {" "}{t("offen")}</button>}
-    <div className="agent-card-limits">
+    {pending > 0 && <button className="primary-button" onClick={() => onOpen(provider === "claude" ? "claude" : "agents")}><ShieldCheck size={18} />{pending === 1 ? t("1 Freigabe offen") : t("{n} Freigaben offen", { n: pending })}</button>}
+    <div className={`agent-card-limits${old ? " stale" : ""}`} title={old}>
       <LimitGauge window={limits?.primary} at={state.limitsAt} label={t("5 Std.")} short="5 h" />
       <LimitGauge window={limits?.secondary} at={state.limitsAt} label={t("Woche")} short="Wo." />
+      {old && <small className="limits-age">{old}</small>}
     </div>
   </Card>;
 }
 function DevelopmentPage({ onOpen }: { onOpen: PanelOpener }) {
   const snapshot = useSnapshotOf("codex", "claude");
+  // While the page is shown the host keeps checking both agents (status, limits, the automatic Claude probe).
+  useDemand("agents");
   const sessions = useMemo(() => [
     ...snapshot.codex.sessions.filter((s) => s.owned).map((s) => ({ ...s, agent: "Codex" as const })),
     ...snapshot.claude.sessions.map((s) => ({ ...s, agent: "Claude Code" as const })),

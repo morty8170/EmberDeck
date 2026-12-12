@@ -392,7 +392,8 @@ test("themes", async () => {
 });
 
 test("clips", async () => {
-  test.skip(!wanted("clip"), "not selected");
+  // "-Only clip-views" picks one clip: the group runs, and inside it only the named clips.
+  test.skip(!wanted("clip") && !only?.some((o) => o.startsWith("clip-")), "not selected");
   const was = scale;
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await useProfile(demoProfile("balanced"));

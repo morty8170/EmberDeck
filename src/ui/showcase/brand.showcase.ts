@@ -32,7 +32,8 @@ test("brand images", async () => {
     await render("banner.html", "?scheme=light&lang=de", 1280, 440, 2, "banner-light-de", true);
     await render("social-preview.html", "", 1280, 640, 1, "social-preview", false);
     await render("download.html", "?lang=en", 300, 60, 2, "download-en", true);
-    await render("download.html", "?lang=de", 300, 60, 2, "download-de", true);
+    // "Für Windows herunterladen" is longer: a wider button instead of two lines (README.de.md shows it 340 wide).
+    await render("download.html", "?lang=de", 340, 60, 2, "download-de", true);
     const page = await browser.newPage({ viewport: { width: 512, height: 512 } });
     await page.setContent(`<body style="margin:0;background:transparent">${logo.replace('width="120" height="120"', 'width="512" height="512"')}</body>`);
     await page.screenshot({ path: path.join(out, "logo-512.png"), omitBackground: true });

@@ -90,6 +90,26 @@ describe("settings sections", () => {
     expect(searchToggle().getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("shows the beginning of the side list whenever the chosen section is visible from there", async () => {
+    await render(settings("help"));
+    const side = document.querySelector<HTMLElement>(".settings-layout > .settings-side")!;
+    // happy-dom has no layout: a 500 px high list, scrolled by 53 px (it was opened at "Hilfe & Info" further down).
+    Object.defineProperty(side, "clientHeight", { configurable: true, value: 500 });
+    let scrollTop = 53;
+    Object.defineProperty(side, "scrollTop", { configurable: true, get: () => scrollTop, set: (v: number) => { scrollTop = v; } });
+    side.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    const entry = (id: string) => document.querySelector<HTMLElement>(`nav [data-tour="settings-tab-${id}"]`)!;
+    entry("themes").getBoundingClientRect = () => ({ top: 190 - 53, bottom: 240 - 53 }) as DOMRect;
+    await click(entry("themes"));
+    expect(scrollTop).toBe(0);
+    // A section that is out of view from the top: scrolled just far enough, not to the middle.
+    const help = entry("help");
+    help.getBoundingClientRect = () => ({ top: 860, bottom: 900 }) as DOMRect;
+    help.scrollIntoView = vi.fn();
+    await click(help);
+    expect(help.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
+
   it("shows the quick actions on the overview of a small panel, not inside a section", async () => {
     (window as unknown as { happyDOM: { setViewport: (v: { width: number; height: number }) => void } }).happyDOM.setViewport({ width: 800, height: 480 });
     await render(settings(""));

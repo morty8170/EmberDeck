@@ -36,5 +36,16 @@ describe("layers", () => {
     expect(rule(".dialog-backdrop.approval-backdrop")).toContain("var(--z-approval)");
     expect(rule(".banner-layer {")).toContain("var(--z-banner)");
     expect(rule(".hint-card {")).toContain("var(--z-hint)");
+    expect(rule(".media-island {")).toContain("var(--z-overlay)");
+    expect(rule(".oled-banner {")).toContain("var(--z-overlay)");
+  });
+  it("is described with the values of the scale in DESIGN_SYSTEM.md", () => {
+    // The section "Ebenen" names each layer as "(<value>, `--z-<name>`": both have to match styles/base.css.
+    const doc = readFileSync(join(__dirname, "..", "..", "..", "DESIGN_SYSTEM.md"), "utf8");
+    const section = doc.slice(doc.indexOf("### Ebenen"), doc.indexOf("### Bestätigungen"));
+    const named = [...section.matchAll(/\((\d+), `--z-([\w-]+)`/g)].map((m) => [m[2], Number(m[1])] as const);
+    const scale = [...css.matchAll(/--z-([\w-]+):\s*(\d+)/g)].map((m) => m[1]);
+    expect(named.map(([name]) => name).sort()).toEqual([...new Set(scale)].sort());
+    for (const [name, value] of named) expect(value, name).toBe(layer(name));
   });
 });

@@ -47,6 +47,46 @@ public sealed class ServiceHttpTests
         Answer(request.RequestUri!.Host == "accounts.spotify.com" ? (token?.Invoke() ?? FakeHttp.Json(new { access_token = "access-1", expires_in = 3600 })) : api(request)));
 
     [Theory]
+    [InlineData("player")]
+    [InlineData("queue")]
+    [InlineData("playlists")]
+    [InlineData("liked")]
+    [InlineData("recent")]
+    [InlineData("devices")]
+    [InlineData("search")]
+    [InlineData("playlist")]
+    public async Task SpotifyWithoutAnAccountAnswersEmptyInsteadOfAnError(string part)
+    {
+        // A dashboard without Spotify is no fault: every part answers its empty state with connected = false, so the
+        // bridge logs no "E command spotify.read" at start (an exception there is what the dispatcher logs). No request
+        // reaches Spotify; whether a client ID is saved does not matter without a saved sign-in.
+        var http = Spotify(_ => FakeHttp.Json(new { }));
+        using var scope = new FakeScope(http);
+        using var spotify = new SpotifyService();
+        var answer = JsonOptions.Node(await spotify.ReadAsync(part, part is "search" ? "song" : part is "playlist" ? "spotify:playlist:abc" : null));
+        Assert.False(answer["connected"]!.GetValue<bool>());
+        if (part == "player") { Assert.False(answer["active"]!.GetValue<bool>()); Assert.Null(answer["track"]); }
+        else Assert.Empty(answer["items"]!.AsArray());
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public async Task SpotifyUnknownPartStaysAnErrorWithoutAnAccount()
+    {
+        using var scope = new FakeScope(Spotify(_ => FakeHttp.Json(new { })));
+        using var spotify = new SpotifyService();
+        Assert.Equal("Unbekannte Spotify-Ansicht.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync("nonsense", null))).Message);
+    }
+
+    [Fact]
+    public async Task SpotifyWithAnAccountHasNoConnectedFlag()
+    {
+        using var scope = SpotifyScope(Spotify(_ => FakeHttp.Json(new { devices = Array.Empty<object>() })));
+        using var spotify = new SpotifyService();
+        Assert.Null(JsonOptions.Node(await spotify.ReadAsync("devices", null))["connected"]);
+    }
+
+    [Theory]
     [InlineData("devices", HttpStatusCode.Unauthorized, "Spotify lehnt den Zugang ab. Bitte neu verbinden.")]
     [InlineData("search", HttpStatusCode.Forbidden, "Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).")]
     [InlineData("queue", HttpStatusCode.NotFound, "Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.")]

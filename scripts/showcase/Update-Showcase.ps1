@@ -6,7 +6,8 @@
 #      every action with an outside effect locally and aborts if private text from the host would be captured
 #   4. closes that host, deletes its data folder, encodes clips and optimises images (ffmpeg, no metadata)
 # Tools: scripts/release/Install-ReleaseTools.ps1 (ffmpeg).
-#   -Only overview,gaming   capture a subset (scene name prefixes)   -SkipBuild   reuse the last build
+#   -Only overview,gaming   capture a subset (scene name prefixes; single clips too, e.g. clip-views)
+#   -SkipBuild              reuse the last build
 #   -KeepRaw                keep artifacts/showcase (raw PNG/JPEG frames)
 #   -Language en|de         interface language of the pictures (default en: README and docs are English). English runs
 #                           list German left-overs in artifacts/showcase/german-leftovers.txt.
@@ -47,7 +48,8 @@ try {
         $null = $hostProcess.CloseMainWindow()
         if (-not $hostProcess.WaitForExit(5000)) { Stop-Process -Id $hostProcess.Id }
     }
-    Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
+    # Only after its WebView2 processes have ended (they keep files open for a moment), with retries.
+    & (Join-Path $PSScriptRoot 'Remove-HostData.ps1') -Path $data
     Remove-Item Env:EMBERDECK_SHOWCASE_PORT, Env:EMBERDECK_SHOWCASE_OUT, Env:EMBERDECK_SHOWCASE_ONLY, Env:EMBERDECK_SHOWCASE_LANG -ErrorAction SilentlyContinue
     Pop-Location
 }

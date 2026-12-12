@@ -67,7 +67,7 @@ portrait changes and arranges the pages automatically again.
 
 | Widget | Notes |
 | --- | --- |
-| **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, plain, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
+| **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, minimal, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
@@ -389,7 +389,8 @@ opens them.
   Export and import a profile as a file; exports never contain tokens or passwords.
   **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
-  favourites and Home Assistant devices; switched off, the export is a complete backup for yourself. An import keeps
+  favourites and Home Assistant devices (also in built widgets, templates and long-press actions, whose web addresses
+  keep only scheme, host and path); switched off, the export is a complete backup for yourself. An import keeps
   this PC's panel monitor, full screen, hotkeys, game processes and weather location and says so.
 - EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place. Each one is the state at
   the end of a day you used EmberDeck (made at the first save of the next day). Before restoring, the current state is

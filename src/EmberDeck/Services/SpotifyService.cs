@@ -293,9 +293,26 @@ public sealed partial class SpotifyService : IDisposable
     private Task<object> ListAsync(string part, Func<Task<List<object?>>> load) => _lists.GetAsync(part, load);
     private void Outdated(string part) => _lists.Outdated(part);
 
+    /// <summary>Whether an account is connected: a client ID and a saved sign-in (no request to Spotify).</summary>
+    private bool Linked => ClientId != null && CredentialStore.HasOwn("spotify-refresh");
+
+    /// <summary>The empty answer for a part while no Spotify account is connected: a normal state with
+    /// <c>connected = false</c>, not an error (a dashboard without Spotify is no fault, so nothing lands in the log).
+    /// Unknown parts stay an error.</summary>
+    internal static object? NotConnected(string part) => part switch
+    {
+        "player" => new { active = false, playing = false, device = (object?)null, track = (object?)null, liked = (bool?)null, connected = false },
+        "queue" => new { current = (object?)null, items = Array.Empty<object>(), connected = false },
+        "playlists" or "liked" or "recent" or "devices" => new { items = Array.Empty<object>(), connected = false },
+        "search" => new { items = Array.Empty<object>(), playlists = Array.Empty<object>(), connected = false },
+        "playlist" => new { items = Array.Empty<object>(), total = 0, connected = false },
+        _ => null,
+    };
+
     /// <summary>One part of the library for the Spotify panel.</summary>
     public async Task<object> ReadAsync(string part, string? query)
     {
+        if (!Linked && NotConnected(part) is { } empty) return empty;
         switch (part)
         {
             case "player":

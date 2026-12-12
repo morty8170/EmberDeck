@@ -262,6 +262,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
               // Tolerant: an unknown widget, dock entry or setting (e.g. from a newer version) is left out or reset
               // instead of making the whole profile unreadable.
               const { profile: loaded, repairs } = loadRepairedProfile(result.profile);
+              // The start messages below are put together now, with their values: they must come in the profile's
+              // language, not in the remembered one (an imported profile, emptied WebView2 data).
+              setLanguage(loaded.settings.language ?? "de");
               if (repairs.length) {
                 // The original file is kept under a name that is never rotated before the repaired one is saved.
                 try { await call("profile.preserve"); }

@@ -17,7 +17,7 @@
 @media (prefers-reduced-motion: reduce) { .update-screen-mark i { animation: none; } }
 /* OLED protection running and no OLED tile on screen: a small notice above the menu bar with the way back. Below dialogs
    (20), so settings and dialogs are never covered (oled.ts also hides it while one is open). */
-.oled-banner { position: fixed; z-index: 15; left: 50%; bottom: calc(var(--dock-height, 76px) + 14px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+.oled-banner { position: fixed; z-index: var(--z-overlay); left: 50%; bottom: calc(var(--dock-height, 76px) + 14px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
   max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border-radius: 18px; background: #1d1a20f2; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22);
   box-shadow: 0 10px 30px #0008; color: #f3eff1; font-size: calc(14px * var(--font-scale)); }
 .oled-banner .secondary-button { min-height: 44px; white-space: nowrap; }.grid-portrait-note.invalid { border-color: #ff6b6b; background: #2a1517f2; }
@@ -27,7 +27,7 @@
 .app .widget .mixer-board.fit .mix-strips { overflow: hidden; scroll-snap-type: none; }
 .mix-more { flex: 0 0 auto; min-width: 72px; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 18px; background: #ffffff09; border: 1px dashed #ffffff30; color: #e9e1e6; }
 .mix-more strong { font-size: calc(22px * var(--font-scale)); }
-.mix-more small { color: #b4abb1; font-size: calc(12px * var(--font-scale)); }
+.mix-more small { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .mixer-choose { position: absolute; top: -46px; right: 2px; z-index: 3; display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 40px; }
 .mixer-choose-count { font-size: calc(12px * var(--font-scale)); color: var(--accent); font-weight: 700; }
 .grid-stack.editing .mixer-choose { display: none; }

@@ -144,6 +144,53 @@ describe("display step", () => {
   });
 });
 
+describe("radio groups of the setup", () => {
+  /** The options of a group, its Tab stops and the chosen one, as a keyboard user meets them. */
+  const radios = (name: string) => [...radiogroup(name)!.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const stops = (name: string) => radios(name).filter((r) => r.tabIndex === 0);
+  const arrow = async (name: string, key: string) => {
+    const group = radiogroup(name)!;
+    stops(name)[0].focus();
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+    await render(setup());
+    expect(group.isConnected).toBe(true);
+  };
+  const chosen = (name: string) => radios(name).find((r) => r.getAttribute("aria-checked") === "true");
+
+  it("choose the screen with the arrow keys from one Tab stop", async () => {
+    setDeck("display", [primary, panel]);
+    await render(setup());
+    expect(stops("Bildschirm für EmberDeck")).toHaveLength(1);
+    expect(chosen("Bildschirm für EmberDeck")?.getAttribute("aria-label")).toMatch(/^.*1280 × 720/);
+    await arrow("Bildschirm für EmberDeck", "ArrowLeft");
+    expect(chosen("Bildschirm für EmberDeck")?.getAttribute("aria-label")).toMatch(/2560 × 1440/);
+    expect(stops("Bildschirm für EmberDeck")).toEqual([chosen("Bildschirm für EmberDeck")]);
+  });
+
+  it("choose the template and, on a new run, how it is taken over", async () => {
+    setDeck("preset", [panel], (p) => { p.settings.onboarding = { ...p.settings.onboarding, rerun: true, apply: "add" }; });
+    await render(setup());
+    expect(stops("Dashboard-Vorlagen")).toHaveLength(1);
+    const first = chosen("Dashboard-Vorlagen");
+    await arrow("Dashboard-Vorlagen", "ArrowDown");
+    expect(chosen("Dashboard-Vorlagen")).not.toBe(first);
+    expect(profile().settings.onboarding?.preset).toBeTruthy();
+    expect(stops("Wie übernehmen")).toHaveLength(1);
+    await arrow("Wie übernehmen", "End");
+    expect(profile().settings.onboarding?.apply).toBe("replace");
+  });
+
+  it("choose the theme with the arrow keys from one Tab stop", async () => {
+    setDeck("design", [primary, panel]);
+    await render(setup());
+    expect(stops("Theme")).toHaveLength(1);
+    const before = profile().settings.style ?? "ember";
+    await arrow("Theme", "ArrowRight");
+    expect(profile().settings.style).not.toBe(before);
+    expect(stops("Theme")).toHaveLength(1);
+  });
+});
+
 describe("other steps", () => {
   it("show the orientation in the design step only when there is no display step", async () => {
     setDeck("design", [primary, panel]);
@@ -152,6 +199,14 @@ describe("other steps", () => {
     setDeck("design", [panel]);
     await render(setup());
     expect(radiogroup("Ausrichtung")).not.toBeNull();
+  });
+
+  it("stack the template cards so each takes its content's height", () => {
+    // As grid rows the cards were sized too low (measured in Edge: 76 px for 88 px of content), so the description of
+    // the recommended template ran over the card's edge.
+    const rule = readFileSync(join(__dirname, "setup.css"), "utf8").match(/\n\.preset-list \{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toContain("display: flex");
+    expect(rule).toContain("flex-direction: column");
   });
 
   it("show the description of the chosen template in full under the preview", async () => {

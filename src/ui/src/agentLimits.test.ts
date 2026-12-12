@@ -21,14 +21,17 @@ describe("agent limits freshness", () => {
     expect(limitsFreshness("claude", undefined, now)).toEqual({ stale: true });
     expect(limitsFreshness("codex", "not a date", now)).toEqual({ stale: true });
   });
-  it("is used by the KI-Center and both limit widgets, and the widgets ask the host for agent data", () => {
+  it("is used by the KI-Center, both limit widgets and the Development view, and each asks the host for agent data", () => {
     const dialogs = readFileSync(join(__dirname, "AgentDialogs.tsx"), "utf8");
     const widgets = readFileSync(join(__dirname, "widgets", "Agents.tsx"), "utf8");
+    const pages = readFileSync(join(__dirname, "ModePages.tsx"), "utf8");
     expect(dialogs).toContain("limitsFreshness(provider");
     expect(dialogs).not.toMatch(/180_000\s*\n?\s*:\s*true/);
     expect(widgets.match(/limitsFreshness\(/g)?.length).toBeGreaterThanOrEqual(2);
     expect(widgets.match(/useDemand\("agents"\)/g)?.length).toBe(2);
     expect(dialogs).toContain('useDemand("agents")');
+    expect(pages).toContain("limitsFreshness(provider");
+    expect(pages).toContain('useDemand("agents")');
   });
 });
 

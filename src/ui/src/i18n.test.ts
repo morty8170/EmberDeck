@@ -39,6 +39,27 @@ describe("English catalog", () => {
     const umlaut = Object.entries({ ...en, ...enHost }).filter(([, english]) => !english.trim() || /[äöüÄÖÜß]/.test(english));
     expect(umlaut).toEqual([]);
   });
+  it("has no German text with two different English texts across the locale files", () => {
+    // en.ts spreads en-features.ts and en-agents.ts at its end, and t() falls back to en-host.ts: the same German text
+    // in two files silently gets one of the two English texts everywhere (the theme "Schlicht" became "Plain").
+    const seen = new Map<string, { file: string; english: string }>();
+    const conflicts: string[] = [];
+    for (const file of readdirSync(join(root, "locales")).filter((name) => /\.ts$/.test(name)).sort()) {
+      for (const line of readFileSync(join(root, "locales", file), "utf8").split(/\r?\n/)) {
+        const m = /^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")\s*,?\s*$/.exec(line);
+        if (!m) continue;
+        const [german, english] = [JSON.parse(m[1]) as string, JSON.parse(m[2]) as string];
+        const before = seen.get(german);
+        if (before && before.english !== english) conflicts.push(`${german}: ${before.file} "${before.english}" / ${file} "${english}"`);
+        if (!before) seen.set(german, { file, english });
+      }
+    }
+    expect(seen.size).toBeGreaterThan(2000);
+    expect(conflicts).toEqual([]);
+    // The theme keeps the name the guide and the changelog use.
+    setLanguage("en");
+    expect(t("Schlicht")).toBe("Flat dark");
+  });
 });
 
 describe("t()", () => {

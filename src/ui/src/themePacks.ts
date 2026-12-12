@@ -9,6 +9,8 @@ import { localize, msg } from "./i18n";
 export interface Palette {
   /** Lightness of the deepest background, of raised surfaces (light only) and of text. */
   paper: number; peak?: number; ink: number;
+  /** Lightness of the secondary text (--muted). Missing: MUTED_STEP from the ink. */
+  muted?: number;
   /** Tint of every grey: hue in degrees and chroma. */
   hue: number; chroma: number;
   /** Shadows and scrims: lightness, chroma, hue, strength (alpha factor). */
@@ -42,6 +44,10 @@ export interface ThemePack {
 
 // Reference lightness of the Ember stylesheet: background #100e11, surfaces #2a252b, text #fff5ee.
 const REF_PAPER = .168, REF_PEAK = .272, REF_INK = .976;
+/** Secondary text (--muted) this far from the ink. The remap alone put it about .17 away, which gave 2.4-4.4:1 on the
+ * see-through cards over the themes' scenes (widget contrast measurement); these steps keep 4.5:1 there. Ember dark
+ * (no palette) keeps the stylesheet's grey. */
+const MUTED_STEP = { light: .08, dark: .11 };
 
 const dark = (paper: number, ink: number, hue: number, chroma: number, wall: Palette["wall"], extra: Partial<Palette> = {}): Palette =>
   ({ paper, ink, hue, chroma, shade: [0, 0, hue, 1], wall, ...extra });
@@ -105,7 +111,8 @@ export const themePacks: ThemePack[] = [
     id: "winter", name: msg("Winterzauber"), tagline: msg("Verschneiter Wald, Polarlicht, Schneefall und Frost auf den Karten."),
     scheme: "dark",
     palettes: {
-      dark: dark(.19, .97, 245, .045, ["#9fe3ff", "#29415f", "#172840", "#0b1424"]),
+      // Muted brighter than the usual step: the snow scene and the frost on the cards lighten the glass (4.1:1 with .86).
+      dark: dark(.19, .97, 245, .045, ["#9fe3ff", "#29415f", "#172840", "#0b1424"], { muted: .9 }),
       light: light(.95, .995, .28, 240, .025, ["#f6fbff", "#d9e8f5", "#bcd3e8", "#eef5fb"]),
     },
     accent: { dark: "#8fd8ff", light: "#2f7fb8" }, accents: ["#8fd8ff", "#b4f0e0", "#c9b8ff", "#ff9fb2", "#ffffff"],
@@ -198,9 +205,11 @@ export function paletteVars(pack: ThemePack, scheme: Scheme): Record<string, str
     // Light: a tent — dark surfaces rise to the peak, everything brighter falls towards the ink.
     const up = (p.peak - p.paper) / (REF_PEAK - REF_PAPER), down = (p.ink - p.peak) / (REF_INK - REF_PEAK);
     Object.assign(vars, { "--tc-la": n(up), "--tc-lb": n(p.paper - REF_PAPER * up), "--tc-lc": n(down), "--tc-ld": n(p.peak - REF_PEAK * down) });
+    vars["--tc-ml"] = n(p.muted ?? p.ink + MUTED_STEP.light);
   } else {
     const slope = (p.ink - p.paper) / (REF_INK - REF_PAPER);
     Object.assign(vars, { "--tc-la": n(slope), "--tc-lb": n(p.paper - REF_PAPER * slope), "--tc-lc": "0", "--tc-ld": "9" });
+    vars["--tc-ml"] = n(p.muted ?? p.ink - MUTED_STEP.dark);
   }
   const [l, c, h, a] = p.shade;
   Object.assign(vars, { "--tc-hl": n(l), "--tc-hc": n(c), "--tc-hh": n(h), "--tc-ha": n(a) });
