@@ -43,6 +43,9 @@
 
 ## Fixed
 
+- Unreleased: Behind a proxy on the PC or in the home network every online service failed with "Addresses in the
+  local network are not allowed"; imported games added by hand started without a question; the confirmation before a
+  shortcut showed raw profile text; when updating, the setup offered a desktop-shortcut tick without effect.
 - Unreleased: Web wallpapers could connect anywhere and probe EmberDeck's background and slideshow files; waiting
   approvals were stored with full file contents; stepping back in the tour into the previous chapter left a dark
   screen; release notes showed raw Markdown; old update downloads stayed after a manual update.
