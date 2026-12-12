@@ -49,13 +49,24 @@ behaviour; a patch version (0.x.y) only fixes things.
   motion.
 - While the EmberDeck window is minimised or hidden, the ping and the readers for drives, batteries and power plans
   pause and the theme motion stops; they resume at once when the window shows again.
+- Undo and Redo in edit mode cover only the changes made since edit mode was opened. Before, they could also take back
+  older settings and changes EmberDeck had made by itself (which it then made again), and up to 31 copies of the
+  profile stayed in memory all the time.
+- Messages at the bottom stack up to three instead of replacing each other, the same message shows once with a counter
+  (×3), and a message with a button (for example **Details**) is not pushed out by plain ones.
+- When the Windows part of EmberDeck does not answer at the start, the interface tries three times for 15 seconds each
+  and then shows the start error with **Load again**; before, it waited 90 seconds without a word. The start animation no
+  longer redraws while it waits.
 
 ### Fixed
 
 - A Wallpaper Engine web wallpaper kept running while a game ran, in Standby and with reduced motion; it now shows its
   preview picture meanwhile and starts again afterwards. Animated GIF backgrounds stand still on their first frame, and
   video backgrounds also pause while the window is hidden.
-
+- A newly chosen slideshow folder for the background only showed after a restart (the old file names were looked up
+  in the new folder); a picture that cannot be loaded now leaves the slideshow instead of staying empty.
+- Live data from Windows with an unexpected shape (for example a field missing after a partial update) no longer
+  empties the interface: the value falls back to "not available" and the rest keeps working.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

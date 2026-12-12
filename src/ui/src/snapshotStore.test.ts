@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyDelta, applyPatch, createSnapshotStore, memoSelection, pickKeys, shallowEqual } from "./snapshotStore";
+import { applyDelta, applyPatch, createSnapshotStore, memoSelection, normalizeSnapshot, pickKeys, setContractWarning, shallowEqual } from "./snapshotStore";
 import { sameCardSensors } from "./hardware";
 import type { Sensor, Snapshot } from "./types";
 
@@ -82,6 +82,39 @@ describe("snapshot store: a host update renders only what changed", () => {
     expect(shallowEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false);
     expect(shallowEqual({ a: [] }, { a: [] })).toBe(false);
     expect(shallowEqual(null, null)).toBe(true);
+  });
+});
+
+describe("host data with an unexpected shape (contract check)", () => {
+  it("replaces wrong types of the fields every view reads and leaves out wrong optional ones", () => {
+    const warnings: string[] = [];
+    setContractWarning((key) => warnings.push(key));
+    const s = normalizeSnapshot({ sensors: "broken", monitors: null, oledActive: 1, codex: { status: "x" }, media: "playing", time: 5, extra: { kept: true } } as never);
+    expect(s.sensors).toEqual([]);
+    expect(s.monitors).toEqual([]);
+    expect(s.oledActive).toBe(false);
+    expect(s.codex).toEqual({ status: "Nicht verbunden", sessions: [] });
+    expect("media" in s).toBe(false);
+    expect("time" in s).toBe(false);
+    expect((s as unknown as { extra: unknown }).extra).toEqual({ kept: true });
+    expect(warnings.sort()).toEqual(["codex", "media", "oledActive", "sensors", "time"]);
+  });
+  it("keeps updates with wrong types from emptying the interface", () => {
+    setContractWarning(() => undefined);
+    const before = normalizeSnapshot(base());
+    const after = applyDelta(before, { sensors: { not: "a list" }, claude: null, media: 7 });
+    expect(after.sensors).toEqual([]);
+    expect(after.claude.sessions).toEqual([]);
+    expect("media" in after).toBe(false);
+    const patched = applyPatch(after, { monitors: "x", discord: { ready: true } } as never);
+    expect(patched.monitors).toEqual([]);
+    expect(patched.discord).toEqual({ ready: true });
+  });
+  it("leaves correct data untouched (same objects)", () => {
+    const before = base();
+    const after = normalizeSnapshot(before);
+    expect(after.sensors).toBe(before.sensors);
+    expect(after.media).toBe(before.media);
   });
 });
 

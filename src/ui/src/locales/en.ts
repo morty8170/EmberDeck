@@ -40,6 +40,7 @@ export const en: Record<string, string> = {
   "ein Achtel": "an eighth",
   "Einfaches Glas: Auf diesem PC blieb die Bildrate mit der Lichtbrechung der Karten niedrig. Die Karten nutzen deshalb eine einfache Unschärfe.": "Simple glass: on this PC the frame rate stayed low with the cards’ light refraction, so the cards use a simple blur.",
   "Volles Glas verwenden": "Use full glass",
+  "Der Windows-Host hat beim Start dreimal nicht rechtzeitig geantwortet.": "The Windows host did not answer in time three times during the start.",
   "„Fertig“ verlässt den Modus. Gespeichert wird automatisch, Rückgängig und Wiederholen stehen daneben.": "“Done” leaves the mode. Saving is automatic; Undo and Redo are right next to it.",
   "{action} entfernen": "Remove {action}",
   "{action}: {combo}, ändern": "{action}: {combo}, change",

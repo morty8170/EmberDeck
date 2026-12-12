@@ -101,15 +101,20 @@ const StableModePage = memo(ModePage);
 const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
-/** The short message at the bottom (DeckContext toast); renders on its own when a message comes or goes. */
+/** The short messages at the bottom (DeckContext toast, up to three, the same one with a counter); renders on its own
+ * when a message comes or goes. */
 function ToastHost() {
-  const { message, messageAction } = useToastState();
-  const { toast } = useDeckActions();
-  if (!message) return null;
+  const { toasts } = useToastState();
+  const { dismissToast } = useDeckActions();
+  if (!toasts.length) return null;
   return (
-    <div className={`toast glass ${messageAction ? "with-action" : ""}`} role="status">
-      <span>{t(message)}</span>
-      {messageAction && <button className="toast-action" onClick={() => { messageAction.run(); toast(""); }}>{messageAction.label}</button>}
+    <div className="toast-stack" role="status">
+      {toasts.map((item) => (
+        <div key={item.id} className={`toast glass ${item.action ? "with-action" : ""}`}>
+          <span>{t(item.text)}{item.count > 1 && <small className="toast-count"> ×{item.count}</small>}</span>
+          {item.action && <button className="toast-action" onClick={() => { item.action!.run(); dismissToast(item.id); }}>{item.action.label}</button>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -121,7 +126,7 @@ function HardwareDialog({ onClose }: { onClose: () => void }) {
 }
 
 export default function App() {
-  const { update, undo, redo, run, toast, replace } = useDeckActions();
+  const { update, undo, redo, run, toast, replace, setEditing: setEditingHistory } = useDeckActions();
   const history = useHistory();
   const profile = history.present;
   const saving = useSaving();
@@ -143,6 +148,8 @@ export default function App() {
   const [manualActivity, setManualActivity] = useState<Mode | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [editing, setEditing] = useState(false);
+  // Undo and Redo belong to the layout editor: its history starts when it opens and is dropped when it closes.
+  useEffect(() => { setEditingHistory(editing); }, [editing, setEditingHistory]);
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
   const [panel, setPanel] = useState<Panel>(reopen ? "settings" : null);
@@ -413,7 +420,7 @@ export default function App() {
   useEffect(() => {
     if (!ready || blocked || setupOpen || editing) return;
     const next = communityProgress(community, Date.now(), discordMember);
-    if (next) update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: next }; });
+    if (next) update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: next }; }, { history: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, blocked, setupOpen, editing, community?.since, community?.done, discordMember]);
   const now = Date.now();

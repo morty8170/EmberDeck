@@ -11,7 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import { call, nativeAvailable, subscribe } from "./bridge";
-import { applyDelta, applyPatch, createSnapshotStore, memoSelection, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
+import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
+import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
 import {
   commit,
   defaultProfile,
@@ -22,10 +23,11 @@ import {
   loadRepairedProfile,
   type History,
 } from "./profile";
-import { autosaveAllowed } from "./loadState";
+import { autosaveAllowed, INIT_ATTEMPTS, INIT_TIMEOUT_MS, withRetries } from "./loadState";
 import { profileTooLarge } from "./sizeLimits";
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 import { firstRunProfile } from "./onboarding/state";
+import { applyQuietly, startOver } from "./profileHistory";
 import { detectLanguage, isLanguage, language as activeLanguage, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
 
@@ -55,17 +57,13 @@ function withInstallerChoice(profile: Profile, updates?: string): Profile {
   return profile;
 }
 
-const emptySnapshot: Snapshot = {
-  sensors: [],
-  oledActive: false,
-  monitors: [],
-  haStatus: "Nicht eingerichtet",
-  codex: { status: "Nicht verbunden", sessions: [] },
-  claude: { status: "Nicht verbunden", sessions: [] },
-};
 /** What changes the profile or talks to the host. Stable for the whole session (never causes a render by itself). */
 export interface DeckActions {
-  update: (change: (p: Profile) => void) => void;
+  /** Changes the profile. An undo step only in the layout editor (see setEditing) or with `history: true`; `history:
+   * false` keeps even an editor change out of it (automatic changes). */
+  update: (change: (p: Profile) => void, options?: { history?: boolean }) => void;
+  /** The layout editor opened or closed: its undo history starts over and records only while it is open. */
+  setEditing: (editing: boolean) => void;
   /** Replaces the whole profile (one undo step); false when it did not pass the check (a toast says why). */
   replace: (p: Profile) => boolean;
   undo: () => void;
@@ -77,6 +75,8 @@ export interface DeckActions {
   /** Replaces some top-level keys of the live data (e.g. after an answer that already carries the new state). */
   patchSnapshot: (patch: Partial<Snapshot>) => void;
   clearLoadError: () => void;
+  /** Closes one message of the toast stack (after its button was pressed). */
+  dismissToast: (id: number) => void;
 }
 /** Start and connection state: changes a few times per session. */
 export interface DeckStatus {
@@ -91,14 +91,15 @@ export interface DeckStatus {
   initError: string;
 }
 interface Inbox { requests: PendingRequest[]; notifications: Notification[] }
-interface ToastState { message: string; messageAction: ToastAction | null }
+/** `message`/`messageAction`: the newest message (as before 0.26); `toasts`: all shown ones (toastQueue.ts). */
+interface ToastState { message: string; messageAction: ToastAction | null; toasts: ToastItem[] }
 type Deck = DeckActions & DeckStatus & Inbox & ToastState & {
   profile: Profile;
   history: History<Profile>;
   saving: string;
   snapshot: Snapshot;
 };
-export interface ToastAction { label: string; run: () => void }
+export type { ToastAction };
 // Split by how often each part changes, so a component renders only for what it reads (until 0.25 one context value
 // carried everything, and every 2-second host update rendered the whole interface). The live host data is not React
 // state at all but a store read by selector (useSnapshot).
@@ -162,15 +163,21 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState("");
-  const [message, setMessage] = useState("");
-  const [messageAction, setMessageAction] = useState<ToastAction | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastId = useRef(0);
   const [connected, setConnected] = useState(false);
   const [version, setVersion] = useState("");
   const [app, setApp] = useState<AppInfo | null>(null);
   const [loadError, setLoadError] = useState("");
   const [initError, setInitError] = useState("");
   const lastSnapshot = useRef(0);
-  const toast = useCallback((text: string, action?: ToastAction) => { setMessage(text); setMessageAction(action ?? null); }, []);
+  // An empty text clears all messages (as before 0.26, when there was only one).
+  const toast = useCallback((text: string, action?: ToastAction) => {
+    if (!text) { setToasts([]); return; }
+    const now = Date.now(), id = ++toastId.current;
+    setToasts((queue) => pushToast(activeToasts(queue, now), text, action ?? null, now, id));
+  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((queue) => queue.filter((item) => item.id !== id)), []);
   const run = useCallback(
     async <T,>(method: string, args: unknown = {}): Promise<T | undefined> => {
       try {
@@ -187,7 +194,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const cleanup = [
       subscribe<Snapshot>("snapshot", (s) => {
-        store.set(s);
+        store.set(normalizeSnapshot(s));
         lastSnapshot.current = Date.now();
         setConnected(true);
       }),
@@ -213,7 +220,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       let repaired = 0;
       try {
         if (nativeAvailable()) {
-          const result = await call<{
+          const result = await withRetries(() => call<{
             profile: Profile | null;
             snapshot: Snapshot;
             requests: PendingRequest[];
@@ -222,7 +229,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             app?: AppInfo;
             /** A profile file exists but the host could not read it (no first run then). */
             profileError?: string | null;
-          }>("init");
+          }>("init"), INIT_ATTEMPTS, INIT_TIMEOUT_MS, msg("Der Windows-Host hat beim Start dreimal nicht rechtzeitig geantwortet."), () => active);
           if (!active) return;
           setApp(result.app ?? null);
           // No saved profile: a first run, which starts the setup. A profile that is there but cannot be
@@ -254,7 +261,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             setLanguage(first);
             setHistory({ past: [], present: withInstallerChoice(firstRunProfile(first), result.app?.updates), future: [] });
           }
-          store.set({ ...emptySnapshot, ...result.snapshot });
+          store.set(normalizeSnapshot(result.snapshot));
           setRequests(result.requests);
           setNotifications(result.notifications);
           setVersion(result.version ?? "");
@@ -317,22 +324,35 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timeout);
   }, [history.present, ready, toast, loadError, initError]);
   useEffect(() => {
-    if (!message) return;
-    const timeout = setTimeout(() => { setMessage(""); setMessageAction(null); }, messageAction ? 12000 : 7000);
+    if (!toasts.length) return;
+    // Each message has its own time; the next one to run out is removed then.
+    const next = Math.min(...toasts.map((item) => item.until));
+    const timeout = setTimeout(() => setToasts((queue) => activeToasts(queue, Date.now())), Math.max(0, next - Date.now()) + 20);
     return () => clearTimeout(timeout);
-  }, [message, messageAction]);
+  }, [toasts]);
+  // Undo steps only while the layout editor is open (profileHistory.ts).
+  const recording = useRef(false);
+  const setEditing = useCallback((editing: boolean) => {
+    if (recording.current === editing) return;
+    recording.current = editing;
+    setHistory(startOver);
+  }, []);
   const update = useCallback(
-    (change: (p: Profile) => void) =>
+    (change: (p: Profile) => void, options?: { history?: boolean }) => {
+      // Decided when the change is made (the editor may close before React applies it).
+      const record = options?.history ?? recording.current;
       setHistory((state) => {
         const next = structuredClone(state.present);
         change(next);
         try {
-          return commit(state, checkedSize(validateProfile(next)));
+          const checked = checkedSize(validateProfile(next));
+          return record ? commit(state, checked) : applyQuietly(state, checked, change, (p) => validateProfile(p));
         } catch (error) {
           queueMicrotask(() => toast((error as Error).message));
           return state;
         }
-      }),
+      });
+    },
     [toast],
   );
   const replace = useCallback(
@@ -359,13 +379,13 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const redoStep = useCallback(() => setHistory(redo), []);
   const clearLoadError = useCallback(() => setLoadError(""), []);
   const actions = useMemo<DeckActions>(() => ({
-    update, replace, undo: undoStep, redo: redoStep, run, toast, clearLoadError,
+    update, setEditing, replace, undo: undoStep, redo: redoStep, run, toast, clearLoadError, dismissToast,
     setSnapshot: (s) => store.set(s),
     patchSnapshot: (patch) => store.set(applyPatch(store.get(), patch)),
-  }), [update, replace, undoStep, redoStep, run, toast, clearLoadError, store]);
+  }), [update, setEditing, replace, undoStep, redoStep, run, toast, clearLoadError, dismissToast, store]);
   const status = useMemo<DeckStatus>(() => ({ ready, connected, version, app, loadError, initError }), [ready, connected, version, app, loadError, initError]);
   const inbox = useMemo<Inbox>(() => ({ requests, notifications }), [requests, notifications]);
-  const toastState = useMemo<ToastState>(() => ({ message, messageAction }), [message, messageAction]);
+  const toastState = useMemo<ToastState>(() => ({ message: toasts.at(-1)?.text ?? "", messageAction: toasts.at(-1)?.action ?? null, toasts }), [toasts]);
   return (
     <ActionsContext.Provider value={actions}>
       <SnapshotContext.Provider value={store}>

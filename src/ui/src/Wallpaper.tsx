@@ -18,10 +18,15 @@ function Slideshow({ seconds, paused }: { seconds: number; paused: boolean }) {
     return () => window.clearInterval(timer);
   }, [urls.length, seconds, paused]);
   if (!urls.length) return null;
-  // Two layers cross-fade: the current one on top, the previous one below.
+  // Two layers cross-fade: the current one on top, the previous one below. A picture that cannot be loaded (deleted,
+  // unreadable) leaves the show instead of staying empty.
+  const drop = (url: string) => { setUrls((list) => list.filter((u) => u !== url)); setIndex(0); };
   return <>{urls.map((url, i) => (i === index || i === (index - 1 + urls.length) % urls.length) &&
-    <img key={url} className={`wall-media ${i === index ? "current" : "previous"}`} src={url} alt="" draggable={false} />)}</>;
+    <img key={url} className={`wall-media ${i === index ? "current" : "previous"}`} src={url} alt="" draggable={false} onError={() => drop(url)} />)}</>;
 }
+
+/** Identity of a slideshow: the chosen folder (its name; the host keeps one folder, so a new choice has a new name). */
+export const slideshowKey = (media: { name: string }) => `folder:${media.name}`;
 
 /** An animated picture (GIF) keeps playing in an <img>; while the motion is paused its first frame stands still on a
  * canvas instead (drawImage draws the first frame of an animation). */
@@ -70,7 +75,8 @@ function Media({ media, paused, hidden }: { media: BackgroundMedia; paused: bool
   const web = media.type === "wallpaper" && media.kind === "web";
   const preview = useWallpaperPreview(media.type === "wallpaper" ? media.id : "", web && paused);
   if (failed) return null;
-  if (media.type === "folder") return <Slideshow seconds={media.seconds} paused={still} />;
+  // A newly chosen folder starts a new show (its pictures are read again); until 0.25 the old file names were kept.
+  if (media.type === "folder") return <Slideshow key={slideshowKey(media)} seconds={media.seconds} paused={still} />;
   const isVideo = media.type === "video" || (media.type === "wallpaper" && media.kind === "video");
   if (isVideo) return <video ref={video} className="wall-media current" src={media.url} autoPlay={!still} muted loop playsInline onError={() => setFailed(true)} />;
   // Wallpaper Engine web wallpapers run sandboxed: own origin, no access to EmberDeck or the host bridge. Paused (a game,

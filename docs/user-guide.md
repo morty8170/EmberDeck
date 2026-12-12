@@ -123,7 +123,8 @@ on the current page.
    tiles: tap to add or remove, the order follows your taps), then title, card style, accent and moving to another
    page. Changes take effect right away, also when you close the window with Escape, the X or a tap beside it;
    **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the bottom of the window.
-6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.
+6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>. They cover the changes made
+   since edit mode was opened; changes EmberDeck makes by itself are never undone.
 7. **Done** locks the layout again. Everything is saved automatically.
 
 If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a

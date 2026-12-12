@@ -33,19 +33,78 @@ export function createSnapshotStore(initial: Snapshot, onError: (error: unknown)
   };
 }
 
+/** The state before the host's first answer (and the defaults of the fields every view reads). */
+export const emptySnapshot: Snapshot = {
+  sensors: [],
+  oledActive: false,
+  monitors: [],
+  haStatus: "Nicht eingerichtet",
+  codex: { status: "Nicht verbunden", sessions: [] },
+  claude: { status: "Nicht verbunden", sessions: [] },
+};
+
+// Runtime check of the host data (the C# and TypeScript sides are kept in step by hand): a field with the wrong type
+// is replaced by its default (fields every view reads) or left out (optional fields), so a contract mistake shows as
+// one missing value instead of an empty interface. Unknown keys pass unchanged (a newer host may send more).
+type Kind = "array" | "boolean" | "string" | "object" | "number";
+const kinds: Record<string, Kind> = {
+  sensors: "array", monitors: "array", oledActive: "boolean", haStatus: "string", codex: "object", claude: "object",
+  game: "object", fps: "object", mediaLast: "object", discord: "object", discordSpeaking: "array", dashboardDeviceName: "string",
+  cpuTemperatureIssue: "string", hardwareNames: "object", time: "string", sensorError: "string", audio: "object", audioError: "string",
+  media: "object", mediaError: "string", haCheck: "array", haControls: "array", network: "object", activity: "object",
+  resources: "object", update: "object", security: "object", sleepTimer: "object", storage: "object", batteries: "object", powerPlan: "object",
+};
+const required = emptySnapshot as unknown as Record<string, unknown>;
+const hasKind = (value: unknown, kind: Kind) =>
+  kind === "array" ? Array.isArray(value) : kind === "object" ? typeof value === "object" && value !== null && !Array.isArray(value) : typeof value === kind;
+const agentOk = (value: unknown) => Array.isArray((value as { sessions?: unknown }).sessions);
+let warn: (key: string, value: unknown) => void = (key, value) => {
+  if (import.meta.env?.DEV) console.warn(`EmberDeck: host field "${key}" has an unexpected type`, value);
+};
+/** For tests: where contract warnings go. */
+export function setContractWarning(handler: (key: string, value: unknown) => void) { warn = handler; }
+
+/** One field of the host data, checked: `undefined` means "leave the key out". null stays null (nothing there). */
+export function checkedField(key: string, value: unknown): unknown {
+  const kind = kinds[key];
+  if (!kind || value === null || value === undefined) return value;
+  const ok = hasKind(value, kind) && (key !== "codex" && key !== "claude" || agentOk(value));
+  if (ok) return value;
+  warn(key, value);
+  return key in required ? structuredClone(required[key]) : undefined;
+}
+
+/** A full state ("snapshot", "init"): defaults for missing fields every view reads, checked types everywhere. */
+export function normalizeSnapshot(snapshot: Partial<Snapshot> | null | undefined): Snapshot {
+  const next: Record<string, unknown> = { ...emptySnapshot };
+  if (snapshot && typeof snapshot === "object") for (const [key, value] of Object.entries(snapshot)) {
+    const checked = checkedField(key, value);
+    if (checked === undefined || (checked === null && key in required)) continue;
+    next[key] = checked;
+  }
+  return next as unknown as Snapshot;
+}
+
 /** Partial update ("patch", right after media or Discord changes): the given keys replace the old ones. */
 export function applyPatch(snapshot: Snapshot, patch: Partial<Snapshot>): Snapshot {
-  return { ...snapshot, ...patch };
+  const next: Record<string, unknown> = { ...snapshot };
+  for (const [key, value] of Object.entries(patch ?? {})) {
+    const checked = checkedField(key, value);
+    if (checked === undefined) delete next[key];
+    else next[key] = checked === null && key in required ? structuredClone(required[key]) : checked;
+  }
+  return next as unknown as Snapshot;
 }
 
 /** Regular 2-second update with only the changed keys; null removes a key (e.g. no game running any more). Keys that
  * are not in the update keep their old value (and object), which is what lets a component skip the update. */
 export function applyDelta(snapshot: Snapshot, delta: Record<string, unknown>): Snapshot {
   const next: Record<string, unknown> = { ...snapshot };
-  for (const [key, value] of Object.entries(delta)) {
-    // The lists every view reads stay lists (empty) instead of disappearing.
-    if (value === null) { if (key === "sensors" || key === "monitors") next[key] = []; else delete next[key]; }
-    else next[key] = value;
+  for (const [key, value] of Object.entries(delta ?? {})) {
+    // The fields every view reads go back to their default (lists stay empty lists) instead of disappearing.
+    if (value === null) { if (key in required) next[key] = structuredClone(required[key]); else delete next[key]; continue; }
+    const checked = checkedField(key, value);
+    if (checked === undefined) delete next[key]; else next[key] = checked;
   }
   return next as unknown as Snapshot;
 }
