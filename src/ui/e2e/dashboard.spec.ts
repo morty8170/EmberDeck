@@ -255,7 +255,7 @@ test("touch dragging uses native touch events and settings remain reachable", as
     .locator(".widget-drag-handle");
   const r = await header.boundingBox();
   if (!r) throw new Error("No header");
-  const touch = async (type: string, x: number, y: number) =>
+  const touch = async (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
       touchPoints:

@@ -52,7 +52,7 @@ export const games = ([
 ] as const).map((g, i) => ({ ...g, hero: gameArt(g.colors[0], g.colors[1], g.colors[2], g.motif, 1600, 700, i + 1), cover: gameArt(g.colors[0], g.colors[1], g.colors[2], g.motif, 600, 900, i + 1) }));
 
 const now = () => Date.now();
-const agent = (name: string, plan: string, sessions: AgentState["sessions"], used: [number, number]): AgentState => ({
+const agent = (_name: string, plan: string, sessions: AgentState["sessions"], used: [number, number]): AgentState => ({
   status: "Verbunden",
   installed: true,
   observationEnabled: true,

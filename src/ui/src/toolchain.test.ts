@@ -24,6 +24,17 @@ describe("dependency versions", () => {
     expect(tools.filter((name) => !/^\d+\.\d+\.\d+$/.test(all[name] ?? ""))).toEqual([]);
     for (const name of tools) expect([name, lock.packages[`node_modules/${name}`]?.version]).toEqual([name, all[name]]);
   });
+  it("type-checks the test code (e2e, showcase, Playwright and Vitest configs) in every build", () => {
+    expect(pkg.scripts.build).toContain("tsc -p tsconfig.tests.json --noEmit");
+    const tests = JSON.parse(readFileSync(join(ui, "tsconfig.tests.json"), "utf8")) as { include: string[] };
+    expect(tests.include).toEqual(expect.arrayContaining(["e2e", "showcase", "playwright.config.ts"]));
+  });
+  it("loads its Vite config without extensionless imports and with a documented chunk limit", () => {
+    const config = readFileSync(join(ui, "vite.config.ts"), "utf8");
+    expect(config).toContain('from "./src/themableColors.ts"');
+    expect(readFileSync(join(ui, "src/themableColors.ts"), "utf8")).toContain('from "./color.ts"');
+    expect(config).toMatch(/chunkSizeWarningLimit: \d+/);
+  });
   it("has a lock file that matches package.json", () => {
     expect(lock.packages[""].dependencies).toEqual(pkg.dependencies);
     expect(lock.packages[""].devDependencies).toEqual(pkg.devDependencies);

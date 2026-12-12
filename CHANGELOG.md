@@ -6,8 +6,18 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Help & info:** **Copy report** puts the diagnostic report on the clipboard for a bug report, and **Open log** opens
+  EmberDeck's error log.
+
 ### Changed
 
+- **Edit layout:** widening a card now pushes a whole row of neighbours to the right (each just as far as needed), not
+  only the first one; it still refuses when a card would leave the screen.
+- **Help & info:** below the reset buttons a note says that connections and credentials are kept.
+- The diagnostic report names the data folder only by its kind (default, portable or own folder) and lists only
+  EmberDeck's own menu bar entries and Discord states.
 - The setup no longer installs on Windows on ARM. EmberDeck is built for x64 only; under emulation the CPU temperature
   driver cannot load and the rest is untested, so the setup now stops with a message instead.
 - Connecting the local Claude Code keeps only the three newest backups of Claude's `settings.json`
@@ -22,6 +32,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- The analog clock (and its digital time and date) switched to the new minute up to 15 seconds late; it now changes
+  exactly on the minute.
+- The network widget showed very small rates as "< 0,01" with a German decimal comma in the English interface.
+- Built widgets: a value with an action can now be reached and run with the keyboard and a screen reader.
+- The small sleep timer button told screen readers "on/off" although it only starts a 30-minute timer.
+- **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved
+  returns to its place instead of being dropped where the finger last was.
 - The third-party notices named an outdated version of the Lucide icons. The release build now takes the licences of
   the bundled interface packages and the WebView2 SDK from the project files, so an update cannot leave them behind.
 

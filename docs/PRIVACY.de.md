@@ -97,7 +97,8 @@ zu seiner Prüfsumme passt.
 - Profilexport: Layouts, Darstellung, Shortcuts. Ohne Token und ohne Home-Assistant-Verbindung.
 - Diagnosebericht (Hilfe & Info, Sicherheit & Kompatibilität): nur Zustände und Anzahlen, keine Zugangsdaten, Inhalte,
   Pfade oder Namen. Er enthält den Zustand des Windows-Schutzes (Intelligente App-Steuerung, SmartScreen, Code-Signatur,
-  welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen.
+  welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen. Der Datenordner erscheint nur als Art
+  (Standard, portabel, eigener Ordner), Menüleisten-Einträge und Discord-Zustände nur als EmberDecks eigene Werte.
 - Prüfung „Sicherheit & Kompatibilität“: liest lokal den Zustand der Intelligenten App-Steuerung (Status von Microsoft
   Defender), die Ereignisprotokolle von Code Integrity und Dienstverwaltung für EmberDeck-eigene Dateien und startet die
   eigenen Programmdateien probeweise angehalten. Keine Verbindung, keine Adminrechte; ändert keine Windows-Einstellung.

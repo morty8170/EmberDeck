@@ -563,6 +563,7 @@ export const enFeatures: Record<string, string> = {
   "Niedrigster Akku %": "Lowest battery %",
   "Sleep-Timer Minuten": "Sleep timer minutes",
   "Sleep-Timer 30 Minuten an/aus": "Sleep timer 30 minutes on/off",
+  "Sleep-Timer 30 Minuten starten": "Start a 30-minute sleep timer",
   "Nächster Energiesparplan": "Next power plan",
   "+{n} weitere": "+{n} more",
   "Alltag": "Everyday",

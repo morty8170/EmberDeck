@@ -1,4 +1,4 @@
-import { test, expect, chromium } from "@playwright/test";
+import { test, chromium } from "@playwright/test";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { defaultProfile } from "../src/profile";

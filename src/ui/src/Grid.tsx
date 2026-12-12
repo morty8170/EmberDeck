@@ -245,15 +245,23 @@ export function WidgetGrid({
       active = false;
       send("mouseup", event.changedTouches[0], document);
     };
+    // Windows can cancel a touch (palm rejection, a system gesture). That is not a drop: Escape is GridStack's own
+    // way to cancel a move and put the card back; a resize has no cancel there and ends like a release (Undo helps).
+    const cancel = (event: TouchEvent) => {
+      if (!active) return;
+      // Not bubbling: only GridStack's listener on document gets it, not the window handler that ends edit mode.
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: false }));
+      end(event);
+    };
     el.addEventListener("touchstart", start, { capture: true, passive: false });
     document.addEventListener("touchmove", move, { passive: false });
     document.addEventListener("touchend", end);
-    document.addEventListener("touchcancel", end);
+    document.addEventListener("touchcancel", cancel);
     return () => {
       el.removeEventListener("touchstart", start, { capture: true });
       document.removeEventListener("touchmove", move);
       document.removeEventListener("touchend", end);
-      document.removeEventListener("touchcancel", end);
+      document.removeEventListener("touchcancel", cancel);
     };
   }, [editing, structure]);
   useLayoutEffect(() => {

@@ -295,4 +295,5 @@ export const enHost: Record<string, string> = {
   "Discord liefert für diesen Kanal keine neuen Nachrichten.": "Discord delivers no new messages for this channel.",
   "Der Schlüssel hat ein unerwartetes Format.": "The key has an unexpected format.",
   "Unbekannte Integration.": "Unknown integration.",
+  "Noch kein Protokoll vorhanden: Es wurden keine Fehler aufgezeichnet.": "No log yet: no errors have been recorded.",
 };

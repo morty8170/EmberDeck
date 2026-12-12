@@ -14,7 +14,7 @@
 //   shadow tint and strength.
 // A declaration containing the comment `/* keep-color */` before its semicolon keeps its literals
 // (text on photos, for example): `color: #fff /* keep-color */;`.
-import { oklch, parseHex, type Rgba } from "./color";
+import { oklch, parseHex, type Rgba } from "./color.ts"; // extension: this module is also loaded by vite.config.ts
 
 export type ColorKind = "neutral" | "color" | "shade";
 

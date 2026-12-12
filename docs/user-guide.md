@@ -287,7 +287,8 @@ opens them.
   rename and delete them. Export and import a profile as a file; exports never contain tokens or passwords.
 - EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place.
 - **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
-  first, so a reset can be undone.
+  first, so a reset can be undone. Even **Reset everything** keeps connections and credentials (Home Assistant,
+  Discord, Spotify, Steam, API keys); remove them under **Settings → Integrations**.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. It offers the
   latest backups or a fresh start instead.
 
@@ -350,6 +351,6 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Home Assistant | Address, token, entities, test |
 | Notifications | Sources, pop-ups, sound, do not disturb |
 | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report, reset, data folder, licences |
+| Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report (save or copy), log, reset, data folder, licences |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

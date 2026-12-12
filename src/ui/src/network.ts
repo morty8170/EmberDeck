@@ -4,7 +4,8 @@ export function rate(bytesPerSecond: number | null | undefined, unit: "mbit" | "
   if (bytesPerSecond == null) return "—";
   const mbit = bytesPerSecond * (unit === "mbit" ? 8 : 1) / 1_000_000;
   if (mbit === 0) return "0";
-  if (mbit < 0.01) return "<\u00a00,01"; // no-break space: stays on one line in small cards
+  // No-break space: stays on one line in small cards. The limit uses the decimal separator of the interface language.
+  if (mbit < 0.01) return "<\u00a0" + (0.01).toLocaleString(locale(), { minimumFractionDigits: 2 });
   const digits = mbit < 1 ? 2 : mbit < 10 ? 1 : 0;
   return mbit.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }

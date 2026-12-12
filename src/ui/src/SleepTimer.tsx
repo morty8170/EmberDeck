@@ -88,7 +88,7 @@ export function SleepTimerWidget() {
     {left !== null ? <button className="sleep-tiny on" onClick={() => setOpen(true)} aria-label={t("Sleep-Timer: noch {time}", { time: clock(left) })}><MoonStar size={22} /><strong>{clock(left)}</strong></button>
       : single ? <button className="sleep-tiny" onClick={() => setOpen(true)} aria-label={t("Sleep-Timer")}><Moon size={22} /><Plus size={16} /></button>
       : <button className="sleep-tiny" onClick={async () => { if (await run("sleep.start", { mode: "time", minutes: 30, fade: 60 })) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); }}
-        aria-label={t("Sleep-Timer 30 Minuten an/aus")}><Moon size={22} /><strong>30 {t("min")}</strong></button>}
+        aria-label={t("Sleep-Timer 30 Minuten starten")}><Moon size={22} /><strong>30 {t("min")}</strong></button>}
     {!single && <button className="icon-button small sleep-more" aria-label={t("Sleep-Timer")} onClick={() => setOpen(true)}><Plus size={18} /></button>}
     {dialog}
   </div>;

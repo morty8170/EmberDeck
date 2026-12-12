@@ -10,6 +10,8 @@ vi.mock("./DeckContext", () => ({ useDeck: () => deck.value }));
 
 import { defaultProfile, newWidget } from "./profile";
 import { MediaWidget, WidgetContent } from "./widgets";
+import { AnalogClock } from "./AnalogClock";
+import { CustomWidgetView } from "./CustomWidget";
 
 const emptySnapshot = (): Snapshot => ({
   sensors: [], oledActive: false, monitors: [], haStatus: "Nicht eingerichtet",
@@ -167,5 +169,31 @@ describe("custom widget", () => {
   it("says it is empty until it is put together", async () => {
     await render(<WidgetContent widget={widget("custom")} />);
     expect(text()).toContain("Noch leer");
+  });
+
+  it("makes a value with an action reachable by keyboard and screen reader", async () => {
+    const run = vi.fn(async () => true);
+    setDeck({ run });
+    await render(<CustomWidgetView custom={{ layout: "row", blocks: [
+      { id: "plain", type: "value", label: "Nur Wert" },
+      { id: "lamp", type: "value", label: "Lampe", action: { kind: "ha", entity: "light.desk" } },
+    ] }} />);
+    const blocks = [...container.querySelectorAll<HTMLElement>(".cw-value")];
+    expect(blocks[0].getAttribute("role")).toBeNull();
+    expect(blocks[1].getAttribute("role")).toBe("button");
+    expect(blocks[1].tabIndex).toBe(0);
+    await act(async () => { blocks[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(run).toHaveBeenCalledWith("ha.toggle", { entity: "light.desk" });
+  });
+});
+
+describe("analog clock", () => {
+  afterEach(() => vi.useRealTimers());
+  it("shows the new minute right at the minute boundary, not up to 15 seconds later", async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 12, 9, 41, 46), toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    await render(<AnalogClock widget={widget("clock", { clockStyle: "analog", showDate: true })} />);
+    expect(container.querySelector(".analog-digital")?.textContent).toBe("09:41");
+    await act(async () => { vi.advanceTimersByTime(14_100); });
+    expect(container.querySelector(".analog-digital")?.textContent).toBe("09:42");
   });
 });

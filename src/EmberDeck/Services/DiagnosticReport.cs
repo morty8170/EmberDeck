@@ -6,6 +6,19 @@ namespace EmberDeck.Services;
 /// </summary>
 public static class DiagnosticReport
 {
+    /// <summary>Menu bar entries the interface knows (dockLabels in src/ui/src/types.ts); anything else counts as "other".</summary>
+    internal static readonly HashSet<string> DockItems = ["views", "audio", "agents", "notifications", "media", "discord", "hardware", "shortcuts", "settings", "lock", "sleep", "restart", "shutdown"];
+    /// <summary>EmberDeck's own Discord states (DiscordConnection); any other text is reported as "other", so no text from
+    /// elsewhere can end up in the report.</summary>
+    internal static readonly HashSet<string> DiscordMessages =
+    [
+        "Discord wird geprüft.", "Die lokale Discord-Verbindung ist momentan nicht erreichbar.", "Discord meldet keinen Audiozustand.",
+        "Unbekannte Discord-Aktion.", "Ungültige Discord-ID.", "Discord-Anwendung in den Einstellungen unter Integrationen hinterlegen.",
+        "Client Secret der Discord-Anwendung fehlt. In den Einstellungen unter Integrationen ergänzen.",
+        "Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.", "Discord meldet keinen gültigen Zugang.",
+        "Discord hat die Aktion abgelehnt.", "Ungültiger Discord-Datenrahmen.", "Client Secret fehlt oder ist ungültig.",
+    ];
+
     public static JsonObject Build(JsonNode? snapshot, JsonNode? profile, IEnumerable<string> logLines, object app)
     {
         static string? Text(JsonNode? node) { try { return node?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
@@ -30,11 +43,19 @@ public static class DiagnosticReport
             layouts[mode] = new JsonObject { ["pages"] = Count(pages), ["widgets"] = JsonOptions.Node(kinds) };
         }
         var settings = profile?["settings"];
+        // The data folder only as its kind: a portable copy or an own folder can have any (personal) name.
+        var appNode = JsonOptions.Node(app);
+        if (appNode is JsonObject appInfo && appInfo.ContainsKey("dataDir"))
+            appInfo["dataDir"] = Flag(appInfo["portable"]) ? "portable" : Flag(appInfo["isolated"]) ? "custom" : "default";
+        var dock = new JsonArray();
+        foreach (var item in settings?["dockItems"] as JsonArray ?? [])
+            dock.Add(Text(item) is { } id && DockItems.Contains(id) ? id : "other");
+        var discordMessage = Text(snapshot?["discord"]?["message"]);
         return new JsonObject
         {
             ["report"] = "EmberDeck-Diagnose",
             ["createdAt"] = DateTimeOffset.UtcNow,
-            ["app"] = JsonOptions.Node(app),
+            ["app"] = appNode,
             ["windows"] = Environment.OSVersion.VersionString,
             ["webview"] = SafeWebViewVersion(),
             ["monitors"] = monitors,
@@ -52,7 +73,7 @@ public static class DiagnosticReport
                 ["homeAssistant"] = Text(snapshot?["haStatus"]),
                 ["codex"] = Text(snapshot?["codex"]?["status"]),
                 ["claude"] = new JsonObject { ["installed"] = Flag(snapshot?["claude"]?["installed"]), ["status"] = Text(snapshot?["claude"]?["status"]) },
-                ["discord"] = new JsonObject { ["ready"] = Flag(snapshot?["discord"]?["ready"]), ["message"] = Text(snapshot?["discord"]?["message"]) },
+                ["discord"] = new JsonObject { ["ready"] = Flag(snapshot?["discord"]?["ready"]), ["message"] = discordMessage is null ? null : DiscordMessages.Contains(discordMessage) ? discordMessage : "other" },
                 ["weatherConfigured"] = Flag(settings?["weather"]?["enabled"]),
                 ["network"] = Flag(snapshot?["network"]?["connected"]),
             },
@@ -62,7 +83,7 @@ public static class DiagnosticReport
                 ["autoMode"] = Flag(settings?["autoMode"]),
                 ["reducedMotion"] = Flag(settings?["reducedMotion"]),
                 ["uiScale"] = settings?["uiScale"]?.DeepClone(),
-                ["dock"] = settings?["dockItems"]?.DeepClone(),
+                ["dock"] = dock,
                 ["shortcuts"] = Count(profile?["shortcuts"]),
                 ["layouts"] = layouts,
             },

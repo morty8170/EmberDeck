@@ -73,6 +73,13 @@ describe("gridPush: making room to the right", () => {
         }
         expect(after.every((b) => b.x >= 0 && b.x + b.w <= COLS && b.y >= 0 && b.y + b.h <= ROWS), `seed ${seed}`).toBe(true);
         expect(noOverlap(after), `seed ${seed} card ${card.id}`).toBe(true);
+        // Grid.tsx applies the moves one by one while the card still has its old width: each lands on free columns.
+        const stepwise = boxes.map((b) => ({ ...b }));
+        for (const move of moves) {
+          const box = stepwise.find((b) => b.id === move.id)!;
+          box.x = move.x;
+          expect(stepwise.some((o) => o.id !== box.id && overlaps(o, box)), `seed ${seed} stepwise ${move.id}`).toBe(false);
+        }
       }
     }
     // The generated pages must really exercise the moving branch, not only the refusals.

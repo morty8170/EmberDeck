@@ -126,7 +126,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
         if (view.id === "standard" && width === 800) {
           const filterOff = await page.addStyleTag({content: ".workspace .glass-surface {backdrop-filter:none !important}"});
           await page.screenshot({path:path.resolve("../../artifacts/deck-horizon-filter-off.png")});
-          await filterOff.evaluate(node => node.remove());
+          await filterOff.evaluate(node => (node as Element).remove());
         }
         if (view.id === "standard" || view.id === "media") {
           // Start shows the media widget; the media page shows the song large (NowPlaying.tsx).
