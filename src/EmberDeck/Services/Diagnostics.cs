@@ -39,7 +39,7 @@ public static class Diagnostics
                 return ClaudeAdapter.SelfTestSummary(claude.Snapshot());
             });
         }
-        finally { try { Directory.Delete(scratch, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        finally { try { Directory.Delete(scratch, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a folder in %TEMP% for this one check: left to Windows' temp clean-up */ } }
         using var process = Process.GetCurrentProcess();
         checks["process"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds, measuredAt = DateTimeOffset.UtcNow });
         return checks;

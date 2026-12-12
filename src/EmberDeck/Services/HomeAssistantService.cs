@@ -98,7 +98,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     Clip(item?["title"]?.GetValue<string>() ?? tag, 120), Clip(item?["message"]?.GetValue<string>() ?? "", 500),
                     item?["priority"]?.GetValue<string>() == "high" ? "high" : "normal", labels));
             }
-            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { }
+            // A rule with a wrong value type is left out; the other rules still work. Only the type is logged, never the rule.
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { Log.Swallow("ha-rule", ex); }
         }
         return rules.ToArray();
     }
@@ -170,20 +171,12 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         _controls[entity] = control;
         return true;
     }
-    /// <summary>Changes within this time reach the interface as one update (a dimmer or a scene sends several in a row).</summary>
-    internal TimeSpan ControlsBatch { get; set; } = TimeSpan.FromMilliseconds(250);
-    private int _controlsPending;
-    private void ControlsTouched()
-    {
-        if (Interlocked.Exchange(ref _controlsPending, 1) == 1) return;
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(ControlsBatch);
-            // Cleared before the event: a change while the interface reads the list schedules the next update.
-            Volatile.Write(ref _controlsPending, 0);
-            ControlsChanged?.Invoke();
-        });
-    }
+    /// <summary>The first change reaches the interface at once; further changes within this time follow as one update with
+    /// the newest values at its end (a dimmer or a scene sends several in a row).</summary>
+    internal TimeSpan ControlsBatch { get; init; } = TimeSpan.FromMilliseconds(250);
+    private EmberDeck.Agents.Coalescer? _controlsBatcher;
+    private void ControlsTouched() =>
+        LazyInitializer.EnsureInitialized(ref _controlsBatcher, () => new EmberDeck.Agents.Coalescer(ControlsBatch, () => ControlsChanged?.Invoke())).Signal();
     /// <summary>The switches and their states; empty once the connection has been down for 30 seconds (or after
     /// disconnecting), so built widgets never show old states as current. <paramref name="only"/>: just these entities
     /// (the ones widgets show, see MainWindow "ha.watch") and every calendar; null = all (pickers, before the interface

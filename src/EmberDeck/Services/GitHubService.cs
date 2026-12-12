@@ -104,10 +104,10 @@ public sealed partial class GitHubService : IDisposable
         var openPulls = LastPage(pulls.Link) ?? pulls.Body?.AsArray().Count ?? 0;
         JsonArray runs = [];
         try { runs = (await GetAsync($"repos/{fullName}/actions/runs?per_page=10&exclude_pull_requests=true", TimeSpan.FromMinutes(2))).Body?["workflow_runs"]?.AsArray() ?? []; }
-        catch (InvalidDataException) { }
+        catch (InvalidDataException) { /* optional part (no Actions, an empty repository, the hourly limit): the card shows the rest */ }
         JsonArray commits = [];
         try { commits = (await GetAsync($"repos/{fullName}/commits?per_page=5", TimeSpan.FromMinutes(2))).Body?.AsArray() ?? []; }
-        catch (InvalidDataException) { }
+        catch (InvalidDataException) { /* optional part, as above */ }
         var published = releases.Where(r => r?["draft"]?.GetValue<bool>() != true).ToList();
         long Downloads(JsonNode? release) => release?["assets"]?.AsArray().Sum(a => a?["download_count"]?.GetValue<long>() ?? 0) ?? 0;
         var latest = published.FirstOrDefault(r => r?["prerelease"]?.GetValue<bool>() != true) ?? published.FirstOrDefault();
@@ -179,7 +179,7 @@ public sealed partial class GitHubService : IDisposable
                                     checks = runs.Count == 0 ? null : runs.Any(r => r?["conclusion"]?.GetValue<string>() is "failure" or "timed_out" or "action_required") ? "failure"
                                         : runs.Any(r => r?["status"]?.GetValue<string>() != "completed") ? "running" : "success";
                                 }
-                                catch (InvalidDataException) { }
+                                catch (InvalidDataException) { /* the pull request is listed without its check state */ }
                             items.Add(new { number = pr?["number"]?.GetValue<int>(), title = Clip(pr?["title"]?.GetValue<string>(), 140), author = pr?["user"]?["login"]?.GetValue<string>(), draft = pr?["draft"]?.GetValue<bool>() == true, date = Time(pr?["updated_at"]), url = pr?["html_url"]?.GetValue<string>(), checks });
                         }
                         return new { items };
@@ -229,7 +229,8 @@ public sealed partial class GitHubService : IDisposable
                 var meta = TemplateMeta(text, name.EndsWith(".md", StringComparison.OrdinalIgnoreCase));
                 result.Add(new { file = name, name = meta.Name ?? Path.GetFileNameWithoutExtension(name), description = meta.About, title = meta.Title, labels = meta.Labels, body = meta.Body, form = !name.EndsWith(".md", StringComparison.OrdinalIgnoreCase) });
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { }
+            // That template is not offered; the plain issue form and the other templates stay.
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { Log.Swallow("github-template", ex); }
         }
         return result;
     }

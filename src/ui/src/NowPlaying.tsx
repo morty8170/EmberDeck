@@ -23,7 +23,7 @@ const listeners = new Set<(bands: number[]) => void>();
 const emit = (bands: number[]) => listeners.forEach((listener) => listener(bands));
 function acquire() {
   if (users++ > 0 || !nativeAvailable()) return;
-  // The host stops by itself 10 s after the last request.
+  // The host stops by itself 10 s after the last request: a failed renewal needs no handling (the next follows in 4 s).
   const renew = () => void call("audio.spectrum", { enabled: true }).catch(() => undefined);
   renew(); renewTimer = window.setInterval(renew, 4000);
   unsubscribe = subscribe<number[]>("spectrum", (bands) => {
@@ -35,6 +35,7 @@ function acquire() {
 function release() {
   if (--users > 0 || !nativeAvailable()) return;
   window.clearInterval(renewTimer); window.clearTimeout(silenceTimer); unsubscribe?.(); unsubscribe = null;
+  // A failed stop is harmless: without renewals the host stops by itself after 10 s.
   void call("audio.spectrum", { enabled: false }).catch(() => undefined);
 }
 /** Live frequency bars while `live`; `count` groups the 24 bands. React renders the bars once: the bands (about 20 a

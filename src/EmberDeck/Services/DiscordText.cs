@@ -81,7 +81,7 @@ public sealed partial class DiscordConnection
         if (_watchedText != null)
             foreach (var evt in TextEvents)
                 try { await RequestAsync("UNSUBSCRIBE", new { channel_id = _watchedText }, evt); }
-                catch (InvalidDataException) { }
+                catch (InvalidDataException) { /* Discord refused (channel gone, never subscribed): nothing left to undo */ }
         _watchedText = null;
         if (channel != null && _textGranted)
         {

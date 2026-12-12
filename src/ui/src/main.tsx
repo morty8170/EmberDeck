@@ -14,6 +14,7 @@ import "./features.css";
 
 // Interface errors are written to the host's log ("ui.error", throttled); without the host only to the console.
 const report = createReporter((entry) => {
+  // A report that cannot be delivered cannot report itself either.
   if (nativeAvailable()) void call("ui.error", entry).catch(() => undefined);
   else console.error("EmberDeck", entry);
 });
@@ -21,6 +22,7 @@ window.addEventListener("error", (event) => { report("error", event.error ?? eve
 window.addEventListener("unhandledrejection", (event) => { report("promise", event.reason); });
 setListenerErrorHandler((error, name) => report("listener", error, name));
 // Text field or dialog focused: the host lets the panel take the keyboard, otherwise the program in front keeps it.
+// A failed hint only leaves the keyboard where it is (the host logs a failed command itself).
 if (nativeAvailable()) watchKeyboardFocus((needed) => { void call("window.keyboard", { needed }).catch(() => undefined); });
 
 // StrictMode only acts in the dev build (and the component tests): effects run twice there so a missing clean-up

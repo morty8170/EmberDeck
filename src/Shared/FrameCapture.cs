@@ -119,7 +119,7 @@ internal sealed class FrameCapture : IDisposable
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
             {
                 try { foreach (var provider in Providers(FrameLevel.Full)) Enable(_session, provider); _level = FrameLevel.Full; }
-                catch (Exception again) when (again is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { }
+                catch (Exception again) when (again is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { /* the full level failed too: false says the switch did not happen (shared code without a log) */ }
                 return false;
             }
         }
@@ -204,6 +204,6 @@ internal sealed class FrameCapture : IDisposable
         _disposed = true;
         _tick.Dispose();
         lock (_levelGate)
-            try { _session?.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { }
+            try { _session?.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { /* the trace session ended already or belongs to another account: Windows ends it with the process */ }
     }
 }

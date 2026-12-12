@@ -67,7 +67,8 @@ public sealed partial class SpotifyService : IDisposable
         {
             CredentialStore.Delete("spotify-refresh"); _access = null; _user = null; _premium = null;
             ForgetAccount();
-            if (args["all"]?.GetValue<bool>() == true) try { File.Delete(_configPath); } catch (IOException) { }
+            // The sign-in is gone either way; a settings file that stays (held by another program) is at least logged.
+            if (args["all"]?.GetValue<bool>() == true) try { File.Delete(_configPath); } catch (IOException ex) { Log.Warn("spotify-remove", ex); }
             return Status();
         }
         var id = args["clientId"]?.GetValue<string>()?.Trim() ?? "";
@@ -286,7 +287,7 @@ public sealed partial class SpotifyService : IDisposable
     private async Task ProfileAsync()
     {
         try { _user = (await CallAsync(HttpMethod.Get, "me"))?["display_name"]?.GetValue<string>(); }
-        catch (InvalidDataException) { }
+        catch (InvalidDataException) { /* the account name is optional: the panel works without it */ }
     }
 
     private Task<object> ListAsync(string part, Func<Task<List<object?>>> load) => _lists.GetAsync(part, load);
@@ -312,7 +313,7 @@ public sealed partial class SpotifyService : IDisposable
                         if (_liked.Get(uri) is { } known) liked = known;
                         else
                             try { liked = (await CallAsync(HttpMethod.Get, "me/library/contains?uris=" + Uri.EscapeDataString(uri)))?.AsArray().FirstOrDefault()?.GetValue<bool>() == true; _liked.Set(uri, liked.Value); }
-                            catch (InvalidDataException) { }
+                            catch (InvalidDataException) { /* stays unknown (null), see above */ }
                     }
                     return new { active = player != null, playing = player?["is_playing"]?.GetValue<bool>() == true, device = Device(player?["device"]), track = Track(item, await CoverAsync(item)), liked, premium = _premium, user = _user };
                 });

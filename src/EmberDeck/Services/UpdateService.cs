@@ -234,7 +234,7 @@ public sealed class UpdateService : IDisposable
             var kept = KeptFolder(root, version, installerName);
             // Older update downloads are removed first; a complete download of this version stays for a second try.
             foreach (var old in Directory.EnumerateDirectories(root))
-                if (!string.Equals(old, kept, StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(old, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                if (!string.Equals(old, kept, StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(old, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
             _deferred = null;
             string installer, folder;
             byte[] sums, signature;
@@ -276,7 +276,8 @@ public sealed class UpdateService : IDisposable
                 // A download or kept copy that does not match is thrown away, so the next attempt downloads again
                 // (until 0.25 a damaged fresh download stayed and failed a second time from disk).
                 locked.Dispose(); locked = null;
-                try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                // If it stays, the next attempt checks the same damaged copy again: worth a warning.
+                try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("update-discard", ex); }
                 throw;
             }
             // Mode "auto" never starts while a game runs, also not when the game started during the download.
@@ -413,7 +414,8 @@ public sealed class UpdateService : IDisposable
         if (ReadAttempt() is not { failed: false } attempt) return;
         if (attempt.version == _failedVersion) { MarkFailed(attempt.version); return; }
         try { File.Delete(AttemptPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        // A record that stays makes the next start count this version as failed: worth a warning.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("update-attempt", ex); }
     }
 
     private void MarkFailed(string version)
@@ -440,9 +442,10 @@ public sealed class UpdateService : IDisposable
             try
             {
                 File.Delete(AttemptPath);
-                foreach (var folder in Directory.EnumerateDirectories(UpdatesRoot())) try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                foreach (var folder in Directory.EnumerateDirectories(UpdatesRoot())) try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            // What stays is cleaned up at the next start.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
             return;
         }
         Log.Error("update-attempt", new InvalidOperationException($"Update auf {attempt.version} nicht angekommen (installiert: {_current}, Versuch {attempt.count})."));
@@ -461,10 +464,11 @@ public sealed class UpdateService : IDisposable
             {
                 var version = Path.GetFileName(folder).Split('-')[0];
                 if (!TryVersion(version, out _) || IsNewer(version, _current)) continue;
-                try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        // What stays is cleaned up at the next start.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("update-cleanup", ex); }
     }
 
     private async Task<byte[]> DownloadAsync(string name, long limit)

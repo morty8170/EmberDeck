@@ -194,7 +194,8 @@ public sealed class MarketService : IDisposable
                 var series = await TwelveAsync($"time_series?{Query(symbol)}&interval={interval}&outputsize={size}", key, ChartFresh(ttl, Closed(symbol)));
                 chart = series?["values"]?.AsArray().Select(v => Number(v?["close"]) ?? double.NaN).Where(double.IsFinite).Reverse().ToArray() ?? [];
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { }
+            // The quote is shown without its chart (the free plan's per-minute limit, a time-out).
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException) { Log.Swallow("markets-chart", ex); }
             double? change = range == "1d" ? Number(q["percent_change"]) : Change(chart) ?? Number(q["percent_change"]);
             result.Add(new
             {

@@ -26,7 +26,7 @@ public sealed class MediaService(CoverStore? covers = null)
         try { return await operation.AsTask().WaitAsync(AnswerTimeout); }
         catch (TimeoutException)
         {
-            try { operation.Cancel(); } catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+            try { operation.Cancel(); } catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { /* finished or gone meanwhile: nothing to cancel; the time-out below is reported */ }
             Reset();
             throw new TimeoutException("Die Windows-Mediensteuerung antwortet gerade nicht.");
         }

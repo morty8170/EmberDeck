@@ -518,6 +518,7 @@ export default function App() {
   const hotkeyKey = JSON.stringify(hotkeySettings?.enabled ? hotkeySettings.bindings : {});
   useEffect(() => {
     if (!ready || !nativeAvailable()) return;
+    // A refusal is logged by the host ("command"); the shortcut settings then keep the last status they know.
     void call<Record<string, string>>("hotkeys.set", { bindings: JSON.parse(hotkeyKey) }).then(setHotkeyStatus).catch(() => undefined);
   }, [ready, hotkeyKey]);
   const onHotkey = useRef<(action: string) => void>(() => undefined);
@@ -679,8 +680,9 @@ export default function App() {
       data-motion={decor.motion}
       // No automatic on-screen keyboard when a text field is touched: typing happens on the real keyboard.
       // Touch on the panel must not leave the mouse cursor here: the host moves it back to where the
-      // real mouse was (see TouchCursorGuard). Fire and forget; nothing to show if it fails.
+      // real mouse was (see TouchCursorGuard).
       onPointerUpCapture={(event) => {
+        // Fire and forget; nothing to show if it fails (the host logs a failed command itself).
         if (event.pointerType === "touch" && nativeAvailable()) void call("cursor.touch").catch(() => undefined);
       }}
       // Edge gestures: down from the top edge opens notifications, up from the dock opens the views. On the

@@ -10,6 +10,7 @@ const RENEW_MS = 5000;
 // Swiping or re-rendering unmounts and mounts a widget within a moment: keep the ping (and its values) meanwhile.
 const RELEASE_DELAY_MS = 1500;
 
+// A failed renewal needs no handling: the next follows in 5 s and the host logs a failed command itself.
 const ping = createLease((enabled) => void call("network.ping", { enabled }).catch(() => undefined), RENEW_MS, RELEASE_DELAY_MS, nativeAvailable, pageVisibleNow());
 onPageVisibility((visible) => ping.setVisible(visible));
 

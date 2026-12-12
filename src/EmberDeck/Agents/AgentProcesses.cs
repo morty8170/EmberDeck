@@ -39,7 +39,7 @@ internal static class AgentProcesses
     public static void Kill(Process process)
     {
         try { if (!process.HasExited) process.Kill(true); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException) { /* already ended or ending: nothing left to stop */ }
     }
 
     /// <summary>The first existing <paramref name="fileName"/> among the fixed candidates and the PATH entries. Relative
@@ -59,8 +59,9 @@ internal static class AgentSchedule
     public static bool ProbeDue(DateTimeOffset now, DateTimeOffset lastProbe, bool shown, bool ownWork) => (shown || ownWork) && now - lastProbe > Interval;
 }
 
-/// <summary>Bundles bursts of signals (agent "Changed" events while text streams in) into at most one action per
-/// interval: the first signal is handled at once, the ones that follow within the interval once at its end.</summary>
+/// <summary>Bundles bursts of signals (agent "Changed" events while text streams in, Home Assistant control changes)
+/// into at most one action per interval: the first signal is handled at once, the ones that follow within the interval
+/// once at its end.</summary>
 internal sealed class Coalescer(TimeSpan interval, Action action)
 {
     private readonly object _gate = new();

@@ -106,7 +106,7 @@ internal sealed class CpuSensorService : ServiceBase
                     await Task.Delay(CpuSample.RetryDelay(vendor != Vendor.Other, misses), stop);
                 }
             }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { /* the service stops */ }
             finally
             {
                 intelReader?.Close();
@@ -121,7 +121,7 @@ internal sealed class CpuSensorService : ServiceBase
     {
         _stop?.Cancel();
         try { Task.WaitAll([.. new[] { _poll, _frames }.Where(t => t != null).Cast<Task>()], TimeSpan.FromSeconds(10)); }
-        catch (AggregateException) { }
+        catch (AggregateException) { /* the loops end by the cancellation above (or ended earlier); the service stops either way */ }
         _frameService?.Dispose();
         _stop?.Dispose();
     }

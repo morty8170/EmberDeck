@@ -26,6 +26,7 @@ export function useOnBattery() {
     const nav = navigator as Navigator & { getBattery?: () => Promise<Manager> };
     let manager: Manager | null = null, live = true;
     const update = () => { if (manager && live) setBattery(!manager.charging); };
+    // Refused (no battery API in this context): counts as "cannot tell", see above.
     nav.getBattery?.().then((m) => { if (!live) return; manager = m; update(); m.addEventListener("chargingchange", update); }).catch(() => undefined);
     return () => { live = false; manager?.removeEventListener("chargingchange", update); };
   }, []);
@@ -132,6 +133,7 @@ export function useDebounced<T>(effect: (value: T) => void, delay: number) {
 // once (lease.ts).
 export type DemandTopic = "storage" | "batteries" | "power" | "network" | "agents" | "sensors" | "discord";
 const demandLease = (topic: DemandTopic) =>
+  // A failed renewal needs no handling: the next one follows in 10 s and the host logs a failed command itself.
   createLease((enabled) => void call("demand.set", { topic, enabled }).catch(() => undefined), 10_000, 1500, nativeAvailable, pageVisibleNow());
 const leases: Record<DemandTopic, Lease> = { storage: demandLease("storage"), batteries: demandLease("batteries"), power: demandLease("power"), network: demandLease("network"), agents: demandLease("agents"), sensors: demandLease("sensors"), discord: demandLease("discord") };
 onPageVisibility((visible) => { for (const lease of Object.values(leases)) lease.setVisible(visible); });

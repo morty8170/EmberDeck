@@ -19,7 +19,8 @@ public static class RunMarker
     public static void End()
     {
         try { File.Delete(MarkerPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        // The next start then wrongly reports that this run did not end normally; the log says why.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn("run-marker", ex); }
     }
 }
 

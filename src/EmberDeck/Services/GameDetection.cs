@@ -262,7 +262,8 @@ public sealed partial class GameService
                 games.Add(new GameEntry("win:" + Hash(exe), ExecutableTitle(exe), "Windows", Path.GetDirectoryName(exe) ?? "", JsonSerializer.Serialize(new[] { exe }), ""));
             }
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { }
+        // The games read so far stay; the other libraries are not affected.
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { Log.Swallow("games-windows", ex); }
         return games.ToArray();
     }
 
@@ -283,7 +284,7 @@ public sealed partial class GameService
                 games.Add(new GameEntry("ubisoft:" + id, Path.GetFileName(dir), "Ubisoft Connect", dir, "[]", ""));
             }
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { Log.Swallow("games-ubisoft", ex); }
         return games.ToArray();
     }
 
@@ -296,7 +297,7 @@ public sealed partial class GameService
             foreach (var candidate in new[] { info.ProductName, info.FileDescription })
                 if (candidate?.Trim() is { Length: > 1 and <= 80 } text && !text.Contains("Unreal Engine", StringComparison.OrdinalIgnoreCase) && !text.Equals("Unity Player", StringComparison.OrdinalIgnoreCase)) return text;
         }
-        catch (Exception ex) when (ex is FileNotFoundException or IOException or UnauthorizedAccessException or ArgumentException) { }
+        catch (Exception ex) when (ex is FileNotFoundException or IOException or UnauthorizedAccessException or ArgumentException) { /* no version information: the folder name below */ }
         var folder = Path.GetDirectoryName(exe);
         while (folder != null && Path.GetFileName(folder) is "Win64" or "Win32" or "x64" or "x86" or "Binaries" or "bin" or "Bin" or "Retail" or "Content")
             folder = Path.GetDirectoryName(folder);

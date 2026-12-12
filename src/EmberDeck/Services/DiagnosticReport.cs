@@ -123,10 +123,10 @@ public static class DiagnosticReport
             {
                 if (name.Length != 4 || !name.All(char.IsAsciiDigit)) continue;
                 try { using var adapter = display!.OpenSubKey(name); if (adapter?.GetValue("ProviderName") is string provider) gpus.Add(Maker(provider)); }
-                catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { }
+                catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { /* a protected adapter key: that maker is missing from the report */ }
             }
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { /* no access to the display class: the report lists no graphics makers */ }
         return new JsonObject
         {
             ["edition"] = Read(Version, "EditionID") is string edition && edition.Length <= 40 && edition.All(char.IsAsciiLetterOrDigit) ? edition : null,
@@ -158,7 +158,8 @@ public static class DiagnosticReport
         foreach (var file in new[] { path + ".1", path })
         {
             try { if (File.Exists(file)) lines.AddRange(File.ReadLines(file)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            // That file's lines are missing from the summary; writing the failure into the log that failed would not help.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* see above */ }
         }
         return lines;
     }

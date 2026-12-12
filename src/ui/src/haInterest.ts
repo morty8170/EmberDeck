@@ -12,6 +12,7 @@ export function useHaWatch(profile: Profile) {
   const key = haEntitiesInUse(profile).join("\n");
   useEffect(() => {
     if (!nativeAvailable()) return;
+    // Refused: the host keeps the entities it was told before and logs the failed command itself.
     void call("ha.watch", { entities: key ? key.split("\n") : [] }).catch(() => undefined);
   }, [key]);
 }
@@ -25,6 +26,7 @@ export function useHaCatalog(): HaControl[] {
   useEffect(() => {
     if (!nativeAvailable()) return;
     let current = true;
+    // No answer: the pickers keep the live list (see above); the host logs a failed command itself.
     void call<unknown>("ha.controls").then((list) => { if (current) setCatalog(Array.isArray(list) ? list as HaControl[] : null); }).catch(() => undefined);
     return () => { current = false; };
   }, [status]);

@@ -123,10 +123,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   game is now detected a few seconds after it starts.
 - Home Assistant (optional): **Home switches** are only updated when a device changed in what EmberDeck shows (state,
   name, brightness and the other values of the finer control); changes such as a light's colour or a timestamp no
-  longer send anything to the interface, and several changes within a quarter of a second arrive as one update. Only
-  the entities your widgets show (home switches, built widgets with Home Assistant values) and the calendars go to the
-  dashboard instead of every controllable entity of the installation; the entity pickers read the full list when they
-  open.
+  longer send anything to the interface. A change arrives at once; further changes within a quarter of a second
+  follow as one update. Only the entities your widgets show (home switches, built widgets with Home Assistant values)
+  and the calendars go to the dashboard instead of every controllable entity of the installation; the entity pickers
+  read the full list when they open.
 - The regular update prepares the parts that report their changes (Home Assistant, Codex and Claude Code, Discord)
   only after a change or every 30 seconds, and the running game processes for the automatic views are only looked up
   while game process names are set, from the list game detection read in the last seconds.
@@ -368,6 +368,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   version, kind of installation and Windows build, numbers the lines of one run, and writes a problem that repeats only
   once every 10 minutes with the number of repeats. The diagnostic report now sums the log up per problem (how often,
   first and last time) instead of attaching the last 200 raw lines.
+- `emberdeck.log` also records failures EmberDeck works around without a message, such as a game library, a wallpaper
+  project, an avatar or a stock chart that could not be read, or an old update download that could not be removed:
+  each kind at most once an hour, with the number of repeats, so a part that is quietly missing can be traced.
 - The CPU sensor service (installation for all users) now records its last read failure; EmberDeck names it in the CPU
   temperature hint and in the diagnostic report instead of only showing no value.
 - Audio: volume, mute, default device and app changes made outside EmberDeck (volume keys, Windows settings, an app

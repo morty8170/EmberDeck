@@ -236,7 +236,8 @@ public sealed partial class GameService : IDisposable
                     if (ParseSteamManifest(File.ReadAllText(manifest), apps) is { } game) games.Add(game);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { }
+        // The Steam games read so far stay (a manifest Steam is writing, a library drive that is gone).
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { Log.Swallow("games-steam", ex); }
         return games.ToArray();
     }
 
@@ -264,10 +265,11 @@ public sealed partial class GameService : IDisposable
                 {
                     if (EpicLibrary.ParseClassicManifest(File.ReadAllText(file)) is { } game && !games.Any(g => g.Id == game.Id)) games.Add(game);
                 }
-                catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException) { }
+                // A damaged or locked manifest leaves out only that game.
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException) { Log.Swallow("games-epic-manifest", ex); }
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("games-epic", ex); }
         return games.ToArray();
     }
 
@@ -302,7 +304,8 @@ public sealed partial class GameService : IDisposable
             if (error != IntPtr.Zero) sqlite3_free(error);
             GC.KeepAlive(callback);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException) { }
+        // Locked by its program or no SQLite in Windows: this library's games are missing, the others stay.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException) { Log.Swallow("games-library-db", ex); }
         finally { if (db != IntPtr.Zero) sqlite3_close(db); }
         return games.ToArray();
     }

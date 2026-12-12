@@ -29,17 +29,19 @@ public static partial class EpicLibrary
             var titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var cache in SafeFiles(Path.Combine(root, "cache"), "library-cache.json"))
                 try { foreach (var (key, title) in ParseTitles(SafeRead(cache))) titles.TryAdd(key, title); }
-                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
+                // Such a game then shows its folder or id instead of its name.
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { Log.Swallow("epic-titles", ex); }
             foreach (var item in SafeFiles(Path.Combine(root, "import-scan"), "*.item"))
                 try
                 {
                     if (JsonNode.Parse(SafeRead(item)) is JsonObject manifest && manifest["DisplayName"] is JsonValue value && value.TryGetValue<string>(out var name) && name.Length > 0)
                         titles.TryAdd("install:" + Path.GetFileNameWithoutExtension(item), name);
                 }
-                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { Log.Swallow("epic-titles", ex); }
             Dictionary<string, long> played = [];
             try { played = ParseLastPlayed(SafeRead(Path.Combine(root, "last-played.json"))); }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
+            // The games then sort without their last play time.
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { Log.Swallow("epic-played", ex); }
             return ParseInstallations(SafeRead(installations), titles, played);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)

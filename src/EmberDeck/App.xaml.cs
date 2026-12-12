@@ -83,7 +83,8 @@ public partial class App : Application
                 $"EmberDeck could not start ({error.GetType().Name}). A common cause: the data folder cannot be written to ({AppPaths.Root}). Check the folder's permissions or reinstall EmberDeck; details are in emberdeck.log in the data folder."),
                 "EmberDeck", MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        // No window possible either (the start error itself is already logged): only the log tells why nothing appeared.
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Warn("start-message", ex); }
         ReleaseInstance();
         Shutdown(1);
     }
@@ -97,7 +98,7 @@ public partial class App : Application
     }
     private void ReleaseInstance()
     {
-        try { _instance?.ReleaseMutex(); } catch (Exception ex) when (ex is ApplicationException or ObjectDisposedException) { }
+        try { _instance?.ReleaseMutex(); } catch (Exception ex) when (ex is ApplicationException or ObjectDisposedException) { /* not held by this thread or already released: Windows frees it when the process ends */ }
         _instance?.Dispose(); _instance = null;
     }
     private static async Task<bool> PanelPresentAsync()

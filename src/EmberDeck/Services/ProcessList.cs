@@ -43,9 +43,8 @@ internal static class ProcessList
         foreach (var process in Process.GetProcesses())
             using (process)
             {
-                // A process that ended during the enumeration has no name any more.
                 try { list.Add(new Entry(process.Id, process.ProcessName)); }
-                catch (InvalidOperationException) { }
+                catch (InvalidOperationException) { /* it ended during the enumeration and has no name any more: skipped */ }
             }
         return [.. list];
     }

@@ -257,7 +257,8 @@ public sealed partial class BackgroundService
                 {
                     if (Item(id, JsonNode.Parse(File.ReadAllText(project)), relative => Inside(folder, relative), online?.Invoke(id) ?? false, host, name, own) is { } item) items.Add(item);
                 }
-                catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { }
+                // A damaged or locked project is left out of the list; the others still appear.
+                catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { Log.Swallow("wallpaper-project", ex); }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("wallpapers", ex); }
