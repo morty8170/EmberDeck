@@ -5,6 +5,8 @@ import {
   dockLabels,
   type Mode,
   type Profile,
+  type Shortcut,
+  type Theme,
   type Widget,
   type WidgetKind,
 } from "./types";
@@ -14,7 +16,7 @@ import {legacyPresets} from "./themePacks";
 import {controlTiles, styleIds, updateModes} from "./types";
 import {isHotkeyAction, validCombo} from "./hotkeys";
 import {isPowerAction} from "./power";
-import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate} from "./custom";
+import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate, type WidgetTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
@@ -245,7 +247,15 @@ const oldKinds: Record<Mode, WidgetKind[]> = {
 const oldStart = [[0,0,4,2], [4,0,8,2], [0,2,6,3], [6,2,6,3], [0,5,12,1]];
 
 export function loadSavedProfile(value: unknown): Profile {
-  const profile = validateProfile(value);
+  return migrateSaved(validateProfile(value));
+}
+/** Loads a saved profile, a backup, another profile or an import tolerantly: invalid elements are left out or reset
+ * and listed in `repairs` (see checkProfile), then the same migrations as loadSavedProfile run. */
+export function loadRepairedProfile(value: unknown): { profile: Profile; repairs: Repairs } {
+  const { profile, repairs } = repairProfile(value);
+  return { profile: migrateSaved(profile), repairs };
+}
+function migrateSaved(profile: Profile): Profile {
   // Profiles from before 0.17 were made with the German-only interface.
   profile.settings.language ??= "de";
   // Before 0.17 there was only "look for updates" on/off; off stays off, everything else gets the new default.
@@ -316,96 +326,207 @@ function validModeRules(rules: unknown): boolean {
     && (r.gamingExcluded === undefined || (Array.isArray(r.gamingExcluded) && r.gamingExcluded.length <= 500 && r.gamingExcluded.every((a) => typeof a === "string" && a.length <= 200)))
     && (r.fallback === undefined || (typeof r.fallback === "string" && (modes as readonly string[]).includes(r.fallback)));
 }
-export function validateProfile(value: unknown): Profile {
+type Settings = Profile["settings"];
+/** One check per setting: its key, the test and, for lists, a repair that keeps the valid entries (otherwise the
+ * setting falls back to its default or is removed). The order matters: modeThemes refers to themes. */
+type SettingRule = [key: string, ok: (s: Settings) => boolean, repair?: (s: Settings) => void];
+const strings = (value: unknown) => Array.isArray(value) && value.every((x) => typeof x === "string");
+const validFavorite = (f: { id: string; name: string; guildId: string; guildName: string }) => !!f && [f.id, f.guildId].every((v) => typeof v === "string" && /^\d{1,20}$/.test(v)) &&
+  typeof f.name === "string" && f.name.length <= 100 && typeof f.guildName === "string" && f.guildName.length <= 100;
+const validFavorites = (list: unknown) => list === undefined || (Array.isArray(list) && list.length <= 12 && list.every(validFavorite));
+const keepValid = <T,>(list: unknown, valid: (x: T) => boolean, max: number) => (Array.isArray(list) ? (list as T[]).filter((x) => { try { return valid(x); } catch { return false; } }) : []).slice(0, max);
+const validModeTheme = (s: Settings, m: string, id: unknown) => (modes as readonly string[]).includes(m) && typeof id === "string"
+  && (id.startsWith("preset:") ? presetThemes.some((t) => t.id === id) : (s.themes ?? []).some((t) => t.id === id));
+const settingRules: SettingRule[] = [
+  ["dockItems", (s) => Array.isArray(s.dockItems) && s.dockItems.length >= 2 && s.dockItems.length <= 7 && new Set(s.dockItems).size === s.dockItems.length
+    && s.dockItems.includes("settings") && !s.dockItems.some((item) => !Object.hasOwn(dockLabels, item)),
+    (s) => {
+      // Unknown dock entries (e.g. from a newer version) are left out; "settings" always stays.
+      const known = [...new Set(Array.isArray(s.dockItems) ? s.dockItems.filter((item) => typeof item === "string" && Object.hasOwn(dockLabels, item)) : [])];
+      if (!known.includes("settings")) known.push("settings");
+      s.dockItems = known.length >= 2 && known.length <= 7 ? known : [...defaultDock];
+    }],
+  ["background", (s) => Object.hasOwn(backgroundCatalog, s.background)],
+  ["backgroundBrightness", (s) => finite(s.backgroundBrightness, .35, 1.4)],
+  ["backgroundTint", (s) => finite(s.backgroundTint, 0, 1)],
+  ["backgroundDim", (s) => finite(s.backgroundDim, 0, .75)],
+  ["accent", (s) => /^#[\da-f]{6}$/i.test(s.accent)],
+  ["fontScale", (s) => finite(s.fontScale, 0.8, 1.4)],
+  ["uiScale", (s) => finite(s.uiScale, 1, 2)],
+  ["radius", (s) => finite(s.radius, 0, 32)],
+  ["gap", (s) => finite(s.gap, 4, 24)],
+  ["transparency", (s) => finite(s.transparency, 0.4, 1)],
+  ["modeDelay", (s) => finite(s.modeDelay, 1, 60)],
+  ["standbyAfter", (s) => finite(s.standbyAfter, 60, 86400)],
+  ["popupSeconds", (s) => finite(s.popupSeconds, 3, 60)],
+  ["columns", (s) => [6, 12].includes(s.columns)],
+  ["orientation", (s) => s.orientation === undefined || ["auto", "landscape", "portrait"].includes(s.orientation)],
+  ["colors", (s) => validColors(s.colors)],
+  ["savedAccents", (s) => s.savedAccents === undefined || (Array.isArray(s.savedAccents) && s.savedAccents.length <= 12 && s.savedAccents.every(validColor)),
+    (s) => { s.savedAccents = keepValid<string>(s.savedAccents, validColor, 12); }],
+  ["displayId", (s) => typeof s.displayId === "string"],
+  ["gameProcesses", (s) => strings(s.gameProcesses), (s) => { s.gameProcesses = keepValid<string>(s.gameProcesses, (x) => typeof x === "string", 500); }],
+  ["notificationSources", (s) => strings(s.notificationSources), (s) => { s.notificationSources = keepValid<string>(s.notificationSources, (x) => typeof x === "string", 100); }],
+  ["modeRules", (s) => s.modeRules === undefined || validModeRules(s.modeRules)],
+  ["keepCursor", (s) => s.keepCursor === undefined || typeof s.keepCursor === "boolean"],
+  ["backgroundMedia", (s) => validMedia(s.backgroundMedia)],
+  ["hotkeys", (s) => s.hotkeys === undefined || (typeof s.hotkeys === "object" && s.hotkeys !== null && typeof s.hotkeys.enabled === "boolean"
+    && typeof s.hotkeys.bindings === "object" && s.hotkeys.bindings !== null
+    && Object.entries(s.hotkeys.bindings).every(([action, combo]) => isHotkeyAction(action) && validCombo(combo)))],
+  ["clock24", (s) => s.clock24 === undefined || typeof s.clock24 === "boolean"],
+  ["widgetTemplates", (s) => s.widgetTemplates === undefined || (Array.isArray(s.widgetTemplates) && s.widgetTemplates.length <= 40 && s.widgetTemplates.every(validTemplate)),
+    (s) => { s.widgetTemplates = keepValid<WidgetTemplate>(s.widgetTemplates, validTemplate, 40); }],
+  ["pages", (s) => s.pages === undefined || (typeof s.pages === "object" && s.pages !== null
+    && (s.pages.gamingStats === undefined || (Array.isArray(s.pages.gamingStats) && s.pages.gamingStats.length >= 1 && s.pages.gamingStats.length <= 6
+      && new Set(s.pages.gamingStats).size === s.pages.gamingStats.length && s.pages.gamingStats.every((x) => (gamingStats as readonly string[]).includes(x))))
+    && Object.entries(s.pages).every(([k, v]) => k === "gamingStats" || typeof v === "boolean"))],
+  ["viewBrightness", (s) => s.viewBrightness === undefined || (typeof s.viewBrightness === "object" && s.viewBrightness !== null
+    && Object.entries(s.viewBrightness).every(([m, v]) => (modes as readonly string[]).includes(m) && finite(v, 0, 100)))],
+  ["rateUnit", (s) => s.rateUnit === undefined || ["mbit", "mbyte"].includes(s.rateUnit)],
+  ["backgroundBlur", (s) => s.backgroundBlur === undefined || finite(s.backgroundBlur, 0, 30)],
+  ["fontFamily", (s) => validFont(s.fontFamily)],
+  ["clockFont", (s) => validFont(s.clockFont)],
+  ["cardStyle", (s) => s.cardStyle === undefined || cardStyles.includes(s.cardStyle)],
+  ["autoAccent", (s) => s.autoAccent === undefined || typeof s.autoAccent === "boolean"],
+  ["style", (s) => s.style === undefined || (styleIds as readonly string[]).includes(s.style)],
+  ["decor", (s) => validDecor(s.decor)],
+  ["splash", (s) => s.splash === undefined || typeof s.splash === "boolean"],
+  ["audioIsland", (s) => s.audioIsland === undefined || typeof s.audioIsland === "boolean"],
+  ["discordText", (s) => s.discordText === undefined || typeof s.discordText === "boolean"],
+  ["games", (s) => s.games === undefined || validGameSettings(s.games)],
+  ["hideTaskbar", (s) => s.hideTaskbar === undefined || typeof s.hideTaskbar === "boolean"],
+  ["taskbarButton", (s) => s.taskbarButton === undefined || typeof s.taskbarButton === "boolean"],
+  ["securityHintDismissed", (s) => s.securityHintDismissed === undefined || typeof s.securityHintDismissed === "boolean"],
+  ["dynamicBackground", (s) => s.dynamicBackground === undefined || typeof s.dynamicBackground === "boolean"],
+  ["updateCheck", (s) => s.updateCheck === undefined || typeof s.updateCheck === "boolean"],
+  ["updateMode", (s) => s.updateMode === undefined || updateModes.includes(s.updateMode)],
+  ["updateSkip", (s) => s.updateSkip === undefined || (typeof s.updateSkip === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s.updateSkip))],
+  ["themes", (s) => s.themes === undefined || (Array.isArray(s.themes) && s.themes.length <= 30 && s.themes.every(validTheme)
+    && new Set(s.themes.map((t) => t.id)).size === s.themes.length),
+    (s) => {
+      const seen = new Set<string>();
+      s.themes = keepValid<Theme>(s.themes, (t) => validTheme(t) && !seen.has(t.id) && !!seen.add(t.id), 30);
+    }],
+  ["modeThemes", (s) => s.modeThemes === undefined || (typeof s.modeThemes === "object" && s.modeThemes !== null
+    && Object.entries(s.modeThemes).every(([m, id]) => validModeTheme(s, m, id))),
+    (s) => {
+      // A view keeps its theme when that theme still exists; the others use the normal settings again.
+      const entries = s.modeThemes && typeof s.modeThemes === "object" ? Object.entries(s.modeThemes).filter(([m, id]) => validModeTheme(s, m, id)) : [];
+      s.modeThemes = Object.fromEntries(entries);
+    }],
+  ["evening", (s) => s.evening === undefined || (typeof s.evening === "object" && s.evening !== null && typeof s.evening.enabled === "boolean"
+    && finite(s.evening.from, 0, 23) && finite(s.evening.to, 0, 23) && finite(s.evening.brightness, 0.2, 1))],
+  ["discordFavorites", (s) => validFavorites(s.discordFavorites), (s) => { s.discordFavorites = keepValid(s.discordFavorites, validFavorite, 12); }],
+  ["discordTextFavorites", (s) => validFavorites(s.discordTextFavorites), (s) => { s.discordTextFavorites = keepValid(s.discordTextFavorites, validFavorite, 12); }],
+];
+const booleanSettings = ["reducedTransparency", "reducedMotion", "fullscreen", "autoMode", "dnd", "sound"] as const;
+const validWeather = (w: Settings["weather"]) => !!w && typeof w === "object" && typeof w.enabled === "boolean" && typeof w.name === "string"
+  && finite(w.latitude, -90, 90) && finite(w.longitude, -180, 180) && ["celsius", "fahrenheit"].includes(w.unit);
+
+function invalidPlace(w: Widget, ids: Set<string>) {
+  const spec = widgetCatalog[w.kind];
+  return !spec || typeof w.id !== "string" || ids.has(w.id) || !w.config || typeof w.config !== "object" ||
+    !finite(w.x, 0, 11) || !finite(w.y, 0, 5) || !finite(w.w, spec.minW, 12) || !finite(w.h, spec.minH, 6) ||
+    ![w.x, w.y, w.w, w.h].every(Number.isInteger) || w.x + w.w > 12 || w.y + w.h > 6;
+}
+function invalidConfig(w: Widget) {
+  const c = w.config;
+  return (c.title !== undefined && (typeof c.title !== "string" || c.title.length > 60)) ||
+    (c.sensorIds !== undefined && (!Array.isArray(c.sensorIds) || c.sensorIds.length > 300 || c.sensorIds.some((x) => typeof x !== "string"))) ||
+    (c.display !== undefined && !["numbers", "bars", "graph"].includes(c.display)) ||
+    (c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean") ||
+    (c.agent !== undefined && !["codex", "claude"].includes(c.agent)) ||
+    (c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)) ||
+    (c.warning !== undefined && !finite(c.warning, -1e12, 1e12)) ||
+    (c.monitorId !== undefined && typeof c.monitorId !== "string") ||
+    (c.pinnedSession !== undefined && typeof c.pinnedSession !== "string") ||
+    (c.hotkey !== undefined && (!Number.isInteger(c.hotkey) || !finite(c.hotkey, 65, 90))) ||
+    (c.exitOnInput !== undefined && typeof c.exitOnInput !== "boolean") ||
+    (c.showSeconds !== undefined && typeof c.showSeconds !== "boolean") ||
+    (c.showDate !== undefined && typeof c.showDate !== "boolean") ||
+    (c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)) ||
+    (c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)) ||
+    (c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))) ||
+    (c.timerDnd !== undefined && typeof c.timerDnd !== "boolean") ||
+    (c.idleWeather !== undefined && typeof c.idleWeather !== "boolean") ||
+    (c.cardStyle !== undefined && !cardStyles.includes(c.cardStyle)) ||
+    (c.accent !== undefined && !validColor(c.accent)) ||
+    (c.hideTitle !== undefined && typeof c.hideTitle !== "boolean") ||
+    (c.powerAction !== undefined && !isPowerAction(c.powerAction)) ||
+    (w.kind === "custom" && !validCustom(c.custom)) || (w.kind !== "custom" && c.custom !== undefined) ||
+    (c.longPress !== undefined && !validAction(c.longPress)) ||
+    (c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)) || !validMixerList(c.mixerPinned) || !validMixerList(c.mixerHidden) ||
+    (c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 9 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))) ||
+    !validFeatureConfig(w.kind, c);
+}
+const shortcutTypes = ["app", "folder", "url", "hotkey", "script", "system"];
+const invalidShortcutBase = (shortcut: Shortcut) => !shortcut || typeof shortcut !== "object" || typeof shortcut.id !== "string" || typeof shortcut.label !== "string" ||
+  typeof shortcut.target !== "string" || !shortcutTypes.includes(shortcut.type);
+const invalidShortcutDetails = (shortcut: Shortcut) =>
+  (shortcut.arguments !== undefined && (typeof shortcut.arguments !== "string" || shortcut.arguments.length > 2000)) ||
+  (shortcut.workingDirectory !== undefined && (typeof shortcut.workingDirectory !== "string" || shortcut.workingDirectory.length > 260)) ||
+  (shortcut.confirm !== undefined && typeof shortcut.confirm !== "boolean") ||
+  shortcut.target.length > 2000;
+const invalidIcon = (shortcut: Shortcut) => !!shortcut.icon && (shortcut.icon.length > 700_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(shortcut.icon));
+const invalidSteps = (shortcut: Shortcut) => shortcut.steps !== undefined && (!Array.isArray(shortcut.steps) || shortcut.steps.length < 1 || shortcut.steps.length > 12 ||
+  shortcut.steps.some((step) => !step || step.steps !== undefined || typeof step.target !== "string" || !["app", "folder", "url", "hotkey", "script"].includes(step.type)));
+
+/** What a tolerant load left out or reset: one entry per element ("widget:weather", "setting:accent", …), no content. */
+export type Repairs = string[];
+
+/**
+ * Checks a profile. Without `repairs` (editing, saving) the first problem throws, so nothing invalid is ever saved.
+ * With `repairs` (loading a saved profile, a backup, another profile or an import) each element is checked on its
+ * own: an invalid widget, page entry, shortcut or dock entry is left out, an invalid setting falls back to its default,
+ * and every change is listed. A profile from a newer version (an unknown widget kind, dock entry or theme) therefore
+ * still opens instead of ending at "Start over".
+ */
+function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   const p = value as Profile;
-  if (
-    !p ||
-    p.version !== 1 ||
-    !p.layouts ||
-    !p.settings ||
-    !Array.isArray(p.shortcuts)
-  )
-    throw new Error(msg("Ungültiges Profilformat."));
+  const broken = (x: unknown) => !x || typeof x !== "object";
+  if (broken(p) || p.version !== 1 || broken(p.layouts) || broken(p.settings)) throw new Error(msg("Ungültiges Profilformat."));
+  const fix = (message: string, what: string, repair: () => void) => {
+    if (!repairs) throw new Error(message);
+    repair();
+    repairs.push(what);
+  };
+  let fallback: Profile | undefined;
+  const defaults = () => (fallback ??= defaultProfile());
+  if (!Array.isArray(p.shortcuts)) fix(msg("Ungültiges Profilformat."), "shortcuts", () => { p.shortcuts = []; });
   const ids = new Set<string>();
   for (const mode of modes) {
+    const given = p.layouts[mode];
+    if (!Array.isArray(given) || given.length < 1 || given.length > 12)
+      fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => {
+        p.layouts[mode] = Array.isArray(given) && given.length > 12 ? given.slice(0, 12) : defaults().layouts[mode];
+      });
     const pages = p.layouts[mode];
-    if (!Array.isArray(pages) || pages.length < 1 || pages.length > 12)
-      throw new Error(msg("Jeder Modus benötigt 1 bis 12 Seiten."));
-    for (const page of pages) {
-      if (
-        typeof page.id !== "string" ||
-        typeof page.name !== "string" ||
-        page.name.length > 80 ||
-        !Array.isArray(page.widgets) ||
-        page.widgets.length > 36 ||
-        ids.has(page.id)
-      )
-        throw new Error(msg("Ungültige Seite."));
+    for (let pi = 0; pi < pages.length; pi++) {
+      const page = pages[pi];
+      if (broken(page)) { fix(msg("Ungültige Seite."), "page", () => { pages.splice(pi--, 1); }); continue; }
+      if (typeof page.id !== "string" || ids.has(page.id)) fix(msg("Ungültige Seite."), "page", () => { page.id = uid(); });
+      if (typeof page.name !== "string" || page.name.length > 80)
+        fix(msg("Ungültige Seite."), "page", () => { page.name = typeof page.name === "string" ? page.name.slice(0, 80) : t("Seite {v}", { v: pi + 1 }); });
+      if (!Array.isArray(page.widgets)) fix(msg("Ungültige Seite."), "page", () => { page.widgets = []; });
+      else if (page.widgets.length > 36) fix(msg("Ungültige Seite."), "page", () => { page.widgets = page.widgets.slice(0, 36); });
       ids.add(page.id);
-      for (const w of page.widgets) {
-        const spec = widgetCatalog[w.kind];
-        if (
-          !spec ||
-          typeof w.id !== "string" ||
-          ids.has(w.id) ||
-          !w.config ||
-          typeof w.config !== "object" ||
-          !finite(w.x, 0, 11) ||
-          !finite(w.y, 0, 5) ||
-          !finite(w.w, spec.minW, 12) ||
-          !finite(w.h, spec.minH, 6) ||
-          ![w.x, w.y, w.w, w.h].every(Number.isInteger) ||
-          w.x + w.w > 12 ||
-          w.y + w.h > 6
-        )
-          throw new Error(msg("Ungültige Widget-Position oder -Größe."));
+      for (let wi = 0; wi < page.widgets.length; wi++) {
+        const w = page.widgets[wi];
+        const kind = broken(w) ? "?" : String(w.kind).slice(0, 40);
+        // A repeated id (e.g. a widget copied by hand) gets a new one instead of losing the widget.
+        if (repairs && !broken(w) && (typeof w.id !== "string" || ids.has(w.id))) { w.id = uid(); repairs.push(`widget:${kind}`); }
+        if (broken(w) || invalidPlace(w, ids)) { fix(msg("Ungültige Widget-Position oder -Größe."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
         ids.add(w.id);
         // A broken portrait place is only a hint: the page is then arranged automatically again.
         if (w.portrait !== undefined && !validPlacement(w.portrait, w)) delete w.portrait;
-        const c = w.config;
-        if (
-          (c.title !== undefined &&
-            (typeof c.title !== "string" || c.title.length > 60)) ||
-          (c.sensorIds !== undefined &&
-            (!Array.isArray(c.sensorIds) ||
-              c.sensorIds.length > 300 ||
-              c.sensorIds.some((x) => typeof x !== "string"))) ||
-          (c.display !== undefined &&
-            !["numbers", "bars", "graph"].includes(c.display)) ||
-          (c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean") ||
-          (c.agent !== undefined && !["codex", "claude"].includes(c.agent)) ||
-          (c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)) ||
-          (c.warning !== undefined && !finite(c.warning, -1e12, 1e12)) ||
-          (c.monitorId !== undefined && typeof c.monitorId !== "string") ||
-          (c.pinnedSession !== undefined &&
-            typeof c.pinnedSession !== "string") ||
-          (c.hotkey !== undefined &&
-            (!Number.isInteger(c.hotkey) || !finite(c.hotkey, 65, 90))) ||
-          (c.exitOnInput !== undefined && typeof c.exitOnInput !== "boolean") ||
-          (c.showSeconds !== undefined && typeof c.showSeconds !== "boolean") ||
-          (c.showDate !== undefined && typeof c.showDate !== "boolean") ||
-          (c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)) ||
-          (c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)) ||
-          (c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))) ||
-          (c.timerDnd !== undefined && typeof c.timerDnd !== "boolean") ||
-          (c.idleWeather !== undefined && typeof c.idleWeather !== "boolean") ||
-          (c.cardStyle !== undefined && !cardStyles.includes(c.cardStyle)) ||
-          (c.accent !== undefined && !validColor(c.accent)) ||
-          (c.hideTitle !== undefined && typeof c.hideTitle !== "boolean") ||
-          (c.powerAction !== undefined && !isPowerAction(c.powerAction)) ||
-          (w.kind === "custom" && !validCustom(c.custom)) || (w.kind !== "custom" && c.custom !== undefined) ||
-          (c.longPress !== undefined && !validAction(c.longPress)) ||
-          (c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)) || !validMixerList(c.mixerPinned) || !validMixerList(c.mixerHidden) ||
-          (c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 9 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))) ||
-          !validFeatureConfig(w.kind, c)
-        )
-          throw new Error(msg("Ungültige Widget-Konfiguration."));
+        if (invalidConfig(w)) { fix(msg("Ungültige Widget-Konfiguration."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
       }
       for (let i = 0; i < page.widgets.length; i++)
         for (let j = i + 1; j < page.widgets.length; j++)
           if (overlaps(page.widgets[i], page.widgets[j]))
-            throw new Error(msg("Widgets im Profil überschneiden sich."));
+            fix(msg("Widgets im Profil überschneiden sich."), `widget:${page.widgets[j].kind}`, () => { page.widgets.splice(j--, 1); });
     }
+    if (!pages.length) fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => { p.layouts[mode] = defaults().layouts[mode]; });
   }
   const s = p.settings;
   // Onboarding state is a convenience: unknown values (e.g. from a newer version after a downgrade) are dropped
@@ -426,138 +547,36 @@ export function validateProfile(value: unknown): Profile {
   // The colour presets before 0.9 became complete styles; views that used one get its successor.
   if (s.modeThemes && typeof s.modeThemes === "object")
     for (const [m, id] of Object.entries(s.modeThemes)) if (typeof id === "string" && legacyPresets[id]) (s.modeThemes as Record<string, string>)[m] = legacyPresets[id];
-  if (
-    !Array.isArray(s.dockItems) || s.dockItems.length < 2 || s.dockItems.length > 7 ||
-    new Set(s.dockItems).size !== s.dockItems.length || !s.dockItems.includes("settings") ||
-    s.dockItems.some(item => !Object.hasOwn(dockLabels, item)) ||
-    !Object.hasOwn(backgroundCatalog, s.background) ||
-    !finite(s.backgroundBrightness, .35, 1.4) ||
-    !finite(s.backgroundTint, 0, 1) ||
-    !finite(s.backgroundDim, 0, .75) ||
-    !/^#[\da-f]{6}$/i.test(s.accent) ||
-    !finite(s.fontScale, 0.8, 1.4) ||
-    !finite(s.uiScale, 1, 2) ||
-    !finite(s.radius, 0, 32) ||
-    !finite(s.gap, 4, 24) ||
-    !finite(s.transparency, 0.4, 1) ||
-    !finite(s.modeDelay, 1, 60) ||
-    !finite(s.standbyAfter, 60, 86400) ||
-    !finite(s.popupSeconds, 3, 60) ||
-    ![6, 12].includes(s.columns) ||
-    (s.orientation !== undefined && !["auto", "landscape", "portrait"].includes(s.orientation)) ||
-    !validColors(s.colors) ||
-    (s.savedAccents !== undefined && (!Array.isArray(s.savedAccents) || s.savedAccents.length > 12 || !s.savedAccents.every(validColor))) ||
-    typeof s.displayId !== "string" ||
-    !Array.isArray(s.gameProcesses) ||
-    s.gameProcesses.some((x) => typeof x !== "string") ||
-    !Array.isArray(s.notificationSources) ||
-    s.notificationSources.some((x) => typeof x !== "string") ||
-    (s.modeRules !== undefined && !validModeRules(s.modeRules)) ||
-    (s.keepCursor !== undefined && typeof s.keepCursor !== "boolean") ||
-    !validMedia(s.backgroundMedia) ||
-    (s.hotkeys !== undefined && (typeof s.hotkeys !== "object" || s.hotkeys === null || typeof s.hotkeys.enabled !== "boolean"
-      || typeof s.hotkeys.bindings !== "object" || s.hotkeys.bindings === null
-      || !Object.entries(s.hotkeys.bindings).every(([action, combo]) => isHotkeyAction(action) && validCombo(combo)))) ||
-    (s.clock24 !== undefined && typeof s.clock24 !== "boolean") ||
-    (s.widgetTemplates !== undefined && (!Array.isArray(s.widgetTemplates) || s.widgetTemplates.length > 40 || !s.widgetTemplates.every(validTemplate))) ||
-    (s.pages !== undefined && (typeof s.pages !== "object" || s.pages === null
-      || (s.pages.gamingStats !== undefined && (!Array.isArray(s.pages.gamingStats) || s.pages.gamingStats.length < 1 || s.pages.gamingStats.length > 6
-        || new Set(s.pages.gamingStats).size !== s.pages.gamingStats.length || !s.pages.gamingStats.every((x) => (gamingStats as readonly string[]).includes(x))))
-      || !Object.entries(s.pages).every(([k, v]) => k === "gamingStats" || typeof v === "boolean"))) ||
-    (s.viewBrightness !== undefined && (typeof s.viewBrightness !== "object" || s.viewBrightness === null
-      || !Object.entries(s.viewBrightness).every(([m, v]) => (modes as readonly string[]).includes(m) && finite(v, 0, 100)))) ||
-    (s.rateUnit !== undefined && !["mbit", "mbyte"].includes(s.rateUnit)) ||
-    (s.backgroundBlur !== undefined && !finite(s.backgroundBlur, 0, 30)) ||
-    !validFont(s.fontFamily) || !validFont(s.clockFont) ||
-    (s.cardStyle !== undefined && !cardStyles.includes(s.cardStyle)) ||
-    (s.autoAccent !== undefined && typeof s.autoAccent !== "boolean") ||
-    (s.style !== undefined && !(styleIds as readonly string[]).includes(s.style)) || !validDecor(s.decor) ||
-    (s.splash !== undefined && typeof s.splash !== "boolean") ||
-    (s.audioIsland !== undefined && typeof s.audioIsland !== "boolean") ||
-    (s.discordText !== undefined && typeof s.discordText !== "boolean") ||
-    (s.games !== undefined && !validGameSettings(s.games)) ||
-    (s.hideTaskbar !== undefined && typeof s.hideTaskbar !== "boolean") ||
-    (s.taskbarButton !== undefined && typeof s.taskbarButton !== "boolean") ||
-    (s.securityHintDismissed !== undefined && typeof s.securityHintDismissed !== "boolean") ||
-    (s.dynamicBackground !== undefined && typeof s.dynamicBackground !== "boolean") ||
-    (s.updateCheck !== undefined && typeof s.updateCheck !== "boolean") ||
-    (s.updateMode !== undefined && !updateModes.includes(s.updateMode)) ||
-    (s.updateSkip !== undefined && (typeof s.updateSkip !== "string" || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s.updateSkip))) ||
-
-    (s.themes !== undefined && (!Array.isArray(s.themes) || s.themes.length > 30 || !s.themes.every(validTheme)
-      || new Set(s.themes.map((t) => t.id)).size !== s.themes.length)) ||
-    (s.modeThemes !== undefined && (typeof s.modeThemes !== "object" || s.modeThemes === null
-      || !Object.entries(s.modeThemes).every(([m, id]) => (modes as readonly string[]).includes(m) && typeof id === "string"
-        && (id.startsWith("preset:") ? presetThemes.some((t) => t.id === id) : (s.themes ?? []).some((t) => t.id === id))))) ||
-    (s.evening !== undefined && (typeof s.evening !== "object" || typeof s.evening.enabled !== "boolean" || !finite(s.evening.from, 0, 23) || !finite(s.evening.to, 0, 23) || !finite(s.evening.brightness, 0.2, 1))) ||
-    [s.discordFavorites, s.discordTextFavorites].some((list) => list !== undefined &&
-      (!Array.isArray(list) ||
-        list.length > 12 ||
-        list.some((f) => !f || ![f.id, f.guildId].every((v) => typeof v === "string" && /^\d{1,20}$/.test(v)) ||
-          typeof f.name !== "string" || f.name.length > 100 || typeof f.guildName !== "string" || f.guildName.length > 100)))
-  )
-    throw new Error(msg("Ungültige Darstellung oder Moduseinstellungen."));
-  for (const key of [
-    "reducedTransparency",
-    "reducedMotion",
-    "fullscreen",
-    "autoMode",
-    "dnd",
-    "sound",
-  ] as const)
-    if (typeof s[key] !== "boolean")
-      throw new Error(msg("Ungültige Profileinstellung."));
-  if (
-    !s.weather ||
-    typeof s.weather.enabled !== "boolean" ||
-    typeof s.weather.name !== "string" ||
-    !finite(s.weather.latitude, -90, 90) ||
-    !finite(s.weather.longitude, -180, 180) ||
-    !["celsius", "fahrenheit"].includes(s.weather.unit)
-  )
-    throw new Error(msg("Ungültiger Wetterstandort."));
-  if (p.shortcuts.length > 100) throw new Error(msg("Zu viele Shortcuts."));
-  for (const shortcut of p.shortcuts) {
-    if (
-      typeof shortcut.id !== "string" ||
-      typeof shortcut.label !== "string" ||
-      typeof shortcut.target !== "string" ||
-      !["app", "folder", "url", "hotkey", "script", "system"].includes(
-        shortcut.type,
-      )
-    )
-      throw new Error(msg("Ungültiger Shortcut."));
-    if (
-      (shortcut.arguments !== undefined && (typeof shortcut.arguments !== "string" || shortcut.arguments.length > 2000)) ||
-      (shortcut.workingDirectory !== undefined && (typeof shortcut.workingDirectory !== "string" || shortcut.workingDirectory.length > 260)) ||
-      (shortcut.confirm !== undefined && typeof shortcut.confirm !== "boolean") ||
-      shortcut.target.length > 2000
-    )
-      throw new Error(msg("Ungültiger Shortcut."));
-    if (
-      shortcut.icon &&
-      (shortcut.icon.length > 700_000 ||
-        !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
-          shortcut.icon,
-        ))
-    )
-      throw new Error(msg("Ungültiges Shortcut-Icon."));
-    if (
-      shortcut.steps !== undefined &&
-      (!Array.isArray(shortcut.steps) ||
-        shortcut.steps.length < 1 ||
-        shortcut.steps.length > 12 ||
-        shortcut.steps.some(
-          (step) =>
-            !step ||
-            step.steps !== undefined ||
-            typeof step.target !== "string" ||
-            !["app", "folder", "url", "hotkey", "script"].includes(step.type),
-        ))
-    )
-      throw new Error(msg("Ungültige Aktionskette."));
+  const reset = (key: string) => {
+    const standard = (defaults().settings as unknown as Record<string, unknown>)[key];
+    const target = s as unknown as Record<string, unknown>;
+    if (standard === undefined) delete target[key]; else target[key] = structuredClone(standard);
+  };
+  for (const [key, ok, repair] of settingRules) {
+    let valid: boolean;
+    try { valid = ok(s); } catch { valid = false; }
+    if (!valid) fix(msg("Ungültige Darstellung oder Moduseinstellungen."), `setting:${key}`, () => { if (repair) repair(s); if (!repair || !ok(s)) reset(key); });
+  }
+  for (const key of booleanSettings)
+    if (typeof s[key] !== "boolean") fix(msg("Ungültige Profileinstellung."), `setting:${key}`, () => reset(key));
+  if (!validWeather(s.weather)) fix(msg("Ungültiger Wetterstandort."), "setting:weather", () => reset("weather"));
+  if (p.shortcuts.length > 100) fix(msg("Zu viele Shortcuts."), "shortcuts", () => { p.shortcuts.splice(100); });
+  for (let i = 0; i < p.shortcuts.length; i++) {
+    const shortcut = p.shortcuts[i];
+    if (invalidShortcutBase(shortcut) || invalidShortcutDetails(shortcut)) { fix(msg("Ungültiger Shortcut."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
+    if (invalidIcon(shortcut)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.icon; });
+    if (invalidSteps(shortcut)) { fix(msg("Ungültige Aktionskette."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
   }
   return structuredClone(p);
+}
+export function validateProfile(value: unknown): Profile {
+  return checkProfile(value, null);
+}
+/** Tolerant check for loading (never for editing): see checkProfile. The result passes the strict check. */
+export function repairProfile(value: unknown): { profile: Profile; repairs: Repairs } {
+  const repairs: Repairs = [];
+  const profile = checkProfile(structuredClone(value), repairs);
+  return { profile: validateProfile(profile), repairs };
 }
 /** A profile file can come from someone else: its shortcuts start programs, scripts and key presses, its widgets
  * switch Home Assistant entities and open web pages. After an import each shortcut asks for the Windows

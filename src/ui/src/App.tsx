@@ -44,7 +44,7 @@ import {needsSetup, showWhatsNew} from "./onboarding/state";
 import {communityDone, communityLater, communityOfferDue, communityProgress} from "./onboarding/community";
 import {releaseFor} from "./onboarding/whatsNew";
 import {AutoUpdateCard, UpdateScreen, updateAvailable, updateModeOf} from "./onboarding/Updates";
-import {LoadErrorDialog} from "./onboarding/Recovery";
+import {InitErrorDialog, LoadErrorDialog} from "./onboarding/Recovery";
 import "./onboarding/setup.css";
 import {GlassSurface} from "./GlassSurface";
 import {MediaWidget, ShortcutsWidget} from "./widgets";
@@ -110,8 +110,11 @@ export default function App() {
     toast,
     version,
     loadError,
+    initError,
     replace,
   } = useDeck();
+  // Loading failed (unreadable profile or a failed start): no setup, tour or automatic profile change on top.
+  const blocked = !!loadError || !!initError;
   const [modeState, setModeState] = useState<ModeState>({
     current: "standard",
     candidate: "standard",
@@ -300,7 +303,7 @@ export default function App() {
     setEditing(false);
   };
   /* ---------- first run, tour, what's new, updates ---------- */
-  const setupOpen = ready && !loadError && needsSetup(profile);
+  const setupOpen = ready && !blocked && needsSetup(profile);
   // Updates, never over the setup, the tour, another card or edit mode. Mode "auto": countdown, then the host
   // installs (not while a game runs; "Später" waits 6 hours; after a failed attempt only the notice until the next
   // check). Mode "manual" (and copies that cannot update themselves): notice once per version until "Später".
@@ -313,7 +316,7 @@ export default function App() {
     && (updateMode === "manual" || !snapshot.update.canInstall || !!snapshot.update.error) && snapshot.update.latest !== profile.settings.updateSkip;
   const installUpdate = useCallback(() => void run("update.install"), [run]);
   useEffect(() => {
-    if (ready && !loadError && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
+    if (ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
     // Only when the app is ready or the version is known; later profile edits must not re-open it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, version, setupOpen]);
@@ -344,11 +347,11 @@ export default function App() {
   const [busySession, setBusySession] = useState(false);
   useEffect(() => { if (setupOpen || tourRun || hint !== null) setBusySession(true); }, [setupOpen, tourRun, hint]);
   useEffect(() => {
-    if (!ready || loadError || setupOpen || editing) return;
+    if (!ready || blocked || setupOpen || editing) return;
     const next = communityProgress(community, Date.now(), discordMember);
     if (next) update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: next }; });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, loadError, setupOpen, editing, community?.since, community?.done, discordMember]);
+  }, [ready, blocked, setupOpen, editing, community?.since, community?.done, discordMember]);
   const now = Date.now();
   const communityNotice = calm && !autoUpdate && !updateNotice && !busySession && now - startedAt > 120_000
     && communityOfferDue(profile.settings.onboarding, now, discordMember);
@@ -858,6 +861,7 @@ export default function App() {
         onEnd={(doneIds) => { const news = isNewsRun(tourRun); setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!news) saveTour(doneIds); if (doneIds.length && !news) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.")); }} />}
       {setupOpen && <Setup onCancelRerun={cancelRerun} onFinish={(offerTour) => { rerunBackup.current = null; setPanel(null); setEditing(false); if (offerTour) setHint("tour"); }} />}
       {loadError && <LoadErrorDialog reason={loadError} />}
+      {initError && !loadError && <InitErrorDialog reason={initError} />}
     </div>
     {splashLayer}
   </>);

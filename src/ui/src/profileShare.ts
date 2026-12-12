@@ -1,0 +1,79 @@
+// What a profile carries that belongs to this PC or to the person, not to the layout. One list for both directions:
+// an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
+import { modes, type Profile, type Shortcut } from "./types";
+import { msg } from "./i18n";
+
+/** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place. */
+export const deviceSettings = ["displayId", "fullscreen", "hotkeys", "gameProcesses", "weather"] as const;
+export type DeviceSetting = (typeof deviceSettings)[number];
+/** Names of the device settings for the hint after an import (translated where shown). */
+export const deviceSettingNames: Record<DeviceSetting, string> = {
+  displayId: msg("Panel-Monitor"), fullscreen: msg("Vollbild"), hotkeys: msg("Tastenkürzel"), gameProcesses: msg("Spieleprozesse"), weather: msg("Wetterort"),
+};
+
+/**
+ * An imported profile keeps this PC's device settings: another PC's monitor id would hide the deck after the next
+ * start (and end the autostart), its hotkeys and game processes belong to that PC. The weather keeps this PC's place,
+ * the unit comes with the import. Returns which settings differed and were kept.
+ */
+export function keepDeviceSettings(imported: Profile, current: Profile): { profile: Profile; kept: DeviceSetting[] } {
+  const profile = structuredClone(imported);
+  const s = profile.settings, mine = current.settings;
+  const kept: DeviceSetting[] = [];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  if (!same(s.displayId, mine.displayId)) { s.displayId = mine.displayId; kept.push("displayId"); }
+  if (s.fullscreen !== mine.fullscreen) { s.fullscreen = mine.fullscreen; kept.push("fullscreen"); }
+  if (!same(s.hotkeys, mine.hotkeys)) {
+    if (mine.hotkeys === undefined) delete s.hotkeys; else s.hotkeys = structuredClone(mine.hotkeys);
+    kept.push("hotkeys");
+  }
+  if (!same(s.gameProcesses, mine.gameProcesses)) { s.gameProcesses = [...mine.gameProcesses]; kept.push("gameProcesses"); }
+  const place = (w: Profile["settings"]["weather"]) => [w.enabled, w.name, w.latitude, w.longitude];
+  if (!same(place(s.weather), place(mine.weather))) {
+    s.weather = { ...s.weather, enabled: mine.weather.enabled, name: mine.weather.name, latitude: mine.weather.latitude, longitude: mine.weather.longitude };
+    kept.push("weather");
+  }
+  return { profile, kept };
+}
+
+/** Shortcut types whose target is a path or address on this PC (paths often contain the Windows user name). */
+const localTargets: Shortcut["type"][] = ["app", "folder", "script", "url"];
+function clearTarget<T extends Omit<Shortcut, "id" | "label">>(shortcut: T): T {
+  if (localTargets.includes(shortcut.type)) shortcut.target = "";
+  delete shortcut.arguments;
+  delete shortcut.workingDirectory;
+  return shortcut;
+}
+
+/**
+ * A copy for sharing (community, help forum, another person): layouts, appearance, themes and widget settings stay;
+ * left out are the device settings above (weather place, monitor id, hotkeys, game processes), program paths, arguments
+ * and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses (they can contain access
+ * parameters), GitHub repositories, Steam and Discord favourites, Home Assistant entities, the game library settings
+ * and an own background picture or video (its file is not part of the export anyway).
+ */
+export function shareableProfile(profile: Profile): Profile {
+  const p = structuredClone(profile);
+  const s = p.settings;
+  s.displayId = "";
+  s.fullscreen = false;
+  delete s.hotkeys;
+  s.gameProcesses = [];
+  s.weather = { enabled: false, name: msg("Mein Standort"), latitude: 0, longitude: 0, unit: s.weather.unit };
+  delete s.discordFavorites;
+  delete s.discordTextFavorites;
+  delete s.games;
+  delete s.backgroundMedia;
+  for (const shortcut of p.shortcuts) {
+    clearTarget(shortcut);
+    shortcut.steps?.forEach(clearTarget);
+  }
+  for (const mode of modes)
+    for (const page of p.layouts[mode])
+      for (const w of page.widgets) {
+        const c = w.config;
+        delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
+        delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession;
+      }
+  return p;
+}

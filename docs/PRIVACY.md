@@ -92,7 +92,11 @@ carries a valid signature from the EmberDeck release key built into the app and 
 
 ## Export, diagnostics, deletion
 
-- **Profile export:** layouts, appearance, shortcuts. Without tokens and without the Home Assistant connection.
+- **Profile export:** layouts, appearance, shortcuts. Without tokens and without the Home Assistant connection. With
+  **Leave out personal data** (default) also without weather location, monitor id, hotkeys, game processes, program
+  paths, arguments and addresses of shortcuts, notes, checklists, picture frame folders, news feed addresses, GitHub
+  repositories, Steam and Discord favourites, Home Assistant entities, game library settings and an own background.
+  Switched off, the export is a complete copy of the profile with all of these.
 - **Diagnostic report** (Help & info, Security & compatibility): only states and counts, no credentials, contents,
   paths or names. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
   EmberDeck parts are blocked and when), without program or folder names.

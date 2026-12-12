@@ -4,7 +4,7 @@ import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2
 import { useDeck } from "./DeckContext";
 import { ChoiceChips, Toggle } from "./dialogs";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, type HotkeyAction } from "./hotkeys";
-import { validateProfile } from "./profile";
+import { loadRepairedProfile } from "./profile";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { defaultGamingStats } from "./ModePages";
 import { labels, locale, msg, t } from "./i18n";
@@ -82,7 +82,7 @@ export function FormatSettings() {
 
 type Slots = { active: string; items: { id: string; name: string }[] };
 export function ProfileSlotsSettings() {
-  const { profile, replace, run, toast } = useDeck();
+  const { profile, replace, run, toast, undo } = useDeck();
   const [slots, setSlots] = useState<Slots | null>(null);
   const [backups, setBackups] = useState<{ id: string }[]>([]);
   const [name, setName] = useState("");
@@ -93,18 +93,25 @@ export function ProfileSlotsSettings() {
     void run<{ id: string }[]>("backups.list").then((b) => setBackups(Array.isArray(b) ? b : []));
   };
   useEffect(load, [run]);
+  // Two steps: the host hands over the target, the dashboard takes it over, and only then the host makes it the active
+  // profile. If taking it over fails, the active profile stays as it was (the next switch cannot overwrite the target).
   const switchTo = async (id: string) => {
     setBusy(true);
     try {
       const next = await run<Profile>("profiles.switch", { id, profile });
-      if (next) { replace(validateProfile(next)); toast(t("Profil gewechselt.")); load(); }
-    } catch (error) { toast((error as Error).message); }
+      if (!next) return;
+      const { profile: loaded, repairs } = loadRepairedProfile(next);
+      if (!replace(loaded)) return;
+      if ((await run("profiles.confirm", { id, profile: loaded })) === undefined) { undo(); return; }
+      toast(repairs.length ? t("Profil gewechselt; {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count: repairs.length }) : t("Profil gewechselt."));
+      load();
+    } catch (error) { toast(t("Dieses Profil ist nicht lesbar: {message}", { message: t((error as Error).message) })); }
     finally { setBusy(false); }
   };
   const restore = async (day: string) => {
     const old = await run<Profile>("backups.read", { day });
     if (!old) return;
-    try { replace(validateProfile(old)); toast(t("Stand vom {value} wiederhergestellt. Rückgängig geht mit dem Pfeil oben.", { value: new Date(day).toLocaleDateString(locale()) })); }
+    try { if (replace(loadRepairedProfile(old).profile)) toast(t("Stand vom {value} wiederhergestellt. Rückgängig geht mit dem Pfeil oben.", { value: new Date(day).toLocaleDateString(locale()) })); }
     catch (error) { toast((error as Error).message); }
   };
   return <>

@@ -13,7 +13,7 @@ export function installShim(demo: DemoBundle) {
   const real = w.chrome?.webview;
   if (!real || w.__showcase) return;
   const forward = new Set(["init", "profile.save", "profile.preserve", "profiles.list", "profiles.create", "profiles.switch",
-    "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list"]);
+    "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list"]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
   const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[],

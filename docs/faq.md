@@ -62,7 +62,11 @@ install without them.
 
 **Can I use EmberDeck on several PCs or for several people?**
 Yes. Export a profile on one PC and import it on another (**Settings → Pages & profiles**). One PC can keep
-several profiles, for example one per person. Tokens and keys are never part of an export.
+several profiles, for example one per person. Tokens and keys are never part of an export. **Leave out personal
+data** (on by default) makes an export you can share: without weather location, monitor, hotkeys, program paths and
+addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories, favourites and Home Assistant
+devices; switch it off for a complete backup for yourself. An import keeps this PC's panel monitor, full screen,
+hotkeys, game processes and weather location.
 
 **How do I update?**
 You do not have to: EmberDeck installs new versions by itself after a 60-second countdown (with **Later**), only with a

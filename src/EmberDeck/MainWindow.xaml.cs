@@ -504,6 +504,8 @@ public partial class MainWindow : Window
                 "profiles.list" => _slots.List(),
                 "profiles.create" => _slots.Create(args["name"]?.GetValue<string>() ?? "", args["profile"]!.ToJsonString()),
                 "profiles.switch" => _slots.Switch(args["id"]!.GetValue<string>(), args["profile"]!.ToJsonString()),
+                // The UI took the target over: save it as profile.json first, then make it the active slot.
+                "profiles.confirm" => SaveProfile(args["profile"]!) is not null ? _slots.Confirm(args["id"]!.GetValue<string>()) : null,
                 "profiles.rename" => _slots.Rename(args["id"]!.GetValue<string>(), args["name"]?.GetValue<string>() ?? ""),
                 "profiles.delete" => _slots.Delete(args["id"]!.GetValue<string>()),
                 "backups.list" => _slots.Backups(),

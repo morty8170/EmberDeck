@@ -4,6 +4,36 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
 
+/// <summary>A profile switch only changes the active profile once the UI confirms it took the target over.</summary>
+public sealed class ProfileSwitchTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "emberdeck-slots-" + Guid.NewGuid().ToString("N"));
+    private static string Profile(string name) => $$"""{"version":1,"layouts":{},"name":"{{name}}"}""";
+
+    public ProfileSwitchTests() => Directory.CreateDirectory(_root);
+    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
+
+    private static string Active(ProfileSlots slots) => JsonOptions.Node(slots.List())["active"]!.GetValue<string>();
+
+    [Fact]
+    public void Unconfirmed_switch_never_overwrites_the_target_slot()
+    {
+        var slots = new ProfileSlots(_root);
+        var id = JsonOptions.Node(slots.Create("B", Profile("B")))["items"]!.AsArray()[1]!["id"]!.GetValue<string>();
+        var target = slots.Switch(id, Profile("A"));
+        Assert.Equal("B", target["name"]!.GetValue<string>());
+        // The UI did not take B over (e.g. its check failed): main stays active ...
+        Assert.Equal("main", Active(slots));
+        // ... so the next switch writes the still shown A into main's slot, not into B's.
+        slots.Switch(id, Profile("A2"));
+        Assert.Contains("\"B\"", File.ReadAllText(Path.Combine(_root, "profiles", id + ".json")));
+        Assert.Contains("\"A2\"", File.ReadAllText(Path.Combine(_root, "profiles", "main.json")));
+        slots.Confirm(id);
+        Assert.Equal(id, Active(slots));
+        Assert.Throws<InvalidDataException>(() => slots.Confirm("missing"));
+    }
+}
+
 /// <summary>Clean-ups of own backgrounds and picture frame folders keep everything another saved profile state uses.</summary>
 public sealed class ProfileReferenceTests : IDisposable
 {

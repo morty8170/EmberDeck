@@ -6,7 +6,28 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- Profile export: **Leave out personal data** (on by default) makes a file you can share without your weather
+  location, monitor, hotkeys, game processes, program paths and addresses of shortcuts, notes, checklists, picture
+  folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
+  complete backup.
+
+### Changed
+
+- A profile, backup, other profile or import with values this version does not know (for example from a newer
+  version) now opens: unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their
+  defaults, and a message says how many entries changed. Before, one unknown value made the whole profile and its
+  backups unreadable. The original file is kept in the data folder first.
+- Importing a profile keeps this PC's panel monitor, full screen, hotkeys, game processes and weather location and
+  says which ones it kept. Before, another PC's monitor made the deck hide itself after the next start.
+
 ### Fixed
+
+- If the interface could not finish starting, it saved the default dashboard over your profile half a second later.
+  It now saves nothing and offers **Load again**.
+- Switching profiles: if the dashboard could not take the other profile over, the next switch overwrote that profile
+  with the one still shown. The switch is now only completed once the dashboard has taken the profile over.
 
 - Own backgrounds (copied pictures and videos) and picture frame folders of other profiles were removed when you
   switched profiles, restored a backup or started over: the clean-up only looked at the profile being saved. It now

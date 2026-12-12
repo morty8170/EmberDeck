@@ -285,11 +285,19 @@ opens them.
 
 - **Settings → Pages & profiles**: keep several complete setups side by side (for example one per person), switch,
   rename and delete them. Export and import a profile as a file; exports never contain tokens or passwords.
+  **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
+  program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
+  favourites and Home Assistant devices; switched off, the export is a complete backup for yourself. An import keeps
+  this PC's panel monitor, full screen, hotkeys, game processes and weather location and says so.
 - EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place.
 - **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
   first, so a reset can be undone.
+- A profile, backup or import with values this version does not know (for example from a newer version) still opens:
+  unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
+  says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. It offers the
-  latest backups or a fresh start instead.
+  latest backups or a fresh start instead. If the interface itself could not finish starting, it saves nothing and
+  offers **Load again**.
 
 ## Updates
 

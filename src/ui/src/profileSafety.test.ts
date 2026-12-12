@@ -1,0 +1,120 @@
+// Profile safety: tolerant loading, no autosave after a failed start, import keeps this PC's device settings, and an
+// export for sharing leaves personal values out.
+import { describe, expect, it } from "vitest";
+import { defaultProfile, loadRepairedProfile, newWidget, repairProfile, validateProfile } from "./profile";
+import { autosaveAllowed } from "./loadState";
+import { keepDeviceSettings, shareableProfile } from "./profileShare";
+import { modes, type Profile } from "./types";
+
+const copy = (p: Profile) => JSON.parse(JSON.stringify(p)) as Profile;
+
+describe("tolerant loading", () => {
+  it("keeps a profile with an unknown widget kind and drops only that widget", () => {
+    const p = defaultProfile();
+    const before = p.layouts.standard[0].widgets.length;
+    p.layouts.standard[0].widgets.push({ id: "future", kind: "hologram" as never, x: 0, y: 0, w: 2, h: 2, config: {} });
+    const raw = copy(p);
+    expect(() => validateProfile(copy(p))).toThrow();
+    const { profile, repairs } = loadRepairedProfile(raw);
+    expect(profile.layouts.standard[0].widgets).toHaveLength(before);
+    expect(repairs).toContain("widget:hologram");
+  });
+  it("leaves out unknown dock entries, resets broken values and keeps the rest", () => {
+    const p = copy(defaultProfile());
+    p.settings.dockItems = ["views", "teleport" as never, "settings"];
+    p.settings.accent = "#fff";
+    p.settings.columns = 4 as never;
+    p.settings.modeThemes = { gaming: "missing-theme" };
+    p.layouts.standard[0].widgets[0].config.title = "x".repeat(61);
+    p.shortcuts.push({ id: "s", label: "Tool", type: "teleport" as never, target: "x" });
+    p.settings.fontScale = 1.2;
+    const { profile, repairs } = repairProfile(p);
+    expect(profile.settings.dockItems).toEqual(["views", "settings"]);
+    expect(profile.settings.accent).toBe("#ffb47a");
+    expect(profile.settings.columns).toBe(12);
+    expect(profile.settings.modeThemes).toEqual({});
+    expect(profile.settings.fontScale).toBe(1.2);
+    expect(profile.shortcuts.some((s) => s.id === "s")).toBe(false);
+    expect(repairs).toEqual(expect.arrayContaining(["setting:dockItems", "setting:accent", "setting:columns", "setting:modeThemes", "shortcut"]));
+    expect(() => validateProfile(copy(profile))).not.toThrow();
+  });
+  it("gives repeated ids new ones and replaces missing views with a default page", () => {
+    const p = copy(defaultProfile());
+    p.layouts.media[0].widgets[1].id = p.layouts.media[0].widgets[0].id;
+    (p.layouts as Record<string, unknown>).standby = "broken";
+    const { profile } = repairProfile(p);
+    expect(profile.layouts.media[0].widgets).toHaveLength(2);
+    expect(new Set(profile.layouts.media[0].widgets.map((w) => w.id)).size).toBe(2);
+    expect(profile.layouts.standby).toHaveLength(1);
+  });
+  it("reports nothing for a valid profile and still rejects an unknown profile version", () => {
+    expect(repairProfile(copy(defaultProfile())).repairs).toEqual([]);
+    expect(() => repairProfile({ ...copy(defaultProfile()), version: 2 })).toThrow();
+  });
+  it("editing stays strict: an invalid change is never saved", () => {
+    const p = defaultProfile();
+    p.settings.accent = "#fff";
+    expect(() => validateProfile(p)).toThrow("Darstellung");
+  });
+});
+
+describe("autosave after loading", () => {
+  it("runs only after a successful start", () => {
+    expect(autosaveAllowed({ ready: true, loadError: "", initError: "" })).toBe(true);
+    expect(autosaveAllowed({ ready: false, loadError: "", initError: "" })).toBe(false);
+    expect(autosaveAllowed({ ready: true, loadError: "unreadable", initError: "" })).toBe(false);
+    // "init" failed: the default profile is shown and must not overwrite the saved one.
+    expect(autosaveAllowed({ ready: true, loadError: "", initError: "timeout" })).toBe(false);
+  });
+});
+
+describe("import keeps this PC's device settings", () => {
+  it("keeps monitor, full screen, hotkeys, game processes and the weather place", () => {
+    const mine = defaultProfile();
+    mine.settings.displayId = "\\\\?\\DISPLAY#THIS-PC";
+    mine.settings.fullscreen = true;
+    mine.settings.gameProcesses = ["game.exe"];
+    mine.settings.weather = { enabled: true, name: "Hier", latitude: 50, longitude: 8, unit: "celsius" };
+    const other = defaultProfile();
+    other.settings.displayId = "\\\\?\\DISPLAY#OTHER-PC";
+    other.settings.fullscreen = false;
+    other.settings.hotkeys = { enabled: true, bindings: { panel: "Ctrl+Alt+P" } as never };
+    other.settings.gameProcesses = ["other.exe"];
+    other.settings.weather = { enabled: true, name: "Dort", latitude: 10, longitude: 20, unit: "fahrenheit" };
+    other.settings.accent = "#123456";
+    const { profile, kept } = keepDeviceSettings(other, mine);
+    expect(profile.settings.displayId).toBe(mine.settings.displayId);
+    expect(profile.settings.fullscreen).toBe(true);
+    expect(profile.settings.hotkeys).toBeUndefined();
+    expect(profile.settings.gameProcesses).toEqual(["game.exe"]);
+    expect(profile.settings.weather).toEqual({ enabled: true, name: "Hier", latitude: 50, longitude: 8, unit: "fahrenheit" });
+    expect(profile.settings.accent).toBe("#123456");
+    expect(kept).toEqual(["displayId", "fullscreen", "hotkeys", "gameProcesses", "weather"]);
+    expect(other.settings.displayId).toContain("OTHER-PC"); // the import itself is not changed
+  });
+});
+
+describe("export for sharing", () => {
+  it("leaves out location, monitor, paths, notes, checklists, feeds, repositories and favourites", () => {
+    const p = defaultProfile();
+    p.settings.displayId = "\\\\?\\DISPLAY#THIS-PC";
+    p.settings.weather = { enabled: true, name: "Zuhause", latitude: 50.1, longitude: 8.6, unit: "celsius" };
+    p.settings.discordFavorites = [{ id: "1", name: "Raum", guildId: "2", guildName: "Server" }];
+    p.shortcuts.push({ id: "a", label: "Tool", type: "app", target: "C:\\Users\\<user>\\tool.exe", arguments: "--secret", workingDirectory: "C:\\Users\\<user>" });
+    const notes = { ...newWidget("notes", 0, 0), w: 4, h: 3 };
+    notes.config.notes = [{ id: "n", title: "Privat", text: "PIN 1234" }] as never;
+    const news = { ...newWidget("news", 4, 0), w: 4, h: 3 };
+    news.config.newsFeeds = [{ id: "f", url: "https://example.com/feed?token=abc", name: "Feed" }] as never;
+    const github = { ...newWidget("github", 8, 0), w: 4, h: 3 };
+    p.layouts.development[0].widgets = [notes, news, github];
+    const shared = shareableProfile(p);
+    const text = JSON.stringify(shared);
+    for (const secret of ["THIS-PC", "Zuhause", "50.1", "<user>", "--secret", "PIN 1234", "token=abc", "morty8170/EmberDeck", "Raum"])
+      expect(text).not.toContain(secret);
+    expect(shared.shortcuts.find((s) => s.id === "a")?.label).toBe("Tool");
+    expect(shared.layouts.development[0].widgets).toHaveLength(3);
+    expect(() => validateProfile(copy(shared))).not.toThrow();
+    expect(p.settings.weather.name).toBe("Zuhause"); // the profile itself is unchanged
+    for (const mode of modes) expect(shared.layouts[mode].length).toBe(p.layouts[mode].length);
+  });
+});

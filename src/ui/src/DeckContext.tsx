@@ -16,8 +16,10 @@ import {
   undo,
   validateProfile,
   loadSavedProfile,
+  loadRepairedProfile,
   type History,
 } from "./profile";
+import { autosaveAllowed } from "./loadState";
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 import { firstRunProfile } from "./onboarding/state";
 import { detectLanguage, isLanguage, language as activeLanguage, msg, setLanguage, t, type Language } from "./i18n";
@@ -53,7 +55,8 @@ const emptySnapshot: Snapshot = {
 interface Deck {
   profile: Profile;
   update: (change: (p: Profile) => void) => void;
-  replace: (p: Profile) => void;
+  /** Replaces the whole profile (one undo step); false when it did not pass the check (a toast says why). */
+  replace: (p: Profile) => boolean;
   snapshot: Snapshot;
   requests: PendingRequest[];
   notifications: Notification[];
@@ -75,6 +78,8 @@ interface Deck {
   /** The saved profile could not be read: nothing is saved automatically until it is restored or replaced. */
   loadError: string;
   clearLoadError: () => void;
+  /** "init" itself failed: the default profile is shown and nothing is saved until the interface is loaded again. */
+  initError: string;
 }
 export interface ToastAction { label: string; run: () => void }
 const DeckContext = createContext<Deck | null>(null);
@@ -96,6 +101,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState("");
   const [app, setApp] = useState<AppInfo | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [initError, setInitError] = useState("");
   const lastSnapshot = useRef(0);
   const toast = useCallback((text: string, action?: ToastAction) => { setMessage(text); setMessageAction(action ?? null); }, []);
   const run = useCallback(
@@ -144,6 +150,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     ];
     let active = true;
     const load = async () => {
+      let repaired = 0;
       try {
         if (nativeAvailable()) {
           const result = await call<{
@@ -162,7 +169,21 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           // read must not be overwritten with defaults by the autosave below.
           if (result.profile) {
             try {
-              setHistory({ past: [], present: withInstallerChoice(loadSavedProfile(result.profile), result.app?.updates), future: [] });
+              // Tolerant: an unknown widget, dock entry or setting (e.g. from a newer version) is left out or reset
+              // instead of making the whole profile unreadable.
+              const { profile: loaded, repairs } = loadRepairedProfile(result.profile);
+              if (repairs.length) {
+                // The original file is kept under a name that is never rotated before the repaired one is saved.
+                try { await call("profile.preserve"); }
+                catch (error) {
+                  if (active) setInitError(error instanceof Error ? error.message : t("Profil konnte nicht gesichert werden."));
+                  if (active) setReady(true);
+                  return;
+                }
+                if (!active) return;
+                repaired = repairs.length;
+              }
+              setHistory({ past: [], present: withInstallerChoice(loaded, result.app?.updates), future: [] });
             } catch (error) {
               setLoadError(error instanceof Error ? error.message : t("Profil konnte nicht gelesen werden."));
             }
@@ -189,13 +210,13 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             });
         }
       } catch (error) {
-        toast(
-          error instanceof Error
-            ? error.message
-            : t("Profil konnte nicht geladen werden."),
-        );
+        // "init" failed (an error in the host, a timeout, an answer that is too large): the interface shows the default
+        // profile, so the autosave must not run – it would overwrite the saved profile (and its backgrounds).
+        if (active) setInitError(error instanceof Error ? error.message : t("Profil konnte nicht geladen werden."));
       }
-      if (active) setReady(true);
+      if (!active) return;
+      setReady(true);
+      if (repaired) toast(t("Profil geladen: {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt. Das Original liegt als „profile.unreadable-…json“ im Datenordner.", { count: repaired }));
     };
     void load();
     const health = setInterval(() => {
@@ -209,7 +230,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     };
   }, [toast]);
   useEffect(() => {
-    if (!ready || loadError) return;
+    if (!autosaveAllowed({ ready, loadError, initError })) return;
     setSaving(msg("Speichert …"));
     const timeout = setTimeout(() => {
       const save = async () => {
@@ -234,7 +255,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       void save();
     }, 450);
     return () => clearTimeout(timeout);
-  }, [history.present, ready, toast, loadError]);
+  }, [history.present, ready, toast, loadError, initError]);
   useEffect(() => {
     if (!message) return;
     const timeout = setTimeout(() => { setMessage(""); setMessageAction(null); }, messageAction ? 12000 : 7000);
@@ -259,8 +280,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       try {
         const next = validateProfile(p);
         setHistory((state) => commit(state, next));
+        return true;
       } catch (error) {
         toast((error as Error).message);
+        return false;
       }
     },
     [toast],
@@ -268,9 +291,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   // Interface language: the profile's once it is loaded (missing = German), before that the remembered one. A change
   // remounts the interface below, so every text, including memoised ones, is rendered again in the new language.
   const profileLanguage = history.present.settings.language;
-  const lang: Language = ready && !loadError ? profileLanguage ?? "de" : rememberedLanguage();
+  const loaded = autosaveAllowed({ ready, loadError, initError });
+  const lang: Language = loaded ? profileLanguage ?? "de" : rememberedLanguage();
   if (activeLanguage() !== lang) setLanguage(lang);
-  useEffect(() => { if (ready && !loadError) rememberLanguage(lang); }, [ready, loadError, lang]);
+  useEffect(() => { if (loaded) rememberLanguage(lang); }, [loaded, lang]);
   return (
     <DeckContext.Provider
       value={{
@@ -295,6 +319,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         app,
         loadError,
         clearLoadError: () => setLoadError(""),
+        initError,
       }}
     >
       <Fragment key={lang}>{children}</Fragment>

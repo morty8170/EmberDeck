@@ -46,10 +46,11 @@ import {
   freePosition,
   newWidget,
   uid,
-  validateProfile,
+  loadRepairedProfile,
   markImportedActions,
   widgetCatalog,
 } from "./profile";
+import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "./profileShare";
 import {
   modes,
   modeLabels,
@@ -753,6 +754,8 @@ export function SettingsDialog({
     return () => { live = false; };
   }, [tab, displayId, run]);
   const [reset, setReset] = useState(false);
+  // Export for sharing (default) leaves out personal and device values; off = a complete backup of this profile.
+  const [shareExport, setShareExport] = useState(true);
   // Home Assistant: a working connection is shown as such; address and token fields only for changing it.
   const haConnected = snapshot.haStatus === "Verbunden";
   const [haEdit, setHaEdit] = useState(false);
@@ -1142,10 +1145,14 @@ export function SettingsDialog({
               <h3>{t("Dein Profil mitnehmen")}</h3>
               <p className="muted">
                 {t("Enthält Layouts, Darstellung und Shortcuts. Zugangstoken und Home-Assistant-Verbindung bleiben auf diesem PC.")}</p>
+              <Toggle label={t("Persönliches weglassen")} checked={shareExport} onChange={setShareExport}
+                detail={shareExport
+                  ? t("Zum Teilen: ohne Wetterort, Monitor, Tastenkürzel, Programmpfade und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner, Feed-Adressen, Repositories, Favoriten und Home-Assistant-Geräte.")
+                  : t("Vollständige Sicherung mit allen persönlichen Werten. Nur für dich selbst, nicht weitergeben.")} />
               <div className="button-row">
                 <button
                   className="secondary-button"
-                  onClick={() => void run("profile.export", profile)}
+                  onClick={() => void run("profile.export", shareExport ? shareableProfile(profile) : profile)}
                 >
                   <Download size={16} />
                   {t("Exportieren")}</button>
@@ -1157,12 +1164,16 @@ export function SettingsDialog({
                     );
                     if (imported) {
                       try {
-                        replace(markImportedActions(validateProfile(imported)));
-                        toast(
-                          t("Profil importiert. Importierte Shortcuts fragen vor dem Ausführen nach – abschaltbar pro Shortcut."),
-                        );
+                        // Tolerant like loading; this PC keeps its panel, hotkeys, game processes and weather place.
+                        const { profile: loaded, repairs } = loadRepairedProfile(imported);
+                        const { profile: merged, kept } = keepDeviceSettings(loaded, profile);
+                        if (!replace(markImportedActions(merged))) return;
+                        const notes = [t("Profil importiert. Importierte Shortcuts fragen vor dem Ausführen nach – abschaltbar pro Shortcut.")];
+                        if (kept.length) notes.push(t("Von diesem PC behalten: {list}.", { list: kept.map((key) => t(deviceSettingNames[key])).join(", ") }));
+                        if (repairs.length) notes.push(t("{count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt.", { count: repairs.length }));
+                        toast(notes.join(" "));
                       } catch (error) {
-                        toast((error as Error).message);
+                        toast(t((error as Error).message));
                       }
                     }
                   }}

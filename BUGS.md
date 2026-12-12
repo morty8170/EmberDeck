@@ -41,6 +41,13 @@
 
 ## Fixed
 
+- Unreleased: A failed interface start saved the default dashboard over the real profile.
+- Unreleased: One unknown widget, dock entry or setting (for example from a newer version) made the whole profile and
+  its backups unreadable; only "Start over" was left.
+- Unreleased: An imported profile brought the other PC's monitor id, so the deck hid itself after the next start.
+- Unreleased: A profile switch the dashboard could not complete let the next switch overwrite the other profile.
+- Unreleased: A profile export meant for sharing contained the weather location, monitor id, program paths, notes and
+  feed addresses.
 - Unreleased: Switching profiles, restoring a backup or starting over deleted the own backgrounds (copied pictures and
   videos) and forgot the picture frame folders of the other profiles; the clean-up only looked at the profile being
   saved.

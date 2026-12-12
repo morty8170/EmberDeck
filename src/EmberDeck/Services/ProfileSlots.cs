@@ -4,10 +4,10 @@ namespace EmberDeck.Services;
 /// Several complete profiles (layouts, themes, shortcuts, settings) side by side, e.g. one per person. The active
 /// one lives in profile.json as before; the others are kept under profiles\. Also keeps daily backups (14 days).
 /// </summary>
-public sealed class ProfileSlots
+public sealed class ProfileSlots(string? root = null)
 {
-    private readonly string _folder = AppPaths.FilePath("profiles");
-    private readonly string _backups = AppPaths.FilePath("backups");
+    private readonly string _folder = Path.Combine(root ?? AppPaths.Root, "profiles");
+    private readonly string _backups = Path.Combine(root ?? AppPaths.Root, "backups");
     private string IndexPath => Path.Combine(_folder, "index.json");
 
     private JsonObject Index()
@@ -36,19 +36,32 @@ public sealed class ProfileSlots
         return List();
     }
 
-    /// <summary>Switches: keeps the current profile in its slot and returns the target profile (the UI validates and saves it).</summary>
+    /// <summary>First step of a switch: keeps the current profile in its slot and returns the target profile. The
+    /// active profile stays the same until the UI has taken the target over and calls <see cref="Confirm"/>; otherwise
+    /// the next switch would write the still shown profile into the target's slot.</summary>
     public JsonNode Switch(string id, string currentJson)
     {
         CheckId(id);
         var index = Index(); var active = index["active"]?.GetValue<string>() ?? "main";
         if (id == active) return ProfileStore.Validate(currentJson);
-        if (!((JsonArray)index["items"]!).Any(i => i?["id"]?.GetValue<string>() == id) || !File.Exists(SlotPath(id))) throw new InvalidDataException("Dieses Profil gibt es nicht mehr.");
+        if (!Exists(index, id) || !File.Exists(SlotPath(id))) throw new InvalidDataException("Dieses Profil gibt es nicht mehr.");
         var target = ProfileStore.Validate(File.ReadAllText(SlotPath(id)));
         Directory.CreateDirectory(_folder);
         File.WriteAllText(SlotPath(CheckId(active)), currentJson);
-        index["active"] = id; Write(index);
         return target;
     }
+
+    /// <summary>Second step of a switch, after the UI has taken the target over: it becomes the active profile.</summary>
+    public object Confirm(string id)
+    {
+        CheckId(id);
+        var index = Index();
+        if (!Exists(index, id)) throw new InvalidDataException("Dieses Profil gibt es nicht mehr.");
+        index["active"] = id; Write(index);
+        return List();
+    }
+
+    private static bool Exists(JsonObject index, string id) => ((JsonArray)index["items"]!).Any(i => i?["id"]?.GetValue<string>() == id);
 
     public object Rename(string id, string name)
     {
