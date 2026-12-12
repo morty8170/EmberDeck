@@ -41,6 +41,8 @@
 
 ## Fixed
 
+- Unreleased: Narrow Media widgets let their buttons run past the card's edge, and in English the timer kept "+1
+  minute" on small cards; two CSS rules matched the German button labels only.
 - Unreleased: The deck stuck out of a portrait 1080 × 1920 panel (cut off on the right) when that panel used another
   Windows scaling than the main monitor; Windows resized the window while it moved onto the panel.
 - Unreleased: In the media view a long song title pushed the play controls below the edge of the player card.

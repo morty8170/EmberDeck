@@ -228,7 +228,7 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
             <span><strong>{c.name}</strong><small>{active ? t("Verbunden") : c.guildName}</small></span>
             {busy === c.id ? <LoaderCircle className="spin" size={18} /> : favorites.some((f) => f.id === c.id) ? <Star size={16} fill="currentColor" /> : null}
           </button>;
-        })}</div> : <p className="muted">{t("Noch keine Kanäle. Über „Server & Kanäle“ einen wählen; lange drücken merkt ihn als Favorit.")}</p>}
+        })}</div> : <p className="muted discord-quick-hint">{t("Noch keine Kanäle. Über „Server & Kanäle“ einen wählen; lange drücken merkt ihn als Favorit.")}</p>}
         <div className="discord-page-actions">
           <button className="secondary-button" onClick={() => onOpen("discord")}><AppWindow size={18} />{t("Server & Kanäle")}</button>
           <button className="secondary-button" onClick={() => onOpen("discord-stream")}><MonitorUp size={18} />{t("Stream aufs Panel")}</button>

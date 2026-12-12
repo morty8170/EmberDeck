@@ -640,13 +640,13 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
       onCommit={value => void run("media.control",{action:"seek",position:value*(media.duration ?? 0)})}/>
       <div><span>{formatTime(position)}</span><span>{formatTime(media.duration ?? 0)}</span></div></div>}
     <div className="media-buttons">
-      {expanded && <button className="icon-button" disabled={!media.controls?.shuffle} aria-label={t("Shuffle umschalten")}
+      {expanded && <button className="icon-button media-shuffle" disabled={!media.controls?.shuffle} aria-label={t("Shuffle umschalten")}
         aria-pressed={media.shuffle ?? false} onClick={() => control("shuffle")}><Shuffle size={21}/></button>}
-      <button className="icon-button" disabled={!media.controls?.previous} aria-label={t("Vorheriger Titel")} onClick={() => control("previous")}><SkipBack size={24}/></button>
+      <button className="icon-button media-prev" disabled={!media.controls?.previous} aria-label={t("Vorheriger Titel")} onClick={() => control("previous")}><SkipBack size={24}/></button>
       <button className="play-button" disabled={!media.controls?.play} aria-label={media.playing ? t("Pause") : t("Wiedergabe")} onClick={() => control("toggle")}>
         {media.playing ? <Pause size={27}/> : <Play size={27}/>}</button>
       <button className="icon-button" disabled={!media.controls?.next} aria-label={t("Nächster Titel")} onClick={() => control("next")}><SkipForward size={24}/></button>
-      {expanded && <button className="icon-button" disabled={!media.controls?.repeat} aria-label={t("Wiederholung umschalten")}
+      {expanded && <button className="icon-button media-repeat" disabled={!media.controls?.repeat} aria-label={t("Wiederholung umschalten")}
         aria-pressed={!!media.repeat && media.repeat !== "None"} onClick={() => control("repeat")}><Repeat2 size={21}/></button>}
       {spotify && extras.heart && <SpotifyHeart title={media.title} size={20} className="media-heart" />}
       {spotify && spotifyConnected && extras.library && <SpotifyLibraryButton className="media-library" />}

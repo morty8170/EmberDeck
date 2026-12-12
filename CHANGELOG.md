@@ -8,6 +8,14 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- On narrow cards (portrait panels, high scaling) the Media widget's buttons ran past the card's edge, and in the
+  English interface the timer kept its "+1 minute" button on small cards: two rules that make room only worked with
+  the German button names. They now work in every language, and narrow media cards keep play, next and the heart.
+- Small, narrow or flat screens (portrait panels, bar panels, high Windows scaling): the menu bar shows only its icons
+  when not every name fits (instead of "Vi…" or names on two lines); the weather temperature, the next appointment,
+  the picture frame's start text, the Discord call time and the quick-join hint are no longer cut off. Checked for every
+  dashboard template and view on 24 screens from 480 × 800 to 3840 × 2160 at 100-250 % scaling, in English and German.
+
 - The deck could stick out of its screen, for example cut off on the right on a portrait 1080 × 1920 panel. When the
   panel uses a different Windows scaling than the main monitor, Windows resized the window during the move onto it.
   EmberDeck now checks that it covers exactly its panel after placing itself, right after Windows reports a new

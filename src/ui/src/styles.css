@@ -3072,6 +3072,9 @@ input[type=range] { min-height: 56px; }
 }
 .deck-dock .touch-action { justify-content: center; min-width: 0; min-height: 56px; gap: 9px; font-size: calc(15px * var(--font-scale)); }
 .deck-dock .touch-action:focus-visible { outline-offset: -3px; }
+/* Not every name fits (narrow or portrait screens, high scaling): icons only, a little larger (dockFit.ts). */
+.deck-dock.icons-only .touch-action > span:not(.badge):not(.unread-dot) { display: none; }
+.deck-dock.icons-only .touch-action > svg { width: 26px; height: 26px; }
 .deck-dock .save-status { align-self: center; text-align: center; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .settings-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #ffffff0f; border-radius: 15px; }
@@ -3340,7 +3343,31 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 }
 @container deck-widget (max-height: 240px) and (max-width: 289px) {
   .app .media-player-small { grid-template-columns: min(calc(100cqh - 64px), 28cqw) minmax(0, 1fr); column-gap: 10px; }
-  .app .media-player-small .media-buttons > button[aria-label="Vorheriger Titel"] { display: none; }
+}
+/* Narrow cards of any height (portrait panels, high scaling): the transport always fits in one row. "Previous" goes
+   first, then shuffle and repeat, then the library button; play, next and the heart stay. A class, not the button's
+   label: the label is translated (the old rule only worked in German). */
+@container deck-widget (max-width: 289px) {
+  .app .media-buttons { gap: 6px; }
+  .app .media-buttons :is(.media-prev, .media-shuffle, .media-repeat) { display: none; }
+}
+@container deck-widget (max-width: 179px) {
+  .app .media-buttons .media-heart { display: none; }
+}
+/* Narrow and short: no room for the cover beside the transport; title and buttons take the full width. */
+@container deck-widget (max-height: 240px) and (max-width: 229px) {
+  .app .media-player-small { grid-template-columns: minmax(0, 1fr); }
+  .app .media-player-small .media-art { display: none; }
+  .app .media-player-small :is(.media-title, .media-buttons) { grid-column: 1; }
+  /* The title keeps one full line: the artist line goes and the buttons get a little smaller. */
+  .app .media-player-small .media-title span { display: none; }
+  .app .media-player-small .media-buttons .icon-button { width: 40px; min-width: 40px; height: 40px; }
+  .app .media-player-small .media-buttons .play-button { width: 44px; min-width: 44px; height: 44px; }
+}
+@container deck-widget (max-width: 229px) {
+  .app .media-buttons .media-library { display: none; }
+  .app .media-buttons .icon-button { width: 44px; min-width: 44px; height: 44px; }
+  .app .media-buttons .play-button { width: 50px; min-width: 50px; height: 50px; }
 }
 /* Queried against the record container (widget width minus padding). */
 @container (max-width: 398px) {
@@ -3707,6 +3734,12 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .calendar-next.soon { border-color: #f0b45c; }
 .calendar-next small { display: block; font-size: max(12px, calc(13px * var(--font-scale))); color: #ffd9b3; }
 .calendar-next strong { font-size: calc(17px * var(--font-scale)); }
+/* Flat calendar card: the next appointment on one line, the list (scrolls anyway) goes. */
+@container deck-widget (max-height: 170px) {
+  .app .widget .calendar-next { padding: 6px 12px; }
+  .app .widget .calendar-next small { display: none; }
+  .app .widget .calendar-list { display: none; }
+}
 .calendar-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .calendar-list h4 { margin: 0 0 4px; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
 .calendar-item { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid #ffffff10; }
@@ -3762,7 +3795,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .net-rate > small { font-size: calc(12px * var(--font-scale)); }
 }/* Tiny widgets (about 3 x 2 on 800 x 480): essentials only. */
 @container deck-widget (max-width: 220px) {
-  .timer-actions .icon-button[aria-label="Eine Minute mehr"], .timer-dnd { display: none; }
+  .timer-actions .icon-button.timer-plus, .timer-dnd { display: none; }
   .timer-widget { gap: 6px 8px; }
   .timer-face { width: min(46cqw, calc(100cqh - 60px)); min-width: 64px; }
   .timer-face small { display: none; }
@@ -3776,7 +3809,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .window-move { display: none; }
   .window-text small { display: none; }
 }@container deck-widget (max-width: 300px) {
-  .timer-actions .icon-button[aria-label="Eine Minute mehr"] { display: none; }
+  .timer-actions .icon-button.timer-plus { display: none; }
   .timer-actions { flex-direction: row; }
 }
 @container deck-widget (max-width: 220px) {
@@ -3854,7 +3887,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .app .widget .weather-content { gap: clamp(6px, 4.4cqh, 16px); }
 .app .widget .weather-now { gap: clamp(10px, 3.4cqw, 20px); }
 .app .widget .weather-now > svg { width: clamp(36px, 17cqh, 76px); height: clamp(36px, 17cqh, 76px); flex-shrink: 0; }
-.app .widget .weather-now strong { font-size: calc(clamp(30px, min(13cqw, 18cqh), 72px) * var(--font-scale)); line-height: 1.05; }
+/* Capped by the card's height after the text scale: on large screens the text scale (up to 1.38) used to push the
+   temperature past the card's top edge. */
+.app .widget .weather-now strong { font-size: min(calc(clamp(30px, min(13cqw, 18cqh), 72px) * var(--font-scale)), 18cqh); line-height: 1.05; }
 .app .widget .weather-now span { font-size: calc(clamp(12px, 3.4cqw, 18px) * var(--font-scale)); }
 .app .widget .forecast span { font-size: calc(clamp(11px, 3cqw, 16px) * var(--font-scale)); }
 .app .widget .forecast strong { font-size: calc(clamp(15px, 4.6cqw, 26px) * var(--font-scale)); }
@@ -4138,11 +4173,16 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .media-weather { position: relative; height: 100%; min-height: 0; }
 .app .media-weather .media-flip { position: absolute; top: -4px; right: -4px; width: 48px; min-width: 48px; height: 48px; border-radius: 16px; color: var(--accent); }
 /* Weather on flat cards: daily line and source go first, then the hourly row. */
+/* Medium-high cards (about 300 px, large screens at 150 %): the daily line and source go before anything is cut. */
+@container deck-widget (max-height: 300px) {
+  .app .widget .weather-content { justify-content: safe center; }
+  .app .widget .weather-content .daily-forecast, .app .widget .weather-content .attribution { display: none; }
+}
 @container deck-widget (max-height: 229px) {
-  .app .widget .weather-content { gap: 8px; justify-content: center; }
+  .app .widget .weather-content { gap: 8px; justify-content: safe center; }
   .app .widget .weather-content .daily-forecast, .app .widget .weather-content .attribution { display: none; }
   .app .widget .weather-now > svg { width: clamp(32px, 24cqh, 56px); height: clamp(32px, 24cqh, 56px); }
-  .app .widget .weather-now strong { font-size: calc(clamp(26px, min(10cqw, 22cqh), 52px) * var(--font-scale)); }
+  .app .widget .weather-now strong { font-size: min(calc(clamp(26px, min(10cqw, 22cqh), 52px) * var(--font-scale)), 22cqh); }
 }
 @container deck-widget (max-height: 150px) {
   .app .widget .weather-content .forecast { display: none; }
@@ -4190,7 +4230,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .widget .timer-face small, .app .widget .timer-presets { display: none; }
   .app .widget .timer-face strong { font-size: calc(clamp(14px, 9cqw, 26px) * var(--font-scale)); }
   .app .widget .timer-actions { flex-direction: row; gap: 8px; }
-  .app .widget .timer-actions .icon-button[aria-label="Eine Minute mehr"], .app .widget .timer-dnd { display: none; }
+  .app .widget .timer-actions .icon-button.timer-plus, .app .widget .timer-dnd { display: none; }
   .app .widget .timer-actions .play-button, .app .widget .timer-actions .icon-button { width: 44px; min-width: 44px; height: 44px; }
 }
 @container deck-widget (max-width: 200px) {
@@ -4372,8 +4412,17 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .discord-side { display: grid; grid-template-rows: minmax(0, .5fr) minmax(0, 1.2fr) minmax(0, .75fr); gap: var(--page-gap, 12px); min-height: 0; }
 .discord-status-card .mode-card-body { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .discord-status-card .stat-label { flex-basis: 100%; }
-.discord-status-card .stat-value { font-size: calc(clamp(24px, 6cqw, 40px) * var(--font-scale)); }
+.discord-status-card .stat-value { font-size: min(calc(clamp(24px, 6cqw, 40px) * var(--font-scale)), 36cqh); }
 .discord-status-card .stat-detail { flex: 1; min-width: 0; }
+/* Quick join without channels on a very flat card (bar screens): only the heading, the hint would be a sliver. */
+@container deck-widget (max-height: 90px) { .discord-quick-card .discord-quick-hint { display: none; } }
+/* Flat card (bar screens, high scaling): label and duration in one row, the detail goes. */
+@container deck-widget (max-height: 110px) {
+  .discord-status-card .mode-card-body { flex-wrap: nowrap; align-items: center; }
+  .discord-status-card .stat-label { flex-basis: auto; }
+  .discord-status-card .stat-detail { display: none; }
+  .discord-status-card .stat-value { font-size: min(calc(24px * var(--font-scale)), 50cqh); }
+}
 .discord-quick-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-content: start; gap: 8px; }
 .discord-quick-list button { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; border-radius: 16px; background: #ffffff09; border: 1px solid #fff4de1f; text-align: left; }
 .discord-quick-list button.active { border-color: #7ee0a1; background: #7ee0a11c; opacity: 1; }

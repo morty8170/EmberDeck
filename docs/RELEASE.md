@@ -60,6 +60,7 @@ Für eine neue Version: `<Version>` und `package.json` erhöhen, `CHANGELOG.md` 
 npm test --prefix src/ui
 dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj
 powershell -ExecutionPolicy Bypass -File scripts/Test-UI.ps1          # echter Host; startet zusätzlich einen isolierten Host für e2e/onboarding.spec.ts
+powershell -ExecutionPolicy Bypass -File scripts/showcase/Test-Fit.ps1 # passt alles ins Fenster? alle Vorlagen und Ansichten, viele Bildschirme und Skalierungen (Prepare-Release führt -Quick aus)
 powershell -ExecutionPolicy Bypass -File scripts/Build.ps1 -Installer -TestBuild
 powershell -ExecutionPolicy Bypass -File scripts/Test-Installer.ps1   # Testvariante: eigene AppId, nur Benutzer, berührt keine echte Installation
 ```

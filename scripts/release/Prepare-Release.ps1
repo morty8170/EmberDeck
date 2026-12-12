@@ -16,7 +16,9 @@ param(
     [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [switch]$NotesOnly,
     [switch]$RecordGate,
-    [switch]$SkipGate
+    [switch]$SkipGate,
+    # Leaves out the screen-fit check (scripts/showcase/Test-Fit.ps1 -Quick); only for an urgent fix, with a warning.
+    [switch]$SkipFit
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -136,6 +138,13 @@ powershell @docArgs
 if ($LASTEXITCODE) { throw 'Documentation checks failed.' }
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/showcase/Optimize-Media.ps1 -Check
 if ($LASTEXITCODE) { throw 'Media metadata check failed.' }
+# Screen fit: every template and fixed view must stay inside the window on every screen size, orientation and scaling
+# (a community report showed a portrait panel cut off on the right). Real host, demo data, its own data folder.
+if ($SkipFit) { Write-Warning 'Screen-fit check skipped (-SkipFit). Run scripts/showcase/Test-Fit.ps1 before the next release.' }
+else {
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/showcase/Test-Fit.ps1 -Quick
+    if ($LASTEXITCODE) { throw 'Screen fit failed: something sticks out of the window (artifacts/qa/fit-en/summary.txt).' }
+}
 
 Step '5/5 Release notes'
 $notes = Write-ReleaseNotes $Version

@@ -62,6 +62,7 @@ import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./type
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
 import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
+import { useDockIconsOnly } from "./dockFit";
 import { autoTextScale, uid } from "./profile";
 import { NotificationBanner } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { locale, t, takeReopen } from "./i18n";
@@ -197,6 +198,9 @@ export default function App() {
   const pages = profile.layouts[mode];
   const safePageIndex = Math.min(pageIndex, pages.length - 1);
   const page = pages[safePageIndex];
+  // Menu bar: names only while all of them fit (dockFit.ts).
+  const dockRef = useRef<HTMLDivElement>(null);
+  const dockCompact = useDockIconsOnly(dockRef, `${editing}|${pages.length}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
   const goToPage = (index: number) => {
     const next = Math.max(0, Math.min(pages.length - 1, index));
     if (next === safePageIndex) return;
@@ -665,7 +669,7 @@ export default function App() {
         {pages.length>1&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
           {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
         </div>}
-          <GlassSurface className="top-actions deck-dock glass-container" role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
+          <GlassSurface ref={dockRef} className={`top-actions deck-dock glass-container${dockCompact ? " icons-only" : ""}`} role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
             {editing ? <>
               <span className={`save-status ${saving==="Nicht gespeichert"?"error":""}`}>{t(saving)}</span>
               <button className="touch-action" aria-label={t("Rückgängig")} disabled={!history.past.length} onClick={undo}><Undo2 size={22}/></button>

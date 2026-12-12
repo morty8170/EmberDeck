@@ -93,6 +93,21 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
 UI checks run against the real host and real Windows data, not a browser mock. Touch is tested on a real panel;
 multi-monitor and DPI behaviour still need more setups (see [BUGS.md](../BUGS.md)).
 
+**Screen fit**: every dashboard template (each page) and every fixed view must stay completely inside the window:
+
+```powershell
+powershell -File scripts/showcase/Test-Fit.ps1                       # full: 100-250 % scaling, -Language en|de|both
+powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Quick     # 100, 150 and 200 % (part of Prepare-Release)
+powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Only gaming,views
+```
+
+It starts the real Debug host with an empty data folder and demo data and checks 24 physical screens (small panels and
+bars, laptops, desktop and ultra-wide monitors, portrait screens up to 2160 × 3840) at each Windows scaling combined
+with EmberDeck's display size, as long as the short side keeps at least 360 CSS pixels. It fails when anything sticks
+out of the window (also the menu bar or a card) or the page scrolls; content wider than its card is reported as a
+warning. A self-check makes sure the detection works. Findings and a screenshot per failure go to
+`artifacts/qa/fit-<language>/`. `Prepare-Release.ps1` runs the quick variant (skip only with `-SkipFit`).
+
 **Layout matrix** for the newer widgets (notes, checklist, picture frame, drives, batteries, power plan, news, markets,
 GitHub, Steam friends, analog clock, sleep timer):
 

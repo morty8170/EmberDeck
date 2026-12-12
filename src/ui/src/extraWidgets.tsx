@@ -155,7 +155,7 @@ export function TimerWidget({ widget }: { widget: Widget }) {
     <div className="timer-actions">
       {running ? <button className="play-button" aria-label={t("Pause")} onClick={pause}><Pause size={26} /></button>
         : <button className="play-button" aria-label={t("Start")} onClick={start}><Play size={26} /></button>}
-      <button className="icon-button" aria-label={t("Eine Minute mehr")} onClick={() => running ? save({ ...state, end: state.end! + 60_000, duration: state.duration + 60 }) : save({ ...state, remaining: left + 60, duration: state.duration + 60 })}><Plus size={22} /></button>
+      <button className="icon-button timer-plus" aria-label={t("Eine Minute mehr")} onClick={() => running ? save({ ...state, end: state.end! + 60_000, duration: state.duration + 60 }) : save({ ...state, remaining: left + 60, duration: state.duration + 60 })}><Plus size={22} /></button>
       <button className="icon-button" aria-label={t("Zurücksetzen")} onClick={reset}><RotateCcw size={22} /></button>
       {state.dndSet && <BellOff size={18} className="timer-dnd" aria-label={t("Nicht stören aktiv")} />}
     </div>
