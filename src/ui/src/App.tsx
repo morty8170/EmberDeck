@@ -21,8 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot, useSnapshotStore } from "./DeckContext";
-import { call, nativeAvailable, subscribe } from "./bridge";
-import { setHotkeyStatus } from "./hotkeys";
+import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
@@ -58,7 +57,7 @@ import {
   RequestDialog,
   StreamReturnButton,
 } from "./AgentDialogs";
-import { micMuteCalls, microphones, mixerSelection } from "./mixer";
+import { mixerSelection } from "./mixer";
 import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { useTimerAlarms } from "./timerAlarm";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget } from "./types";
@@ -80,6 +79,7 @@ import { HardwareDialog } from "./shell/HardwareDialog";
 import { modeIcons, type Panel } from "./shell/panels";
 import { ToastHost } from "./shell/ToastHost";
 import { useThemeVars } from "./shell/useThemeVars";
+import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -150,8 +150,6 @@ export default function App() {
   const [quitAsk, setQuitAsk] = useState(false);
   // The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the first one).
   const [audioFrom, setAudioFrom] = useState<string | null>(null);
-  const startPowerRef = useRef(startPower);
-  startPowerRef.current = startPower;
   useEffect(() => {
     const update = () => setTextScale(autoTextScale(window.innerWidth, window.innerHeight));
     window.addEventListener("resize", update);
@@ -323,28 +321,8 @@ export default function App() {
     setPopup(item);
     if (profile.settings.sound) void run("notification.sound");
   }, [notifications, ready, profile.settings, run]);
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (
-        event.target instanceof HTMLElement &&
-        event.target.closest("input,textarea,select")
-      )
-        return;
-      if (editing && event.ctrlKey && event.key.toLowerCase() === "z") {
-        event.preventDefault();
-        if (event.shiftKey) redo();
-        else undo();
-      }
-      if (editing && event.ctrlKey && event.key.toLowerCase() === "y") {
-        event.preventDefault();
-        redo();
-      }
-      if (event.key === "Escape" && !panel && !widgetId && !requestKey)
-        setEditing(false);
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [editing, undo, redo, panel, widgetId, requestKey]);
+  // Ctrl+Z / Ctrl+Y in the layout editor, Escape leaves it (shell/useHotkeys.ts).
+  useEditorKeys(editing, !!panel || !!widgetId || !!requestKey, setEditing);
   const selectMode = (value: Mode) => {
     setModeState({ current: value, candidate: value, since: Date.now() });
     setManualActivity(detectMode(store.get(), profile.settings));
@@ -465,67 +443,8 @@ export default function App() {
   // The what's-new tour leaves the regular tour's progress alone: its chapter "news-<version>" is no chapter name of
   // the regular tour, and saving it would make the stored onboarding state invalid (which then drops all of it).
   const isNewsRun = (run: TourRun | null) => !!run?.chapters.length && run.chapters.every((c) => isNewsChapter(c.id));
-  // Global hotkeys: the host registers the bindings and reports each press; what happens is decided here.
-  const hotkeySettings = profile.settings.hotkeys;
-  const hotkeyKey = JSON.stringify(hotkeySettings?.enabled ? hotkeySettings.bindings : {});
-  useEffect(() => {
-    if (!ready || !nativeAvailable()) return;
-    void call<Record<string, string>>("hotkeys.set", { bindings: JSON.parse(hotkeyKey) }).then(setHotkeyStatus).catch(() => undefined);
-  }, [ready, hotkeyKey]);
-  const onHotkey = useRef<(action: string) => void>(() => undefined);
-  onHotkey.current = (action) => {
-    const snapshot = store.get();
-    const send = (method: string, args?: unknown) => void run(method, args);
-    const views: Record<string, Mode> = { viewStandard: "standard", viewGaming: "gaming", viewMedia: "media", viewDiscord: "discord", viewDevelopment: "development", viewStandby: "standby" };
-    if (views[action]) return selectMode(views[action]);
-    switch (action) {
-      case "micMute": {
-        // Default and call microphone together (mixer.ts), like the tile.
-        const mics = microphones(snapshot.audio?.devices);
-        if (mics.devices.length) for (const args of micMuteCalls(mics.devices, !mics.muted)) send("audio.set", args);
-        else toast(t("Kein Mikrofon gefunden."));
-        return;
-      }
-      case "dnd": return update((p) => { p.settings.dnd = !p.settings.dnd; });
-      case "oled": {
-        // Same target as the OLED tile: the configured monitor, otherwise the only other one.
-        const { target, tile } = oledTarget(profile, snapshot);
-        if (!snapshot.oledActive && !target) return toast(t("OLED-Schutz: kein Zielmonitor."));
-        return send("oled.toggle", { id: target?.id, key: tile?.config.hotkey ?? 79, exitOnInput: tile?.config.exitOnInput ?? false });
-      }
-      case "mediaToggle": return send("media.control", { action: "toggle" });
-      case "mediaNext": return send("media.control", { action: "next" });
-      case "mediaPrevious": return send("media.control", { action: "previous" });
-      case "discordMute": return send("discord.action", { action: "mute" });
-      case "discordDeafen": return send("discord.action", { action: "deafen" });
-      case "nextView": return selectMode(modes[(modes.indexOf(mode) + 1) % modes.length]);
-      case "toggleWindow": return send("window.toggle");
-      case "lock": return send("power.action", { action: "lock" });
-      case "displayOff": return send("power.action", { action: "displayoff" });
-      case "sleepTimer":
-        if (snapshot.sleepTimer?.active) { send("sleep.cancel"); toast(t("Sleep-Timer beendet.")); }
-        else void run("sleep.start", { mode: "time", minutes: 30, fade: 60 }).then((r) => { if (r) toast(t("Die Musik stoppt in {n} Minuten.", { n: 30 })); });
-        return;
-      case "powerPlanNext":
-        void run<{ active: string | null; plans: { id: string; name: string }[] }>("power.plans").then((state) => {
-          if (!state?.plans.length) return toast(t("Keine Energiepläne"));
-          const next = state.plans[(state.plans.findIndex((p) => p.id === state.active) + 1) % state.plans.length];
-          void run("power.setPlan", { id: next.id }).then((r) => { if (r) toast(t("Energiesparplan: {name}", { name: next.name })); });
-        });
-        return;
-    }
-  };
-  useEffect(() => subscribe<{ action: string }>("hotkey", ({ action }) => onHotkey.current(action)), []);
-  // Buttons from the widget builder and long presses run the same actions as the hotkeys.
-  useEffect(() => {
-    // A tap on the deck locks only after the confirmation (the global hotkey stays immediate, like Win+L).
-    const listener = (event: Event) => {
-      const action = (event as CustomEvent<string>).detail;
-      if (action === "lock") startPowerRef.current("lock"); else onHotkey.current(action);
-    };
-    window.addEventListener("emberdeck:action", listener);
-    return () => window.removeEventListener("emberdeck:action", listener);
-  }, []);
+  // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
+  useHotkeys({ ready, profile, mode, selectMode, startPower });
   useAudioProfileForMode(mode);
   // Panel brightness per view (DDC/CI), set once when the view changes.
   const brightnessKey = useRef("");
