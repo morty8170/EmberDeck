@@ -4,9 +4,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { mainWindowSource } from "./test/hostSource";
 
 const ui = join(__dirname);
-const hostFile = readFileSync(join(__dirname, "../../EmberDeck/MainWindow.xaml.cs"), "utf8");
+const hostFile = mainWindowSource();
 
 /** The cases of the command switch in OnMessage ("name" => …). */
 function hostCommands(): Set<string> {

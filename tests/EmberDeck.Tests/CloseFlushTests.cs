@@ -48,7 +48,7 @@ public sealed class CloseFlushTests
     {
         // MainWindow wiring: OnClosing uses CloseFlush and sends "flush"; "profile.flushed" is a command; Windows ending
         // the session asks the interface to save early (there is no time to wait after WM_ENDSESSION).
-        var source = Repository.Read("src/EmberDeck/MainWindow.xaml.cs");
+        var source = Repository.ReadMainWindow();
         Assert.Contains("protected override void OnClosing(", source);
         Assert.Contains("_closeFlush.Begin(", source);
         Assert.Contains("Emit(\"flush\", null);", source);

@@ -89,7 +89,7 @@ public sealed class StartupAndFilesTests : IDisposable
         // Structural: InitializeAsync needs a window and WebView2. Only the WebView set-up may end the start; Home
         // Assistant is started on its own with a status on failure, and "forget" deletes the token only after the
         // configuration says "off".
-        var main = Repository.Read("src/EmberDeck/MainWindow.xaml.cs");
+        var main = Repository.ReadMainWindow();
         var init = main[main.IndexOf("private async Task InitializeAsync()", StringComparison.Ordinal)..main.IndexOf("private async Task StartHomeAssistantAsync()", StringComparison.Ordinal)];
         Assert.Contains("try { await SetUpWebViewAsync(); }", init);
         Assert.True(init.IndexOf("await StartHomeAssistantAsync();", StringComparison.Ordinal) > init.IndexOf("return;", StringComparison.Ordinal));
