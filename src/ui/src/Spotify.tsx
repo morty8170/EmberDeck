@@ -127,8 +127,9 @@ function usePart<P extends Part>(part: P, active: boolean, query = "", stamp = 0
     setError("");
     // The real reason (for example Spotify asking for a pause until a certain time) instead of a general text.
     const timer = window.setTimeout(() => void call("spotify.read", { part, query })
-      // `part` is one value here, the map's answer for it (TypeScript cannot narrow the generic answer by itself).
-      .then((r) => { if (live) setData((r as PartAnswer<P> | undefined) ?? null); })
+      // `part` is one value here, the map's answer for it (TypeScript cannot narrow the generic answer by itself). No
+      // connected account comes as a normal empty answer and is shown as the reason, as before.
+      .then((r) => { if (!live) return; if (r?.connected === false) { setData(null); setError(t("Spotify ist nicht verbunden.")); } else setData((r as PartAnswer<P> | undefined) ?? null); })
       .catch((e: unknown) => { if (!live) return; setData(null); setError(e instanceof Error && e.message ? t(e.message) : t("Spotify ist gerade nicht erreichbar.")); }),
       part === "search" ? 400 : 0);
     return () => { live = false; window.clearTimeout(timer); };
@@ -159,7 +160,7 @@ function PlaylistView({ playlist, onBack, act, onQueue }: { playlist: Playlist; 
     let live = true;
     setData(null); setError(""); setFilter("");
     void call("spotify.read", { part: "playlist", query: playlist.uri })
-      .then((r) => { if (live) setData(r ?? null); })
+      .then((r) => { if (!live) return; if (r?.connected === false) setError(t("Spotify ist nicht verbunden.")); else setData(r ?? null); })
       .catch((e: unknown) => { if (live) setError(e instanceof Error && e.message ? t(e.message) : t("Spotify ist gerade nicht erreichbar.")); });
     return () => { live = false; };
   }, [playlist.uri]);
@@ -194,7 +195,9 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
   const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean | null; active: boolean } | null>(null);
   useEffect(() => {
     let live = true;
-    const load = () => void run("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
+    // Quiet: while Spotify does not answer, the tabs already say why; a message every 15 s would only repeat it.
+    // Actions (play, heart) still report their errors.
+    const load = () => void run("spotify.read", { part: "player" }, { quiet: true }).then((r) => { if (live) setPlayer(r ?? null); });
     const stop = startPolling(load, 15_000);
     return () => { live = false; stop(); };
   }, [run, stamp]);

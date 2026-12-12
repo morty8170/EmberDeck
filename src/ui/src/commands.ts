@@ -35,6 +35,8 @@ import type {
 
 /** No arguments (the bridge sends `{}`). */
 type None = Record<string, never> | undefined;
+/** Spotify without a connected account: `connected: false` on an empty answer (missing = connected). */
+type SpotifyLink = { connected?: false };
 
 /** A profile as saved on disk (profile.json, a profile slot, a daily backup, a file). The host only checks that it is
  * JSON with `version: 1` and `layouts`; the interface repairs or checks it (loadRepairedProfile) before it uses it. */
@@ -270,15 +272,16 @@ export type Commands = {
   "steam.open": { args: { action: "profile" | "chat"; id: string } | { action: "friends" }; result: true };
   /** Waits (up to 5 minutes) for the sign-in in the browser; the new Spotify status. */
   "spotify.signIn": { args: None; result: Integrations["spotify"] };
+  /** Without a connected account every part answers with its empty state and `connected: false` (no error). */
   "spotify.read":
-    | { args: { part: "player"; query?: string }; result: SpotifyPlayer }
-    | { args: { part: "queue"; query?: string }; result: { current?: Track | null; items: Track[] } }
-    | { args: { part: "playlists"; query?: string }; result: { items: Playlist[] } & Stale }
-    | { args: { part: "liked" | "recent"; query?: string }; result: { items: Track[] } & Stale }
-    | { args: { part: "devices"; query?: string }; result: { items: Device[] } }
+    | { args: { part: "player"; query?: string }; result: SpotifyPlayer & SpotifyLink }
+    | { args: { part: "queue"; query?: string }; result: { current?: Track | null; items: Track[] } & SpotifyLink }
+    | { args: { part: "playlists"; query?: string }; result: { items: Playlist[] } & Stale & SpotifyLink }
+    | { args: { part: "liked" | "recent"; query?: string }; result: { items: Track[] } & Stale & SpotifyLink }
+    | { args: { part: "devices"; query?: string }; result: { items: Device[] } & SpotifyLink }
     /** `playlists` is missing when the query is empty or longer than 100 characters. */
-    | { args: { part: "search"; query?: string }; result: { items: Track[]; playlists?: Playlist[] } }
-    | { args: { part: "playlist"; query?: string }; result: PlaylistItems<Track> };
+    | { args: { part: "search"; query?: string }; result: { items: Track[]; playlists?: Playlist[] } & SpotifyLink }
+    | { args: { part: "playlist"; query?: string }; result: PlaylistItems<Track> & SpotifyLink };
   "spotify.act": {
     args: { action: "play"; uri?: string; uris?: string[]; context?: string } | { action: "queue" | "like" | "unlike"; uri?: string } | { action: "device"; id?: string; play?: boolean };
     result: true;
