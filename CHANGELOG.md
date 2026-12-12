@@ -99,6 +99,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   ignored by the published app, so they cannot open a way for other programs to control the interface.
 - The EmberDeck service answers FPS requests only about programs of the asking account's own Windows session.
 - Program icons are no longer read from network or device paths (opening one could log in to another computer).
+- The confirmation before a shortcut or action chain runs is now EmberDeck's own window with fixed fields: kind,
+  program with its full path, the complete arguments, start folder and whether it came from an imported profile,
+  instead of the raw profile text whose wording and order the profile decided. Hidden and direction-changing
+  characters stay visible, characters outside plain ASCII are highlighted, and umlauts in labels are readable again.
+- Games added by hand that come with an imported profile now ask once before they start, like imported shortcuts.
 
 ## [0.25.2] - 2026-12-12
 

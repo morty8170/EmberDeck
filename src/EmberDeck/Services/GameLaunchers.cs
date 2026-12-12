@@ -9,11 +9,14 @@ namespace EmberDeck.Services;
 public sealed partial class GameService
 {
     private GameEntry[] _manual = [];
+    /// <summary>Manual games from an imported profile (confirm: true) that were not started and confirmed yet.</summary>
+    private HashSet<string> _confirmManual = [];
 
     /// <summary>Games added by hand from the profile (settings.games.manual): EXE files on a drive.</summary>
     public void SetManual(JsonNode? profile)
     {
         var list = new List<GameEntry>();
+        var confirm = new HashSet<string>(StringComparer.Ordinal);
         foreach (var game in profile?["settings"]?["games"]?["manual"]?.AsArray() ?? [])
         {
             var id = game?["id"]?.GetValue<string>(); var title = game?["title"]?.GetValue<string>(); var path = game?["path"]?.GetValue<string>();
@@ -21,9 +24,23 @@ public sealed partial class GameService
             try { LauncherService.RequireDrivePath(path, "Programm"); }
             catch (InvalidDataException) { continue; }
             list.Add(new GameEntry(id, title.Length > 120 ? title[..120] : title, "Manuell", Path.GetDirectoryName(path) ?? "", JsonSerializer.Serialize(new[] { path }), ""));
+            if (game?["confirm"] is JsonValue marked && marked.TryGetValue<bool>(out var imported) && imported) confirm.Add(id);
         }
         _manual = [.. list];
+        _confirmManual = confirm;
         _refreshed = default;
+    }
+
+    /// <summary>A game added by hand that came with an imported profile asks once before it starts (program, start
+    /// folder, title), like an imported shortcut; "Abbrechen" throws. After "Ausführen" it no longer asks (the interface
+    /// then removes the mark from the profile as well).</summary>
+    internal void ConfirmImported(GameEntry game, Func<IReadOnlyList<LaunchConfirmation.Row>, bool>? ask = null)
+    {
+        if (!_confirmManual.Contains(game.Id)) return;
+        var path = JsonSerializer.Deserialize<string[]>(game.Executables)?.FirstOrDefault() ?? "";
+        var rows = LaunchConfirmation.GameRows(game.Title, path);
+        if (!(ask ?? (r => LaunchConfirmation.Ask(Loc.T("Spiel starten?", "Start game?"), r)))(rows)) throw new OperationCanceledException("Aktion abgebrochen.");
+        _confirmManual.Remove(game.Id);
     }
 
     /// <summary>All library sources; a broken one only leaves its own games out.</summary>

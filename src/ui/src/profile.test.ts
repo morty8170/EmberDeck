@@ -45,6 +45,16 @@ describe("imported profiles", () => {
     const bad = JSON.parse(JSON.stringify(imported)); bad.settings.widgetTemplates[0].custom.blocks[0].action.confirm = "ja";
     expect(() => validateProfile(bad)).toThrow();
   });
+  it("makes games added by hand in an imported profile ask before their first start", () => {
+    const profile = defaultProfile();
+    profile.settings.games = { manual: [{ id: "manual:0123456789abcdef", title: "Lantern Woods", path: "D:\\Games\\lantern.exe" }] };
+    const imported = markImportedActions(validateProfile(JSON.parse(JSON.stringify(profile))));
+    expect(imported.settings.games!.manual![0].confirm).toBe(true);
+    // The mark survives saving and loading again; a wrong type is refused.
+    expect(validateProfile(JSON.parse(JSON.stringify(imported))).settings.games!.manual![0].confirm).toBe(true);
+    const bad = JSON.parse(JSON.stringify(imported)); bad.settings.games.manual[0].confirm = "ja";
+    expect(() => validateProfile(bad)).toThrow();
+  });
   it("refuses shortcut fields of the wrong type or size", () => {
     const profile = defaultProfile();
     const bad = (patch: Record<string, unknown>) => {

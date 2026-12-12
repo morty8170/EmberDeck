@@ -2,7 +2,8 @@
 // by hand, last start from EmberDeck), and the pure helpers for search, filter, sort and grouping. No React here.
 import { searchScore } from "./search";
 
-export interface ManualGame { id: string; title: string; path: string }
+/** `confirm`: came with an imported profile; the host asks before the first start, the mark goes after it. */
+export interface ManualGame { id: string; title: string; path: string; confirm?: boolean }
 export interface GameSettings {
   favorites?: string[];
   hidden?: string[];
@@ -26,8 +27,21 @@ export function validGameSettings(value: unknown): value is GameSettings {
     && Object.entries(s.launched).every(([k, v]) => id(k) && typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e14));
   const manual = s.manual === undefined || (Array.isArray(s.manual) && s.manual.length <= 100 && s.manual.every((m) => !!m && typeof m === "object"
     && /^manual:[a-f0-9]{8,32}$/.test(m.id) && typeof m.title === "string" && m.title.trim().length >= 1 && m.title.length <= 120
-    && typeof m.path === "string" && /^[A-Za-z]:[\\/]/.test(m.path) && /\.exe$/i.test(m.path) && m.path.length <= 260) && new Set(s.manual.map((m) => m.id)).size === s.manual.length);
+    && typeof m.path === "string" && /^[A-Za-z]:[\\/]/.test(m.path) && /\.exe$/i.test(m.path) && m.path.length <= 260
+    && (m.confirm === undefined || typeof m.confirm === "boolean")) && new Set(s.manual.map((m) => m.id)).size === s.manual.length);
   return ids(s.favorites, 300) && ids(s.hidden, 500) && renamed && launched && manual;
+}
+
+/** After a start from EmberDeck: remembers it (the 500 most recent) and, for a game added by hand that came with an
+ * imported profile, drops the mark, because the host has just asked and the person confirmed. */
+export function recordLaunch(games: GameSettings, id: string, now: number): GameSettings {
+  const launched = { ...(games.launched ?? {}), [id]: now };
+  const manual = games.manual?.map((m) => m.id === id && m.confirm ? (({ confirm: _, ...rest }) => rest)(m) : m);
+  return {
+    ...games,
+    launched: Object.fromEntries(Object.entries(launched).sort((a, b) => b[1] - a[1]).slice(0, 500)),
+    ...(manual ? { manual } : {}),
+  };
 }
 
 /** Stable id of a game added by hand (same EXE = same id). */

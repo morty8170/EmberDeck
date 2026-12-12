@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCorrections, filterGames, groupBySource, manualId, sortGames, titleKey, validGameSettings, type LibraryEntry } from "./gameLibrary";
+import { applyCorrections, filterGames, groupBySource, manualId, recordLaunch, sortGames, titleKey, validGameSettings, type LibraryEntry } from "./gameLibrary";
 import { demandsOf, readSource, validCustom, type Context } from "./custom";
 import type { Snapshot } from "./types";
 
@@ -9,6 +9,21 @@ const games: LibraryEntry[] = [
   { id: "gog:7", title: "Tidewater", source: "GOG", lastPlayed: 300 },
   { id: "epic:x", title: "Orchard Valley", source: "Epic Games", lastPlayed: null },
 ];
+
+describe("starting a game", () => {
+  it("remembers the start and drops the import mark of exactly that game", () => {
+    const settings = { manual: [
+      { id: "manual:00000000000000aa", title: "Imported", path: "D:\\Games\\a.exe", confirm: true },
+      { id: "manual:00000000000000bb", title: "Other", path: "D:\\Games\\b.exe", confirm: true },
+    ] };
+    const next = recordLaunch(settings, "manual:00000000000000aa", 1000);
+    expect(next.launched).toEqual({ "manual:00000000000000aa": 1000 });
+    expect(next.manual!.map((m) => m.confirm)).toEqual([undefined, true]);
+    expect("confirm" in next.manual![0]).toBe(false);
+    expect(settings.manual[0].confirm).toBe(true); // the input stays as it was
+    expect(validGameSettings(next)).toBe(true);
+  });
+});
 
 describe("game library corrections", () => {
   it("merges the same game from two sources and keeps the launcher entry", () => {

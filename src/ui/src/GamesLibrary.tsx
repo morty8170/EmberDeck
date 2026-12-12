@@ -5,7 +5,7 @@ import { Download, EyeOff, FolderSearch, Gamepad2, LoaderCircle, Pencil, Play, P
 import { useDeck } from "./DeckContext";
 import { ChoiceChips, Dialog, Toggle } from "./dialogs";
 import { GameCover } from "./widgets";
-import { applyCorrections, filterGames, groupBySource, manualId, sortGames, type GameSettings, type GameSort, type LibraryEntry } from "./gameLibrary";
+import { applyCorrections, filterGames, groupBySource, manualId, recordLaunch, sortGames, type GameSettings, type GameSort, type LibraryEntry } from "./gameLibrary";
 import { useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
 
@@ -29,13 +29,7 @@ export function useLaunch() {
   return async (game: { id: string; title: string }) => {
     if (await run("games.launch", { id: game.id }) === undefined) return false;
     toast(t("{title} wird gestartet …", { title: game.title }));
-    update((p) => {
-      const games: GameSettings = p.settings.games ?? {};
-      const launched = { ...(games.launched ?? {}), [game.id]: Date.now() };
-      // Keep the 500 most recent starts.
-      games.launched = Object.fromEntries(Object.entries(launched).sort((a, b) => b[1] - a[1]).slice(0, 500));
-      p.settings.games = games;
-    });
+    update((p) => { p.settings.games = recordLaunch(p.settings.games ?? {}, game.id, Date.now()); });
     return true;
   };
 }

@@ -200,7 +200,12 @@ actions, optionally in groups. For safety:
 
 - Programs and scripts need a full path on a local drive; network and device paths are refused.
 - Scripts, programs with arguments and a changed start folder ask for confirmation.
-- Shortcuts from an imported profile ask before they run the first time.
+- Shortcuts from an imported profile ask before they run the first time; so do games that were added by hand in an
+  imported profile.
+- The confirmation lists the kind of action, the program with its full path, the complete arguments and the start
+  folder, and says when the action comes from an imported profile. The profile's label only appears small and marked
+  as such. Hidden or direction-changing characters are shown as `[U+…]`, and characters outside plain ASCII in paths
+  and arguments are highlighted. **Abbrechen** (Cancel) is preselected.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
