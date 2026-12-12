@@ -7,10 +7,7 @@ import {
   Gamepad2,
   LayoutDashboard,
   Activity,
-  Zap,
-  Minimize2,
   Music2,
-  Pencil,
   Plus,
   Redo2,
   RotateCcw,
@@ -18,21 +15,19 @@ import {
   Trash2,
   Undo2,
   Volume2,
-  X,
 } from "lucide-react";
 import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot } from "./DeckContext";
 import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
-import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings } from "./dialogs";
+import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
 import {usePageVisible} from "./featureHooks";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
-import {MediaAppIcon, MediaIsland} from "./NowPlaying";
+import {MediaIsland} from "./NowPlaying";
 import {Setup} from "./onboarding/Setup";
 import {Tour} from "./onboarding/Tour";
-import {HelpPanel} from "./onboarding/HelpPanel";
 import {firstTour, type TourAction} from "./onboarding/tourChapters";
 import {newsTour} from "./onboarding/newsTour";
 import {needsSetup} from "./onboarding/state";
@@ -41,31 +36,21 @@ import {InitErrorDialog, LoadErrorDialog} from "./onboarding/Recovery";
 import {WidgetBoundary} from "./ErrorBoundary";
 import "./onboarding/setup.css";
 import {GlassSurface} from "./GlassSurface";
-import {MediaWidget, ShortcutsWidget} from "./widgets";
 import {ModePage} from "./ModePages";
-import {
-  AgentCenter,
-  AudioDialog,
-  DiscordDialog,
-  NotificationCenterDialog,
-  RequestDialog,
-  StreamReturnButton,
-} from "./AgentDialogs";
-import { mixerSelection } from "./mixer";
+import { RequestDialog, StreamReturnButton } from "./AgentDialogs";
 import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { useTimerAlarms } from "./timerAlarm";
-import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget } from "./types";
+import { dockLabels, dockPowerItems, type Mode, type Widget } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
-import { uid } from "./profile";
 import { NotificationBanner, deleteWithUndo } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { t, takeReopen } from "./i18n";
 import { GuidePage } from "./GuidePage";
 import { QuitDialog } from "./QuitDialog";
-import { HardwareDialog } from "./shell/HardwareDialog";
-import { modeIcons, type Panel } from "./shell/panels";
+import { type Panel } from "./shell/panels";
+import { PanelDialogs } from "./shell/PanelDialogs";
 import { ToastHost } from "./shell/ToastHost";
 import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
@@ -78,6 +63,7 @@ import { useWallpaperPause } from "./shell/useWallpaperPause";
 import { useCommunityOffer, useUpdateOffer } from "./shell/useOffers";
 import { CommunityCard, NewsCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
 import { useSetupRerun, useTour } from "./shell/useTour";
+import { usePages } from "./shell/usePages";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -87,7 +73,7 @@ const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
 export default function App() {
-  const { update, undo, redo, run, toast, setEditing: setEditingHistory } = useDeckActions();
+  const { undo, redo, run, toast, setEditing: setEditingHistory } = useDeckActions();
   const history = useHistory();
   const profile = history.present;
   const saving = useSaving();
@@ -101,7 +87,6 @@ export default function App() {
   useTimerAlarms();
   // Loading failed (unreadable profile or a failed start): no setup, tour or automatic profile change on top.
   const blocked = !!loadError || !!initError;
-  const [pageIndex, setPageIndex] = useState(0);
   const [editing, setEditing] = useState(false);
   // Undo and Redo belong to the layout editor: its history starts when it opens and is dropped when it closes.
   useEffect(() => { setEditingHistory(editing); }, [editing, setEditingHistory]);
@@ -132,9 +117,6 @@ export default function App() {
   const wallpaper = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const swallowTap = useRef(0);
-  // Direction of the last page change, so the new page slides in from the matching side.
-  const [pageSwipe, setPageSwipe] = useState<"next" | "prev" | undefined>();
-  const [confirmRemove, setConfirmRemove] = useState(false);
   // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
   const session = useEditSession(editing);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -149,12 +131,9 @@ export default function App() {
   const pageVisible = usePageVisible();
   // Glass quality: measured once a few seconds after the start (shell/useDisplay.ts).
   useGlassQuality(ready, profile.settings.reducedTransparency);
-  const pages = profile.layouts[mode];
-  const safePageIndex = Math.min(pageIndex, pages.length - 1);
-  const page = pages[safePageIndex];
+  // The pages of the view shown, page changes and the editor's page buttons (shell/usePages.ts).
+  const { pages, page, pageIndex: safePageIndex, pageSwipe, onLayout, goToPage, addPage, removePage, askRemovePage, confirmRemove } = usePages(profile, mode);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
-  const pageId = page.id;
-  const onLayout = useCallback((widgets: Widget[]) => update((p) => { p.layouts[mode].find((x) => x.id === pageId)!.widgets = widgets; }), [update, mode, pageId]);
   const onOpenWidget = useCallback((widget: Widget) => {
     const kind = widget.kind;
     if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
@@ -168,29 +147,9 @@ export default function App() {
   // Menu bar: names only while all of them fit (dockFit.ts).
   const dockRef = useRef<HTMLDivElement>(null);
   const dockCompact = useDockIconsOnly(dockRef, `${editing}|${pages.length}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
-  const goToPage = (index: number) => {
-    const next = Math.max(0, Math.min(pages.length - 1, index));
-    if (next === safePageIndex) return;
-    setPageSwipe(next > safePageIndex ? "next" : "prev");
-    setPageIndex(next);
-  };
-  const addPage = () => {
-    if (pages.length >= 12) return;
-    update((p) => { p.layouts[mode].push({ id: uid(), name: t("Seite {v}", { v: p.layouts[mode].length + 1 }), widgets: [] }); });
-    setPageSwipe("next"); setPageIndex(pages.length);
-  };
-  const removePage = () => {
-    if (pages.length < 2) return;
-    const index = safePageIndex;
-    update((p) => { p.layouts[mode].splice(index, 1); });
-    setConfirmRemove(false); setPageSwipe("prev"); setPageIndex(Math.max(0, index - 1));
-  };
   const widget = page.widgets.find((w) => w.id === widgetId);
   // Home Assistant: the host sends only the entities widgets show (and the calendars).
   useHaWatch(profile);
-  useEffect(() => {
-    setPageIndex(0); setPageSwipe(undefined);
-  }, [mode]);
   // Standby option "Auch OLED-Schutz einschalten", once per standby phase (shell/useDisplay.ts).
   useStandbyOled(mode, profile);
   // Approval requests of the AI agents and banners for new notifications (shell/useHostEvents.ts).
@@ -369,7 +328,7 @@ export default function App() {
               <button className="touch-action" data-tour="add-widget" aria-label={t("Widget hinzufügen")} onClick={()=>setPanel("library")}><Plus size={23}/><span>Widget</span></button>
               <button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pages.length>=12} onClick={addPage}><LayoutDashboard size={22}/><span>{t("Seite")}</span></button>
               {pages.length>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
-                onClick={()=>{ if (page.widgets.length && !confirmRemove) { setConfirmRemove(true); window.setTimeout(()=>setConfirmRemove(false),3500); return; } removePage(); }}>
+                onClick={askRemovePage}>
                 <Trash2 size={22}/><span>{confirmRemove?t("Wirklich?"):t("Löschen")}</span></button>}
               <button className="touch-action primary-action" aria-label={t("Fertig")} onClick={()=>setEditing(false)}><Check size={23}/><span>{t("Fertig")}</span></button>
             </> : profile.settings.dockItems.map(item => {
@@ -399,44 +358,14 @@ export default function App() {
         {decor.mascot && <Mascots style={decor.pack.id} />}
       </div>
       <div ref={fxLayer} className="fx-layer" data-style={decor.pack.id} aria-hidden="true" />
-      {panel==="views"&&<Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={()=>setPanel(null)}><div className="view-choices">{modes.map(value=>{const Icon=modeIcons[value];return <button key={value} className={mode===value?"selected":""} onClick={()=>{selectMode(value);setPanel(null);}}><Icon size={30}/><span>{value==="standard"?t("Start"):modeLabels[value]}</span></button>;})}</div></Dialog>}
-      {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={t("Alle Shortcuts")} onClose={() => setPanel(null)}><ShortcutsWidget expanded /></Dialog>}
-      {panel==="hardware"&&<HardwareDialog onClose={()=>setPanel(null)} />}
-      {panel==="media"&&<Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={()=>setPanel(null)}><MediaWidget expanded/></Dialog>}
-      {panel === "settings" && (
-        <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { setPanel(null); setSettingsTab(""); }}
-          help={<HelpPanel onOpenTab={(tab) => setSettingsTab(tab)} onStartTour={tour.startTour}
-            onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
-            onRerunSetup={() => void rerun.start()} />}
-          actions={
-            <div className="settings-actions">
-              <button onClick={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}><Pencil/>{t("Layout anpassen")}</button>
-              <button onClick={() => setPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
-              <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
-              <button onClick={() => setQuitAsk(true)}><X/>{t("EmberDeck beenden")}</button>
-            </div>
-          } />
-      )}
-      {panel === "library" && (
-        <WidgetLibrary
-          mode={mode}
-          pageId={page.id}
-          onClose={() => setPanel(null)}
-          onPage={(index) => goToPage(index)}
-        />
-      )}
-      {(panel === "agents" || panel === "claude") && <AgentCenter initialProvider={panel === "claude" ? "claude" : "codex"} onClose={() => setPanel(null)} />}
-      {panel === "audio" && <AudioDialog onClose={() => { setPanel(null); setAudioFrom(null); }}
-        selection={mixerSelection(Object.values(profile.layouts).flat().flatMap((pg) => pg.widgets), page.widgets, audioFrom)} />}
-      {panel === "discord" && <DiscordDialog onClose={() => setPanel(null)} />}
-      {panel === "discord-stream" && <DiscordDialog stream onClose={() => setPanel(null)} />}
+      {/* The dialog chosen by `panel` (menu bar, widget, edge swipe); dialogs render into the app root. */}
+      <PanelDialogs panel={panel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
+        settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour}
+        onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
+        onRerunSetup={() => void rerun.start()}
+        onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
+        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey} />
       <StreamReturnButton />
-      {panel === "notifications" && (
-        <NotificationCenterDialog
-          onClose={() => setPanel(null)}
-          onRequest={setRequestKey}
-        />
-      )}
       {widget && (
         <WidgetSettings
           mode={mode}

@@ -1,0 +1,78 @@
+// The dialogs opened from the menu bar, a widget or an edge swipe: one at a time, chosen by `panel`. Each dialog reads
+// its own live data; this component only knows which one is open and what App has to do when a dialog asks for more
+// (another view, the layout editor, a page, an approval, quitting).
+import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-react";
+import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
+import { useDeckActions, useProfile } from "../DeckContext";
+import { Dialog, SettingsDialog, WidgetLibrary } from "../dialogs";
+import { t } from "../i18n";
+import { mixerSelection } from "../mixer";
+import { MediaAppIcon } from "../NowPlaying";
+import { HelpPanel } from "../onboarding/HelpPanel";
+import { modeLabels, modes, type Mode, type Page } from "../types";
+import { MediaWidget, ShortcutsWidget } from "../widgets";
+import { HardwareDialog } from "./HardwareDialog";
+import { modeIcons, type Panel } from "./panels";
+
+export function PanelDialogs({
+  panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onRerunSetup,
+  onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest,
+}: {
+  panel: Panel;
+  onPanel: (panel: Panel) => void;
+  mode: Mode;
+  /** The page shown (the widget library adds to it, the large mixer prefers its mixer widgets). */
+  page: Page;
+  onSelectMode: (mode: Mode) => void;
+  onPage: (index: number) => void;
+  /** The settings section to open; the dialog is created anew when it changes (help links). */
+  settingsTab: string;
+  onSettingsTab: (tab: string) => void;
+  /** Hilfe & Info: the tour (all chapters or the given ones), what's new as a tour, the setup again. */
+  onStartTour: (ids?: string[]) => void;
+  onNewsTour: () => void;
+  onRerunSetup: () => void;
+  /** "Layout anpassen" and "EmberDeck beenden" in the settings. */
+  onEditLayout: () => void;
+  onQuit: () => void;
+  /** The mixer widget the large mixer was opened from (null: the menu bar). */
+  audioFrom: string | null;
+  onAudioClosed: () => void;
+  /** An approval chosen in the notification centre. */
+  onRequest: (key: string) => void;
+}) {
+  const { run } = useDeckActions();
+  const profile = useProfile();
+  const close = () => onPanel(null);
+  return <>
+    {panel === "views" && <Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={close}>
+      <div className="view-choices">{modes.map((value) => {
+        const Icon = modeIcons[value];
+        return <button key={value} className={mode === value ? "selected" : ""} onClick={() => { onSelectMode(value); close(); }}>
+          <Icon size={30}/><span>{value === "standard" ? t("Start") : modeLabels[value]}</span></button>;
+      })}</div>
+    </Dialog>}
+    {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={t("Alle Shortcuts")} onClose={close}><ShortcutsWidget expanded /></Dialog>}
+    {panel === "hardware" && <HardwareDialog onClose={close} />}
+    {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded/></Dialog>}
+    {panel === "settings" && (
+      <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { close(); onSettingsTab(""); }}
+        help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onRerunSetup={onRerunSetup} />}
+        actions={
+          <div className="settings-actions">
+            <button onClick={onEditLayout}><Pencil/>{t("Layout anpassen")}</button>
+            <button onClick={() => onPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
+            <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
+            <button onClick={onQuit}><X/>{t("EmberDeck beenden")}</button>
+          </div>
+        } />
+    )}
+    {panel === "library" && <WidgetLibrary mode={mode} pageId={page.id} onClose={close} onPage={(index) => onPage(index)} />}
+    {(panel === "agents" || panel === "claude") && <AgentCenter initialProvider={panel === "claude" ? "claude" : "codex"} onClose={close} />}
+    {panel === "audio" && <AudioDialog onClose={() => { close(); onAudioClosed(); }}
+      selection={mixerSelection(Object.values(profile.layouts).flat().flatMap((pg) => pg.widgets), page.widgets, audioFrom)} />}
+    {panel === "discord" && <DiscordDialog onClose={close} />}
+    {panel === "discord-stream" && <DiscordDialog stream onClose={close} />}
+    {panel === "notifications" && <NotificationCenterDialog onClose={close} onRequest={onRequest} />}
+  </>;
+}
