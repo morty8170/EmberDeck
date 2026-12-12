@@ -4,6 +4,7 @@ namespace EmberDeck.Tests;
 
 /// <summary>Discord mentions and pop-out windows, game artwork misses, Wallpaper Engine projects. Only files in the
 /// test data folder and in temporary folders are used; no Discord window, network or Steam installation is touched.</summary>
+[Collection("game-artwork")] // forgets the artwork markers that ServiceHttpTests relies on
 public sealed class IntegrationRoundTwoTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "emberdeck-j2-" + Guid.NewGuid().ToString("N"));

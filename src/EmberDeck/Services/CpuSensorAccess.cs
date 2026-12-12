@@ -21,15 +21,29 @@ internal static class CpuSensorAccess
             using var key = machine.OpenSubKey(CpuSample.RegistryPath);
             if (key?.GetValue(CpuSample.ValueName) is not long sample)
                 return (null, "Der CPU-Sensordienst liefert noch keinen Messwert. Das Windows-Setup richtet ihn automatisch ein.");
-            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            int? value = CpuSample.Read(sample, now);
-            if (value.HasValue) return (value, null);
-            return (null, now - (sample >> 8) is >= 0 and < 10 ? MissingReason() : "Der letzte Wert des CPU-Sensordienstes ist veraltet.");
+            return Interpret(sample, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), MissingReason);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
             return (null, "Der veröffentlichte Wert des CPU-Sensordienstes ist nicht lesbar.");
         }
+    }
+
+    /// <summary>How long a failed read of the service still names its cause. After six misses the service writes only
+    /// every minute, on a processor it does not read once an hour (<see cref="CpuSample.RetryDelay"/>).</summary>
+    internal static readonly TimeSpan FailureValidFor = TimeSpan.FromHours(2);
+
+    /// <summary>The published value as temperature or hint: cause before age. A failed read (temperature byte 0) gives
+    /// <paramref name="missingReason"/> until <see cref="FailureValidFor"/>; "veraltet" only for a valid value older than
+    /// 10 s, a failed read older than that limit or a time in the future.</summary>
+    internal static (int? Temperature, string? Issue) Interpret(long sample, long now, Func<string> missingReason)
+    {
+        int? value = CpuSample.Read(sample, now);
+        if (value.HasValue) return (value, null);
+        long age = now - (sample >> 8);
+        bool failed = (sample & 255) == 0;
+        if (age is >= 0 and < 10 || (failed && age >= 0 && age < FailureValidFor.TotalSeconds)) return (null, missingReason());
+        return (null, "Der letzte Wert des CPU-Sensordienstes ist veraltet.");
     }
 
     /// <summary>Why the running service has no temperature: a processor it does not read (neither Intel nor AMD

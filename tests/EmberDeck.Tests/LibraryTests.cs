@@ -55,6 +55,25 @@ public sealed class LibraryTests
         Assert.Null(GameService.ParseSteamManifest("\"appid\" \"abc\" \"name\" \"x\" \"installdir\" \"x\"", @"D:\S\steamapps"));
     }
 
+    /// <summary>The host merges only the same title from two different sources (a launcher and Windows); two games of the
+    /// same source with the same title, and sibling titles, stay separate entries.</summary>
+    [Fact]
+    public void OnlyTheSameTitleFromAnotherSourceIsMerged()
+    {
+        static GameEntry Game(string id, string title, string source) => new(id, title, source, @"C:\Games\" + id.Replace(':', '-'), "[]", "");
+        var merged = GameService.MergeTwins([
+            Game("steam:1", "Twin Peaks", "Steam"),
+            Game("steam:2", "Twin Peaks", "Steam"),
+            Game("windows:a", " twin peaks ", "Windows"),
+            Game("windows:b", "Twin Peaks", "Windows"),
+            Game("windows:c", "Twin Peaks", "Windows"),
+            Game("epic:x", "Age of Empires II", "Epic"),
+            Game("epic:y", "Age of Empires II: Definitive Edition", "Epic"),
+        ]).Select(g => g.Id).ToArray();
+        // windows:a and windows:b each join one Steam entry; the third Windows entry has no twin left and stays.
+        Assert.Equal(["steam:1", "steam:2", "windows:c", "epic:x", "epic:y"], merged);
+    }
+
     [DllImport("winsqlite3.dll", EntryPoint = "sqlite3_open_v2", CallingConvention = CallingConvention.Cdecl)]
     private static extern int Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, out IntPtr db, int flags, IntPtr vfs);
     [DllImport("winsqlite3.dll", EntryPoint = "sqlite3_exec", CallingConvention = CallingConvention.Cdecl)]

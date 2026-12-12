@@ -148,15 +148,18 @@ public static class SafeHttp
     /// <summary>The host part of an address is an IP in the local network, or a name without a dot / with a home network
     /// suffix (".local", ".lan", ".home.arpa" …). The one definition of "local" for self-hosted feeds the person typed in
     /// (it decides which client is used) and for Home Assistant (plain http only for local addresses). An IP literal is
-    /// judged by its address only, so a public IPv6 address (no dot in it) is never "local".</summary>
+    /// judged by its address only, so a public IPv6 address (no dot in it) is never "local". A name ending in a dot
+    /// ("nas.local.") is the same name. The interface marks imported feeds by the same rule (featureConfig.ts
+    /// looksLocalFeed); localAddresses.test.ts and LocalAddressTests check both against one shared table.</summary>
     public static bool LooksLocal(Uri uri)
     {
         if (uri.IsLoopback) return true;
         if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6) return IPAddress.TryParse(uri.DnsSafeHost, out var ip) && !IsPublic(ip);
-        return !uri.Host.Contains('.') || LocalSuffixes.Any(s => uri.Host.EndsWith(s, StringComparison.OrdinalIgnoreCase));
+        var host = uri.Host.TrimEnd('.');
+        return !host.Contains('.') || LocalSuffixes.Any(s => host.EndsWith(s, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static readonly string[] LocalSuffixes = [".local", ".lan", ".home.arpa", ".internal", ".localdomain", ".fritz.box"];
+    internal static readonly string[] LocalSuffixes = [".local", ".lan", ".home.arpa", ".internal", ".localdomain", ".fritz.box"];
 
     /// <summary>Reads at most <paramref name="max"/> bytes; more is an error (a feed or picture that large is not one).</summary>
     public static async Task<byte[]> ReadLimitedAsync(HttpContent content, long max, CancellationToken token = default)
