@@ -33,6 +33,9 @@
 .setup-text p { margin: 0; color: #cbc2c8; font-size: calc(clamp(15px, 1.15vw, 18px) * var(--font-scale)); line-height: 1.5; max-width: 46ch; }
 .setup-content { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; scrollbar-width: thin; }
 .setup-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; color: #bdb4ba; font-size: calc(14px * var(--font-scale)); line-height: 1.45; }
+/* Symbol and one sentence: the sentence wraps beside the symbol instead of below it. */
+.setup-note.one-line { flex-wrap: nowrap; }
+.setup-note.one-line svg { flex: none; }
 .setup-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .setup-row > button { min-height: 56px; padding: 0 20px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .link-button { min-height: 48px; padding: 0 8px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
@@ -100,6 +103,8 @@
 .preset-sketch.portrait { grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(12, 1fr); width: 34px; aspect-ratio: 9 / 16; gap: 1px; padding: 2px; justify-self: center; }
 .preset-sketch.portrait i svg { width: 7px; height: 7px; }
 .preset-detail { min-height: 0; display: flex; flex-direction: column; }
+/* The chosen template's description in full (the list shortens it to one or two lines). */
+.preset-tagline { margin: 8px 2px 0; color: #d9ccd4; font-size: calc(13.5px * var(--font-scale)); line-height: 1.4; }
 .setup-chip { min-height: 52px; padding: 0 18px; border-radius: 16px; background: #ffffff0a; border: 1px solid #ffffff20; font-weight: 600; }
 .setup-chip.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 
@@ -286,3 +291,10 @@
 .update-notes-text h4:first-child { margin-top: 0; }
 .update-notes-text p { margin: 4px 0; }
 .update-notes-text ul { margin: 4px 0; padding-left: 1.2em; }
+
+/* Recovery (Recovery.tsx): a decision that cannot be closed. The default dashboard behind it stays dark, so it does
+   not look usable; every section keeps its distance from the one above. */
+.dialog-backdrop.blocking-backdrop { background: #09080af0; backdrop-filter: blur(6px); }
+.recovery-dialog .dialog-content h3 { margin: 22px 0 8px; }
+.recovery-dialog .dialog-content h3:first-of-type { margin-top: 16px; }
+.recovery-dialog .dialog-content p.muted { margin: 8px 0; }

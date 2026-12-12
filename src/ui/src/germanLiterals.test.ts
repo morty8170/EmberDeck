@@ -15,10 +15,11 @@ function sources(dir: string): string[] {
     return /\.(ts|tsx)$/.test(e.name) ? [join(dir, e.name)] : [];
   });
 }
-const german = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|wird|werden|jetzt|bitte|einrichten|Einstellungen|Seite|Fehler|minimiert)\b/;
+const german = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|wird|werden|jetzt|bitte|einrichten|Einstellungen|Seite|Fehler|minimiert|stumm|pausiert|niemand|Uhr|Aus|Akzent|automatisch|tiefer|verringern|umbenennen|exportieren|offene|Anfragen)\b/;
 // Intended German: [file, start of the literal].
 const allowed: [string, RegExp][] = [
   ["settingsSearch.ts", /./], // search words in both languages
+  ["search.ts", /./], // synonyms of the forgiving search in both languages
   ["security.ts", /^(Windows hat den Programmstart|Update nicht installiert)/], // host texts compared as they are
   ["tourChapters.ts", /aria-label=/], // tour targets select German aria-labels (the tour translates them)
 ];
@@ -33,6 +34,33 @@ function literals(file: string): string[] {
     .filter((s) => german.test(s));
 }
 
+// Visible or spoken props (labels, units, the "off" text of a stepper) must not hold words outside t(): any word there
+// is checked, not only German-looking ones, because short words like "Uhr", "Aus" or "Akzent" slip past the heuristic
+// above. Words that are the same in both languages (units, product names) are listed.
+const textProps = /\b(aria-label|aria-description|aria-valuetext|title|placeholder|alt|label|unit|offLabel)=(?:"([^"\n]*)"|\{\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`)\s*\})/g;
+const neutral = new Set(["s", "ms", "min", "GB", "MB", "KB", "CPU", "GPU", "RAM", "VRAM", "Frametime", "GitHub", "Spotify",
+  "Wallpaper", "Engine", "Theme", "Tour", "Download", "Upload"]);
+const neutralProps: RegExp[] = [/^Sprache · Language$/, /^\[\{"type"/]; // the language picker is bilingual; a JSON example
+/** The fixed text of a template literal: every ${…} (also with braces inside) becomes a space. */
+function fixedText(template: string): string {
+  let out = "", depth = 0;
+  for (let i = 0; i < template.length; i++) {
+    if (depth === 0 && template.startsWith("${", i)) { depth = 1; i++; out += " "; continue; }
+    if (depth > 0) { if (template[i] === "{") depth++; else if (template[i] === "}") depth--; continue; }
+    out += template[i];
+  }
+  return out;
+}
+function propLiterals(code: string): string[] {
+  const src = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  return [...src.matchAll(textProps)].flatMap((m) => {
+    const value = m[2] ?? m[3] ?? m[4] ?? m[5] ?? "";
+    const words = fixedText(value).match(/[A-Za-zÄÖÜäöüß]{2,}/g) ?? [];
+    if (neutralProps.some((re) => re.test(value)) || words.every((w) => neutral.has(w))) return [];
+    return [`${m[1]}=${value}`];
+  });
+}
+
 describe("German outside the catalog", () => {
   it("appears only where it is meant", () => {
     const found = sources(root).flatMap((file) => {
@@ -40,5 +68,18 @@ describe("German outside the catalog", () => {
       return literals(file).filter((s) => !allowed.some(([f, re]) => name.endsWith(f) && re.test(s))).map((s) => `${name}: ${s.slice(0, 80)}`);
     });
     expect(found).toEqual([]);
+  });
+
+  it("never stands as plain text in labels, units or the off text of a control", () => {
+    const found = sources(root).filter((file) => file.endsWith(".tsx"))
+      .flatMap((file) => propLiterals(readFileSync(file, "utf8")).map((s) => `${file.slice(root.length + 1).replace(/\\/g, "/")}: ${s.slice(0, 80)}`));
+    expect(found).toEqual([]);
+  });
+
+  it("catches the cases that were found in the English interface and lets translated or neutral ones pass", () => {
+    expect(propLiterals('<Stepper unit="Uhr" offLabel="Aus" />')).toEqual(["unit=Uhr", "offLabel=Aus"]);
+    expect(propLiterals("<button aria-label={`Akzent ${color}`} />")).toEqual(["aria-label=Akzent ${color}"]);
+    expect(propLiterals("<button aria-label={`${label} verringern`} />")).toEqual(["aria-label=${label} verringern"]);
+    expect(propLiterals('<Stepper unit="ms" label="CPU" offLabel={t("Aus")} aria-label={t("{v} tiefer", { v })} />')).toEqual([]);
   });
 });

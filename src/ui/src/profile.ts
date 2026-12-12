@@ -88,7 +88,7 @@ export const widgetCatalog: Record<
     h: 2,
   },
   agents: {
-    name: msg("AI Development"),
+    name: msg("KI-Center"),
     description: msg("Lokale Aufgaben, Limits und Freigaben."),
     minW: 3,
     minH: 2,

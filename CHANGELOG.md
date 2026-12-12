@@ -320,6 +320,20 @@ behaviour; a patch version (0.x.y) only fixes things.
 - When the Windows part of EmberDeck does not answer at the start, the interface tries three times for 15 seconds each
   and then shows the start error with **Load again**; before, it waited 90 seconds without a word. The start animation no
   longer redraws while it waits.
+- Notification banners have a visible **X** that hides them (they stay in the list) and wait while the mouse is over
+  them or they have the keyboard focus. Deleting one with a swipe to the right can be undone with **Undo** in the message
+  that follows.
+- One name for the agents' window and widget: **AI Center** (the window was called "AI Development Center", the widget
+  "AI Development"). The German interface says "Kontolimits" instead of "Accountlimits".
+- Setup: **Next** on the screen step uses the marked screen (in full screen); **Use as a window** is an option there
+  instead of a second button, and a note says when EmberDeck will move. The chosen template's description is shown in
+  full under the preview, **Orientation** appears only once (on the screen step, or on the design step with a single
+  screen), and the weather coordinates appear once a place is chosen.
+- Input fields in the setup and on guide pages use the warm field colour of the dialogs instead of navy.
+- Discord (optional): the English **Deafen** button was labelled "Deafened", which read like a state; it shows crossed-out
+  headphones while it is on.
+- The dialog for an unreadable profile (and the start error) no longer shows a close button that did nothing, ignores
+  Escape and taps beside it, and darkens the dashboard behind it.
 
 ### Fixed
 
@@ -538,6 +552,14 @@ behaviour; a patch version (0.x.y) only fixes things.
   switch list kept showing the last states as if they were current. They are now cleared. Reconnecting, disconnecting or
   closing could let the old connection put its status or connection back over the new one; the old connection is now
   ended first.
+- Setup: the screen marked as recommended was not used after **Next**; the summary said "Not chosen yet" and EmberDeck
+  stayed on the old monitor.
+- English interface: the evening profile showed "21 Uhr" (now a time such as 21:00 or 9:00 pm, following the 12/24-hour
+  setting), the hardware warning threshold "Aus", and screen readers heard German for accent colours, slider and
+  mode buttons, theme export and builder values (paused, muted, nobody). Accent colours are now read by colour name
+  instead of their hex code.
+- German interface: RAM, data rates, sensor values and the host figures in **Help & info** use a decimal comma
+  ("15,3 GB", "14,2 MB/s").
 
 ### Security
 

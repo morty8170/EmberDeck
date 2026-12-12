@@ -1,7 +1,7 @@
 // First-run setup. One screen per step, all choices saved in the normal profile as they are made, so the
 // setup resumes where it stopped and every change is the real thing (theme, display, integrations), not a
 // mock-up. Progress is the EmberDeck mark itself: each finished step lights one tile of the E.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
 import { useDeck, useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
@@ -77,6 +77,9 @@ export function Setup({ onFinish, onCancelRerun }: {
   const options = useMemo(() => [...(mix ? [mix] : []), ...recommend(chosen)], [mix, chosen]);
   const preset: DashboardPreset = (o.preset === "mix" ? mix : o.preset ? presetById(o.preset) : undefined) ?? options[0];
   const [finishing, setFinishing] = useState(false);
+  // A step can do its part when "Weiter" is pressed (the display step applies the marked screen).
+  const beforeNext = useRef<(() => Promise<void>) | null>(null);
+  const [advancing, setAdvancing] = useState(false);
 
   const setOnboarding = (patch: Partial<NonNullable<Profile["settings"]["onboarding"]>>) => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, ...patch }; });
   const go = (target: SetupStep | null) => { if (target) setOnboarding({ step: target }); };
@@ -104,6 +107,12 @@ export function Setup({ onFinish, onCancelRerun }: {
   const [title, lead] = stepTitles[step].map((text) => t(text));
   const back = previousStep(path, monitors.length, step);
   const forward = nextStep(path, monitors.length, step);
+  const next = async () => {
+    if (advancing) return;
+    setAdvancing(true);
+    try { await beforeNext.current?.(); } finally { setAdvancing(false); }
+    go(forward);
+  };
   return <div className={`setup ${finishing ? "finishing" : ""}`} role="dialog" aria-modal="true" aria-label={t("Einrichtung von EmberDeck")}>
     <div className="setup-frame">
       <header className="setup-head">
@@ -121,10 +130,10 @@ export function Setup({ onFinish, onCancelRerun }: {
         </div>
         <div className="setup-content">
           {step === "welcome" && <WelcomeArt />}
-          {step === "display" && <DisplayStep monitors={monitors} />}
+          {step === "display" && <DisplayStep monitors={monitors} beforeNext={beforeNext} />}
           {step === "interests" && <InterestStep chosen={chosen} onChange={(list) => setOnboarding({ interests: list, preset: undefined })} />}
           {step === "preset" && <PresetStep options={options} selected={preset} onSelect={(id) => setOnboarding({ preset: id })} rerun={!!o.rerun} apply={o.apply} onApply={(apply) => setOnboarding({ apply })} />}
-          {step === "design" && <DesignStep preset={preset} />}
+          {step === "design" && <DesignStep preset={preset} orientation={!steps.includes("display")} />}
           {step === "integrations" && <IntegrationStep chosen={chosen} preset={preset} />}
           {step === "summary" && <SummaryStep preset={preset} chosen={chosen} path={path} onEdit={(target) => setOnboarding({ path: "custom", step: target })} />}
         </div>
@@ -132,7 +141,7 @@ export function Setup({ onFinish, onCancelRerun }: {
       {step !== "welcome" && <footer className="setup-actions">
         {back && <button className="setup-back" onClick={() => go(back)} disabled={finishing}><ChevronLeft size={22} />{t("Zurück")}</button>}
         {forward
-          ? <button className="setup-next primary-button" onClick={() => go(forward)}>{t("Weiter")}</button>
+          ? <button className="setup-next primary-button" onClick={() => void next()} disabled={advancing}>{t("Weiter")}</button>
           : <button className="setup-next primary-button" onClick={() => void finish()} disabled={finishing}>
             {finishing ? <><LoaderCircle className="spin" size={20} />{t("Wird eingerichtet …")}</> : o.rerun ? t("Übernehmen") : t("Dashboard starten")}</button>}
       </footer>}
@@ -174,26 +183,34 @@ function WelcomeArt() {
   </div>;
 }
 
-function DisplayStep({ monitors }: { monitors: MonitorInfo[] }) {
+/** The marked screen is applied with "Weiter" (full screen there, or a window on the main screen with the option on). */
+function DisplayStep({ monitors, beforeNext }: { monitors: MonitorInfo[]; beforeNext: RefObject<(() => Promise<void>) | null> }) {
   const { update, run, toast } = useDeckActions();
   const profile = useProfile();
   const { app } = useDeckStatus();
   const snapshot = useSnapshotOf("dashboardDeviceName");
   const recommended = recommendedMonitor(monitors);
   const [selected, setSelected] = useState(profile.settings.displayId || recommended?.id || "");
-  const [busy, setBusy] = useState(false);
+  // Off on a first run (fullscreen is false until a screen was chosen); a re-run keeps a window chosen before.
+  const [windowed, setWindowed] = useState(!!profile.settings.displayId && !profile.settings.fullscreen);
   const bounds = useMemo(() => {
     const xs = monitors.flatMap((m) => [m.x, m.x + m.width]), ys = monitors.flatMap((m) => [m.y, m.y + m.height]);
     return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   }, [monitors]);
   const touch = touchMapping(monitors, selected, app?.touch);
-  const apply = async (fullscreen: boolean) => {
-    setBusy(true);
-    const target = fullscreen ? selected : monitors.find((m) => m.primary)?.id ?? selected;
-    const ok = await run("display.apply", { id: target, fullscreen });
-    setBusy(false);
-    if (ok) { update((p) => { p.settings.displayId = target; p.settings.fullscreen = fullscreen; }); toast(fullscreen ? t("EmberDeck läuft jetzt auf diesem Bildschirm.") : t("EmberDeck läuft als Fenster.")); }
-  };
+  const target = windowed ? monitors.find((m) => m.primary)?.id ?? selected : selected;
+  const moves = !windowed && !!target && monitors.find((m) => m.id === target)?.deviceName !== snapshot.dashboardDeviceName;
+  // Already in place (e.g. a re-run without changes): "Weiter" moves nothing.
+  const inPlace = profile.settings.displayId === target && profile.settings.fullscreen === !windowed && !moves;
+  useEffect(() => {
+    beforeNext.current = async () => {
+      const fullscreen = !windowed;
+      if (!target || inPlace) return;
+      const ok = await run("display.apply", { id: target, fullscreen });
+      if (ok) { update((p) => { p.settings.displayId = target; p.settings.fullscreen = fullscreen; }); toast(fullscreen ? t("EmberDeck läuft jetzt auf diesem Bildschirm.") : t("EmberDeck läuft als Fenster.")); }
+    };
+    return () => { beforeNext.current = null; };
+  });
   return <div className="display-step">
     <div className="monitor-map" role="radiogroup" aria-label={t("Bildschirm für EmberDeck")} style={{ aspectRatio: `${bounds.w} / ${bounds.h}` }}>
       {monitors.map((m) => <button key={m.id} role="radio" aria-checked={selected === m.id} className={selected === m.id ? "active" : ""}
@@ -206,10 +223,8 @@ function DisplayStep({ monitors }: { monitors: MonitorInfo[] }) {
         {m.deviceName === snapshot.dashboardDeviceName && <em className="here">{t("EmberDeck ist hier")}</em>}
       </button>)}
     </div>
-    <div className="setup-row">
-      <button className="primary-button" disabled={!selected || busy} onClick={() => void apply(true)}><Monitor size={20} />{t("Auf diesem Bildschirm anzeigen")}</button>
-      <button className="secondary-button" disabled={busy} onClick={() => void apply(false)}>{t("Als Fenster nutzen")}</button>
-    </div>
+    {moves && <p className="setup-note one-line" role="status"><Monitor size={18} />{t("Mit „Weiter“ wechselt EmberDeck auf den markierten Bildschirm und füllt ihn aus.")}</p>}
+    <Toggle label={t("Als Fenster nutzen")} detail={t("EmberDeck läuft dann als normales Fenster auf dem Hauptbildschirm.")} checked={windowed} onChange={setWindowed} />
     <OrientationChoice />
     {monitors.find((m) => m.id === selected)?.portrait && <p className="setup-note">{t("Hochformat erkannt: Die Start-Seiten bekommen eine eigene Anordnung für hohe Bildschirme.")}</p>}
     {touch === "elsewhere" && <p className="setup-note" role="status"><Hand size={18} />{t("Der Touch ist laut Windows einem anderen Bildschirm zugeordnet: Antippen auf diesem Panel landet dann dort.")}{" "}
@@ -248,6 +263,8 @@ function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
     </div>
     <div className="preset-detail">
       <LivePreview pages={pages} label={t("Vorschau: {name}", { name: selected.name })} />
+      {/* The list shortens descriptions; the chosen one is shown in full here. */}
+      <p className="preset-tagline">{selected.tagline}</p>
       {missing.length > 0 && <p className="setup-note">{t("Ohne {needs} zeigt die Vorlage an dieser Stelle ein anderes Widget. Verbinden kannst du es im Schritt „Verbindungen“.", { needs: missing.map((m) => capabilityLabels[m]).join(t(" und ")) })}</p>}
       {rerun && <div className="setup-row" role="radiogroup" aria-label={t("Wie übernehmen")}>
         <button role="radio" aria-checked={apply === "add"} className={`setup-chip ${apply === "add" ? "active" : ""}`} onClick={() => onApply("add")}>{t("Als neue Seiten hinzufügen")}</button>
@@ -258,7 +275,8 @@ function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
   </div>;
 }
 
-function DesignStep({ preset }: { preset: DashboardPreset }) {
+/** `orientation`: the raster choice sits here only when there is no display step (one screen). */
+function DesignStep({ preset, orientation }: { preset: DashboardPreset; orientation: boolean }) {
   const { update } = useDeckActions();
   const profile = useProfile();
   const { snapshot } = useDeck();
@@ -269,7 +287,7 @@ function DesignStep({ preset }: { preset: DashboardPreset }) {
   const density = densities.find((x) => x.gap === s.gap && x.radius === s.radius)?.id;
   return <div className="design-step">
     <div className="design-controls">
-      <OrientationChoice />
+      {orientation && <OrientationChoice />}
       <div className="theme-chips" role="radiogroup" aria-label="Theme">
         {themePacks.map((pack) => <button key={pack.id} role="radio" aria-checked={d.pack.id === pack.id} className={d.pack.id === pack.id ? "active" : ""}
           onClick={() => update((p) => applyStyle(p.settings, pack.id, d.pack.id === pack.id ? d.scheme : pack.scheme))}>
@@ -337,7 +355,7 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
   if (wants("gaming")) cards.push(<StatusCard key="games" icon={Gamepad2} title={t("Spiele")} lines={[[!!games, games === null ? t("Bibliothek wird gelesen …") : games ? t("{games} Spiele gefunden.", { games: games }) : t("Keine Spielebibliothek gefunden (Steam, Epic, GOG, Xbox …).")], fpsLine]}
     action={fps?.needsPermission ? <button className="secondary-button" onClick={async () => { if (await run("fps.permit")) toast(t("Windows fragt nach der Freigabe. Nach dem nächsten Ab- und Anmelden misst EmberDeck die FPS.")); }}>{t("FPS freischalten")}</button> : undefined} />);
   return <div className="integration-grid">
-    <div className="integration-card wide"><WeatherLocation /></div>
+    <div className="integration-card wide"><WeatherLocation coordinatesAfterPlace /></div>
     {cards}
     {!cards.length && <p className="setup-note">{t("Für deine Auswahl ist keine weitere Verbindung nötig. Home Assistant, Discord und mehr kannst du jederzeit unter Einstellungen ergänzen, dort jeweils mit Schritt-für-Schritt-Anleitung.")}</p>}
   </div>;
@@ -418,7 +436,6 @@ function SummaryStep({ preset, chosen, path, onEdit }: { preset: DashboardPreset
     </div>)}</dl>
     {autostart !== null && <Toggle label={t("Mit Windows starten")} detail={t("Startet nur, wenn der gewählte Bildschirm angeschlossen ist.")} checked={autostart}
       onChange={async (enabled) => { if (await run("autostart.set", { enabled })) setAutostart(enabled); }} />}
-    <OrientationChoice />
     <Toggle label={t("Ansicht automatisch wechseln")} checked={s.autoMode}
       detail={t("Wechselt von selbst zu Gaming, wenn ein Spiel läuft, zu Medien bei Musik, zu Development bei laufenden KI-Aufgaben, zu Discord im Sprachkanal und nach längerer Pause zu Standby. Aus: Die Ansicht wechselt nur, wenn du sie auswählst. Später unter Einstellungen → Automatische Modi.")}
       onChange={(autoMode) => update((p) => { p.settings.autoMode = autoMode; })} />

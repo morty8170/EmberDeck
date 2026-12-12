@@ -87,7 +87,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
   return (
     <Dialog
       icon={<Bot size={24} />}
-      title={t("AI Development Center")}
+      title={t("KI-Center")}
       subtitle={t("Lokale Agenten. Echte Ereignisse. Freigaben bleiben bei dir.")}
       onClose={onClose}
       wide
@@ -296,7 +296,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
           {provider === "claude" && state.observationEnabled && <ExternalApprovalsSetting enabled={state.approvalsEnabled === true} />}
             <div className="account-limits">
               <h4>
-                {t("Accountlimits")}{" "}
+                {t("Kontolimits")}{" "}
                 {state.limitsProbing ? (
                   <span className="muted">{t("· wird abgefragt …")}</span>
                 ) : stale && (
@@ -315,7 +315,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
                 label={t("Woche")}
               />
               <small>
-                {t("Accountlimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
+                {t("Kontolimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
               </small>
               {provider === "claude" && (
                 <Toggle checked={profile.settings.claudeLimitsAuto === true}

@@ -67,17 +67,19 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 <p align="center"><img src="media/setup-welcome.webp" width="80%" alt="EmberDeck first-run welcome screen with the language choice and the options to set up quickly, set up step by step or later"></p>
 
-1. **Display**: pick the screen EmberDeck should use. Tap a screen on the map to select it, then **Show on this
-   screen** moves EmberDeck there. If touching the panel moves the pointer on another screen, use **Assign touch to
-   the screen**.
+1. **Display**: pick the screen EmberDeck should use. The recommended screen is marked; tap another one on the map to
+   choose it. **Next** moves EmberDeck to the marked screen in full screen (a note says so when it moves); with
+   **Use as a window** on, it runs as a normal window on the main screen instead. **Orientation** is set here too. If
+   touching the panel moves the pointer on another screen, use **Assign touch to the screen**.
 2. **Interests**: gaming, system monitoring, music, smart home, AI, communication, productivity, clock and weather.
    Pick as many as you like.
-3. **Dashboard**: choose a template. The preview on the right uses the real widgets with your PC's data. **For you**
-   builds one page per interest.
+3. **Dashboard**: choose a template. The preview on the right uses the real widgets with your PC's data, with the
+   template's full description below it. **For you** builds one page per interest.
 
    <p align="center"><img src="media/setup-preset.webp" width="80%" alt="Setup step Your dashboard with a list of templates and a live preview of the gaming page"></p>
 
-4. **Design**: theme, light or dark, spacing, animations and text size. Changes are visible immediately.
+4. **Design**: theme, light or dark, spacing, animations and text size (and **Orientation** when there is only one
+   screen, so no display step). Changes are visible immediately.
 5. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
    Everything here is optional and can be done later. Home Assistant and Discord each have a folded step-by-step
    guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see
@@ -85,7 +87,7 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
    <p align="center"><img src="media/setup-connections.webp" width="80%" alt="Setup step Connections with the Home Assistant card and the opened step-by-step guide for Discord"></p>
 
-6. **All set**: check your choices, pick the **Orientation**, decide whether EmberDeck should **Switch views
+6. **All set**: check your choices, decide whether EmberDeck should **Switch views
    automatically** (off by default; for example to Gaming while a game runs), on **Start with Windows** and how
    **Updates** arrive (**Automatic**, **Manual** or **Off**), then **Start dashboard**.
 

@@ -182,8 +182,8 @@ permission; EmberDeck asks for a list again by itself if that first request fail
 
 ## AI coding agents: Codex and Claude Code
 
-**What you get:** the **Development** view, the **AI Development** and **Usage limits** widgets and
-the **AI Center**: current tasks, approvals for commands and file changes on the panel, and the 5-hour
+**What you get:** the **Development** view, the **AI Center** and **Usage limits** widgets and
+the **AI Center** window: current tasks, approvals for commands and file changes on the panel, and the 5-hour
 and weekly usage windows with their reset times. Useful if you work with these tools; everyone else can ignore them.
 
 **You need:** the official command-line tools, installed and signed in with your own account:
@@ -225,7 +225,7 @@ preview are listed with a note, and from 21 files on the rest is counted ("… 5
 shown as a hint; EmberDeck never pauses the Codex app server while a turn is still open.
 
 **When EmberDeck checks the agents:** on start, when you open the **AI Center**, on **Refresh**, and every minute only
-while an **AI Development** or **Usage limits** widget or the AI Center is on screen or a task you started from
+while an **AI Center** or **Usage limits** widget or the AI Center window is on screen or a task you started from
 EmberDeck is running. Otherwise no Codex or Claude Code process runs in the background. The Claude sign-in state is
 asked at most every 20 minutes (and at once after an error); a CLI that hangs is ended after 15 seconds. Codex
 installed through npm is found as well (EmberDeck starts the `codex.exe` inside the npm package, never the `codex.cmd`

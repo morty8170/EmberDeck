@@ -112,6 +112,7 @@ import type {
 } from "./types";
 import { defaultControlTiles } from "./types";
 import { locale, t } from "./i18n";
+import { num } from "./numberFormat";
 import { coverCache } from "./artworkCache";
 import { FitLabel } from "./FitLabel";
 import { hardwareLabels } from "./hardwareNames";
@@ -215,7 +216,7 @@ export function Slider({
   const step = (amount: number) => {const next=Math.max(0,Math.min(1,Math.round((draft+amount)*100)/100));setDraft(next);onCommit(next);};
   return (
     <div className={`slider-control ${stepButtons?"with-steps":""} ${volume ? "volume-bar" : ""}`}>
-    {stepButtons&&<button className="slider-step" disabled={disabled||draft<=0} aria-label={`${label} verringern`} onClick={()=>step(-.01)}><Minus size={24}/></button>}
+    {stepButtons&&<button className="slider-step" disabled={disabled||draft<=0} aria-label={t("{label} verringern", { label })} onClick={()=>step(-.01)}><Minus size={24}/></button>}
     <input
       className="touch-slider"
       type="range"
@@ -560,7 +561,7 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
           </div>
           {category === "CPU" && temperature?.value == null && <button className="sensor-issue" onClick={onOpen}>{t("Temperatur fehlt · Details")}</button>}
           {temperature?.value != null && <span className="sensor-detail">{temperature.value.toLocaleString(locale(), {maximumFractionDigits: 0})} °C{/hot.?spot/i.test(temperature.name)?" · Hotspot":""}</span>}
-          {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail ram" title={`${ramUsed.toFixed(1)} / ${Math.round(ramTotal)} ${t("GB")}`}>{ramUsed.toFixed(1)}<span className="ram-total"> / {Math.round(ramTotal)}</span> {t("GB")}</span>}
+          {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail ram" title={`${num(ramUsed, 1)} / ${Math.round(ramTotal)} ${t("GB")}`}>{num(ramUsed, 1)}<span className="ram-total"> / {Math.round(ramTotal)}</span> {t("GB")}</span>}
           {widget.config.display === "graph" ? (
             <Sparkline values={samples.current[sensor.id] ?? []} />
           ) : widget.config.display !== "numbers" && sensor.unit === "%" ? (
@@ -1336,7 +1337,7 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
           <button disabled={busy || !audio} aria-pressed={audio?.mute ?? false} onClick={() => void action("mute")}>
             {audio?.mute ? <MicOff/> : <Mic/>}<span>{t("Mikro stumm")}</span></button>
           <button disabled={busy || !audio} aria-pressed={audio?.deaf ?? false} onClick={() => void action("deafen")}>
-            <Headphones/><span>{t("Ton aus")}</span></button>
+            {audio?.deaf ? <HeadphoneOff/> : <Headphones/>}<span>{t("Ton aus")}</span></button>
           {discord.voice?.id && <button disabled={busy} onClick={() => void action("leave")}><PhoneOff/><span>{t("Gespräch verlassen")}</span></button>}
         </div>
         {expanded && <div className="discord-browser">

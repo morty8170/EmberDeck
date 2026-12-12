@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Bell, Bot, Cpu, House, ShieldAlert, Sparkles, Timer as TimerIcon, Trash2, type LucideIcon } from "lucide-react";
+import { Bell, Bot, Cpu, House, ShieldAlert, Sparkles, Timer as TimerIcon, Trash2, X, type LucideIcon } from "lucide-react";
 import type { Notification } from "./types";
 import { locale, t } from "./i18n";
+import { toastDuration, type ToastAction } from "./toastQueue";
 
 const sourceIcons: Record<string, LucideIcon> = {
   "Home Assistant": House,
@@ -71,15 +72,29 @@ function useSwipe(onRelease: (dx: number, dy: number, vx: number, vy: number, ax
   return { handlers, offset, axis, dragging, reset, setOffset };
 }
 
+/**
+ * Deleting from a banner can be undone: the banner goes at once, the message itself only when the toast with
+ * "Rückgängig" has run out (as long as a toast with a button stays). Undo keeps it in the notification list.
+ */
+export function deleteWithUndo(remove: () => void, toast: (text: string, action?: ToastAction) => void) {
+  let timer = 0;
+  const action: ToastAction = { label: t("Rückgängig"), run: () => window.clearTimeout(timer) };
+  timer = window.setTimeout(remove, toastDuration(action));
+  toast(t("Mitteilung gelöscht."), action);
+}
+
 type Phase = "enter" | "shown" | "up" | "right";
 /**
- * Banner in the style of a phone notification: drops in from the top, swipe up hides it
- * (it stays in the notification list), swipe right deletes it, tap opens the list.
+ * Banner in the style of a phone notification: drops in from the top, swipe up or the X hides it
+ * (it stays in the notification list), swipe right deletes it, tap opens the list. It stays while the mouse is
+ * over it or it has the keyboard focus.
  */
 export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: {
   item: Notification; seconds: number; onHide: () => void; onDelete: () => void; onOpen: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>("enter");
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const leave = (next: "up" | "right") => { setPhase(next); window.setTimeout(next === "up" ? onHide : onDelete, 260); };
   const swipe = useSwipe((dx, dy, vx, vy, axis) => {
@@ -93,12 +108,12 @@ export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: 
     return () => cancelAnimationFrame(frame);
   }, []);
   useEffect(() => {
-    if (swipe.dragging || phase !== "shown") return;
+    if (swipe.dragging || phase !== "shown" || hovered || focused) return;
     const timer = window.setTimeout(() => leave("up"), seconds * 1000);
     return () => window.clearTimeout(timer);
     // leave is stable for the lifetime of this banner instance.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [swipe.dragging, phase, seconds]);
+  }, [swipe.dragging, phase, seconds, hovered, focused]);
   // Rubber band against the direction that does nothing (down, left).
   const x = swipe.offset.x < 0 ? swipe.offset.x * 0.2 : swipe.offset.x;
   const y = swipe.offset.y > 0 ? Math.sqrt(swipe.offset.y) * 3 : swipe.offset.y;
@@ -109,7 +124,12 @@ export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: 
   return (
     <div className="banner-layer" role="status" aria-live="polite">
       <div ref={ref} className={`notification-banner phase-${phase} ${swipe.dragging ? "dragging" : ""} ${item.priority === "high" ? "important" : ""}`}
-        style={style} {...swipe.handlers}>
+        style={style} {...swipe.handlers}
+        // Hover pauses only for a mouse: a finger "enters" on every tap.
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
+        onPointerLeave={(event) => { if (event.pointerType === "mouse") setHovered(false); }}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
         <SourceIcon source={item.source} />
         <div className="banner-text">
           <div className="banner-meta">
@@ -120,9 +140,9 @@ export function NotificationBanner({ item, seconds, onHide, onDelete, onOpen }: 
           <strong>{t(item.title)}</strong>
           {item.message && <p>{t(item.message)}</p>}
         </div>
+        <button className="banner-close" data-no-swipe aria-label={t("Ausblenden")} title={t("Ausblenden")} onClick={() => leave("up")}><X size={18} aria-hidden="true" /></button>
         <span className="banner-actions" data-no-swipe>
           <button className="banner-open" onClick={onOpen}>{t(item.title)} {" "}{t("öffnen")}</button>
-          <button onClick={() => leave("up")}>{t("Ausblenden")}</button>
           <button onClick={() => leave("right")}>{t("Löschen")}</button>
         </span>
       </div>

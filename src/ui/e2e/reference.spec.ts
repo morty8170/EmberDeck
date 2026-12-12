@@ -100,7 +100,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     const cases = [
       { name: "Start", id: "standard", primary: "Medien öffnen", dialog: "Mediensteuerung" },
       { name: "Gaming", id: "gaming", primary: "Mikro stumm", dialog: null },
-      { name: "Development", id: "development", primary: "Claude Code öffnen", dialog: "AI Development Center" },
+      { name: "Development", id: "development", primary: "Claude Code öffnen", dialog: "KI-Center" },
       { name: "Medien", id: "media", primary: "Nächster Titel", dialog: null },
       // The fixed Discord view has no widget heading; its way to the Discord dialog is "Server & Kanäle".
       { name: "Discord Stream", id: "discord", primary: "Server & Kanäle", dialog: "Discord auf deinem Deck" },
@@ -223,7 +223,7 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
     // Accent colours live on the Themes page (suggestions of the active theme).
     await page.getByRole("button",{name:"Themes",exact:true}).click();
-    await page.getByRole("radio",{name:"Akzent #7fbcff",exact:true}).click();
+    await page.getByRole("radio",{name:"Akzent 5: Blau",exact:true}).click();
     await expect.poll(()=>page.locator(".app").evaluate(el=>getComputedStyle(el).getPropertyValue("--accent"))).toBe("#7fbcff");
     await page.getByRole("button",{name:"Hintergründe",exact:true}).click();
     await page.locator(".background-choice").filter({has:page.getByText("Seide",{exact:true})}).click();

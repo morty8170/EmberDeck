@@ -194,6 +194,8 @@ export const enHost: Record<string, string> = {
   "Netzwerk gesamt": "Network total",
   "5-Stunden-Limit erreicht": "5-hour limit reached",
   "Wochenlimit erreicht": "Weekly limit reached",
+  "Claude meldet 100 % Nutzung. Resetzeit im KI-Center.": "Claude reports 100 % usage. Reset time in the AI Center.",
+  // Wording before 0.26, still in saved notifications.
   "Claude meldet 100 % Nutzung. Resetzeit im Agent-Center.": "Claude reports 100 % usage. Reset time in the AI Center.",
   "Erneuter Verbindungsversuch folgt.": "Trying to reconnect.",
   // Updates (UpdateService)

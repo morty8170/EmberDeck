@@ -11,6 +11,7 @@ import { applyScheme, applyStyle, applyTheme, cardStyleLabels, cardStyles, curre
 import { packById, resolveDecor, themePacks, type ThemePack } from "./themePacks";
 import { modeLabels, modes, particleIds, type BackgroundMedia, type Decor, type Scheme, type Theme, type ThemeValues } from "./types";
 import { labels, msg, t } from "./i18n";
+import { colorName } from "./colorName";
 import { DECOR_IDLE_MINUTES } from "./featureHooks";
 import { chooseFullGlass, glassAutoSimple, subscribeGlassQuality } from "./glass";
 
@@ -65,8 +66,8 @@ function StyleOptions() {
     <div className="field">
       <span className="field-label">{t("Akzentfarbe")}</span>
       <div className="accent-dots" role="radiogroup" aria-label={t("Akzentfarbe")}>
-        {[...new Set([d.pack.accent[d.scheme], ...d.pack.accents, ...(s.savedAccents ?? [])])].map((color) =>
-          <button key={color} role="radio" aria-checked={s.accent === color} aria-label={`Akzent ${color}`} className={s.accent === color ? "active" : ""}
+        {[...new Set([d.pack.accent[d.scheme], ...d.pack.accents, ...(s.savedAccents ?? [])])].map((color, index) =>
+          <button key={color} role="radio" aria-checked={s.accent === color} aria-label={t("Akzent {n}: {name}", { n: index + 1, name: colorName(color) })} className={s.accent === color ? "active" : ""}
             style={{ "--dot": color } as React.CSSProperties} onClick={() => update((p) => { p.settings.accent = color; })} />)}
         <label className="accent-own" title={t("Eigene Farbe")}><input type="color" value={s.accent} aria-label={t("Eigene Akzentfarbe")}
           onChange={(e) => { const color = e.target.value; update((p) => { p.settings.accent = color; }); }} /></label>
@@ -215,7 +216,7 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
           <small>{theme.values.style ? packById(theme.values.style).name : t("Eigenes Theme")}</small>
         </button>
         <div className="theme-own-actions">
-          <button className="icon-button small" aria-label={`${theme.name} exportieren`} onClick={() => void run("theme.export", theme)}><Download size={16} /></button>
+          <button className="icon-button small" aria-label={t("{name} exportieren", { name: theme.name })} onClick={() => void run("theme.export", theme)}><Download size={16} /></button>
           <button className="icon-button small" aria-label={t("{name} löschen", { name: theme.name })} onClick={() => remove(theme.id)}><Trash2 size={16} /></button>
         </div>
       </div>)}

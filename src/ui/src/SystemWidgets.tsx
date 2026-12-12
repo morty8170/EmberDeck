@@ -12,10 +12,11 @@ import type { Widget } from "./types";
 import { batteryBand, bytes, usedPercent, type BatteryDevice, type Drive, type PowerPlan, type StorageDetail } from "./featureConfig";
 import { useDemand, useElementSize } from "./featureHooks";
 import { language, t } from "./i18n";
+import { num } from "./numberFormat";
 
 /* ===================================== Drives ===================================== */
 const mediaLabel = (media: string) => ({ nvme: "NVMe", ssd: "SSD", hdd: "HDD", usb: "USB", network: t("Netzwerk") } as Record<string, string>)[media] ?? t("Laufwerk");
-const rate = (value: number | null | undefined) => value == null ? "—" : value >= 1e9 ? `${(value / 1e9).toFixed(1)} GB/s` : value >= 1e6 ? `${(value / 1e6).toFixed(value >= 1e8 ? 0 : 1)} MB/s` : `${Math.round(value / 1e3)} KB/s`;
+export const rate = (value: number | null | undefined) => value == null ? "—" : value >= 1e9 ? `${num(value / 1e9, 1)} GB/s` : value >= 1e6 ? `${num(value / 1e6, value >= 1e8 ? 0 : 1)} MB/s` : `${Math.round(value / 1e3)} KB/s`;
 const healthLabel = (health?: string | null) => health === "healthy" ? t("Gesund") : health === "warning" ? t("Warnung") : health === "unhealthy" ? t("Fehlerhaft") : null;
 export const defaultStorageDetails: StorageDetail[] = ["type", "speed", "temp"];
 
