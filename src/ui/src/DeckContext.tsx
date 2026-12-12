@@ -20,6 +20,7 @@ import {
   type History,
 } from "./profile";
 import { autosaveAllowed } from "./loadState";
+import { profileTooLarge } from "./sizeLimits";
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 import { firstRunProfile } from "./onboarding/state";
 import { detectLanguage, isLanguage, language as activeLanguage, msg, setLanguage, t, type Language } from "./i18n";
@@ -37,6 +38,13 @@ function rememberLanguage(value: Language) { try { localStorage.setItem(LANGUAGE
 /** What the host reports about this copy (init.app); empty in the browser preview. */
 export interface AppInfo { version: string; firstRun: boolean; portable: boolean; isolated: boolean; dataDir: string; perUser: boolean; cpuSensorService: boolean; touch: boolean; /** Language chosen in the setup or the Windows display language (first-run default). */ language?: string;
   /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string }
+
+/** A change that would make the profile larger than the host saves is refused right away with a clear reason
+ * (otherwise every following autosave would fail). */
+function checkedSize(profile: Profile): Profile {
+  if (profileTooLarge(profile)) throw new Error(msg("Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder im Widget-Baukasten oder lange Notizen verkleinern."));
+  return profile;
+}
 
 /** The installer's update choice ("auto" or "manual") wins over the profile once, right after an installation. */
 function withInstallerChoice(profile: Profile, updates?: string): Profile {
@@ -267,7 +275,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         const next = structuredClone(state.present);
         change(next);
         try {
-          return commit(state, validateProfile(next));
+          return commit(state, checkedSize(validateProfile(next)));
         } catch (error) {
           queueMicrotask(() => toast((error as Error).message));
           return state;
@@ -278,7 +286,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const replace = useCallback(
     (p: Profile) => {
       try {
-        const next = validateProfile(p);
+        const next = checkedSize(validateProfile(p));
         setHistory((state) => commit(state, next));
         return true;
       } catch (error) {

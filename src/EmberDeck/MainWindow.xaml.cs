@@ -472,8 +472,16 @@ public partial class MainWindow : Window
         string? id = null, method = null;
         try
         {
-            if (!e.Source.StartsWith("https://emberdeck.local/", StringComparison.Ordinal) || e.WebMessageAsJson.Length > 2_500_000) return;
-            var message = JsonNode.Parse(e.WebMessageAsJson)!; id = message["id"]?.GetValue<string>();
+            if (!e.Source.StartsWith("https://emberdeck.local/", StringComparison.Ordinal)) return;
+            var raw = e.WebMessageAsJson;
+            if (raw.Length > WebMessageLimit.MaxLength)
+            {
+                // Not parsed (protection against huge messages), but answered when the id is at the start, so the
+                // interface reports it at once instead of after its 90-second timeout.
+                if (WebMessageLimit.IdOf(raw) is { } tooLarge) Respond(tooLarge, null, WebMessageLimit.TooLarge);
+                return;
+            }
+            var message = JsonNode.Parse(raw)!; id = message["id"]?.GetValue<string>();
             var args = message["args"] ?? new JsonObject();
             method = message["method"]?.GetValue<string>();
             object? result = method switch
@@ -483,7 +491,7 @@ public partial class MainWindow : Window
                 "diagnostics.export" => ExportDiagnostics(),
                 "settings.read" => ReadSettings(),
                 "project.pick" => PickProject(),
-                "icon.pick" => PickIcon(),
+                "icon.pick" => PickIcon(args),
                 "file.pick" => PickFile(args),
                 "icon.fromFile" => IconFromFile(args),
                 "notification.sound" => PlaySound(),
@@ -860,13 +868,14 @@ public partial class MainWindow : Window
         var png = GameService.ExeIcon(path);
         return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
     }
-    private object? PickIcon()
+    /// <summary>A picture for a shortcut icon (scaled to 256 px) or a widget builder image (args.size, at most 1024 px).</summary>
+    private object? PickIcon(JsonNode args)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("Rasterbilder", "Raster images") + "|*.png;*.jpg;*.jpeg;*.webp" };
         if (dialog.ShowDialog(this) != true) return null;
-        var bytes = File.ReadAllBytes(dialog.FileName); if (bytes.Length > 500_000) throw new InvalidDataException("Icon überschreitet 500 KB.");
-        var mime = Path.GetExtension(dialog.FileName).ToLowerInvariant() switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", _ => throw new InvalidDataException("Unbekanntes Bildformat.") };
-        return "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
+        if (new FileInfo(dialog.FileName).Length > IconImage.MaxSource) throw new InvalidDataException("Bild überschreitet 20 MB.");
+        var size = args["size"] is JsonValue value && value.TryGetValue<int>(out var edge) ? edge : IconImage.DefaultEdge;
+        return IconImage.DataUrl(File.ReadAllBytes(dialog.FileName), Path.GetExtension(dialog.FileName), size);
     }
     private object MoveDiscord(JsonNode args)
     {

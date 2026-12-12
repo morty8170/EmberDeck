@@ -1703,6 +1703,7 @@ export const en: Record<string, string> = {
   "Vollbild": "full screen",
   "Spieleprozesse": "game processes",
   "Wetterort": "weather location",
+  "Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder im Widget-Baukasten oder lange Notizen verkleinern.": "The profile would be larger than 2 MB and could not be saved. Make large shortcut icons, widget builder pictures or long notes smaller.",
   // Newer widgets and integrations (0.23): kept in their own file to stay readable.
   ...enFeatures,
 };

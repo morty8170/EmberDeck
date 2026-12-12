@@ -1,5 +1,6 @@
 import { msg } from "./i18n";
 import { timeoutFor } from "./layoutRules";
+import { messageTooLarge } from "./sizeLimits";
 
 type WebView = {
   postMessage: (data: unknown) => void;
@@ -47,6 +48,9 @@ export function call<T = unknown>(
       new Error(msg("Windows-Host ist nicht verbunden. EmberDeck.exe starten.")),
     );
   const id = crypto.randomUUID();
+  // The host does not read messages over its limit; say so at once instead of waiting for the timeout.
+  if (messageTooLarge({ id, method, args }))
+    return Promise.reject(new Error(msg("Die Daten sind zu groß für EmberDeck (höchstens 2,5 MB je Aktion).")));
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(
       () => {

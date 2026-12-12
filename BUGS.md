@@ -41,6 +41,8 @@
 
 ## Fixed
 
+- Unreleased: Four shortcut icons near the 500 KB limit made the profile larger than 2 MB; nothing was saved any more
+  and the interface only showed a timeout after 90 seconds.
 - Unreleased: A failed interface start saved the default dashboard over the real profile.
 - Unreleased: One unknown widget, dock entry or setting (for example from a newer version) made the whole profile and
   its backups unreadable; only "Start over" was left.
