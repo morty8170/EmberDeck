@@ -147,6 +147,7 @@ if ($level -ge 1) {
     if ($mw -match 'AreDevToolsEnabled\s*=\s*true') { $build += 'DevTools immer an' }
     if ($mw -notmatch '--remote-debugging-address=127\.0\.0\.1') { $build += 'Remote-Debugging nicht auf 127.0.0.1 begrenzt' }
     if ($mw -notmatch '(?s)#if DEBUG\s+//[^\r\n]*\r?\n(\s*//[^\r\n]*\r?\n)*\s*var debugArg') { $build += '--inspect-ui nicht auf Debug-Builds beschränkt' }
+    if ((Get-Content src/EmberDeck/App.xaml.cs -Raw) -notmatch '(?s)#if DEBUG(?:(?!#endif).)*Diagnostics\.RunAsync') { $build += '--self-test nicht auf Debug-Builds beschränkt' }
     # Tripwires for regressions (not a proof): cheap patterns over host and setup code.
     $hostCode = (Get-ChildItem src/EmberDeck, src/EmberDeck.Setup -Recurse -Filter *.cs | Where-Object FullName -notmatch '\\(bin|obj)\\' | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
     if ($hostCode -match 'HostResourceAccessKind\.Allow\b') { $build += 'Virtueller Host mit Allow (fremde Ursprünge dürfen lesen)' }

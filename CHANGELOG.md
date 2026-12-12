@@ -31,6 +31,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Development: the host end-to-end tests (`scripts/Test-UI.ps1`) now run entirely in temporary data folders and never
   read or change your own profile. Publishing a release requires a recorded successful run of the host and installer
   tests on exactly the code being released.
+- The error log removes drive and network paths, the Windows user name, e-mail addresses, web address queries and
+  token-like strings from the short detail a log line may carry.
+- The developer switch `--self-test` (a raw diagnostic dump without the redaction of the diagnostic report) only exists
+  in debug builds; release builds ignore it.
 - Development: CI also checks the React hook rules, runs component tests, builds the setup and the CPU sensor service,
   treats compiler warnings as errors, attaches test results and coverage reports, and installs a checksum-pinned
   Inno Setup 7.1.1 for release builds. Build tools are pinned to exact versions.
@@ -52,6 +56,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The small sleep timer button told screen readers "on/off" although it only starts a 30-minute timer.
 - **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved
   returns to its place instead of being dropped where the finger last was.
+- Sleep timer: with slow media queries two of its half-second checks could run at once during the fade and remember
+  an already lowered volume as the original one.
 - The third-party notices named an outdated version of the Lucide icons. The release build now takes the licences of
   the bundled interface packages and the WebView2 SDK from the project files, so an update cannot leave them behind.
 

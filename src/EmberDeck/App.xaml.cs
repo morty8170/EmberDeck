@@ -15,10 +15,14 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Log.Error("fatal", args.ExceptionObject as Exception ?? new Exception("Unknown fatal error"));
         if (e.Args.Contains("--self-test"))
         {
+#if DEBUG
+            // Developer tool only (like --inspect-ui): the raw report holds window titles and device names without the
+            // redaction of the diagnostic report in the settings. Release builds ignore the switch and start normally.
             var report = await EmberDeck.Services.Diagnostics.RunAsync();
             var output = e.Args.SkipWhile(x => x != "--report").Skip(1).FirstOrDefault();
             if (output != null) await File.WriteAllTextAsync(output, report.ToJsonString(JsonOptions.Pretty));
             Shutdown(0); return;
+#endif
         }
         // One instance per data folder: a portable copy or a test run with --data-dir may run beside the normal one.
         var mutexName = AppPaths.Isolated ? "Local\\EmberDeck.Desktop." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(AppPaths.Root.ToLowerInvariant())))[..16] : "Local\\EmberDeck.Desktop";

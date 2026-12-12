@@ -37,9 +37,10 @@ public static class AppPaths
         Root = DefaultRoot; Portable = false;
     }
 }
-public static class Log
+public static partial class Log
 {
     private static readonly object Gate = new();
+    private static string Truncate(string text) => text.Length > 120 ? text[..120] : text;
     /// <param name="detail">Optional short technical detail without personal data (e.g. an API path and a wait time).</param>
     public static void Error(string area, Exception error, string? detail = null)
     {
@@ -52,7 +53,7 @@ public static class Log
                 if (File.Exists(file) && new FileInfo(file).Length > 2_000_000) File.Move(file, file + ".1", true);
                 var line = detail == null
                     ? JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult })
-                    : JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult, detail = detail.Length > 120 ? detail[..120] : detail });
+                    : JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult, detail = Truncate(Scrub(detail)) });
                 File.AppendAllText(file, line + Environment.NewLine);
             }
             catch (IOException) { }

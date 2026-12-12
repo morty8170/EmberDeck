@@ -29,7 +29,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `github-history.json` | Ein Wert pro Tag mit Sternen und Downloads der Repositories in deinen GitHub-Widgets | Benutzerprofil |
 | `notifications.json` | Mitteilungsverlauf (Titel, Text, Quelle) | Benutzerprofil |
 | `pending-requests.json` | Offene Freigaben von Codex/Claude mit der **genauen Aktion** (Befehle, Dateipfade), damit du weißt, was du freigibst; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
-| `emberdeck.log` | Fehlertyp, Bereich, Zeit; keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
+| `emberdeck.log` | Fehlertyp, Bereich, Zeit, höchstens ein kurzes technisches Detail (Pfade, Benutzername, E-Mail-Adressen und tokenartige Zeichenfolgen entfernt); keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
 | `updates\` | Installer, Prüfsummenliste und Signatur eines von dir gestarteten Updates; das nächste Update ersetzt sie | Benutzerprofil |
 | `backgrounds\`, `backgrounds.json` | Kopien gewählter Hintergrundbilder/-videos, Pfad des Diashow-Ordners | Benutzerprofil |
 | `artwork\`, `discord-icons\`, `media-last.json` | Spielcover, Discord-Symbole, zuletzt gespielte Medienquelle (Cache) | Benutzerprofil |
