@@ -1,0 +1,99 @@
+/* Themes (backgrounds, card styles, fonts), theme gallery, widget settings look, hotkeys, profiles, PC actions. */
+/* ===== Themes: own backgrounds, card styles, fonts (0.8.0) ===== */
+.app { font-family: var(--font-family, "Segoe UI Variable", "Segoe UI", sans-serif); }
+.app .clock-digits { font-family: var(--clock-font, inherit); }
+.dashboard-wallpaper::after { z-index: 2; }
+.dashboard-wallpaper .wall-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: 0; display: block;
+  filter: brightness(var(--wall-brightness, .9)) blur(var(--wall-blur, 0px)); transform: scale(var(--wall-zoom, 1)); }
+.dashboard-wallpaper .wall-media.previous { z-index: 0; }
+.dashboard-wallpaper .wall-media.current { z-index: 1; animation: wall-fade 1.4s ease both; }
+.dashboard-wallpaper .wall-frame { pointer-events: none; background: #000; }
+.dashboard-wallpaper .wall-cover { filter: blur(42px) brightness(calc(var(--wall-brightness, .9) * .75)) saturate(1.3); transform: scale(1.25); }
+@keyframes wall-fade { from { opacity: 0; } to { opacity: 1; } }
+.reduce-motion .dashboard-wallpaper .wall-media.current { animation: none; }
+
+/* Card styles: glass (default), solid, clear, outline. Per widget (data-card) or for all (data-cards on .app). */
+.app .widget.glass-surface[data-card=solid], .app[data-cards=solid] .widget.glass-surface:not([data-card]) {
+  background: linear-gradient(145deg, #ffffff08, transparent 60%), #121925f2; backdrop-filter: none; }
+.app .widget.glass-surface[data-card=clear], .app[data-cards=clear] .widget.glass-surface:not([data-card]) {
+  background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; }
+.app .widget.glass-surface[data-card=outline], .app[data-cards=outline] .widget.glass-surface:not([data-card]) {
+  background: #00000038; border: 1px solid color-mix(in srgb, var(--accent) 42%, #ffffff1a); box-shadow: none; backdrop-filter: none; }
+.app .widget.glass-surface:is([data-card=solid], [data-card=clear], [data-card=outline])::before,
+.app:is([data-cards=solid], [data-cards=clear], [data-cards=outline]) .widget.glass-surface:not([data-card])::before { opacity: 0; }
+.app .widget.glass-surface[data-card=glass] { background: var(--pane-fill); border: var(--pane-edge); box-shadow: var(--pane-depth); backdrop-filter: var(--glass-lens); }
+.grid-stack:not(.editing) .widget.no-title .widget-drag-handle { display: none; }
+.grid-stack:not(.editing) .widget.no-title .widget-body { padding-top: 14px; }
+
+/* Theme gallery and background sources in the settings. */
+.theme-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.theme-choice { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 6px 10px; border-radius: 16px; background: #ffffff08; border: 1px solid #ffffff1c; text-align: left; min-height: 56px; }
+.theme-choice.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.theme-swatch { position: relative; height: 74px; border-radius: 11px; overflow: hidden; display: block; background: #0b111c; }
+.theme-swatch .background-art { width: 100%; height: 100%; }
+.theme-swatch > i { position: absolute; left: 10px; bottom: 10px; width: 46%; height: 26px; border-radius: 8px; border: 1px solid #ffffff40; background: #ffffff1a; }
+.theme-swatch > b { position: absolute; right: 10px; top: 10px; width: 18px; height: 18px; border-radius: 50%; }
+.theme-choice strong { padding: 0 4px; font-size: calc(14px * var(--font-scale)); }
+.theme-choice small { padding: 0 4px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.theme-actions, .media-sources { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.theme-actions button, .media-sources button { min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.mode-theme-list { display: grid; gap: 8px; }
+.mode-theme-row { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); align-items: center; gap: 10px; }
+.mode-theme-row select { min-height: 48px; }
+.wallpaper-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; max-height: 52vh; overflow-y: auto; padding: 2px; }
+.wallpaper-item { position: relative; padding: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: #ffffff0a; border: 1px solid #ffffff1c; }
+.wallpaper-item.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+.wallpaper-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wallpaper-item > span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 5px; text-align: left; font-size: calc(12px * var(--font-scale)); background: linear-gradient(transparent, #000c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wallpaper-item > em { position: absolute; right: 6px; top: 6px; padding: 2px 7px; border-radius: 8px; font-style: normal; font-size: calc(11px * var(--font-scale)); background: #000a; color: #f1e8e2; }
+.wallpaper-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+.wallpaper-filter input { flex: 1 1 200px; }
+.font-list { max-height: 40vh; overflow-y: auto; display: grid; gap: 6px; }
+.font-list button { min-height: 50px; padding: 6px 12px; text-align: left; border-radius: 12px; background: #ffffff08; border: 1px solid #ffffff16; font-size: calc(18px * var(--font-scale)); }
+.font-list button.selected { border-color: var(--accent); }
+.style-chips .chip-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 4px; vertical-align: -2px; }.theme-own-actions { position: absolute; right: 10px; top: 10px; display: flex; gap: 4px; }
+.theme-own-actions .icon-button { width: 44px; min-width: 44px; height: 44px; background: #000a; border-radius: 12px; }
+.theme-swatch > b { left: 10px; right: auto; }
+.widget-style-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 12px; }
+.widget-style-row .accent-dot { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #ffffff30; padding: 0; }
+.widget-style-row .accent-dot[aria-pressed=true] { border-color: #fff; }
+/* Widget settings: the look every widget has comes after its own options, as a section that opens on demand. */
+.widget-section { margin: 10px 0 12px; padding: 0 14px; border-radius: 16px; background: #ffffff08; border: 1px solid #ffffff14; }
+.widget-section[open] { padding-bottom: 10px; }
+.widget-section > summary { gap: 10px; flex-wrap: wrap; min-height: 56px; padding: 10px 0; color: #f4ece8; font-size: calc(15px * var(--font-scale)); }
+.widget-section > summary small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.widget-section-chevron { flex: none; color: var(--accent); transition: transform .15s; }
+.widget-section[open] > summary .widget-section-chevron { transform: rotate(90deg); }
+/* ===== Hotkeys, profiles, PC actions (0.8.0) ===== */
+.hotkey-list { display: grid; gap: 6px; margin: 10px 0; }
+.hotkey-row { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(150px, 220px) auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 14px; background: #ffffff06; }
+.hotkey-row.problem { box-shadow: inset 0 0 0 1px #ff9b8f80; }
+.hotkey-name { font-size: calc(15px * var(--font-scale)); }
+.hotkey-combo { min-height: 46px; padding: 6px 12px; border-radius: 12px; background: #ffffff0d; border: 1px solid #ffffff22; font-variant-numeric: tabular-nums; font-weight: 600; }
+.hotkey-combo.recording { border-color: var(--accent); color: var(--accent); animation: live-pulse-border 1.2s ease-in-out infinite; }
+@keyframes live-pulse-border { 50% { border-color: transparent; } }
+.hotkey-state { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.hotkey-row.problem .hotkey-state { color: #ff9b8f; }
+.profile-slots { display: grid; gap: 8px; margin: 8px 0; }
+.profile-slot { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 12px; border-radius: 14px; background: #ffffff07; border: 1px solid #ffffff14; }
+.profile-slot.active { border-color: var(--accent); }
+.profile-slot > strong, .profile-slot > input { flex: 1; min-width: 0; }
+.profile-slot > small { color: var(--accent); font-weight: 600; }
+.profile-slot svg { color: var(--accent); flex-shrink: 0; }
+.backup-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.backup-list button { min-height: 46px; display: flex; align-items: center; gap: 6px; }
+.app .tile-grid.power-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+@container deck-widget (max-aspect-ratio: 1/1) { .app .tile-grid.power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); } }
+/* Short PC-actions widget: icon and name only, so nothing is cut off. */
+@container deck-widget (max-height: 240px) { .app .tile-grid.power-grid .deck-tile-text small { display: none; } }
+/* Six tiles side by side: a lower ceiling for the names, so long German ones fit whole on large cards too. */
+.app .tile-grid.power-grid .deck-tile-text strong { font-size: calc(clamp(13px, min(9cqw, 13cqh), 22px) * var(--font-scale)); }
+.app .deck-tile.power-shutdown .deck-tile-icon, .app .deck-tile.power-restart .deck-tile-icon { color: #ff9b8f; }
+.power-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.power-confirm button { min-height: 60px; font-size: calc(17px * var(--font-scale)); }
+.primary-button.danger { background: #e8665a; color: #fff; }.stat-picker { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.stat-pick { display: flex; align-items: center; gap: 2px; border-radius: 14px; background: #ffffff07; border: 1px solid #ffffff18; padding: 2px; }
+.stat-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.stat-pick > button[role=switch] { min-height: 46px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; }
+.stat-pick .icon-button { width: 44px; min-width: 44px; height: 44px; }
+.standby-side { grid-template-rows: none !important; grid-auto-rows: minmax(0, 1fr); }

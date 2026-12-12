@@ -1,6 +1,6 @@
 /* Newer widgets and dialogs: analog clock, notes, checklists, picture frame, sleep timer, drives, batteries, power plans,
    news, markets, GitHub, Steam friends, Spotify, Discord text channels, game library and online services.
-   Same tokens as styles.css; every literal colour follows the active theme through the build step. Sizes follow the card
+   Same tokens as base.css; every literal colour follows the active theme through the build step. Sizes follow the card
    (container queries on deck-widget) and --font-scale. */
 
 /* ---------- shared ---------- */
@@ -546,7 +546,7 @@
 .discord-text.off .discord-text-actions { display: inline-flex; align-items: center; gap: 6px; }
 .discord-text.off .muted { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 900px) { .discord-side:has(> .discord-text-card.off) { grid-template-rows: minmax(0, 1fr) minmax(110px, auto); } }
-/* Portrait panels: quick join and text channels below the call, over the full width (styles.css). */
+/* Portrait panels: quick join and text channels below the call, over the full width (views.css). */
 @media (orientation: portrait) and (max-width: 900px) {
   .discord-side:has(> .discord-text-card.off) { grid-template-rows: minmax(0, 1fr) minmax(132px, auto); }
   .discord-side:has(> .discord-text-card:not(.off)) { grid-template-rows: minmax(0, .7fr) minmax(0, 1.3fr); }

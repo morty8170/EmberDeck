@@ -1,0 +1,167 @@
+/* Single-switch tiles and PC controls, the mixer as a desk, the Discord voice channel. */
+/* ===== Tiles: single switch widgets (Lautstärke, Mikro stumm, Nicht stören, OLED-Schutz) and the PC controls ===== */
+/* PC actions too: every tile names itself, and on a 2-row card the title row left 28 px tiles on 800 x 480. */
+.grid-stack:not(.editing) :is([data-widget-kind=volume], [data-widget-kind=micmute], [data-widget-kind=dnd], [data-widget-kind=oled], [data-widget-kind=power]) .widget-drag-handle { display: none; }
+.app .grid-stack.editing :is([data-widget-kind=volume], [data-widget-kind=micmute], [data-widget-kind=dnd], [data-widget-kind=oled], [data-widget-kind=power]) .widget-drag-handle {
+  position: absolute; inset: 0 0 auto; z-index: 4; background: linear-gradient(180deg, #221e25f2, #221e25c8); border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+.app .widget-body:has(> .deck-tile.solo), .app .widget-body:has(> .oled-content), .app .widget-body:has(> .tile-grid) { padding: 0; }
+.app .deck-tile {
+  position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0;
+  border-radius: 18px; border: 1px solid #fff4de27; background: #ffffff09; color: #f4ece8; overflow: hidden;
+  container: tile / size; transition: background .15s, border-color .15s;
+}
+.app .deck-tile.solo { border: 0; border-radius: calc(var(--card-radius) - 1px); background: transparent; }
+.app .deck-tile:active { background: #fff3dc24; }
+.app .deck-tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 21%, transparent); }
+.app .deck-tile:disabled { opacity: .72; }
+.app .deck-tile-inner {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(4px, 6cqh, 12px); padding: clamp(6px, 7cqh, 16px) 12px; text-align: center; box-sizing: border-box;
+}
+.app .deck-tile:has(.deck-tile-level) .deck-tile-inner { padding-bottom: clamp(14px, 12cqh, 26px); }
+.app .deck-tile-icon { display: grid; place-items: center; color: var(--accent); flex-shrink: 0; }
+.app .deck-tile-icon svg { width: clamp(22px, min(26cqh, 22cqw), 58px); height: clamp(22px, min(26cqh, 22cqw), 58px); }
+.app .deck-tile.on .deck-tile-icon { color: #fff4e6; }
+.app .deck-tile .deck-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; }
+/* Up to two balanced lines: English labels ("Do not disturb") are longer than the German ones. */
+.app .deck-tile .deck-tile-text strong { font-size: calc(clamp(13px, min(10cqw, 13cqh), 26px) * var(--font-scale)); font-weight: 650; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-wrap: balance; overflow-wrap: break-word; }
+/* A title with shorter wordings (PC actions in a group): one line, the longest wording that fits. */
+.app .deck-tile .deck-tile-text strong .fit-label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .deck-tile .deck-tile-text small { font-size: calc(clamp(12px, min(8cqw, 10.5cqh), 19px) * var(--font-scale)); line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .deck-tile-level { position: absolute; left: clamp(12px, 8cqw, 20px); right: clamp(12px, 8cqw, 20px); bottom: clamp(8px, 7cqh, 16px); height: 5px; border-radius: 3px; background: #ffffff16; overflow: hidden; }
+.app .deck-tile-level > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+/* Flat, wide tiles: icon beside the text (narrow flat tiles keep the stacked layout, it needs less width). */
+@container tile (max-height: 104px) and (min-width: 170px) {
+  .app .deck-tile-inner { flex-direction: row; justify-content: center; gap: 10px; text-align: left; padding: 6px 10px; }
+  .app .deck-tile:has(.deck-tile-level) .deck-tile-inner { padding-bottom: 14px; }
+  .app .deck-tile-icon svg { width: clamp(20px, 34cqh, 34px); height: clamp(20px, 34cqh, 34px); }
+  .app .deck-tile .deck-tile-text strong { font-size: calc(clamp(13px, min(8cqw, 19cqh), 22px) * var(--font-scale)); }
+  .app .deck-tile .deck-tile-text small { font-size: max(12px, calc(clamp(11px, min(6.5cqw, 16cqh), 17px) * var(--font-scale))); }
+}
+/* PC controls: one row on wide cards, 2 × 2 otherwise. */
+.app .tile-grid { height: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(6px, 1.2cqw, 10px); padding: clamp(8px, 8.3cqh, 16px); box-sizing: border-box; }
+@container deck-widget (max-aspect-ratio: 2/1) { .app .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); } }
+/* OLED card: the tile fills the card; the emergency key hint only when there is room. */
+.app .widget .oled-content { height: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.app .widget .oled-content > .deck-tile { flex: 1 1 auto; min-height: 0; }
+.app .widget .oled-content > .oled-hint { padding: 0 16px 14px; text-align: center; color: var(--muted); font-size: calc(clamp(11px, 2.6cqw, 15px) * var(--font-scale)); }
+@container deck-widget (max-height: 229px) { .app .widget .oled-content > .oled-hint { display: none; } }
+
+/* ===== Mixer as a desk: one vertical fader per channel ===== */
+.mixer-board { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+.mix-strips { display: flex; gap: 10px; flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; scroll-snap-type: x proximity; }
+.dialog .mix-strips { flex: none; height: clamp(280px, 54vh, 430px); }
+.mix-strip {
+  flex: 1 0 92px; max-width: 132px; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 10px;
+  padding: 12px 10px; border-radius: 18px; background: #ffffff07; border: 1px solid #ffffff12; scroll-snap-align: start;
+}
+.mix-strip.kind-output { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 7%, #ffffff05); }
+.fader { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.fader > output { font-size: calc(18px * var(--font-scale)); font-weight: 650; font-variant-numeric: tabular-nums; color: #fff8f1; line-height: 1; }
+.fader > output small { font-size: .62em; font-weight: 500; margin-left: 1px; color: #d9ccd4; }
+.fader-hit { flex: 1 1 auto; min-height: 60px; width: 100%; display: flex; justify-content: center; touch-action: none; cursor: pointer; border-radius: 16px; outline-offset: 2px; }
+.fader-track { position: relative; width: clamp(40px, 60%, 58px); height: 100%; border-radius: 16px; background: #ffffff14; overflow: hidden; box-shadow: inset 0 1px 0 #ffffff1a; }
+.fader-fill { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, #fff5ed), color-mix(in srgb, var(--accent) 66%, #fff5ed)); }
+.fader-knob { position: absolute; left: 10px; right: 10px; height: 4px; border-radius: 2px; background: #31261bb0; transform: translateY(50%); pointer-events: none; }
+.mix-strip.muted .fader-fill { background: #8a818a; }
+.mix-strip.muted .fader > output { color: #a99fa7; }
+.fader.disabled { opacity: .6; }
+.app .mix-strip .mix-mute { width: 100%; min-width: 0; height: 48px; border-radius: 14px; }
+.app .mix-strip .mix-mute[aria-pressed=true] { background: #ef6a5e2e; border-color: #ef6a5e80; color: #ffb0a6; }
+.mix-name { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; font-size: calc(14px * var(--font-scale)); font-weight: 600; line-height: 1.2; color: #f1e6e1; overflow: hidden; }
+.mix-title { max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mix-title.long { -webkit-line-clamp: 3; }
+/* Fixed name height so all faders line up like on a mixing desk. */
+.mix-name { height: 3.6em; justify-content: flex-start; }
+.mix-name small { display: block; font-size: calc(12px * var(--font-scale)); font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* In a card the channels share the width; below 80 px per channel the row scrolls sideways
+   (narrower strips would break names mid-word). */
+.app .widget .mix-strips { gap: 8px; }
+.app .widget .mix-strip { flex: 1 1 0; min-width: 80px; max-width: 132px; padding: 10px 6px; gap: 8px; }
+.app .widget .mix-name { font-size: calc(13px * var(--font-scale)); }
+/* Flat mixer cards: the name stays (one line), the mute button goes (the grey fill still shows a muted channel). */
+@container deck-widget (max-height: 330px) {
+  .app .widget .mix-strip { grid-template-rows: minmax(0, 1fr) auto; }
+  .app .widget .mix-strip .mix-mute { display: none; }
+  .app .widget .mix-strip .mix-name { height: 1.2em; font-size: calc(12px * var(--font-scale)); }
+  .app .widget .mix-strip .mix-title { -webkit-line-clamp: 1; }
+  .app .widget .mix-strip .mix-name small { display: none; }
+  .app .widget .fader > output { font-size: calc(15px * var(--font-scale)); }
+}
+.mixer-devices { display: flex; flex-direction: column; gap: 8px; }
+.mixer-devices .mixer-settings { align-self: flex-start; margin-top: 8px; min-height: 48px; }
+
+/* ===== Discord voice channel: everyone as an avatar, a green ring for whoever is speaking ===== */
+.app .discord-panel.in-call .discord-room { padding: 12px; }
+.discord-call-head span.talking { color: #7ee0a1; font-weight: 600; }
+.voice-grid { --avatar: 64px; list-style: none; margin: 0; padding: 4px 2px; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--avatar) + 30px), 1fr)); gap: 12px 6px; align-content: start; }
+.app .widget .voice-grid { --avatar: clamp(40px, 12cqw, 72px); }
+.app .widget .voice-grid.medium { --avatar: clamp(36px, 9cqw, 58px); }
+.app .widget .voice-grid.dense { --avatar: clamp(30px, 7cqw, 46px); gap: 8px 4px; }
+.voice-member { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.voice-avatar { position: relative; width: var(--avatar); height: var(--avatar); flex-shrink: 0; border-radius: 50%; background: #5865f238; color: #dfe1ff;
+  display: grid; place-items: center; font-weight: 650; font-size: calc(var(--avatar) * .34); box-shadow: 0 0 0 2px #ffffff10; transition: box-shadow .12s ease-out; }
+.voice-avatar > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.voice-member.speaking .voice-avatar { box-shadow: 0 0 0 3px #23a55a, 0 0 18px #23a55aa6; }
+.voice-member.muted .voice-avatar > img, .voice-member.muted .voice-avatar > span:first-child { opacity: .55; }
+.voice-badge { position: absolute; right: -4px; bottom: -4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #2b2027; border: 2px solid #1b171c; color: #f0857b; }
+.voice-name { max-width: 100%; font-size: calc(clamp(12px, 3cqw, 16px) * var(--font-scale)); line-height: 1.2; color: #e9dfe2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voice-member.speaking .voice-name { color: #7ee0a1; }
+.app .widget .voice-grid.dense .voice-name { font-size: calc(12px * var(--font-scale)); }
+@media (prefers-reduced-motion: reduce) { .voice-avatar { transition: none; } }
+/* Fitted voice grid (cards): JS picks avatar size and columns so everybody fits; centred in the box. */
+.app .voice-grid.fitted { justify-content: center; padding: 6px 0; }
+.app .voice-grid.fitted.fits { min-height: 100%; align-content: center; box-sizing: border-box; }
+.app .voice-grid.fitted .voice-name { font-size: calc(clamp(11px, var(--avatar) * .25, 16px) * var(--font-scale)); }
+.app .voice-grid.no-names .voice-name { display: none; }
+.app .voice-grid.no-names { gap: 8px 6px; }
+.voice-grid.fitted .voice-badge { width: clamp(16px, calc(var(--avatar) * .36), 24px); height: clamp(16px, calc(var(--avatar) * .36), 24px); right: -3px; bottom: -3px; }
+/* Flat Discord cards during a call: icon-only buttons and a one-line head so the people get the room. */
+@container deck-widget (max-height: 320px) {
+  .app .widget .discord-panel.in-call { gap: 8px; }
+  .app .widget .discord-panel.in-call .discord-switches button { min-height: 44px; padding: 4px; flex-direction: row; }
+  .app .widget .discord-panel.in-call .discord-switches button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app .widget .discord-call-head .discord-avatar { width: 36px; height: 36px; border-radius: 12px; }
+  .app .widget .discord-call-head .discord-avatar svg { width: 20px; height: 20px; }
+  .app .widget .discord-call-head > div:last-child > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app .widget .discord-panel.in-call .discord-room { padding: 4px 8px; }
+}
+/* Very flat cards: head ("Spricht: …") and buttons only; the avatars need more room than there is. */
+@container deck-widget (max-height: 200px) {
+  .app .widget .discord-call-head .discord-avatar { display: none; }
+  .app .widget .discord-call-head strong { font-size: calc(15px * var(--font-scale)); }
+  .app .discord-panel.compact.in-call:has(> .discord-room) { grid-template-rows: auto auto; align-content: space-between; }
+  .app .widget .discord-panel.in-call > .discord-room { display: none; }
+}
+/* Smallest cards: the buttons only (the header still names the card). */
+@container deck-widget (max-height: 150px) {
+  .app .widget .discord-panel.in-call > .discord-call-head { display: none; }
+  .app .discord-panel.compact.in-call:has(> .discord-room) { grid-template-rows: auto; align-content: end; }
+}
+/* The panel column may shrink: a long "Spricht: …" line must not widen the card's content. */
+.app .discord-panel.compact { grid-template-columns: minmax(0, 1fr); }
+.app .discord-call-head, .app .discord-call-head > div:last-child { min-width: 0; }
+.app .discord-call-head > div:last-child > * { overflow: hidden; text-overflow: ellipsis; }
+.app .discord-call-head span.talking { white-space: nowrap; }
+/* Flat mixer cards on small panels: shorter faders, smaller numbers. */
+@container deck-widget (max-height: 200px) {
+  .app .widget .fader-hit { min-height: 30px; }
+  .app .widget .fader { gap: 4px; }
+  .app .widget .fader > output { font-size: calc(13px * var(--font-scale)); }
+  .app .widget .mix-strip { padding: 6px 4px; gap: 4px; border-radius: 14px; }
+}
+/* Smallest mixer cards: the fill shows the level, the number would push the name onto the fader. */
+@container deck-widget (max-height: 160px) {
+  .app .widget .fader > output { display: none; }
+}
+/* Short tiles: the percentage already says it; the level bar would cover the text. */
+@container tile (max-height: 104px) {
+  .app .deck-tile-level { display: none; }
+  .app .deck-tile:has(.deck-tile-level) .deck-tile-inner { padding-bottom: 6px; }
+}
+/* Very small tiles: icon only; the name stays available to screen readers. */
+@container tile (max-width: 104px) {
+  .app .deck-tile .deck-tile-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app .deck-tile-icon svg { width: clamp(20px, 42cqmin, 34px); height: clamp(20px, 42cqmin, 34px); }
+}

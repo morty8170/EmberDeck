@@ -1,10 +1,9 @@
 // Widget size rules in the stylesheets (the component tests have no layout, the measured values come from the showcase
 // size runs): touch targets in cards stay at 44 px, small texts keep a 12 px floor, the AI Development button stays.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readStyles } from "./test/styles";
 
-const css = ["styles.css", "features.css"].map((file) => readFileSync(join(__dirname, file), "utf8")).join("\n");
+const css = readStyles();
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Bodies of every rule whose selector list contains exactly this selector. */
 const bodies = (selector: string) => [...css.matchAll(new RegExp(`(?:^|[},\\n])\\s*${escape(selector)}\\s*(?:,[^{]*)?\\{([^}]*)\\}`, "g"))].map((m) => m[1]);

@@ -1,0 +1,242 @@
+/* Touch volume bars, media player, game card, development card, notification tools, Discord panel and
+   channel picker. */
+/* Shared touch volume bars and media presentation. */
+.app .volume-bar { position: relative; display: block; width: 100%; min-width: 90px; }
+.app .volume-bar .touch-slider { width: 100%; height: 56px; margin: 0; cursor: ew-resize; }
+.app .volume-bar .touch-slider::-webkit-slider-runnable-track {
+  height: 52px; border-radius: 16px;
+  background: linear-gradient(90deg, color-mix(in srgb,var(--accent) 72%,#fff5ed) 0%, color-mix(in srgb,var(--accent) 72%,#fff5ed) var(--slider-fill), #ffffff15 var(--slider-fill), #ffffff15 100%);
+  box-shadow: inset 0 1px 0 #ffffff25, inset 0 -1px 0 #00000014;
+}
+.app .volume-bar .touch-slider::-webkit-slider-thumb { width: 5px; height: 24px; margin-top: 14px; border: 0; border-radius: 4px; background: #fff9efb0; box-shadow: none; }
+.volume-bar output { color: #fff8f1; position: absolute; right: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: calc(17px * var(--font-scale)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.app .audio-controls { display: flex; align-items: center; gap: 10px; }
+.app .audio-controls > .icon-button { position: static; flex-shrink: 0; width: 52px; min-width: 52px; height: 56px; border-radius: 16px; background: #ffffff0a; }
+.audio-row .audio-caption { min-height: 28px; padding: 0; }
+.audio-caption > span:first-child { font-size: calc(14px * var(--font-scale)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.audio-caption > span:last-child { display: none; }
+.quick-control-label strong { display: none; }
+.app .quick-control.volume-control { align-items: end; gap: 8px; }
+.volume-control .icon-button { min-width: 52px; width: 52px; height: 56px; background: #ffffff09; border-radius: 16px; margin: 0; }
+.volume-control .icon-button svg { width: 24px; }
+.mixer-content { justify-content: flex-start; gap: 18px; overflow-y: auto; }
+.mixer-content .app-audio { display: flex; flex-direction: column; gap: 12px; }
+.audio-row { flex-shrink: 0; }
+.app .mixer-content .mixer-settings { margin-top: auto; min-height: 48px; }
+.media-player { height: 100%; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.media-record { display: grid; grid-template-columns: minmax(0,40%) minmax(0,1fr); align-items: center; gap: clamp(12px,4cqw,26px); min-height: 0; }
+.media-art { aspect-ratio: 1; width: 100%; min-height: 0; border-radius: clamp(12px,4cqw,22px); overflow: hidden; display: grid; place-items: center; background: linear-gradient(145deg,#fff1ce1d,#452d392e); color: var(--accent); box-shadow: 0 12px 24px #100b182e; }
+.media-art img { width: 100%; height: 100%; object-fit: cover; }
+.media-title { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.media-title strong { font-size: calc(clamp(16px,5.2cqw,28px) * var(--font-scale)); line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.media-title span { font-size: calc(clamp(12px,3.8cqw,18px) * var(--font-scale)); line-height: 1.3; color: #e7d9de; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.media-title small { color: var(--muted); line-height: 1.4; }
+.media-buttons { display: flex; justify-content: center; align-items: center; gap: 14px; flex-shrink: 0; }
+.media-buttons .icon-button { width: 52px; min-width: 52px; height: 52px; }
+.media-buttons .play-button { width: 58px; min-width: 58px; height: 58px; background: #fff2df; color: #36222a; border-radius: 50%; display: grid; place-items: center; }
+.media-buttons button[aria-pressed=true] { color: var(--accent); background: #ffffff12; }
+ .media-player-large { display: grid; grid-template-rows: minmax(0,1fr) 54px 58px; align-items: center; gap: 12px; }
+.media-player-large .media-record { grid-template-columns: minmax(0,1fr) minmax(0,1fr); justify-items: start; text-align: left; gap: 20px; }
+.media-player-large .media-art { width: min(44cqw,38cqh); max-height: none; }
+.media-player-large .media-title strong { font-size: calc(clamp(19px,4.6cqw,30px) * var(--font-scale)); }
+.media-player-large .media-title { max-width: 100%; }
+.media-player-large .media-buttons { gap: clamp(10px,4cqw,24px); }
+.media-timeline { flex-shrink: 0; width: 100%; }
+.media-timeline > div:last-child { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+.media-timeline .touch-slider { height: 26px; min-height: 26px; }
+.media-timeline .touch-slider::-webkit-slider-runnable-track { height: 5px; }
+.media-timeline .touch-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -3.5px; }
+.media-rest { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; text-align: center; color: #e4d8df; }
+.media-rest-art { width: min(42%,120px); aspect-ratio: 1; display: grid; place-items: center; background: linear-gradient(135deg,#ffffff10,#ffffff03); border: 1px solid #ffffff0c; border-radius: 20px; color: #d3b9bb; }
+.media-rest-art svg { width: 42%; height: 42%; }
+.media-rest > strong { font-size: calc(14px * var(--font-scale)); font-weight: 500; }
+.media-rest > span { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
+.app .widget-body:has(.media-player) { padding: 0 16px 16px; }
+.app .widget-body:has(.media-rest) { padding: 0 16px 16px; }
+@container (max-height: 230px) {
+  .app .media-player-small { gap: 5px; }
+  .media-player-small .media-record { grid-template-columns: minmax(0,37%) minmax(0,1fr); }
+  .media-player-small .media-art { max-width: 108px; }
+  .media-player-small .media-buttons { gap: 8px; }
+  .media-player-small .media-buttons button { width: 46px; min-width: 46px; height: 46px; }
+}
+.app .widget[data-material]:has(.game-card) .widget-body { padding: 0; }
+.game-card { position: relative; width: 100%; height: 100%; min-height: 0; display: flex; align-items: end; overflow: hidden; background: linear-gradient(145deg,#39303a,#181b25); }
+.game-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.game-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg,#11141ef5, #171a2222 75%); }
+.game-caption { position: relative; z-index: 1; padding: clamp(18px,5cqw,32px); }
+.game-caption > span { display: flex; gap: 9px; align-items: center; font-size: calc(14px * var(--font-scale)); color: #e8c9b0; }
+.game-caption h2 { font-size: calc(clamp(25px,7cqw,44px) * var(--font-scale)); margin: 12px 0; line-height: 1.05; }
+.game-caption p { color: #d8cfd8; font-size: calc(14px * var(--font-scale)); line-height: 1.5; }
+.game-caption small { display: block; font-size: calc(11px * var(--font-scale)); color: #bbb2c0; margin-top: 20px; }
+.development-card { height: 100%; display: flex; flex-direction: column; gap: 16px; overflow: auto; }
+.development-status { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.development-status > span:last-child { color: var(--muted); font-size: calc(13px * var(--font-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The task area takes the free height and clips; it never spills into the limits below (small Start widgets). */
+.development-task { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 9px; }
+.development-task > small, .development-task h3, .development-step { flex-shrink: 0; }
+.development-task > small { color: var(--accent); font-size: calc(12px * var(--font-scale)); }
+.development-task h3 { font-size: calc(clamp(18px,5cqw,28px) * var(--font-scale)); margin: 0; line-height: 1.2; }
+.development-step { font-size: calc(14px * var(--font-scale)); color: #e9d8c8; }
+.development-output { flex: 1; min-height: 0; overflow: auto; white-space: pre-wrap; line-height: 1.55; font-size: calc(14px * var(--font-scale)); color: #d2cbd8; }
+.development-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 14px; border-top: 1px solid #ffffff13; }
+.development-limits .rate-limit { min-width: 0; font-size: calc(13px * var(--font-scale)); }
+.development-card > button { display: flex; justify-content: space-between; flex-shrink: 0; min-height: 56px; }
+/* The open button always stays at the bottom of the card. Lower cards drop the reset lines of the limits first, then
+   the task text (the status line still names the session), then the limits (the Usage limits widget shows them). */
+.app .widget .development-card > button { flex: none; margin-top: auto; }
+@container deck-widget (max-height: 360px) {
+  .app .widget .development-card { gap: 10px; }
+  .app .widget .development-limits { padding-top: 10px; }
+  .app .widget .development-limits .limit-block > small { display: none; }
+}
+@container deck-widget (max-height: 330px) { .app .widget .development-task { display: none; } }
+@container deck-widget (max-height: 230px) { .app .widget .development-limits { display: none; } }
+.notification-tools { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 20px 0 12px; }
+.notification-tools h3 { margin: 0; }
+.notification-item > div { min-width: 0; flex: 1; }
+.notification-item > .icon-button { min-width: 56px; width: 56px; height: 56px; flex-shrink: 0; }
+.place-results { display: flex; flex-direction: column; gap: 7px; margin: 10px 0 20px; }
+.place-results > button { min-height: 64px; padding: 12px 16px; background: #ffffff0b; border: 1px solid #ffffff16; border-radius: 14px; text-align: left; }
+.place-results > button > span { display: block; font-size: calc(13px * var(--font-scale)); color: var(--muted); margin-top: 4px; }
+.place-results > button[aria-selected=true] { border-color: var(--accent); }
+.dock-order { display: flex; flex-direction: column; gap: 8px; margin: 18px 0; }
+.dock-order > div { display: flex; align-items: center; gap: 8px; background: #ffffff08; border-radius: 15px; padding: 6px 12px; }
+.dock-order strong { flex: 1; font-size: calc(15px * var(--font-scale)); }
+.dock-order button { min-width: 56px; min-height: 56px; font-size: calc(22px * var(--font-scale)); }
+.deck-dock .touch-action { overflow: hidden; }
+.deck-dock .touch-action span { overflow: hidden; text-overflow: ellipsis; }
+.discord-panel { display: flex; height: 100%; flex-direction: column; gap: 18px; overflow-y: auto; }
+.discord-profile { display: flex; align-items: center; gap: 13px; }
+.discord-avatar { width: 52px; height: 52px; flex-shrink: 0; border-radius: 17px; background: #747aec27; color: #b7b9ff; display: grid; place-items: center; }
+.discord-profile > div:last-child { min-width: 0; }
+.discord-profile strong { font-size: calc(21px * var(--font-scale)); display: block; }
+.discord-profile span { color: var(--muted); font-size: calc(13px * var(--font-scale)); margin-top: 4px; display: block; }
+.discord-room { padding: 16px; border-radius: 17px; background: #ffffff09; border: 1px solid #ffffff13; }
+.discord-room > small { font-size: calc(12px * var(--font-scale)); color: #c7b9cf; display: block; margin-bottom: 7px; }
+.discord-room > strong { font-size: calc(22px * var(--font-scale)); }
+.voice-people { display: flex; flex-direction: column; gap: 9px; margin-top: 17px; }
+.voice-people > div { display: flex; gap: 10px; align-items: center; font-size: calc(15px * var(--font-scale)); }
+.person-initial { width: 36px; height: 36px; display: grid; place-items: center; background: #9696bd26; border-radius: 50%; font-size: calc(12px * var(--font-scale)); }
+.discord-switches { display: flex; gap: 8px; flex-wrap: wrap; }
+.discord-switches button { min-height: 64px; min-width: 110px; padding: 10px; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: #ffffff0c; border: 1px solid #ffffff18; border-radius: 15px; font-size: calc(14px * var(--font-scale)); }
+.discord-switches button[aria-pressed=true] { background: #7279de36; border-color: #b6baff70; }
+.discord-connect { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 20px; color: #d4ced9; font-size: calc(15px * var(--font-scale)); line-height: 1.5; }
+.discord-connect button { justify-content: center; }
+.discord-channels { display: flex; flex-direction: column; gap: 7px; }
+.discord-window-tools { margin-top: 24px; }
+summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; color: #d7cadf; }
+
+.dialog .media-player-large { min-height: 320px; }
+.app .media-player-large .media-title { justify-self: stretch; }
+@container (max-width: 430px) {
+  .app .media-player-large { gap: 8px; }
+  .app .media-player-large .media-record { grid-template-columns: minmax(0,1fr); justify-items: center; text-align: center; gap: 10px; }
+  .app .media-player-large .media-art { width: min(54cqw,26cqh); }
+  .app .media-player-large .media-title { justify-self: center; }
+}
+
+.app .volume-bar output { top: -20px; right: 2px; transform: none; font-size: calc(14px * var(--font-scale)); }
+.discord-panel.compact:has(>.discord-room) { display: grid; grid-template-rows: 52px minmax(100px,1fr) 64px; gap: 12px; overflow: hidden; }
+.discord-panel.compact .discord-room { min-height: 0; overflow-y: auto; padding: 12px 14px; }
+.discord-panel.compact .discord-room > strong { font-size: calc(19px * var(--font-scale)); }
+.discord-panel.compact .discord-switches { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.discord-panel.compact .discord-switches button { min-width: 0; font-size: calc(12px * var(--font-scale)); padding: 6px; }
+.voice-people { margin-top: 12px; }
+
+/* Discord: touch-sized server and voice channel picker. */
+.discord-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.discord-quick > button { min-height: 48px; padding: 6px 12px; display: flex; align-items: center; gap: 7px; flex: 1 1 auto; max-width: 100%; background: #ffffff0c; border: 1px solid #ffffff18; border-radius: 13px; font-size: calc(13px * var(--font-scale)); }
+.discord-quick > button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.discord-quick > .discord-pick { color: var(--accent); }
+.discord-browser { display: flex; flex-direction: column; gap: 18px; }
+.discord-browser h4 { margin: 0 0 9px; font-size: calc(13px * var(--font-scale)); font-weight: 600; color: #c7b9cf; letter-spacing: .02em; }
+.discord-servers { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.discord-servers > button { position: relative; min-height: 96px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; background: #ffffff09; border: 1px solid #ffffff14; border-radius: 16px; min-width: 0; }
+.discord-servers > button[aria-selected=true] { background: #7279de33; border-color: #b6baffa0; }
+.server-initials { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; background: #747aec2e; color: #d6d8ff; font-weight: 650; font-size: calc(15px * var(--font-scale)); }
+.server-name { width: 100%; text-align: center; font-size: calc(12px * var(--font-scale)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.discord-servers .status-dot { position: absolute; top: 9px; right: 9px; }
+.discord-channel-list { display: flex; flex-direction: column; gap: 7px; }
+.discord-channel-list > button { min-height: 60px; padding: 8px 14px; display: flex; align-items: center; gap: 12px; text-align: left; background: #ffffff0a; border: 1px solid #ffffff15; border-radius: 15px; }
+.discord-channel-list > button > span:not(.server-initials) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.discord-channel-list strong { font-size: calc(15px * var(--font-scale)); font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.discord-channel-list small { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
+.discord-channel-list > button.active { border-color: #8fd9a8a0; background: #3fae6a1f; opacity: 1; }
+.discord-channel-list > button.active small { color: #9be3b4; }
+
+/* Media player: the record row is its own size container, so the cover always
+   uses the free height and width and is never clipped when the widget shrinks. */
+.app .media-player, .dialog .media-player { display: flex; flex-direction: column; justify-content: center; }
+.app .media-player .media-record, .dialog .media-player .media-record {
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start;
+  flex: 1 1 0; min-height: 0; container-type: size; text-align: left;
+  /* Size containment ignores content, so the record must stretch instead of shrinking to fit. */
+  align-self: stretch; width: 100%;
+  --art-size: min(42cqw, 100cqh);
+}
+.app .media-player .media-art, .dialog .media-player .media-art {
+  flex: 0 0 auto; width: var(--art-size); height: auto; max-width: none; max-height: none; aspect-ratio: 1;
+}
+.app .media-player .media-title, .dialog .media-player .media-title { flex: 1 1 0; min-width: 0; max-height: 100%; overflow: hidden; justify-self: auto; }
+.app .media-player-large .media-record, .dialog .media-player-large .media-record { gap: clamp(16px, 3cqw, 36px); --art-size: min(55cqw, 100cqh); }
+.app .media-player-large .media-art, .dialog .media-player-large .media-art { border-radius: clamp(14px, 2.4cqw, 28px); box-shadow: 0 18px 40px #0b07123d; }
+.app .media-player-large .media-title strong, .dialog .media-player-large .media-title strong { font-size: calc(clamp(20px, 4cqw, 34px) * var(--font-scale)); -webkit-line-clamp: 3; }
+.app .media-player-large .media-timeline, .app .media-player-large .media-buttons { flex: 0 0 auto; }
+.dialog .media-player-large { height: min(62vh, 560px); min-height: 320px; }
+@container (max-width: 430px) {
+  .app .media-player-large .media-record { flex-direction: column; justify-content: center; text-align: center; gap: 10px; --art-size: min(82cqw, calc(100cqh - 74px)); }
+}
+/* Short widgets: cover on the left at full body height, title and transport on the right. */
+@container deck-widget (max-height: 240px) {
+  .app .media-player-small {
+    display: grid; grid-template-columns: min(calc(100cqh - 64px), 34cqw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 12px; row-gap: 6px; align-items: center;
+  }
+  .app .media-player-small .media-record { display: contents; container-type: normal; }
+  .app .media-player-small .media-art { grid-column: 1; grid-row: 1 / span 2; width: 100%; }
+  .app .media-player-small .media-title { grid-column: 2; grid-row: 1; align-self: end; }
+  .app .media-player-small .media-buttons { grid-column: 2; grid-row: 2; justify-content: flex-start; gap: 4px; }
+  .app .media-player-small .media-buttons .icon-button { width: 44px; min-width: 44px; height: 44px; }
+  .app .media-player-small .media-buttons .play-button { width: 48px; min-width: 48px; height: 48px; }
+}
+/* Very short widgets: one title line and slightly smaller transport keep everything visible. */
+@container deck-widget (max-height: 170px) {
+  .app .media-player-small { grid-template-rows: auto auto; align-content: center; row-gap: 4px; }
+  .app .media-player-small .media-title strong { -webkit-line-clamp: 1; font-size: calc(14px * var(--font-scale)); }
+  .app .media-player-small .media-title span { font-size: calc(12px * var(--font-scale)); }
+  .app .media-player-small .media-buttons .icon-button { width: 42px; min-width: 42px; height: 42px; }
+  .app .media-player-small .media-buttons .play-button { width: 44px; min-width: 44px; height: 44px; }
+}
+@container deck-widget (max-height: 240px) and (max-width: 289px) {
+  .app .media-player-small { grid-template-columns: min(calc(100cqh - 64px), 28cqw) minmax(0, 1fr); column-gap: 10px; }
+}
+/* Narrow cards of any height (portrait panels, high scaling): the transport always fits in one row. "Previous" goes
+   first, then shuffle and repeat, then the library button; play, next and the heart stay. A class, not the button's
+   label: the label is translated (the old rule only worked in German). */
+@container deck-widget (max-width: 289px) {
+  .app .media-buttons { gap: 6px; }
+  .app .media-buttons :is(.media-prev, .media-shuffle, .media-repeat) { display: none; }
+}
+@container deck-widget (max-width: 179px) {
+  .app .media-buttons .media-heart { display: none; }
+}
+/* Narrow and short: no room for the cover beside the transport; title and buttons take the full width. */
+@container deck-widget (max-height: 240px) and (max-width: 229px) {
+  .app .media-player-small { grid-template-columns: minmax(0, 1fr); }
+  .app .media-player-small .media-art { display: none; }
+  .app .media-player-small :is(.media-title, .media-buttons) { grid-column: 1; }
+  /* The title keeps one full line: the artist line goes and the buttons get a little smaller. */
+  .app .media-player-small .media-title span { display: none; }
+  .app .media-player-small .media-buttons .icon-button { width: 40px; min-width: 40px; height: 40px; }
+  .app .media-player-small .media-buttons .play-button { width: 44px; min-width: 44px; height: 44px; }
+}
+@container deck-widget (max-width: 229px) {
+  .app .media-buttons .media-library { display: none; }
+  .app .media-buttons .icon-button { width: 44px; min-width: 44px; height: 44px; }
+  .app .media-buttons .play-button { width: 50px; min-width: 50px; height: 50px; }
+}
+/* Queried against the record container (widget width minus padding). */
+@container (max-width: 398px) {
+  .app .media-player-large .media-title { flex: 0 0 auto; align-items: center; max-width: 100%; }
+}

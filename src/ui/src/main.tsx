@@ -6,11 +6,7 @@ import { RootBoundary } from "./ErrorBoundary";
 import { call, nativeAvailable, setListenerErrorHandler } from "./bridge";
 import { createReporter } from "./errorReport";
 import { watchKeyboardFocus } from "./keyboardFocus";
-import "./styles.css";
-import "./themefx.css";
-import "./splash.css";
-import "./nowplaying.css";
-import "./features.css";
+import "./styles/index";
 
 // Interface errors are written to the host's log ("ui.error", throttled); without the host only to the console.
 const report = createReporter((entry) => {

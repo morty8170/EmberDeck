@@ -1,0 +1,120 @@
+/* Usage limits (a ring per window), media card without playback (weather), hints in the add-widget dialog. */
+/* ===== Usage limits: one card per agent, a ring per window (5 hours, week) =====
+   Ring sizes come from the card size (cqw/cqh of deck-widget minus the fixed parts around the ring). */
+.app .limits-widget { height: 100%; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.app .limits-agent { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; border-radius: 16px; background: #ffffff07; border: 1px solid #ffffff10; }
+.app .limits-agent h4 { margin: 0; text-align: center; font-size: calc(clamp(13px, 3.6cqw, 20px) * var(--font-scale)); font-weight: 650; color: #f1e6e1; white-space: nowrap; }
+.app .limits-gauges { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.app .limit-gauge { --ring: clamp(44px, min(calc((100cqw - 44px) / 4 - 18px), calc(100cqh - 160px)), 120px); min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.app .limits-widget.single .limit-gauge { --ring: clamp(44px, min(calc((100cqw - 64px) / 2 - 8px), calc(100cqh - 160px)), 150px); }
+.app .limit-ring { position: relative; width: var(--ring); height: var(--ring); flex-shrink: 0; }
+.app .limit-ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.app .limit-ring .track { stroke: #ffffff17; }
+.app .limit-ring .value { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .4s ease; }
+.app .limit-gauge.high .limit-ring .value { stroke: #f0b45c; }
+.app .limit-gauge.critical .limit-ring .value { stroke: #ef6a5e; }
+.app .limit-gauge.critical .limit-ring strong { color: #ffb0a6; }
+.app .limit-gauge.empty .limit-ring strong { color: #a99fa7; }
+.app .limit-ring strong { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--ring) * .3); font-weight: 700; font-variant-numeric: tabular-nums; color: #fff8f1; line-height: 1; }
+.app .limit-ring strong small { font-size: .55em; font-weight: 600; margin-left: 1px; color: #d9ccd4; }
+.app .limit-text { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.app .limit-text > span { font-size: calc(clamp(13px, 3cqw, 17px) * var(--font-scale)); font-weight: 600; color: #e9dfe2; white-space: nowrap; }
+.app .limit-text small { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; font-size: calc(clamp(12px, 2.6cqw, 15px) * var(--font-scale)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .limit-text small svg { flex-shrink: 0; opacity: .8; }
+.app .limit-label-short { display: none; }
+/* Old limits stay visible but dimmed, with their time in the corner (out of the layout flow, so no card grows). */
+.app .limits-agent, .development-limits { position: relative; }
+.app .limits-agent.stale .limits-gauges, .development-limits.stale .rate-limit { opacity: .62; }
+.app .limits-age { position: absolute; top: 4px; right: 10px; font-size: calc(11px * var(--font-scale)); line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.development-limits .limits-age { top: 1px; right: 0; }
+/* Tall and narrow: agents stacked. */
+@container deck-widget (max-aspect-ratio: 1/1) {
+  .app .limits-widget { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); }
+  .app .limit-gauge { --ring: clamp(28px, min(calc((100cqw - 64px) / 2 - 8px), calc((100cqh - 66px) / 2 - 108px)), 120px); }
+}
+/* Flat cards: one row per agent, the text beside the ring. */
+@container deck-widget (max-height: 229px) {
+  .app .limits-widget { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); gap: 8px; }
+  .app .limits-agent { flex-direction: row; align-items: center; gap: 12px; padding: 5px 12px; }
+  .app .limits-agent h4 { flex: 0 0 auto; width: 3.4em; text-align: left; }
+  .app .limits-agent .limits-age { display: none; }
+  .app .limits-gauges { flex: 1 1 auto; height: 100%; }
+  .app .limit-gauge { --ring: clamp(28px, calc((100cqh - 64px) / 2 - 10px), 76px); flex-direction: row; justify-content: flex-start; gap: 10px; }
+  .app .limits-widget.single .limit-gauge { --ring: clamp(28px, calc(100cqh - 84px), 96px); }
+  .app .limit-text { align-items: flex-start; text-align: left; }
+}
+/* Flat and narrow: short labels ("5 h", "Wo."), no reset symbol. */
+@container deck-widget (max-height: 229px) and (max-width: 400px) {
+  .app .limit-label { display: none; }
+  .app .limit-label-short { display: inline; }
+  .app .limits-agent { gap: 8px; padding: 4px 8px; }
+  .app .limits-agent h4 { width: auto; min-width: 3.2em; }
+  .app .limit-gauge { gap: 6px; }
+  .app .limit-text small svg { display: none; }
+}
+/* Smallest cards: numbers only, no rings. */
+@container deck-widget (max-height: 150px) {
+  .app .limit-ring { width: auto; height: auto; }
+  .app .limit-ring svg { display: none; }
+  .app .limit-ring strong { position: static; font-size: calc(17px * var(--font-scale)); }
+  .app .limit-text small { display: none; }
+  .app .limits-agent { padding: 2px 8px; }
+}
+/* Where room runs out: reset times go first, then the labels (agent and value always stay). */
+@container deck-widget (max-aspect-ratio: 1/1) and (max-height: 360px) {
+  .app .limit-text small { display: none; }
+  .app .limits-agent { padding: 6px 8px; gap: 4px; }
+  .app .limit-gauge { --ring: clamp(28px, min(calc((100cqw - 64px) / 2 - 8px), calc((100cqh - 66px) / 2 - 72px)), 120px); gap: 4px; }
+}
+@container deck-widget (max-height: 229px) and (max-width: 300px) {
+  .app .limit-text small { display: none; }
+}
+@container deck-widget (max-height: 150px) and (max-width: 300px) {
+  .app .limit-text { display: none; }
+}
+/* Narrow agent columns: the reset symbol goes so the time stays complete. */
+@container deck-widget (max-width: 520px) and (min-height: 230px) {
+  .app .limit-text small svg { display: none; }
+}
+@container deck-widget (max-width: 420px) {
+  .app .limit-text small svg { display: none; }
+}
+/* Very wide flat cards: keep both windows of an agent together instead of spreading them apart. */
+@container deck-widget (max-height: 229px) {
+  .app .limits-gauges { grid-template-columns: repeat(2, minmax(0, 240px)); justify-content: start; column-gap: 24px; }
+}
+/* ===== Media card while nothing plays: the weather fills the card (header hidden, like the clock) ===== */
+.grid-stack:not(.editing) .widget:has(.media-weather) .widget-drag-handle { display: none; }
+.app .widget-body:has(> .media-weather) { padding: 16px; }
+.media-weather { position: relative; height: 100%; min-height: 0; }
+.app .media-weather .media-flip { position: absolute; top: -4px; right: -4px; width: 48px; min-width: 48px; height: 48px; border-radius: 16px; color: var(--accent); }
+/* Weather on flat cards: daily line and source go first, then the hourly row. */
+/* Medium-high cards (about 300 px, large screens at 150 %): the daily line and source go before anything is cut. */
+@container deck-widget (max-height: 300px) {
+  .app .widget .weather-content { justify-content: safe center; }
+  .app .widget .weather-content .daily-forecast, .app .widget .weather-content .attribution { display: none; }
+}
+@container deck-widget (max-height: 229px) {
+  .app .widget .weather-content { gap: 8px; justify-content: safe center; }
+  .app .widget .weather-content .daily-forecast, .app .widget .weather-content .attribution { display: none; }
+  .app .widget .weather-now > svg { width: clamp(32px, 24cqh, 56px); height: clamp(32px, 24cqh, 56px); }
+  .app .widget .weather-now strong { font-size: min(calc(clamp(26px, min(10cqw, 22cqh), 52px) * var(--font-scale)), 22cqh); }
+}
+@container deck-widget (max-height: 150px) {
+  .app .widget .weather-content .forecast { display: none; }
+}
+@container deck-widget (max-width: 260px) {
+  .app .widget .weather-content .forecast { grid-template-columns: repeat(2, 1fr); }
+  .app .widget .weather-content .forecast > div:nth-child(n + 3) { display: none; }
+  .app .widget .weather-content .daily-forecast > span:nth-child(n + 3) { display: none; }
+}
+/* Add-widget dialog: widgets that do not fit into the free space are shown, but cannot be chosen. */
+.library-free { margin: 0 0 14px; color: #d9ccd4; font-size: calc(14px * var(--font-scale)); }
+.app .library-card:disabled { opacity: .5; cursor: not-allowed; }
+/* A hint, not a warning: neutral text; a card that goes onto a new page only carries the symbol explained above. */
+.app .library-card .library-fit { color: var(--muted); font-size: max(12px, calc(12px * var(--font-scale))); }
+.app .library-card .library-fit.new-page { display: inline-flex; align-items: center; }
+.library-new-page { vertical-align: -3px; color: var(--muted); }
+/* What a widget needs from outside (optional services), as a small chip under the description. */
+.app .library-card > .library-needs { margin-top: auto; padding: 2px 9px; border-radius: 999px; border: 1px solid #ffffff24; background: #ffffff0a;
+  color: #d9ccd4; font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.5; }

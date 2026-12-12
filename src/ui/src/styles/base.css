@@ -1,0 +1,150 @@
+/* Tokens (accent, surfaces, card radius, the layer scale), reset, form elements and type. */
+:root {
+  font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+  color: #fff5ee;
+  background: #100e11;
+  font-synthesis: none;
+  font-size: calc(15px * var(--font-scale));
+  color-scheme: dark;
+  --accent: #ffb47a;
+  /* Text on the accent (badges); App sets it from the active accent so it keeps 4.5:1 (inkOnAccent in color.ts). */
+  --accent-ink: #21160d;
+  --font-scale: 1;
+  --card-radius: 22px;
+  --glass-opacity: 0.78;
+  --surface: #242025;
+  /* Input fields everywhere (dialogs, setup, guide pages): a little darker than the surface, in every theme. */
+  --field-bg: oklch(from var(--surface) calc(l - .05) c h);
+  --muted: #bcb3bd;
+  --line: #49414a;
+  /* One scale for everything above the dashboard (lowest first). Notification banners and hint cards stay below
+     dialogs; agent approvals lie above every other dialog; the waiting-approval pill and toasts above those; tour,
+     setup, guide (also opened from the setup) and update screens on top. */
+  --z-overlay: 15;
+  --z-banner: 30;
+  --z-hint: 35;
+  --z-dialog: 40;
+  --z-approval: 50;
+  --z-pending: 60;
+  --z-toast: 80;
+  --z-tour: 1200;
+  --z-setup: 1500;
+  --z-guide: 1600;
+  --z-system: 2000;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+button {
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+input,
+select,
+textarea {
+  min-width: 0;
+  color: #f1f1f3;
+  background: #141518;
+  border: 1px solid #3a3d45;
+  border-radius: 10px;
+  padding: 11px 12px;
+  min-height: 44px;
+  line-height: 1.45;
+}
+input[type="range"] {
+  padding: 0;
+  border: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+input[type="color"] {
+  height: 48px;
+  width: 80px;
+  padding: 5px;
+}
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+}
+textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+select {
+  max-width: 100%;
+}
+img {
+  max-width: 100%;
+  display: block;
+}
+svg {
+  flex-shrink: 0;
+}
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: calc(23px * var(--font-scale));
+  font-weight: 600;
+  letter-spacing: -0.6px;
+}
+h3 {
+  font-size: calc(19px * var(--font-scale));
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  margin-bottom: 16px;
+}
+h4 {
+  font-size: calc(14px * var(--font-scale));
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+small {
+  font-size: calc(11px * var(--font-scale));
+}
+.muted {
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.6;
+}
+.mono {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: calc(11px * var(--font-scale));
+  overflow-wrap: anywhere;
+}
+.warning,
+.error {
+  color: #ffb16e !important;
+}

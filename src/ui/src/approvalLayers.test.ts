@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { approvalArmMs, approvalClickAllowed } from "./approvalGuard";
+import { readStyles } from "./test/styles";
 
 describe("approval dialog guard", () => {
   it("ignores approving before it is armed, declining works at once", () => {
@@ -22,7 +23,7 @@ describe("approval dialog guard", () => {
 });
 
 describe("layers", () => {
-  const css = readFileSync(join(__dirname, "styles.css"), "utf8") + readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8");
+  const css = readStyles() + readFileSync(join(__dirname, "onboarding", "setup.css"), "utf8");
   const layer = (name: string) => Number(css.match(new RegExp(`--z-${name}:\\s*(\\d+)`))?.[1]);
   const rule = (selector: string) => css.slice(css.indexOf(selector)).split("}")[0];
   it("keeps banners and hint cards below dialogs and approvals above every other dialog", () => {

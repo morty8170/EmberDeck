@@ -1,0 +1,66 @@
+/* Spacing system (16 px inside every card), sizes that follow the card, flat cards on small panels. */
+/* ===== Spacing system: 16 px inside every card on all sides, the same edge around the whole screen. ===== */
+/* Cards have gap/2 margin, so the outer edge is app padding + gap/2. The dock gets the same: one gap
+   below the cards and the same distance to the bottom edge as the cards have to the other edges. */
+.app .deck-dock { margin: calc(var(--card-gap, 12px) / 2) auto calc(var(--card-gap, 12px) / 2); }
+/* Heading icon and chevron line up with the card content (the 48 px tap target keeps its padding). */
+.app .widget-drag-handle .widget-open { margin-inline: -6px; }
+/* Clock: time and date are one centred group that always fits the card height. */
+.app .widget .clock-content { padding: 16px; justify-content: center; }
+.app .workspace:not([data-view=standby]) .widget .clock-digits { font-size: calc(clamp(38px, min(22cqw, 47cqh), 130px) * var(--font-scale)); line-height: .95; }
+.app .widget .clock-content p { margin: clamp(4px, 3cqh, 12px) 0 0; line-height: 1.2; }
+/* Media without playback: the placeholder follows the card height so the label is not pushed to the edge. */
+.app .widget .media-rest-art { width: clamp(44px, min(42%, 49cqh), 120px); }
+/* System values: same padding on every side; the columns never exceed the card. */
+.app .widget .default-sensors.graphs .sensor-row { padding: clamp(8px, 8.3cqh, 16px); min-height: 0; height: 100%; box-sizing: border-box; overflow: hidden; }
+/* Quick controls: 16 px like the other cards once the card is high enough. */
+.app .widget .quick-controls { padding: clamp(8px, 8.3cqh, 16px); }
+/* Digits carry empty space above their top edge; lift the group so the visible gaps above and below match. */
+.app .widget .clock-digits { margin-top: -.1em; }
+/* Discord: the profile row takes the height its (scaled) text needs instead of a fixed 52 px. */
+.app .discord-panel.compact:has(> .discord-room) { grid-template-rows: auto minmax(100px, 1fr) auto; }
+.app .widget .discord-profile span { margin-top: 2px; line-height: 1.2; }
+.app .widget .discord-profile strong { line-height: 1.15; }
+/* Weather: sizes follow the card like the other widgets (base sizes were 8-10 px). */
+.app .widget .weather-content { gap: clamp(6px, 4.4cqh, 16px); }
+.app .widget .weather-now { gap: clamp(10px, 3.4cqw, 20px); }
+.app .widget .weather-now > svg { width: clamp(36px, 17cqh, 76px); height: clamp(36px, 17cqh, 76px); flex-shrink: 0; }
+/* Capped by the card's height after the text scale: on large screens the text scale (up to 1.38) used to push the
+   temperature past the card's top edge. */
+.app .widget .weather-now strong { font-size: min(calc(clamp(30px, min(13cqw, 18cqh), 72px) * var(--font-scale)), 18cqh); line-height: 1.05; }
+.app .widget .weather-now span { font-size: calc(clamp(12px, 3.4cqw, 18px) * var(--font-scale)); }
+.app .widget .forecast span { font-size: calc(clamp(11px, 3cqw, 16px) * var(--font-scale)); }
+.app .widget .forecast strong { font-size: calc(clamp(15px, 4.6cqw, 26px) * var(--font-scale)); }
+.app .widget .daily-forecast { font-size: calc(clamp(11px, 3cqw, 16px) * var(--font-scale)); }
+.app .widget .attribution { font-size: calc(clamp(10px, 2.2cqw, 12px) * var(--font-scale)); }
+/* OLED card: the single switch and its hint scale with the card. */
+/* Flat cards on small panels (1024x600, 800x480): everything still fits inside the card. */
+@container deck-widget (max-height: 179px) {
+  /* The speaker button already names the slider; the label line would leave the card. */
+  .app .widget .quick-control-label { display: none; }
+  .app .widget .quick-controls { gap: 6px; }
+  /* The percentage sits inside the bar when there is no label line above it. */
+  .app .widget .volume-bar output { top: 50%; right: 14px; transform: translateY(-50%); color: #31261b; }
+}
+@container deck-widget (max-height: 135px) {
+  .app .widget .quick-controls { padding: 8px; }
+  .app .widget .volume-control .slider-control, .app .widget .volume-control .icon-button { height: 40px; min-height: 40px; }
+  .app .widget .volume-bar .touch-slider { height: 40px; min-height: 40px; }
+  .app .widget .volume-bar .touch-slider::-webkit-slider-thumb { height: 18px; margin-top: 11px; }
+  .app .widget .quick-switches button, .app .widget .quick-switches .oled-toggle {
+    display: grid; grid-template-columns: auto minmax(0, auto); grid-template-rows: auto auto; justify-content: center; align-content: center;
+    column-gap: 8px; row-gap: 0; text-align: left; min-height: 44px; padding: 3px 6px;
+  }
+  .app .widget .quick-switches button svg { grid-row: 1 / span 2; width: 20px; height: 20px; }
+  .app .widget .quick-switches button strong, .app .widget .quick-switches button small { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app .widget .volume-bar .touch-slider::-webkit-slider-runnable-track { height: 36px; border-radius: 12px; }
+  /* System values: content starts at the top; the graph takes what is left instead of pushing the label out. */
+  .app .widget .default-sensors.graphs .sensor-row { justify-content: flex-start; }
+  .app .widget .default-sensors.graphs .sensor-detail { margin-top: 2px; }
+  .app .widget .default-sensors.graphs .sensor-row > svg, .app .widget .default-sensors.graphs .sparkline-placeholder { flex: 1 1 0; min-height: 0; }
+}
+@container deck-widget (max-height: 270px) {
+  .app .discord-panel.compact:has(> .discord-room) { grid-template-rows: auto minmax(44px, 1fr) auto; gap: 8px; }
+  .app .widget .discord-avatar { width: 40px; height: 40px; border-radius: 13px; }
+  .app .widget .discord-panel.compact .discord-switches button { min-height: 46px; padding: 3px 6px; gap: 2px; }
+}

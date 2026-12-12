@@ -1,0 +1,139 @@
+/* Notification list, waiting-approval pill, toasts, notification popup, boot screen, reduced transparency
+   and motion. */
+.notification-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid #364153;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+}
+.notification-item > .status-dot {
+  margin-top: 6px;
+}
+.notification-item > div,
+.notification-item > span:not(.status-dot) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.notification-item strong {
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.5;
+  font-weight: 500;
+  color: #dde5ef;
+}
+.notification-item p {
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.65;
+  color: #b3c4dd;
+}
+.notification-item small {
+  font-size: calc(10px * var(--font-scale));
+  color: #9fb0c8;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.notification-item.stale {
+  opacity: 0.6;
+}
+.discord-windows {
+  margin: 16px 0;
+}
+.pending-float {
+  position: fixed;
+  bottom: 53px;
+  right: 29px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 17px;
+  border-radius: 14px;
+  color: var(--accent);
+  font-size: calc(12px * var(--font-scale));
+  z-index: 10;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 46px;
+  transform: translateX(-50%);
+  padding: 14px 21px;
+  border-radius: 14px;
+  color: #f0ece4;
+  font-size: calc(13px * var(--font-scale));
+  max-width: min(650px, 85vw);
+  text-align: center;
+  z-index: var(--z-toast);
+  box-shadow: 0 8px 40px #0008;
+  line-height: 1.6;
+}
+/* Up to three messages stacked, the newest at the bottom (DeckContext toast queue). */
+.toast-stack { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: var(--z-toast); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.toast-stack > .toast { position: static; transform: none; pointer-events: auto; }
+.toast-count { font-weight: 700; opacity: .75; }
+.notification-popup {
+  position: fixed;
+  right: 25px;
+  top: 100px;
+  max-width: 380px;
+  padding: 18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border-radius: 18px;
+  /* Below dialogs: a notification never covers an open window or an approval. */
+  z-index: var(--z-banner);
+  text-align: left;
+}
+.notification-popup > span {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.notification-popup strong {
+  font-size: calc(13px * var(--font-scale));
+}
+.notification-popup small {
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.6;
+  color: #b9c6d9;
+}
+.boot {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 19px;
+  background: #101114;
+  color: var(--accent);
+}
+.boot strong {
+  font-size: calc(25px * var(--font-scale));
+  font-weight: 500;
+  color: #f1f1f3;
+}
+.boot span {
+  font-size: calc(12px * var(--font-scale));
+  color: #a4a8b2;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.reduce-transparency .glass {
+  background: #25282e;
+  backdrop-filter: none;
+}
+.reduce-motion * {
+  animation: none !important;
+  transition: none !important;
+}
