@@ -13,8 +13,12 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Push-Location -LiteralPath $projectRoot
 try {
-    $version = ([xml](Get-Content -LiteralPath 'src/EmberDeck/EmberDeck.csproj' -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+    $project = [xml](Get-Content -LiteralPath 'src/EmberDeck/EmberDeck.csproj' -Raw)
+    $version = $project.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version in EmberDeck.csproj fehlt oder ist ungültig: '$version'" }
+    # The repository has one source as well (RepositoryUrl; the app reads it from its assembly, AppInfo.Repository).
+    $repositoryUrl = $project.Project.PropertyGroup.RepositoryUrl | Where-Object { $_ } | Select-Object -First 1
+    if ($repositoryUrl -notmatch '^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+$') { throw "RepositoryUrl in EmberDeck.csproj fehlt oder ist ungültig: '$repositoryUrl'" }
     $uiVersion = (Get-Content -LiteralPath 'src/ui/package.json' -Raw | ConvertFrom-Json).version
     if ($uiVersion -ne $version) { throw "src/ui/package.json ($uiVersion) und EmberDeck.csproj ($version) haben verschiedene Versionen." }
     Write-Host "EmberDeck $version" -ForegroundColor Cyan
@@ -37,7 +41,7 @@ try {
     }
     function Sign-File([string]$path) {
         if (-not $signTool) { return }
-        & $signTool sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 /d 'EmberDeck' /du 'https://github.com/morty8170/EmberDeck' $path
+        & $signTool sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 /d 'EmberDeck' /du $repositoryUrl $path
         if ($LASTEXITCODE) { throw "Signieren fehlgeschlagen: $path" }
         $signature = Get-AuthenticodeSignature -LiteralPath $path
         if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) { throw "Signatur nicht gültig oder ohne Zeitstempel: $path ($($signature.Status))" }

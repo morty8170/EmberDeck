@@ -17,6 +17,7 @@ import { ago, useOpenLink } from "./InfoWidgets";
 import { ReposSetup } from "./WidgetSetup";
 import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
+import { appRepository } from "./appRepository";
 
 type Run = { name?: string; status?: string; conclusion?: string | null; branch?: string; at?: number; url?: string };
 export type RepoSummary = {
@@ -75,7 +76,8 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
   const parts = widget.config.githubShow ?? defaultGithubParts;
   const has = (p: GithubPart) => parts.includes(p);
   const setupDialog = setup && <ReposSetup widget={widget} onClose={() => setSetup(false)} />;
-  if (!repos.length) return <div ref={root} className="github-widget"><Empty icon={GitBranch} title={t("Noch kein Repository")} detail={t("Zum Beispiel morty8170/EmberDeck oder ein eigenes Repository.")}
+  const own = appRepository();
+  if (!repos.length) return <div ref={root} className="github-widget"><Empty icon={GitBranch} title={t("Noch kein Repository")} detail={own ? t("Zum Beispiel {repo} oder ein eigenes Repository.", { repo: own }) : undefined}
     action={() => setSetup(true)} actionLabel={t("Repository hinzufügen")} actionIcon={Plus} />{setupDialog}</div>;
   if (!data) return <div ref={root} className="github-widget"><Empty icon={LoaderCircle} title={t("GitHub wird gelesen …")} /></div>;
   const tiny = size.width > 0 && (size.width < 250 || size.height < 140);
@@ -361,7 +363,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const { version } = useDeckStatus();
   return <Dialog title={t("Feedback geben")} subtitle={t("Fehler melden oder Funktionen wünschen")} icon={<Plus size={22} />} onClose={onClose}>
     <p className="muted">{t("Dein Feedback landet als öffentliches Issue im EmberDeck-Repository auf GitHub. Dafür brauchst du ein GitHub-Konto; EmberDeck füllt nur Titel, Text und die Version aus.")}</p>
-    <IssueComposer repo="morty8170/EmberDeck" authenticated={false}
+    <IssueComposer repo={appRepository()} authenticated={false}
       preset={{
         templates: { bug: "bug_report.yml", feature: "feature_request.yml" },
         fields: (kind, text): Record<string, string> => kind === "bug" ? { version: version || "", steps: text } : { idea: text },

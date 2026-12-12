@@ -12,6 +12,7 @@ import type { Widget } from "./types";
 import { feedAddress, githubParts, limits, newId, repoFromInput, storageDetails, validFeedUrl, validRepo, type GithubPart, type MarketSymbol, type NewsFeed, type StorageDetail } from "./featureConfig";
 import { useDemand } from "./featureHooks";
 import { labels, locale, msg, t } from "./i18n";
+import { appRepository } from "./appRepository";
 
 type Config = Widget["config"];
 type Props = { widget: Widget; draft: Config; setDraft: (config: Config) => void };
@@ -319,7 +320,7 @@ export function RepoEditor({ repos, onChange }: { repos: string[]; onChange: (re
   const [error, setError] = useState("");
   const add = async () => {
     const name = repoFromInput(value);
-    if (!validRepo(name)) { setError(t("Bitte als Besitzer/Name eingeben, z. B. morty8170/EmberDeck.")); return; }
+    if (!validRepo(name)) { setError(t("Bitte als Besitzer/Name eingeben, z. B. {repo}.", { repo: appRepository() || t("besitzer/name") })); return; }
     if (repos.some((r) => r.toLowerCase() === name.toLowerCase())) { setValue(""); return; }
     setBusy(true); setError("");
     try {

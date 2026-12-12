@@ -195,7 +195,9 @@ stripped of metadata.
 ## Releases
 
 Versions follow Semantic Versioning; the single source is `<Version>` in `src/EmberDeck/EmberDeck.csproj`
-(`src/ui/package.json` must match). To prepare a release:
+(`src/ui/package.json` must match). The repository has a single source too, `<RepositoryUrl>` in the same file: the
+updater, the help links and the interface read it from the program (`AppInfo.Repository`), `scripts/Build.ps1` from the
+project file. To prepare a release:
 
 ```powershell
 powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0

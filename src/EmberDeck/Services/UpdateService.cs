@@ -35,7 +35,8 @@ internal sealed class ProcessLauncher : IInstallerLauncher
 /// </summary>
 public sealed class UpdateService : IDisposable
 {
-    public const string Repository = "morty8170/EmberDeck";
+    /// <summary>The repository releases come from (one source: AppInfo.Repository, from EmberDeck.csproj).</summary>
+    public static string Repository => AppInfo.Repository;
     /// <summary>Public half of the release signing key: X and Y of a P-256 point, base64.</summary>
     internal const string PublicKey = "0vBtEl4fPUS/1FUQnZoahPNNKTomNUkHFFW163IPNdTm3iXZand/b/6qZicZ8rIlJTdA8Aa1Ex3rG7nl5N/UQA==";
     /// <summary>Public half of the offline reserve key (UpdateSigningKey.ps1 -NewReserve; empty until it exists). A release
@@ -152,6 +153,8 @@ public sealed class UpdateService : IDisposable
         if (!await _busy.WaitAsync(0)) return Snapshot();
         try
         {
+            // Without its repository this build would ask GitHub for nothing and report "current": say so instead.
+            if (Repository.Length == 0) throw new UpdateException("Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.");
             Set("checking");
             using var response = await GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", HttpCompletionOption.ResponseHeadersRead);
             if (response.StatusCode == HttpStatusCode.NotFound) { _latest = null; Checked(true); Set("current"); return Snapshot(); }

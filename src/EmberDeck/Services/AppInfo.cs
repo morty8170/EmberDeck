@@ -9,6 +9,19 @@ public static class AppInfo
 {
     public static string Version { get; } = (typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
+    /// <summary>
+    /// EmberDeck's GitHub repository ("owner/name"). One source: RepositoryUrl in src/EmberDeck/EmberDeck.csproj, which
+    /// the SDK writes into this assembly (scripts/Build.ps1 reads the same property). The updater takes releases only
+    /// from it; help links and the interface (init, app.repository) use it too. Empty if the build carried no valid
+    /// GitHub address: the update check then says it cannot check instead of finding nothing.
+    /// </summary>
+    public static string Repository { get; } = RepositoryFrom(typeof(AppInfo).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "RepositoryUrl")?.Value);
+
+    /// <summary>"owner/name" of an address https://github.com/owner/name, else empty.</summary>
+    internal static string RepositoryFrom(string? url) =>
+        url != null && System.Text.RegularExpressions.Regex.Match(url, "^https://github\\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100})$") is { Success: true } match
+            && !match.Groups[1].Value.EndsWith(".git", StringComparison.Ordinal) ? match.Groups[1].Value : "";
+
     /// <summary>Inno Setup's uninstall entry of EmberDeck (installer/EmberDeck.iss, AppId; the test variant is portable).</summary>
     internal const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{80E97ACB-8BB5-4A3C-A064-AB146BDCC141}_is1";
     private static readonly Lazy<bool> PerUserInstall = new(() => InstallScope(AppContext.BaseDirectory, UninstallPath(RegistryHive.LocalMachine), UninstallPath(RegistryHive.CurrentUser),
@@ -67,7 +80,7 @@ public static class AppInfo
     {
         version = Version, firstRun, portable = AppPaths.Portable, isolated = AppPaths.Isolated,
         dataDir = redactPaths ? AppPaths.Root.Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%") : AppPaths.Root,
-        perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates,
+        perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates, repository = Repository,
         // "EmberDeck vollständig entfernen" only for copies installed by Setup (SelfRemoval).
         canUninstall = SelfRemoval.Available,
     };
