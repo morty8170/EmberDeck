@@ -218,8 +218,8 @@ public partial class MainWindow : Window
     private void RefreshChecks()
     {
         Checks.Children.Clear();
-        var supported = Engine.WindowsSupported(out var windows);
-        AddCheck(supported, supported ? windows : windows + L.T(": EmberDeck braucht Windows 10 (2004) oder neuer, 64 Bit.", ": EmberDeck needs Windows 10 (2004) or newer, 64-bit."));
+        var supported = Engine.WindowsSupported(out var windows, out var reason);
+        AddCheck(supported, supported ? windows : windows + ": " + reason);
         var free = Engine.FreeBytes(FolderBox.Text);
         var enough = free < 0 || free > _payload.InstalledBytes * 1.2;
         AddCheck(enough, free < 0 ? L.T("Freier Speicher: nicht lesbar", "Free space: cannot be read") : L.T($"{Format(free)} frei · braucht etwa {Format(_payload.InstalledBytes)}", $"{Format(free)} free · needs about {Format(_payload.InstalledBytes)}"));

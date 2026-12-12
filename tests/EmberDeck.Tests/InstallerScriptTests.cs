@@ -133,7 +133,42 @@ public sealed class InstallerScriptTests
         Assert.DoesNotContain("pull_request", workflow);
         foreach (Match uses in Regex.Matches(workflow, @"uses:\s*(\S+)"))
             Assert.Matches(@"@[0-9a-f]{40}$", uses.Groups[1].Value);
-        Assert.Contains("choco install innosetup --version ", workflow);
+        // Chocolatey only offers Inno Setup 6, the installer needs 7: both workflows take the official installer with
+        // the same pinned version and checksum, otherwise the lifecycle stops before its first installer step.
+        Assert.DoesNotContain("choco install innosetup", workflow);
+        var build = File.ReadAllText(Path.Combine(root, ".github", "workflows", "build.yml"));
+        Assert.DoesNotContain("choco install innosetup", build);
+        var pin = new Regex(@"\$url = '(https://github\.com/jrsoftware/issrc/releases/download/is-[0-9_]+/innosetup-[0-9.]+-x64\.exe)'\s*\r?\n\s*\$sha256 = '([0-9a-f]{64})'");
+        var lifecyclePin = pin.Match(workflow);
+        var buildPin = pin.Match(build);
+        Assert.True(lifecyclePin.Success, "installer-lifecycle.yml installs Inno Setup without a pinned official installer");
+        Assert.True(buildPin.Success, "build.yml installs Inno Setup without a pinned official installer");
+        Assert.Equal(buildPin.Groups[1].Value, lifecyclePin.Groups[1].Value);
+        Assert.Equal(buildPin.Groups[2].Value, lifecyclePin.Groups[2].Value);
+        Assert.Contains("if ($actual -ne $sha256) { throw", workflow);
+        Assert.Contains("'.tools/InnoSetup'", workflow);
+    }
+
+    /// <summary>The setup window's check list follows the engine (x64 only, Windows 10 2004 or newer): an ARM64 device
+    /// is refused before the Windows confirmation with its own reason, not with the engine's general error after it.</summary>
+    [Fact]
+    public void The_check_list_refuses_ARM64_before_the_engine_does()
+    {
+        Assert.Contains("ArchitecturesAllowed=x64os", Script);
+        Assert.Contains("MinVersion=10.0.19041", Script);
+        Assert.True(Engine.WindowsSupported(10, 22631, is64Bit: true, arm64: false, out var description, out var reason));
+        Assert.Equal("Windows 11 · 64 Bit", description);
+        Assert.Equal("", reason);
+        Assert.False(Engine.WindowsSupported(10, 22631, is64Bit: true, arm64: true, out description, out reason));
+        Assert.Equal("Windows 11 · ARM64", description);
+        Assert.Contains("ARM", reason);
+        Assert.False(Engine.WindowsSupported(10, 19045, is64Bit: false, arm64: false, out description, out reason));
+        Assert.Equal("Windows 10 · 32 Bit", description);
+        Assert.DoesNotContain("ARM", reason);
+        Assert.False(Engine.WindowsSupported(10, 18363, is64Bit: true, arm64: false, out _, out reason));
+        Assert.Contains("2004", reason);
+        // This test PC is x64: the real check passes.
+        Assert.True(Engine.WindowsSupported(out _, out _));
     }
 
     [Fact]
