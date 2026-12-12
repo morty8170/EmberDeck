@@ -42,6 +42,10 @@
 
 ## Fixed
 
+- Unreleased: The approval dialog opened by itself with **Allow** active at once, so a tap that was already on its way
+  could approve an agent's command.
+- Unreleased: A notification banner covered the title of the approval dialog and other windows; the "Approval waiting"
+  pill and a banner overlapped.
 - Unreleased: Claude Code hooks, setup and terminal start did not run on Windows' default execution policy
   (Restricted).
 - Unreleased: Without EmberDeck, the approval hook of background Claude Code tasks gave no answer, so tools your own

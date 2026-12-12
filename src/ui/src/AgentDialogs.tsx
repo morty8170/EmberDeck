@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { approvalArmMs, approvalClickAllowed, isApproving } from "./approvalGuard";
 import {
   Bell,
   Bot,
@@ -419,6 +420,16 @@ export function RequestDialog({
   const { run } = useDeck();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  // Approving buttons are armed after a moment and only count a press that began on them after the dialog opened; the
+  // focus starts on "Ablehnen" (or the first neutral choice).
+  const [armed, setArmed] = useState(false);
+  const pressed = useRef<string | null>(null);
+  const neutral = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const arm = window.setTimeout(() => setArmed(true), approvalArmMs);
+    const focus = window.setTimeout(() => neutral.current?.focus(), 0);
+    return () => { window.clearTimeout(arm); window.clearTimeout(focus); };
+  }, []);
   const questions = (request.payload.questions ?? []) as Question[];
   const answer = async (choice: string) => {
     if (busy) return;
@@ -456,6 +467,7 @@ export function RequestDialog({
       subtitle={`${request.agent} · ${request.project || t("Projekt nicht gemeldet")}`}
       onClose={onClose}
       className="approval-dialog"
+      backdropClassName="approval-backdrop"
     >
       <div className="approval-heading">
         <ShieldAlert size={27} />
@@ -518,20 +530,28 @@ export function RequestDialog({
         {request.choices.map((choice) => (
           <button
             key={choice}
+            ref={choice === request.choices.find((c) => !isApproving(c)) ? neutral : undefined}
             disabled={
               busy ||
               request.stale ||
               (choice === "answer" &&
                 questions.some((q) => !answers[q.id]?.trim()))
             }
-            className={
+            className={`${
               choice === "accept" || choice === "answer"
                 ? "primary-button"
                 : choice === "decline"
                   ? "danger-button"
                   : "secondary-button"
-            }
-            onClick={() => void answer(choice)}
+            }${isApproving(choice) ? " approval-arming" : ""}`}
+            data-armed={isApproving(choice) ? armed : undefined}
+            aria-disabled={isApproving(choice) && !armed ? true : undefined}
+            onPointerDown={() => { pressed.current = choice; }}
+            onClick={(event) => {
+              // A click from a pointer reports detail > 0; keyboard activation reports 0.
+              if (!approvalClickAllowed(choice, armed, pressed.current, event.detail > 0)) return;
+              void answer(choice);
+            }}
           >
             {busy ? (
               <LoaderCircle size={16} className="spin" />

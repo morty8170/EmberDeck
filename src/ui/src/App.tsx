@@ -756,13 +756,11 @@ export default function App() {
         />
       )}
       {activeRequest && (
-        <div className="approval-layer">
-          <RequestDialog
-            key={activeRequest.key}
-            request={activeRequest}
-            onClose={closeRequest}
-          />
-        </div>
+        <RequestDialog
+          key={activeRequest.key}
+          request={activeRequest}
+          onClose={closeRequest}
+        />
       )}
       {pending > 0 && !activeRequest && (
         // A closed approval stays one tap away: a large pill at the top until it is answered.

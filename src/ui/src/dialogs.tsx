@@ -107,8 +107,11 @@ export function Dialog({
   wide = false,
   onBack,
   className = "",
+  backdropClassName = "",
   icon,
 }: {
+  /** Extra class on the backdrop, which carries the layer (e.g. "approval-backdrop": above every other dialog). */
+  backdropClassName?: string;
   /** Symbol of the window (mixer, the playing app, the Discord server …); without it the EmberDeck mark. */
   icon?: ReactNode;
   title: string;
@@ -176,7 +179,7 @@ export function Dialog({
   // clipped by that container (transforms and container queries make it the fixed-position frame).
   return createPortal(
     <div
-      className="dialog-backdrop"
+      className={`dialog-backdrop ${backdropClassName}`}
       onMouseDown={(event) => {
         // A tap on the backdrop closes, but not in the first moment: the second tap of a double tap on the button
         // that opened the dialog would otherwise close it again before anyone sees it.

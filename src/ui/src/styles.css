@@ -12,6 +12,20 @@
   --surface: #242025;
   --muted: #bcb3bd;
   --line: #49414a;
+  /* One scale for everything above the dashboard (lowest first). Notification banners and hint cards stay below
+     dialogs; agent approvals lie above every other dialog; the waiting-approval pill and toasts above those; tour,
+     guide, setup and update screens on top. */
+  --z-overlay: 15;
+  --z-banner: 30;
+  --z-hint: 35;
+  --z-dialog: 40;
+  --z-approval: 50;
+  --z-pending: 60;
+  --z-toast: 80;
+  --z-tour: 1200;
+  --z-guide: 1300;
+  --z-setup: 1500;
+  --z-system: 2000;
 }
 * {
   box-sizing: border-box;
@@ -1287,7 +1301,7 @@ h1 {
   inset: 0;
   background: #06070ab8;
   backdrop-filter: blur(4px);
-  z-index: 20;
+  z-index: var(--z-dialog);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1816,14 +1830,9 @@ summary {
   gap: 7px;
   color: #bdcbe0;
 }
-.approval-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
-}
-.approval-layer .dialog-backdrop {
-  pointer-events: auto;
+/* The approval dialog's own backdrop (Dialog backdropClassName): above every other dialog. */
+.dialog-backdrop.approval-backdrop {
+  z-index: var(--z-approval);
 }
 .approval-heading {
   display: flex;
@@ -1945,7 +1954,7 @@ summary {
   font-size: calc(13px * var(--font-scale));
   max-width: min(650px, 85vw);
   text-align: center;
-  z-index: 80;
+  z-index: var(--z-toast);
   box-shadow: 0 8px 40px #0008;
   line-height: 1.6;
 }
@@ -1959,8 +1968,8 @@ summary {
   align-items: flex-start;
   gap: 12px;
   border-radius: 18px;
-  /* Above dialogs (20), below agent approvals (50). */
-  z-index: 45;
+  /* Below dialogs: a notification never covers an open window or an approval. */
+  z-index: var(--z-banner);
   text-align: left;
 }
 .notification-popup > span {
@@ -3375,7 +3384,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 }
 
 /* Notification banners: drop in from the top, swipe up to hide, swipe right to delete. */
-.banner-layer { position: fixed; top: 14px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; z-index: 45; padding: 0 16px; }
+.banner-layer { position: fixed; top: 14px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; z-index: var(--z-banner); padding: 0 16px; }
+/* The waiting-approval pill sits at the top centre too: banners move below it instead of overlapping. */
+.app:has(.pending-float) .banner-layer { top: 88px; }
 .notification-banner {
   pointer-events: auto; position: relative; width: min(560px, 100%);
   display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start;
@@ -4291,7 +4302,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .app .approval-dialog .dialog-actions button { min-height: 64px; font-size: calc(17px * var(--font-scale)); justify-content: center; border-radius: 18px; }
 .app .approval-dialog .text-button { margin-top: 10px; min-height: 48px; }
 .app .pending-float {
-  position: fixed; top: 14px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); z-index: 60;
+  position: fixed; top: 14px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); z-index: var(--z-pending);
   display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 22px 8px 16px; border-radius: 30px;
   background: color-mix(in srgb, var(--accent) 88%, #fff5ed); color: #2a1d12; box-shadow: 0 10px 40px #000a, 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
   animation: approval-pulse 2s ease-out infinite;
@@ -4698,7 +4709,7 @@ button.cw-block small { color: #d9ccd4; }
 .grid-portrait-note { position: absolute; z-index: 5; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px;
   border-radius: 14px; background: #1d1a20f0; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22); color: #f3eff1; font-size: calc(13px * var(--font-scale)); line-height: 1.35; pointer-events: none; }
 /* In-app update screen: covers the deck while an update is loaded, checked and installed (no setup window). */
-.update-screen { position: fixed; inset: 0; z-index: 2000; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+.update-screen { position: fixed; inset: 0; z-index: var(--z-system); display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--accent) 22%, #17131a), #0d0b0f 70%); color: #f3eff1; }
 .update-screen h2 { margin: 0; font-size: calc(26px * var(--font-scale)); }
 .update-screen p { margin: 0; max-width: 46ch; color: #d6cdd3; font-size: calc(16px * var(--font-scale)); line-height: 1.45; }
@@ -4750,7 +4761,7 @@ button.cw-block small { color: #d9ccd4; }
 @container deck-widget (max-width: 260px) { .setup-cta { padding: 0 10px; font-size: calc(13px * var(--font-scale)); } }
 
 /* Guide pages (Discord, Home Assistant, SteamGridDB). */
-.guide-page { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: stretch; padding: clamp(10px, 2vw, 28px); background: #0b090dcc; backdrop-filter: blur(6px); }
+.guide-page { position: fixed; inset: 0; z-index: var(--z-guide); display: grid; place-items: stretch; padding: clamp(10px, 2vw, 28px); background: #0b090dcc; backdrop-filter: blur(6px); }
 .guide-page-inner { width: min(860px, 100%); margin: 0 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: clamp(16px, 2.4vw, 28px); border-radius: 26px; background: #17141a; border: 1px solid #ffffff1f; box-shadow: 0 24px 60px #000a; color: #f3eff1; }
 .guide-page-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
 .guide-page-head h2 { margin: 0; font-size: calc(24px * var(--font-scale)); }
@@ -4847,3 +4858,12 @@ button.cw-block small { color: #d9ccd4; }
 .root-error { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #0b0f17; color: #f3f5fa; }
 .root-error h1 { margin: 0; font-size: 22px; }
 .root-error p { margin: 0; max-width: 46ch; color: #bcb3bd; }
+/* Approval dialog (approvalGuard.ts): approving buttons fill up while they arm, so a tap that was already on its way
+   cannot approve. Declining works at once. */
+.app .approval-dialog .approval-arming[data-armed="false"] {
+  opacity: .62; cursor: default;
+  background-image: linear-gradient(90deg, #ffffff38, #ffffff38); background-repeat: no-repeat; background-size: 0% 100%;
+  animation: approval-arm 1s linear forwards;
+}
+@keyframes approval-arm { to { background-size: 100% 100%; } }
+@media (prefers-reduced-motion: reduce) { .app .approval-dialog .approval-arming[data-armed="false"] { animation: none; } }

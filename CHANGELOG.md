@@ -26,6 +26,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Restoring a daily backup first keeps the current state as the profile "Before restoring …", and the message offers
   **Undo** (it pointed to an arrow that is only there in edit mode).
 - Deleting a profile asks first, and removing a page with widgets in the settings takes a second tap, like in the dock.
+- The approval dialog for Codex and Claude Code (optional) opens by itself; its **Allow** buttons now arm after one
+  second (they fill up visibly) and only count a press that started on them, and the focus starts on **Decline**, so a
+  tap that was already on its way cannot approve a command. Declining works at once.
+- Notification banners and hint cards no longer lie above open windows: a banner covered the title of the approval
+  dialog, and the "Approval waiting" pill and a banner overlapped at the top. The approval dialog now lies above every
+  other window.
 - Automatic profiles (before a reset, a new setup or a restore) are marked **automatic**; the five newest are kept and
   they no longer count towards the twelve own profiles, so after about twelve resets a reset is no longer blocked.
 
