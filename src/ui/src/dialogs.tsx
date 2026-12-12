@@ -52,6 +52,7 @@ import {
 } from "./profile";
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "./profileShare";
 import { confirmWindowMs, removalStep } from "./twoStep";
+import { DialogBoundary } from "./ErrorBoundary";
 import { deferredWriter, type DeferredWriter } from "./deferredWrite";
 import {
   modes,
@@ -206,7 +207,7 @@ export function Dialog({
             <X size={21} />
           </button>
         </header>
-        <div className="dialog-content">{children}</div>
+        <div className="dialog-content"><DialogBoundary>{children}</DialogBoundary></div>
       </GlassSurface>
     </div>,
     document.querySelector(".app") ?? document.body,

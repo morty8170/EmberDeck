@@ -10,6 +10,7 @@ import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
 import { MediaAppIcon } from "./NowPlaying";
+import { WidgetBoundary } from "./ErrorBoundary";
 import { t } from "./i18n";
 
 /** Landscape or portrait raster for Home pages: follows the window shape unless the setting forces one. */
@@ -355,7 +356,7 @@ export function WidgetGrid({
                 )}
               </header>
               <div className="widget-body">
-                <WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} />
+                <WidgetBoundary><WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} /></WidgetBoundary>
               </div>
             </GlassSurface>
           </div>

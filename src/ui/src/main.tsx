@@ -1,14 +1,32 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { DeckProvider } from "./DeckContext";
+import { RootBoundary } from "./ErrorBoundary";
+import { call, nativeAvailable, setListenerErrorHandler } from "./bridge";
+import { createReporter } from "./errorReport";
 import "./styles.css";
 import "./themefx.css";
 import "./splash.css";
 import "./nowplaying.css";
 import "./features.css";
 
-createRoot(document.getElementById("root")!).render(
-  <DeckProvider>
-    <App />
-  </DeckProvider>,
+// Interface errors are written to the host's log ("ui.error", throttled); without the host only to the console.
+const report = createReporter((entry) => {
+  if (nativeAvailable()) void call("ui.error", entry).catch(() => undefined);
+  else console.error("EmberDeck", entry);
+});
+window.addEventListener("error", (event) => { report("error", event.error ?? event.message); });
+window.addEventListener("unhandledrejection", (event) => { report("promise", event.reason); });
+setListenerErrorHandler((error, name) => report("listener", error, name));
+
+createRoot(document.getElementById("root")!, {
+  // Caught by a boundary (one widget, card or dialog shows a notice) or not caught at all.
+  onCaughtError: (error, info) => { report("render", error, info.componentStack ?? ""); },
+  onUncaughtError: (error, info) => { report("render", error, info.componentStack ?? ""); },
+}).render(
+  <RootBoundary>
+    <DeckProvider>
+      <App />
+    </DeckProvider>
+  </RootBoundary>,
 );

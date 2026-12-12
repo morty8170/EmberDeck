@@ -143,7 +143,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         setSnapshot((s) => {
           const next: Record<string, unknown> = { ...s };
           for (const [key, value] of Object.entries(delta)) {
-            if (value === null) delete next[key];
+            // The lists every view reads stay lists (empty) instead of disappearing.
+            if (value === null) { if (key === "sensors" || key === "monitors") next[key] = []; else delete next[key]; }
             else next[key] = value;
           }
           return next as unknown as Snapshot;

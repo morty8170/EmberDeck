@@ -1,6 +1,7 @@
 import { msg } from "./i18n";
 import { timeoutFor } from "./layoutRules";
 import { messageTooLarge } from "./sizeLimits";
+import { handleHostMessage, type Listener, type Pending } from "./bridgeCore";
 
 type WebView = {
   postMessage: (data: unknown) => void;
@@ -14,30 +15,12 @@ declare global {
     chrome?: { webview?: WebView };
   }
 }
-const pending = new Map<
-  string,
-  {
-    resolve: (value: unknown) => void;
-    reject: (error: Error) => void;
-    timer: ReturnType<typeof setTimeout>;
-  }
->();
-const listeners = new Map<string, Set<(data: never) => void>>();
-window.chrome?.webview?.addEventListener("message", (event) => {
-  const message = event.data;
-  if (message.event) {
-    listeners
-      .get(message.event)
-      ?.forEach((listener) => listener(message.data as never));
-    return;
-  }
-  const request = pending.get(message.id);
-  if (!request) return;
-  pending.delete(message.id);
-  clearTimeout(request.timer);
-  if (message.error) request.reject(new Error(message.error));
-  else request.resolve(message.result);
-});
+const pending = new Map<string, Pending>();
+const listeners = new Map<string, Set<Listener>>();
+let onListenerError: (error: unknown, event: string) => void = (error) => console.error(error);
+/** Where errors of event listeners go (main.tsx: the host's log). */
+export function setListenerErrorHandler(handler: (error: unknown, event: string) => void) { onListenerError = handler; }
+window.chrome?.webview?.addEventListener("message", (event) => handleHostMessage(event.data, listeners, pending, (error, name) => onListenerError(error, name)));
 export const nativeAvailable = () => Boolean(window.chrome?.webview);
 export function call<T = unknown>(
   method: string,

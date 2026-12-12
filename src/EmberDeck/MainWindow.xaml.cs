@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly BackgroundService _backgrounds = new();
     private readonly ProfileSlots _slots = new();
     private readonly ProfileReferences _references = new();
+    private readonly UiErrorLog _uiErrors = new();
     private readonly HotkeyService _hotkeys;
     private bool _discordProbe;
     private readonly AudioService _audio = new();
@@ -488,6 +489,7 @@ public partial class MainWindow : Window
             {
                 "init" => new { profile = _profile, snapshot = _snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null },
                 "profile.preserve" => new { file = _profiles.Preserve() },
+                "ui.error" => _uiErrors.Record(args),
                 "diagnostics.export" => ExportDiagnostics(),
                 "settings.read" => ReadSettings(),
                 "project.pick" => PickProject(),

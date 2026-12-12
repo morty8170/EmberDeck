@@ -31,6 +31,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- An error in a single widget (for example an unusual answer from a weather or GitHub service) emptied the whole
+  interface until EmberDeck was restarted. Now only that widget, card or dialog shows "This widget could not be
+  shown" with **Try again**; if the interface as a whole fails, it offers **Load again**. Such errors are written to
+  `emberdeck.log` (short, without paths, at most ten a minute), and a failing part no longer stops updates for the
+  others.
 - If the interface could not finish starting, it saved the default dashboard over your profile half a second later.
   It now saves nothing and offers **Load again**.
 - Switching profiles: if the dashboard could not take the other profile over, the next switch overwrote that profile

@@ -45,6 +45,7 @@ import {communityDone, communityLater, communityOfferDue, communityProgress} fro
 import {releaseFor} from "./onboarding/whatsNew";
 import {AutoUpdateCard, UpdateScreen, updateAvailable, updateModeOf} from "./onboarding/Updates";
 import {InitErrorDialog, LoadErrorDialog} from "./onboarding/Recovery";
+import {WidgetBoundary} from "./ErrorBoundary";
 import "./onboarding/setup.css";
 import {GlassSurface} from "./GlassSurface";
 import {MediaWidget, ShortcutsWidget} from "./widgets";
@@ -621,7 +622,7 @@ export default function App() {
             if (Date.now() - swallowTap.current < 450) { event.preventDefault(); event.stopPropagation(); swallowTap.current = 0; }
           }}
         >
-          {mode !== "standard" && !editing ? <ModePage mode={mode} onOpen={(next) => setPanel(next as Panel)} /> : <>
+          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}><ModePage mode={mode} onOpen={(next) => setPanel(next as Panel)} /></WidgetBoundary> : <>
           <WidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.

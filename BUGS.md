@@ -41,6 +41,8 @@
 
 ## Fixed
 
+- Unreleased: An error in one widget emptied the whole interface (no dock, no settings) until a restart, and interface
+  errors left no trace in the log.
 - Unreleased: Widget settings were lost without a word when the window was closed with Escape, the X or a tap beside it.
 - Unreleased: Restoring a backup replaced the profile with one tap, and its message pointed to an undo arrow that only
   exists in edit mode.

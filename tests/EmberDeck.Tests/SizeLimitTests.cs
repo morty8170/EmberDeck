@@ -1,8 +1,37 @@
+using System.Text.Json.Nodes;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using EmberDeck.Services;
 
 namespace EmberDeck.Tests;
+
+/// <summary>Interface errors reach the log, cleaned and limited.</summary>
+public sealed class UiErrorLogTests
+{
+    [Fact]
+    public void Paths_and_foreign_addresses_are_removed_and_the_text_is_short()
+    {
+        var text = UiErrorLog.Describe("Error: cannot open C:\\Users\\<user>\\secret.txt via https://example.com/a?token=x",
+            "at render (https://emberdeck.local/assets/index-abc.js:1:200) | at x", "");
+        Assert.DoesNotContain("<user>", text);
+        Assert.DoesNotContain("token", text);
+        Assert.Contains("<path>", text);
+        Assert.Contains("<url>", text);
+        Assert.True(text.Length <= 120);
+        Assert.Contains("@ render", UiErrorLog.Describe("TypeError: x", "at render (https://emberdeck.local/assets/i.js:1:2)", ""));
+    }
+
+    [Fact]
+    public void At_most_ten_entries_a_minute()
+    {
+        var now = new DateTime(2026, 12, 12, 12, 0, 0, DateTimeKind.Utc);
+        var log = new UiErrorLog(() => now);
+        var args = JsonNode.Parse("""{"kind":"render","message":"TypeError: x","stack":"","component":""}""");
+        Assert.Equal(10, Enumerable.Range(0, 15).Count(_ => log.Record(args)));
+        now = now.AddSeconds(61);
+        Assert.True(log.Record(args));
+    }
+}
 
 /// <summary>Picked icons are scaled down before they go into the profile; oversized messages get an answer.</summary>
 public sealed class SizeLimitTests

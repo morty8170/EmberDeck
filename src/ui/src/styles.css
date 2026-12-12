@@ -4840,3 +4840,10 @@ button.cw-block small { color: #d9ccd4; }
 .app .mode-page .limit-text small { font-size: calc(clamp(13px, 3.4cqw, 17px) * var(--font-scale)); color: #cfc4ca; }
 .app .mode-page .standby-line { font-size: calc(clamp(14px, 4.4cqw, 19px) * var(--font-scale)); }
 .app .mode-page .standby-info .stat-label { font-size: calc(clamp(15px, 4.8cqw, 20px) * var(--font-scale)); }
+
+/* Error boundaries (ErrorBoundary.tsx): one widget, card or dialog shows a calm notice instead of emptying the page. */
+.widget-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; padding: 10px; text-align: center; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+.widget-error > svg { color: var(--accent); flex: none; }
+.root-error { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #0b0f17; color: #f3f5fa; }
+.root-error h1 { margin: 0; font-size: 22px; }
+.root-error p { margin: 0; max-width: 46ch; color: #bcb3bd; }

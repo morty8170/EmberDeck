@@ -9,6 +9,7 @@ import {
 import { useDeck } from "./DeckContext";
 import { MediaPage } from "./NowPlaying";
 import { GlassSurface } from "./GlassSurface";
+import { WidgetBoundary } from "./ErrorBoundary";
 import { RateGraph } from "./extraWidgets";
 import { CalendarWidget } from "./extraWidgets";
 import { GpuIcon } from "./DeckIcons";
@@ -31,7 +32,7 @@ export type PanelOpener = (panel: string) => void;
 
 /** A card on a mode page: same glass surface and container queries as a widget on Start. */
 function Card({ className = "", label, children }: { className?: string; label?: string; children: ReactNode }) {
-  return <GlassSurface className={`widget mode-card ${className}`} role="region" aria-label={label}><div className="widget-body mode-card-body">{children}</div></GlassSurface>;
+  return <GlassSurface className={`widget mode-card ${className}`} role="region" aria-label={label}><div className="widget-body mode-card-body"><WidgetBoundary>{children}</WidgetBoundary></div></GlassSurface>;
 }
 /** Narrow panels (800 px) leave out secondary cards instead of hiding them (hidden glass cards have no lens). */
 function useNarrow(limit = 900) {
