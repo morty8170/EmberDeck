@@ -43,7 +43,7 @@ export function isDecor(target: Element | null | undefined): boolean {
 }
 
 export interface DecorThrottle {
-  /** Stops stepping (paused decoration, see App.tsx): the motion stands still until it is resumed. */
+  /** Stops stepping (paused decoration, see shell/useWallpaperPause.ts): the motion stands still until it is resumed. */
   setPaused(paused: boolean): void;
   /** Stops and hands the animations back to CSS. */
   stop(): void;

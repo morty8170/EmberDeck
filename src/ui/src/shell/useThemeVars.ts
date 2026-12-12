@@ -1,0 +1,39 @@
+import { useLayoutEffect } from "react";
+import { readableAccent } from "../color";
+import { useSnapshot } from "../DeckContext";
+import type { BackgroundPreview } from "../dialogs";
+import { paletteVars, resolveDecor } from "../themePacks";
+import { appearanceFor } from "../themes";
+import type { Mode, Profile } from "../types";
+import { useImageColor } from "../Wallpaper";
+import { applyRootTheme, defaultWallBase, themeVars, wallValues } from "./theme";
+
+/** The look of the dashboard for `mode`: the view's own theme if it has one, otherwise the normal settings; slider
+ * previews apply on top, the evening profile dims the wallpaper inside its hours. Puts the palette on the document
+ * root before paint and returns what App needs to draw: the style (`decor`), the scheme, the wallpaper values and the
+ * CSS variables for the app element. Reads only the artwork for the automatic accent from the live data. */
+export function useThemeVars(settings: Profile["settings"], mode: Mode, preview: BackgroundPreview, hour: number, textScale: number) {
+  const look = appearanceFor(settings, mode);
+  const wall = wallValues(look, preview, settings.evening, hour);
+  // Automatic accent: the album cover while music plays, otherwise the running game's artwork.
+  const accentArt = useSnapshot((s) => (s.media?.available && s.media.playing ? s.media.cover : null) ?? s.game?.artwork ?? null);
+  const dynamicColor = useImageColor(settings.autoAccent ? accentArt : null);
+  // The style: palette (light/dark), scene, mascot, particles and feedback, with the person's adjustments.
+  const decor = resolveDecor(look.style, look.decor);
+  const scheme = decor.scheme;
+  const palette = decor.pack.palettes[scheme];
+  // A light theme needs a darker accent, a dark one a brighter accent; an own choice is adjusted, not replaced.
+  const accent = readableAccent(dynamicColor ?? look.accent, scheme);
+  // Classic motifs mix the accent into the style's base colours.
+  const wallBase = palette?.wall ?? defaultWallBase;
+  const paletteKey = JSON.stringify(paletteVars(decor.pack, scheme));
+  const colors = settings.colors;
+  const own = colors?.enabled ? colors : undefined;
+  const hue = own?.hue, chroma = own?.chroma;
+  // Before paint and on the root element, so every layer (dialogs, banners, the boot screen) follows the theme.
+  useLayoutEffect(() => {
+    applyRootTheme(document.documentElement, JSON.parse(paletteKey) as Record<string, string>, scheme, hue, chroma);
+  }, [paletteKey, scheme, hue, chroma]);
+  const vars = themeVars({ accent, wall, wallBase, scheme, look, own, fontScale: settings.fontScale, textScale });
+  return { look, wall, decor, scheme, own, vars };
+}
