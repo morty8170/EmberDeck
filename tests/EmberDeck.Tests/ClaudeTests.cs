@@ -167,7 +167,11 @@ public sealed class ClaudeTests : IDisposable
         await RunScript("Configure-Claude.ps1", ["-BridgeDirectory", bridgeDirectory, "-SettingsPath", path]);
         var bridge = Path.Combine(Path.GetFullPath(bridgeDirectory), "Claude-Observe.ps1");
         var configured = JsonNode.Parse(File.ReadAllText(path))!;
-        Assert.Equal(ClaudeAdapter.ObserverCommand(bridge, ClaudeAdapter.ObservationPipe, "Hook"), configured["hooks"]!["SessionStart"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        // The script derives the pipe of the normal (installed) copy. The test run itself uses an isolated data folder
+        // (TestDataFolder), whose pipe carries an extra suffix, so the expected name is built from the user SID alone.
+        var installedPipe = "EmberDeck.Claude.Observe." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value)))[..24];
+        Assert.Equal(ClaudeAdapter.ObserverCommand(bridge, installedPipe, "Hook"), configured["hooks"]!["SessionStart"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
         await RunScript("Configure-Claude.ps1", ["-BridgeDirectory", bridgeDirectory, "-SettingsPath", path, "-Disable"]);
         Assert.DoesNotContain("EncodedCommand", File.ReadAllText(path));
     }

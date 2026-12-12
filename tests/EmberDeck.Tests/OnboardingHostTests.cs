@@ -9,7 +9,7 @@ public sealed class AppPathsTests : IDisposable
 {
     private readonly string _base = Path.Combine(Path.GetTempPath(), "emberdeck-paths-" + Guid.NewGuid().ToString("N"));
     public AppPathsTests() => Directory.CreateDirectory(_base);
-    public void Dispose() { AppPaths.Configure([], AppContext.BaseDirectory); Directory.Delete(_base, true); }
+    public void Dispose() { TestDataFolder.Isolate(); Directory.Delete(_base, true); }
 
     [Fact]
     public void Data_dir_argument_wins_and_marks_the_copy_isolated()
