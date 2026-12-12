@@ -60,6 +60,19 @@ behaviour; a patch version (0.x.y) only fixes things.
   example "€" or "@"), because the hotkey would block that character everywhere.
 - The settings search also finds formats, the ping target, profiles, automatic backups, quick switches, pop-up
   duration and sources, card style, fonts and themes per view.
+- Setup: the screen step warns when Windows maps the touch to another screen than the chosen panel, with the link to
+  Windows' touch assignment right there.
+- The troubleshooting report also names the Windows edition, build, processor and system architecture, the makers of
+  the processor and graphics chip (makers only, no models) and whether a touch screen is mapped to each monitor.
+- Windows contrast themes: level bars (drives, batteries, checklists, meters, playback progress) get an outline and the
+  system highlight colour, and switches look different when on; before, levels could disappear and switches looked
+  the same either way.
+- A new profile starts with **Reduce motion** on when Windows' animation effects are off, and with a 12-hour clock
+  where the region uses one. Existing profiles are not changed.
+- Wallpaper Engine (optional): your own projects (made or imported in Wallpaper Engine) appear next to the subscribed
+  Workshop items, and Wallpaper Engine installed while EmberDeck runs is found when you open the choice.
+- Media view: with several players at once (for example Spotify and a video in the browser), one button per player
+  lets you show and control another one than the player Windows picked, as long as it stays open.
 
 ### Changed
 
@@ -474,7 +487,47 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Games added by hand that come with an imported profile now ask once before they start, like imported shortcuts.
 - Automatic modes: a moment without a foreground window counted as a program called "Idle".
 - Games found by Windows in a drive root or a collection folder could make every program from there count as that game.
-- Wallpaper Engine installed after EmberDeck started was only found after a restart.
+- Full screen now covers panels smaller than 800 × 480 pixels at their Windows scaling: portrait panels such as
+  600 × 1024, bar panels lower than 480 and small panels at 150-300 % scaling got a window that stuck out of the
+  screen. The 800 × 480 minimum now only applies in window mode.
+- **Screens off** (power tile) could freeze the dashboard when another program on the PC did not respond, because
+  EmberDeck waited for every window. It now sends the command through its own window and does not wait.
+- Starting OLED protection no longer holds up the dashboard while the black window opens (up to five seconds when it
+  fails).
+- Display brightness (DDC/CI): moving the slider quickly on a slow monitor could end on an older value. Changes now go
+  to each monitor one at a time and the newest value always wins.
+- After standby or hibernation EmberDeck now checks itself: the cursor guard's mouse hook is set again (Windows can drop
+  it silently, and the cursor then jumped to the panel again), a frame-rate measurement that ended starts again, and an
+  interface that does not answer within five seconds is reloaded. The mouse hook is also renewed after display changes.
+- A panel moved to another port or graphics card is found again by its model, and a notice says so; before, the deck
+  stayed hidden until the screen was chosen again. Two identical panels are not guessed.
+- Started by hand without its panel, EmberDeck hid itself without a word. It now shows a Windows notification
+  **Panel not found** once; clicking it shows the deck on the current screen.
+- **Hide the taskbar on the panel** no longer removes the taskbar from other additional screens: the global Windows
+  setting is only turned off when the panel is the only second screen, otherwise only the panel's taskbar is hidden.
+  A taskbar hidden on the panel comes back when EmberDeck closes.
+- Tapping the full-screen deck took the focus from the program in front: a game lost its focus, and keyboard shortcut
+  tiles typed into EmberDeck instead of the program they were meant for. The panel now leaves the keyboard where it
+  is; only while a text field or a window of the deck is open does it take the keyboard, and gives it back
+  afterwards. Keyboard shortcut tiles send their keys to the program you used before EmberDeck and ask once per key
+  combination each time EmberDeck runs instead of on every tap (multi-step actions and tiles set to
+  **Confirm before running** still ask every time).
+- **Enable** FPS (installation just for you) reported success as soon as Windows' permission prompt was confirmed,
+  even when adding the account to "Performance Log Users" failed (seen with some Microsoft and work accounts). The
+  account is now added by its ID, the membership is checked, and a failure says so and points to the installation for
+  all users.
+- Discord (optional, text channels): many mentions in a short time created one notification each. Mentions from the
+  same channel within half an hour now update one notification with a count.
+- Discord (optional): if EmberDeck ended unexpectedly while a Discord pop-out was moved onto the panel, the window stayed
+  "always on top". The next start puts it back to normal.
+- Game library: games without artwork were looked up again on every start, while a short network outage left covers
+  empty until EmberDeck restarted. A game without artwork is now only looked up again after a day (or with **Read
+  again**, or a new SteamGridDB key), and a cover that failed to load is tried again after ten minutes.
+- Game library: EA app, Battle.net and Windows-listed games start through a guessed file (the largest program in the
+  game folder), which could be a benchmark or launcher. EmberDeck now shows that file once and asks before starting;
+  the answer is remembered per game and file.
+- Automatic views no longer receive the names of every program running on the PC; the host only reports which of
+  your listed game processes run.
 
 ## [0.25.2] - 2026-12-12
 

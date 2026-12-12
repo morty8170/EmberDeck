@@ -39,6 +39,8 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `claude-bridge\`, `claude-hooks\`, `claude-limits-mcp.json` | Hook-Skripte und kurzlebige Plugin-Ordner für Claude Code | Benutzerprofil |
 | `webview\` | Cache und Speicher der eingebetteten Oberfläche (WebView2) | Benutzerprofil |
 | `taskbar-previous.txt` | Vorheriger Windows-Wert „Taskleiste auf allen Bildschirmen“ | Benutzerprofil |
+| `discord-moved.json` | Fensterkennung, Prozess-ID und Startzeit eines von EmberDeck verschobenen Discord-Fensters, bis es zurückgelegt ist (damit ein Absturz es nicht „immer im Vordergrund“ lässt) | Benutzerprofil |
+| `game-launch-confirmed.json` | Spiele, deren erratene Startdatei du bestätigt hast, mit dem Pfad dieser Datei | Benutzerprofil |
 
 Ist der Spiele-Launcher „Console“ installiert (Ordner `%LOCALAPPDATA%\io.local.consolelauncher`), liest EmberDeck
 dessen Spielebibliothek und Artwork-Cache nur lesend und kann dessen in der Windows-Anmeldeinformationsverwaltung
@@ -111,7 +113,9 @@ das Update angekommen ist; davon wird nichts gesendet.
   der Export eine vollständige Kopie des Profils mit all diesen Werten.
 - Diagnosebericht (Hilfe & Info, Sicherheit & Kompatibilität): nur Zustände und Anzahlen, keine Zugangsdaten, Inhalte,
   Pfade oder Namen. Er enthält den Zustand des Windows-Schutzes (Intelligente App-Steuerung, SmartScreen, Code-Signatur,
-  welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen. Der Datenordner erscheint nur als Art
+  welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen, und für Kompatibilitätsfragen
+  Windows-Edition und -Build, Architektur, Hersteller von Prozessor und Grafikchip (nur Hersteller, keine Modelle oder
+  Seriennummern) sowie ob Touch vorhanden und einem Monitor zugeordnet ist. Der Datenordner erscheint nur als Art
   (Standard, portabel, eigener Ordner), Menüleisten-Einträge und Discord-Zustände nur als EmberDecks eigene Werte.
 - Prüfung „Sicherheit & Kompatibilität“: liest lokal den Zustand der Intelligenten App-Steuerung (Status von Microsoft
   Defender), die Ereignisprotokolle von Code Integrity und Dienstverwaltung für EmberDeck-eigene Dateien und startet die

@@ -179,9 +179,10 @@ the theme's colours; every colour can be reset on its own. Save the result as yo
 `*.emberdeck-theme.json`, and give each view its own theme (for example a darker one for Standby).
 
 **Settings → Backgrounds** uses one of the drawn scenes or your own picture or GIF, a video, a slideshow from a folder
-or a Wallpaper Engine item (video and web wallpapers play live, scene wallpapers show their preview). Web wallpapers
-may not fetch data from the internet or your network; for one that shows online data (weather, news), tick **Allow
-online access for this web background**. Brightness, tint,
+or a Wallpaper Engine item (optional: subscribed Workshop items and your own projects; video and web wallpapers play
+live, scene wallpapers show their preview). Wallpaper Engine installed while EmberDeck runs is found when you open the
+choice. Web wallpapers may not fetch data from the internet or your network; for one that shows online data (weather,
+news), tick **Allow online access for this web background**. Brightness, tint,
 dimming and blur are adjustable. **Appearance** sets the language, display size, text size, spacing, corner radius,
 card style (glass, solid, no fill or outline only), fonts and reduced motion or transparency.
 
@@ -213,6 +214,8 @@ actions, optionally in groups. For safety:
 
 - Programs and scripts need a full path on a local drive; network and device paths are refused.
 - Scripts, programs with arguments and a changed start folder ask for confirmation.
+- A key combination asks once per combination each time EmberDeck runs; a multi-step action asks every time. The
+  keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
 - Shortcuts from an imported profile ask before they run the first time; so do games that were added by hand in an
   imported profile.
 - The confirmation lists the kind of action, the program with its full path, the complete arguments and the start
@@ -230,6 +233,10 @@ and the media keys `PlayPause`, `NextTrack`, `PrevTrack`, `Stop`, `VolumeUp`, `V
 left out because they sit in different places on different keyboard layouts. EmberDeck sends the keys with their real
 scan codes, so games that read the keyboard directly see them too. Windows does not let keys through to a window that
 runs as administrator; EmberDeck then says so instead of failing silently.
+
+On the full-screen panel, tapping or clicking the deck does not take the keyboard from the program in front, so a game
+keeps its focus. Only while a text field or a window of the deck is open does the deck take the keyboard, and it gives
+it back afterwards. In window mode EmberDeck behaves like any other window.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
@@ -252,7 +259,8 @@ Windows games list and games you added yourself.
 - **Search**, filter (all, installed, available, favourites, hidden), sort (name, last played, play time, launcher)
   and **Group by launcher**. A game listed by two sources is shown once.
 - Tap a game to start it. **Rename or hide** corrects a name or hides a tool that is not a game; hidden games can be
-  shown again under **Hidden**.
+  shown again under **Hidden**. For games EmberDeck can only start through a file it guessed (EA app, Battle.net and
+  games from the Windows list), it shows that file once and asks before starting; the answer is remembered.
 - **Add a game yourself:** **Choose EXE**, or **Search folder** looks through one folder you choose, once. EmberDeck
   never searches your drives on its own.
 - **Read the library again** picks up games you installed while EmberDeck was running.
@@ -264,7 +272,10 @@ Windows games list and games you added yourself.
 - **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices,
   microphones and [audio profiles](#audio-profiles). With a mouse, the wheel over a fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
-  repeat and seeking appear when the player supports them. While music plays, a small *audio island* at the top of
+  repeat and seeking appear when the player supports them. With several players at once (for example Spotify and a
+  video in the browser), the Media view shows one button per player; tap one to show and control it instead of the
+  one Windows picked (**Automatic** goes back). The choice lasts while that player is open. While music plays, a
+  small *audio island* at the top of
   the Home and Gaming views gives quick access to the player. If you already use your own dynamic island, switch it
   off under **Settings → Appearance → Audio island** (**Audio-Insel**).
 - **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them

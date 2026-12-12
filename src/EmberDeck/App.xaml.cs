@@ -106,7 +106,7 @@ public partial class App : Application
         if (settings?["fullscreen"]?.GetValue<bool>() != true || settings["displayId"]?.GetValue<string>() is not { Length: > 0 } id) return true;
         for (var attempt = 0; attempt < 30; attempt++)
         {
-            if (MonitorService.Read().Any(m => m.Id == id)) return true;
+            if (MonitorService.Resolve(id, MonitorService.Read()) != null) return true;
             await Task.Delay(1000);
         }
         Log.Warn("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));

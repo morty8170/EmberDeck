@@ -37,6 +37,8 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
 | `webview\` | Cache and storage of the embedded interface (WebView2) | Your Windows user profile |
 | `backgrounds.json`, `wallpaper-online.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, IDs of web wallpapers you allowed online access, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
+| `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
+| `game-launch-confirmed.json` | Games whose guessed start file you confirmed, with that file's path | Your Windows user profile |
 
 If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.consolelauncher`), EmberDeck reads its game
 library and artwork cache (read-only) and can reuse the Discord application it stored in the Windows Credential Manager,
@@ -107,8 +109,10 @@ The downloaded installer, its checksum list and a small note of which version an
   Switched off, the export is a complete copy of the profile with all of these.
 - **Diagnostic report** (Help & info, Security & compatibility): only states and counts, no credentials, contents,
   paths or names. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
-  EmberDeck parts are blocked and when), without program or folder names. The data folder appears only as its kind
-  (default, portable or own folder); menu bar entries and Discord states only as EmberDeck's own values.
+  EmberDeck parts are blocked and when), without program or folder names, and for compatibility questions the Windows
+  edition and build, the architecture, the makers of processor and graphics chip (makers only, no models or serial
+  numbers) and whether touch is present and mapped to a monitor. The data folder appears only as its kind (default,
+  portable or own folder); menu bar entries and Discord states only as EmberDeck's own values.
 - **Security & compatibility check:** reads locally the Smart App Control state (Microsoft Defender status), the Code
   Integrity and service manager event logs for EmberDeck's own files and test-starts its own executables suspended. No
   connection, no administrator rights; it changes no Windows setting.

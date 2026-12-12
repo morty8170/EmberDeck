@@ -17,8 +17,11 @@ public sealed partial class DiscordConnection
     private static readonly string[] TextEvents = ["MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE"];
     /// <summary>A message in the watched text channel was created, changed or deleted (event name, compact message).</summary>
     public event Action<string, JsonNode>? TextChanged;
-    /// <summary>Discord reported a notification for the signed-in user (mention, direct message): title and text.</summary>
-    public event Action<string, string>? Mentioned;
+    /// <summary>Discord reported a notification for the signed-in user (mention, direct message): a key per source
+    /// (channel), title and text. Several mentions from the same channel in a row come as one notice with a count
+    /// (see <see cref="MentionGroups"/>), so a busy channel does not flood the notification list.</summary>
+    public event Action<string, string, string>? Mentioned;
+    private readonly MentionGroups _mentions = new();
 
     /// <summary>Text channels on or off; a change signs in again with the matching scopes.</summary>
     public bool TextEnabled
@@ -119,7 +122,9 @@ public sealed partial class DiscordConnection
     {
         var title = Plain(data?["title"]?.GetValue<string>(), 120) ?? "Discord";
         var body = Plain(data?["body"]?.GetValue<string>(), 300) ?? "";
-        Mentioned?.Invoke(title, body);
+        var channel = data?["channel_id"] is JsonValue id && id.TryGetValue<string>(out var text) && text.Length is > 0 and <= 24 && text.All(char.IsAsciiDigit) ? text : null;
+        var (key, message) = _mentions.Next(channel ?? title, body, DateTimeOffset.UtcNow);
+        Mentioned?.Invoke(key, title, message);
     }
 
     /// <summary>A message as plain text with author, time and whether it mentions the signed-in user; mentions of users
@@ -158,4 +163,25 @@ public sealed partial class DiscordConnection
     }
 
     [GeneratedRegex("<a?:(\\w{1,32}):\\d{1,20}>")] private static partial Regex CustomEmoji();
+}
+
+/// <summary>Groups Discord mentions per source: a mention within 30 minutes of the previous one from the same channel
+/// replaces that notice and counts up ("3 Erwähnungen – zuletzt: …"); after a quiet half hour it starts at one again.</summary>
+public sealed class MentionGroups
+{
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(30);
+    private readonly Dictionary<string, (int Count, DateTimeOffset Last)> _groups = [];
+
+    /// <returns>The key of the notice for this source (stable while it counts) and the text to show.</returns>
+    public (string Key, string Message) Next(string source, string body, DateTimeOffset now)
+    {
+        lock (_groups)
+        {
+            var count = _groups.TryGetValue(source, out var group) && now - group.Last < Window ? group.Count + 1 : 1;
+            _groups[source] = (count, now);
+            if (_groups.Count > 200) foreach (var old in _groups.Where(g => now - g.Value.Last >= Window).Select(g => g.Key).ToList()) _groups.Remove(old);
+            var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(source)))[..12];
+            return (key, count == 1 ? body : $"{count} Erwähnungen – zuletzt: {body}");
+        }
+    }
 }

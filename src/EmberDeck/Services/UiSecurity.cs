@@ -16,8 +16,9 @@ public static class UiSecurity
     /// <summary>The main frame may only show the dashboard's own pages.</summary>
     public static bool IsAllowedNavigation(string? uri) => uri != null && uri.StartsWith(DashboardOrigin, StringComparison.Ordinal);
 
-    /// <summary>Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.</summary>
-    public static bool IsAllowedFrame(string? uri) => uri != null && uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal);
+    /// <summary>Frames: only Wallpaper Engine web wallpapers (sandboxed iframe, Workshop items or own projects), nothing
+    /// from outside.</summary>
+    public static bool IsAllowedFrame(string? uri) => uri != null && BackgroundService.IsWallpaperFrame(uri);
 
     /// <summary>A request for pictures, covers, media or slides comes from the dashboard itself (its Referer); a web
     /// wallpaper frame, another origin or a request without Referer gets nothing.</summary>

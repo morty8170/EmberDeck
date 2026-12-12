@@ -15,8 +15,10 @@ public static class ActivityService
         foreground = _lastForeground = Foreground(foreground, _lastForeground);
         var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);
         var idleSeconds = unchecked((uint)Environment.TickCount - input.Time) / 1000;
-        // The same list game detection uses in this update (one enumeration instead of two).
-        return new { foreground, idleSeconds, processes = Names(ProcessList.Current()), attention = Attention() };
+        // The same list game detection uses in this update (one enumeration instead of two). Only the game processes the
+        // person listed ("Automatische Modi") and that run now leave the host, not the names of every program on the PC.
+        var running = new HashSet<string>(Names(ProcessList.Current()), StringComparer.OrdinalIgnoreCase);
+        return new { foreground, idleSeconds, processes = Matches(_watched, running), attention = Attention() };
     }
 
     /// <summary>The app the person works in: the foreground process, but EmberDeck itself (touching the panel) or no
@@ -24,9 +26,18 @@ public static class ActivityService
     internal static string Foreground(string current, string last) =>
         current.Length > 0 && !current.Equals("EmberDeck", StringComparison.OrdinalIgnoreCase) ? current : last;
 
-    /// <summary>Running program names, each once regardless of case (rules ask "is Spotify running").</summary>
+    /// <summary>Running program names, each once regardless of case.</summary>
     internal static string[] Names(IEnumerable<ProcessList.Entry> processes) =>
         [.. processes.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    private static volatile string[] _watched = [];
+    /// <summary>Takes the game process names from the profile (settings.gameProcesses).</summary>
+    public static void Watch(JsonNode? profile) =>
+        _watched = (profile?["settings"]?["gameProcesses"] as JsonArray ?? []).Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? Normalize(s) : "").Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(500).ToArray();
+    internal static string Normalize(string name) { var n = name.Trim().ToLowerInvariant(); return n.EndsWith(".exe", StringComparison.Ordinal) ? n[..^4] : n; }
+    /// <summary>The watched names that are running (normalised like the interface does: lower case, without ".exe").</summary>
+    internal static string[] Matches(IEnumerable<string> watched, IReadOnlySet<string> running) =>
+        watched.Where(name => running.Contains(name)).ToArray();
 
     /// <summary>What Windows says about interruptions right now (the same check it uses before showing toasts): a game or
     /// video in full screen, a presentation, or an app that asked not to be disturbed. Standby's optional OLED protection
@@ -59,6 +70,57 @@ public sealed class DiscordService
 {
     private readonly Dictionary<IntPtr, Placement> _positions = [];
     public bool Moved => _positions.Keys.Any(IsWindow);
+
+    // ---------- Topmost after a crash: a moved window is remembered on disk until it is put back ----------
+    /// <summary>A Discord window EmberDeck moved (and possibly made "always on top"): window handle, process id and the
+    /// process start time, so a reused handle or process id of another program is never touched.</summary>
+    internal sealed record MovedWindow(long Window, int Pid, long Started);
+    private readonly List<MovedWindow> _remembered = [];
+    private static string MovedPath => AppPaths.FilePath("discord-moved.json");
+
+    /// <summary>EmberDeck ended without putting a Discord window back (crash, killed process): that window stays
+    /// "always on top". On the next start every remembered window that still belongs to the same Discord process loses
+    /// that state again.</summary>
+    public DiscordService() => Heal(StillSame, handle => SetWindowPos(handle, new IntPtr(-2), 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010));
+
+    internal void Heal(Func<MovedWindow, bool> stillThere, Action<IntPtr> release)
+    {
+        try
+        {
+            if (!File.Exists(MovedPath)) return;
+            var saved = JsonSerializer.Deserialize<List<MovedWindow>>(File.ReadAllText(MovedPath), JsonOptions.Default) ?? [];
+            foreach (var window in saved.Take(20)) if (stillThere(window)) release(new IntPtr(window.Window));
+            File.Delete(MovedPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { Log.Error("discord-heal", ex); }
+    }
+
+    internal void Remember(MovedWindow window)
+    {
+        if (_remembered.Any(w => w.Window == window.Window)) return;
+        _remembered.Add(window);
+        try { File.WriteAllText(MovedPath, JsonSerializer.Serialize(_remembered, JsonOptions.Default)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("discord-remember", ex); }
+    }
+
+    private void Forget()
+    {
+        _remembered.Clear();
+        try { if (File.Exists(MovedPath)) File.Delete(MovedPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("discord-remember", ex); }
+    }
+
+    private static long StartTicks(Process process) { try { return process.StartTime.ToUniversalTime().Ticks; } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return 0; } }
+
+    private static bool StillSame(MovedWindow window)
+    {
+        var handle = new IntPtr(window.Window);
+        if (!IsWindow(handle)) return false;
+        GetWindowThreadProcessId(handle, out var pid);
+        if (pid != window.Pid) return false;
+        try { using var process = Process.GetProcessById(window.Pid); return IsDiscord(process.ProcessName) && StartTicks(process) == window.Started; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
+    }
 
     public object[] Windows()
     {
@@ -95,9 +157,14 @@ public sealed class DiscordService
         var handle = new IntPtr(long.Parse(id, System.Globalization.CultureInfo.InvariantCulture));
         if (!IsWindow(handle) || !IsCandidate(handle)) throw new InvalidOperationException("Discord-Fenster ist nicht mehr verfügbar.");
         GetWindowThreadProcessId(handle, out var pid);
+        long started;
         using (var process = Process.GetProcessById((int)pid))
+        {
             if (!IsDiscord(process.ProcessName)) throw new InvalidOperationException("Discord-Fenster ist nicht mehr verfügbar.");
+            started = StartTicks(process);
+        }
         var target = MonitorService.Find(monitor);
+        Remember(new MovedWindow(handle.ToInt64(), (int)pid, started));
         if (!_positions.ContainsKey(handle))
         {
             var placement = new Placement { Length = Marshal.SizeOf<Placement>() };
@@ -121,6 +188,7 @@ public sealed class DiscordService
             SetWindowPlacement(handle, ref saved);
         }
         _positions.Clear();
+        Forget();
     }
 
     private delegate bool EnumCallback(IntPtr handle, IntPtr param);

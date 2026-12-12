@@ -92,9 +92,10 @@ public partial class MainWindow : Window
         _discordConnection.VoiceChanged += () => Dispatcher.BeginInvoke(() => PushDiscordAsync().Forget("discord-push"));
         // Text channels (opt-in): new messages of the open channel go straight to the dashboard; mentions become notices.
         _discordConnection.TextChanged += (evt, message) => Dispatcher.BeginInvoke(() => { if (!_closed) Emit("discordText", new JsonObject { ["evt"] = evt, ["message"] = message }); });
-        _discordConnection.Mentioned += (title, body) => Dispatcher.BeginInvoke(() => _notifications.Add("discord-mention:" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), "Discord", title, body, "normal"));
+        // One notice per channel: further mentions there replace it with a count (MentionGroups).
+        _discordConnection.Mentioned += (key, title, body) => Dispatcher.BeginInvoke(() => _notifications.Replace("discord-mention:" + key + ":", "Discord", title, body, "normal"));
         _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true;
-        _games.SetManual(_profile);
+        _games.SetManual(_profile); ActivityService.Watch(_profile);
         _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();
@@ -107,6 +108,9 @@ public partial class MainWindow : Window
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(SessionHook);
             _cursorGuard.Dashboard = handle;
+            // Taps on the full-screen panel do not take the focus from the program in front (see FocusGuard).
+            _focus = new FocusGuard(handle); HwndSource.FromHwnd(handle)?.AddHook(_focus.Hook);
+            LauncherService.BeforeKeys = () => _focus?.GiveBackForeground() == true;
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
             if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
         };
@@ -119,6 +123,8 @@ public partial class MainWindow : Window
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
+            TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
+            LauncherService.BeforeKeys = null; _focus?.Dispose();
             // EmberDeck gives back the Windows taskbar setting whenever it ends (it applies it again at the next start),
             // as the signed-in user: an uninstaller elevated with another account could not do that for this profile.
             try { TaskbarService.Restore(); }
@@ -198,7 +204,7 @@ public partial class MainWindow : Window
         core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;
         core.SetVirtualHostNameToFolderMapping("emberdeck.local", Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.DenyCors);
         core.NavigationStarting += (_, e) => { if (!UiSecurity.IsAllowedNavigation(e.Uri)) e.Cancel = true; };
-        // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.
+        // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe, Workshop or own projects), nothing from outside.
         core.FrameNavigationStarting += (_, e) => { if (!UiSecurity.IsAllowedFrame(e.Uri)) e.Cancel = true; };
         _backgrounds.Attach(core);
         _photos.Attach(core);
@@ -677,7 +683,7 @@ public partial class MainWindow : Window
                 "background.pick" => await _backgrounds.PickAsync(this, args["kind"]?.GetValue<string>() ?? "image"),
                 "background.pickFolder" => _backgrounds.PickFolder(this),
                 "background.folder" => _backgrounds.Slides(),
-                "wallpaper.list" => await Task.Run(_backgrounds.Wallpapers),
+                "wallpaper.list" => await _backgrounds.WallpapersAsync(),
                 "wallpaper.online" => _backgrounds.SetOnline(args),
                 "fonts.list" => Fonts(),
                 "theme.export" => ExportTheme(args),
@@ -685,7 +691,7 @@ public partial class MainWindow : Window
                 "json.import" => ImportJson(args),
                 "theme.import" => ImportTheme(),
                 "hotkeys.set" => _hotkeys.Set(args["bindings"]),
-                "power.action" => PowerService.Run(args["action"]!.GetValue<string>()),
+                "power.action" => PowerService.Run(args["action"]!.GetValue<string>(), new WindowInteropHelper(this).Handle),
                 "profiles.list" => _slots.List(),
                 "profiles.create" => _slots.Create(args["name"]?.GetValue<string>() ?? "", args["profile"]!.ToJsonString(), args["auto"] is JsonValue auto && auto.TryGetValue<bool>(out var automatic) && automatic),
                 "profiles.switch" => _slots.Switch(args["id"]!.GetValue<string>(), args["profile"]!.ToJsonString()),
@@ -703,6 +709,7 @@ public partial class MainWindow : Window
                 "audio.profile" => await ApplyAudioProfileAsync(args),
                 "media.control" => await ControlMediaAsync(args),
                 "audio.spectrum" => SetSpectrum(args),
+                "media.source" => await _media.PreferAsync(args["source"]?.GetValue<string>()),
                 "network.ping" => SetPing(args),
                 "weather.search" => await _weather.SearchAsync(args["name"]?.GetValue<string>() ?? "", Loc.English ? "en" : "de"),
                 "weather.read" => await _weather.ReadAsync(args),
@@ -727,8 +734,10 @@ public partial class MainWindow : Window
                 "ha.call" => await _ha.CallAsync(args),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
                 "display.apply" => ApplyDisplay(args),
-                "display.brightness" => await Task.Run(() => MonitorService.Brightness(args["id"]!.GetValue<string>(), args["value"]?.GetValue<uint>())).WaitAsync(TimeSpan.FromSeconds(5)),
-                "oled.toggle" => ToggleOled(args),
+                "display.brightness" => await (args["value"] is JsonValue brightness
+                    ? MonitorService.BrightnessChanges.SetAsync(args["id"]!.GetValue<string>(), brightness.GetValue<uint>())
+                    : Task.Run(() => MonitorService.Brightness(args["id"]!.GetValue<string>()))).WaitAsync(TimeSpan.FromSeconds(5)),
+                "oled.toggle" => await ToggleOledAsync(args),
                 "autostart.set" => SetAutostart(args),
                 "system.open" => OpenSystem(args),
                 "system.keyboard" => OpenKeyboard(),
@@ -741,7 +750,7 @@ public partial class MainWindow : Window
                 "media.apps" => _music.Apps(),
                 "media.launch" => _music.Launch(args["id"]!.GetValue<string>()),
                 "media.resume" => await ResumeMusicAsync(),
-                "fps.permit" => PermitFps(),
+                "fps.permit" => await PermitFpsAsync(),
                 "games.launch" => await LaunchGameAsync(args),
                 "discord.windows" => _discord.Windows(),
                 "windows.list" => _windows.List(),
@@ -752,6 +761,7 @@ public partial class MainWindow : Window
                 "window.minimize" => Minimize(),
                 "window.toggle" => ToggleWindow(),
                 "window.drag" => DragWindow(),
+                "window.keyboard" => new { protectedFocus = _focus?.SetKeyboard(args["needed"]?.GetValue<bool>() == true) ?? false },
                 "window.close" => CloseWindow(),
                 "update.check" => await _updates.CheckAsync(),
                 // "automatic": started by the countdown of mode "auto"; the host checks for a running game again right
@@ -831,7 +841,7 @@ public partial class MainWindow : Window
             else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
         }
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); ActivityService.Watch(_profile); return true; }
     /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
     /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
     private void PruneUnused(string json)
@@ -885,13 +895,24 @@ public partial class MainWindow : Window
     private object TouchEnded() { _cursorGuard.TouchEnded(); return true; }
     // Only on the user's tap on the Gaming page: Windows asks (UAC) whether this account may join
     // "Performance Log Users" (S-1-5-32-559), which allows the FPS measurement. Takes effect after signing in again.
-    private static object PermitFps()
+    // The result is checked (membership by SID, see FpsService.PermitScript) instead of reporting success once UAC was
+    // confirmed: Microsoft and work accounts could fail silently before.
+    private static async Task<object> PermitFpsAsync()
     {
-        var user = System.Security.Principal.WindowsIdentity.GetCurrent().Name.Replace("'", "''");
-        var command = $"Add-LocalGroupMember -SID 'S-1-5-32-559' -Member '{user}' -ErrorAction SilentlyContinue";
-        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
-        try { Process.Start(new ProcessStartInfo(AppPaths.PowerShell, $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}") { UseShellExecute = true, Verb = "runas" }); return true; }
+        var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Windows nennt das angemeldete Konto nicht.");
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(FpsService.PermitScript(sid)));
+        Process? process;
+        try { process = Process.Start(new ProcessStartInfo(AppPaths.PowerShell, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encoded}") { UseShellExecute = true, Verb = "runas" }); }
         catch (System.ComponentModel.Win32Exception) { return false; } // UAC declined
+        if (process == null) return false;
+        using (process)
+        {
+            try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60)); }
+            catch (TimeoutException) { return true; } // still working: the person sees the result after signing in again
+            if (process.ExitCode != 0)
+                throw new InvalidOperationException("Windows hat dieses Konto nicht in die Gruppe „Leistungsprotokollbenutzer“ aufgenommen (bei manchen Microsoft- oder Arbeitskonten). Alternative: EmberDeck für alle Benutzer installieren, dann misst der EmberDeck-Dienst die FPS ohne diese Gruppe.");
+        }
+        return true;
     }
     /// <summary>Saves the troubleshooting report (states and counts only, see DiagnosticReport) where the person picks.</summary>
     private object ExportDiagnostics()
@@ -967,7 +988,8 @@ public partial class MainWindow : Window
         Secrets.Delete();
         return true;
     }
-    private object ApplyDisplay(JsonNode args) { _oled.Stop(); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; Width = 1280; Height = 760; } return true; }
+    private FocusGuard? _focus;
+    private object ApplyDisplay(JsonNode args) { _oled.Stop(); _focus?.SetPanel(args["fullscreen"]?.GetValue<bool>() == true); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
     private bool _panelMissing;
     /// <summary>
     /// Puts the window back on the configured panel. If the panel is gone (unplugged, switched off), the
@@ -980,12 +1002,13 @@ public partial class MainWindow : Window
             var settings = _profile?["settings"];
             if (settings?["fullscreen"]?.GetValue<bool>() != true) { ApplyTaskbar(); return; }
             var id = settings["displayId"]?.GetValue<string>() ?? "";
-            if (!MonitorService.Read().Any(m => m.Id == id))
+            if (MonitorService.Resolve(id, MonitorService.Read()) is not { } panel)
             {
-                if (!_panelMissing) { _panelMissing = true; HideDeck(); }
+                if (!_panelMissing) { _panelMissing = true; HideDeck(); NoticeMissingPanel(); }
                 return;
             }
             if (_panelMissing) { _panelMissing = false; ShowActivated = false; Reveal(); }
+            NoticeMovedPanel(id, panel);
             ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
             ApplyTaskbar();
         }
@@ -1003,11 +1026,13 @@ public partial class MainWindow : Window
     {
         try
         {
+            // The embedded browser creates its child windows late and anew after a restart: keep their focus style.
+            _focus?.Apply();
             var settings = _profile?["settings"];
             if (_closed || _panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
             var id = settings["displayId"]?.GetValue<string>();
             monitors ??= MonitorService.Read();
-            if (monitors.FirstOrDefault(m => m.Id == id) is not { } panel) return;
+            if (MonitorService.Resolve(id, monitors) is not { } panel) return;
             var handle = new WindowInteropHelper(this).Handle;
             if (handle == IntPtr.Zero) return;
             if (MonitorService.Fits(handle, panel)) { _placeGaveUpFor = null; return; }
@@ -1031,7 +1056,7 @@ public partial class MainWindow : Window
         var enabled = settings?["fullscreen"]?.GetValue<bool>() == true && settings["hideTaskbar"]?.GetValue<bool>() != false && !_panelMissing;
         TaskbarService.Apply(new WindowInteropHelper(this).Handle, enabled);
     }
-    private object ToggleOled(JsonNode args) { if (_oled.Active) _oled.Stop(); else _oled.Start(args["id"]!.GetValue<string>(), new WindowInteropHelper(this).Handle, args["key"]?.GetValue<uint>() ?? 0x4F, args["exitOnInput"]?.GetValue<bool>() ?? false); return _oled.Active; }
+    private async Task<object> ToggleOledAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(args["id"]!.GetValue<string>(), new WindowInteropHelper(this).Handle, args["key"]?.GetValue<uint>() ?? 0x4F, args["exitOnInput"]?.GetValue<bool>() ?? false); return _oled.Active; }
     /// <summary>A test copy with its own --data-dir must never take over the Windows autostart entry of the real one.</summary>
     private static bool AutostartAvailable => !AppPaths.Isolated;
     private static object SetAutostart(JsonNode args)
@@ -1139,8 +1164,49 @@ public partial class MainWindow : Window
         _ = Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
         return new { started = true };
     }
-    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); Emit("monitors", MonitorService.Read()); });
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => { RestoreDisplay(); _ = ConnectAgentsAsync(); _updates.Resumed(); }); }
+
+    // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
+    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall(); Emit("monitors", MonitorService.Read()); });
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync()); }
+    /// <summary>Back from standby or hibernation: everything that may not have survived is checked in one place. The
+    /// window goes back onto its panel, the agents reconnect, a failed update check is tried again soon, the cursor
+    /// guard's mouse hook is set again (Windows may have dropped it), a frame-rate measurement that ended is started
+    /// again, and the interface must answer within five seconds, otherwise it is reloaded (or replaced when its browser
+    /// process is gone).</summary>
+    private async Task ResumeAsync()
+    {
+        if (_closed) return;
+        RestoreDisplay(); _ = ConnectAgentsAsync(); _updates.Resumed();
+        _cursorGuard.Reinstall();
+        try { if (_fps.Revive()) Log.Error("resume-fps", new InvalidOperationException("FPS-Messung nach dem Standby neu gestartet.")); }
+        catch (Exception ex) { Log.Error("resume-fps", ex); }
+        if (Browser.CoreWebView2 is not { } core || _recovering) return;
+        try { await core.ExecuteScriptAsync("1").WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (TimeoutException ex) { Log.Error("resume-webview", ex); await RecoverWebViewAsync(browserGone: false); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { Log.Error("resume-webview", ex); await RecoverWebViewAsync(browserGone: true); }
+    }
+    private bool _missingPanelNoticed;
+    /// <summary>Started by hand while the saved panel is missing: the deck hides in the notification area, and a Windows
+    /// notification says why, once per run (clicking it shows the deck here, where another screen can be chosen).
+    /// The autostart stays closed without its panel and never gets here.</summary>
+    private void NoticeMissingPanel()
+    {
+        if (_missingPanelNoticed || _tray == null) return;
+        _missingPanelNoticed = true;
+        _tray.Notify(Loc.T("Panel nicht gefunden", "Panel not found"),
+            Loc.T("Der eingestellte Bildschirm ist nicht angeschlossen. EmberDeck wartet im Infobereich und erscheint, sobald er wieder da ist. Klicken, um EmberDeck hier anzuzeigen und einen anderen Bildschirm zu wählen.",
+                "The chosen screen is not connected. EmberDeck waits in the notification area and appears once it is back. Click to show EmberDeck here and choose another screen."),
+            () => ShowDeck(true));
+    }
+    private string? _movedPanelNoticed;
+    /// <summary>The saved panel was found under another device path (other port or graphics card): say so once.</summary>
+    private void NoticeMovedPanel(string savedId, MonitorInfo panel)
+    {
+        if (panel.Id == savedId || _movedPanelNoticed == panel.Id) return;
+        _movedPanelNoticed = panel.Id;
+        _notifications.Add("display-moved:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Windows", "Panel wiedergefunden",
+            "Das Panel hängt jetzt an einem anderen Anschluss oder einer anderen Grafikkarte. EmberDeck hat es am Modell erkannt und zeigt das Dashboard wieder dort.", "normal");
+    }
     private void Emit(string name, object? data) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = name, data }, JsonOptions.Default)); }
     private void Respond(string? id, object? result, string? error) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result, error }, JsonOptions.Default)); }
 }

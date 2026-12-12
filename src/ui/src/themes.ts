@@ -86,13 +86,17 @@ export const validFont = (v: unknown) => v === undefined || (typeof v === "strin
 export const validColor = (v: unknown) => typeof v === "string" && /^#[\da-f]{6}$/i.test(v);
 /** Media URLs may only point at EmberDeck's own local hosts (pictures/videos copied by the host, Wallpaper Engine folder). */
 export const validMediaUrl = (v: unknown) => typeof v === "string" && v.length <= 600 && /^https:\/\/(media|wallpaper)\.emberdeck\.local\/[^"'\\<>\s]*$/.test(v);
+/** A Wallpaper Engine item: a Workshop item (numeric id, wallpaper host) or an own project ("p-" + hash, own host). */
+const validWallpaperSource = (id: string, url: unknown) => typeof url === "string" && url.length <= 600 && (
+  (/^\d{1,20}$/.test(id) && /^https:\/\/(media|wallpaper)\.emberdeck\.local\/[^"'\\<>\s]*$/.test(url))
+  || (/^p-[\da-f]{16}$/.test(id) && /^https:\/\/myprojects\.emberdeck\.local\/[^"'\\<>\s]*$/.test(url)));
 export function validMedia(m: unknown): m is BackgroundMedia | null | undefined {
   if (m === undefined || m === null) return true;
   const x = m as Record<string, unknown>;
   if (typeof x !== "object" || !text(x.name, 200)) return false;
   if (x.type === "image" || x.type === "video") return validMediaUrl(x.url);
   if (x.type === "folder") return finite(x.seconds, 5, 3600);
-  if (x.type === "wallpaper") return typeof x.id === "string" && /^\d{1,20}$/.test(x.id) && ["video", "web", "scene"].includes(x.kind as string) && validMediaUrl(x.url);
+  if (x.type === "wallpaper") return typeof x.id === "string" && ["video", "web", "scene"].includes(x.kind as string) && validWallpaperSource(x.id, x.url);
   return false;
 }
 export function validThemeValues(v: unknown): v is ThemeValues {

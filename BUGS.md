@@ -18,6 +18,8 @@
 | Low | Theme editor colours, the mixer app choice and the in-app update screen tried in the browser preview and the showcase | The update screen and the non-elevated restart after an update need a real update from 0.20.0 to a later version to be seen end to end |
 | Medium | On Home pages the music island sits at the top centre, over widgets (for example the "Claude Code" title in the AI & development template, values in the system monitor) | On fixed views it was moved in 0.17; it can now be switched off (**Settings → Appearance → Audio island**). Idea: only show it when no widget is at the top centre, or as part of the menu bar |
 | Medium | Touching the deck no longer moves the mouse cursor (touch-promoted mouse input on the dashboard window is dropped) | Built and unit-tested; not yet tried on the real touch panel. Touches on other windows on the panel still move the cursor briefly; it then comes back visibly |
+| Medium | The deck keeps the keyboard with the program in front (full screen); tried with a test window and touch input, not yet with real games | Checked: a tap reaches the interface and focuses a text field without activating the window, typing works once the field is focused, and the keyboard goes back afterwards. Not yet seen with a game in exclusive full screen, with a mouse click on the deck or with the Windows touch keyboard. In full screen, keyboard navigation of the deck only works while a text field or window of the deck is open |
+| Low | Contrast themes and the setup's touch assignment check not tried on real hardware | Contrast themes were checked with the browser's forced-colours emulation (bars, fills and switches), not with a real Windows contrast theme; the touch check reads Windows' pointer devices and was not tried with a real touch panel; drivers that report no screen only get the general hint |
 | Medium | Notifications from other Windows apps (for example WhatsApp) cannot be shown on the deck | Windows hands its notification list (`UserNotificationListener`) only to packaged apps with an identity (signed MSIX); EmberDeck is a classic, unsigned desktop app. Possible once EmberDeck ships signed and packaged |
 | Low | Standby's optional OLED protection relies on what Windows reports | It waits for media sessions, playing audio, detected games and Windows' full-screen/presentation/busy state. A borderless game that Windows does not report and EmberDeck does not detect could be blacked out after the idle time; any input ends it |
 | Low | The new Epic Games launcher is read from its own local files | Their format (`installations.jsonl`, `library-cache.json`, `last-played.json`) is not documented and may change; checked against the real files on the reference PC with Fortnite. The classic launcher's manifests are still read too |
@@ -47,7 +49,7 @@
 | Medium | Discord streams on the panel need Discord's own pop-out window | EmberDeck can only move the window Discord opens with "Pop out" (it cannot show a stream itself). Window detection and moving were checked against Discord's real windows (overlay and minimised main window are handled), but not yet with a live stream pop-out |
 | Medium | Audio change notifications, the mute of a separate call microphone and apps on other outputs only tested with fakes | Built on Windows' Core Audio notifications and unit-tested without touching real devices; not yet tried with two microphones (default and communications) or an app routed to a second output. If Windows' notifications cannot be subscribed, EmberDeck reads audio every 2 seconds as before |
 | Medium | Audio profiles only tested with fakes | Applying a profile (output, microphone, device and app volumes, skipping missing devices) is unit-tested against a simulated audio state, not yet with real devices. Switching the default device uses the same undocumented Windows interface as the device buttons. A device is found by its Windows ID, else by its exact name; a renamed device after a driver change is reported as not found. App volumes reach only apps that have an audio session at that moment. Audio profiles are not yet available as a step of a shortcut action chain |
-| Low | Games of launchers other than Steam: only installed games | GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games do not give other programs a list of owned games; Battle.net, EA app and Rockstar Games were not installed on the reference PC and are tested with fixtures only |
+| Low | Games of launchers other than Steam: only installed games | GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games do not give other programs a list of owned games; Battle.net, EA app and Rockstar Games were not installed on the reference PC and are tested with fixtures only. EA app and Battle.net games start through a guessed file (confirmed once), not through the launchers' own start links, because EmberDeck does not know their product ids |
 
 ## Fixed
 
@@ -84,6 +86,26 @@
 - Unreleased: Undo in edit mode also took back changes from before editing (for example the accent colour).
 - Unreleased: Overlapping widgets in a saved profile were left out when loading instead of being moved.
 - Unreleased: A warning threshold in an old layout of a fixed view still raised hardware notices.
+- Unreleased: A Discord pop-out stayed "always on top" after EmberDeck ended unexpectedly; many Discord mentions created
+  one notification each.
+- Unreleased: Guessed start files of EA app, Battle.net and Windows-listed games were started without asking.
+- Unreleased: Games without artwork were looked up on every start; a short network outage hid covers until a restart.
+- Unreleased: Own Wallpaper Engine projects were missing, and Wallpaper Engine installed later was only found after a
+  restart.
+- Unreleased: Full screen did not cover panels below 800 × 480 at their scaling (portrait 600 × 1024, bar panels, small
+  panels at high scaling); the window-mode minimum size stayed active.
+- Unreleased: **Screens off** waited for every window on the PC and could freeze the dashboard on a hanging program.
+- Unreleased: Quick brightness changes on a slow DDC/CI monitor could end on an older value.
+- Unreleased: After standby the cursor guard's mouse hook, an ended frame-rate measurement and a frozen interface were
+  not checked again.
+- Unreleased: A panel on another port or graphics card was no longer found; a manual start without the panel gave no
+  hint.
+- Unreleased: Hiding the taskbar on the panel also removed it from other additional screens and kept it hidden after
+  closing.
+- Unreleased: FPS permission reported success although the account was not added (Microsoft and work accounts).
+- Unreleased: Level bars and switches could become invisible or ambiguous in Windows contrast themes.
+- Unreleased: Tapping the full-screen deck activated EmberDeck, so a game lost its focus and keyboard shortcut tiles
+  reached EmberDeck instead of the intended program.
 - Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
 - Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.

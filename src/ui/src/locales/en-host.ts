@@ -213,6 +213,17 @@ export const enHost: Record<string, string> = {
   "CPU-Temperatur und FPS fehlen, weil Windows den EmberDeck-Dienst nicht startet. Alles andere funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "CPU temperature and FPS are missing because Windows does not start the EmberDeck service. Everything else works. More under Settings → Security & compatibility.",
   "Windows blockiert einen EmberDeck-Baustein": "Windows blocks an EmberDeck component",
   "Einzelne Funktionen können fehlen, der Rest funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "Some features may be missing; the rest works. More under Settings → Security & compatibility.",
+  "Diese Wiedergabe läuft nicht mehr.": "This player is no longer running.",
+  "Start abgebrochen.": "Start cancelled.",
+  // Discord mentions of one channel in a row (MentionGroups)
+  "{count} Erwähnungen – zuletzt: {body}": "{count} mentions – latest: {body}",
+  // FPS permission (MainWindow.PermitFpsAsync)
+  "Windows nennt das angemeldete Konto nicht.": "Windows does not report the signed-in account.",
+  "Ungültige Konto-ID.": "Invalid account ID.",
+  "Windows hat dieses Konto nicht in die Gruppe „Leistungsprotokollbenutzer“ aufgenommen (bei manchen Microsoft- oder Arbeitskonten). Alternative: EmberDeck für alle Benutzer installieren, dann misst der EmberDeck-Dienst die FPS ohne diese Gruppe.": "Windows did not add this account to the group \"Performance Log Users\" (happens with some Microsoft or work accounts). Alternative: install EmberDeck for all users; the EmberDeck service then measures FPS without this group.",
+  // Panel found on another port or graphics card (MainWindow.NoticeMovedPanel, source "Windows")
+  "Panel wiedergefunden": "Panel found again",
+  "Das Panel hängt jetzt an einem anderen Anschluss oder einer anderen Grafikkarte. EmberDeck hat es am Modell erkannt und zeigt das Dashboard wieder dort.": "The panel is now on another port or graphics card. EmberDeck recognised it by its model and shows the dashboard there again.",
   "Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.": "This version cannot verify updates. Please download the new version from GitHub.",
   "Die Signatur des Updates ist ungültig. Es wurde nichts installiert.": "The update signature is invalid. Nothing was installed.",
   "Das Update enthält keine Prüfsumme für den Installer. Es wurde nichts installiert.": "The update contains no checksum for the installer. Nothing was installed.",

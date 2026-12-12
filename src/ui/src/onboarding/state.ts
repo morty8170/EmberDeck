@@ -6,11 +6,29 @@ import type { Language } from "../i18n";
 
 export { setupSteps };
 
-/** Default profile for a PC without a saved profile: same defaults, plus the setup at its first step. */
-export function firstRunProfile(language: Language = "de"): Profile {
+/** What Windows says about motion and the clock, read once for a new profile (later the settings decide). */
+export interface SystemPreferences {
+  /** Windows "Animation effects" off (reported as prefers-reduced-motion). */
+  reducedMotion?: boolean;
+  /** The region's usual clock: true for 12 hours (am/pm). */
+  hour12?: boolean;
+}
+
+export function systemPreferences(): SystemPreferences {
+  const reducedMotion = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : undefined;
+  let hour12: boolean | undefined;
+  try { hour12 = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12; } catch { hour12 = undefined; }
+  return { reducedMotion, hour12 };
+}
+
+/** Default profile for a PC without a saved profile: same defaults, plus the setup at its first step. Reduced motion
+ * and the 12/24-hour clock start as Windows has them; existing profiles are never changed by this. */
+export function firstRunProfile(language: Language = "de", system: SystemPreferences = systemPreferences()): Profile {
   const profile = defaultProfile();
   profile.settings.language = language;
   profile.settings.onboarding = { step: "welcome" };
+  if (system.reducedMotion) profile.settings.reducedMotion = true;
+  if (system.hour12 !== undefined) profile.settings.clock24 = !system.hour12;
   return profile;
 }
 

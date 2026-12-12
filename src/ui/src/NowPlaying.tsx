@@ -11,6 +11,7 @@ import { useDeck } from "./DeckContext";
 import { GlassSurface } from "./GlassSurface";
 import { AudioDevices } from "./widgets";
 import { useImageColor } from "./Wallpaper";
+import { MediaSources } from "./MediaSources";
 import type { Media } from "./types";
 import { t } from "./i18n";
 
@@ -160,6 +161,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
       <div className="np-info">
         <span className="np-source">{media ? <>{media.playing ? <Bars live={live} count={4} className="mini" /> : <Pause size={16} />}{appLabel(media.source, media.appName) || t("Wiedergabe")}{media.playing ? "" : t(" · Pausiert")}</>
           : last ? t("Zuletzt gehört") + (last.appName ? ` · ${last.appName}` : "") : t("Nichts läuft")}</span>
+        <MediaSources media={media} />
         <h2 className="np-title">{title || t("Noch nichts gehört")}</h2>
         <p className="np-artist">{media ? media.artist : last?.artist}{(media?.album || (!media && last?.album)) && <span> · {media ? media.album : last?.album}</span>}</p>
         {media && /spotify/i.test(media.source ?? "") && <div className="np-spotify-row"><SpotifyHeart title={media.title} /><SpotifyConnectHint source={media.source} /></div>}

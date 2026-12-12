@@ -15,6 +15,7 @@ import { LivePreview, PresetSketch, usePresetPages } from "./PresetPreview";
 import { applyPreset, capabilitiesFrom, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
 import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
 import { UpdateModeChoice } from "./Updates";
+import { touchMapping } from "../touchMapping";
 import { languages, msg, t } from "../i18n";
 
 const interestIcons: Record<Interest, typeof Gamepad2> = { gaming: Gamepad2, monitor: Gauge, media: Music2, smarthome: House, ai: Bot, communication: MessageCircle, productivity: Zap, info: CloudSun };
@@ -178,6 +179,7 @@ function DisplayStep({ monitors }: { monitors: MonitorInfo[] }) {
     const xs = monitors.flatMap((m) => [m.x, m.x + m.width]), ys = monitors.flatMap((m) => [m.y, m.y + m.height]);
     return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   }, [monitors]);
+  const touch = touchMapping(monitors, selected, app?.touch);
   const apply = async (fullscreen: boolean) => {
     setBusy(true);
     const target = fullscreen ? selected : monitors.find((m) => m.primary)?.id ?? selected;
@@ -203,7 +205,9 @@ function DisplayStep({ monitors }: { monitors: MonitorInfo[] }) {
     </div>
     <OrientationChoice />
     {monitors.find((m) => m.id === selected)?.portrait && <p className="setup-note">{t("Hochformat erkannt: Die Start-Seiten bekommen eine eigene Anordnung für hohe Bildschirme.")}</p>}
-    {app?.touch && <p className="setup-note"><Hand size={18} />{t("Reagiert das Panel beim Antippen an der falschen Stelle?")}{" "}
+    {touch === "elsewhere" && <p className="setup-note" role="status"><Hand size={18} />{t("Der Touch ist laut Windows einem anderen Bildschirm zugeordnet: Antippen auf diesem Panel landet dann dort.")}{" "}
+      <button className="link-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button></p>}
+    {touch === "unknown" && <p className="setup-note"><Hand size={18} />{t("Reagiert das Panel beim Antippen an der falschen Stelle?")}{" "}
       <button className="link-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button></p>}
   </div>;
 }

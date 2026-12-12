@@ -27,7 +27,9 @@ public sealed class UiSecurityTests
 
     [Theory]
     [InlineData("https://wallpaper.emberdeck.local/123/index.html", true)]
+    [InlineData("https://myprojects.emberdeck.local/My%20Wallpaper/index.html", true)]
     [InlineData("https://wallpaper.emberdeck.local.evil.example/", false)]
+    [InlineData("https://myprojects.emberdeck.local.evil.example/", false)]
     [InlineData("https://emberdeck.local/index.html", false)]
     [InlineData("https://example.com/", false)]
     [InlineData("about:blank", false)]

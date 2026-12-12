@@ -26,13 +26,34 @@ public sealed class TouchCursorGuard : IDisposable
     /// <summary>Off: Windows behaves as usual (cursor follows touches).</summary>
     public volatile bool Enabled = true;
 
-    public TouchCursorGuard()
+    private const int WmReinstall = 0x8001; // WM_APP + 1, a thread message of the hook thread
+    private readonly Func<HookProc, IntPtr> _install;
+    private readonly Func<IntPtr, bool> _uninstall;
+    private readonly ManualResetEventSlim _ready = new();
+    private int _installs;
+
+    public TouchCursorGuard() : this(proc => SetWindowsHookEx(WhMouseLowLevel, proc, GetModuleHandle(null), 0), UnhookWindowsHookEx) { }
+
+    /// <param name="install">Sets the low-level mouse hook (tests pass a fake: no hook on the real desktop).</param>
+    internal TouchCursorGuard(Func<HookProc, IntPtr> install, Func<IntPtr, bool> uninstall)
     {
+        _install = install; _uninstall = uninstall;
         _proc = Hook;
         _restore = new System.Threading.Timer(_ => Restore());
         if (GetCursorPos(out var start)) { _real = start; _haveReal = true; }
         _thread = new Thread(Run) { IsBackground = true, Name = "EmberDeck touch cursor guard" };
         _thread.Start();
+    }
+
+    /// <summary>How often the hook has been set (for tests and the log).</summary>
+    internal int Installs => Volatile.Read(ref _installs);
+
+    /// <summary>Sets the hook again. Windows removes a low-level hook without notice when its callback once takes too
+    /// long (standby, a long pause of the process); after resuming from standby and after a display change EmberDeck
+    /// therefore installs it anew.</summary>
+    public void Reinstall()
+    {
+        if (_ready.Wait(TimeSpan.FromSeconds(2)) && _threadId != 0) PostThreadMessage(_threadId, WmReinstall, IntPtr.Zero, IntPtr.Zero);
     }
 
     /// <summary>The dashboard's top-level window: touches on it no longer move the mouse cursor.</summary>
@@ -52,10 +73,32 @@ public sealed class TouchCursorGuard : IDisposable
     private void Run()
     {
         _threadId = GetCurrentThreadId();
-        var hook = SetWindowsHookEx(WhMouseLowLevel, _proc, GetModuleHandle(null), 0);
-        if (hook == IntPtr.Zero) { Log.Error("touch-cursor", new InvalidOperationException("Maus-Hook nicht verfügbar: " + Marshal.GetLastWin32Error())); return; }
-        try { while (GetMessage(out var message, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref message); DispatchMessage(ref message); } }
-        finally { UnhookWindowsHookEx(hook); }
+        // A message queue exists only after the first message call: create it before PostThreadMessage may be used.
+        PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
+        _ready.Set();
+        var hook = Install();
+        try
+        {
+            while (GetMessage(out var message, IntPtr.Zero, 0, 0) > 0)
+            {
+                if (message.Window == IntPtr.Zero && message.Id == WmReinstall)
+                {
+                    if (hook != IntPtr.Zero) _uninstall(hook);
+                    hook = Install();
+                    continue;
+                }
+                TranslateMessage(ref message); DispatchMessage(ref message);
+            }
+        }
+        finally { if (hook != IntPtr.Zero) _uninstall(hook); }
+    }
+
+    private IntPtr Install()
+    {
+        var hook = _install(_proc);
+        if (hook == IntPtr.Zero) Log.Error("touch-cursor", new InvalidOperationException("Maus-Hook nicht verfügbar: " + Marshal.GetLastWin32Error()));
+        else Interlocked.Increment(ref _installs);
+        return hook;
     }
 
     private IntPtr Hook(int code, IntPtr wParam, IntPtr lParam)
@@ -115,7 +158,8 @@ public sealed class TouchCursorGuard : IDisposable
     [StructLayout(LayoutKind.Sequential)] private struct MouseInput { public int X, Y; public uint MouseData, Flags, Time; public nuint ExtraInfo; }
     // INPUT is a union; the keyboard/hardware members are smaller than MOUSEINPUT, so the mouse layout alone has the right size.
     [StructLayout(LayoutKind.Sequential)] private struct Input { public uint Type; public MouseInput Mouse; }
-    private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+    internal delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool PeekMessage(out Message message, IntPtr window, uint min, uint max, uint remove);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint threadId);
     [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);

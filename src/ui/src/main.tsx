@@ -5,6 +5,7 @@ import { DeckProvider } from "./DeckContext";
 import { RootBoundary } from "./ErrorBoundary";
 import { call, nativeAvailable, setListenerErrorHandler } from "./bridge";
 import { createReporter } from "./errorReport";
+import { watchKeyboardFocus } from "./keyboardFocus";
 import "./styles.css";
 import "./themefx.css";
 import "./splash.css";
@@ -19,6 +20,8 @@ const report = createReporter((entry) => {
 window.addEventListener("error", (event) => { report("error", event.error ?? event.message); });
 window.addEventListener("unhandledrejection", (event) => { report("promise", event.reason); });
 setListenerErrorHandler((error, name) => report("listener", error, name));
+// Text field or dialog focused: the host lets the panel take the keyboard, otherwise the program in front keeps it.
+if (nativeAvailable()) watchKeyboardFocus((needed) => { void call("window.keyboard", { needed }).catch(() => undefined); });
 
 // StrictMode only acts in the dev build (and the component tests): effects run twice there so a missing clean-up
 // shows up. The production build the host loads is unaffected.

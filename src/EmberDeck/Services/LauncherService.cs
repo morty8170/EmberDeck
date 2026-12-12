@@ -15,9 +15,31 @@ public static class LauncherService
             foreach (var step in steps) if (step != null) { if (step["steps"] != null) throw new InvalidDataException("Verschachtelte Aktionsketten sind nicht erlaubt."); await ExecuteAsync(step); }
             return;
         }
-        if (RequiresConfirmation(action)) Confirm(Loc.T("Aktion ausführen?", "Run action?"), action);
+        if (RequiresConfirmation(action) && !ConfirmedBefore(action))
+        {
+            Confirm(Loc.T("Aktion ausführen?", "Run action?"), action);
+            RememberConfirmed(action);
+        }
         await ExecuteAsync(action);
     }
+    /// <summary>Key combinations confirmed in this run. A keyboard shortcut tile asks once per combination and run instead
+    /// of on every tap: the question took the focus from the program the keys were meant for (a game in exclusive full
+    /// screen even minimised). Keys cannot start programs by themselves; a chain of keys still asks every time, and a
+    /// tile marked "always ask" too. Nothing is stored: after a restart the first tap asks again.</summary>
+    private static readonly HashSet<string> ConfirmedHotkeys = new(StringComparer.OrdinalIgnoreCase);
+    internal static bool ConfirmedBefore(JsonNode action)
+    {
+        if (action["type"]?.GetValue<string>() != "hotkey" || action["confirm"]?.GetValue<bool>() == true || !string.IsNullOrWhiteSpace(action["arguments"]?.GetValue<string>())) return false;
+        lock (ConfirmedHotkeys) return ConfirmedHotkeys.Contains(action["target"]?.GetValue<string>() ?? "");
+    }
+    internal static void RememberConfirmed(JsonNode action)
+    {
+        if (action["type"]?.GetValue<string>() != "hotkey" || action["confirm"]?.GetValue<bool>() == true) return;
+        lock (ConfirmedHotkeys) ConfirmedHotkeys.Add(action["target"]?.GetValue<string>() ?? "");
+    }
+    /// <summary>Set by the dashboard: gives the foreground back to the program that was in front before EmberDeck (true
+    /// when it switched), so a keyboard shortcut reaches that program and not EmberDeck itself.</summary>
+    public static Func<bool>? BeforeKeys;
     public static bool RequiresConfirmation(JsonNode action)
     {
         var type = action["type"]?.GetValue<string>();
@@ -82,13 +104,7 @@ public static class LauncherService
                 var start = new ProcessStartInfo(target) { UseShellExecute = true, Arguments = action["arguments"]?.GetValue<string>() ?? "", WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? Path.GetDirectoryName(target)! : workingDirectory };
                 Process.Start(start); break;
             case "hotkey":
-                var sequence = KeySequence(target);
-                // Windows silently drops input to a window that runs with administrator rights (UIPI), and SendInput does
-                // not report it; say so instead of pretending the keys arrived.
-                if (!Environment.IsPrivilegedProcess && ForegroundIsElevated())
-                    throw new InvalidOperationException("Das Fenster im Vordergrund läuft mit Administratorrechten. Windows lässt Tastenkürzel von EmberDeck dort nicht durch.");
-                SendKeys(sequence);
-                break;
+                return SendKeysAsync(KeySequence(target));
             default: throw new InvalidDataException("Unbekannter Aktionstyp.");
         }
         return Task.CompletedTask;
@@ -119,6 +135,17 @@ public static class LauncherService
         ["PLAYPAUSE"] = 0xB3, ["NEXTTRACK"] = 0xB0, ["PREVTRACK"] = 0xB1, ["STOP"] = 0xB2,
         ["VOLUMEUP"] = 0xAF, ["VOLUMEDOWN"] = 0xAE, ["MUTE"] = 0xAD,
     };
+    /// <summary>Keys go to the foreground window. If that is EmberDeck itself (after a confirmation, or a click in window
+    /// mode), the program from before is brought back first and given a moment to take the keyboard.</summary>
+    private static async Task SendKeysAsync((ushort Key, bool Up, bool Extended)[] sequence)
+    {
+        if (BeforeKeys?.Invoke() == true) await Task.Delay(80);
+        // Windows silently drops input to a window that runs with administrator rights (UIPI), and SendInput does not
+        // report it; say so instead of pretending the keys arrived.
+        if (!Environment.IsPrivilegedProcess && ForegroundIsElevated())
+            throw new InvalidOperationException("Das Fenster im Vordergrund läuft mit Administratorrechten. Windows lässt Tastenkürzel von EmberDeck dort nicht durch.");
+        SendKeys(sequence);
+    }
     /// <summary>Sends the whole sequence atomically with SendInput, with the scan code of every key.</summary>
     private static void SendKeys((ushort Key, bool Up, bool Extended)[] sequence)
     {

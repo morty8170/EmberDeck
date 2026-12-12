@@ -42,13 +42,19 @@ public sealed partial class GameService : IDisposable
     public async Task<object> ConfigureAsync(JsonNode args)
     {
         var key = args["apiKey"]?.GetValue<string>()?.Trim() ?? "";
-        if (args["remove"]?.GetValue<bool>() == true || key.Length == 0) { CredentialStore.Delete("steamgriddb-key"); InvalidKey = false; return Status(); }
+        if (args["remove"]?.GetValue<bool>() == true || key.Length == 0)
+        {
+            CredentialStore.Delete("steamgriddb-key"); InvalidKey = false;
+            ForgetMissingArtwork(); // another source now: look for missing artwork again
+            return Status();
+        }
         if (key.Length is < 16 or > 128 || key.Any(char.IsWhiteSpace)) throw new InvalidDataException("SteamGridDB-API-Schlüssel ist ungültig.");
         try { await GridAsync(key, "search/autocomplete/test", checking: true); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { throw new InvalidDataException("SteamGridDB ist gerade nicht erreichbar. Der Schlüssel wurde nicht gespeichert."); }
         CredentialStore.Write("steamgriddb-key", key);
         InvalidKey = false;
         _failed.Clear();
+        ForgetMissingArtwork(); // another source now: look for missing artwork again
         return Status();
     }
     /// <summary>The SteamGridDB game of a title search only when its name is the same title (marks, case and punctuation

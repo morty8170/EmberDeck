@@ -55,10 +55,36 @@ public sealed class MediaService(CoverStore? covers = null)
     }
     private void OnCurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args) { Observe(); Changed?.Invoke(); }
 
-    // Follow the current session so play/pause and track changes are pushed instead of polled.
+    // ---------- Chosen player: with several players the person can pick which one the deck shows and controls ----------
+    private volatile string? _preferred;
+    /// <summary>The app id of the session to show: the one the person picked while it still exists, otherwise the one
+    /// Windows puts first. A picked player that closed is forgotten, so the choice lasts for that player's session.</summary>
+    internal static string? Choose(string? preferred, IReadOnlyCollection<string> sessions, string? current) =>
+        preferred != null && sessions.Contains(preferred) ? preferred : current;
+    private GlobalSystemMediaTransportControlsSession? Selected(GlobalSystemMediaTransportControlsSessionManager manager)
+    {
+        var current = manager.GetCurrentSession();
+        if (_preferred == null) return current;
+        var sessions = manager.GetSessions();
+        var chosen = Choose(_preferred, sessions.Select(s => s.SourceAppUserModelId).ToArray(), current?.SourceAppUserModelId);
+        if (chosen != _preferred) _preferred = null;
+        return sessions.FirstOrDefault(s => s.SourceAppUserModelId == chosen) ?? current;
+    }
+    /// <summary>Picks the player to show and control (null: back to Windows' choice).</summary>
+    public async Task<bool> PreferAsync(string? source)
+    {
+        var manager = await ManagerAsync();
+        if (string.IsNullOrEmpty(source)) _preferred = null;
+        else if (manager.GetSessions().Any(s => s.SourceAppUserModelId == source)) _preferred = source;
+        else throw new InvalidOperationException("Diese Wiedergabe läuft nicht mehr.");
+        Observe(); Changed?.Invoke();
+        return true;
+    }
+
+    // Follow the shown session so play/pause and track changes are pushed instead of polled.
     private void Observe()
     {
-        var session = _manager?.GetCurrentSession();
+        var session = _manager is { } manager ? Selected(manager) : null;
         if (ReferenceEquals(session, _observed)) return;
         if (_observed != null)
         {
@@ -78,7 +104,7 @@ public sealed class MediaService(CoverStore? covers = null)
     {
         var manager = await ManagerAsync();
         var sessions = manager.GetSessions();
-        var session = manager.GetCurrentSession();
+        var session = Selected(manager);
         if (session == null) return JsonOptions.Node(new { available = false });
         var properties = await AnswerAsync(session.TryGetMediaPropertiesAsync());
         var playback = session.GetPlaybackInfo(); var timeline = session.GetTimelineProperties(); var controls = playback.Controls;
@@ -109,7 +135,7 @@ public sealed class MediaService(CoverStore? covers = null)
         // Some players keep the pre-pause timestamp after resuming; never extrapolate across a pause.
         if (playing != _lastPlaying || key != _statusKey) { _lastPlaying = playing; _statusKey = key; _statusChanged = DateTimeOffset.UtcNow; }
         var positionAt = PositionAt(timeline.LastUpdatedTime, _statusChanged, DateTimeOffset.UtcNow);
-        return JsonOptions.Node(new { available = true, source = session.SourceAppUserModelId, appName = MusicService.AppName(session.SourceAppUserModelId), title = properties.Title, artist = properties.Artist, album = properties.AlbumTitle, cover = _cover, playing, position = timeline.Position.TotalSeconds, positionAt, duration = timeline.EndTime.TotalSeconds, shuffle = playback.IsShuffleActive, repeat = playback.AutoRepeatMode?.ToString(), controls = new { play = controls.IsPlayPauseToggleEnabled, next = controls.IsNextEnabled, previous = controls.IsPreviousEnabled, seek = controls.IsPlaybackPositionEnabled, shuffle = controls.IsShuffleEnabled, repeat = controls.IsRepeatEnabled }, sessions = sessions.Select(x => x.SourceAppUserModelId).ToArray() });
+        return JsonOptions.Node(new { available = true, source = session.SourceAppUserModelId, appName = MusicService.AppName(session.SourceAppUserModelId), title = properties.Title, artist = properties.Artist, album = properties.AlbumTitle, cover = _cover, playing, position = timeline.Position.TotalSeconds, positionAt, duration = timeline.EndTime.TotalSeconds, shuffle = playback.IsShuffleActive, repeat = playback.AutoRepeatMode?.ToString(), controls = new { play = controls.IsPlayPauseToggleEnabled, next = controls.IsNextEnabled, previous = controls.IsPreviousEnabled, seek = controls.IsPlaybackPositionEnabled, shuffle = controls.IsShuffleEnabled, repeat = controls.IsRepeatEnabled }, sessions = sessions.Select(x => x.SourceAppUserModelId).ToArray(), chosen = _preferred != null });
     }
     /// <summary>When the reported position was true: the player's own time, unless it is missing or in the future, and
     /// never before the last play/pause change (some players keep the pre-pause time after resuming).</summary>
@@ -122,7 +148,7 @@ public sealed class MediaService(CoverStore? covers = null)
     public async Task<bool> PlayAsync(string? sourceMatch)
     {
         var manager = await ManagerAsync();
-        var session = sourceMatch == null ? manager.GetCurrentSession()
+        var session = sourceMatch == null ? Selected(manager)
             : manager.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId.Contains(sourceMatch, StringComparison.OrdinalIgnoreCase));
         return session != null && await AnswerAsync(session.TryPlayAsync());
     }
@@ -142,7 +168,7 @@ public sealed class MediaService(CoverStore? covers = null)
     /// seconds left in it (null when the player reports no timeline).</summary>
     public async Task<(string? Key, bool Playing, double? Left)> TrackAsync()
     {
-        var session = (await ManagerAsync()).GetCurrentSession();
+        var session = Selected(await ManagerAsync());
         if (session == null) return (null, false, null);
         var properties = await AnswerAsync(session.TryGetMediaPropertiesAsync());
         var playing = session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -161,7 +187,7 @@ public sealed class MediaService(CoverStore? covers = null)
     public async Task<bool> ControlAsync(JsonNode args)
     {
         var manager = await ManagerAsync();
-        var session = manager.GetCurrentSession() ?? throw new InvalidOperationException("Keine Mediensitzung aktiv.");
+        var session = Selected(manager) ?? throw new InvalidOperationException("Keine Mediensitzung aktiv.");
         return args["action"]?.GetValue<string>() switch
         {
             "toggle" => await AnswerAsync(session.TryTogglePlayPauseAsync()),

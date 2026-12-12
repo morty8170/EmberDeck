@@ -8,28 +8,32 @@ namespace EmberDeck.Services;
 /// <summary>
 /// Own backgrounds for the dashboard. Pictures and videos are copied into EmberDeck's data folder and served from
 /// https://media.emberdeck.local/; a slideshow folder is served read-only from https://slides.emberdeck.local/;
-/// Wallpaper Engine's Steam Workshop folder read-only from https://wallpaper.emberdeck.local/. Nothing else on the
-/// disk is reachable from the interface.
+/// Wallpaper Engine's Steam Workshop folder read-only from https://wallpaper.emberdeck.local/ and its own projects
+/// (projects\myprojects) read-only from https://myprojects.emberdeck.local/. Nothing else on the disk is reachable
+/// from the interface.
 /// </summary>
 public sealed partial class BackgroundService
 {
-    public const string MediaHost = "media.emberdeck.local", SlidesHost = "slides.emberdeck.local", WallpaperHost = "wallpaper.emberdeck.local";
+    public const string MediaHost = "media.emberdeck.local", SlidesHost = "slides.emberdeck.local", WallpaperHost = "wallpaper.emberdeck.local", ProjectsHost = "myprojects.emberdeck.local";
+    /// <summary>Hosts a web wallpaper may be loaded from as a frame (both read-only folders of Wallpaper Engine).</summary>
+    public static bool IsWallpaperFrame(string uri) =>
+        uri.StartsWith("https://" + WallpaperHost + "/", StringComparison.Ordinal) || uri.StartsWith("https://" + ProjectsHost + "/", StringComparison.Ordinal);
     private static readonly string[] ImageTypes = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".bmp"];
     private static readonly string[] VideoTypes = [".mp4", ".webm", ".m4v", ".mov"];
     private const long MaxImage = 40_000_000, MaxVideo = 600_000_000;
     private readonly string _mediaFolder = AppPaths.FilePath("backgrounds");
     private readonly string _configPath = AppPaths.FilePath("backgrounds.json");
     private CoreWebView2? _core;
-    private string? _slides, _workshop;
+    private string? _slides, _workshop, _projects;
 
     public BackgroundService()
     {
         try { if (File.Exists(_configPath)) _slides = JsonNode.Parse(File.ReadAllText(_configPath))?["slides"]?.GetValue<string>(); }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { _slides = null; }
-        _workshop = FindWorkshop();
+        (_workshop, _projects) = FindWallpaperEngine();
     }
 
-    /// <summary>Registers the three read-only hosts on the WebView. DenyCors: the dashboard shows their files via img/video
+    /// <summary>Registers the read-only hosts on the WebView. DenyCors: the dashboard shows their files via img/video
     /// src, but no other origin can read them with fetch/XHR (a web wallpaper cannot read slideshow pictures or media).</summary>
     public void Attach(CoreWebView2 core)
     {
@@ -37,13 +41,35 @@ public sealed partial class BackgroundService
         Directory.CreateDirectory(_mediaFolder);
         core.SetVirtualHostNameToFolderMapping(MediaHost, _mediaFolder, CoreWebView2HostResourceAccessKind.DenyCors);
         if (_slides != null && Directory.Exists(_slides)) core.SetVirtualHostNameToFolderMapping(SlidesHost, _slides, CoreWebView2HostResourceAccessKind.DenyCors);
-        if (_workshop != null) core.SetVirtualHostNameToFolderMapping(WallpaperHost, _workshop, CoreWebView2HostResourceAccessKind.DenyCors);
+        MapWallpaperEngine();
         // Media and slides only for the dashboard itself; a web wallpaper's page gets them refused (it could otherwise
-        // probe file names and picture sizes with <img>). The wallpaper's page itself comes with a CSP (below).
+        // probe file names and picture sizes with <img>). Wallpaper pages of both Wallpaper Engine folders come with a
+        // CSP (below).
         core.AddWebResourceRequestedFilter($"https://{MediaHost}/*", CoreWebView2WebResourceContext.All);
         core.AddWebResourceRequestedFilter($"https://{SlidesHost}/*", CoreWebView2WebResourceContext.All);
         core.AddWebResourceRequestedFilter($"https://{WallpaperHost}/*", CoreWebView2WebResourceContext.Document);
+        core.AddWebResourceRequestedFilter($"https://{ProjectsHost}/*", CoreWebView2WebResourceContext.Document);
         core.WebResourceRequested += OnRequest;
+    }
+
+    private void MapWallpaperEngine()
+    {
+        if (_core == null) return;
+        if (_workshop != null) _core.SetVirtualHostNameToFolderMapping(WallpaperHost, _workshop, CoreWebView2HostResourceAccessKind.DenyCors);
+        if (_projects != null) _core.SetVirtualHostNameToFolderMapping(ProjectsHost, _projects, CoreWebView2HostResourceAccessKind.DenyCors);
+    }
+
+    /// <summary>The wallpaper list for the background choice. Wallpaper Engine installed (or its library moved) after
+    /// EmberDeck started is found here as well: the folders are looked for again while one is missing. Call on the UI
+    /// thread (the WebView mapping); the disk work runs in the background.</summary>
+    public async Task<object> WallpapersAsync()
+    {
+        if (_workshop == null || _projects == null)
+        {
+            var (workshop, projects) = await Task.Run(FindWallpaperEngine);
+            if (workshop != _workshop || projects != _projects) { _workshop ??= workshop; _projects ??= projects; MapWallpaperEngine(); }
+        }
+        return await Task.Run(Wallpapers);
     }
 
     /// <summary>Web wallpapers may only talk to their own folder (no tracking, nothing from the internet or the LAN by
@@ -67,10 +93,14 @@ public sealed partial class BackgroundService
                 if (!FromDashboard(referrer)) e.Response = _core.Environment.CreateWebResourceResponse(null, 403, "Forbidden", "");
                 return;
             }
-            if (!uri.Host.Equals(WallpaperHost, StringComparison.OrdinalIgnoreCase) || _workshop == null || e.ResourceContext != CoreWebView2WebResourceContext.Document) return;
-            var id = uri.AbsolutePath.TrimStart('/').Split('/')[0];
-            if (OnlineAllowed(id)) return;
-            var file = WallpaperFile(_workshop, uri);
+            if (e.ResourceContext != CoreWebView2WebResourceContext.Document) return;
+            // Workshop items (numeric folder = id) and own projects (free folder names, hashed id) get the same rule.
+            var own = uri.Host.Equals(ProjectsHost, StringComparison.OrdinalIgnoreCase);
+            var root = own ? _projects : uri.Host.Equals(WallpaperHost, StringComparison.OrdinalIgnoreCase) ? _workshop : null;
+            if (root == null) return;
+            var folder = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/').Split('/')[0]);
+            if (OnlineAllowed(own ? ProjectId(folder) : folder)) return;
+            var file = WallpaperFile(root, uri);
             e.Response = file == null
                 ? _core.Environment.CreateWebResourceResponse(null, 404, "Not Found", "")
                 : _core.Environment.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(file), writable: false), 200, "OK",
@@ -79,11 +109,12 @@ public sealed partial class BackgroundService
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UriFormatException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { Log.Error("background-serve", ex); }
     }
 
-    /// <summary>The file a wallpaper page address points to, only inside the Workshop folder (null otherwise).</summary>
-    internal static string? WallpaperFile(string workshop, Uri uri)
+    /// <summary>The file a wallpaper page address points to, only inside the given Wallpaper Engine folder (null
+    /// otherwise).</summary>
+    internal static string? WallpaperFile(string root, Uri uri)
     {
         var relative = Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
-        return Inside(workshop, relative) ? Path.GetFullPath(Path.Combine(workshop, relative)) : null;
+        return Inside(root, relative) ? Path.GetFullPath(Path.Combine(root, relative)) : null;
     }
 
     // ---------- per-wallpaper opt-out of the network rule ----------
@@ -96,19 +127,21 @@ public sealed partial class BackgroundService
             if (_online != null) return _online;
             try { _online = File.Exists(_onlinePath) ? new HashSet<string>(JsonSerializer.Deserialize<string[]>(File.ReadAllText(_onlinePath)) ?? [], StringComparer.Ordinal) : []; }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _online = []; }
-            _online.RemoveWhere(id => !IdPattern().IsMatch(id));
+            _online.RemoveWhere(id => !WallpaperId(id));
             return _online;
         }
     }
     internal bool OnlineAllowed(string id) => Online.Contains(id);
+    /// <summary>A Workshop id (digits) or the id of an own project ("p-" and 16 hex digits, see <see cref="ProjectId"/>).</summary>
+    internal static bool WallpaperId(string id) => IdPattern().IsMatch(id) || ProjectIdPattern().IsMatch(id);
 
     /// <summary>"Online-Zugriff erlauben" for one web wallpaper (weather, news …): its page then loads without the CSP.</summary>
     public object SetOnline(JsonNode args)
     {
         var id = args["id"]?.GetValue<string>() ?? "";
-        if (!IdPattern().IsMatch(id)) throw new InvalidDataException("Ungültiges Wallpaper.");
+        if (!WallpaperId(id)) throw new InvalidDataException("Ungültiges Wallpaper.");
         if (args["allowed"]?.GetValue<bool>() == true) Online.Add(id); else Online.Remove(id);
-        File.WriteAllText(_onlinePath, JsonSerializer.Serialize(Online.Order(StringComparer.Ordinal).ToArray()));
+        AtomicFile.WriteAllText(_onlinePath, JsonSerializer.Serialize(Online.Order(StringComparer.Ordinal).ToArray()));
         return new { id, online = Online.Contains(id) };
     }
 
@@ -178,59 +211,79 @@ public sealed partial class BackgroundService
 
     // ---------- Wallpaper Engine ----------
 
-    /// <summary>Steam Workshop folder of Wallpaper Engine (app 431960) in any Steam library, or null.</summary>
-    private static string? FindWorkshop()
+    /// <summary>Wallpaper Engine (app 431960) in any Steam library: its Steam Workshop folder (subscribed items) and its
+    /// own projects folder (wallpapers made or imported in Wallpaper Engine), each null when missing.</summary>
+    private static (string? Workshop, string? Projects) FindWallpaperEngine()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
             var steam = (key?.GetValue("SteamPath") as string)?.Replace('/', '\\');
-            if (steam == null || !Directory.Exists(steam)) return null;
+            if (steam == null || !Directory.Exists(steam)) return (null, null);
             var libraries = new List<string> { steam };
             var folders = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
             if (File.Exists(folders)) libraries.AddRange(VdfPath().Matches(File.ReadAllText(folders)).Select(m => m.Groups[1].Value.Replace(@"\\", @"\")));
-            return libraries.Select(l => Path.Combine(l, "steamapps", "workshop", "content", "431960")).FirstOrDefault(Directory.Exists);
+            return (libraries.Select(l => Path.Combine(l, "steamapps", "workshop", "content", "431960")).FirstOrDefault(Directory.Exists),
+                libraries.Select(l => Path.Combine(l, "steamapps", "common", "wallpaper_engine", "projects", "myprojects")).FirstOrDefault(Directory.Exists));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException) { return (null, null); }
     }
 
-    /// <summary>Subscribed Wallpaper Engine items: title, kind, preview and the file EmberDeck can show.</summary>
+    /// <summary>Wallpaper Engine items EmberDeck can show: subscribed Workshop items and own projects (title, kind,
+    /// preview, file).</summary>
     public object Wallpapers()
     {
-        // Wallpaper Engine installed (or its library added) after EmberDeck started: look again and map it now.
-        if (_workshop == null && (_workshop = FindWorkshop()) != null)
-            _core?.SetVirtualHostNameToFolderMapping(WallpaperHost, _workshop, CoreWebView2HostResourceAccessKind.DenyCors);
-        if (_workshop == null) return new { available = false, items = Array.Empty<object>() };
+        if (_workshop == null && _projects == null) return new { available = false, items = Array.Empty<object>() };
         var items = new List<object>();
-        foreach (var folder in Directory.EnumerateDirectories(_workshop))
-        {
-            var id = Path.GetFileName(folder);
-            var project = Path.Combine(folder, "project.json");
-            if (!IdPattern().IsMatch(id) || !File.Exists(project)) continue;
-            try
-            {
-                if (Item(id, JsonNode.Parse(File.ReadAllText(project)), relative => Inside(folder, relative), OnlineAllowed(id)) is { } item) items.Add(item);
-            }
-            catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { }
-        }
+        if (_workshop != null) items.AddRange(Scan(_workshop, WallpaperHost, own: false, OnlineAllowed));
+        if (_projects != null) items.AddRange(Scan(_projects, ProjectsHost, own: true, OnlineAllowed));
         return new { available = true, items };
+    }
+
+    /// <summary>One Wallpaper Engine folder. Workshop items are named by their numeric id; own projects have free folder
+    /// names, so their id is "p-" plus a hash of the name, and the name only appears escaped in the address.</summary>
+    internal static List<object> Scan(string root, string host, bool own, Func<string, bool>? online = null)
+    {
+        var items = new List<object>();
+        try
+        {
+            foreach (var folder in Directory.EnumerateDirectories(root).Take(2000))
+            {
+                var name = Path.GetFileName(folder);
+                var project = Path.Combine(folder, "project.json");
+                if ((own ? name.Length is 0 or > 120 : !IdPattern().IsMatch(name)) || !File.Exists(project)) continue;
+                var id = own ? ProjectId(name) : name;
+                try
+                {
+                    if (Item(id, JsonNode.Parse(File.ReadAllText(project)), relative => Inside(folder, relative), online?.Invoke(id) ?? false, host, name, own) is { } item) items.Add(item);
+                }
+                catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("wallpapers", ex); }
+        return items;
     }
 
     /// <summary>One wallpaper from its project.json, or null when EmberDeck cannot show it. <paramref name="inside"/>
     /// tells whether a file the project names exists inside the wallpaper's own folder; <paramref name="online"/> whether
-    /// this web wallpaper may reach the internet.</summary>
-    internal static object? Item(string id, JsonNode? json, Func<string?, bool> inside, bool online = false)
+    /// this web wallpaper may reach the internet; <paramref name="folder"/> is the folder name in the address (the id for
+    /// Workshop items).</summary>
+    internal static object? Item(string id, JsonNode? json, Func<string?, bool> inside, bool online = false, string host = WallpaperHost, string? folder = null, bool own = false)
     {
+        folder ??= id;
         var kind = json?["type"]?.GetValue<string>()?.ToLowerInvariant();
         if (kind is not ("video" or "web" or "scene")) return null;
         var file = json?["file"]?.GetValue<string>();
         var preview = json?["preview"]?.GetValue<string>();
-        var previewUrl = inside(preview) ? Url(id, preview!) : null;
+        var previewUrl = inside(preview) ? Url(host, folder, preview!) : null;
         // A scene can only be drawn by Wallpaper Engine itself; EmberDeck shows its (often animated) preview.
-        var showUrl = kind == "scene" ? previewUrl : inside(file) ? Url(id, file!) : null;
+        var showUrl = kind == "scene" ? previewUrl : inside(file) ? Url(host, folder, file!) : null;
         if (showUrl == null) return null;
-        return new { id, kind, title = json?["title"]?.GetValue<string>() ?? id, preview = previewUrl, url = showUrl, online };
+        return new { id, kind, title = json?["title"]?.GetValue<string>() ?? folder, preview = previewUrl, url = showUrl, online, own };
     }
+
+    internal static string ProjectId(string folderName) =>
+        "p-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folderName.ToLowerInvariant())))[..16].ToLowerInvariant();
 
     /// <summary>The file exists inside <paramref name="folder"/> (a name with ".." cannot leave it).</summary>
     internal static bool Inside(string folder, string? relative)
@@ -239,10 +292,11 @@ public sealed partial class BackgroundService
         var full = Path.GetFullPath(Path.Combine(folder, relative));
         return full.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(full);
     }
-    private static string Url(string id, string relative) =>
-        $"https://{WallpaperHost}/{id}/" + string.Join('/', relative.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
+    private static string Url(string host, string folder, string relative) =>
+        $"https://{host}/{Uri.EscapeDataString(folder)}/" + string.Join('/', relative.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
 
     [GeneratedRegex(@"""path""\s+""([^""]+)""")] private static partial Regex VdfPath();
     [GeneratedRegex(@"^\d{1,20}$")] private static partial Regex IdPattern();
+    [GeneratedRegex(@"^p-[0-9a-f]{16}$")] private static partial Regex ProjectIdPattern();
     [GeneratedRegex(@"[^\w\-]+")] private static partial Regex SafeName();
 }

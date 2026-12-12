@@ -47,4 +47,29 @@ public sealed class WallpaperIsolationTests
         Assert.False(service.OnlineAllowed("4242"));
         Assert.Throws<InvalidDataException>(() => service.SetOnline(JsonNode.Parse("""{ "id": "../x", "allowed": true }""")!));
     }
+
+    /// <summary>Own Wallpaper Engine projects (their own host) follow the same rules: only their folder is served, and
+    /// online access is switched per project by its hashed id.</summary>
+    [Fact]
+    public void Own_projects_get_the_same_isolation_and_switch()
+    {
+        var projects = Path.Combine(TestDataFolder.Root, "myprojects-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(projects, "My Wallpaper"));
+        File.WriteAllText(Path.Combine(projects, "My Wallpaper", "index.html"), "<html></html>");
+        File.WriteAllText(Path.Combine(projects, "My Wallpaper", "project.json"), """{"type":"web","file":"index.html"}""");
+        Assert.True(UiSecurity.IsAllowedFrame("https://myprojects.emberdeck.local/My%20Wallpaper/index.html"));
+        Assert.Equal(Path.Combine(projects, "My Wallpaper", "index.html"), BackgroundService.WallpaperFile(projects, new Uri("https://myprojects.emberdeck.local/My%20Wallpaper/index.html")));
+        Assert.Null(BackgroundService.WallpaperFile(projects, new Uri("https://myprojects.emberdeck.local/My%20Wallpaper/%2e%2e/%2e%2e/secret.html")));
+
+        var id = BackgroundService.ProjectId("My Wallpaper");
+        Assert.True(BackgroundService.WallpaperId(id));
+        Assert.False(BackgroundService.WallpaperId("p-../x"));
+        var listed = JsonOptions.Node(Assert.Single(BackgroundService.Scan(projects, BackgroundService.ProjectsHost, own: true, online: x => x == id)))!;
+        Assert.True(listed["online"]!.GetValue<bool>());
+        var service = new BackgroundService();
+        service.SetOnline(JsonNode.Parse($$"""{ "id": "{{id}}", "allowed": true }""")!);
+        Assert.True(new BackgroundService().OnlineAllowed(id));
+        service.SetOnline(JsonNode.Parse($$"""{ "id": "{{id}}", "allowed": false }""")!);
+        Assert.False(service.OnlineAllowed(id));
+    }
 }

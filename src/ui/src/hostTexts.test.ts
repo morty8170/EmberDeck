@@ -28,6 +28,7 @@ const internal = new Set([
   "Default endpoint not applied", // log entry "audio-default"; the user sees "Windows hat das Audiogerät nicht übernommen."
   "WebView2-Umgebungsvariable entfernt", // log entry "webview-environment" (release builds clear WEBVIEW2_* overrides)
   "System proxy", // log entry "safe-http" when a system proxy is in use
+  "FPS-Messung nach dem Standby neu gestartet.", // log entry "resume-fps"
   "Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen.",
 ]);
 

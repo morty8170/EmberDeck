@@ -72,8 +72,32 @@ public sealed partial class GameService
         return null;
     }
 
-    /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after <see cref="LibraryLifetime"/>.</summary>
-    public object Refresh() { _refreshed = default; _detectRefreshed = default; return Library(); }
+    /// <summary>Reads all libraries again now (the "Neu einlesen" button), not only after <see cref="LibraryLifetime"/>.
+    /// Artwork that was not found is looked for again as well.</summary>
+    public object Refresh() { _refreshed = default; _detectRefreshed = default; ForgetMissingArtwork(); return Library(); }
+
+    // ---------- Negative cache for artwork: a game without cover or hero is not asked for again on every start ----------
+    /// <summary>How long "no artwork found" is remembered. Only a definite miss (every source answered without a picture)
+    /// is remembered; a network error is not, so a short outage never hides covers.</summary>
+    internal static readonly TimeSpan ArtworkMissingFor = TimeSpan.FromHours(24);
+    internal static bool StillMissing(DateTime markedUtc, DateTime nowUtc) => nowUtc >= markedUtc && nowUtc - markedUtc < ArtworkMissingFor;
+    private static string ArtworkFolder => Path.Combine(AppPaths.Root, "artwork");
+    private bool RecentlyMissing(string key)
+    {
+        var marker = CacheBase(key) + ".none";
+        return File.Exists(marker) && StillMissing(File.GetLastWriteTimeUtc(marker), DateTime.UtcNow);
+    }
+    private void MarkMissing(string key)
+    {
+        try { Directory.CreateDirectory(_cache); File.WriteAllText(CacheBase(key) + ".none", ""); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-artwork-marker", ex); }
+    }
+    /// <summary>Forgets every "no artwork" marker ("Neu einlesen", a new SteamGridDB key).</summary>
+    internal static void ForgetMissingArtwork()
+    {
+        try { if (Directory.Exists(ArtworkFolder)) foreach (var marker in Directory.EnumerateFiles(ArtworkFolder, "*.none")) File.Delete(marker); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("game-artwork-marker", ex); }
+    }
 
     public object Library() => Installed()
         .Where(g => !NotGames.Contains(g.Id) && Directory.Exists(g.InstallPath))
@@ -90,27 +114,39 @@ public sealed partial class GameService
         _ => source,
     };
 
-    /// <summary>Finds what to start (reads the libraries and may search the game folder) off the UI thread; the start
-    /// itself stays on the calling thread (ShellExecute for steam:// and similar links wants the UI thread).</summary>
+    /// <summary>Finds what to start (reads the libraries and may search the game folder) off the UI thread. The questions
+    /// (a hand-added game from an imported profile, a guessed start file) and the start itself stay on the calling UI
+    /// thread: they are WPF windows, and ShellExecute for steam:// and similar links wants the UI thread.</summary>
     public async Task LaunchAsync(string id)
     {
-        var (target, folder) = await Task.Run(() => LaunchTarget(id));
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = folder })?.Dispose();
-    }
-    private (string Target, string Folder) LaunchTarget(string id)
-    {
-        var game = Installed().FirstOrDefault(g => g.Id == id) ?? throw new InvalidOperationException("Spiel nicht gefunden.");
+        var (game, target, guessed) = await Task.Run(() => LaunchTarget(id));
         ConfirmImported(game);
+        if (guessed) ConfirmGuessed(game, target);
         // For a few minutes the detection prefers this game (its process may appear only after a launcher).
         _launched = (id, DateTimeOffset.UtcNow); _scannedGames = default;
         // Read the libraries again on the next request: the launcher may update or install the game first.
         _refreshed = default;
-        string target;
-        if (id.StartsWith("steam:", StringComparison.Ordinal)) target = "steam://rungameid/" + id[6..];
-        else if (id.StartsWith("epic:", StringComparison.Ordinal)) target = game.LaunchUri ?? EpicLibrary.LaunchUri(null, null, id[5..]);
-        else if (id.StartsWith("ubisoft:", StringComparison.Ordinal) && id[8..].All(char.IsAsciiDigit)) target = $"uplay://launch/{id[8..]}/0";
-        else target = MainExecutable(game) ?? throw new InvalidOperationException("Keine startbare Datei gefunden.");
-        return (target, Directory.Exists(game.InstallPath) ? game.InstallPath : "");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Directory.Exists(game.InstallPath) ? game.InstallPath : "" })?.Dispose();
+    }
+    private (GameEntry Game, string Target, bool Guessed) LaunchTarget(string id)
+    {
+        var game = Installed().FirstOrDefault(g => g.Id == id) ?? throw new InvalidOperationException("Spiel nicht gefunden.");
+        if (id.StartsWith("steam:", StringComparison.Ordinal)) return (game, "steam://rungameid/" + id[6..], false);
+        if (id.StartsWith("epic:", StringComparison.Ordinal)) return (game, game.LaunchUri ?? EpicLibrary.LaunchUri(null, null, id[5..]), false);
+        if (id.StartsWith("ubisoft:", StringComparison.Ordinal) && id[8..].All(char.IsAsciiDigit)) return (game, $"uplay://launch/{id[8..]}/0", false);
+        var target = MainExecutable(game) ?? throw new InvalidOperationException("Keine startbare Datei gefunden.");
+        // No launcher protocol and no known program (EA app, Battle.net, games found by Windows): the file is a guess
+        // (the largest EXE near the install folder) and could be a benchmark or a launcher. Asked once per game and file.
+        return (game, target, IsGuessed(game) && !_launchConfirmations.Confirmed(id, target));
+    }
+    /// <summary>The question for a guessed start file (UI thread); the answer is remembered per game and file.</summary>
+    private void ConfirmGuessed(GameEntry game, string target)
+    {
+        if (System.Windows.MessageBox.Show(Loc.T($"EmberDeck kennt für „{game.Title}“ keinen offiziellen Start und hat diese Datei gefunden:\n\n{target}\n\nDamit starten? Die Antwort wird gemerkt.",
+                $"EmberDeck knows no official way to start \"{game.Title}\" and found this file:\n\n{target}\n\nStart with it? The answer is remembered."),
+                Loc.T("Spiel starten", "Start game"), System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.Cancel) != System.Windows.MessageBoxResult.OK)
+            throw new OperationCanceledException("Start abgebrochen.");
+        _launchConfirmations.Remember(game.Id, target);
     }
 
     /// <summary>Square cover as data URI (cached on disk, max 360 px), or null if nothing is available.</summary>
@@ -123,6 +159,7 @@ public sealed partial class GameService
         var icon = CacheBase("icon:" + id) + ".png";
         if (File.Exists(icon) && DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && GridKey() == null)
             return "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(icon));
+        if (RecentlyMissing("cover:" + id)) return null;
         await _coverGate.WaitAsync();
         try
         {
@@ -139,6 +176,7 @@ public sealed partial class GameService
                 await File.WriteAllBytesAsync(icon, png);
                 return "data:image/png;base64," + Convert.ToBase64String(png);
             }
+            MarkMissing("cover:" + id);
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or InvalidDataException)
@@ -154,6 +192,7 @@ public sealed partial class GameService
         if (game == null) return null;
         var file = CacheBase("hero:" + id) + ".jpg";
         if (File.Exists(file)) return "data:image/jpeg;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
+        if (RecentlyMissing("hero:" + id)) return null;
         await _coverGate.WaitAsync();
         try
         {
@@ -194,6 +233,7 @@ public sealed partial class GameService
                 await File.WriteAllBytesAsync(file, jpeg);
                 return "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
             }
+            MarkMissing("hero:" + id);
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or InvalidDataException)
@@ -271,6 +311,19 @@ public sealed partial class GameService
             return output.ToArray();
         }
         catch (Exception ex) when (ex is NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException or IOException or OutOfMemoryException) { return null; }
+    }
+
+    private readonly LaunchConfirmations _launchConfirmations = new(AppPaths.FilePath("game-launch-confirmed.json"));
+
+    /// <summary>True when no listed program of the game exists, so <see cref="MainExecutable"/> has to guess.</summary>
+    internal static bool IsGuessed(GameEntry game)
+    {
+        try
+        {
+            return !(JsonSerializer.Deserialize<string[]>(game.Executables) ?? []).Any(file => !string.IsNullOrWhiteSpace(file)
+                && File.Exists(Path.IsPathFullyQualified(file) ? file : Path.Combine(game.InstallPath, file)));
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { return true; }
     }
 
     /// <summary>The game's own executable: launch executable if known, otherwise the largest EXE near the install root.</summary>

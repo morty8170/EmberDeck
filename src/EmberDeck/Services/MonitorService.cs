@@ -7,22 +7,66 @@ using Screen = System.Windows.Forms.Screen;
 namespace EmberDeck.Services;
 
 /// <param name="Scale">Windows display scaling of that monitor (1 = 100 %).</param>
-public record MonitorInfo(string Id, string DeviceName, bool Primary, int X, int Y, int Width, int Height, double Scale = 1, bool Portrait = false);
+/// <param name="Touch">Windows maps a touch digitizer to this monitor (Tablet PC settings → Setup).</param>
+public record MonitorInfo(string Id, string DeviceName, bool Primary, int X, int Y, int Width, int Height, double Scale = 1, bool Portrait = false, bool Touch = false);
 public static class MonitorService
 {
-    public static MonitorInfo[] Read() => Screen.AllScreens.Select(screen =>
+    public static MonitorInfo[] Read()
     {
-        var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
-        var id = EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !string.IsNullOrEmpty(device.DeviceId) ? device.DeviceId : screen.DeviceName;
-        var b = screen.Bounds;
-        return new MonitorInfo(id, screen.DeviceName, screen.Primary, b.X, b.Y, b.Width, b.Height, ScaleOf(b.X + b.Width / 2, b.Y + b.Height / 2), b.Height > b.Width);
-    }).ToArray();
+        var touch = TouchMonitors();
+        return Screen.AllScreens.Select(screen =>
+        {
+            var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
+            var id = EnumDisplayDevices(screen.DeviceName, 0, ref device, 1) && !string.IsNullOrEmpty(device.DeviceId) ? device.DeviceId : screen.DeviceName;
+            var b = screen.Bounds;
+            var monitor = MonitorFromPoint(new PointNative { X = b.X + b.Width / 2, Y = b.Y + b.Height / 2 }, 2);
+            return new MonitorInfo(id, screen.DeviceName, screen.Primary, b.X, b.Y, b.Width, b.Height, ScaleOf(b.X + b.Width / 2, b.Y + b.Height / 2), b.Height > b.Width, touch.Contains(monitor));
+        }).ToArray();
+    }
+
+    /// <summary>Monitors that a touch digitizer is mapped to, as Windows reports it (read-only, no rights needed). The
+    /// setup warns when the panel's touch lands on another screen, the most common panel pitfall.</summary>
+    private static HashSet<IntPtr> TouchMonitors()
+    {
+        var result = new HashSet<IntPtr>();
+        try
+        {
+            uint count = 0;
+            if (!GetPointerDevices(ref count, null) || count is 0 or > 32) return result;
+            var devices = new PointerDeviceInfo[count];
+            if (!GetPointerDevices(ref count, devices)) return result;
+            foreach (var device in devices.Take((int)count))
+                if (device.Type == 3 && device.Monitor != IntPtr.Zero) result.Add(device.Monitor); // POINTER_DEVICE_TYPE_TOUCH
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+        return result;
+    }
     private static double ScaleOf(int x, int y)
     {
         try { return GetDpiForMonitor(MonitorFromPoint(new PointNative { X = x, Y = y }, 2), 0, out var dpi, out _) == 0 && dpi > 0 ? Math.Round(dpi / 96d, 2) : 1; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 1; }
     }
-    public static MonitorInfo Find(string id) => Read().FirstOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Monitor ist nicht angeschlossen. Bitte erneut zuordnen.");
+    public static MonitorInfo Find(string id) => Resolve(id, Read()) ?? throw new InvalidOperationException("Monitor ist nicht angeschlossen. Bitte erneut zuordnen.");
+
+    /// <summary>The saved monitor among the connected ones. The id is Windows' device path
+    /// (<c>\\?\DISPLAY#&lt;EDID code&gt;#&lt;instance&gt;#{class}</c>); the instance part changes when the panel moves to
+    /// another port or graphics card. So the exact id is tried first, then the EDID code (manufacturer and model) of
+    /// the panel, but only when exactly one connected monitor has it: two identical panels are never guessed.</summary>
+    public static MonitorInfo? Resolve(string? id, IReadOnlyList<MonitorInfo> monitors)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        if (monitors.FirstOrDefault(m => m.Id == id) is { } exact) return exact;
+        if (EdidCode(id) is not { } code) return null;
+        var same = monitors.Where(m => string.Equals(EdidCode(m.Id), code, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return same.Length == 1 ? same[0] : null;
+    }
+
+    /// <summary>Manufacturer and model code from a monitor device path, or null for other ids (e.g. <c>\\.\DISPLAY1</c>).</summary>
+    internal static string? EdidCode(string id)
+    {
+        var parts = id.Split('#');
+        return parts.Length >= 4 && parts[0].EndsWith("DISPLAY", StringComparison.OrdinalIgnoreCase) && parts[1].Length > 0 ? parts[1] : null;
+    }
     /// <summary>Puts the window exactly onto the monitor (physical pixels). Moving onto a monitor with another Windows
     /// scaling makes Windows send WM_DPICHANGED during the move, and WPF then resizes the window by the scaling ratio:
     /// on a portrait 1080 × 1920 panel at 125 % next to a 100 % main monitor the deck ended up wider than the screen.
@@ -31,6 +75,9 @@ public static class MonitorService
     public static void Place(Window window, MonitorInfo screen)
     {
         window.WindowState = WindowState.Normal;
+        // The window-mode minimum (800 × 480) would keep the window larger than a small panel: portrait 600 × 1024, bar
+        // panels, small panels at 150-300 % scaling. Windows enforces it even for SetWindowPos. Window mode sets it again.
+        window.MinWidth = 0; window.MinHeight = 0;
         var handle = new WindowInteropHelper(window).EnsureHandle();
         for (var attempt = 0; attempt < 3 && !Fits(handle, screen); attempt++)
             SetWindowPos(handle, IntPtr.Zero, screen.X, screen.Y, screen.Width, screen.Height, 0x0010 | 0x0004);
@@ -48,6 +95,10 @@ public static class MonitorService
     internal static bool Covers(int left, int top, int right, int bottom, MonitorInfo screen) =>
         Math.Abs(left - screen.X) <= 1 && Math.Abs(top - screen.Y) <= 1
         && Math.Abs(right - (screen.X + screen.Width)) <= 1 && Math.Abs(bottom - (screen.Y + screen.Height)) <= 1;
+    /// <summary>Brightness range per monitor, read once: setting a value then needs no slow DDC/CI read first.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (uint Min, uint Max)> BrightnessRange = new();
+    /// <summary>Changes from the slider go through this queue: one DDC/CI command per monitor at a time, the newest value wins.</summary>
+    public static readonly BrightnessQueue BrightnessChanges = new((id, value) => Brightness(id, value));
     public static uint? Brightness(string id, uint? value = null)
     {
         var screen = Find(id); var hMonitor = MonitorFromPoint(new PointNative { X = screen.X + screen.Width / 2, Y = screen.Y + screen.Height / 2 }, 2);
@@ -56,7 +107,13 @@ public static class MonitorService
         if (!GetPhysicalMonitorsFromHMONITOR(hMonitor, count, monitors)) return null;
         try
         {
+            if (value.HasValue && BrightnessRange.TryGetValue(id, out var known))
+            {
+                if (!SetMonitorBrightness(monitors[0].Handle, known.Min + (uint)((known.Max - known.Min) * Math.Clamp(value.Value, 0, 100) / 100d))) throw new InvalidOperationException("Monitor lehnt DDC/CI-Helligkeitsänderung ab.");
+                return value;
+            }
             if (!GetMonitorBrightness(monitors[0].Handle, out var min, out var current, out var max) || max <= min) return null;
+            BrightnessRange[id] = (min, max);
             if (value.HasValue && !SetMonitorBrightness(monitors[0].Handle, min + (uint)((max - min) * Math.Clamp(value.Value, 0, 100) / 100d))) throw new InvalidOperationException("Monitor lehnt DDC/CI-Helligkeitsänderung ab.");
             return value ?? (uint)((current - min) * 100d / (max - min));
         }
@@ -65,6 +122,8 @@ public static class MonitorService
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct DisplayDevice { public int Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description; public int Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceId; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key; }
     [StructLayout(LayoutKind.Sequential)] private struct PointNative { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] private struct RectNative { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct PointerDeviceInfo { public uint Orientation; public IntPtr Device; public uint Type; public IntPtr Monitor; public uint StartingCursorId; public ushort MaxContacts; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 520)] public string Product; }
+    [DllImport("user32.dll")] private static extern bool GetPointerDevices(ref uint count, [Out] PointerDeviceInfo[]? devices);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr handle, out RectNative rect);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct PhysicalMonitor { public IntPtr Handle; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevices(string name, uint index, ref DisplayDevice device, uint flags);
@@ -78,6 +137,47 @@ public static class MonitorService
     [DllImport("dxva2.dll")] private static extern bool DestroyPhysicalMonitors(uint count, PhysicalMonitor[] monitors);
 }
 
+/// <summary>Brightness changes per monitor, one after the other. DDC/CI monitors answer slowly (up to a few hundred
+/// milliseconds per command); a slider sends many values while it moves. Running them side by side let an older value
+/// arrive last. Here only one command per monitor runs at a time; values that arrive meanwhile replace each other, and
+/// only the newest is sent afterwards. Every caller gets the result of the command that carried its value or a newer one.</summary>
+public sealed class BrightnessQueue(Func<string, uint, uint?> set)
+{
+    private sealed class Line { public bool Running; public uint? Pending; public TaskCompletionSource<uint?>? Waiting; }
+    private readonly Dictionary<string, Line> _lines = [];
+
+    public Task<uint?> SetAsync(string id, uint value)
+    {
+        lock (_lines)
+        {
+            if (!_lines.TryGetValue(id, out var line)) _lines[id] = line = new Line();
+            if (line.Running)
+            {
+                line.Pending = value;
+                return (line.Waiting ??= new TaskCompletionSource<uint?>(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+            }
+            line.Running = true;
+            var first = new TaskCompletionSource<uint?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _ = Task.Run(() => Drain(id, line, value, first));
+            return first.Task;
+        }
+    }
+
+    private void Drain(string id, Line line, uint value, TaskCompletionSource<uint?> done)
+    {
+        while (true)
+        {
+            try { done.TrySetResult(set(id, value)); }
+            catch (Exception ex) { done.TrySetException(ex); }
+            lock (_lines)
+            {
+                if (line.Pending is not { } next) { line.Running = false; return; }
+                value = next; done = line.Waiting!; line.Pending = null; line.Waiting = null;
+            }
+        }
+    }
+}
+
 /// <summary>Blacks out another monitor. The black window runs on its own UI thread inside EmberDeck instead of in a
 /// second EmberDeck process: Windows application control (Smart App Control) can refuse to start the unsigned
 /// EmberDeck.exe again while the dashboard is running, and its own thread keeps the window responsive (emergency key,
@@ -88,15 +188,21 @@ public sealed class OledService : IDisposable
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     public bool Active => _session is { IsOpen: true };
     public OledService() { _timer.Tick += (_, _) => { if (_session is { IsOpen: true } session) session.Heartbeat.Beat(); else Stop(); }; }
-    public void Start(string targetId, IntPtr dashboardHandle, uint key = 0x4F, bool exitOnInput = false)
+    private int _generation;
+    /// <summary>Starts the black window without holding up the caller's (dashboard) thread. A Stop or another Start while
+    /// it is still starting wins: the window that finishes late is closed again.</summary>
+    public async Task StartAsync(string targetId, IntPtr dashboardHandle, uint key = 0x4F, bool exitOnInput = false)
     {
-        Stop(); var target = MonitorService.Find(targetId);
+        Stop(); var generation = _generation; var target = MonitorService.Find(targetId);
         var dashboard = Screen.FromHandle(dashboardHandle);
         if (target.DeviceName == dashboard.DeviceName) throw new InvalidOperationException("OLED-Schutz benötigt einen anderen Monitor als das Dashboard.");
-        _session = OledSession.Open(target.Id, key, exitOnInput); _timer.Start();
+        var session = await OledSession.OpenAsync(target.Id, key, exitOnInput);
+        if (generation != _generation) { session.Close(); return; }
+        _session = session; _timer.Start();
     }
     public void Stop()
     {
+        _generation++;
         _timer.Stop();
         _session?.Close(); _session = null;
     }
@@ -120,7 +226,7 @@ public sealed class OledHeartbeat
 /// from the dashboard thread.</summary>
 internal sealed class OledSession
 {
-    private readonly ManualResetEventSlim _started = new();
+    private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile Dispatcher? _dispatcher;
     private volatile OledOverlay? _overlay;
     private volatile string? _error;
@@ -130,13 +236,18 @@ internal sealed class OledSession
 
     /// <summary>Shows the black window and returns once it is on screen. Throws with a readable message when the monitor
     /// is gone or the emergency key cannot be registered.</summary>
-    public static OledSession Open(string monitorId, uint key, bool exitOnInput)
+    public static OledSession Open(string monitorId, uint key, bool exitOnInput) => OpenAsync(monitorId, key, exitOnInput).GetAwaiter().GetResult();
+
+    /// <summary>Like <see cref="Open"/>, but the caller's thread stays free while the black window starts (up to 5 s
+    /// when something goes wrong): the dashboard keeps answering during that time.</summary>
+    public static async Task<OledSession> OpenAsync(string monitorId, uint key, bool exitOnInput)
     {
         var session = new OledSession();
         var thread = new Thread(() => session.Run(monitorId, key, exitOnInput)) { IsBackground = true, Name = "EmberDeck OLED overlay" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (!session._started.Wait(TimeSpan.FromSeconds(5))) { session.Close(); throw new TimeoutException("OLED-Schutz reagiert nicht."); }
+        try { await session._started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false); }
+        catch (TimeoutException) { session.Close(); throw new TimeoutException("OLED-Schutz reagiert nicht."); }
         if (session._error is { } error) throw new InvalidOperationException(error);
         return session;
     }
@@ -175,7 +286,7 @@ internal sealed class OledSession
             _error = ex is InvalidOperationException ? ex.Message : "OLED-Schutz konnte nicht gestartet werden.";
             return;
         }
-        finally { _started.Set(); }
+        finally { _started.TrySetResult(); }
         try { Dispatcher.Run(); }
         catch (Exception ex) { _open = false; Log.Error("oled", ex); }
     }

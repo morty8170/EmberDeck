@@ -8,6 +8,7 @@ import { GameCover } from "./widgets";
 import { applyCorrections, filterGames, groupBySource, manualId, recordLaunch, sortGames, type GameSettings, type GameSort, type LibraryEntry } from "./gameLibrary";
 import { useStoredState } from "./featureHooks";
 import { locale, t } from "./i18n";
+import { clearArtworkCaches } from "./artworkCache";
 
 /** The library with the person's corrections, loaded once per open dialog/page and after changes. */
 export function useLibrary(stamp = 0, force = false) {
@@ -15,7 +16,12 @@ export function useLibrary(stamp = 0, force = false) {
   const [raw, setRaw] = useState<LibraryEntry[] | null>(null);
   useEffect(() => {
     let live = true;
-    void run<LibraryEntry[]>(stamp && force ? "games.refresh" : "games.library").then((list) => { if (live) setRaw(Array.isArray(list) ? list : []); });
+    const refresh = Boolean(stamp && force);
+    void run<LibraryEntry[]>(refresh ? "games.refresh" : "games.library").then((list) => {
+      // "Neu einlesen": covers that were missing (or failed to load) are asked for again.
+      if (refresh) clearArtworkCaches();
+      if (live) setRaw(Array.isArray(list) ? list : []);
+    });
     return () => { live = false; };
   }, [run, stamp, force]);
   const settings = profile.settings.games;

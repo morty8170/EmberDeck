@@ -457,6 +457,10 @@ export interface Media {
   };
   shuffle?: boolean;
   repeat?: string;
+  /** App ids of all players Windows knows right now (the shown one is `source`). */
+  sessions?: string[];
+  /** The shown player was picked by the person ("media.source"), not by Windows. */
+  chosen?: boolean;
 }
 export interface AgentSession {
   id: string;
@@ -513,6 +517,8 @@ export interface Monitor {
   /** Windows display scaling (1 = 100 %). */
   scale?: number;
   portrait?: boolean;
+  /** Windows maps a touch digitizer to this monitor. */
+  touch?: boolean;
 }
 /** One person in the selected voice channel (Discord RPC voice state; avatarData is added by the host). */
 export interface DiscordVoiceMember {
@@ -574,6 +580,8 @@ export interface Snapshot {
   claude: AgentState;
   /** attention: what Windows reports for interruptions (SHQueryUserNotificationState): "busy" (an app wants no
    * interruptions), "fullscreen" (Direct3D full screen), "presentation", "quiet" (focus or quiet time), "normal". */
+  /** `processes`: only the entries of settings.gameProcesses that run now (lower case, without ".exe"), never the
+   * names of all programs. */
   activity?: { foreground: string; idleSeconds: number; processes: string[]; attention?: "normal" | "busy" | "fullscreen" | "presentation" | "quiet" | "unknown" };
   resources?: { workingSetMB: number; cpuSeconds: number };
   /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */

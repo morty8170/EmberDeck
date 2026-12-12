@@ -326,7 +326,7 @@ function WallpaperBrowser({ selected, onPick, onClose }: { selected?: string; on
   const [kind, setKind] = useState<"all" | WallpaperItem["kind"]>("all");
   useEffect(() => { void run<{ available: boolean; items: WallpaperItem[] }>("wallpaper.list").then((d) => setData(d ?? { available: false, items: [] })); }, [run]);
   const items = (data?.items ?? []).filter((i) => (kind === "all" || i.kind === kind) && i.title.toLowerCase().includes(search.toLowerCase()));
-  return <Dialog title="Wallpaper Engine" subtitle={t("Deine abonnierten Hintergründe aus dem Steam Workshop.")} onClose={onClose} wide>
+  return <Dialog title="Wallpaper Engine" subtitle={t("Deine abonnierten Hintergründe aus dem Steam Workshop und deine eigenen Wallpaper-Engine-Projekte.")} onClose={onClose} wide>
     {data === null ? <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Hintergründe werden gelesen …")}</p>
       : !data.available ? <p className="info-box">{t("Wallpaper Engine bzw. sein Workshop-Ordner wurde nicht gefunden.")}</p>
       : <>
