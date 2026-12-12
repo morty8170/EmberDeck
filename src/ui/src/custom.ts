@@ -102,7 +102,10 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
       if (source.field === "playing") return { value: m.playing ? 1 : 0, text: m.playing ? t("läuft") : "pausiert" };
       return txt(m[source.field] ?? null);
     }
-    case "ha": { const e = s.haControls?.find((x) => x.id === source.entity); return e ? { ...txt(e.state), value: e.state === "on" ? 1 : e.state === "off" ? 0 : txt(e.state).value } : { value: null, text: null }; }
+    case "ha": {
+      // Only while Home Assistant is connected: after disconnecting or a lasting failure the old states are not current.
+      if (s.haStatus !== "Verbunden") return { value: null, text: null };
+      const e = s.haControls?.find((x) => x.id === source.entity); return e ? { ...txt(e.state), value: e.state === "on" ? 1 : e.state === "off" ? 0 : txt(e.state).value } : { value: null, text: null }; }
     case "network": {
       const n = s.network;
       if (!n?.connected) return { value: null, text: null };

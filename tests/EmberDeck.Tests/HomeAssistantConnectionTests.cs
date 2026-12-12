@@ -44,6 +44,35 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         ha.ControlsSnapshot().FirstOrDefault(c => c?["id"]?.GetValue<string>() == id)?["state"]?.GetValue<string>() ?? "";
 
     [Fact]
+    public async Task DisconnectingAwaitsTheOldLoopAndForgetsTheSwitches()
+    {
+        await using var server = Server();
+        var (ha, _, _) = Start(server.Url);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && ha.ControlsSnapshot().Count == 2);
+        var before = ha.Generation;
+        await ha.ConfigureAsync(new JsonObject { ["enabled"] = false }, null);
+        Assert.Empty(ha.ControlsSnapshot());
+        Assert.Equal("Nicht eingerichtet", ha.Status);
+        await Task.Delay(300); // the old loop has ended and cannot put its status back
+        Assert.Equal("Nicht eingerichtet", ha.Status);
+        Assert.Equal(before, ha.Generation);
+    }
+
+    [Fact]
+    public async Task SwitchesAreDroppedAfterThirtySecondsWithoutConnection()
+    {
+        await using var server = Server();
+        var (ha, _, _) = Start(server.Url);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && ha.ControlsSnapshot().Count == 2);
+        ha.DisconnectedAt = DateTimeOffset.UtcNow.AddSeconds(-10);
+        Assert.Equal(2, ha.ControlsSnapshot().Count); // a short drop keeps them
+        ha.DisconnectedAt = DateTimeOffset.UtcNow - HomeAssistantService.ControlsKeptWhileDown - TimeSpan.FromSeconds(1);
+        Assert.Empty(ha.ControlsSnapshot());
+        Assert.True(HomeAssistantService.MaxMessage >= 32_000_000);
+        Assert.Equal(TimeSpan.FromMinutes(5), HomeAssistantService.TooLargeWait);
+    }
+
+    [Fact]
     public async Task SignsInAndFollowsOnlyTheEntitiesItUses()
     {
         await using var server = Server();
@@ -176,10 +205,11 @@ public sealed class HomeAssistantConnectionTests : IDisposable
     [Fact]
     public async Task ARefusedConnectionNamesThePort()
     {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
+        // A port that stays bound without a listener: connections are refused, and the port cannot be handed to another
+        // test's server meanwhile (a stopped listener's port could be reused at once by a test running in parallel).
+        using var reserved = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        reserved.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var port = ((IPEndPoint)reserved.LocalEndPoint!).Port;
         var (ha, _, _) = Start(new Uri($"http://127.0.0.1:{port}"));
         await FakeScope.Until(() => ha.Status.StartsWith("Home Assistant:", StringComparison.Ordinal), 15000);
         Assert.Equal("Home Assistant: Verbindung verweigert. Läuft der Dienst, und stimmt der Port?", ha.Status);

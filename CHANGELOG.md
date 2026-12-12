@@ -529,6 +529,15 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Behind a proxy on this PC or in the home network (filter, VPN or company software), every online service (GitHub,
   feeds, markets, Steam, Spotify) failed with "Addresses in the local network are not allowed". EmberDeck now uses
   the proxy and checks the target address instead.
+- Picture frame: a damaged list of picture sources is kept as `photos.json.broken` instead of being replaced by an empty
+  one, and a list that is only locked for a moment is no longer overwritten, so the frames do not lose their folders.
+- Home Assistant (optional): a very large installation whose state list was larger than 8 MB was retried every few
+  seconds without end. The limit is now 48 MB; a larger answer says so in the status and is only tried again after five
+  minutes.
+- Home Assistant (optional): after disconnecting, or after the connection was down for 30 seconds, built widgets and the
+  switch list kept showing the last states as if they were current. They are now cleared. Reconnecting, disconnecting or
+  closing could let the old connection put its status or connection back over the new one; the old connection is now
+  ended first.
 
 ### Security
 
