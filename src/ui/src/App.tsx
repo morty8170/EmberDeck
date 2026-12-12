@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Bell,
   ShieldAlert,
@@ -26,13 +26,10 @@ import { setHotkeyStatus } from "./hotkeys";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
-import {Wallpaper, useImageColor} from "./Wallpaper";
+import {Wallpaper} from "./Wallpaper";
 import {startDecorThrottle, type DecorThrottle} from "./decorThrottle";
 import {useDecorAutoPause, useDemand, usePageVisible} from "./featureHooks";
 import {measureGlassQuality} from "./glass";
-import {appearanceFor} from "./themes";
-import {paletteVars, resolveDecor} from "./themePacks";
-import {inkOnAccent, readableAccent} from "./color";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaAppIcon, MediaIsland} from "./NowPlaying";
@@ -82,6 +79,7 @@ import { QuitDialog } from "./QuitDialog";
 import { HardwareDialog } from "./shell/HardwareDialog";
 import { modeIcons, type Panel } from "./shell/panels";
 import { ToastHost } from "./shell/ToastHost";
+import { useThemeVars } from "./shell/useThemeVars";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -545,68 +543,10 @@ export default function App() {
     if (requestKey) dismissed.current.add(requestKey);
     setRequestKey("");
   };
-  // The view's own theme if it has one, otherwise the normal settings; slider previews apply on top.
-  const look = appearanceFor(profile.settings, mode);
-  const wall = { ...look, ...backgroundPreview?.values };
-  // Evening profile: dim the wallpaper inside the configured hours (not while previewing a slider).
-  const evening = profile.settings.evening;
-  const hour = standbyTick.getHours();
-  const inEvening = !!evening?.enabled && !backgroundPreview && (evening.from <= evening.to ? hour >= evening.from && hour < evening.to : hour >= evening.from || hour < evening.to);
-  if (inEvening) wall.backgroundBrightness = wall.backgroundBrightness * evening!.brightness;
-  // Automatic accent: the album cover while music plays, otherwise the running game's artwork.
-  const accentArt = useSnapshot((s) => (s.media?.available && s.media.playing ? s.media.cover : null) ?? s.game?.artwork ?? null);
-  const dynamicColor = useImageColor(profile.settings.autoAccent ? accentArt : null);
-  // The style: palette (light/dark), scene, mascot, particles and feedback, with the person's adjustments.
-  const decor = resolveDecor(look.style, look.decor);
-  const scheme = decor.scheme;
-  const palette = decor.pack.palettes[scheme];
-  // A light theme needs a darker accent, a dark one a brighter accent; an own choice is adjusted, not replaced.
-  const accent = readableAccent(dynamicColor ?? look.accent, scheme);
-  // Classic motifs mix the accent into the style's base colours (Ember dark: the original values).
-  const wallBase = palette?.wall ?? ["#b1b8c5", "#293345", "#17202e", "#0b111c"];
-  const paletteKey = JSON.stringify(paletteVars(decor.pack, scheme));
-  const colors = profile.settings.colors;
-  const own = colors?.enabled ? colors : undefined;
-  useLayoutEffect(() => {
-    // Before paint and on the root element, so every layer (dialogs, banners, the boot screen) follows the theme.
-    const root = document.documentElement;
-    for (const name of [...root.style].filter((n) => n.startsWith("--tc-"))) root.style.removeProperty(name);
-    for (const [name, value] of Object.entries(JSON.parse(paletteKey) as Record<string, string>)) root.style.setProperty(name, value);
-    // Theme editor: an own tint and colour strength for the whole interface replace the theme's.
-    if (colors?.enabled && colors.hue !== undefined) root.style.setProperty("--tc-nh", String(colors.hue));
-    if (colors?.enabled && colors.chroma !== undefined) root.style.setProperty("--tc-nc", String(colors.chroma));
-    root.style.colorScheme = scheme;
-    root.dataset.scheme = scheme;
-  }, [paletteKey, scheme, colors?.enabled, colors?.hue, colors?.chroma]);
+  // Theme: palette on the document root, CSS variables on the app, wallpaper values (shell/useThemeVars.ts).
+  const { look, wall, decor, scheme, own, vars: theme } = useThemeVars(profile.settings, mode, backgroundPreview, standbyTick.getHours(), textScale);
   const fxLayer = useRef<HTMLDivElement>(null);
   useTouchFeedback(fxLayer, profile.settings.reducedMotion ? "off" : decor.feedback, decor.pack.glyph);
-  const font = (name?: string) => name ? `"${name}", "Segoe UI Variable", "Segoe UI", sans-serif` : undefined;
-  const theme = {
-    "--accent": accent,
-    // Labels on the accent (badges) stay readable when a light theme darkens it (WCAG AA, color.ts).
-    "--accent-ink": inkOnAccent(accent),
-    "--wall-a": `color-mix(in srgb, ${accent} ${(wall.backgroundTint*100).toFixed(1)}%, ${wallBase[0]})`,
-    "--wall-b": `color-mix(in srgb, ${accent} 28%, ${wallBase[1]})`,
-    "--wall-c": `color-mix(in srgb, ${accent} 12%, ${wallBase[2]})`,
-    "--wall-base": wallBase[3],
-    // Dimming darkens dark themes and lightens light ones.
-    "--wall-dim-color": scheme === "light" ? wallBase[3] : "#000",
-    "--wall-brightness": wall.backgroundBrightness,
-    "--wall-dim": wall.backgroundDim,
-    "--wall-blur": `${wall.backgroundBlur ?? 0}px`,
-    // Blurred pictures get soft, see-through edges; a slight zoom keeps them outside the screen.
-    "--wall-zoom": (wall.backgroundBlur ?? 0) > 0 ? 1.08 : 1,
-    // 1.06: all text a touch larger than before 0.19.1 (feedback from small panels); the user's size multiplies on top.
-    "--font-scale": Math.round(profile.settings.fontScale * textScale * 1.06 * 1000) / 1000,
-    "--card-radius": `${look.radius}px`,
-    "--card-gap": `${look.gap}px`,
-    "--glass-opacity": look.transparency,
-    "--font-family": font(look.fontFamily),
-    "--clock-font": font(look.clockFont),
-    ...(own?.card ? { "--user-card": own.card } : {}),
-    ...(own?.window ? { "--user-window": own.window } : {}),
-    ...(own?.particles ? { "--user-particles": own.particles } : {}),
-  } as CSSProperties;
   const lastCover = useSnapshot((s) => s.media?.cover ?? s.mediaLast?.cover ?? null);
   const mediaCover = profile.settings.dynamicBackground && mode === "media" ? lastCover : null;
   const splashLayer = splash && <Splash ready={ready} enabled={!ready || profile.settings.splash !== false} onDone={() => setSplash(false)} />;
