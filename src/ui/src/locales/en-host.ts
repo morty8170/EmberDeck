@@ -62,6 +62,8 @@ export const enHost: Record<string, string> = {
   "Antwortübertragung fehlgeschlagen. Agent-Sitzung prüfen; keine automatische Zustimmung erfolgt.": "Sending the answer failed. Check the agent session; nothing was approved automatically.",
   // Profile, files, dialogs
   "Unbekannte EmberDeck-Aktion.": "Unknown EmberDeck action.",
+  // A command field that is missing or of the wrong type (Arg in the host); {field} is the technical field name.
+  "Ungültige Anfrage: {field}": "Invalid request: {field}",
   "Theme ist zu groß.": "The theme is too large.",
   "Unbekannter Dateityp.": "Unknown file type.",
   "Keine Daten.": "No data.",

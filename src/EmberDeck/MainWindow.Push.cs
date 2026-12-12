@@ -49,7 +49,7 @@ public partial class MainWindow
     private async Task<object?> DiscordActionAsync(JsonNode args)
     {
         var result = await _discordConnection.ActionAsync(args);
-        if (args["action"]?.GetValue<string>() is "mute" or "deafen" or "join" or "leave") await PushDiscordAsync();
+        if (Arg.OptStr(args, "action") is "mute" or "deafen" or "join" or "leave") await PushDiscordAsync();
         return result;
     }
     private async Task<object> ResumeMusicAsync() { var result = await _music.ResumeAsync(_media); PushMediaAsync().Forget("media-push"); return result; }
@@ -119,7 +119,7 @@ public partial class MainWindow
         try { Patch(new JsonObject { ["audio"] = _audio.Read() }); }
         catch (Exception ex) { Log.Error("audio-push", ex); }
     }
-    private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(args["deviceId"]!.GetValue<string>()); PushAudio(); return true; }
+    private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(Arg.Str(args, "deviceId")); PushAudio(); return true; }
     // Several Windows audio calls in a row: off the UI thread. The chain step "Audioprofil" of a shortcut goes the same way.
     private async Task<object> ApplyAudioProfileAsync(JsonNode args) => await AudioWorkAsync(() => _audio.ApplyProfile(args));
     private async Task<AudioProfile.Result> ApplyAudioStepAsync(JsonNode profile) => await AudioWorkAsync(() => _audio.ApplyProfileResult(profile));

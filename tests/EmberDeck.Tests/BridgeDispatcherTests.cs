@@ -20,6 +20,7 @@ public sealed class BridgeDispatcherTests
         { "test.echo", args => { _runs++; return args["text"]?.GetValue<string>(); } },
         { "test.later", async _ => { await Task.Yield(); _runs++; return 42; } },
         { "test.fail", _ => Throw(new IOException("The process cannot access the file 'D:\\private\\x.json'")) },
+        { "test.need", args => Arg.Str(args, "id") },
     }, (id, result, error) => _answers.Add((id, result, error)));
     private static string Message(string method, string args = """{"text":"hi"}""") => $$"""{"id":"{{Id}}","method":"{{method}}","args":{{args}}}""";
     /// <summary>The answers as "id|result|error".</summary>
@@ -82,7 +83,7 @@ public sealed class BridgeDispatcherTests
         await bridge.ReceiveAsync(Dashboard, $$"""{"id":"{{Id}}","method":"test.echo"}""");
         Assert.Equal([$"{Id}|hi|", $"{Id}|42|", $"{Id}||"], Answers());
         Assert.Equal(3, _runs);
-        Assert.Equal(["test.echo", "test.later", "test.fail"], bridge.Commands);
+        Assert.Equal(["test.echo", "test.later", "test.fail", "test.need"], bridge.Commands);
     }
 
     [Fact]
@@ -96,6 +97,10 @@ public sealed class BridgeDispatcherTests
         // A raw Windows/.NET message (English, with a path) never reaches the interface.
         await bridge.ReceiveAsync(Dashboard, Message("test.fail"));
         Assert.Equal($"{Id}||Die Datei ist gerade gesperrt oder nicht lesbar.", Answers()[^1]);
+        // A missing or mistyped field names the field instead of "Das hat nicht geklappt (…, Code 0x80004003)".
+        await bridge.ReceiveAsync(Dashboard, Message("test.need", "{}"));
+        await bridge.ReceiveAsync(Dashboard, Message("test.need", """{"id":42}"""));
+        Assert.Equal([$"{Id}||Ungültige Anfrage: id", $"{Id}||Ungültige Anfrage: id"], Answers()[^2..]);
     }
 
     [Fact]

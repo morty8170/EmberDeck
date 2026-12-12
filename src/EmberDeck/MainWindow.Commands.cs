@@ -11,7 +11,7 @@ public partial class MainWindow
 {
     private object SetPowerPlan(JsonNode args)
     {
-        var state = PowerPlanService.Set(args["id"]!.GetValue<string>());
+        var state = PowerPlanService.Set(Arg.Str(args, "id"));
         _powerLast = state; _powerAt = DateTimeOffset.UtcNow;
         var node = JsonOptions.Node(state);
         Patch(new JsonObject { ["powerPlan"] = node.DeepClone() });
@@ -39,17 +39,17 @@ public partial class MainWindow
     // Widget builder templates as files (*.emberdeck-widget.json).
     private object ExportJson(JsonNode args)
     {
-        if (args["kind"]?.GetValue<string>() != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
+        if (Arg.OptStr(args, "kind") != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
         var json = args["data"]?.ToJsonString(JsonOptions.Pretty) ?? throw new InvalidDataException("Keine Daten.");
         if (json.Length > 600_000) throw new InvalidDataException("Vorlage ist zu groß.");
-        var name = string.Concat((args["name"]?.GetValue<string>() ?? "Widget").Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
+        var name = string.Concat(Arg.Str(args, "name", "Widget").Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "EmberDeck-Widget|*.emberdeck-widget.json", FileName = (name.Length > 0 ? name : "Widget") + ".emberdeck-widget.json" };
         if (dialog.ShowDialog(this) != true) return false;
         File.WriteAllText(dialog.FileName, json); return true;
     }
     private object? ImportJson(JsonNode args)
     {
-        if (args["kind"]?.GetValue<string>() != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
+        if (Arg.OptStr(args, "kind") != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Widget|*.json" };
         if (dialog.ShowDialog(this) != true) return null;
         if (new FileInfo(dialog.FileName).Length > 600_000) throw new InvalidDataException("Vorlage überschreitet 600 KB.");
@@ -92,22 +92,22 @@ public partial class MainWindow
         if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
         return ProfileStore.Validate(File.ReadAllText(dialog.FileName));
     }
-    private async Task<object> LaunchGameAsync(JsonNode args) { await _games.LaunchAsync(args["id"]!.GetValue<string>()); return true; }
+    private async Task<object> LaunchGameAsync(JsonNode args) { await _games.LaunchAsync(Arg.Str(args, "id")); return true; }
     private object DeleteNotification(JsonNode args)
     {
-        _notifications.Delete(args["id"]?.GetValue<string>());
+        _notifications.Delete(Arg.OptStr(args, "id"));
         return true;
     }
     private object MarkNotifications() { _notifications.MarkRead(); return true; }
-    private object AddNotification(JsonNode args) { var timer = args["source"]?.GetValue<string>() == "Timer"; _notifications.Add(args["id"]!.GetValue<string>(), timer ? "Timer" : "Hardware", args["title"]!.GetValue<string>(), args["message"]!.GetValue<string>(), timer ? "normal" : "high"); return true; }
+    private object AddNotification(JsonNode args) { var timer = Arg.OptStr(args, "source") == "Timer"; _notifications.Add(Arg.Str(args, "id"), timer ? "Timer" : "Hardware", Arg.Str(args, "title"), Arg.Str(args, "message"), timer ? "normal" : "high"); return true; }
     /// <summary>A test copy with its own --data-dir must never take over the Windows autostart entry of the real one.</summary>
     private static bool AutostartAvailable => !AppPaths.Isolated;
     private static object SetAutostart(JsonNode args)
     {
         if (!AutostartAvailable) throw new InvalidOperationException("Portable Kopien und Kopien mit eigenem Datenordner ändern den Windows-Autostart nicht (er gehört der installierten Version).");
-        LauncherService.Autostart(args["enabled"]!.GetValue<bool>()); return true;
+        LauncherService.Autostart(Arg.Bool(args, "enabled")); return true;
     }
-    private static object OpenSystem(JsonNode args) { LauncherService.OpenSystem(args["name"]!.GetValue<string>()); return true; }
+    private static object OpenSystem(JsonNode args) { LauncherService.OpenSystem(Arg.Str(args, "name")); return true; }
     private static object OpenKeyboard() { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "osk.exe")) { UseShellExecute = true }); return true; }
     private static object PlaySound() { System.Media.SystemSounds.Asterisk.Play(); return true; }
     private static object ReadSettings()
@@ -119,11 +119,11 @@ public partial class MainWindow
     private object? PickProject() { var dialog = new OpenFolderDialog { Title = Loc.T("Projektordner wählen", "Choose project folder") }; return dialog.ShowDialog(this) == true ? dialog.FolderName : null; }
     private object? PickFile(JsonNode args)
     {
-        var kind = args["kind"]?.GetValue<string>();
+        var kind = Arg.OptStr(args, "kind");
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = (kind == "script" ? Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk" : Loc.T("Programme und Verknüpfungen", "Programs and shortcuts") + "|*.exe;*.lnk;*.url;*.bat;*.cmd") + "|" + Loc.T("Alle Dateien", "All files") + "|*.*", DereferenceLinks = false };
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
-    private static object? IconFromFile(JsonNode args) => LauncherService.IconFromFile(args["path"]?.GetValue<string>() ?? "");
+    private static object? IconFromFile(JsonNode args) => LauncherService.IconFromFile(Arg.Str(args, "path", ""));
     /// <summary>A picture for a shortcut icon (scaled to 256 px) or a widget builder image (args.size, at most 1024 px).</summary>
     private object? PickIcon(JsonNode args)
     {
@@ -135,20 +135,20 @@ public partial class MainWindow
     }
     private object MoveDiscord(JsonNode args)
     {
-        var monitorId = args["monitorId"]!.GetValue<string>();
+        var monitorId = Arg.Str(args, "monitorId");
         var target = MonitorService.Find(monitorId);
         var onDashboard = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName == target.DeviceName;
-        var reserve = args["reserveBottom"]?.GetValue<double>() is { } value && double.IsFinite(value) ? (int)Math.Round(value) : 0;
-        _discord.Move(args["id"]!.GetValue<string>(), monitorId, onDashboard, reserve);
+        var reserve = Arg.OptNumber(args, "reserveBottom") is { } value && double.IsFinite(value) ? (int)Math.Round(value) : 0;
+        _discord.Move(Arg.Str(args, "id"), monitorId, onDashboard, reserve);
         return new { onDashboard };
     }
     private object RestoreDiscord() { _discord.Restore(); return true; }
-    private object FocusWindow(JsonNode args) { _windows.Focus(args["id"]!.GetValue<string>()); return true; }
-    private object MoveWindowTo(JsonNode args) { _windows.MoveTo(args["id"]!.GetValue<string>(), args["monitorId"]!.GetValue<string>()); return true; }
-    private object SetSpectrum(JsonNode args) { _spectrum.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
+    private object FocusWindow(JsonNode args) { _windows.Focus(Arg.Str(args, "id")); return true; }
+    private object MoveWindowTo(JsonNode args) { _windows.MoveTo(Arg.Str(args, "id"), Arg.Str(args, "monitorId")); return true; }
+    private object SetSpectrum(JsonNode args) { _spectrum.Request(Arg.Flag(args, "enabled")); return true; }
     /// <summary>The interface shows a ping (network widget, gaming ping tile, built widget) and renews this request;
     /// without it EmberDeck sends no pings at all.</summary>
-    private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
+    private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Request(Arg.Flag(args, "enabled")); return true; }
     /// <summary>
     /// "EmberDeck vollständig entfernen": takes back, as the signed-in user, what EmberDeck changed (autostart, Claude
     /// hooks; the taskbar setting on exit; with <paramref name="deleteData"/> credentials and, after the uninstall, the

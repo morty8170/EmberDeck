@@ -33,7 +33,7 @@ public partial class MainWindow
         return IntPtr.Zero;
     }
     private FocusGuard? _focus;
-    private object ApplyDisplay(JsonNode args) { _oled.Stop(); _focus?.SetPanel(args["fullscreen"]?.GetValue<bool>() == true); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
+    private object ApplyDisplay(JsonNode args) { _oled.Stop(); _focus?.SetPanel(Arg.Flag(args, "fullscreen")); if (Arg.Flag(args, "fullscreen")) { MonitorService.Place(this, MonitorService.Find(Arg.Str(args, "id"))); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
     private bool _panelMissing;
     /// <summary>
     /// Puts the window back on the configured panel. If the panel is gone (unplugged, switched off), the
@@ -100,7 +100,7 @@ public partial class MainWindow
         var enabled = settings?["fullscreen"]?.GetValue<bool>() == true && settings["hideTaskbar"]?.GetValue<bool>() != false && !_panelMissing;
         TaskbarService.Apply(new WindowInteropHelper(this).Handle, enabled);
     }
-    private async Task<object> ToggleOledAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(args["id"]!.GetValue<string>(), new WindowInteropHelper(this).Handle, args["key"]?.GetValue<uint>() ?? 0x4F, args["exitOnInput"]?.GetValue<bool>() ?? false); return _oled.Active; }
+    private async Task<object> ToggleOledAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(Arg.Str(args, "id"), new WindowInteropHelper(this).Handle, Arg.UInt(args, "key", 0x4F), Arg.Flag(args, "exitOnInput")); return _oled.Active; }
     private object Minimize() { HideDeck(); return true; }
     /// <summary>Hotkey and notification-area icon: hide EmberDeck or bring it back without stealing focus from a game.</summary>
     private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }

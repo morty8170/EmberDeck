@@ -137,6 +137,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   profile unreadable; only wrong values are rejected.
 - Profile check messages name the place: view, page, widget and field (for example "Invalid widget configuration.
   (View Gaming, Page 1, Widget Hardware, Field title)"), never the content.
+- A request to the Windows part that lacks a value or has one of the wrong type now says which one ("Invalid request:
+  id") instead of a general error with a code.
 - The suggested hotkeys for **Mute mic** and **Show/hide EmberDeck** are now Ctrl+Alt+Shift+M and
   Ctrl+Alt+Shift+E; Ctrl+Alt+M and Ctrl+Alt+E typed "µ" and "€" on German keyboards. Bindings you already have stay.
 - **Restore default layouts** first keeps the current state as an automatic profile, and its question says that widget

@@ -24,17 +24,17 @@ public partial class MainWindow
     /// <summary>Stores or removes the key of one integration; keys go only into the Windows credential store.</summary>
     private async Task<object> SetIntegrationAsync(JsonNode args)
     {
-        var remove = args["remove"]?.GetValue<bool>() == true;
+        var remove = Arg.Flag(args, "remove");
         object? check = null;
-        switch (args["service"]?.GetValue<string>())
+        switch (Arg.OptStr(args, "service"))
         {
-            case "github": await _github.SetTokenAsync(remove ? null : args["key"]?.GetValue<string>()); break;
+            case "github": await _github.SetTokenAsync(remove ? null : Arg.OptStr(args, "key")); break;
             case "coingecko":
             case "twelvedata":
                 {
                     // Format, test request with this key and storing happen in the service ("Speichern und prüfen").
-                    var service = args["service"]!.GetValue<string>();
-                    var key = args["key"]?.GetValue<string>()?.Trim() ?? "";
+                    var service = Arg.Str(args, "service");
+                    var key = Arg.OptStr(args, "key")?.Trim() ?? "";
                     if (remove || key.Length == 0) CredentialStore.Delete(service + "-key");
                     else check = await _markets.SaveKeyAsync(service, key);
                     break;
@@ -64,10 +64,10 @@ public partial class MainWindow
         _claude.NotifyEveryTurn = _profile?["settings"]?["claudeTurnNotices"]?.GetValue<bool>() == true;
     }
     private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
-    private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(args["sessionId"]!.GetValue<string>()); return true; }
-    private async Task<object> ArchiveCodexAsync(JsonNode args) { await _codex.ArchiveAsync(args["sessionId"]!.GetValue<string>()); return true; }
+    private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(Arg.Str(args, "sessionId")); return true; }
+    private async Task<object> ArchiveCodexAsync(JsonNode args) { await _codex.ArchiveAsync(Arg.Str(args, "sessionId")); return true; }
     private async Task<object> RefreshAgentsAsync() { _codex.Installed(renew: true); await _codex.ProbeAsync(); await _claude.RefreshAsync(force: true); await _claude.ProbeLimitsAsync(force: true); return true; }
-    private async Task<object> AnswerAsync(JsonNode args) { await _requests.AnswerAsync(args["key"]!.GetValue<string>(), args["sessionId"]!.GetValue<string>(), args["connectionId"]!.GetValue<string>(), args); return true; }
+    private async Task<object> AnswerAsync(JsonNode args) { await _requests.AnswerAsync(Arg.Str(args, "key"), Arg.Str(args, "sessionId"), Arg.Str(args, "connectionId"), args); return true; }
     private object DismissStale() { _requests.DismissStale(); return true; }
     private async Task<object> ConfigureHaAsync(JsonNode args)
     {
@@ -85,7 +85,7 @@ public partial class MainWindow
     {
         var path = AppPaths.FilePath("home-assistant.json");
         var config = AtomicFile.TryReadJson(path, "ha-config") ?? throw new InvalidDataException("Zuerst die Verbindung mit dieser Adresse speichern.");
-        var pin = HomeAssistantService.Trust(config, args["url"]?.GetValue<string>() ?? "", args["sha256"]?.GetValue<string>());
+        var pin = HomeAssistantService.Trust(config, Arg.Str(args, "url", ""), Arg.OptStr(args, "sha256"));
         AtomicFile.WriteAllText(path, config.ToJsonString());
         if (config["enabled"]?.GetValue<bool>() == true) await _ha.ConfigureAsync(config, null);
         return new { certificate = pin };
