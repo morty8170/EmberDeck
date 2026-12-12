@@ -267,8 +267,8 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
     </div>
     {pending > 0 && <button className="primary-button" onClick={() => onOpen(provider === "claude" ? "claude" : "agents")}><ShieldCheck size={18} />{pending} {" "}{t("Freigabe")}{pending === 1 ? "" : "n"} {" "}{t("offen")}</button>}
     <div className="agent-card-limits">
-      <LimitGauge window={limits?.primary} label={t("5 Std.")} short="5 h" />
-      <LimitGauge window={limits?.secondary} label={t("Woche")} short="Wo." />
+      <LimitGauge window={limits?.primary} at={state.limitsAt} label={t("5 Std.")} short="5 h" />
+      <LimitGauge window={limits?.secondary} at={state.limitsAt} label={t("Woche")} short="Wo." />
     </div>
   </Card>;
 }

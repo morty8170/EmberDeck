@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { codexContextTokens, limitsFreshness, limitsStaleAfterMs } from "./agentLimits";
+import { codexContextTokens, forecastDuration, forecastText, limitForecast, limitsFreshness, limitsStaleAfterMs } from "./agentLimits";
 
 describe("agent limits freshness", () => {
   const now = Date.parse("2026-12-12T12:00:00Z");
@@ -38,5 +38,56 @@ describe("codex context use", () => {
     expect(codexContextTokens(usage)).toBe(50_000);
     expect(codexContextTokens({ total: { totalTokens: 900_000 }, modelContextWindow: 272_000 })).toBeNull();
     expect(codexContextTokens(undefined)).toBeNull();
+  });
+});
+
+describe("limit pace forecast", () => {
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOString();
+  // 5-hour window that resets in `left` minutes.
+  const win = (used: number, left: number) => ({ usedPercent: used, windowDurationMins: 300, resetsAt: (now + left * 60_000) / 1000 });
+  it("stays quiet at the start of a window instead of extrapolating a few percent", () => {
+    expect(limitForecast(win(4, 295), iso(0), now)).toBeNull(); // under 5 % of the window elapsed
+    expect(limitForecast(win(4, 280), iso(0), now)?.kind).toBe("ok"); // 20 min in: 4 % -> about 60 % at the reset
+  });
+  it("says the window lasts, is tight or runs out, with the time until it is full", () => {
+    expect(limitForecast(win(30, 150), iso(0), now)).toMatchObject({ kind: "ok", projected: 60, uncertain: false });
+    expect(limitForecast(win(50, 150), iso(0), now)?.kind).toBe("tight");
+    const full = limitForecast(win(80, 150), iso(0), now)!;
+    expect(full.kind).toBe("full");
+    // 80 % in 150 min -> 20 % more takes 37.5 min.
+    expect(Math.round(full.fullInMs! / 60_000)).toBe(38);
+    expect(forecastText(full)).toBe("Voll in ~38 Min.");
+    expect(forecastText(limitForecast(win(30, 150), iso(0), now))).toBe("Reicht bis Reset");
+  });
+  it("uses the moment the values were read, and marks old values as uncertain", () => {
+    // Read 60 minutes ago with 2 h 30 min elapsed then: the pace belongs to that moment.
+    const old = limitForecast(win(80, 90), iso(-60), now)!;
+    expect(old.kind).toBe("full");
+    expect(old.uncertain).toBe(true);
+    expect(forecastText(old)).toContain("(Prognose unsicher)");
+    expect(limitForecast(win(30, 150), undefined, now)?.uncertain).toBe(true);
+  });
+  it("reports a used-up window and gives no forecast without window data or after the reset", () => {
+    expect(forecastText(limitForecast(win(100, 60), iso(0), now))).toBe("Limit erreicht");
+    expect(limitForecast(win(40, -1), iso(0), now)).toBeNull();
+    expect(limitForecast({ usedPercent: 40, windowDurationMins: null, resetsAt: (now + 60_000) / 1000 }, iso(0), now)).toBeNull();
+    expect(limitForecast(undefined, iso(0), now)).toBeNull();
+  });
+  it("rounds durations to short, readable steps", () => {
+    expect(forecastDuration(45 * 60_000)).toBe("~45 Min.");
+    expect(forecastDuration(80 * 60_000)).toBe("~1 Std. 20 Min.");
+    expect(forecastDuration(118 * 60_000)).toBe("~2 Std.");
+    expect(forecastDuration((51 * 60) * 60_000)).toBe("~2 T. 3 Std.");
+  });
+  it("is shown on the limit rings, in the KI-Center and on the development card", () => {
+    const widgets = readFileSync(join(__dirname, "widgets.tsx"), "utf8");
+    const dialogs = readFileSync(join(__dirname, "AgentDialogs.tsx"), "utf8");
+    const pages = readFileSync(join(__dirname, "ModePages.tsx"), "utf8");
+    expect(widgets.match(/limitForecast\(window, at\)/g)?.length).toBe(2);
+    expect(widgets.match(/<LimitGauge [^>]*at=\{/g)?.length).toBe(2);
+    expect(widgets.match(/<RateLimit [^>]*at=\{/g)?.length).toBe(2);
+    expect(dialogs.match(/at=\{state\.limitsAt\}/g)?.length).toBe(2);
+    expect(pages.match(/<LimitGauge [^>]*at=\{state\.limitsAt\}/g)?.length).toBe(2);
   });
 });

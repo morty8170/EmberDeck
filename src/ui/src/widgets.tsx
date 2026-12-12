@@ -67,7 +67,7 @@ import { openGuidePage as openGuide } from "./GuidePage";
 import { AnalogClock } from "./AnalogClock";
 import { zoneOffset } from "./featureConfig";
 import { useCardSize, useDemand } from "./featureHooks";
-import { limitsFreshness } from "./agentLimits";
+import { forecastText, limitForecast, limitsFreshness } from "./agentLimits";
 import { ChecklistWidget, NotesWidget } from "./NotesWidgets";
 import { PhotoFrame } from "./PhotoFrame";
 import { SleepTimerWidget } from "./SleepTimer";
@@ -934,9 +934,12 @@ function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => voi
 export function RateLimit({
   window,
   label,
+  at,
 }: {
   window: RateWindow | undefined;
   label: string;
+  /** When the host read the limits (for the pace forecast). */
+  at?: string;
 }) {
   if (!window)
     return (
@@ -956,6 +959,8 @@ export function RateLimit({
   const level = used >= 90 ? "critical" : used >= 70 ? "high" : "";
   const reset = window.resetsAt ? new Date(window.resetsAt * 1000) : null;
   const sameDay = reset && reset.toDateString() === new Date().toDateString();
+  const forecast = limitForecast(window, at);
+  const pace = forecastText(forecast);
   return (
     <div className={`limit-block ${level}`} role="group" aria-label={t("{name}: {percent} Prozent genutzt", { name, percent: Math.round(used) })}>
       <span className="limit-name">{name}</span>
@@ -968,6 +973,7 @@ export function RateLimit({
             : `${t("Reset")} ${reset.toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" })}`}
         </small>
       )}
+      {pace && <small className={`limit-forecast ${forecast!.kind}`}>{pace}</small>}
     </div>
   );
 }
@@ -1012,8 +1018,8 @@ export function AgentWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =>
       {session?.step && <p className="development-step">{stepLabel(session.step)}</p>}
       <div className="development-output">{session?.output?.slice(-1800) || (session ? t("Die nächste Antwort erscheint hier.") : t("Aufgabe im KI-Center öffnen oder eine vorhandene Sitzung fortsetzen."))}</div>
     </div>
-    <div className={`development-limits${fresh.stale && fresh.at ? " stale" : ""}`}><RateLimit window={state.limits?.rateLimits?.primary} label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}/>
-      <RateLimit window={state.limits?.rateLimits?.secondary} label={t("Woche")}/>
+    <div className={`development-limits${fresh.stale && fresh.at ? " stale" : ""}`}><RateLimit window={state.limits?.rateLimits?.primary} at={state.limitsAt} label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}/>
+      <RateLimit window={state.limits?.rateLimits?.secondary} at={state.limitsAt} label={t("Woche")}/>
       {fresh.stale && fresh.at && <small className="limits-age">{t("Stand {time}", { time: fresh.at })}</small>}</div>
     <button className={pending.length ? "primary-button" : "secondary-button"} onClick={onOpen}>
       {pending.length ? (pending.length === 1 ? t("1 offene Anfrage") : t("{n} offene Anfragen", { n: pending.length })) : t("Sitzungen öffnen")}<ChevronRight size={20}/>
@@ -1337,24 +1343,31 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
 /** Compact usage limits for both agents: 5 hours and week, with reset time. */
 const RING = 2 * Math.PI * 42;
 /** One limit window as a ring: used percent in the middle, window name and reset time next to or below it. */
-export function LimitGauge({ window, label, short }: { window: RateWindow | undefined; label: string; short: string }) {
+export function LimitGauge({ window, label, short, at }: { window: RateWindow | undefined; label: string; short: string; at?: string }) {
   const used = window ? Math.max(0, Math.min(100, window.usedPercent)) : null;
   const level = used === null ? "empty" : used >= 90 ? "critical" : used >= 70 ? "high" : "";
   const reset = window?.resetsAt ? new Date(window.resetsAt * 1000) : null;
   const today = reset && reset.toDateString() === new Date().toDateString();
   const when = reset ? `${today ? "" : reset.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "") + " "}${reset.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}` : null;
-  return <div className={`limit-gauge ${level}`} role="group"
-    aria-label={`${label}: ${used === null ? t("keine Daten") : t("{percent} % genutzt", { percent: Math.round(used) })}${when ? t(", Reset {when}", { when }) : ""}`}>
+  // Pace forecast: a mark on the ring where the use lands at the reset; a short line only as a warning (tight or full),
+  // the full sentence is in the accessible name.
+  const forecast = limitForecast(window, at);
+  const pace = forecastText(forecast);
+  const mark = forecast && forecast.kind !== "full" && used !== null ? Math.max(used, Math.min(99, forecast.projected)) : null;
+  return <div className={`limit-gauge ${level}${forecast ? " forecast-" + forecast.kind : ""}`} role="group"
+    aria-label={`${label}: ${used === null ? t("keine Daten") : t("{percent} % genutzt", { percent: Math.round(used) })}${when ? t(", Reset {when}", { when }) : ""}${pace ? " · " + pace : ""}`}>
     <div className="limit-ring" aria-hidden="true">
       <svg viewBox="0 0 100 100">
         <circle className="track" cx="50" cy="50" r="42" fill="none" strokeWidth="10" />
         {used !== null && used > 0 && <circle className="value" cx="50" cy="50" r="42" fill="none" strokeWidth="10" strokeDasharray={`${RING * used / 100} ${RING}`} />}
+        {mark !== null && <circle className="forecast-mark" cx="50" cy="50" r="42" fill="none" strokeWidth="14" strokeDasharray={`${RING * 0.012} ${RING}`} strokeDashoffset={-RING * mark / 100} />}
       </svg>
       <strong>{used === null ? "—" : Math.round(used)}{used !== null && <small>%</small>}</strong>
     </div>
     <div className="limit-text" aria-hidden="true">
       <span><span className="limit-label">{label}</span><span className="limit-label-short">{short}</span></span>
       <small>{when ? <><RotateCcw size={12} strokeWidth={2.2} />{when}</> : t("Keine Daten")}</small>
+      {pace && forecast!.kind !== "ok" && <small className={`limit-forecast ${forecast!.kind}`}>{pace}</small>}
     </div>
   </div>;
 }
@@ -1374,8 +1387,8 @@ export function LimitsWidget({ widget }: { widget: Widget }) {
         <h4>{name}</h4>
         {old && <small className="limits-age" aria-hidden="true">{fresh.at}</small>}
         <div className="limits-gauges">
-          <LimitGauge window={limits?.primary} label={t("5 Std.")} short="5 h" />
-          <LimitGauge window={limits?.secondary} label={t("Woche")} short="Wo." />
+          <LimitGauge window={limits?.primary} at={snapshot[key].limitsAt} label={t("5 Std.")} short="5 h" />
+          <LimitGauge window={limits?.secondary} at={snapshot[key].limitsAt} label={t("Woche")} short="Wo." />
         </div>
       </section>;
     })}

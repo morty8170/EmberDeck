@@ -14,6 +14,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   complete backup.
 - AI Center (optional Claude Code): **Refresh Claude limits automatically** and **Report every answer of observed
   sessions**, both off by default.
+- Usage limits of Codex and Claude Code (optional) show a pace forecast: **Lasts until reset**, **Tight until reset**
+  or **Full in ~1 h 20 min**, with a mark on the limit rings where the use will be at the reset. A straight-line
+  estimate from the values EmberDeck already has; no extra requests.
 
 ### Changed
 

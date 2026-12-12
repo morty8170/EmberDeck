@@ -1,5 +1,6 @@
 // English for the interface texts (German source text -> English). Every t()/msg() text in the code needs an
 // entry here; src/i18n.test.ts checks that and that the {placeholders} match.
+import { enAgents } from "./en-agents";
 import { enFeatures } from "./en-features";
 
 export const en: Record<string, string> = {
@@ -1735,4 +1736,6 @@ export const en: Record<string, string> = {
   "Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder im Widget-Baukasten oder lange Notizen verkleinern.": "The profile would be larger than 2 MB and could not be saved. Make large shortcut icons, widget builder pictures or long notes smaller.",
   // Newer widgets and integrations (0.23): kept in their own file to stay readable.
   ...enFeatures,
+  // AI area: limit forecast and approvals for external Claude sessions.
+  ...enAgents,
 };

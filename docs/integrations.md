@@ -202,6 +202,12 @@ status line, and **Refresh** in the AI Center reads them through a minimal reque
 limits or agent widget or the AI Center is open. Each such request counts against your Claude plan. Values older
 than their usual refresh interval are dimmed and show their time ("As of 14:05").
 
+**Pace forecast:** each usage window also shows whether it lasts until its reset at the current pace: **Lasts until
+reset**, **Tight until reset** or **Full in ~1 h 20 min**. EmberDeck works this out from the share already used and
+the time elapsed in the window, with the values it already has (no extra requests). On the rings a small mark shows
+where the use will be at the reset, and a line appears when it gets tight. It is a straight-line estimate: in the
+first 5 % of a window there is no forecast, and values older than 30 minutes are marked "forecast uncertain".
+
 **Notifications of observed sessions:** a finished answer in a Claude session you run outside EmberDeck becomes a
 notification only after a turn of a minute or longer; **Report every answer of observed sessions** (AI Center,
 Claude) reports every one. Questions and errors are always reported.

@@ -658,3 +658,14 @@
   .powerplan-widget.small .plan-current > svg { display: none; }
   .powerplan-widget.small .plan-current strong { font-size: calc(13px * var(--font-scale)); overflow-wrap: anywhere; }
 }
+
+/* ---- Pace forecast of the usage limits: mark on the ring, short warning line ---- */
+.app .limit-ring .forecast-mark { stroke: #fff8f1; opacity: .75; }
+.app .limit-gauge.forecast-tight .limit-ring .forecast-mark { stroke: #f0b45c; opacity: 1; }
+.app .limit-text small.limit-forecast { font-size: calc(clamp(11px, 2.3cqw, 13px) * var(--font-scale)); }
+.limit-forecast.tight { color: #f0b45c; }
+.limit-forecast.full { color: #ffb0a6; }
+.limit-block > small.limit-forecast.ok { color: var(--muted); }
+@container deck-widget (max-height: 229px) {
+  .app .limit-text small.limit-forecast { display: none; }
+}

@@ -304,10 +304,12 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               </h4>
               <RateLimit
                 window={state.limits?.rateLimits?.primary}
+                at={state.limitsAt}
                 label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}
               />
               <RateLimit
                 window={state.limits?.rateLimits?.secondary}
+                at={state.limitsAt}
                 label={t("Woche")}
               />
               <small>
