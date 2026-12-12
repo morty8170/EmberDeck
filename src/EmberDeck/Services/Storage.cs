@@ -50,9 +50,8 @@ public static class Log
             {
                 var file = AppPaths.FilePath("emberdeck.log");
                 if (File.Exists(file) && new FileInfo(file).Length > 2_000_000) File.Move(file, file + ".1", true);
-                var line = detail == null
-                    ? JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult })
-                    : JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult, detail = detail.Length > 120 ? detail[..120] : detail });
+                var at = Origin(error);
+                var line = JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult, detail = detail == null ? null : detail.Length > 120 ? detail[..120] : detail, at }, LineOptions);
                 File.AppendAllText(file, line + Environment.NewLine);
             }
             // A logger must never turn an error path into a crash: a read-only log, missing rights (antivirus, reset
@@ -61,6 +60,23 @@ public static class Log
         }
     }
 
+    private static readonly JsonSerializerOptions LineOptions = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    /// <summary>Where an error came from: the top three stack frames as "Type.Method" (async methods by their own name),
+    /// without file paths, line numbers or values. Null for an error that was never thrown.</summary>
+    internal static string? Origin(Exception error)
+    {
+        var frames = new System.Diagnostics.StackTrace(error, false).GetFrames()
+            .Select(f => f.GetMethod()).OfType<System.Reflection.MethodBase>()
+            .Select(m =>
+            {
+                var type = m.DeclaringType;
+                // Async/iterator state machines: "<PollAsync>d__12.MoveNext" → "MainWindow.PollAsync".
+                if (type?.Name is ['<', ..] name && type.DeclaringType is { } outer) return $"{outer.Name}.{name[1..name.IndexOf('>')]}";
+                return $"{type?.Name ?? "?"}.{m.Name}";
+            })
+            .Take(3).ToArray();
+        return frames.Length == 0 ? null : string.Join(" < ", frames);
+    }
     private static readonly Dictionary<string, DateTimeOffset> OnceAt = [];
     /// <summary>Logs a recurring problem at most every 10 minutes per area, so a hanging part shows up in the log
     /// without filling it.</summary>

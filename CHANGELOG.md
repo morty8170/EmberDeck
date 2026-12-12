@@ -114,6 +114,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   typing.
 - **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need
   EmberDeck started as administrator. The documentation wrongly promised them for the installation for all users.
+- `emberdeck.log` now also says where in EmberDeck's own code an error happened (up to three method names, no file paths
+  or values) and which command failed, so a bug report with the log can be traced. Unknown command names are written as
+  "unbekannt".
 
 ### Fixed
 
@@ -251,6 +254,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   and network values only while a network widget, a ping or a built widget with network values is shown. Copying a large
   video as background, reading game covers and pictures, starting a game and searching a games folder no longer make the
   deck stall.
+- A media, audio or Discord change that arrived while the regular update was reading could be replaced a moment later by
+  the older value, so for example the previous track flashed up again. The newer value now stays.
+- A file or folder dialog (background, pictures, icons, profile import and export, diagnostic report, games folder) that
+  stayed open longer than 90 seconds made the interface report a time-out although the dialog was still waiting. The
+  interface now waits up to 10 minutes for these dialogs.
 
 ### Security
 

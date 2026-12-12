@@ -288,6 +288,7 @@ public partial class MainWindow : Window
     private async Task PollAsync()
     {
         if (_polling || _closed) return; _polling = true;
+        var pollStart = _generation;
         try
         {
             // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
@@ -344,6 +345,9 @@ public partial class MainWindow : Window
             if (_security.Last is { } security) state["security"] = JsonOptions.Node(security);
             if (_security.LastError is { } securityError) state["securityError"] = securityError;
             await CollectOnDemandAsync(state, sensors);
+            // A push (media, audio, Discord, Home Assistant) that arrived while this update was reading is newer than
+            // what the update read: keep it instead of sending the older value back.
+            KeepNewerPatches(state, _snapshot, _patchedAt, pollStart);
             _snapshot = state; EmitState(state);
             if (_security.Due) _security.TickAsync().Forget("security-check");
             if (DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(60)) ConnectAgentsAsync().Forget("agents-connect");
@@ -496,6 +500,20 @@ public partial class MainWindow : Window
     // After the first full "snapshot" only changed top-level keys go out as "delta"; removed keys as null.
     private readonly Dictionary<string, string> _sent = [];
     private bool _fullSent;
+    /// <summary>The command name for the log: only names shaped like EmberDeck's own commands ("games.cover"), never
+    /// arbitrary text; an unknown command is logged as "unbekannt".</summary>
+    internal static string CommandName(string? method, Exception error) =>
+        error is InvalidOperationException { Message: "Unbekannte EmberDeck-Aktion." } || method is null || method.Length > 40 || !CommandShape().IsMatch(method) ? "unbekannt" : method;
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z]+(\\.[A-Za-z]+){1,2}$")] private static partial System.Text.RegularExpressions.Regex CommandShape();
+    /// <summary>Counts pushes; per key the push that last changed it. An update only keeps keys pushed before it began.</summary>
+    private long _generation;
+    private readonly Dictionary<string, long> _patchedAt = [];
+    internal static void KeepNewerPatches(JsonObject state, JsonNode snapshot, IReadOnlyDictionary<string, long> patchedAt, long since)
+    {
+        if (snapshot is not JsonObject known) return;
+        foreach (var (key, at) in patchedAt)
+            if (at > since && known.ContainsKey(key)) state[key] = known[key]?.DeepClone();
+    }
     private void EmitState(JsonObject state)
     {
         if (!_fullSent)
@@ -520,10 +538,12 @@ public partial class MainWindow : Window
     {
         if (_closed) return;
         var changed = new JsonObject();
+        _generation++;
         foreach (var key in patch.Select(p => p.Key).ToList())
         {
             var value = patch[key];
             patch.Remove(key);
+            _patchedAt[key] = _generation;
             _snapshot[key] = value?.DeepClone();
             if (_fullSent)
             {
@@ -766,7 +786,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Log.Error("command", ex);
+            Log.Error("command", ex, CommandName(method, ex));
             // A start Windows refused is remembered for "Sicherheit & Kompatibilität": programs from shortcut, game and
             // music tiles; anything else that fails this way is a library EmberDeck itself loads.
             AppControl.Record(method is "shortcut.run" or "games.launch" or "media.launch" or "media.resume" ? "programs" : "modules", ex);

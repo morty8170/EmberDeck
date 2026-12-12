@@ -70,6 +70,10 @@ describe("bridge timeouts", () => {
     // The host listens up to 5 minutes for Spotify's answer in the browser; until 0.23 the dashboard gave up after 90 s.
     expect(timeoutFor("spotify.signIn")).toBeGreaterThan(300_000);
     expect(timeoutFor("profiles.list")).toBe(90_000);
+    // File and folder dialogs: until now the dashboard gave up after 90 s while the dialog was still open.
+    for (const method of ["background.pick", "photos.pickFolder", "profile.import", "profile.export", "diagnostics.export", "games.scanFolder", "icon.pick"])
+      expect(timeoutFor(method)).toBe(600_000);
+    expect(timeoutFor("games.library")).toBe(90_000);
   });
 });
 

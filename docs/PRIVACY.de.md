@@ -29,7 +29,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `github-history.json` | Ein Wert pro Tag mit Sternen und Downloads der Repositories in deinen GitHub-Widgets | Benutzerprofil |
 | `notifications.json` | Mitteilungsverlauf (Titel, Text, Quelle) | Benutzerprofil |
 | `pending-requests.json` | Offene Freigaben von Codex/Claude mit der **genauen Aktion** (Befehle, Dateipfade), damit du weißt, was du freigibst; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
-| `emberdeck.log` | Fehlertyp, Bereich, Zeit; bei Fehlern der Oberfläche zusätzlich eine kurze Beschreibung (höchstens 120 Zeichen, ohne Pfade und fremde Adressen, höchstens zehn pro Minute); keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
+| `emberdeck.log` | Fehlertyp, Bereich, Zeit, die Stelle in EmberDecks eigenem Code (bis zu drei Methodennamen, ohne Dateipfade) und bei einem fehlgeschlagenen Befehl dessen Name; bei Fehlern der Oberfläche zusätzlich eine kurze Beschreibung (höchstens 120 Zeichen, ohne Pfade und fremde Adressen, höchstens zehn pro Minute); keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
 | `updates\` | Installer, Prüfsummenliste und Signatur eines von dir gestarteten Updates; das nächste Update ersetzt sie | Benutzerprofil |
 | `backgrounds\`, `backgrounds.json` | Kopien gewählter Hintergrundbilder/-videos (bleiben, solange ein Profil, eine Tagessicherung oder ein aufbewahrtes unlesbares Profil sie nutzt, mindestens 24 Stunden), Pfad des Diashow-Ordners | Benutzerprofil |
 | `artwork\`, `discord-icons\`, `media-last.json` | Spielcover, Discord-Symbole, zuletzt gespielte Medienquelle (Cache) | Benutzerprofil |

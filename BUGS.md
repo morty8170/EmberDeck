@@ -180,6 +180,9 @@
 - Unreleased: A hanging Windows storage provider could freeze all Windows data while the Drives widget was visible.
 - Unreleased: Audio, network, background copies and game artwork, game start and folder scan ran on the interface thread
   and could make the deck stall.
+- Unreleased: A push (media, audio, Discord) that arrived during the regular update could be overwritten with the older
+  value.
+- Unreleased: File dialogs open longer than 90 seconds ended in a time-out message while the dialog was still open.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.
