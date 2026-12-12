@@ -63,6 +63,25 @@ export function mixerAppNames(sessions: AudioSession[]): string[] {
 
 export const validMixerList = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= 60 && v.every((x) => typeof x === "string" && x.length > 0 && x.length <= 80));
 
+/**
+ * The strips a mixer card shows when not all fit into its `capacity` places ("+N" takes one place). The output always
+ * stays first (the most important fader); from three places on the microphone stays last; apps fill the places in
+ * between. Without a microphone the last channel is an app and never takes the output's place (until 0.26 a card with
+ * two places showed only the microphone).
+ */
+export function visibleMixerChannels<T extends { kind: "output" | "app" | "input" }>(channels: T[], capacity: number): T[] {
+  if (channels.length <= capacity) return channels;
+  const places = Math.max(1, capacity - 1);
+  const output = channels.filter((c) => c.kind === "output").slice(0, 1);
+  const input = channels.filter((c) => c.kind === "input").slice(0, 1);
+  const apps = channels.filter((c) => c.kind === "app");
+  const last = places - output.length >= 1 ? input : [];
+  const room = Math.max(0, places - output.length - last.length);
+  const shown = [...output, ...apps.slice(0, room), ...last];
+  // A board without an output (Discord only): the first channels, so the card never stays empty.
+  return shown.length ? shown : channels.slice(0, places);
+}
+
 /** Whose app choice the large mixer uses: the mixer widget it was opened from, else one on the current page, else any. */
 export function mixerSelection(all: Widget[], page: Widget[], from: string | null): Widget | undefined {
   return all.find((w) => w.kind === "mixer" && w.id === from) ?? page.find((w) => w.kind === "mixer") ?? all.find((w) => w.kind === "mixer");

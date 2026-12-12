@@ -14,7 +14,7 @@ import {
   Square,
   TerminalSquare,
 } from "lucide-react";
-import { useDeck, useDeckActions } from "./DeckContext";
+import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
 import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
 import type { PendingRequest, Widget } from "./types";
@@ -26,7 +26,9 @@ import { changePreview, omittedFiles } from "./approvalPreview";
 import { isExternalRequest, needsSecondTap, revealHidden, secondTapMs } from "./externalApproval";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
-  const { snapshot, run, toast, profile, update } = useDeck();
+  const { run, toast, update } = useDeckActions();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("codex", "claude");
   // While the KI-Center is open the host keeps checking the agents (otherwise only on start and "Aktualisieren").
   useDemand("agents");
   const [provider, setProvider] = useState<"codex" | "claude">(initialProvider);
@@ -447,7 +449,7 @@ export function RequestDialog({
   request: PendingRequest;
   onClose: () => void;
 }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   // Approving buttons are armed after a moment and only count a press that began on them after the dialog opened; the
@@ -638,7 +640,9 @@ export function NotificationCenterDialog({
   onClose: () => void;
   onRequest: (key: string) => void;
 }) {
-  const { notifications, requests, run, profile, update } = useDeck();
+  const { notifications, requests } = useInbox();
+  const { run, update } = useDeckActions();
+  const profile = useProfile();
   useEffect(() => {
     void run("notifications.read");
   }, [run]);
@@ -750,12 +754,14 @@ function menuBarReserve() {
   return Math.ceil((window.innerHeight - dock.getBoundingClientRect().top + 8) * window.devicePixelRatio);
 }
 export function DiscordDialog({ onClose, stream = false }: { onClose: () => void; stream?: boolean }) {
-  const { snapshot, run, profile, toast } = useDeck();
+  const { run, toast } = useDeckActions();
+  const profile = useProfile();
+  const monitors = useSnapshot((s) => s.monitors);
   const [windows, setWindows] = useState<
     { id: string; title: string; process: string; minimized?: boolean; moved?: boolean }[]
   >([]);
   const [monitorId, setMonitorId] = useState(
-    profile.settings.displayId || snapshot.monitors[0]?.id || "",
+    profile.settings.displayId || monitors[0]?.id || "",
   );
   const [busy, setBusy] = useState("");
   const load = () =>
@@ -790,7 +796,7 @@ export function DiscordDialog({ onClose, stream = false }: { onClose: () => void
         <li>{t("„Stream zurücklegen“ bringt es an seinen alten Platz.")}</li>
       </ol>
       <ChoiceList label={t("Zielmonitor")} value={monitorId}
-        options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.id === profile.settings.displayId ? t(" · Dashboard") : ""}` }))}
+        options={monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.id === profile.settings.displayId ? t(" · Dashboard") : ""}` }))}
         onChange={setMonitorId} />
       <div className="discord-windows">
         {windows.map((window) => (
@@ -820,7 +826,7 @@ export function DiscordDialog({ onClose, stream = false }: { onClose: () => void
 }
 /** "Stream zurücklegen" in the free menu bar area while a Discord window lies over the dashboard. */
 export function StreamReturnButton() {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [moved, setMoved] = useState(false);
   useEffect(() => {
     const on = (e: Event) => setMoved(!!(e as CustomEvent<boolean>).detail);

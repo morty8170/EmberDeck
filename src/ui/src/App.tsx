@@ -65,6 +65,7 @@ import {
 } from "./AgentDialogs";
 import { micMuteCalls, microphones, mixerSelection } from "./mixer";
 import { useAudioProfileForMode } from "./AudioProfilesPanel";
+import { useTimerAlarms } from "./timerAlarm";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
@@ -142,6 +143,8 @@ export default function App() {
   const gameRunning = useSnapshot((s) => !!s.game);
   const updateState = useSnapshot((s) => s.update);
   const oledActive = useSnapshot((s) => s.oledActive);
+  // Timer widgets report when they run out whatever view or page is shown (timerAlarm.ts).
+  useTimerAlarms();
   // Loading failed (unreadable profile or a failed start): no setup, tour or automatic profile change on top.
   const blocked = !!loadError || !!initError;
   const [modeState, setModeState] = useState<ModeState>({

@@ -6,7 +6,8 @@ import {
   Music2, Play, Radio, Rocket, ShieldCheck, Star, Wifi,
   Thermometer, LayoutGrid, Users,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
+import { shallowEqual } from "./snapshotStore";
 import { MediaPage } from "./NowPlaying";
 import { GlassSurface } from "./GlassSurface";
 import { WidgetBoundary } from "./ErrorBoundary";
@@ -87,10 +88,11 @@ function Stat({ icon, label, value, unit, detail, history, tone = "" }: {
   </Card>;
 }
 function GamingPage() {
-  const { snapshot, run, toast, profile } = useDeck();
+  const { run } = useDeckActions();
+  const profile = useProfile();
   const [hero, setHero] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const running = snapshot.game;
+  const running = useSnapshot((s) => s.game);
   const { games: corrected } = useLibrary(running?.id ? 1 : 0);
   const library: LibraryGame[] | null = corrected ? sortGames(corrected, "recent", profile.settings.games?.favorites ?? []) : null;
   const launch = useLaunch();
@@ -111,6 +113,50 @@ function GamingPage() {
     return () => { live = false; };
   }, [game?.id, run, running?.artwork]);
 
+  const recent = (library ?? []).filter((g) => g.id !== game?.id).slice(0, 24);
+  const narrow = useNarrow();
+  const options = profile.settings.pages ?? {};
+  const stats = (options.gamingStats ?? defaultGamingStats).slice(0, narrow ? 5 : 6);
+
+  return <div className="mode-page gaming-page">
+    <div className={`gaming-art ${hero ? "" : "empty"}`} style={hero ? { backgroundImage: `url("${hero}")` } : undefined} aria-hidden="true" />
+    <div className="gaming-shade" aria-hidden="true" />
+    <header className="gaming-head">
+      <div className="gaming-title">
+        <span className="gaming-kicker">{running ? <><span className="live-dot" aria-hidden="true" />{t("Läuft gerade")}</> : last ? t("Zuletzt gespielt{v}", { v: last.lastPlayed ? " · " + ago(last.lastPlayed) : "" }) : library ? t("Keine Spiele gefunden") : t("Spiele werden gelesen …")}</span>
+        <h1>{game?.title ?? "Gaming"}</h1>
+      </div>
+      {!running && game && <button className="primary-button gaming-play" onClick={() => void launch(game)}><Play size={30} fill="currentColor" />{t("Spielen")}</button>}
+      <button className="secondary-button gaming-library-button" onClick={() => setLibraryOpen(true)}><LayoutGrid size={20} />{t("Bibliothek")}</button>
+    </header>
+    {libraryOpen && <GamesLibraryDialog onClose={() => setLibraryOpen(false)} />}
+    <GamingStats stats={stats} running={!!running} />
+    <section className="gaming-bottom">
+      {(options.gamingQuick ?? true) && <div className="gaming-quick">
+        <Card className="tile-card"><MicTile solo /></Card>
+        <Card className="tile-card"><DndTile solo /></Card>
+        <Card className="tile-card"><OledWidget widget={pseudoWidget("oled")} compact /></Card>
+      </div>}
+      {recent.length > 0 && !narrow && (options.gamingLibrary ?? true) && <Card className="gaming-library" label={t("Weitere Spiele")}>
+        {/* Large covers, swiped sideways; tapping one starts the game. */}
+        <div className="gaming-library-list">
+          {recent.map((g) => <button key={g.id} aria-label={t("{title} starten", { title: g.title })} onClick={() => void launch(g)}>
+            <GameCover game={g} /><span>{g.title}</span></button>)}
+        </div>
+      </Card>}
+      {friends?.ready && friends.friends.some((f) => f.game || f.state !== "offline") && <Card className="gaming-friends" label={t("Steam-Freunde")}>
+        <span className="stat-label"><Users size={18} />{t("Freunde online")}</span>
+        <div className="friend-list">{friends.friends.filter((f) => f.game || f.state !== "offline").sort((a, b) => Number(!!b.game) - Number(!!a.game)).slice(0, 6)
+          .map((f) => <FriendRow key={f.id} friend={f} favorite={false} />)}</div>
+      </Card>}
+    </section>
+  </div>;
+}
+/** The stat cards: the only part of the Gaming page that follows the sensors (nearly every host update), so the
+ * artwork, the library, the friends and the quick tiles do not render with them. */
+function GamingStats({ stats, running }: { stats: GamingStat[]; running: boolean }) {
+  const { run, toast } = useDeckActions();
+  const snapshot = useSnapshotOf("sensors", "network", "fps");
   const sensors = snapshot.sensors;
   const value = (id?: string) => sensors.find((s) => s.id === id)?.value ?? null;
   const [, gpuId] = defaultSensorIds(sensors);
@@ -122,10 +168,6 @@ function GamingPage() {
   const fpsHistory = useHistory(running ? fps?.value : null);
   const cpuHistory = useHistory(cpuLoad), gpuHistory = useHistory(gpuLoad);
   const pct = (v: number | null) => v == null ? "—" : String(Math.round(v));
-  const recent = (library ?? []).filter((g) => g.id !== game?.id).slice(0, 24);
-  const narrow = useNarrow();
-  const options = profile.settings.pages ?? {};
-  const stats = (options.gamingStats ?? defaultGamingStats).slice(0, narrow ? 5 : 6);
   usePingDemand(stats.includes("ping"));
   const frames = running ? fps?.frames ?? [] : [];
   const vram = gpu ? sensors.find((s) => s.group === gpu.group && s.kind === "Load" && /memory/i.test(s.name))?.value ?? null : null;
@@ -151,50 +193,18 @@ function GamingPage() {
     gputemp: () => <Stat key="gputemp" icon={<Thermometer size={18} />} label={t("GPU-Temp.")} value={degrees(gpuTemp)} unit="°C" tone={(gpuTemp ?? 0) > 88 ? "bad" : (gpuTemp ?? 0) > 80 ? "high" : ""} detail={t("Grafikkarte")} />,
     vram: () => <Stat key="vram" icon={<GpuIcon size={18} />} label="VRAM" value={pct(vram)} unit="%" detail={t("Grafikspeicher")} />,
   };
-
-  return <div className="mode-page gaming-page">
-    <div className={`gaming-art ${hero ? "" : "empty"}`} style={hero ? { backgroundImage: `url("${hero}")` } : undefined} aria-hidden="true" />
-    <div className="gaming-shade" aria-hidden="true" />
-    <header className="gaming-head">
-      <div className="gaming-title">
-        <span className="gaming-kicker">{running ? <><span className="live-dot" aria-hidden="true" />{t("Läuft gerade")}</> : last ? t("Zuletzt gespielt{v}", { v: last.lastPlayed ? " · " + ago(last.lastPlayed) : "" }) : library ? t("Keine Spiele gefunden") : t("Spiele werden gelesen …")}</span>
-        <h1>{game?.title ?? "Gaming"}</h1>
-      </div>
-      {!running && game && <button className="primary-button gaming-play" onClick={() => void launch(game)}><Play size={30} fill="currentColor" />{t("Spielen")}</button>}
-      <button className="secondary-button gaming-library-button" onClick={() => setLibraryOpen(true)}><LayoutGrid size={20} />{t("Bibliothek")}</button>
-    </header>
-    {libraryOpen && <GamesLibraryDialog onClose={() => setLibraryOpen(false)} />}
-    <section className="gaming-stats" aria-label={t("Leistung")} style={{ "--stat-count": stats.length } as CSSProperties}>
-      {stats.map((stat) => statCards[stat]())}
-    </section>
-    <section className="gaming-bottom">
-      {(options.gamingQuick ?? true) && <div className="gaming-quick">
-        <Card className="tile-card"><MicTile solo /></Card>
-        <Card className="tile-card"><DndTile solo /></Card>
-        <Card className="tile-card"><OledWidget widget={pseudoWidget("oled")} compact /></Card>
-      </div>}
-      {recent.length > 0 && !narrow && (options.gamingLibrary ?? true) && <Card className="gaming-library" label={t("Weitere Spiele")}>
-        {/* Large covers, swiped sideways; tapping one starts the game. */}
-        <div className="gaming-library-list">
-          {recent.map((g) => <button key={g.id} aria-label={t("{title} starten", { title: g.title })} onClick={() => void launch(g)}>
-            <GameCover game={g} /><span>{g.title}</span></button>)}
-        </div>
-      </Card>}
-      {friends?.ready && friends.friends.some((f) => f.game || f.state !== "offline") && <Card className="gaming-friends" label={t("Steam-Freunde")}>
-        <span className="stat-label"><Users size={18} />{t("Freunde online")}</span>
-        <div className="friend-list">{friends.friends.filter((f) => f.game || f.state !== "offline").sort((a, b) => Number(!!b.game) - Number(!!a.game)).slice(0, 6)
-          .map((f) => <FriendRow key={f.id} friend={f} favorite={false} />)}</div>
-      </Card>}
-    </section>
-  </div>;
+  return <section className="gaming-stats" aria-label={t("Leistung")} style={{ "--stat-count": stats.length } as CSSProperties}>
+    {stats.map((stat) => statCards[stat]())}
+  </section>;
 }
 
 /* Media: see NowPlaying.tsx (song in the foreground, apps and output as strips). */
 
 /* ===================================== Discord ===================================== */
 function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
-  const { snapshot, profile, run } = useDeck();
-  const discord = snapshot.discord;
+  const { run } = useDeckActions();
+  const profile = useProfile();
+  const discord = useSnapshot((s) => s.discord);
   const inCall = !!discord?.ready && !!discord.voice?.id;
   // Call duration from the moment EmberDeck saw this channel.
   const [since, setSince] = useState<{ id: string; at: number } | null>(null);
@@ -249,8 +259,8 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
 
 /* ===================================== Development ===================================== */
 function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen: PanelOpener }) {
-  const { snapshot, requests } = useDeck();
-  const state = snapshot[provider];
+  const { requests } = useInbox();
+  const state = useSnapshot((s) => s[provider]);
   const name = provider === "codex" ? "Codex" : "Claude Code";
   const session = state.sessions.find((s) => (s.owned || provider === "claude") && ["running", "waiting", "starting"].includes(s.status))
     ?? state.sessions.find((s) => s.owned || provider === "claude");
@@ -276,7 +286,7 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
   </Card>;
 }
 function DevelopmentPage({ onOpen }: { onOpen: PanelOpener }) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("codex", "claude");
   const sessions = useMemo(() => [
     ...snapshot.codex.sessions.filter((s) => s.owned).map((s) => ({ ...s, agent: "Codex" as const })),
     ...snapshot.claude.sessions.map((s) => ({ ...s, agent: "Claude Code" as const })),
@@ -298,11 +308,13 @@ function DevelopmentPage({ onOpen }: { onOpen: PanelOpener }) {
 
 /* ===================================== Standby ===================================== */
 function StandbyPage() {
-  const { snapshot, notifications, profile } = useDeck();
+  const { notifications } = useInbox();
+  const profile = useProfile();
   const pages = profile.settings.pages ?? {};
-  const media = snapshot.media;
+  // Only what the status card shows: the position of a playing track changes with nearly every update.
+  const media = useSnapshot((s) => s.media && { available: s.media.available, playing: s.media.playing, title: s.media.title, artist: s.media.artist }, shallowEqual);
   const unread = notifications.filter((n) => !n.read).length;
-  const discord = snapshot.discord;
+  const discord = useSnapshot((s) => s.discord);
   const narrow = useNarrow();
   return <div className="mode-page standby-page">
     <Card className="standby-clock" label={t("Uhr")}><ClockWidget widget={pseudoWidget("clock", { showDate: true, showSeconds: pages.standbySeconds ?? false })} /></Card>

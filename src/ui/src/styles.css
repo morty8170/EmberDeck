@@ -480,6 +480,12 @@ h1 {
   min-width: 32px;
   height: 38px;
 }
+/* The mixer's gear is the only title-bar action outside edit mode: a full 44 px target, the symbol stays small. */
+.widget-drag-handle .widget-options {
+  width: 44px;
+  min-width: 44px;
+  margin-right: -6px;
+}
 .drag-grip {
   color: #656974;
 }
@@ -4540,6 +4546,19 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .standby-side { grid-template-rows: minmax(0, 1fr) minmax(0, .9fr); }
   .media-side { grid-template-rows: minmax(0, 1fr); }
 }
+/* Portrait: the Discord call on top, quick join and text channels below over the full width (until 0.26 two narrow
+   columns cut the text channel card on 600 × 1024 and 480 × 800). The media page has its own rules (nowplaying.css). */
+@media (orientation: portrait) {
+  .discord-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr); }
+}
+/* Bar screens (very wide and flat): the Discord cards side by side instead of stacked slivers. */
+@media (max-height: 520px) and (min-aspect-ratio: 5/2) {
+  .discord-page { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .app .mode-page.discord-page .discord-side { grid-template-rows: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .app .mode-page.discord-page .discord-quick-card { grid-column: span 2; }
+}
+/* The agents' limit rings leave room for the label and the reset time below them on flat cards. */
+.app .agent-card-limits .limit-gauge { --ring: clamp(28px, min(calc((100cqw - 44px) / 4 - 18px), calc(clamp(90px, 36cqh, 196px) - 64px)), 120px); }
 /* ===== Themes: own backgrounds, card styles, fonts (0.8.0) ===== */
 .app { font-family: var(--font-family, "Segoe UI Variable", "Segoe UI", sans-serif); }
 .app .clock-digits { font-family: var(--clock-font, inherit); }

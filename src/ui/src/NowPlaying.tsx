@@ -7,13 +7,14 @@ import { SleepTimerButton } from "./SleepTimer";
 import { SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
 import { call, nativeAvailable, subscribe } from "./bridge";
 import { barLevels } from "./bars";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { GlassSurface } from "./GlassSurface";
 import { AudioDevices } from "./widgets";
 import { useImageColor } from "./Wallpaper";
 import { MediaSources } from "./MediaSources";
 import type { Media } from "./types";
 import { t } from "./i18n";
+import { formatClock as clock, PlaybackTimes, usePlaybackPosition } from "./playbackTime";
 
 /* ---------------- live bands, shared by every visualizer ---------------- */
 let users = 0, renewTimer = 0, silenceTimer = 0;
@@ -64,50 +65,44 @@ export function Bars({ live, count, className = "" }: { live: boolean; count: nu
 }
 
 /* ---------------- shared player state ---------------- */
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 /** Name of the playing app: the host's catalogue name first (Apple Music, Amazon Music …), else from the app id. */
 export const appLabel = (source?: string, appName?: string | null) => appName ? t(appName) : !source ? "" : /spotify/i.test(source) ? "Spotify" : /zunemusic|microsoft\.media\.player/i.test(source) ? t("Medienwiedergabe")
   : /chrome|msedge|firefox|opera|brave/i.test(source) ? t("Browser") : source.replace(/\.exe$/i, "").split(/[!\\._]/).filter(Boolean).at(-1) ?? source;
-/** Position that keeps running between the player's reports. */
-function usePosition(media: Media | undefined) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!media?.playing) return;
-    const timer = window.setInterval(() => tick((n) => n + 1), 500);
-    return () => window.clearInterval(timer);
-  }, [media?.playing]);
-  if (!media?.duration) return { position: 0, duration: 0 };
-  const elapsed = media.playing && media.positionAt ? (Date.now() - media.positionAt) / 1000 : 0;
-  return { position: Math.min(media.duration, (media.position ?? 0) + elapsed), duration: media.duration };
-}
 function useControl() {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   return (action: string, extra: Record<string, unknown> = {}) => void run("media.control", { action, ...extra });
 }
-function Timeline({ media, seekable }: { media: Media; seekable: boolean }) {
-  const { position, duration } = usePosition(media);
+/** Seconds the timeline keys jump: arrows 5 s, Page Up/Down 30 s; Home and End go to the start and the end. */
+export const timelineKeySteps: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -30, PageUp: 30 };
+export function Timeline({ media, seekable }: { media: Media; seekable: boolean }) {
+  const position = usePlaybackPosition(media);
+  const duration = media.duration ?? 0;
   const control = useControl();
   const bar = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   if (!duration) return null;
-  const step = (by: number) => control("seek", { position: Math.min(duration, Math.max(0, position + by)) });
-  const shown = drag ?? position;
-  const at = (x: number) => { const r = bar.current!.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)) * duration; };
+  const seek = (to: number) => control("seek", { position: Math.min(Math.max(0, duration - 1), Math.max(0, to)) });
+  const shown = Math.min(duration, drag ?? position);
+  const at = (x: number) => { const r = bar.current!.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / (r.width || 1))) * duration; };
   return <div className="np-timeline">
     <div ref={bar} className={`np-track ${seekable ? "seekable" : ""}`} role="slider" aria-label={t("Position im Titel")} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(shown)}
-      aria-valuetext={`${clock(shown)} / ${clock(duration)}`} tabIndex={seekable ? 0 : -1}
+      aria-valuetext={`${clock(shown)} / ${clock(duration)}`} aria-disabled={!seekable || undefined} tabIndex={seekable ? 0 : -1}
       onKeyDown={(e) => {
         if (!seekable) return;
-        const keys: Record<string, () => void> = { ArrowLeft: () => step(-5), ArrowDown: () => step(-5), ArrowRight: () => step(5), ArrowUp: () => step(5), Home: () => control("seek", { position: 0 }), End: () => control("seek", { position: Math.max(0, duration - 1) }) };
-        if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+        const by = timelineKeySteps[e.key];
+        if (by !== undefined) { e.preventDefault(); seek(position + by); }
+        else if (e.key === "Home") { e.preventDefault(); seek(0); }
+        else if (e.key === "End") { e.preventDefault(); seek(duration); }
       }}
+      // A gesture the system takes over (or a lost capture) leaves the bar at the real position instead of the finger's.
       onPointerCancel={() => setDrag(null)}
-      onPointerDown={(e) => { if (!seekable) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e.clientX)); }}
+      onLostPointerCapture={() => setDrag(null)}
+      onPointerDown={(e) => { if (!seekable || e.button > 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); setDrag(at(e.clientX)); }}
       onPointerMove={(e) => { if (drag !== null) setDrag(at(e.clientX)); }}
       onPointerUp={(e) => { if (drag === null) return; control("seek", { position: at(e.clientX) }); setDrag(null); }}>
       <i style={{ width: `${(shown / duration) * 100}%` }} />
     </div>
-    <span>{clock(shown)}</span><span>-{clock(Math.max(0, duration - shown))}</span>
+    <PlaybackTimes position={shown} duration={duration} />
   </div>;
 }
 
@@ -115,8 +110,8 @@ function Timeline({ media, seekable }: { media: Media; seekable: boolean }) {
 type MusicApp = { id: string; name: string; icon?: string | null; running: boolean };
 /** Icon of the app that is playing (Spotify, Apple Music, VLC …) from the installed music apps; a note otherwise. */
 export function MediaAppIcon({ size = 24 }: { size?: number }) {
-  const { snapshot, run } = useDeck();
-  const source = (snapshot.media?.available ? snapshot.media.source : snapshot.mediaLast?.source) ?? "";
+  const { run } = useDeckActions();
+  const source = useSnapshot((s) => (s.media?.available ? s.media.source : s.mediaLast?.source) ?? "");
   const [icon, setIcon] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -133,7 +128,9 @@ export function MediaAppIcon({ size = 24 }: { size?: number }) {
 }
 
 export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
-  const { snapshot, run, profile } = useDeck();
+  const { run } = useDeckActions();
+  const profile = useProfile();
+  const snapshot = useSnapshotOf("media", "mediaLast");
   const [apps, setApps] = useState<MusicApp[] | null>(null);
   const [resuming, setResuming] = useState(false);
   const loadApps = () => void run<MusicApp[]>("media.apps").then((list) => setApps(Array.isArray(list) ? list : []));
@@ -217,12 +214,12 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
  * a while without touching it.
  */
 export function MediaIsland() {
-  const { snapshot, profile } = useDeck();
-  const media = snapshot.media?.available ? snapshot.media : undefined;
+  const reduced = useProfile().settings.reducedMotion;
+  const raw = useSnapshot((s) => s.media);
+  const media = raw?.available ? raw : undefined;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const idle = useRef(0);
-  const reduced = profile.settings.reducedMotion;
   const live = !!media?.playing && !reduced;
   const control = useControl();
   const touch = () => { window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setOpen(false), 9000); };

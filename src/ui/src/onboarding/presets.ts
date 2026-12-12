@@ -132,8 +132,11 @@ export const presets: DashboardPreset[] = [
 for (const preset of presets) localize(preset, ["name", "tagline"]);
 export const presetById = (id: string) => presets.find((p) => p.id === id);
 
+/** The live data the capabilities depend on (a component subscribes to these keys only). */
+export const capabilityKeys = ["haStatus", "codex", "claude", "discord"] as const;
+export type CapabilitySource = Pick<Snapshot, (typeof capabilityKeys)[number]>;
 /** What is available right now. Weather counts once a location is saved. */
-export function capabilitiesFrom(snapshot: Snapshot, settings: Profile["settings"]): Set<Capability> {
+export function capabilitiesFrom(snapshot: CapabilitySource, settings: Profile["settings"]): Set<Capability> {
   const caps = new Set<Capability>();
   if (snapshot.haStatus === "Verbunden") caps.add("ha");
   if (settings.weather?.enabled) caps.add("weather");

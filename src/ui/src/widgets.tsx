@@ -58,14 +58,14 @@ import {
   GitBranch,
   Users,
 } from "lucide-react";
-import { appGroups, appKey, micMuteCalls, microphones, mixerAppNames, mixerApps } from "./mixer";
+import { appGroups, appKey, micMuteCalls, microphones, mixerAppNames, mixerApps, visibleMixerChannels } from "./mixer";
 import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
 import { CustomWidgetView } from "./CustomWidget";
 import { AudioProfilesSection } from "./AudioProfilesPanel";
-import { useDeck, useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
+import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
 import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
 import { openGuidePage as openGuide } from "./GuidePage";
-import { AnalogClock } from "./AnalogClock";
+import { AnalogClock, msUntilNextTick } from "./AnalogClock";
 import { zoneOffset } from "./featureConfig";
 import { useCardSize, useDemand } from "./featureHooks";
 import { forecastText, limitForecast, limitsFreshness } from "./agentLimits";
@@ -85,6 +85,7 @@ import {processorTemperature,graphicsTemperature,defaultSensorIds,sameCardSensor
 import { forecastStart, weatherStaleNote } from './weather';
 import { fitVoiceGrid, type VoiceLayout } from "./voice";
 import { DiscordVolumes } from "./DiscordVolume";
+import { PlaybackTimes, usePlaybackPosition } from "./playbackTime";
 export const stepLabel = (step: string | undefined) =>
   step
     ? ((
@@ -104,6 +105,7 @@ import type {
   ControlTile,
   AgentSession,
   DiscordVoiceMember,
+  Media,
   RateWindow,
   Sensor,
   Weather,
@@ -184,6 +186,7 @@ export function Empty({
     </div>
   );
 }
+const SLIDER_HOLD_MS = 1500;
 export function Slider({
   label,
   value,
@@ -202,20 +205,33 @@ export function Slider({
   const [draft, setDraft] = useState(value);
   const dragging = useRef(false);
   const changed = useRef(false);
+  // After a change the thumb stays where it was let go until Windows or the player confirms (at most 1.5 s), instead of
+  // jumping back to the old value for a moment.
+  const latest = useRef(value);
+  latest.current = value;
+  const holdUntil = useRef(0);
+  const holdTimer = useRef(0);
   useEffect(() => {
-    if (!dragging.current) setDraft(value);
+    if (!dragging.current && Date.now() >= holdUntil.current) setDraft(value);
   }, [value]);
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
+  const send = (next: number) => {
+    onCommit(next);
+    holdUntil.current = Date.now() + SLIDER_HOLD_MS;
+    window.clearTimeout(holdTimer.current);
+    holdTimer.current = window.setTimeout(() => { if (!dragging.current) setDraft(latest.current); }, SLIDER_HOLD_MS);
+  };
   const commit = () => {
     dragging.current = false;
     if (changed.current) {
       changed.current = false;
-      onCommit(draft);
+      send(draft);
     }
   };
-  const step = (amount: number) => {const next=Math.max(0,Math.min(1,Math.round((draft+amount)*100)/100));setDraft(next);onCommit(next);};
+  const step = (amount: number) => {const next=Math.max(0,Math.min(1,Math.round((draft+amount)*100)/100));setDraft(next);send(next);};
   return (
     <div className={`slider-control ${stepButtons?"with-steps":""} ${volume ? "volume-bar" : ""}`}>
-    {stepButtons&&<button className="slider-step" disabled={disabled||draft<=0} aria-label={`${label} verringern`} onClick={()=>step(-.01)}><Minus size={24}/></button>}
+    {stepButtons&&<button className="slider-step" disabled={disabled||draft<=0} aria-label={t("{label} verringern", { label: label })} onClick={()=>step(-.01)}><Minus size={24}/></button>}
     <input
       className="touch-slider"
       type="range"
@@ -321,11 +337,15 @@ function DigitalClock({ widget }: { widget: Widget }) {
   const seconds = widget.config.showSeconds ?? false;
   const hour12 = useProfile().settings.clock24 === false;
   const zone = widget.config.timeZone;
-  const [now, setNow] = useState(new Date());
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    // Wakes at the next second only while seconds are shown, otherwise at the next minute (like the analog face).
+    const step = seconds ? 1000 : 60_000;
+    let timer = 0;
+    const plan = () => { timer = window.setTimeout(() => { setNow(new Date()); plan(); }, msUntilNextTick(Date.now(), step)); };
+    plan();
+    return () => window.clearTimeout(timer);
+  }, [seconds]);
   const label = widget.config.zoneLabel || (zone ? zone.split("/").at(-1)!.replace(/_/g, " ") : "");
   const offset = zoneOffset(zone, now);
   return (
@@ -579,17 +599,14 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
     </div>
   );
 }
-/** Live position: extrapolates from the last reported position while playing (players report rarely). */
-export function useMediaPosition(media: { playing?: boolean; position?: number; positionAt?: number; duration?: number } | undefined) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!media?.playing) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [media?.playing]);
-  const base = media?.position ?? 0;
-  if (!media?.playing || !media.positionAt) return base;
-  return Math.min(media.duration || Infinity, base + Math.max(0, now - media.positionAt) / 1000);
+/** Timeline of the large media card. The position ticks only here (small cards have no timeline), once per second. */
+function MediaTimeline({ media, onSeek }: { media: Media; onSeek: (position: number) => void }) {
+  const position = usePlaybackPosition(media);
+  const duration = media.duration ?? 0;
+  return <div className="media-timeline"><Slider label={t("Wiedergabeposition")}
+    value={duration ? position / duration : 0} disabled={!media.controls?.seek}
+    onCommit={(value) => onSeek(value * duration)} />
+    <div><PlaybackTimes position={position} duration={duration} /></div></div>;
 }
 /** The media widget on a page: the large player (timeline, shuffle, repeat, album) on tall cards. Measured on the card,
  * so the picture while resizing in edit mode is the one after release. A hidden probe finds the card. */
@@ -601,14 +618,14 @@ function MediaCard({ widget }: { widget: Widget }) {
 /** Paused media keeps its controls this long before an idle media card turns to the weather. */
 const MEDIA_IDLE_MS = 120_000;
 export function MediaWidget({ expanded = false, widget, size }: { expanded?: boolean; widget?: Widget; size?: { width: number; height: number } } = {}) {
-  const { snapshot, run, profile, update } = useDeck();
-  const raw = snapshot.media;
+  const { run, update } = useDeckActions();
+  const profile = useProfile();
+  const { media: raw, mediaError } = useSnapshotOf("media", "mediaError");
   const spotifyConnected = useSpotifyConnected();
   // Optimistic play/pause: show the new state immediately; the player's confirmation replaces it.
   const [pending, setPending] = useState<{ playing: boolean; until: number } | null>(null);
   useEffect(() => { setPending(null); }, [raw?.playing, raw?.title]);
   const media = raw && pending && Date.now() < pending.until ? { ...raw, playing: pending.playing } : raw;
-  const position = useMediaPosition(raw);
   // Two-sided card: while nothing plays it shows the weather (if a location is set), while audio plays the
   // controls. Paused media stays for two minutes; the corner button flips by hand until playback changes.
   const playing = !!media?.available && !!media.playing;
@@ -631,7 +648,7 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
       {media?.available && <button className="icon-button media-flip" aria-label={t("Mediensteuerung zeigen")} onClick={() => setSide("media")}><Music2 size={20} /></button>}
     </div>;
   if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>
-    <strong>{t("Keine Wiedergabe")}</strong>{snapshot.mediaError ? <span>{t(snapshot.mediaError)}</span>
+    <strong>{t("Keine Wiedergabe")}</strong>{mediaError ? <span>{t(mediaError)}</span>
       : widget && !widget.config.idleWeather && <>
         <span>{t("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.")}</span>
         <button className="secondary-button media-weather-on" onClick={() => {
@@ -651,10 +668,7 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
       <div className="media-title"><strong title={media.title}>{media.title || t("Unbekannter Titel")}</strong>
         <span>{media.artist || media.source}</span>{expanded && <small>{media.album}</small>}</div>
     </div>
-    {expanded && <div className="media-timeline"><Slider label={t("Wiedergabeposition")}
-      value={media.duration ? position/media.duration : 0} disabled={!media.controls?.seek}
-      onCommit={value => void run("media.control",{action:"seek",position:value*(media.duration ?? 0)})}/>
-      <div><span>{formatTime(position)}</span><span>{formatTime(media.duration ?? 0)}</span></div></div>}
+    {expanded && <MediaTimeline media={raw!} onSeek={(position) => void run("media.control", { action: "seek", position })} />}
     <div className="media-buttons">
       {expanded && <button className="icon-button media-shuffle" disabled={!media.controls?.shuffle} aria-label={t("Shuffle umschalten")}
         aria-pressed={media.shuffle ?? false} onClick={() => control("shuffle")}><Shuffle size={21}/></button>}
@@ -674,9 +688,10 @@ export const formatTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 /** Output or input devices as large buttons; tapping one makes it the Windows default (all roles). */
 export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; label?: string }) {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const audio = useSnapshot((s) => s.audio);
   const [pending, setPending] = useState("");
-  const devices = snapshot.audio?.devices.filter((d) => d.flow === flow) ?? [];
+  const devices = audio?.devices.filter((d) => d.flow === flow) ?? [];
   if (!devices.length) return <p className="muted">{flow === "Render" ? t("Kein Ausgabegerät gefunden.") : t("Kein Mikrofon gefunden.")}</p>;
   return <div className="audio-devices" role="radiogroup" aria-label={label ?? (flow === "Render" ? t("Ausgabegerät") : t("Mikrofon"))}>
     {devices.map((device) => {
@@ -750,7 +765,7 @@ function Fader({ label, value, onCommit, disabled = false }: { label: string; va
 type MixChannel = { key: string; name: string; detail?: string; label: string; volume: number; mute: boolean; deviceId: string; sessionIds?: string[]; kind: "output" | "app" | "input" };
 const deviceShort = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1] ?? name;
 function MixStrip({ channel }: { channel: MixChannel }) {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   // An app with several audio sessions (Discord has two) is one channel; changes go to every session.
   const set = (change: { volume?: number; mute?: boolean }) => {
     if (!channel.sessionIds) void run("audio.set", { deviceId: channel.deviceId, ...change });
@@ -800,7 +815,9 @@ export function MixerWidget({
   /** Large mixer: use the app choice of this mixer widget (without fitting or the chooser). */
   selection?: Widget;
 }) {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const { audio, audioError } = useSnapshotOf("audio", "audioError");
+  const gameProcess = useSnapshot((s) => s.game?.process);
   const [choosing, setChoosing] = useState(false);
   const strips = useRef<HTMLDivElement>(null);
   const [capacity, setCapacity] = useState(99);
@@ -823,22 +840,23 @@ export function MixerWidget({
     const observer = new ResizeObserver(measure); observer.observe(el);
     return () => observer.disconnect();
   }, [widget]);
-  const output = snapshot.audio?.devices.find((d) => d.active && d.flow === "Render");
-  const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
-  const all = snapshot.audio?.sessions.filter((s) => !discordOnly || s.name.toLowerCase().includes("discord")) ?? [];
+  const output = audio?.devices.find((d) => d.active && d.flow === "Render");
+  const mic = audio?.devices.find((d) => d.active && d.flow === "Capture");
+  const all = audio?.sessions.filter((s) => !discordOnly || s.name.toLowerCase().includes("discord")) ?? [];
   const source = widget ?? selection;
   const filter = source ? { mode: source.config.mixerMode, pinned: source.config.mixerPinned, hidden: source.config.mixerHidden } : { mode: "all" as const };
-  const sessions = discordOnly ? all : mixerApps(all, filter, snapshot.game?.process).shown;
+  const sessions = discordOnly ? all : mixerApps(all, filter, gameProcess).shown;
   if (!output)
-    return <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={snapshot.audioError || t("Kein aktives Ausgabegerät.")} />;
+    return <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={audioError || t("Kein aktives Ausgabegerät.")} />;
   const channels: MixChannel[] = [
     ...(discordOnly ? [] : [{ key: output.id, name: t("Ausgabe"), detail: deviceShort(output.name), label: t("Master-Lautstärke"), volume: output.volume, mute: output.mute, deviceId: output.id, kind: "output" as const }]),
-    ...appChannels(sessions, output.id, snapshot.audio?.devices ?? []),
+    ...appChannels(sessions, output.id, audio?.devices ?? []),
     ...(discordOnly || !mic ? [] : [{ key: mic.id, name: t("Mikro"), detail: deviceShort(mic.name), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id, kind: "input" as const }]),
   ];
-  // As a widget: whole strips only. The microphone stays last; "+N" replaces the strips that do not fit.
-  const overflow = widget && channels.length > capacity ? channels.length - (capacity - 1) : 0;
-  const visible = overflow ? [...channels.slice(0, capacity - 2), channels[channels.length - 1]] : channels;
+  // As a widget: whole strips only. The output always stays first, the microphone last from three places on, apps
+  // in between; "+N" replaces the strips that do not fit (mixer.ts).
+  const visible = widget ? visibleMixerChannels(channels, capacity) : channels;
+  const overflow = channels.length - visible.length;
   return (
     <div className={`mixer-board${widget ? " fit" : ""}`}>
       <div className="mix-strips" role="group" aria-label={t("Lautstärken")} ref={strips}>
@@ -861,9 +879,11 @@ export function MixerWidget({
 }
 /** On-widget chooser: which apps the mixer widget shows (no trip into the settings). */
 function MixerChooser({ widget, onClose }: { widget: Widget; onClose: () => void }) {
-  const { snapshot, update } = useDeck();
-  const names = mixerAppNames(snapshot.audio?.sessions ?? []);
-  const shown = new Set(mixerApps(snapshot.audio?.sessions ?? [], { mode: widget.config.mixerMode, pinned: widget.config.mixerPinned, hidden: widget.config.mixerHidden }, snapshot.game?.process).shown.map((s) => appKey(s.name)));
+  const { update } = useDeckActions();
+  const sessions = useSnapshot((s) => s.audio?.sessions);
+  const gameProcess = useSnapshot((s) => s.game?.process);
+  const names = mixerAppNames(sessions ?? []);
+  const shown = new Set(mixerApps(sessions ?? [], { mode: widget.config.mixerMode, pinned: widget.config.mixerPinned, hidden: widget.config.mixerHidden }, gameProcess).shown.map((s) => appKey(s.name)));
   const edit = (change: (c: Widget["config"]) => void) => update((p) => {
     for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widget.id) change(w.config);
   });
@@ -905,16 +925,16 @@ export function DeckTile({ icon: Icon, title, state, pressed, disabled = false, 
   );
 }
 export function VolumeTile({ onOpen, solo = false }: { onOpen?: () => void; solo?: boolean }) {
-  const { snapshot } = useDeck();
-  const output = snapshot.audio?.devices.find((d) => d.active && d.flow === "Render");
+  const output = useSnapshot((s) => s.audio?.devices.find((d) => d.active && d.flow === "Render"));
   const state = !output ? t("Kein Gerät") : output.mute ? t("Stumm") : `${Math.round(output.volume * 100)} %`;
   return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} state={state} solo={solo} disabled={!onOpen}
     label={t("Lautstärke {state}, Mixer öffnen", { state: state })} level={output && !output.mute ? output.volume : 0} onClick={() => onOpen?.()} />;
 }
 export function MicTile({ solo = false }: { solo?: boolean }) {
-  const { snapshot, run } = useDeck();
+  const { run } = useDeckActions();
+  const devices = useSnapshot((s) => s.audio?.devices);
   // The default microphone and, if Windows uses another one for calls, that one too: "Ein" only when both are muted.
-  const mics = microphones(snapshot.audio?.devices);
+  const mics = microphones(devices);
   const mic = mics.devices[0];
   // Optimistic like the Discord buttons: flip at once, the pushed audio state confirms or corrects it.
   const [optimistic, setOptimistic] = useState<boolean | null>(null);

@@ -3,8 +3,8 @@
 // itself (guided interaction); `enter` asks the app to get into the right state first (edit mode, settings).
 // Chapters are chosen from the person's real setup, so nobody is walked through Home Assistant or AI
 // features they do not use.
-import type { Profile, Snapshot } from "../types";
-import { capabilitiesFrom } from "./presets";
+import type { Profile } from "../types";
+import { capabilitiesFrom, type CapabilitySource } from "./presets";
 import { localize, msg } from "../i18n";
 
 export type TourAction = "start" | "edit" | "leave-edit" | "settings" | "settings-themes" | "settings-help" | "settings-integrations" | "close-dialogs" | "views" | "mode-discord" | "mode-media";
@@ -84,7 +84,7 @@ export const chapterById = (id: string) => chapters.find((c) => c.id === id);
 export const firstTour = ["basics", "edit"];
 
 /** Chapters that fit this setup; `pendingOnly` leaves out finished ones (for "continue the tour"). */
-export function chaptersFor(profile: Profile, snapshot: Snapshot, options: { pendingOnly?: boolean } = {}): TourChapter[] {
+export function chaptersFor(profile: Profile, snapshot: CapabilitySource, options: { pendingOnly?: boolean } = {}): TourChapter[] {
   const o = profile.settings.onboarding;
   const chosen = new Set(o?.interests ?? []);
   const caps = capabilitiesFrom(snapshot, profile.settings);

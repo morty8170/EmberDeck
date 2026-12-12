@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
-import { useDeck, useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
+import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
 import { DiscordApplicationFields, Toggle, WeatherLocation } from "../dialogs";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { applyScheme, applyStyle } from "../themes";
@@ -12,7 +12,7 @@ import { resolveDecor, themePacks } from "../themePacks";
 import { brandCells } from "../Splash";
 import type { Interest, Monitor as MonitorInfo, Profile, SetupStep } from "../types";
 import { LivePreview, PresetSketch, usePresetPages } from "./PresetPreview";
-import { applyPreset, capabilitiesFrom, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
+import { applyPreset, capabilitiesFrom, capabilityKeys, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
 import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
@@ -62,7 +62,7 @@ export function Setup({ onFinish, onCancelRerun }: {
   const { update, replace, toast } = useDeckActions();
   const profile = useProfile();
   const { version, app } = useDeckStatus();
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("monitors", ...capabilityKeys);
   const heading = useRef<HTMLHeadingElement>(null);
   const o = profile.settings.onboarding ?? {};
   const path = o.path ?? "custom";
@@ -235,7 +235,7 @@ function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
   options: DashboardPreset[]; selected: DashboardPreset; onSelect: (id: string) => void; rerun: boolean; apply?: "replace" | "add"; onApply: (a: "replace" | "add") => void;
 }) {
   const profile = useProfile();
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf(...capabilityKeys);
   const caps = useMemo(() => capabilitiesFrom(snapshot, profile.settings), [snapshot, profile.settings]);
   const pages = usePresetPages(selected, caps);
   const missing = presetNeeds(selected).filter((need) => !caps.has(need));
@@ -261,7 +261,7 @@ function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
 function DesignStep({ preset }: { preset: DashboardPreset }) {
   const { update } = useDeckActions();
   const profile = useProfile();
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf(...capabilityKeys);
   const s = profile.settings;
   const d = resolveDecor(s.style, s.decor);
   const caps = useMemo(() => capabilitiesFrom(snapshot, s), [snapshot, s]);

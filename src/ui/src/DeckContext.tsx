@@ -146,8 +146,9 @@ export function useSnapshotOf<K extends keyof Snapshot>(...keys: K[]): Pick<Snap
   return useSnapshot((s) => pickKeys(s, keys), shallowEqual);
 }
 
-/** Everything at once, as before 0.26: renders on every host update. Kept for existing callers; new code uses the
- * hooks above (useDeckActions, useProfile, useSnapshot …). */
+/** Everything at once, as before 0.26: renders on every host update.
+ * @deprecated No component uses it any more (a test keeps it that way); use the hooks above (useDeckActions,
+ * useProfile, useInbox, useSnapshot …). */
 export function useDeck(): Deck {
   const actions = useDeckActions();
   const history = useHistory();

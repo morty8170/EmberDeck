@@ -402,3 +402,46 @@ test("light theme and dialogs", async () => {
   await page.keyboard.press("Escape");
   void t;
 });
+
+/** The fixed views on every screen (portrait panels and bars included): no control may be cut off by its card or the
+ * window (a list that scrolls counts as reachable), and no card may hold more than it shows. */
+test("fixed views", async () => {
+  test.skip(!!only && !only.includes("views"));
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await useProfile(profileFor(layouts.medium));
+  await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+  for (const view of ["Medien", "Discord Stream", "Development", "Gaming", "Standby", "Start"]) {
+    await page.getByRole("button", { name: t("Ansichten"), exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: t(view), exact: true }).click();
+    await page.waitForTimeout(1500);
+    if (view === "Start") break;
+    for (const [screen, width, height] of screens) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await page.waitForTimeout(900);
+      const cut = await page.evaluate(() => {
+        const issues: string[] = [];
+        for (const el of document.querySelectorAll<HTMLElement>(".mode-page :is(button, [role=slider], input, a, h1, h2)")) {
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height || getComputedStyle(el).visibility === "hidden") continue;
+          let box = { l: 0, t: 0, r: innerWidth, b: innerHeight }, scrolls = false;
+          for (let p = el.parentElement; p; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (/auto|scroll/.test(s.overflowX + s.overflowY)) { scrolls = true; break; }
+            const x = /hidden|clip/.test(s.overflowX), y = /hidden|clip/.test(s.overflowY);
+            if (x || y) { const q = p.getBoundingClientRect(); box = { l: x ? Math.max(box.l, q.left) : box.l, t: y ? Math.max(box.t, q.top) : box.t, r: x ? Math.min(box.r, q.right) : box.r, b: y ? Math.min(box.b, q.bottom) : box.b }; }
+          }
+          if (scrolls) continue;
+          const shown = Math.max(0, Math.min(r.right, box.r) - Math.max(r.left, box.l)) * Math.max(0, Math.min(r.bottom, box.b) - Math.max(r.top, box.t)) / (r.width * r.height);
+          if (shown < 0.9) issues.push(`${el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30)} ${Math.round(shown * 100)} % visible`);
+        }
+        for (const body of document.querySelectorAll<HTMLElement>(".mode-page .mode-card-body"))
+          if (body.scrollHeight > body.clientHeight + 2 || body.scrollWidth > body.clientWidth + 2)
+            issues.push(`content of ${body.closest("[aria-label]")?.getAttribute("aria-label") ?? "card"} larger than the card`);
+        return issues;
+      });
+      for (const detail of cut) findings.push({ layout: "fixed views", screen, kind: view, problem: "cut off", detail });
+      await page.screenshot({ path: path.join(out, `view-${view.replace(/\s+/g, "-").toLowerCase()}-${screen}.png`) });
+    }
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  }
+});

@@ -1,7 +1,8 @@
 // Widget builder: the rendered widget and its editor (no code; blocks, data, actions and rules by tapping).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
-import { useDeck, useDeckActions, useInbox, useProfile, useSnapshotOf } from "./DeckContext";
+import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
+import type { Snapshot } from "./types";
 import { ChoiceChips, ConfirmActions, Dialog } from "./dialogs";
 import { RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
@@ -123,10 +124,12 @@ function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Contex
   }
 }
 
+const everything = (snapshot: Snapshot) => snapshot;
 export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
   const profile = useProfile();
   const { notifications, requests } = useInbox();
-  const { snapshot } = useDeck();
+  // Blocks may read any part of the live data, and a graph takes one value per host update: all of it, on purpose.
+  const snapshot = useSnapshot(everything);
   const [now, setNow] = useState(() => new Date());
   const usesTime = custom.blocks.some((b) => b.source?.kind === "time");
   usePingDemand(usesPing(custom));

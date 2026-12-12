@@ -2,7 +2,7 @@
 // liked songs, recently played, devices and search. The universal Windows media controls work without any of this.
 import { useEffect, useState } from "react";
 import { ArrowLeft, Heart, Info, ListMusic, ListPlus, LoaderCircle, Monitor, Play, Search, Smartphone, Speaker, Laptop, Music2 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions } from "./DeckContext";
 import { call } from "./bridge";
 import { startPolling } from "./polling";
 import { Dialog } from "./dialogs";
@@ -20,7 +20,7 @@ const listeners = new Set<(s: SpotifyStatus | null) => void>();
 export function setSpotifyStatus(status: SpotifyStatus | null) { known = status; listeners.forEach((l) => l(status)); }
 /** True when a Spotify account is connected (read once from the host, updated by the integration settings). */
 export function useSpotifyConnected() {
-  const { run } = useDeck();
+  const { run } = useDeckActions();
   const [status, setStatus] = useState(known);
   useEffect(() => {
     listeners.add(setStatus);
@@ -33,7 +33,7 @@ export function useSpotifyConnected() {
 /** Heart for the track Spotify is playing right now (add to / remove from liked songs). Shown only with a connected
  * Spotify account while Spotify is the playing app; it checks that Spotify's track is the one on screen. */
 export function SpotifyHeart({ title, className = "", size = 22 }: { title?: string; className?: string; size?: number }) {
-  const { run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
   const connected = useSpotifyConnected();
   const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean | null } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -181,7 +181,7 @@ function PlaylistView({ playlist, onBack, act, onQueue }: { playlist: Playlist; 
 const deviceIcon = (type?: string) => type === "Smartphone" ? Smartphone : type === "Computer" ? Laptop : type === "Speaker" ? Speaker : Monitor;
 
 export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
-  const { run, toast } = useDeck();
+  const { run, toast } = useDeckActions();
   const [part, setPart] = useState<Part>("queue");
   const [query, setQuery] = useState("");
   const [stamp, setStamp] = useState(0);
