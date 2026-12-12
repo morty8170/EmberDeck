@@ -1231,14 +1231,14 @@ h1 {
 }
 .notification-preview span:not(.status-dot) {
   font-size: calc(10px * var(--font-scale));
-  color: #a5afbe;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .notification-preview small {
   font-size: calc(9px * var(--font-scale));
-  color: #8794a7;
+  color: var(--muted);
 }
 .weather-content {
   height: 100%;
@@ -3249,6 +3249,16 @@ input[type=range] { min-height: 56px; }
 .development-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 14px; border-top: 1px solid #ffffff13; }
 .development-limits .rate-limit { min-width: 0; font-size: calc(13px * var(--font-scale)); }
 .development-card > button { display: flex; justify-content: space-between; flex-shrink: 0; min-height: 56px; }
+/* The open button always stays at the bottom of the card. Lower cards drop the reset lines of the limits first, then
+   the task text (the status line still names the session), then the limits (the Usage limits widget shows them). */
+.app .widget .development-card > button { flex: none; margin-top: auto; }
+@container deck-widget (max-height: 360px) {
+  .app .widget .development-card { gap: 10px; }
+  .app .widget .development-limits { padding-top: 10px; }
+  .app .widget .development-limits .limit-block > small { display: none; }
+}
+@container deck-widget (max-height: 330px) { .app .widget .development-task { display: none; } }
+@container deck-widget (max-height: 230px) { .app .widget .development-limits { display: none; } }
 .notification-tools { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 20px 0 12px; }
 .notification-tools h3 { margin: 0; }
 .notification-item > div { min-width: 0; flex: 1; }
@@ -3807,7 +3817,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .timer-actions .play-button { width: 52px; min-width: 52px; height: 52px; }
 .timer-actions .icon-button { width: 46px; min-width: 46px; height: 46px; }
 .timer-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.timer-presets button { min-height: 40px; white-space: nowrap; }
+.timer-presets button { min-height: 44px; white-space: nowrap; }
 @container deck-widget (max-height: 230px) {
   .timer-widget { grid-template-rows: 1fr; }
   .timer-presets { display: none; }
@@ -3957,8 +3967,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .widget .discord-panel.compact .discord-switches button { min-height: 46px; padding: 3px 6px; gap: 2px; }
 }
 /* ===== Tiles: single switch widgets (Lautstärke, Mikro stumm, Nicht stören, OLED-Schutz) and the PC controls ===== */
-.grid-stack:not(.editing) :is([data-widget-kind=volume], [data-widget-kind=micmute], [data-widget-kind=dnd], [data-widget-kind=oled]) .widget-drag-handle { display: none; }
-.app .grid-stack.editing :is([data-widget-kind=volume], [data-widget-kind=micmute], [data-widget-kind=dnd], [data-widget-kind=oled]) .widget-drag-handle {
+/* PC actions too: every tile names itself, and on a 2-row card the title row left 28 px tiles on 800 x 480. */
+.grid-stack:not(.editing) :is([data-widget-kind=volume], [data-widget-kind=micmute], [data-widget-kind=dnd], [data-widget-kind=oled], [data-widget-kind=power]) .widget-drag-handle { display: none; }
+.app .grid-stack.editing :is([data-widget-kind=volume], [data-widget-kind=micmute], [data-widget-kind=dnd], [data-widget-kind=oled], [data-widget-kind=power]) .widget-drag-handle {
   position: absolute; inset: 0 0 auto; z-index: 4; background: linear-gradient(180deg, #221e25f2, #221e25c8); border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 .app .widget-body:has(> .deck-tile.solo), .app .widget-body:has(> .oled-content), .app .widget-body:has(> .tile-grid) { padding: 0; }
@@ -3982,7 +3993,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .app .deck-tile .deck-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 100%; }
 /* Up to two balanced lines: English labels ("Do not disturb") are longer than the German ones. */
 .app .deck-tile .deck-tile-text strong { font-size: calc(clamp(13px, min(10cqw, 13cqh), 26px) * var(--font-scale)); font-weight: 650; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-wrap: balance; overflow-wrap: break-word; }
-.app .deck-tile .deck-tile-text small { font-size: calc(clamp(12px, min(8cqw, 10.5cqh), 19px) * var(--font-scale)); line-height: 1.2; color: #d9ccd4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A title with shorter wordings (PC actions in a group): one line, the longest wording that fits. */
+.app .deck-tile .deck-tile-text strong .fit-label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .deck-tile .deck-tile-text small { font-size: calc(clamp(12px, min(8cqw, 10.5cqh), 19px) * var(--font-scale)); line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app .deck-tile-level { position: absolute; left: clamp(12px, 8cqw, 20px); right: clamp(12px, 8cqw, 20px); bottom: clamp(8px, 7cqh, 16px); height: 5px; border-radius: 3px; background: #ffffff16; overflow: hidden; }
 .app .deck-tile-level > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 /* Flat, wide tiles: icon beside the text (narrow flat tiles keep the stacked layout, it needs less width). */
@@ -3991,7 +4004,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .deck-tile:has(.deck-tile-level) .deck-tile-inner { padding-bottom: 14px; }
   .app .deck-tile-icon svg { width: clamp(20px, 34cqh, 34px); height: clamp(20px, 34cqh, 34px); }
   .app .deck-tile .deck-tile-text strong { font-size: calc(clamp(13px, min(8cqw, 19cqh), 22px) * var(--font-scale)); }
-  .app .deck-tile .deck-tile-text small { font-size: calc(clamp(11px, min(6.5cqw, 16cqh), 17px) * var(--font-scale)); }
+  .app .deck-tile .deck-tile-text small { font-size: max(12px, calc(clamp(11px, min(6.5cqw, 16cqh), 17px) * var(--font-scale))); }
 }
 /* PC controls: one row on wide cards, 2 × 2 otherwise. */
 .app .tile-grid { height: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(6px, 1.2cqw, 10px); padding: clamp(8px, 8.3cqh, 16px); box-sizing: border-box; }
@@ -4232,6 +4245,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .library-free { margin: 0 0 14px; color: #d9ccd4; font-size: calc(14px * var(--font-scale)); }
 .app .library-card:disabled { opacity: .5; cursor: not-allowed; }
 .app .library-card .library-fit { color: #ffb0a6; font-size: calc(12px * var(--font-scale)); }
+/* What a widget needs from outside (optional services), as a small chip under the description. */
+.app .library-card > .library-needs { margin-top: auto; padding: 2px 9px; border-radius: 999px; border: 1px solid #ffffff24; background: #ffffff0a;
+  color: #d9ccd4; font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.5; }
 /* ===== Settings that had no visible effect ===== */
 /* Card rounding: the glass surface set a fixed 25 px after the card rule; inner boxes follow the card. */
 .app .widget.glass-surface { border-radius: var(--card-radius); }
@@ -4620,6 +4636,8 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 @container deck-widget (max-aspect-ratio: 1/1) { .app .tile-grid.power-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); } }
 /* Short PC-actions widget: icon and name only, so nothing is cut off. */
 @container deck-widget (max-height: 240px) { .app .tile-grid.power-grid .deck-tile-text small { display: none; } }
+/* Six tiles side by side: a lower ceiling for the names, so long German ones fit whole on large cards too. */
+.app .tile-grid.power-grid .deck-tile-text strong { font-size: calc(clamp(13px, min(9cqw, 13cqh), 22px) * var(--font-scale)); }
 .app .deck-tile.power-shutdown .deck-tile-icon, .app .deck-tile.power-restart .deck-tile-icon { color: #ff9b8f; }
 .power-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .power-confirm button { min-height: 60px; font-size: calc(17px * var(--font-scale)); }

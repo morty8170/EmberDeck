@@ -36,9 +36,11 @@ export const widgetCatalog: Record<
     minH: number;
     w: number;
     h: number;
+    /** Optional service or integration the widget needs (shown in the widget library). */
+    needs?: string;
   }
 > = {
-  game: { name: msg("Spiele"), description: msg("Deine installierten Spiele zum Starten, beim Spielen das laufende Spiel."), minW: 3, minH: 2, w: 6, h: 6 },
+  game: { name: msg("Spiele"), description: msg("Deine installierten Spiele zum Starten, beim Spielen das laufende Spiel."), minW: 3, minH: 2, w: 6, h: 6, needs: msg("SteamGridDB für fehlende Cover") },
   clock: {
     name: msg("Uhr & Datum"),
     description: msg("Die Zeit. Ganz ohne Ablenkung."),
@@ -54,6 +56,7 @@ export const widgetCatalog: Record<
     minH: 2,
     w: 4,
     h: 3,
+    needs: msg("Wetterstandort (Open-Meteo)"),
   },
   sensors: {
     name: msg("Hardware"),
@@ -90,10 +93,12 @@ export const widgetCatalog: Record<
   agents: {
     name: msg("AI Development"),
     description: msg("Lokale Aufgaben, Limits und Freigaben."),
-    minW: 3,
-    minH: 2,
+    // 4 × 3 (was 3 × 2): smaller cards pushed the main button out of the card. Saved layouts grow, see withMinimumSizes.
+    minW: 4,
+    minH: 3,
     w: 4,
     h: 3,
+    needs: msg("Codex oder Claude Code"),
   },
   shortcuts: {
     name: msg("Shortcuts"),
@@ -118,6 +123,7 @@ export const widgetCatalog: Record<
     minH: 2,
     w: 4,
     h: 3,
+    needs: msg("eigene Discord-App"),
   },
   notifications: {
     name: msg("Mitteilungen"),
@@ -134,12 +140,13 @@ export const widgetCatalog: Record<
     minH: 2,
     w: 4,
     h: 3,
+    needs: msg("Codex oder Claude Code"),
   },
   audiodevices: { name: msg("Audiogerät"), description: msg("Mit einem Tipp zwischen Headset und Lautsprechern wechseln."), minW: 3, minH: 2, w: 4, h: 3 },
-  homecontrols: { name: msg("Home-Schalter"), description: msg("Lichter, Steckdosen und Szenen aus Home Assistant schalten."), minW: 3, minH: 2, w: 4, h: 3 },
+  homecontrols: { name: msg("Home-Schalter"), description: msg("Lichter, Steckdosen und Szenen aus Home Assistant schalten."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("Home Assistant") },
   network: { name: msg("Netzwerk"), description: msg("Ping, Download, Upload und Paketverlust live."), minW: 2, minH: 2, w: 4, h: 2 },
   timer: { name: msg("Timer"), description: msg("Pomodoro und Kurzzeitwecker, optional mit Nicht stören."), minW: 2, minH: 2, w: 4, h: 3 },
-  calendar: { name: msg("Kalender"), description: msg("Nächste Termine aus Home Assistant."), minW: 3, minH: 2, w: 4, h: 3 },
+  calendar: { name: msg("Kalender"), description: msg("Nächste Termine aus Home Assistant."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("Home Assistant") },
   windows: { name: msg("Fenster"), description: msg("Offene Programme nach vorne holen oder verschieben."), minW: 3, minH: 2, w: 4, h: 3 },
   volume: { name: msg("Lautstärke"), description: msg("Aktuelle Lautstärke; ein Tipp öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },
   micmute: { name: msg("Mikro stumm"), description: msg("Windows-Mikrofon mit einem Tipp stumm schalten."), minW: 2, minH: 2, w: 2, h: 2 },
@@ -152,12 +159,12 @@ export const widgetCatalog: Record<
   storage: { name: msg("Laufwerke"), description: msg("Belegung, Tempo, Temperatur und Zustand von SSDs und Festplatten."), minW: 2, minH: 2, w: 4, h: 3 },
   batteries: { name: msg("Akkus"), description: msg("Akkustand von Maus, Tastatur, Headset und Controller."), minW: 2, minH: 2, w: 4, h: 2 },
   powerplan: { name: msg("Energieplan"), description: msg("Windows-Energiesparplan sehen und mit einem Tipp wechseln."), minW: 2, minH: 2, w: 4, h: 2 },
-  news: { name: msg("Nachrichten"), description: msg("Eigene RSS- und Atom-Feeds als Liste, Karten oder Ticker."), minW: 3, minH: 1, w: 4, h: 3 },
-  markets: { name: msg("Kurse"), description: msg("Kryptowährungen und Aktien beobachten, mit Verlauf. Optional."), minW: 2, minH: 2, w: 4, h: 3 },
-  github: { name: msg("GitHub"), description: msg("Sterne, Downloads, Issues, Pull Requests und Builds deiner Repositories. Optional."), minW: 2, minH: 2, w: 4, h: 3 },
-  friends: { name: msg("Steam-Freunde"), description: msg("Wer online ist und was gerade gespielt wird. Optional."), minW: 3, minH: 2, w: 4, h: 3 },
+  news: { name: msg("Nachrichten"), description: msg("Eigene RSS- und Atom-Feeds als Liste, Karten oder Ticker."), minW: 3, minH: 1, w: 4, h: 3, needs: msg("Feeds aus dem Internet") },
+  markets: { name: msg("Kurse"), description: msg("Kryptowährungen und Aktien beobachten, mit Verlauf."), minW: 2, minH: 2, w: 4, h: 3, needs: msg("Kursdienste im Internet") },
+  github: { name: msg("GitHub"), description: msg("Sterne, Downloads, Issues, Pull Requests und Builds deiner Repositories."), minW: 2, minH: 2, w: 4, h: 3, needs: msg("GitHub im Internet") },
+  friends: { name: msg("Steam-Freunde"), description: msg("Wer online ist und was gerade gespielt wird."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("kostenloser Steam-Schlüssel") },
 };
-for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description"]);
+for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description", "needs"]);
 export const uid = () => crypto.randomUUID();
 export function newWidget(kind: WidgetKind, x = 0, y = 0): Widget {
   const spec = widgetCatalog[kind];
@@ -250,13 +257,52 @@ const oldKinds: Record<Mode, WidgetKind[]> = {
 const oldStart = [[0,0,4,2], [4,0,8,2], [0,2,6,3], [6,2,6,3], [0,5,12,1]];
 
 export function loadSavedProfile(value: unknown): Profile {
-  return migrateSaved(validateProfile(value));
+  return migrateSaved(validateProfile(withMinimumSizes(value)));
 }
 /** Loads a saved profile, a backup, another profile or an import tolerantly: invalid elements are left out or reset
  * and listed in `repairs` (see checkProfile), then the same migrations as loadSavedProfile run. */
 export function loadRepairedProfile(value: unknown): { profile: Profile; repairs: Repairs } {
-  const { profile, repairs } = repairProfile(value);
+  const { profile, repairs } = repairProfile(withMinimumSizes(value));
   return { profile: migrateSaved(profile), repairs };
+}
+/**
+ * Widgets saved below a smallest size that was raised later (AI Development) grow to it before the check:
+ * in place where there is room (towards the left or up at the edge), else into free room of their page, else onto a new
+ * page. Nothing was wrong with such a file, so this is no repair and asks for nothing; it changes nothing else and
+ * returns the value itself when every widget is large enough. Broken geometry is left to the check.
+ */
+export function withMinimumSizes(value: unknown): unknown {
+  const small = (w: Widget) => !!w && typeof w === "object" && Object.hasOwn(widgetCatalog, w.kind) && [w.x, w.y, w.w, w.h].every(Number.isInteger)
+    && w.x >= 0 && w.y >= 0 && w.w >= 1 && w.h >= 1 && w.x + w.w <= 12 && w.y + w.h <= 6
+    && (w.w < widgetCatalog[w.kind].minW || w.h < widgetCatalog[w.kind].minH);
+  const pagesOf = (p: Profile, mode: Mode) => Array.isArray(p?.layouts?.[mode]) ? p.layouts[mode] : [];
+  const affected = (p: Profile) => modes.some((mode) => pagesOf(p, mode).some((page) => Array.isArray(page?.widgets) && page.widgets.some(small)));
+  if (!value || typeof value !== "object" || !affected(value as Profile)) return value;
+  const p = structuredClone(value) as Profile;
+  const step = p.settings?.columns === 6 ? 2 : 1;
+  for (const mode of modes) {
+    const pages = pagesOf(p, mode);
+    for (const page of [...pages]) {
+      if (!Array.isArray(page?.widgets)) continue;
+      for (const w of page.widgets.filter(small)) {
+        const spec = widgetCatalog[w.kind];
+        const size = { w: Math.max(w.w, spec.minW), h: Math.max(w.h, spec.minH) };
+        const others = page.widgets.filter((o) => o !== w && o && typeof o === "object");
+        const free = (x: number, y: number) => x >= 0 && y >= 0 && x + size.w <= 12 && y + size.h <= 6 && x % step === 0
+          && !others.some((o) => overlaps({ x, y, ...size }, o));
+        const right = w.x + w.w - size.w, bottom = w.y + w.h - size.h;
+        const near = [[w.x, w.y], [right, w.y], [w.x, bottom], [right, bottom], [Math.min(w.x, 12 - size.w), Math.min(w.y, 6 - size.h)]].find(([x, y]) => free(x, y));
+        const place = near ? { x: near[0], y: near[1], ...size } : freePosition(others, size.w, size.h, spec.minW, spec.minH, step);
+        if (place) { Object.assign(w, place); continue; }
+        // No room on its page: the widget moves onto a new page (the view keeps at most 12; then the check decides).
+        if (pages.length >= 12) continue;
+        page.widgets.splice(page.widgets.indexOf(w), 1);
+        delete w.portrait;
+        pages.push({ id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets: [{ ...w, x: 0, y: 0, ...size }] });
+      }
+    }
+  }
+  return p;
 }
 /** Migration state written to settings.schema. A new migration gets the next number in `migrations`; each runs once,
  * in order, for every profile below its number (missing = 0) – at start, on a switch, a restore and an import alike,

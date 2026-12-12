@@ -1,10 +1,11 @@
 // Widget builder: blocks (text, value, ring, bar, graph, image, button, switch) bound to live data and actions.
 // Pure logic only (no React), so the profile validation and the tests can use it.
 import { hotkeyActions, isHotkeyAction, type HotkeyAction } from "./hotkeys";
-import { isPowerAction, type PowerAction } from "./power";
+import { isPowerAction, powerTitles, type PowerAction } from "./power";
 import { microphones } from "./mixer";
 import type { Notification, Snapshot } from "./types";
 import { labels, locale, msg, t } from "./i18n";
+import { en } from "./locales/en";
 
 export const blockTypes = ["text", "value", "ring", "bar", "graph", "image", "button", "toggle"] as const;
 export type BlockType = (typeof blockTypes)[number];
@@ -83,13 +84,20 @@ export const sampleCustom = (): CustomWidget => ({ layout: "row", blocks: [
 ] });
 
 /* ---------- reading data ---------- */
-export type Reading = { value: number | null; text: string | null };
+/** `textual`: a name or title ("1999", "007"), shown as it is; its number only serves the rules. `words`: every spelling
+ * of a state ("läuft" and "playing"), so a text rule keeps working after a language change. */
+export type Reading = { value: number | null; text: string | null; textual?: boolean; words?: string[] };
 export type Context = { snapshot: Snapshot; notifications: Notification[]; pending: number; dnd: boolean; now: Date };
 const num = (value: number | null | undefined): Reading => ({ value: value ?? null, text: value == null ? null : String(value) });
-const txt = (text: string | null | undefined): Reading => {
-  const n = text != null && text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : null;
-  return { value: n, text: text ?? null };
+/** Plain decimal numbers only: "0x10" or "1e3" stay text. */
+const txt = (text: string | null | undefined, textual = false): Reading => {
+  const n = text != null && /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text.trim()) ? Number(text.trim()) : null;
+  return { value: n, text: text ?? null, ...(textual ? { textual } : {}) };
 };
+/** A state word in the interface language, with both spellings for the rules. */
+const word = (de: string) => ({ text: t(de), words: [de, en[de] ?? de] });
+/** A 1/0 state with its word. */
+const state = (on: boolean, yes: string, no: string): Reading => ({ value: on ? 1 : 0, ...word(on ? yes : no) });
 export function readSource(source: DataSource | undefined, ctx: Context, depth = 0): Reading {
   if (!source) return { value: null, text: null };
   const s = ctx.snapshot;
@@ -99,8 +107,8 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
       const m = s.media;
       if (!m?.available) return { value: null, text: null };
       if (source.field === "progress") return num(m.duration ? Math.round((m.position ?? 0) / m.duration * 100) : null);
-      if (source.field === "playing") return { value: m.playing ? 1 : 0, text: m.playing ? t("läuft") : "pausiert" };
-      return txt(m[source.field] ?? null);
+      if (source.field === "playing") return state(!!m.playing, msg("läuft"), msg("pausiert"));
+      return txt(m[source.field] ?? null, true);
     }
     case "ha": {
       // Only while Home Assistant is connected: after disconnecting or a lasting failure the old states are not current.
@@ -121,18 +129,18 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
     }
     case "discord": {
       const v = s.discord?.voice;
-      if (source.field === "channel") return txt(v?.name ?? null);
+      if (source.field === "channel") return txt(v?.name ?? null, true);
       if (source.field === "members") return num(v ? v.voice_states?.length ?? 0 : null);
-      if (source.field === "muted") return { value: s.discord?.audio?.mute ? 1 : 0, text: s.discord?.audio?.mute ? "stumm" : "an" };
+      if (source.field === "muted") return state(!!s.discord?.audio?.mute, msg("stumm"), msg("an"));
       const names = (s.discordSpeaking ?? []).map((id) => v?.voice_states?.find((m) => m.user.id === id)).filter(Boolean).map((m) => m!.nick || m!.user.global_name || m!.user.username);
-      return { value: names.length, text: names.join(", ") || "niemand" };
+      return names.length ? { value: names.length, text: names.join(", ") } : { value: 0, ...word(msg("niemand")) };
     }
     case "audio": {
       const out = s.audio?.devices.find((d) => d.active && d.flow === "Render"), mics = microphones(s.audio?.devices), mic = mics.devices.length > 0;
-      return source.field === "volume" ? num(out ? Math.round(out.volume * 100) : null) : { value: mic ? (mics.muted ? 1 : 0) : null, text: mic ? (mics.muted ? "stumm" : "an") : null };
+      return source.field === "volume" ? num(out ? Math.round(out.volume * 100) : null) : mic ? state(mics.muted, msg("stumm"), msg("an")) : { value: null, text: null };
     }
-    case "game": return source.field === "title" ? txt(s.game?.title ?? null) : num(source.field === "fps" ? s.fps?.value : s.fps?.low1 ?? null);
-    case "deck": return source.field === "unread" ? num(ctx.notifications.filter((n) => !n.read).length) : source.field === "pending" ? num(ctx.pending) : { value: ctx.dnd ? 1 : 0, text: ctx.dnd ? t("an") : t("aus") };
+    case "game": return source.field === "title" ? txt(s.game?.title ?? null, true) : num(source.field === "fps" ? s.fps?.value : s.fps?.low1 ?? null);
+    case "deck": return source.field === "unread" ? num(ctx.notifications.filter((n) => !n.read).length) : source.field === "pending" ? num(ctx.pending) : state(ctx.dnd, msg("an"), msg("aus"));
     case "system": {
       if (source.field === "storageUsed" || source.field === "storageFree") {
         const drive = s.storage?.drives.find((d) => d.ready && d.letter === "C:") ?? s.storage?.drives.find((d) => d.ready);
@@ -143,7 +151,7 @@ export function readSource(source: DataSource | undefined, ctx: Context, depth =
         const levels = (s.batteries?.devices ?? []).filter((d) => d.connected && d.level != null && d.type !== "pc").map((d) => d.level as number);
         return num(levels.length ? Math.min(...levels) : null);
       }
-      if (source.field === "powerPlan") return txt(s.powerPlan?.plans.find((p) => p.id === s.powerPlan?.active)?.name ?? null);
+      if (source.field === "powerPlan") return txt(s.powerPlan?.plans.find((p) => p.id === s.powerPlan?.active)?.name ?? null, true);
       const sleep = s.sleepTimer;
       return num(sleep?.active ? Math.ceil((sleep.paused || !sleep.endsAt ? sleep.left : Math.max(0, (sleep.endsAt - ctx.now.getTime()) / 1000)) / 60) : null);
     }
@@ -199,14 +207,17 @@ export function applyRules(rules: Rule[] | undefined, reading: Reading): { color
   for (const rule of rules ?? []) {
     const target = Number(rule.value.replace(",", "."));
     const numeric = reading.value != null && Number.isFinite(target);
-    const hit = rule.op === "=" ? (numeric ? reading.value === target : reading.text === rule.value)
-      : rule.op === "!=" ? (numeric ? reading.value !== target : reading.text !== rule.value)
+    // A state word matches in either language ("= läuft" after switching to English).
+    const same = reading.text === rule.value || !!reading.words?.some((w) => w.toLowerCase() === rule.value.trim().toLowerCase());
+    const hit = rule.op === "=" ? (numeric ? reading.value === target : same)
+      : rule.op === "!=" ? (numeric ? reading.value !== target : !same)
       : numeric && (rule.op === ">" ? reading.value! > target : reading.value! < target);
     if (hit) { if (rule.color) color = rule.color; if (rule.hide) hide = true; }
   }
   return { color, hide };
 }
 export function formatReading(block: Pick<Block, "decimals" | "unit">, r: Reading) {
+  if (r.textual && r.text != null) return r.text;
   if (r.value != null) return r.value.toLocaleString(locale(), { minimumFractionDigits: block.decimals ?? 0, maximumFractionDigits: block.decimals ?? 0 });
   return r.text ?? "—";
 }
@@ -279,4 +290,8 @@ export const validTemplate = (t: unknown): t is WidgetTemplate => {
 export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[], audioProfiles: { id: string; name: string }[] = []) => !a ? t("Keine")
   : a.kind === "deck" ? hotkeyActions[a.action] : a.kind === "shortcut" ? t("Shortcut: {label}", { label: shortcuts.find((s) => s.id === a.id)?.label ?? t("fehlt") })
   : a.kind === "audio" ? t("Audioprofil: {name}", { name: audioProfiles.find((p) => p.id === a.profile)?.name ?? t("fehlt") })
-  : a.kind === "ha" ? `Home Assistant: ${a.entity}` : a.kind === "url" ? t("Webseite: {url}", { url: a.url }) : `PC: ${a.action}`;
+  : a.kind === "ha" ? t("Home Assistant: {entity}", { entity: a.entity }) : a.kind === "url" ? t("Webseite: {url}", { url: a.url })
+  : t("PC-Aktion: {name}", { name: powerTitles[a.action] ?? a.action });
+/** Sources that only report 1 or 0 (playing, muted, do not disturb): rules offer on/off instead of a free value. */
+export const isOnOffSource = (s: DataSource | undefined) => !!s && ((s.kind === "media" && s.field === "playing") || (s.kind === "audio" && s.field === "micMuted")
+  || (s.kind === "discord" && s.field === "muted") || (s.kind === "deck" && s.field === "dnd"));

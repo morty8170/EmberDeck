@@ -82,6 +82,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   project and the full command (hidden characters marked) and a second tap for tools that change something. Without a
   decision within 2 minutes, after a decision in the terminal or with EmberDeck closed, Claude asks in its own dialog.
 - Approval dialogs mark invisible and direction-changing characters in commands as ⟦U+…⟧.
+- Widget library: widgets that use an optional service say so on their card, for example **Optional: Home Assistant**
+  or **Optional: Weather location (Open-Meteo)**.
 
 ### Changed
 
@@ -320,6 +322,17 @@ behaviour; a patch version (0.x.y) only fixes things.
 - When the Windows part of EmberDeck does not answer at the start, the interface tries three times for 15 seconds each
   and then shows the start error with **Load again**; before, it waited 90 seconds without a word. The start animation no
   longer redraws while it waits.
+- **AI Development** widgets are at least 4 × 3. A smaller saved card grows to that size where there is room, otherwise
+  it moves to free room on its page or onto a new page.
+- **PC actions**: the group's tiles fill the whole card (no title row, like **PC controls**), and narrow tiles use a
+  shorter name instead of breaking a word (German "Ruhe" for "Energiesparen"); the confirmation keeps the full name.
+- Widgets: no text below 12 px (units next to values, captions and footers on small panels); timer presets, checklist
+  rows and **Library** in the games widget are at least 44 px high.
+- Notes: a pencil button in the corner opens the editor (tapping the text still does); the ticks of a note are separate
+  controls for the keyboard and screen readers.
+- Widget builder: rules for on/off values (playing, muted, do not disturb) offer **on (1)** and **off (0)**.
+- Light themes: notification previews in widgets use the theme's secondary text colour, and a low battery shows in a
+  darker red that stays readable.
 
 ### Fixed
 
@@ -538,6 +551,13 @@ behaviour; a patch version (0.x.y) only fixes things.
   switch list kept showing the last states as if they were current. They are now cleared. Reconnecting, disconnecting or
   closing could let the old connection put its status or connection back over the new one; the old connection is now
   ended first.
+- **AI Development** widget: **Open sessions** (or the open requests) was pushed out of the card in its standard size.
+  The button now always stays at the bottom; lower cards leave out the reset lines, then the task text, then the
+  limits (the **Usage limits** widget shows them in full).
+- Widget builder: titles, artists, games, voice channels and power plans made of digits ("1999", "007") were shown as
+  numbers ("1.999", "7"), and texts like "0x10" were read as numbers. State words (playing, paused, muted, nobody) and
+  PC action names were German in the English interface; a text rule such as "= pausiert" now also matches after a
+  language change.
 
 ### Security
 

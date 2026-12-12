@@ -31,6 +31,11 @@ export const powerNeedsConfirm = (action: string) => action in powerActions && p
 
 /** The group shows these six; hibernate only as a single tile (often switched off in Windows). */
 const groupActions: PowerAction[] = ["lock", "sleep", "displayoff", "logoff", "restart", "shutdown"];
+/** Shorter names for narrow tiles in a group, used only when the full one does not fit on one line (long German words
+ * broke mid-word, "Energiespar-en"; the browser has no German hyphenation). The confirmation keeps the full name. */
+const shortTitles: Partial<Record<PowerAction, string[]>> = {
+  sleep: [msg("Ruhe")], displayoff: [msg("Anzeige aus")], restart: [msg("Neustart")], shutdown: [msg("Ausschalten"), msg("Aus")],
+};
 
 /** A tile grid that arranges any number of tiles to fill its card (no half tile, no empty column). */
 export function TileGrid({ count, className = "", children }: { count: number; className?: string; children: ReactNode }) {
@@ -54,7 +59,7 @@ export function usePowerTiles() {
   const start = (action: PowerAction) => powerActions[action].confirm ? setAsk(action) : void run("power.action", { action });
   const tile = (action: PowerAction, solo = false) => {
     const a = powerActions[action];
-    return <DeckTile key={action} icon={a.icon} title={a.title} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
+    return <DeckTile key={action} icon={a.icon} title={a.title} short={solo ? undefined : shortTitles[action]?.map((s) => t(s))} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
   };
   const dialog = ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={powerSubtitle(ask)} onClose={() => setAsk(null)}>
     <ConfirmActions label={powerActions[ask].title} danger

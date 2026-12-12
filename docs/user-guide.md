@@ -76,12 +76,12 @@ portrait changes and arranges the pages automatically again.
 | **Audio device** | Switch the default output with one tap |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan |
-| **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down |
+| **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
 | **Windows** | Bring open programs to the front or move them to a screen |
 | **Timer** | Pomodoro and countdown, optionally with do not disturb, or the [music sleep timer](#music-sleep-timer) |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
-| **Notes** | Several notes, saved as you type; a tap opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
+| **Notes** | Several notes, saved as you type; a tap on the text or the pencil in the corner opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
 | **Checklist** | Several lists; tick, reorder and delete tasks, with a progress bar. On very small cards, the progress ring opens the list |
 | **Picture frame** | A folder or single pictures as a slideshow (fade, slide, zoom or none; in order or random). The pictures stay where they are |
 | **Drives** | Usage, free space, NVMe/SSD/HDD/USB, read and write speed, health, and temperature and remaining life where available; notice above a usage threshold |
@@ -95,7 +95,7 @@ portrait changes and arranges the pages automatically again.
 | **Notifications** | Recent notifications |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant) |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
-| **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too |
+| **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too. **AI Development** is at least 4 × 3; lower cards leave out the task text and then the limits, the open button always stays |
 | **Custom widget** | See [the widget builder](#the-widget-builder) |
 
 If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values. Widgets
@@ -122,8 +122,9 @@ Windows settings, an app that starts playing) show up right away.
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
    next to it (cards below move down). If there is no room, the frame turns red with **No room**.
 3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
-   for example "lautstarke" or "sound"). The largest free area is given in cells of the grid you see (in portrait,
-   of the portrait grid). If the new widget does not fit, EmberDeck puts it on a new page.
+   for example "lautstarke" or "sound"). Widgets that use an optional service say so on their card (for example
+   **Optional: Home Assistant**). The largest free area is given in cells of the grid you see (in portrait, of the
+   portrait grid). If the new widget does not fit, EmberDeck puts it on a new page.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
    tiles: tap to add or remove, the order follows your taps), then title, card style, accent, **Position and size**
@@ -150,7 +151,8 @@ message says why. Outside edit mode, widgets cannot be moved, so tapping a busy 
 - **Blocks:** text, value, ring, bar, history graph, image, button and switch.
 - **Data:** sensors, media, Home Assistant, network, time, Discord, audio, the running game, EmberDeck itself,
   **System** (drive usage and free space, battery level, power plan, sleep timer) and simple formulas.
-- **Rules:** change a colour or hide a block above or below a threshold.
+- **Rules:** change a colour or hide a block above or below a threshold. For on/off values (playing, muted, do not
+  disturb) a rule offers **on (1)** and **off (0)**, which work in every interface language.
 - **Actions:** on tap or long press, for example run a shortcut, toggle a Home Assistant entity or apply an
   [audio profile](#audio-profiles). The same actions are available for a long press on any card (widget settings).
 

@@ -1,5 +1,6 @@
 import {describe,it,expect} from "vitest";
-import {applyRules,evaluate,readSource,sampleCustom,usesPing,validCustom,validTemplate,type Context} from "./custom";
+import {actionLabel,applyRules,evaluate,formatReading,isOnOffSource,readSource,sampleCustom,usesPing,validCustom,validTemplate,type Context} from "./custom";
+import {setLanguage} from "./i18n";
 import {comboFromEvent,validCombo} from "./hotkeys";
 import {defaultProfile,newWidget,validateProfile} from "./profile";
 import type {Snapshot} from "./types";
@@ -31,6 +32,41 @@ describe("widget builder",()=>{
     expect(readSource({kind:"formula",expr:"a + 8",vars:{a:{kind:"sensor",id:"cpu"}}},ctx).value).toBe(50);
     expect(applyRules([{op:">",value:"40",color:"#ff0000"}],{value:42,text:"42"}).color).toBe("#ff0000");
     expect(applyRules([{op:"<",value:"40",hide:true}],{value:42,text:"42"}).hide).toBe(false);
+  });
+  it("shows titles and names made of digits as they are, numbers stay numbers",()=>{
+    const withData={...snapshot,media:{available:true,title:"1999",artist:"311",album:"1989",playing:true},game:{title:"2048"},
+      discord:{voice:{name:"007",voice_states:[]}},haStatus:"Verbunden",haControls:[{id:"sensor.t",name:"T",state:"21.456"},{id:"sensor.hex",name:"H",state:"0x10"}]} as unknown as Snapshot;
+    const c={...ctx,snapshot:withData};
+    expect(formatReading({},readSource({kind:"media",field:"title"},c))).toBe("1999");
+    expect(formatReading({},readSource({kind:"media",field:"artist"},c))).toBe("311");
+    expect(formatReading({},readSource({kind:"game",field:"title"},c))).toBe("2048");
+    expect(formatReading({},readSource({kind:"discord",field:"channel"},c))).toBe("007");
+    // The number still serves rules; a Home Assistant sensor keeps its decimal formatting.
+    expect(applyRules([{op:">",value:"1000",color:"#ff0000"}],readSource({kind:"media",field:"title"},c)).color).toBe("#ff0000");
+    expect(formatReading({decimals:1},readSource({kind:"ha",entity:"sensor.t"},c))).toBe("21,5");
+    // Only plain decimals count as numbers: "0x10" is not 16.
+    expect(readSource({kind:"ha",entity:"sensor.hex"},c).value).toBeNull();
+    expect(formatReading({},readSource({kind:"ha",entity:"sensor.hex"},c))).toBe("0x10");
+  });
+  it("speaks the interface language and keeps text rules working after a language change",()=>{
+    const muted={...snapshot,media:{available:true,title:"A",playing:false},discord:{voice:{name:"Lounge",voice_states:[]},audio:{mute:true}},discordSpeaking:[],
+      audio:{devices:[{id:"m",name:"Mic",flow:"Capture",active:true,isDefault:true,volume:1,mute:true}]}} as unknown as Snapshot;
+    const c={...ctx,snapshot:muted};
+    setLanguage("en");
+    try {
+      expect(readSource({kind:"media",field:"playing"},c).text).toBe("paused");
+      expect(readSource({kind:"discord",field:"muted"},c).text).toBe("muted");
+      expect(readSource({kind:"discord",field:"speaking"},c).text).toBe("nobody");
+      expect(readSource({kind:"audio",field:"micMuted"},c).text).toBe("muted");
+      // A rule written in German ("= pausiert") still matches in English, and the 1/0 comparison works in both.
+      expect(applyRules([{op:"=",value:"pausiert",color:"#ff0000"}],readSource({kind:"media",field:"playing"},c)).color).toBe("#ff0000");
+      expect(applyRules([{op:"=",value:"0",color:"#00ff00"}],readSource({kind:"media",field:"playing"},c)).color).toBe("#00ff00");
+      expect(actionLabel({kind:"power",action:"lock"},[])).toBe("PC action: Lock");
+    } finally { setLanguage("de"); }
+    expect(applyRules([{op:"=",value:"paused",hide:true}],readSource({kind:"media",field:"playing"},c)).hide).toBe(true);
+    expect(actionLabel({kind:"power",action:"shutdown"},[])).toBe("PC-Aktion: Herunterfahren");
+    expect(isOnOffSource({kind:"audio",field:"micMuted"})).toBe(true);
+    expect(isOnOffSource({kind:"media",field:"title"})).toBe(false);
   });
   it("validates built widgets in the profile",()=>{
     expect(validCustom(sampleCustom())).toBe(true);

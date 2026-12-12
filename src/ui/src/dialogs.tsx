@@ -347,6 +347,7 @@ export function WidgetLibrary({
               </span>
               <strong>{spec.name}</strong>
               <span>{spec.description}</span>
+              {spec.needs && <span className="library-needs">{t("Optional: {what}", { what: spec.needs })}</span>}
               {!ok && <span className="library-fit">{canAddPage ? t("Kommt auf eine neue Seite") : t("Braucht mindestens {minW} × {minH}", { minW: Math.ceil(spec.minW / rasterSize(raster).scale), minH: spec.minH })}</span>}
               <Plus size={18} />
             </button>
