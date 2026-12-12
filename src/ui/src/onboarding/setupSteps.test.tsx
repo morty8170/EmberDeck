@@ -28,7 +28,7 @@ import { Setup } from "./Setup";
 import { LoadErrorDialog } from "./Recovery";
 import { firstRunProfile } from "./state";
 import { Dialog } from "../dialogs";
-import { topOverlay } from "../overlayStack";
+import { tabbable, topOverlay } from "../overlayStack";
 import { readStyles } from "../test/styles";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -85,6 +85,10 @@ const setup = () => <Setup onFinish={() => undefined} onCancelRerun={() => undef
 const button = (name: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.trim() === name) as HTMLButtonElement;
 const press = async (name: string) => { await act(async () => { button(name).click(); }); await act(async () => { await Promise.resolve(); }); };
 const radiogroup = (name: string) => container.querySelector(`[role="radiogroup"][aria-label="${name}"]`);
+/** Tab (or Shift+Tab) on the focused element, as the keyboard sends it; happy-dom moves no focus by itself. */
+const tab = async (shiftKey = false) => {
+  await act(async () => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true })); });
+};
 
 describe("display step", () => {
   it("applies the marked (recommended) screen in full screen when pressing Weiter", async () => {
@@ -194,6 +198,36 @@ describe("other steps", () => {
       expect(explanation!.isConnected).toBe(false);
       expect(container.querySelector(".setup")).not.toBeNull();
       expect(topOverlay()).toBe(container.querySelector(".setup"));
+    } finally { style.remove(); }
+  });
+
+  it("keeps Tab inside like a dialog: from the last stop to the first, and back with Shift+Tab", async () => {
+    setDeck("interests", [panel]);
+    await render(setup());
+    const stops = tabbable(container.querySelector<HTMLElement>(".setup")!);
+    expect(stops.length).toBeGreaterThan(2);
+    const first = stops[0], last = stops.at(-1)!;
+    last.focus();
+    await tab();
+    expect(document.activeElement).toBe(first);
+    await tab(true);
+    expect(document.activeElement).toBe(last);
+  });
+
+  it("takes the focus back from a dialog left open behind it with the next Tab", async () => {
+    const style = document.createElement("style");
+    style.textContent = ".setup { position: fixed; z-index: 1500; } .dialog-backdrop { position: fixed; z-index: 40; }";
+    document.head.append(style);
+    try {
+      setDeck("interests", [panel]);
+      await render(<><Dialog title="Dein EmberDeck" onClose={() => undefined}><button>Innen</button></Dialog>{setup()}</>);
+      const frame = container.querySelector<HTMLElement>(".setup")!;
+      // The dialog is rendered into the body (portal), the setup into the container.
+      [...document.querySelectorAll<HTMLButtonElement>(".dialog button")].find((b) => b.textContent === "Innen")!.focus();
+      await tab();
+      expect(document.activeElement).toBe(tabbable(frame)[0]);
+      await tab(true);
+      expect(document.activeElement).toBe(tabbable(frame).at(-1));
     } finally { style.remove(); }
   });
 

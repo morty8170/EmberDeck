@@ -57,3 +57,23 @@ export function tabbable(root: HTMLElement): HTMLElement[] {
     return element.offsetParent !== null;
   });
 }
+
+/** Tab inside the layer on top: from the last stop back to the first, with Shift the other way round. Focus left outside
+ *  the layer (e.g. in the dialog below) comes back in with the next Tab. Call it only for the layer on top. */
+export function keepTabInside(root: HTMLElement, event: KeyboardEvent) {
+  const items = tabbable(root);
+  if (!items.length) {
+    event.preventDefault();
+    return;
+  }
+  const first = items[0], last = items.at(-1)!;
+  const active = document.activeElement;
+  const outside = active === root || !root.contains(active);
+  if (event.shiftKey && (active === first || outside)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || outside)) {
+    event.preventDefault();
+    first.focus();
+  }
+}

@@ -18,7 +18,7 @@ import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
 import { useRadioGroup } from "../radioGroup";
-import { registerOverlay } from "../overlayStack";
+import { isTopOverlay, keepTabInside, registerOverlay } from "../overlayStack";
 import { languages, msg, t } from "../i18n";
 import { useFpsPermit } from "../FpsPermit";
 
@@ -69,9 +69,20 @@ export function Setup({ onFinish, onCancelRerun }: {
   const snapshot = useSnapshotOf("monitors", ...capabilityKeys);
   const heading = useRef<HTMLHeadingElement>(null);
   // The setup is a modal layer too (overlayStack.ts): a dialog left open behind it (the settings, from which a re-run
-  // starts) no longer takes Tab and Escape, and a guide page opened from here lies above it.
+  // starts) no longer takes Tab and Escape, and a guide page opened from here lies above it. While it is on top, Tab
+  // stays inside it like in a dialog; it has no Escape of its own.
   const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => frame.current ? registerOverlay(frame.current) : undefined, []);
+  useEffect(() => {
+    const root = frame.current;
+    if (!root) return;
+    const unregister = registerOverlay(root);
+    const key = (event: KeyboardEvent) => { if (event.key === "Tab" && isTopOverlay(root)) keepTabInside(root, event); };
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      unregister();
+    };
+  }, []);
   const o = profile.settings.onboarding ?? {};
   const path = o.path ?? "custom";
   const monitors = snapshot.monitors;

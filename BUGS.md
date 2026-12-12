@@ -192,6 +192,7 @@
   hint cards were dialogs that never got the focus.
 - Unreleased: On a guide page opened from the settings, Tab and Escape went to the settings behind it; from the setup
   the guide was hidden behind the setup. Windows left links and expandable sections out of the Tab loop.
+- Unreleased: When the setup ran again from the settings, Tab moved on into the settings left open behind it.
 - Unreleased: Choice buttons had no arrow-key navigation (one Tab stop per option); the open settings section and the
   number of search hits were not announced to screen readers.
 - Unreleased: Accent colours were read out as hex codes and list buttons only as "Remove"; the widget library repeated

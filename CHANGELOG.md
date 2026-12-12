@@ -620,6 +620,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   went to the settings hidden behind the guide. Opened from the first-run setup, the guide lay hidden behind the setup.
 - Windows keep Tab inside also for links and expandable sections (for example the exact action in the approval
   dialog), skip disabled lists, and screen readers read a window's subtitle as its description.
+- The first-run setup keeps Tab inside like every window: when it runs again from the settings, Tab no longer moves on
+  into the settings left open behind it.
 - Choice buttons in the settings, the widget settings and the setup (for example **Font size**, the monitor list or the
   emergency hotkey A-Z) are one Tab stop per group; the arrow keys, Home and End choose, as screen readers expect. Before,
   every option was its own Tab stop (26 for the hotkey) and the arrow keys did nothing.
