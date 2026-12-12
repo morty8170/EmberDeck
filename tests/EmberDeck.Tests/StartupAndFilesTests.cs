@@ -62,6 +62,17 @@ public sealed class StartupAndFilesTests : IDisposable
     }
 
     [Fact]
+    public void A_damaged_picture_list_is_kept_aside_and_an_unreadable_one_is_not_overwritten()
+    {
+        var path = Path.Combine(_folder, "photos.json");
+        File.WriteAllText(path, "{\"abc\":{\"folder\":");
+        _ = new PhotoService(path);
+        Assert.Equal("{\"abc\":{\"folder\":", File.ReadAllText(path + ".broken"));
+        Assert.False(File.Exists(path));
+        Assert.Contains("if (_unreadable)", Repository.Read("src/EmberDeck/Services/PhotoService.cs"));
+    }
+
+    [Fact]
     public void A_failed_Home_Assistant_start_becomes_its_status()
     {
         using var ha = new HomeAssistantService(new NotificationCenter(_folder));
@@ -79,12 +90,12 @@ public sealed class StartupAndFilesTests : IDisposable
         // Assistant is started on its own with a status on failure, and "forget" deletes the token only after the
         // configuration says "off".
         var main = Repository.Read("src/EmberDeck/MainWindow.xaml.cs");
-        var init = main[main.IndexOf("private async Task InitializeAsync()", StringComparison.Ordinal)..main.IndexOf("private void StartHomeAssistant()", StringComparison.Ordinal)];
+        var init = main[main.IndexOf("private async Task InitializeAsync()", StringComparison.Ordinal)..main.IndexOf("private async Task StartHomeAssistantAsync()", StringComparison.Ordinal)];
         Assert.Contains("try { await SetUpWebViewAsync(); }", init);
-        Assert.True(init.IndexOf("StartHomeAssistant();", StringComparison.Ordinal) > init.IndexOf("return;", StringComparison.Ordinal));
+        Assert.True(init.IndexOf("await StartHomeAssistantAsync();", StringComparison.Ordinal) > init.IndexOf("return;", StringComparison.Ordinal));
         Assert.DoesNotContain("JsonNode.Parse(File.ReadAllText(haPath", main);
         Assert.Contains("var ha = AtomicFile.TryReadJson(AppPaths.FilePath(\"home-assistant.json\")", main);
-        var forget = main[main.IndexOf("private object ForgetHa()", StringComparison.Ordinal)..];
+        var forget = main[main.IndexOf("private async Task<object> ForgetHaAsync()", StringComparison.Ordinal)..];
         Assert.True(forget.IndexOf("Secrets.Delete();", StringComparison.Ordinal) > forget.IndexOf("AtomicFile.WriteAllText", StringComparison.Ordinal));
     }
 }

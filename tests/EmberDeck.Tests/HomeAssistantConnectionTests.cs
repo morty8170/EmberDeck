@@ -44,6 +44,35 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         ha.ControlsSnapshot().FirstOrDefault(c => c?["id"]?.GetValue<string>() == id)?["state"]?.GetValue<string>() ?? "";
 
     [Fact]
+    public async Task DisconnectingAwaitsTheOldLoopAndForgetsTheSwitches()
+    {
+        await using var server = Server();
+        var (ha, _, _) = Start(server.Url);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && ha.ControlsSnapshot().Count == 2);
+        var before = ha.Generation;
+        await ha.ConfigureAsync(new JsonObject { ["enabled"] = false }, null);
+        Assert.Empty(ha.ControlsSnapshot());
+        Assert.Equal("Nicht eingerichtet", ha.Status);
+        await Task.Delay(300); // the old loop has ended and cannot put its status back
+        Assert.Equal("Nicht eingerichtet", ha.Status);
+        Assert.Equal(before, ha.Generation);
+    }
+
+    [Fact]
+    public async Task SwitchesAreDroppedAfterThirtySecondsWithoutConnection()
+    {
+        await using var server = Server();
+        var (ha, _, _) = Start(server.Url);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && ha.ControlsSnapshot().Count == 2);
+        ha.DisconnectedAt = DateTimeOffset.UtcNow.AddSeconds(-10);
+        Assert.Equal(2, ha.ControlsSnapshot().Count); // a short drop keeps them
+        ha.DisconnectedAt = DateTimeOffset.UtcNow - HomeAssistantService.ControlsKeptWhileDown - TimeSpan.FromSeconds(1);
+        Assert.Empty(ha.ControlsSnapshot());
+        Assert.True(HomeAssistantService.MaxMessage >= 32_000_000);
+        Assert.Equal(TimeSpan.FromMinutes(5), HomeAssistantService.TooLargeWait);
+    }
+
+    [Fact]
     public async Task SignsInAndFollowsOnlyTheEntitiesItUses()
     {
         await using var server = Server();

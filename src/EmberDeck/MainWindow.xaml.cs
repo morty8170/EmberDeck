@@ -150,14 +150,14 @@ public partial class MainWindow : Window
         try { await PollAsync(); }
         catch (Exception ex) { Log.Error("startup-poll", ex); }
         ConnectAgentsAsync().Forget("agents-connect");
-        StartHomeAssistant();
+        await StartHomeAssistantAsync();
         if (App.LastRunUnclean)
             Try("unclean-exit", () => _notifications.Add("unclean-exit:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "EmberDeck", "EmberDeck wurde nicht normal beendet",
                 "Beim letzten Mal wurde EmberDeck unerwartet beendet (Absturz, Stromausfall oder hartes Beenden). Falls das öfter passiert: Einstellungen → Hilfe & Info → Diagnosebericht speichern und mit dem Fehlerbericht senden.", "normal"));
     }
     /// <summary>Connects Home Assistant from the saved configuration. A damaged file, a token that cannot be decrypted
     /// (another PC or account) or a missing token become the Home Assistant status and a log line, never a start error.</summary>
-    private void StartHomeAssistant()
+    private async Task StartHomeAssistantAsync()
     {
         var config = AtomicFile.TryReadJson(AppPaths.FilePath("home-assistant.json"), "ha-config");
         if (config == null)
@@ -165,7 +165,7 @@ public partial class MainWindow : Window
             if (File.Exists(AppPaths.FilePath("home-assistant.json.broken"))) _ha.Fail(HomeAssistantService.ConfigBroken);
             return;
         }
-        try { _ha.Configure(config, null); }
+        try { await _ha.ConfigureAsync(config, null); }
         catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or InvalidDataException or InvalidOperationException or FormatException or IOException or UnauthorizedAccessException)
         {
             Log.Error("ha-start", ex);
@@ -705,9 +705,9 @@ public partial class MainWindow : Window
                 "notifications.delete" => DeleteNotification(args),
                 "notifications.read" => MarkNotifications(),
                 "notification.add" => AddNotification(args),
-                "ha.configure" => ConfigureHa(args),
+                "ha.configure" => await ConfigureHaAsync(args),
                 "ha.test" => await _ha.TestAsync(),
-                "ha.forget" => ForgetHa(),
+                "ha.forget" => await ForgetHaAsync(),
                 "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
                 "display.apply" => ApplyDisplay(args),
@@ -930,7 +930,7 @@ public partial class MainWindow : Window
     private object DismissStale() { _requests.DismissStale(); return true; }
     private object MarkNotifications() { _notifications.MarkRead(); return true; }
     private object AddNotification(JsonNode args) { var timer = args["source"]?.GetValue<string>() == "Timer"; _notifications.Add(args["id"]!.GetValue<string>(), timer ? "Timer" : "Hardware", args["title"]!.GetValue<string>(), args["message"]!.GetValue<string>(), timer ? "normal" : "high"); return true; }
-    private object ConfigureHa(JsonNode args)
+    private async Task<object> ConfigureHaAsync(JsonNode args)
     {
         var config = args.DeepClone(); var token = config["token"]?.GetValue<string>(); config.AsObject().Remove("token");
         // Keep keys the settings form does not edit (e.g. stateNotifications from the HA handoff).
@@ -938,13 +938,13 @@ public partial class MainWindow : Window
         var path = AppPaths.FilePath("home-assistant.json");
         if (AtomicFile.TryReadJson(path, "ha-config") is { } saved)
             foreach (var (key, value) in saved) if (!config.AsObject().ContainsKey(key)) config[key] = value?.DeepClone();
-        _ha.Configure(config, token); AtomicFile.WriteAllText(path, config.ToJsonString()); return true;
+        await _ha.ConfigureAsync(config, token); AtomicFile.WriteAllText(path, config.ToJsonString()); return true;
     }
     /// <summary>Disconnects Home Assistant and deletes the saved token. Address and state rules stay for a later connect.
     /// The token goes only after the configuration says "off", so no file is left with "on" but without a token.</summary>
-    private object ForgetHa()
+    private async Task<object> ForgetHaAsync()
     {
-        _ha.Configure(new JsonObject { ["enabled"] = false }, null);
+        await _ha.ConfigureAsync(new JsonObject { ["enabled"] = false }, null);
         var path = AppPaths.FilePath("home-assistant.json");
         if (AtomicFile.TryReadJson(path, "ha-config") is { } saved) { saved["enabled"] = false; AtomicFile.WriteAllText(path, saved.ToJsonString()); }
         Secrets.Delete();

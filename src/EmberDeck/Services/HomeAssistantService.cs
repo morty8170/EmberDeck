@@ -22,9 +22,17 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
 
     public sealed record StateRule(string Tag, string[] Entities, string? ActiveState, string? InactiveState, string Title, string Message, string Priority, Dictionary<string, string> Labels);
 
-    public void Configure(JsonNode config, string? token)
+    /// <summary>Applies a configuration. The previous connection loop is stopped and awaited first (at most 5 s), so an
+    /// old loop can never put its socket, status or controls over the new one.</summary>
+    public async Task ConfigureAsync(JsonNode config, string? token)
     {
-        if (config["enabled"]?.GetValue<bool>() != true) { _stop?.Cancel(); Status = "Nicht eingerichtet"; Changed?.Invoke(); return; }
+        await StopAsync();
+        if (config["enabled"]?.GetValue<bool>() != true)
+        {
+            // Disconnected: forget the token in memory and the switches, so no widget keeps showing old states.
+            _token = null; ClearControls();
+            Status = "Nicht eingerichtet"; Changed?.Invoke(); return;
+        }
         var uri = ValidateUrl(config["url"]?.GetValue<string>() ?? "");
         if (!string.IsNullOrEmpty(token)) Secrets.Set(token, uri.GetLeftPart(UriPartial.Authority));
         var storedToken = Secrets.Read(uri.GetLeftPart(UriPartial.Authority));
@@ -41,7 +49,25 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         _token = token;
         _httpBase = new UriBuilder(uri) { Scheme = uri.Scheme == "wss" ? "https" : "http", Path = "/" }.Uri;
         _stop = new CancellationTokenSource();
-        _task = RunAsync(uri, token, entities, rules, _stop.Token);
+        var generation = Interlocked.Increment(ref _generation);
+        _task = RunAsync(uri, token, entities, rules, _stop.Token, generation);
+    }
+    /// <summary>Counts connection loops; only the newest may set or clear the socket.</summary>
+    private int _generation;
+    internal int Generation => Volatile.Read(ref _generation);
+    /// <summary>Stops the running loop and waits for it (at most 5 s).</summary>
+    internal async Task StopAsync()
+    {
+        var stop = _stop; var task = _task;
+        stop?.Cancel();
+        if (task != null && await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(5))) == task) stop?.Dispose();
+        if (ReferenceEquals(_stop, stop)) { _stop = null; _task = null; }
+    }
+    private void ClearControls()
+    {
+        bool removed;
+        lock (_controlsGate) { removed = _controls.Count > 0; _controls.Clear(); }
+        if (removed) ControlsChanged?.Invoke();
     }
 
     /// <summary>The WebSocket address for a Home Assistant address. Plain http only for local addresses, with the same
@@ -132,7 +158,16 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             ["name"] = Clip(Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, 80),
         };
     }
-    public JsonArray ControlsSnapshot() { lock (_controlsGate) return new JsonArray(_controls.Values.Select(v => (JsonNode)v.DeepClone()).ToArray()); }
+    /// <summary>The switches and their states; empty once the connection has been down for 30 seconds (or after
+    /// disconnecting), so built widgets never show old states as current.</summary>
+    public JsonArray ControlsSnapshot()
+    {
+        if (_disconnectedAt is { } since && DateTimeOffset.UtcNow - since > ControlsKeptWhileDown) ClearControls();
+        lock (_controlsGate) return new JsonArray(_controls.Values.Select(v => (JsonNode)v.DeepClone()).ToArray());
+    }
+    internal static readonly TimeSpan ControlsKeptWhileDown = TimeSpan.FromSeconds(30);
+    private DateTimeOffset? _disconnectedAt;
+    internal DateTimeOffset? DisconnectedAt { get => _disconnectedAt; set => _disconnectedAt = value; }
 
     public async Task<object> ToggleAsync(string entity)
     {
@@ -253,11 +288,12 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     public const string ConfigBroken = "Einstellungen beschädigt – bitte in den Einstellungen neu einrichten.";
     /// <summary>The start from the saved configuration failed (damaged file, token of another PC or account): shown as
     /// the status, nothing connects.</summary>
-    public void Fail(string status) { _stop?.Cancel(); Status = status; Changed?.Invoke(); }
+    public void Fail(string status) { _stop?.Cancel(); ClearControls(); Status = status; Changed?.Invoke(); }
 
-    private async Task RunAsync(Uri uri, string token, HashSet<string> entities, StateRule[] rules, CancellationToken stop)
+    private async Task RunAsync(Uri uri, string token, HashSet<string> entities, StateRule[] rules, CancellationToken stop, int generation)
     {
         var attempt = 0;
+        var tooLarge = false;
         while (!stop.IsCancellationRequested)
         {
             using var socket = new ClientWebSocket();
@@ -287,7 +323,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                 // state_changed subscription for Home Assistant versions without subscribe_entities.
                 await SendAsync(socket, new { id = 1, type = "subscribe_events", event_type = EventType }, connect.Token);
                 await SendAsync(socket, new { id = 3, type = "get_states" }, connect.Token);
-                _socket = socket;
+                if (generation == Generation) _socket = socket;
+                _disconnectedAt = null;
                 Status = "Verbunden"; Changed?.Invoke();
                 var watched = new Dictionary<string, (string State, string Name)>(StringComparer.Ordinal);
                 while (socket.State == WebSocketState.Open && !stop.IsCancellationRequested)
@@ -335,12 +372,16 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             {
                 // A readable reason: address not found, connection refused (port), certificate not trusted, time-out …
                 Log.Error("home-assistant", ex);
-                Status = ex is InvalidOperationException ? ex.Message : connected ? "Verbindung zu Home Assistant unterbrochen." : ServiceErrors.Describe(ex, "Home Assistant");
+                Status = ex is InvalidOperationException or MessageTooLargeException ? ex.Message : connected ? "Verbindung zu Home Assistant unterbrochen." : ServiceErrors.Describe(ex, "Home Assistant");
+                _disconnectedAt ??= DateTimeOffset.UtcNow;
                 Changed?.Invoke();
+                if (ex is MessageTooLargeException) tooLarge = true;
                 if (attempt++ == 0) notifications.Add("ha-disconnected:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 300, "Home Assistant", "Verbindung unterbrochen", "Erneuter Verbindungsversuch folgt.");
             }
-            finally { _socket = null; FailCalls(); }
-            try { await Task.Delay(RetryWait(attempt), stop); } catch (OperationCanceledException) { break; }
+            finally { if (generation == Generation) _socket = null; FailCalls(); }
+            // A state list too large for EmberDeck does not get smaller by asking again every few seconds.
+            try { await Task.Delay(tooLarge ? TooLargeWait : RetryWait(attempt), stop); } catch (OperationCanceledException) { break; }
+            tooLarge = false;
         }
     }
 
@@ -431,8 +472,13 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     private static async Task<JsonNode> ReceiveAsync(ClientWebSocket socket, CancellationToken token)
     {
         using var buffer = new MemoryStream(); var bytes = new byte[8192]; WebSocketReceiveResult result;
-        do { result = await socket.ReceiveAsync(bytes, token); if (result.MessageType == WebSocketMessageType.Close) throw new IOException("Home Assistant hat die Verbindung geschlossen."); buffer.Write(bytes, 0, result.Count); if (buffer.Length > 8_000_000) throw new InvalidDataException("Home-Assistant-Nachricht ist zu groß."); } while (!result.EndOfMessage);
+        do { result = await socket.ReceiveAsync(bytes, token); if (result.MessageType == WebSocketMessageType.Close) throw new IOException("Home Assistant hat die Verbindung geschlossen."); buffer.Write(bytes, 0, result.Count); if (buffer.Length > MaxMessage) throw new MessageTooLargeException(); } while (!result.EndOfMessage);
         return JsonNode.Parse(buffer.ToArray()) ?? throw new InvalidDataException("Leere Home-Assistant-Nachricht.");
     }
+    /// <summary>Largest single message (the full state list of a big installation can be several megabytes).</summary>
+    internal const int MaxMessage = 48_000_000;
+    /// <summary>Wait after a message larger than <see cref="MaxMessage"/> before the next attempt.</summary>
+    internal static readonly TimeSpan TooLargeWait = TimeSpan.FromMinutes(5);
+    internal sealed class MessageTooLargeException() : IOException("Home-Assistant-Nachricht ist zu groß.");
     public void Dispose() { _stop?.Cancel(); _stop?.Dispose(); _http.Dispose(); }
 }

@@ -28,16 +28,30 @@ public sealed class PhotoService
     public PhotoService(string? path = null)
     {
         _path = path ?? AppPaths.FilePath("photos.json");
-        _sources = Load(_path);
+        _sources = Load(_path, out _unreadable);
     }
 
-    private static Dictionary<string, Source> Load(string path)
+    /// <summary>The list could not be read (locked, no access): it is not overwritten with an empty one, so the picture
+    /// frames find their sources again at the next start.</summary>
+    private readonly bool _unreadable;
+
+    private static Dictionary<string, Source> Load(string path, out bool unreadable)
     {
+        unreadable = false;
         try { return File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, Source>>(File.ReadAllText(path), JsonOptions.Default) ?? [] : []; }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { Log.Error("photos-load", ex); return []; }
+        catch (JsonException ex)
+        {
+            // Damaged: kept as photos.json.broken; the frames ask for their pictures again.
+            Log.Error("photos-load", ex);
+            try { File.Move(path, path + ".broken", true); }
+            catch (Exception move) when (move is IOException or UnauthorizedAccessException) { Log.Error("photos-load", move); unreadable = true; }
+            return [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("photos-load", ex); unreadable = true; return []; }
     }
     private void Save()
     {
+        if (_unreadable) { Log.Error("photos-save", new InvalidOperationException(), "kept unreadable list"); return; }
         try { Directory.CreateDirectory(Path.GetDirectoryName(_path)!); AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(_sources, JsonOptions.Default)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("photos-save", ex); }
     }

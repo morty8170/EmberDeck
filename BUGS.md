@@ -186,6 +186,9 @@
 - Unreleased: Raw English exception texts (sometimes with paths) reached the interface as error messages.
 - Unreleased: "Last played" was rewritten every two seconds for tracks without a cover; the GitHub history was written
   directly on every refresh.
+- Unreleased: A damaged or briefly locked `photos.json` emptied all picture frame sources.
+- Unreleased: A Home Assistant state list over 8 MB caused an endless retry loop; switch states stayed visible after
+  disconnecting; reconfiguring could let the old connection loop overwrite the new one.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.

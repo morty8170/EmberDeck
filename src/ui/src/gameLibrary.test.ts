@@ -64,6 +64,13 @@ describe("widget builder system values", () => {
     powerPlan: { active: "p1", plans: [{ id: "p1", name: "Ausbalanciert" }] },
   } as unknown as Snapshot;
   const ctx: Context = { snapshot, notifications: [], pending: 0, dnd: false, now: new Date() };
+  it("shows Home Assistant states only while it is connected", () => {
+    const haControls = [{ id: "switch.fan", name: "Fan", state: "on", domain: "switch" }];
+    const connected = { ...ctx, snapshot: { ...snapshot, haStatus: "Verbunden", haControls } as unknown as Snapshot };
+    expect(readSource({ kind: "ha", entity: "switch.fan" }, connected).value).toBe(1);
+    const down = { ...ctx, snapshot: { ...snapshot, haStatus: "Verbindung zu Home Assistant unterbrochen.", haControls } as unknown as Snapshot };
+    expect(readSource({ kind: "ha", entity: "switch.fan" }, down).value).toBeNull();
+  });
   it("reads drives, batteries and the power plan", () => {
     expect(readSource({ kind: "system", field: "storageUsed" }, ctx).value).toBe(75);
     expect(readSource({ kind: "system", field: "battery" }, ctx).value).toBe(40);
