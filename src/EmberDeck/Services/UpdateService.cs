@@ -67,8 +67,9 @@ public sealed class UpdateService : IDisposable
     internal Func<bool> Isolated { get; init; } = () => AppPaths.Isolated;
     internal Func<bool> PerUser { get; init; } = () => AppInfo.PerUser;
 
-    // Redirects are followed by hand (GetAsync below), only over HTTPS and only to GitHub's own hosts.
-    public UpdateService() : this(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(10) }, [PublicKey, ReservePublicKey], AppInfo.Version)
+    // Redirects are followed by hand (GetAsync below), only over HTTPS and only to GitHub's own hosts. The client comes
+    // from the shared factory (connection time limit, renewed connections after a network change).
+    public UpdateService() : this(SafeHttp.Create(publicOnly: false, TimeSpan.FromMinutes(10), redirects: false), [PublicKey, ReservePublicKey], AppInfo.Version)
     {
         ReviewAttempt();
     }
@@ -97,8 +98,9 @@ public sealed class UpdateService : IDisposable
         _http = http;
         _publicKeys = publicKeys.Where(k => !string.IsNullOrEmpty(k)).Select(Convert.FromBase64String).ToArray();
         _current = current;
-        // GitHub asks every client for a User-Agent; this one names only the program and its version.
-        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EmberDeck", current));
+        // GitHub asks every client for a User-Agent; this one names only the program, its version and its repository
+        // (the factory's), or the program and version for a client from a test.
+        if (_http.DefaultRequestHeaders.UserAgent.Count == 0) _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EmberDeck", current));
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
     }
 

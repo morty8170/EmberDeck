@@ -208,6 +208,10 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
   [token](integrations.md#github).
 - **A feed is rejected:** check the address in a browser; it must be RSS or Atom. Addresses on the internet that point
   into your own network are refused on purpose; type the local address itself (for example `http://nas.local/feed`).
+- **Behind a proxy:** online services work through the Windows proxy setting or `HTTPS_PROXY`, also with a proxy on
+  this PC or in your network (filter, VPN or company software). EmberDeck then checks the target address instead of the
+  proxy; because the proxy looks up names itself, the protection against requests into your home network is weaker
+  there (the log notes "System-Proxy erkannt" once).
 - **Shares are missing:** shares, ETFs and indices need a free Twelve Data key; the free plan mainly covers US
   exchanges.
 - **Steam friends empty:** set **Profile → Privacy → Friends list** to *Public* in Steam and check the SteamID in

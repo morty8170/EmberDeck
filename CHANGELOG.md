@@ -70,6 +70,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   removed; the final message also explains how to leave the Windows group *Performance Log Users* after unlocking FPS.
 - The setup orders versions like the update check, so a pre-release counts as older than the final version of the same
   number.
+- Behind a proxy on this PC or in the home network (filter, VPN or company software), every online service (GitHub,
+  feeds, markets, Steam, Spotify) failed with "Addresses in the local network are not allowed". EmberDeck now uses
+  the proxy and checks the target address instead.
 
 ### Security
 
@@ -89,6 +92,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   splitting its subject text, so a crafted organisation name with commas cannot pass as Microsoft or the PawnIO author.
 - EmberDeck only stores Windows credentials under the names the uninstaller knows, so "delete my data" always removes
   all of them.
+- The protection against requests into the home network also recognises IPv6 addresses that carry a local IPv4
+  address (NAT64 as in IPv6-only networks and some mobile hotspots, 6to4, the old IPv4-compatible form) and refuses
+  Teredo. Discord avatars and activity pictures now load only from public addresses, like the other online services.
 
 ## [0.25.2] - 2026-12-12
 
