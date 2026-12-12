@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
-import { ChoiceChips, ConfirmActions, Dialog, Toggle } from "./dialogs";
+import { ChoiceChips, Toggle } from "./dialogs";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, typedCharacter, type HotkeyAction } from "./hotkeys";
 import { loadRepairedProfile, profileErrorText, validPingTarget } from "./profile";
 import { displaySlotName } from "./slotNames";
@@ -179,10 +180,9 @@ export function ProfileSlotsSettings() {
     </div>}
     <p className="muted">{t("Vor dem Zurücksetzen, einer neuen Einrichtung oder einer Wiederherstellung legt EmberDeck ein automatisches Profil an; die fünf neuesten bleiben.")}</p>
     {/* Deleting takes a whole setup (perhaps another person's) and cannot be undone: ask first. */}
-    {deleting && <Dialog title={t("Profil „{name}“ löschen?", { name: displaySlotName(deleting) })} subtitle={t("Seiten, Themes und Shortcuts dieses Profils gehen verloren.")} onClose={() => setDeleting(null)}>
-      <ConfirmActions danger label={t("Löschen")} onCancel={() => setDeleting(null)}
-        onConfirm={() => { const id = deleting.id; setDeleting(null); void run<Slots>("profiles.delete", { id }).then((s) => s && setSlots(s)); }} />
-    </Dialog>}
+    {deleting && <ConfirmDialog title={t("Profil „{name}“ löschen?", { name: displaySlotName(deleting) })} detail={t("Seiten, Themes und Shortcuts dieses Profils gehen verloren.")}
+      label={t("Löschen")} onCancel={() => setDeleting(null)}
+      onConfirm={() => { const id = deleting.id; setDeleting(null); void run<Slots>("profiles.delete", { id }).then((s) => s && setSlots(s)); }} />}
     <div className="theme-actions">
       <input value={name} maxLength={40} placeholder={t("Name, z. B. Lara")} aria-label={t("Name des neuen Profils")} onChange={(e) => setName(e.target.value)} />
       <button className="secondary-button" onClick={() => void run<Slots>("profiles.create", { name: name.trim() || t("Neues Profil"), profile }).then((s) => { if (s) { setSlots(s); setName(""); toast(t("Profil angelegt: eine Kopie der aktuellen Einrichtung.")); } })}>

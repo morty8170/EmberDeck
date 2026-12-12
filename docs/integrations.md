@@ -29,8 +29,8 @@ German.
 
 The online services from **GitHub** onwards are set up under **Settings → Integrations → Online services
 (optional)**. Each card shows its state, has a link to the page where you create the key, a **Save and check** button
-and **Remove** or **Disconnect and delete**. Keys and tokens are stored in the Windows Credential Manager, never in the
-profile, a backup or an export.
+and **Remove** or **Disconnect and delete** (both ask first, because the key is then gone from this PC). Keys and
+tokens are stored in the Windows Credential Manager, never in the profile, a backup or an export.
 
 ## Home Assistant
 

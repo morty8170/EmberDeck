@@ -357,8 +357,8 @@ opens them.
   the end of a day you used EmberDeck (made at the first save of the next day). Before restoring, the current state is
   saved as the profile "Before restoring …", and the message offers **Undo**. **Restore default layouts** also keeps
   the current state as an automatic profile first.
-- **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
-  first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
+- **Help & info** can reset the design, the home dashboard or everything; a small window asks first. The current
+  state is saved as a profile first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
   **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles. Even **Reset
   everything** keeps connections and credentials (Home Assistant, Discord, Spotify, Steam, API keys); remove them under
   **Settings → Integrations**.
@@ -367,7 +367,7 @@ opens them.
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
   A setting that is missing altogether gets its default; a message about an invalid profile names the view, page,
   widget and field. A profile saved by a newer version says so once at start.
-- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, tap twice) takes back what
+- **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, asks first) takes back what
   EmberDeck changed for your Windows account (taskbar setting, autostart, Claude Code hooks), optionally deletes
   settings, dashboards and saved credentials, and then starts the uninstaller.
 - If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the

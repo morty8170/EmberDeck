@@ -158,6 +158,9 @@
   number of search hits were not announced to screen readers.
 - Unreleased: Accent colours were read out as hex codes and list buttons only as "Remove"; the widget library repeated
   a pink warning on every card, and its search never took the focus.
+- Unreleased: Saved keys and tokens, Spotify's access and all notifications were deleted with one tap; own themes,
+  builder templates and single notifications could not be brought back; resets and the removal used a second tap that
+  ran out silently.
 - Unreleased: Restoring a backup replaced the profile with one tap, and its message pointed to an undo arrow that only
   exists in edit mode.
 - Unreleased: A profile (for example another person's) was deleted with one tap, without asking; a page with widgets

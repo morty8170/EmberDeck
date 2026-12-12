@@ -101,6 +101,15 @@ describe("settings sections", () => {
   });
 });
 
+describe("appearance section", () => {
+  it("shows no developer note about the glass skill", async () => {
+    await render(settings("appearance"));
+    const pane = document.querySelector(".settings-pane")!;
+    expect(pane.textContent).toContain("Audio-Insel");
+    expect(pane.textContent).not.toMatch(/Liquid-Glass|Skill/);
+  });
+});
+
 describe("settings search", () => {
   it("opens from the title bar and Escape closes only the search", async () => {
     const onClose = vi.fn();

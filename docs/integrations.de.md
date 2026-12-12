@@ -25,7 +25,8 @@ Schritten, den Feldern an der richtigen Stelle und dem Live-Status.
 
 Die Online-Dienste ab **GitHub** richtest du unter **Einstellungen → Integrationen → Online-Dienste (optional)** ein.
 Jede Karte zeigt ihren Stand, verlinkt die Seite, auf der du den Schlüssel erstellst, und hat **Speichern und prüfen**
-sowie **Entfernen** bzw. **Trennen und löschen**. Schlüssel und Tokens liegen in der
+sowie **Entfernen** bzw. **Trennen und löschen** (beide fragen vorher nach, weil der Schlüssel danach von diesem PC
+weg ist). Schlüssel und Tokens liegen in der
 Windows-Anmeldeinformationsverwaltung, nie im Profil, in einer Sicherung oder einem Export.
 
 ## Home Assistant

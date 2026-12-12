@@ -4,6 +4,7 @@
 // person wants to replace it (or nothing is saved yet). The secret itself never comes back from the host.
 import { useState, type ReactNode } from "react";
 import { Check, CircleDashed, KeyRound, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { t } from "./i18n";
 
 /** A short state line for a service: green check when it works, a neutral dot otherwise. */
@@ -20,17 +21,24 @@ export function ConnectedBanner({ title, detail, children }: { title: string; de
   </div>;
 }
 
-/** A saved secret as a row: what is saved, and the ways to replace or remove it. */
-export function SavedSecret({ label, detail, busy, onReplace, onRemove, replaceLabel, removeLabel }: {
+/** A saved secret as a row: what is saved, and the ways to replace or remove it. Removing deletes it from this PC for
+ *  good (it would have to be fetched again), so it asks first (ConfirmDialog). */
+export function SavedSecret({ label, detail, busy, onReplace, onRemove, replaceLabel, removeLabel, confirmTitle }: {
   label: string; detail?: string; busy?: boolean; onReplace?: () => void; onRemove?: () => void; replaceLabel?: string; removeLabel?: string;
+  /** Question before removing; without it "{label} entfernen?". */
+  confirmTitle?: string;
 }) {
+  const [asking, setAsking] = useState(false);
   return <div className="saved-secret">
     <span className="saved-secret-icon" aria-hidden="true"><KeyRound size={17} /></span>
     <span className="saved-secret-text"><strong>{label}</strong><small>{detail ?? t("Gespeichert in der Windows-Anmeldeinformationsverwaltung.")}</small></span>
     <span className="saved-secret-actions">
       {onReplace && <button className="secondary-button" disabled={busy} onClick={onReplace}><Pencil size={15} />{replaceLabel ?? t("Ersetzen")}</button>}
-      {onRemove && <button className="secondary-button" disabled={busy} onClick={onRemove}>{busy ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}{removeLabel ?? t("Entfernen")}</button>}
+      {onRemove && <button className="secondary-button" disabled={busy} onClick={() => setAsking(true)}>{busy ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />}{removeLabel ?? t("Entfernen")}</button>}
     </span>
+    {asking && onRemove && <ConfirmDialog title={confirmTitle ?? t("{name} entfernen?", { name: label })} label={removeLabel ?? t("Entfernen")}
+      detail={t("Der gespeicherte Zugang wird von diesem PC gelöscht. Zum erneuten Verbinden brauchst du ihn noch einmal.")}
+      onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); onRemove(); }} />}
   </div>;
 }
 
@@ -42,7 +50,7 @@ export function SecretField({ label, saved, savedLabel, savedDetail, placeholder
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   if (saved && !editing) return <SavedSecret label={savedLabel ?? t("{label} hinterlegt", { label })} detail={savedDetail} busy={busy}
-    onReplace={() => { setValue(""); setEditing(true); }} onRemove={onRemove} />;
+    onReplace={() => { setValue(""); setEditing(true); }} onRemove={onRemove} confirmTitle={t("{name} entfernen?", { name: label })} />;
   return <>
     <label className="field">{label}<input type={type} inputMode={inputMode} autoComplete="off" spellCheck={false} value={value}
       placeholder={placeholder ?? (saved ? t("Neuen Wert eingeben") : t("Nicht hinterlegt"))} onChange={(e) => setValue(e.target.value)} /></label>

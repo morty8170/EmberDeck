@@ -175,10 +175,24 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
     update((p) => { p.settings.themes = [...(p.settings.themes ?? []), { id: uid(), name: title.slice(0, 60), values: currentValues(p.settings) }]; });
     setName(""); toast(t("„{title}“ gespeichert.", { title: title }));
   };
-  const remove = (id: string) => update((p) => {
-    p.settings.themes = (p.settings.themes ?? []).filter((t) => t.id !== id);
-    for (const m of modes) if (p.settings.modeThemes?.[m] === id) delete p.settings.modeThemes[m];
-  });
+  // An own theme can be taken back: it goes at once, and the message offers Undo (also for the views that used it).
+  const remove = (id: string) => {
+    const index = own.findIndex((x) => x.id === id);
+    if (index < 0) return;
+    const theme = structuredClone(own[index]);
+    const views = modes.filter((m) => s.modeThemes?.[m] === id);
+    update((p) => {
+      p.settings.themes = (p.settings.themes ?? []).filter((t) => t.id !== id);
+      for (const m of modes) if (p.settings.modeThemes?.[m] === id) delete p.settings.modeThemes[m];
+    });
+    toast(t("Theme „{name}“ gelöscht.", { name: theme.name }), { label: t("Rückgängig"), run: () => update((p) => {
+      const list = [...(p.settings.themes ?? [])];
+      if (list.some((x) => x.id === id)) return;
+      list.splice(Math.min(index, list.length), 0, theme);
+      p.settings.themes = list;
+      if (views.length) p.settings.modeThemes = { ...p.settings.modeThemes, ...Object.fromEntries(views.map((m) => [m, id])) };
+    }) });
+  };
   const importTheme = async () => {
     const theme = await run<unknown>("theme.import");
     if (!theme) return;

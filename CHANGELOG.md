@@ -164,6 +164,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   every card; the explanation stands once at the top. Opened with the mouse or the keyboard, the search field takes the
   cursor (before, it never did); after a touch it does not.
 - **Appearance** no longer shows a developer note about the glass effect.
+- One rule for deleting: what cannot be taken back asks in a small window first, with **Cancel** focused and the
+  confirmation active only after a moment: removing a saved key or token, disconnecting Home Assistant, **Disconnect and
+  delete** for Spotify, **Delete all** notifications, the resets and **Remove EmberDeck completely** under **Help &
+  info** (these used a second tap that ran out silently). What can be taken back goes at once and the message offers
+  **Undo**: a single notification (deleted for good only when the message is gone), an own theme (also for the views
+  that used it) and a template from the widget builder.
 - The approval dialog for Codex and Claude Code (optional) opens by itself; its **Allow** buttons now arm after one
   second (they fill up visibly) and only count a press that started on them, and the focus starts on **Decline**, so a
   tap that was already on its way cannot approve a command. Declining works at once.

@@ -133,8 +133,8 @@ place. After an update, EmberDeck shows **What's new** once.
 
 ## Uninstalling
 
-The most complete way is **Settings → Help & info → Remove EmberDeck → Remove EmberDeck completely** (tap twice to
-confirm). EmberDeck first takes back, for your Windows account, what it changed (the taskbar setting, the autostart
+The most complete way is **Settings → Help & info → Remove EmberDeck → Remove EmberDeck completely** (a small window
+asks first). EmberDeck first takes back, for your Windows account, what it changed (the taskbar setting, the autostart
 entry, the Claude Code hooks); with **Also delete settings, dashboards and saved credentials** it also removes those,
 then it starts the uninstaller. An installation for all users asks Windows for permission.
 

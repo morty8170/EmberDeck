@@ -7,6 +7,7 @@ import { BookOpen, Check, ExternalLink, Gamepad2, House } from "lucide-react";
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { DiscordLogo } from "./DeckIcons";
 import { Dialog, DiscordApplicationFields } from "./dialogs";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { language, msg, t } from "./i18n";
 
 export type GuidePageTopic = "discord" | "ha" | "steamgriddb";
@@ -48,6 +49,7 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
   const [apiKey, setApiKey] = useState("");
   const [url, setUrl] = useState(""), [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
+  const [askRemove, setAskRemove] = useState(false);
   useEffect(() => { void run<{ integrations?: Status }>("settings.read").then((r) => setStatus(r?.integrations)); }, [run]);
   const web = (name: string) => void run("system.open", { name });
   const browserGuide = `guide-${topic}${language() === "de" ? "-de" : ""}`;
@@ -119,8 +121,11 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
               placeholder={status?.games.steamGridDb ? t("Gespeichert · zum Ersetzen neu eingeben") : t("Nicht hinterlegt")} /></label>
             <div className="button-row">
               <button className="primary-button" disabled={busy || !apiKey.trim()} onClick={() => void saveKey({ apiKey }, t("SteamGridDB-Schlüssel gespeichert."))}>{t("Schlüssel speichern")}</button>
-              {status?.games.steamGridDb && <button className="secondary-button" disabled={busy} onClick={() => void saveKey({ remove: true }, t("SteamGridDB-Schlüssel entfernt."))}>{t("Entfernen")}</button>}
+              {status?.games.steamGridDb && <button className="secondary-button" disabled={busy} onClick={() => setAskRemove(true)}>{t("Entfernen")}</button>}
             </div>
+            {askRemove && <ConfirmDialog title={t("{name} entfernen?", { name: t("SteamGridDB-API-Schlüssel") })} label={t("Entfernen")}
+              detail={t("Der gespeicherte Zugang wird von diesem PC gelöscht. Zum erneuten Verbinden brauchst du ihn noch einmal.")}
+              onCancel={() => setAskRemove(false)} onConfirm={() => { setAskRemove(false); void saveKey({ remove: true }, t("SteamGridDB-Schlüssel entfernt.")); }} />}
           </Step>
           <Step index={3} title={t("Fertig")}>
             <p>{t("Fehlende Cover erscheinen in der Spielebibliothek und im Gaming-Modus nach und nach von selbst.")}</p>

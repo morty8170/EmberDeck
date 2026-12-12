@@ -61,7 +61,9 @@ Von unten nach oben (`z-index` in `styles.css`): Dashboard und Widgets (0–5, n
 
 ### Bestätigungen
 
-- Unumkehrbares (z. B. Notiz oder Liste löschen, Energieaktionen) braucht eine Bestätigung. Im Dialog: `ConfirmActions` (`dialogs.tsx`), „Abbrechen“ hat den Fokus, die Bestätigung wird erst nach 900 ms aktiv, damit ein doppeltes Tippen nicht versehentlich bestätigt. Gefährliches ist als `danger` markiert.
+- Regel: **Unumkehrbares fragt, Umkehrbares bietet „Rückgängig“.**
+- Unumkehrbares braucht eine Bestätigung im Fenster: `ConfirmDialog` (`ConfirmDialog.tsx`, ein `Dialog` mit `ConfirmActions` aus `dialogs.tsx`). Der Titel ist die Frage, der Untertitel sagt, was verloren geht; „Abbrechen“ hat den Fokus, die Bestätigung wird erst nach 900 ms aktiv, damit ein doppeltes Tippen nicht versehentlich bestätigt. Gefährliches ist als `danger` markiert. Beispiele: Profil löschen, gespeicherten Schlüssel oder Token entfernen (`SavedSecret`), Home Assistant oder Spotify trennen, alle Mitteilungen löschen, Zurücksetzen und „EmberDeck vollständig entfernen“ unter Hilfe & Info, Energieaktionen.
+- Umkehrbares geschieht sofort; die Meldung bietet „Rückgängig“ (Toast mit Aktion, 12 s): eine einzelne Mitteilung (der Host löscht sie erst nach Ablauf, `pendingDeletes.ts`), ein eigenes Theme samt seiner Zuordnung zu Ansichten, eine Baukasten-Vorlage.
 - In der Layoutbearbeitung genügt ein zweistufiger Knopf („Löschen“ → „Wirklich?“, z. B. für eine Seite), weil Rückgängig bereitsteht.
 - Was Rückgängig erlaubt (Widgets verschieben, entfernen, Seiten anlegen), wird nicht zusätzlich bestätigt.
 

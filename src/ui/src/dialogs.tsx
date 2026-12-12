@@ -103,6 +103,7 @@ import { searchItems } from "./search";
 import { isTopOverlay, registerOverlay, tabbable, topOverlay } from "./overlayStack";
 import { useRadioGroup } from "./radioGroup";
 import { lastInputWasTouch } from "./inputKind";
+import { ConfirmDialog } from "./ConfirmDialog";
 /** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 /** Quick accent colours of a single widget with a name to read out (a hex code is no name). */
@@ -289,6 +290,19 @@ export function WidgetLibrary({
     onClose();
   };
   const raster = useRaster();
+  type Template = NonNullable<Profile["settings"]["widgetTemplates"]>[number];
+  // A template can be taken back: it goes at once, and the message offers Undo (DESIGN_SYSTEM.md, "Bestätigungen").
+  const removeTemplate = (template: Template) => {
+    const index = (profile.settings.widgetTemplates ?? []).findIndex((x) => x.id === template.id);
+    const copy = structuredClone(template);
+    update((p) => { p.settings.widgetTemplates = (p.settings.widgetTemplates ?? []).filter((x) => x.id !== template.id); });
+    toast(t("Vorlage „{name}“ gelöscht.", { name: template.name }), { label: t("Rückgängig"), run: () => update((p) => {
+      const list = [...(p.settings.widgetTemplates ?? [])];
+      if (list.some((x) => x.id === copy.id)) return;
+      list.splice(Math.min(index, list.length), 0, copy);
+      p.settings.widgetTemplates = list;
+    }) });
+  };
   const add = (kind: WidgetKind, config?: Widget["config"]) => {
     const page = profile.layouts[mode].find((p) => p.id === pageId)!;
     const widget = newWidget(kind);
@@ -342,7 +356,7 @@ export function WidgetLibrary({
             <button className="template-add" disabled={!fits("custom") && !canAddPage} onClick={() => add("custom", { title: tpl.name, custom: tpl.custom })}>
               <span className="library-icon"><WidgetIcon kind="custom" /></span><strong>{tpl.name}</strong><span>{t("{n} Bausteine", { n: tpl.custom.blocks.length })}</span><Plus size={18} />
             </button>
-            <button className="icon-button small" aria-label={t("Vorlage {name} löschen", { name: tpl.name })} onClick={() => update((p) => { p.settings.widgetTemplates = (p.settings.widgetTemplates ?? []).filter((x) => x.id !== tpl.id); })}><Trash2 size={16} /></button>
+            <button className="icon-button small" aria-label={t("Vorlage {name} löschen", { name: tpl.name })} onClick={() => removeTemplate(tpl)}><Trash2 size={16} /></button>
           </div>)}
         </div>
         <h3>{t("Alle Widgets")}</h3>
@@ -929,6 +943,7 @@ export function SettingsDialog({
   // Home Assistant: a working connection is shown as such; address and token fields only for changing it.
   const haConnected = snapshot.haStatus === "Verbunden";
   const [haEdit, setHaEdit] = useState(false);
+  const [haForget, setHaForget] = useState(false);
   // The test calls the script "emberdeck_test" in Home Assistant; when it does not exist yet, show how to create it.
   const [haScriptMissing, setHaScriptMissing] = useState(false);
   useEffect(() => {
@@ -1433,7 +1448,7 @@ export function SettingsDialog({
                       setHa({ ...ha, enabled: false, token: "" });
                       toast(t("Verbindung getrennt und Token von diesem PC gelöscht."));
                     }
-                  }} removeLabel={t("Trennen")} />
+                  }} removeLabel={t("Trennen")} confirmTitle={t("Home Assistant trennen?")} />
               ) : <>
               <Toggle
                 label={t("Home Assistant verbinden")}
@@ -1505,15 +1520,20 @@ export function SettingsDialog({
               </div>}
               {(!haConnected || haEdit) && <button
                 className="secondary-button"
-                onClick={async () => {
+                onClick={() => setHaForget(true)}
+              >
+                {t("Token löschen und trennen")}</button>}
+              {haForget && <ConfirmDialog title={t("Home Assistant trennen?")} label={t("Token löschen und trennen")}
+                detail={t("Der gespeicherte Zugang wird von diesem PC gelöscht. Zum erneuten Verbinden brauchst du ihn noch einmal.")}
+                onCancel={() => setHaForget(false)}
+                onConfirm={async () => {
+                  setHaForget(false);
                   if (await run("ha.forget")) {
                     setHa({ ...ha, enabled: false, token: "" });
                     setHaEdit(false);
                     toast(t("Verbindung getrennt und Token von diesem PC gelöscht."));
                   }
-                }}
-              >
-                {t("Token löschen und trennen")}</button>}
+                }} />}
               {haEdit && <button className="secondary-button" onClick={() => { setHaEdit(false); setHa({ ...ha, token: "" }); }}>{t("Abbrechen")}</button>}
               {!!snapshot.haCheck?.length && (
                 <div className="info-box">
@@ -1939,7 +1959,7 @@ export function DiscordApplicationFields({ status, onStatus }: { status?: Integr
   }
   // A saved application is shown as such; the two fields appear only for a new or replacing one.
   if (status?.configured && !editing) return <SavedSecret label={t("Eigene Discord-Anwendung hinterlegt")} detail={t("Client-ID und Client Secret liegen in der Windows-Anmeldeinformationsverwaltung.")} busy={busy}
-    onReplace={() => setEditing(true)} onRemove={() => void save({ remove: true }, t("Discord-Anwendung entfernt."))} />;
+    onReplace={() => setEditing(true)} onRemove={() => void save({ remove: true }, t("Discord-Anwendung entfernt."))} confirmTitle={t("Discord-Anwendung entfernen?")} />;
   return <>
     <label className="field">{t("Client-ID")}<input inputMode="numeric" autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value.replace(/\D/g, ""))}/></label>
     <label className="field">{t("Client Secret")}<input type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)}/></label>
