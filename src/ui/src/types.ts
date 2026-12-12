@@ -253,8 +253,11 @@ export interface Shortcut {
   confirm?: boolean;
   icon?: string;
   group?: string;
-  steps?: Omit<Shortcut, "id" | "label">[];
+  steps?: ShortcutStep[];
 }
+/** One step of an action chain: a shortcut action without id and label, or "audio" with the id of a saved audio
+ * profile (settings.audioProfiles) as target, applied by the host like "audio.profile". */
+export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Shortcut["type"] | "audio" };
 export interface Profile {
   version: 1;
   layouts: Record<Mode, Page[]>;

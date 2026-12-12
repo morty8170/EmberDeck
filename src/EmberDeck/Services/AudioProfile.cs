@@ -88,6 +88,11 @@ internal static class AudioProfile
         return new Result(applied, missing, idle, failed);
     }
 
+    /// <summary>The saved audio profile with this id in the dashboard profile (settings.audioProfiles), as a copy, or
+    /// null: the chain step "Audioprofil" of a shortcut names its profile only by the id.</summary>
+    internal static JsonNode? Saved(JsonNode? dashboard, string id) =>
+        (dashboard?["settings"]?["audioProfiles"] as JsonArray)?.FirstOrDefault(p => p is JsonObject && Str(p["id"]) == id)?.DeepClone();
+
     /// <summary>The active device of <paramref name="flow"/> with this id, else the only one with exactly this name.</summary>
     internal static JsonNode? Find(JsonNode state, string flow, string? id, string name)
     {

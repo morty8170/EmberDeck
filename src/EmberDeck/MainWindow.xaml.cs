@@ -975,9 +975,12 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("audio-push", ex); }
     }
     private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(args["deviceId"]!.GetValue<string>()); PushAudio(); return true; }
-    // Several Windows audio calls in a row: off the UI thread.
-    private async Task<object> ApplyAudioProfileAsync(JsonNode args) { var result = await Task.Run(() => _audio.ApplyProfile(args)); PushAudio(); return result; }
-    private static async Task<object> RunShortcutAsync(JsonNode args) { await LauncherService.RunAsync(args); return true; }
+    // Several Windows audio calls in a row: off the UI thread. The chain step "Audioprofil" of a shortcut goes the same way.
+    private async Task<object> ApplyAudioProfileAsync(JsonNode args) => await AudioWorkAsync(() => _audio.ApplyProfile(args));
+    private async Task<AudioProfile.Result> ApplyAudioStepAsync(JsonNode profile) => await AudioWorkAsync(() => _audio.ApplyProfileResult(profile));
+    private async Task<T> AudioWorkAsync<T>(Func<T> work) { var result = await Task.Run(work); PushAudio(); return result; }
+    // A chain step "Audioprofil" names the profile by its id; the host takes it from the saved profile.
+    private async Task<object> RunShortcutAsync(JsonNode args) { await LauncherService.RunAsync(args, new LauncherService.AudioSteps(id => AudioProfile.Saved(_profile, id), ApplyAudioStepAsync)); return true; }
     private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
     private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(args["sessionId"]!.GetValue<string>()); return true; }
     private async Task<object> ArchiveCodexAsync(JsonNode args) { await _codex.ArchiveAsync(args["sessionId"]!.GetValue<string>()); return true; }

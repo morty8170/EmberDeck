@@ -1,6 +1,6 @@
 // What a profile carries that belongs to this PC or to the person, not to the layout. One list for both directions:
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
-import { modes, type Profile, type Shortcut } from "./types";
+import { modes, type Profile, type ShortcutStep } from "./types";
 import { msg } from "./i18n";
 
 /** Settings bound to this PC: the panel (monitor id, full screen), global hotkeys, game processes and the weather place. */
@@ -37,8 +37,8 @@ export function keepDeviceSettings(imported: Profile, current: Profile): { profi
 }
 
 /** Shortcut types whose target is a path or address on this PC (paths often contain the Windows user name). */
-const localTargets: Shortcut["type"][] = ["app", "folder", "script", "url"];
-function clearTarget<T extends Omit<Shortcut, "id" | "label">>(shortcut: T): T {
+const localTargets: string[] = ["app", "folder", "script", "url"];
+function clearTarget<T extends Omit<ShortcutStep, "type"> & { type: string }>(shortcut: T): T {
   if (localTargets.includes(shortcut.type)) shortcut.target = "";
   delete shortcut.arguments;
   delete shortcut.workingDirectory;

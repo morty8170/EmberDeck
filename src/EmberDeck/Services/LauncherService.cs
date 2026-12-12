@@ -6,21 +6,66 @@ namespace EmberDeck.Services;
 
 public static class LauncherService
 {
-    public static async Task RunAsync(JsonNode action)
+    /// <summary>Chain steps of the kind "audio" (Audioprofil, target = the profile's id): <paramref name="Find"/> returns
+    /// the saved audio profile with this id (settings.audioProfiles of the saved profile) or null, <paramref name="Apply"/>
+    /// applies it the way "audio.profile" does.</summary>
+    internal sealed record AudioSteps(Func<string, JsonNode?> Find, Func<JsonNode, Task<AudioProfile.Result>> Apply);
+
+    public static Task RunAsync(JsonNode action) => RunAsync(action, null);
+
+    /// <param name="audio">Finds and applies audio profile steps; without it such a step is an unknown kind.</param>
+    /// <param name="ask">The question before running (LaunchConfirmation.Ask; a fake in the tests).</param>
+    internal static async Task RunAsync(JsonNode action, AudioSteps? audio, Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool>? ask = null)
     {
+        ask ??= LaunchConfirmation.Ask;
         if (action["steps"] is JsonArray steps)
         {
             if (steps.Count is 0 or > 12) throw new InvalidDataException("Aktionsketten benötigen 1 bis 12 Schritte.");
-            Confirm(Loc.T("Aktionskette ausführen?", "Run action chain?"), action);
-            foreach (var step in steps) if (step != null) { if (step["steps"] != null) throw new InvalidDataException("Verschachtelte Aktionsketten sind nicht erlaubt."); await ExecuteAsync(step); }
+            // Audio profiles are looked up before the question and before any step runs: a chain that names a deleted
+            // profile does not start halfway.
+            var profiles = AudioProfiles(steps, audio);
+            Confirm(ask, Loc.T("Aktionskette ausführen?", "Run action chain?"), LaunchConfirmation.Rows(action, id => profiles.TryGetValue(id, out var p) ? Str(p["name"]) : null));
+            var skipped = new List<string>();
+            foreach (var step in steps) if (step != null)
+            {
+                if (step["steps"] != null) throw new InvalidDataException("Verschachtelte Aktionsketten sind nicht erlaubt.");
+                if (IsAudioStep(step))
+                {
+                    var result = await audio!.Apply(profiles[Str(step["target"])!]);
+                    skipped.AddRange(result.Missing.Concat(result.Failed));
+                }
+                else await ExecuteAsync(step);
+            }
+            // Like a tap on the profile in the mixer: devices that were not there and steps Windows refused are named,
+            // once the whole chain has run. Apps without sound at that moment are no failure.
+            if (skipped.Count > 0) throw new InvalidOperationException($"Audioprofil nur teilweise angewendet, übersprungen: {string.Join(", ", skipped.Distinct(StringComparer.OrdinalIgnoreCase))}.");
             return;
         }
         if (RequiresConfirmation(action) && !ConfirmedBefore(action))
         {
-            Confirm(Loc.T("Aktion ausführen?", "Run action?"), action);
+            Confirm(ask, Loc.T("Aktion ausführen?", "Run action?"), LaunchConfirmation.Rows(action));
             RememberConfirmed(action);
         }
         await ExecuteAsync(action);
+    }
+    private static bool IsAudioStep(JsonNode step) => Str(step["type"]) == "audio";
+    private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    /// <summary>The saved profiles of the chain's audio steps by id, each checked like "audio.profile" checks it. A step
+    /// whose profile was deleted stops the chain before anything asks or runs.</summary>
+    internal static Dictionary<string, JsonNode> AudioProfiles(JsonArray steps, AudioSteps? audio)
+    {
+        var found = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
+        foreach (var step in steps)
+        {
+            if (step == null || !IsAudioStep(step)) continue;
+            if (audio == null) throw new InvalidDataException("Unbekannter Aktionstyp.");
+            var id = Str(step["target"]) ?? "";
+            if (found.ContainsKey(id)) continue;
+            var profile = (id.Length is > 0 and <= 64 ? audio.Find(id) : null) ?? throw new InvalidOperationException("Ein Audioprofil dieser Aktionskette gibt es nicht mehr.");
+            AudioProfile.Validate(profile);
+            found[id] = profile;
+        }
+        return found;
     }
     /// <summary>Key combinations confirmed in this run. A keyboard shortcut tile asks once per combination and run instead
     /// of on every tap: the question took the focus from the program the keys were meant for (a game in exclusive full
@@ -76,9 +121,9 @@ public static class LauncherService
         return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
     }
     /// <summary>The host's structured question (LaunchConfirmation), never the raw profile JSON.</summary>
-    private static void Confirm(string title, JsonNode action)
+    private static void Confirm(Func<string, IReadOnlyList<LaunchConfirmation.Row>, bool> ask, string title, IReadOnlyList<LaunchConfirmation.Row> rows)
     {
-        if (!LaunchConfirmation.Ask(title, LaunchConfirmation.Rows(action))) throw new OperationCanceledException("Aktion abgebrochen.");
+        if (!ask(title, rows)) throw new OperationCanceledException("Aktion abgebrochen.");
     }
     private static Task ExecuteAsync(JsonNode action)
     {

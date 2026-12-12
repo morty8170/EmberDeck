@@ -68,6 +68,7 @@ import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
+import { hasTimeTrigger } from "./modeTriggers";
 import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
 import { autoTextScale, uid } from "./profile";
@@ -303,7 +304,10 @@ export default function App() {
       setModeState(state => nextMode(state, snapshot, profile.settings, Date.now()));
     };
     evaluate();
-    return store.subscribe(evaluate);
+    // A view's own time window starts and ends without a host update: check again every half minute while one is set.
+    const timer = hasTimeTrigger(profile.settings.modeRules?.triggers) ? window.setInterval(evaluate, 30_000) : undefined;
+    const unsubscribe = store.subscribe(evaluate);
+    return () => { unsubscribe(); if (timer !== undefined) window.clearInterval(timer); };
   }, [store, profile.settings, editing, manualActivity]);
   useEffect(() => {
     setPageIndex(0); setPageSwipe(undefined);

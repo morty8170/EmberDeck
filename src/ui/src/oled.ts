@@ -1,6 +1,6 @@
 // OLED protection on the deck: when the fallback notice is needed, and when Standby may start the protection by itself.
 import { defaultControlTiles, type Mode, type Monitor, type Profile, type Snapshot, type Widget } from "./types";
-import { activeModes, modeRules } from "./modes";
+import { activeModes, idleStandby, modeRules } from "./modes";
 
 /** Where OLED protection goes when started without a tile (hotkey, Standby): the first OLED tile's monitor, otherwise
  * the only monitor besides the dashboard. The tile also brings its emergency key. */
@@ -41,7 +41,8 @@ export function standbyOledAllowed(mode: Mode, snapshot: Snapshot, settings: Pro
   const rules = modeRules(settings);
   if (!settings.autoMode || !rules.standbyOled || mode !== "standby" || snapshot.oledActive) return false;
   const active = activeModes(snapshot, settings);
-  if (!active.standby) return false; // Standby picked by hand: only the idle time starts the black-out
+  // Standby picked by hand or by its own programs or time window: only the idle time starts the black-out.
+  if (!idleStandby(snapshot, settings)) return false;
   if (active.gaming || active.media || active.discord || snapshot.game) return false;
   if (snapshot.media?.playing || snapshot.audio?.sessions.some((s) => s.playing)) return false;
   return !busyStates.has(snapshot.activity?.attention ?? "");

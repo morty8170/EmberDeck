@@ -48,7 +48,7 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
   eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
 - **Folgt dem, was du tust, wenn du willst.** Mit den automatischen Ansichten wechselt EmberDeck von selbst: Gaming,
   wenn ein Spiel läuft, Medien bei Musik, Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist.
-  Standardmäßig aus; jede Regel lässt sich ändern.
+  Standardmäßig aus; jede Regel lässt sich ändern, und jede Ansicht kann Programmen oder Uhrzeiten deiner Wahl folgen.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
   Widgets ohne Code bauen und aus zehn Themes in Hell und Dunkel wählen.
 - **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst, keine Telemetrie. Fehlende Werte werden als nicht verfügbar

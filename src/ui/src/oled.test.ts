@@ -49,6 +49,12 @@ describe("Standby turns on OLED protection (optional)", () => {
     expect(standbyOledAllowed("standby", { ...quiet, oledActive: true }, settings)).toBe(false);
     expect(standbyOledAllowed("standby", quiet, { ...settings, autoMode: false })).toBe(false);
   });
+  it("does not black out the screen when Standby came from its own time window or program while someone works", () => {
+    const working = { ...quiet, activity: { ...quiet.activity!, idleSeconds: 5 } } as Snapshot;
+    const allDay = { ...settings, modeRules: { standbyOled: true, triggers: { standby: { time: { from: 0, to: 23 }, apps: ["explorer"] } } } };
+    expect(standbyOledAllowed("standby", working, allDay)).toBe(false);
+    expect(standbyOledAllowed("standby", quiet, allDay)).toBe(true); // after the idle time it still may
+  });
   it("waits while something plays or runs full screen", () => {
     expect(standbyOledAllowed("standby", { ...quiet, media: { available: true, playing: true } }, settings)).toBe(false);
     expect(standbyOledAllowed("standby", { ...quiet, audio: { devices: [], sessions: [{ id: "1", deviceId: "d", name: "Browser", pid: 1, volume: 1, mute: false, playing: true }] } }, settings)).toBe(false);

@@ -22,6 +22,7 @@ import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
 import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
+import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import {validGameSettings} from "./gameLibrary";
@@ -358,7 +359,8 @@ function validModeRules(rules: unknown): boolean {
     && ["developmentAgents", "developmentEditors", "discordVoice", "discordForeground", "standbyOled"].every((k) => r[k] === undefined || typeof r[k] === "boolean")
     && (r.developmentApps === undefined || (Array.isArray(r.developmentApps) && r.developmentApps.length <= 50 && r.developmentApps.every((a) => typeof a === "string" && a.length <= 100)))
     && (r.gamingExcluded === undefined || (Array.isArray(r.gamingExcluded) && r.gamingExcluded.length <= 500 && r.gamingExcluded.every((a) => typeof a === "string" && a.length <= 200)))
-    && (r.fallback === undefined || (typeof r.fallback === "string" && (modes as readonly string[]).includes(r.fallback)));
+    && (r.fallback === undefined || (typeof r.fallback === "string" && (modes as readonly string[]).includes(r.fallback)))
+    && (r.triggers === undefined || validModeTriggers(r.triggers, autoModeIds));
 }
 type Settings = Profile["settings"];
 /** One check per setting: its key, the test and, for lists, a repair that keeps the valid entries (otherwise the
@@ -528,7 +530,9 @@ const invalidShortcutDetails = (shortcut: Shortcut) =>
   shortcut.target.length > 2000;
 const invalidIcon = (shortcut: Shortcut) => !!shortcut.icon && (shortcut.icon.length > 700_000 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(shortcut.icon));
 const invalidSteps = (shortcut: Shortcut) => shortcut.steps !== undefined && (!Array.isArray(shortcut.steps) || shortcut.steps.length < 1 || shortcut.steps.length > 12 ||
-  shortcut.steps.some((step) => !step || step.steps !== undefined || typeof step.target !== "string" || !["app", "folder", "url", "hotkey", "script"].includes(step.type)));
+  shortcut.steps.some((step) => !step || step.steps !== undefined || typeof step.target !== "string" || !["app", "folder", "url", "hotkey", "script", "audio"].includes(step.type)
+    // An audio profile step names the profile by its id (settings.audioProfiles).
+    || (step.type === "audio" && (step.target.length < 1 || step.target.length > 64))));
 
 /** What a tolerant load left out or reset: one entry per element ("widget:weather", "setting:accent", …), no content. */
 export type Repairs = string[];

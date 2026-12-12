@@ -108,6 +108,8 @@ import {BackgroundArt, backgroundCatalog, type BackgroundId} from "./Backgrounds
 import {BrandMark} from "./Splash";
 import {resolveDecor} from "./themePacks";
 import { activeModes, detectMode, modeRules, type AutoMode, type ModeRules } from "./modes";
+import { ModeTriggerFields } from "./ModeTriggerSettings";
+import { ChainAudioSteps } from "./ChainAudioSteps";
 import { labels, languages, locale, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
 import { IntegrationGuide } from "./IntegrationGuide";
 import { FeatureSettings } from "./FeatureSettings";
@@ -1625,6 +1627,7 @@ function ModeSettings() {
             <Toggle label={t("Auch OLED-Schutz einschalten")} checked={rules.standbyOled} onChange={(standbyOled) => set({ standbyOled })}
               detail={t("Schwärzt nach der Inaktivität zusätzlich den anderen Bildschirm, wie die OLED-Kachel. Nicht, solange Musik oder ein Video läuft, ein Spiel oder eine andere Vollbild-App offen ist oder die Gaming-, Medien- oder Discord-Ansicht zutrifft. Jede Eingabe beendet ihn.")} />
           </>}
+          {enabled && <ModeTriggerFields mode={mode} label={modeLabels[mode]} />}
         </section>;
       })}
     </div>
@@ -1753,6 +1756,7 @@ function ShortcutSettings() {
             <label className="field">
               {t("Aktionskette (JSON, maximal 12 Schritte)")}<textarea value={chain} onChange={(e) => setChain(e.target.value)} placeholder={'[{"type":"url","target":"https://example.com"}]'} />
             </label>
+            <ChainAudioSteps chain={chain} onChange={setChain} />
           </div>
         )}
         <div className="dialog-actions split">

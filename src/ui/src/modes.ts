@@ -1,4 +1,5 @@
 import type { Mode, Profile, Snapshot } from "./types";
+import { triggerApplies, type ModeTriggers } from "./modeTriggers";
 export interface ModeState {
   current: Mode;
   candidate: Mode;
@@ -25,6 +26,8 @@ export interface ModeRules {
   fallback: Mode;
   /** Standby also turns on OLED protection (only while nothing plays or runs full screen, see oled.ts). */
   standbyOled: boolean;
+  /** Own triggers of each view: foreground programs and a time window (modeTriggers.ts). */
+  triggers: ModeTriggers;
 }
 export const defaultModeRules: ModeRules = {
   order: [...autoModes],
@@ -37,6 +40,7 @@ export const defaultModeRules: ModeRules = {
   gamingExcluded: [],
   fallback: "standard",
   standbyOled: false,
+  triggers: {},
 };
 export function modeRules(settings: Profile["settings"]): ModeRules {
   const rules = { ...defaultModeRules, ...settings.modeRules };
@@ -51,7 +55,7 @@ export function nextMode(
   now: number,
 ): ModeState {
   if (!settings.autoMode) return state;
-  const candidate = detectMode(snapshot, settings);
+  const candidate = detectMode(snapshot, settings, new Date(now));
   if (candidate !== state.candidate) return { ...state, candidate, since: now };
   return candidate !== state.current &&
     now - state.since >= settings.modeDelay * 1000
@@ -59,8 +63,17 @@ export function nextMode(
     : state;
 }
 const normalize = (name: string) => name.trim().toLowerCase().replace(/\.exe$/, "");
-/** Which automatic modes currently apply (independent of priority and on/off). */
-export function activeModes(snapshot: Snapshot, settings: Profile["settings"]): Record<AutoMode, boolean> {
+/** Standby by its idle time alone (not by an own trigger): only this may start Standby's OLED protection. */
+export const idleStandby = (snapshot: Snapshot, settings: Profile["settings"]) => (snapshot.activity?.idleSeconds ?? 0) >= settings.standbyAfter;
+/** Which automatic modes currently apply (independent of priority and on/off): the fixed rules, and each view's own
+ * programs and time window. */
+export function activeModes(snapshot: Snapshot, settings: Profile["settings"], now: Date = new Date()): Record<AutoMode, boolean> {
+  const active = fixedModes(snapshot, settings);
+  const triggers = modeRules(settings).triggers ?? {};
+  for (const mode of autoModes) if (!active[mode] && triggerApplies(triggers[mode], snapshot.activity?.foreground ?? "", now)) active[mode] = true;
+  return active;
+}
+function fixedModes(snapshot: Snapshot, settings: Profile["settings"]): Record<AutoMode, boolean> {
   const rules = modeRules(settings);
   const foreground = normalize(snapshot.activity?.foreground ?? "");
   const games = settings.gameProcesses.map(normalize);
@@ -75,11 +88,11 @@ export function activeModes(snapshot: Snapshot, settings: Profile["settings"]): 
     development: (rules.developmentEditors && editor) || (rules.developmentAgents && agents) || devApps.includes(foreground),
     discord: (rules.discordVoice && !!snapshot.discord?.voice?.id) || (rules.discordForeground && /^discord(ptb|canary)?$/i.test(foreground)),
     media: !!snapshot.media?.playing,
-    standby: (snapshot.activity?.idleSeconds ?? 0) >= settings.standbyAfter,
+    standby: idleStandby(snapshot, settings),
   };
 }
-export function detectMode(snapshot: Snapshot, settings: Profile["settings"]): Mode {
+export function detectMode(snapshot: Snapshot, settings: Profile["settings"], now: Date = new Date()): Mode {
   const rules = modeRules(settings);
-  const active = activeModes(snapshot, settings);
+  const active = activeModes(snapshot, settings, now);
   return rules.order.find((mode) => !rules.disabled.includes(mode) && active[mode]) ?? rules.fallback;
 }
