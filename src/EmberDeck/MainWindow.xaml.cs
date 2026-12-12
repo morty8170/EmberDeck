@@ -147,6 +147,7 @@ public partial class MainWindow : Window
             _backgrounds.Attach(core);
             _photos.Attach(core);
             _covers.Attach(core);
+            _windows.Attach(core);
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
             core.DownloadStarting += (_, e) => e.Cancel = true;

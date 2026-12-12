@@ -37,6 +37,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 - The analog clock (and its digital time and date) switched to the new minute up to 15 seconds late; it now changes
   exactly on the minute.
+- The window switcher marked minimised windows with the German "minimiert" in the English interface. It also loads each
+  program icon only once instead of sending all icons again with every refresh (every 4 seconds).
 - The network widget showed very small rates as "< 0,01" with a German decimal comma in the English interface.
 - Notification banners said "jetzt" instead of "now" in the English interface; a few host messages (weather, media,
   Home Assistant, GitHub, Claude) appeared in German there too.

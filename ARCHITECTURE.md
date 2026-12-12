@@ -19,7 +19,7 @@ React / TypeScript / GridStack
   │                     └─ getrennte Windows Named Pipes, CurrentUserOnly
   ├─ OLED-Schutzfenster (eigener UI-Thread), eigener Hotkey und Heartbeat-Watchdog
   ├─ Bedarfsleser (DemandService): Laufwerke (WMI), Akkus (Bluetooth/GameInput/HID++), Energiepläne (powrprof)
-  ├─ Sleep-Timer, Bilderrahmen-Host (photos.emberdeck.local), Album-Cover-Host (cover.emberdeck.local, nur Arbeitsspeicher)
+  ├─ Sleep-Timer, Bilderrahmen-Host (photos.emberdeck.local), Album-Cover-Host (cover.emberdeck.local, nur Arbeitsspeicher), Programmsymbol-Host des Fensterwechslers (icons.emberdeck.local, nur Arbeitsspeicher)
   ├─ Online-Dienste über SafeHttp (optional): Feeds, Kurse, GitHub, Steam Web API, Spotify (PKCE)
   └─ Home Assistant WebSocket (optional, ausgehend)
 ```

@@ -533,6 +533,7 @@ export const en: Record<string, string> = {
   "Fenster": "Windows",
   "Fenster verschieben": "Move window",
   "Fenster werden gesucht …": "Looking for windows …",
+  "{process} · minimiert": "{process} · minimised",
   "Fertig": "Done",
   "Feste Ansichten": "Fixed views",
   "Feste Seiten": "Fixed pages",

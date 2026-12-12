@@ -4,10 +4,13 @@ using System.Text;
 
 namespace EmberDeck.Services;
 
-/// <summary>Open application windows for the window switcher: list, bring to front, move to a monitor.</summary>
-public sealed class WindowService
+/// <summary>Open application windows for the window switcher: list, bring to front, move to a monitor. Icons go out as
+/// short addresses of <see cref="IconStore"/>, not as data URIs in every list.</summary>
+public sealed class WindowService(IconStore? icons = null)
 {
-    private readonly Dictionary<string, string?> _icons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IconStore _icons = icons ?? new IconStore();
+
+    public void Attach(Microsoft.Web.WebView2.Core.CoreWebView2 core) => _icons.Attach(core);
 
     public object[] List()
     {
@@ -24,7 +27,7 @@ public sealed class WindowService
             try { using var p = Process.GetProcessById((int)pid); process = p.ProcessName; try { path = p.MainModule?.FileName ?? ""; } catch (System.ComponentModel.Win32Exception) { } }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; }
             if (process is "TextInputHost" or "ApplicationFrameHost" or "ShellExperienceHost" or "SearchHost" or "StartMenuExperienceHost") return true;
-            windows.Add(new { id = handle.ToInt64().ToString(), title = title.ToString(), process, minimized = IsIconic(handle), icon = Icon(path) });
+            windows.Add(new { id = handle.ToInt64().ToString(), title = title.ToString(), process, minimized = IsIconic(handle), icon = _icons.Address(path) });
             return true;
         }, IntPtr.Zero);
         return windows.Take(40).ToArray();
@@ -61,14 +64,6 @@ public sealed class WindowService
         var style = GetWindowLongPtr(handle, -20).ToInt64();
         if ((style & 0x80) != 0) return false; // WS_EX_TOOLWINDOW
         return DwmGetWindowAttribute(handle, 14, out var cloaked, sizeof(int)) != 0 || cloaked == 0; // DWMWA_CLOAKED
-    }
-
-    private string? Icon(string path)
-    {
-        if (path.Length == 0) return null;
-        if (_icons.TryGetValue(path, out var cached)) return cached;
-        var png = GameService.ExeIcon(path, 48);
-        return _icons[path] = png is { Length: > 0 and < 200_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
     }
 
     private delegate bool EnumCallback(IntPtr handle, IntPtr param);
