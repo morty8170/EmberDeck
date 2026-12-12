@@ -6,6 +6,18 @@ internal static class CpuSample
     internal const string RegistryPath = @"SOFTWARE\EmberDeck.CpuSensor";
     internal const string ValueName = "Package";
     internal const string ServiceName = "EmberDeckCpuSensor";
+    /// <summary>Second value next to the reading: the last failure of the service ("&lt;what&gt; 0x&lt;HResult&gt; &lt;unix time&gt;").</summary>
+    internal const string ErrorName = "LastError";
+
+    /// <summary>What the service writes after a failed read: kind of failure, error code and time, nothing else.</summary>
+    internal static string DescribeError(string what, int code, long unixSeconds) => $"{what} 0x{code:X8} {unixSeconds}";
+    /// <summary>The parts of <see cref="DescribeError"/>; null for anything else.</summary>
+    internal static (string What, string Code, long At)? ParseError(string? text)
+    {
+        var parts = text?.Split(' ');
+        if (parts is not { Length: 3 } || parts[0].Length is 0 or > 60 || !parts[1].StartsWith("0x", System.StringComparison.Ordinal) || parts[1].Length != 10 || !long.TryParse(parts[2], out var at)) return null;
+        return (parts[0], parts[1], at);
+    }
 
     /// <summary>SMN address of the Zen temperature control register (THM_TCON_CUR_TMP), as Linux k10temp and
     /// LibreHardwareMonitor read it on AMD family 17h, 19h and 1Ah.</summary>

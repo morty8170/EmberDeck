@@ -125,7 +125,7 @@ public sealed class DiagnosticReportTests
         Assert.Equal(2, report["profile"]!["layouts"]!["standard"]!["widgets"]!["clock"]!.GetValue<int>());
         Assert.Equal(1, report["sensors"]!["withValue"]!.GetValue<int>());
         Assert.True(report["integrations"]!["weatherConfigured"]!.GetValue<bool>());
-        Assert.Single(report["log"]!.AsArray());
+        Assert.Single(report["log"]!["groups"]!.AsArray());
     }
 
     [Fact]

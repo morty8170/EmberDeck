@@ -13,7 +13,7 @@ public partial class App : Application
         // folder). Background tasks nobody waits for report their failure instead of vanishing.
         DispatcherUnhandledException += (_, args) => { Log.Error("ui", args.Exception); args.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Log.Error("fatal", args.ExceptionObject as Exception ?? new Exception("Unknown fatal error"));
-        TaskScheduler.UnobservedTaskException += (_, args) => { Log.Once("task", args.Exception.GetBaseException()); args.SetObserved(); };
+        TaskScheduler.UnobservedTaskException += (_, args) => { Log.Error("task", args.Exception.GetBaseException()); args.SetObserved(); };
         // Data folder first: everything below (profile, logs, WebView data) reads it.
         AppPaths.Configure(e.Args, AppContext.BaseDirectory);
         if (e.Args.Contains("--self-test"))
@@ -33,6 +33,8 @@ public partial class App : Application
             catch (Exception ex) { Log.Error("show-running", ex); }
             Shutdown(); return;
         }
+        // Session header: which version and installation the following lines (same "sid") belong to.
+        Log.Info("start", StartLine());
         try
         {
             // Missing interface files, a data folder without write access or a missing WebView2 runtime: say so with
@@ -78,6 +80,14 @@ public partial class App : Application
         ReleaseInstance();
         Shutdown(1);
     }
+    /// <summary>"0.26.0 all-users win26300": version, kind of installation, Windows build; no paths or names.</summary>
+    internal static string StartLine()
+    {
+        string kind;
+        try { kind = AppPaths.Portable ? "portable" : AppPaths.Isolated ? "own-folder" : AppInfo.PerUser ? "per-user" : "all-users"; }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { kind = "unknown"; }
+        return $"{AppInfo.Version} {kind} win{Environment.OSVersion.Version.Build}";
+    }
     private void ReleaseInstance()
     {
         try { _instance?.ReleaseMutex(); } catch (Exception ex) when (ex is ApplicationException or ObjectDisposedException) { }
@@ -92,7 +102,7 @@ public partial class App : Application
             if (MonitorService.Read().Any(m => m.Id == id)) return true;
             await Task.Delay(1000);
         }
-        Log.Error("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));
+        Log.Warn("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));
         return false;
     }
     protected override void OnExit(ExitEventArgs e) { _instance?.Dispose(); base.OnExit(e); }}

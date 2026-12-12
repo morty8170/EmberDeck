@@ -91,17 +91,60 @@ public static class DiagnosticReport
             ["security"] = SecurityCheck.ForDiagnostics(snapshot?["security"]),
             // Kind of error when the last protection check failed (it then waits 15 minutes before trying again).
             ["securityCheckError"] = Text(snapshot?["securityError"]),
+            // Last failure the CPU sensor service reported (kind, error code, time), if any.
+            ["cpuSensorError"] = CpuSensorAccess.LastError(),
             ["process"] = snapshot?["resources"]?.DeepClone(),
             // The log holds area, exception type and code only (see Log.Error).
-            ["log"] = new JsonArray(logLines.TakeLast(200).Select(line => (JsonNode)JsonValue.Create(line)!).ToArray()),
+            // The log as a summary: per problem (area, type, code) how often and when first and last, plus the last 20
+            // different lines (area, type and code only, see Log.Error).
+            ["log"] = SummarizeLog(logLines),
         };
     }
 
+    /// <summary>Both log files (the rotated one first), oldest line first.</summary>
     public static IEnumerable<string> ReadLog()
     {
         var path = Path.Combine(AppPaths.Root, "emberdeck.log");
-        try { return File.Exists(path) ? File.ReadLines(path).TakeLast(200).ToArray() : []; }
-        catch (IOException) { return []; }
+        var lines = new List<string>();
+        foreach (var file in new[] { path + ".1", path })
+        {
+            try { if (File.Exists(file)) lines.AddRange(File.ReadLines(file)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return lines;
+    }
+
+    /// <summary>Groups log lines by (area, type, code): count (including repeats the logger only counted), first and
+    /// last time; and the last 20 different lines. Lines that are not JSON are skipped.</summary>
+    internal static JsonObject SummarizeLog(IEnumerable<string> lines)
+    {
+        var groups = new Dictionary<string, (string Area, string? Type, int? Code, int Count, string? First, string? Last)>();
+        var recent = new List<string>();
+        foreach (var line in lines)
+        {
+            JsonNode? node;
+            try { node = JsonNode.Parse(line); } catch (JsonException) { continue; }
+            if (node is not JsonObject entry) continue;
+            string? Str(string key) { try { return entry[key]?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
+            int? Num(string key) { try { return entry[key]?.GetValue<int>(); } catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return null; } }
+            var area = Str("area") ?? "?";
+            var type = Str("type");
+            var code = Num("code");
+            var time = entry["time"]?.ToString();
+            var key = $"{area}|{type}|{code}";
+            var count = 1 + (Num("repeated") ?? 0);
+            groups[key] = groups.TryGetValue(key, out var g) ? g with { Count = g.Count + count, Last = time } : (area, type, code, count, time, time);
+            recent.Remove(key); recent.Add(key);
+        }
+        var summary = new JsonArray(groups.Values.OrderByDescending(g => g.Count).Take(100).Select(g => (JsonNode)new JsonObject
+        {
+            ["area"] = g.Area, ["type"] = g.Type, ["code"] = g.Code, ["count"] = g.Count, ["first"] = g.First, ["last"] = g.Last,
+        }).ToArray());
+        var last = new JsonArray(recent.TakeLast(20).Select(k => groups[k]).Select(g => (JsonNode)new JsonObject
+        {
+            ["area"] = g.Area, ["type"] = g.Type, ["code"] = g.Code, ["last"] = g.Last,
+        }).ToArray());
+        return new JsonObject { ["groups"] = summary, ["recent"] = last };
     }
 
     private static string? SafeWebViewVersion()

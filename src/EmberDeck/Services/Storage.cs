@@ -40,18 +40,45 @@ public static class AppPaths
 public static class Log
 {
     private static readonly object Gate = new();
+    /// <summary>Four hex characters per program run, on every line, so lines of one session belong together.</summary>
+    internal static readonly string Session = Convert.ToHexString(RandomNumberGenerator.GetBytes(2));
+    /// <summary>Window in which repeats of the same problem are only counted.</summary>
+    internal static readonly TimeSpan RepeatWindow = TimeSpan.FromMinutes(10);
+    private static readonly Dictionary<string, (DateTimeOffset Since, int Repeats)> Seen = [];
+
+    /// <summary>Something failed. Repeats of the same problem (area, type, code, detail) within 10 minutes are counted
+    /// and written once as "repeated" with the next occurrence after that.</summary>
     /// <param name="detail">Optional short technical detail without personal data (e.g. an API path and a wait time).</param>
-    public static void Error(string area, Exception error, string? detail = null)
+    public static void Error(string area, Exception error, string? detail = null) => Write("E", area, error, detail, DateTimeOffset.UtcNow);
+    /// <summary>An expected state worth knowing (panel missing at autostart, a slow part): level W.</summary>
+    public static void Warn(string area, Exception error, string? detail = null) => Write("W", area, error, detail, DateTimeOffset.UtcNow);
+    /// <summary>A plain note without an error (for example the start of a session): level I.</summary>
+    public static void Info(string area, string detail) => Write("I", area, null, detail, DateTimeOffset.UtcNow);
+
+    internal static void Write(string level, string area, Exception? error, string? detail, DateTimeOffset now)
     {
         // Never log provider payloads, commands, credentials or user prompts.
+        if (detail is { Length: > 120 }) detail = detail[..120];
         lock (Gate)
         {
             try
             {
+                int repeated = 0;
+                if (error != null)
+                {
+                    var key = $"{area}|{error.GetType().Name}|{error.HResult}|{detail}";
+                    if (Seen.TryGetValue(key, out var seen) && now - seen.Since < RepeatWindow) { Seen[key] = (seen.Since, seen.Repeats + 1); return; }
+                    repeated = seen.Repeats;
+                    Seen[key] = (now, 0);
+                    if (Seen.Count > 500) Seen.Clear();
+                }
                 var file = AppPaths.FilePath("emberdeck.log");
                 if (File.Exists(file) && new FileInfo(file).Length > 2_000_000) File.Move(file, file + ".1", true);
-                var at = Origin(error);
-                var line = JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult, detail = detail == null ? null : detail.Length > 120 ? detail[..120] : detail, at }, LineOptions);
+                var line = JsonSerializer.Serialize(new
+                {
+                    time = now, lvl = level, sid = Session, area, type = error?.GetType().Name, code = error?.HResult, detail,
+                    at = error == null ? null : Origin(error), repeated = repeated > 0 ? repeated : (int?)null,
+                }, LineOptions);
                 File.AppendAllText(file, line + Environment.NewLine);
             }
             // A logger must never turn an error path into a crash: a read-only log, missing rights (antivirus, reset
@@ -77,27 +104,15 @@ public static class Log
             .Take(3).ToArray();
         return frames.Length == 0 ? null : string.Join(" < ", frames);
     }
-    private static readonly Dictionary<string, DateTimeOffset> OnceAt = [];
-    /// <summary>Logs a recurring problem at most every 10 minutes per area, so a hanging part shows up in the log
-    /// without filling it.</summary>
-    public static void Once(string area, Exception error)
-    {
-        lock (OnceAt)
-        {
-            if (OnceAt.TryGetValue(area, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromMinutes(10)) return;
-            OnceAt[area] = DateTimeOffset.UtcNow;
-        }
-        Error(area, error);
-    }
 }
 public static class TaskExtensions
 {
-    /// <summary>Starts work without waiting for it. A failure is logged (at most every 10 minutes per area) instead of
+    /// <summary>Starts work without waiting for it. A failure is logged (repeats counted, see Log.Error) instead of
     /// vanishing unobserved.</summary>
     public static void Forget(this Task task, string area)
     {
-        if (task.IsCompleted) { if (task.IsFaulted) Log.Once(area, task.Exception!.GetBaseException()); return; }
-        task.ContinueWith(t => Log.Once(area, t.Exception!.GetBaseException()), CancellationToken.None,
+        if (task.IsCompleted) { if (task.IsFaulted) Log.Error(area, task.Exception!.GetBaseException()); return; }
+        task.ContinueWith(t => Log.Error(area, t.Exception!.GetBaseException()), CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 }

@@ -320,7 +320,7 @@ public partial class MainWindow : Window
                 // A short hiccup keeps the last known track; only a lasting failure shows the error.
                 if (++_mediaFailures < 3 && _snapshot["media"] is JsonNode known) state["media"] = known.DeepClone();
                 else state["mediaError"] = ex is TimeoutException ? "Die Windows-Mediensteuerung antwortet gerade nicht." : "Windows-Mediensteuerung ist nicht verfügbar.";
-                LogOnce("media", ex);
+                Log.Error("media", ex);
             }
             if (state["media"] is JsonNode playingNow) _music.Remember(playingNow); state["mediaLast"] = _music.Last;
             // Off the UI thread: frames may come from the EmberDeck service over a local pipe.
@@ -369,8 +369,8 @@ public partial class MainWindow : Window
     private async Task<T> BoundedAsync<T>(string part, Task<T> task, T fallback)
     {
         try { var value = await task.WaitAsync(PartLimit); _fallbacks.Record(part, true); return value; }
-        catch (TimeoutException ex) { LogOnce("poll-slow-" + part, ex); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { LogOnce("poll-fail-" + part, ex); }
+        catch (TimeoutException ex) { Log.Warn("poll-slow-" + part, ex); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + part, ex); }
         _fallbacks.Record(part, false);
         return fallback;
     }
@@ -383,14 +383,13 @@ public partial class MainWindow : Window
     private static T? Try<T>(string part, Func<T> read, T? fallback)
     {
         try { return read(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { LogOnce("poll-fail-" + part, ex); return fallback; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + part, ex); return fallback; }
     }
     private static void Try(string part, Action action)
     {
         try { action(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { LogOnce("poll-fail-" + part, ex); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + part, ex); }
     }
-    private static void LogOnce(string area, Exception ex) => Log.Once(area, ex);
     /// <summary>Sleep timer, and the data only collected while something shows it (demand.set): drives every 3 s, power
     /// plans every 10 s, wireless batteries every 60 s (in the background, devices answer slowly). Warnings for full
     /// drives and low batteries run on their own slow schedule.</summary>
@@ -576,7 +575,7 @@ public partial class MainWindow : Window
                 if (_closed) return;
                 _mediaPushAgain = false; _mediaPushedAt = DateTimeOffset.UtcNow;
                 JsonNode media;
-                try { media = await _media.ReadAsync(); } catch (Exception ex) { LogOnce("media-push", ex); return; } _music.Remember(media);
+                try { media = await _media.ReadAsync(); } catch (Exception ex) { Log.Error("media-push", ex); return; } _music.Remember(media);
                 Patch(new JsonObject { ["media"] = media.DeepClone(), ["mediaLast"] = _music.Last });
                 // A new track without its cover yet: look again shortly (up to five times) instead of waiting for the poll.
                 var track = media["title"]?.ToString() + "|" + media["artist"]?.ToString();
@@ -998,10 +997,10 @@ public partial class MainWindow : Window
             if (!MonitorService.Fits(handle, panel))
             {
                 _placeGaveUpFor = layout;
-                LogOnce("display-keep", new InvalidOperationException("Windows nimmt die Vollbildgröße des Panels nicht an."));
+                Log.Error("display-keep", new InvalidOperationException("Windows nimmt die Vollbildgröße des Panels nicht an."));
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { LogOnce("display-keep", ex); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { Log.Error("display-keep", ex); }
     }
     /// <summary>The monitor layout for which placing the window failed (see <see cref="KeepOnPanel"/>).</summary>
     private string? _placeGaveUpFor;

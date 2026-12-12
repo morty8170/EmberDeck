@@ -68,12 +68,20 @@ internal sealed class CpuSensorService : ServiceBase
                 while (!stop.IsCancellationRequested)
                 {
                     int? temperature = null;
+                    // The service has no log: the last failure goes next to the reading, so EmberDeck and its diagnostic
+                    // report can name it instead of only "no value".
+                    string? failure = null;
                     if (vendor == Vendor.Intel)
                     {
-                        intelReader ??= new IntelMsr();
-                        if (intelReader.ReadMsr(0x1A2, out ulong target) && intelReader.ReadMsr(0x1B1, out ulong thermal))
-                            temperature = CpuSample.Decode(target, thermal);
-                        if (!temperature.HasValue) { intelReader.Close(); intelReader = null; }
+                        try
+                        {
+                            intelReader ??= new IntelMsr();
+                            if (intelReader.ReadMsr(0x1A2, out ulong target) && intelReader.ReadMsr(0x1B1, out ulong thermal))
+                                temperature = CpuSample.Decode(target, thermal);
+                            else failure = CpuSample.DescribeError("IntelMsrRead", 0, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { failure = CpuSample.DescribeError(ex.GetType().Name, ex.HResult, DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }
+                        if (!temperature.HasValue) { intelReader?.Close(); intelReader = null; }
                     }
                     else if (vendor == Vendor.AmdZen)
                     {
@@ -84,10 +92,11 @@ internal sealed class CpuSensorService : ServiceBase
                         }
                         // Without PawnIO (or with a driver that refuses the module) there is simply no value; the
                         // next round tries again with a fresh module, as for Intel.
-                        catch (Exception ex) when (ex is not OperationCanceledException) { temperature = null; }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { temperature = null; failure = CpuSample.DescribeError(ex.GetType().Name, ex.HResult, DateTimeOffset.UtcNow.ToUnixTimeSeconds()); }
                         if (!temperature.HasValue) { amdReader?.Close(); amdReader = null; }
                     }
                     readings.SetValue(CpuSample.ValueName, CpuSample.Pack(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), temperature), RegistryValueKind.QWord);
+                    if (failure != null) readings.SetValue(CpuSample.ErrorName, failure, RegistryValueKind.String);
                     await Task.Delay(TimeSpan.FromSeconds(temperature.HasValue ? 2 : 5), stop);
                 }
             }
@@ -97,6 +106,7 @@ internal sealed class CpuSensorService : ServiceBase
                 intelReader?.Close();
                 amdReader?.Close();
                 readings.DeleteValue(CpuSample.ValueName, false);
+                readings.DeleteValue(CpuSample.ErrorName, false);
             }
         }
     }

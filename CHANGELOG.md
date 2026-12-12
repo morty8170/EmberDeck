@@ -117,6 +117,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - `emberdeck.log` now also says where in EmberDeck's own code an error happened (up to three method names, no file paths
   or values) and which command failed, so a bug report with the log can be traced. Unknown command names are written as
   "unbekannt".
+- `emberdeck.log` marks expected states as warnings or notes instead of errors, starts each run with a line naming the
+  version, kind of installation and Windows build, numbers the lines of one run, and writes a problem that repeats only
+  once every 10 minutes with the number of repeats. The diagnostic report now sums the log up per problem (how often,
+  first and last time) instead of attaching the last 200 raw lines.
+- The CPU sensor service (installation for all users) now records its last read failure; EmberDeck names it in the CPU
+  temperature hint and in the diagnostic report instead of only showing no value.
 
 ### Fixed
 

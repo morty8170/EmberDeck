@@ -29,7 +29,20 @@ internal static class CpuSensorAccess
     {
         if (!SupportedCpu()) return "Die CPU-Temperatur misst der EmberDeck-Dienst bei Intel-Prozessoren und AMD Ryzen (ab Zen).";
         if (!PawnIoInstalled()) return "Für die CPU-Temperatur fehlt der Treiber PawnIO. Das EmberDeck-Setup installiert ihn mit: Setup erneut ausführen (Reparieren).";
+        if (LastError() != null) return "Der CPU-Sensordienst meldet einen Lesefehler des Treibers (Einzelheiten im Diagnosebericht).";
         return "Der CPU-Sensordienst läuft. Der Treiber liefert noch keine gültige Package-Temperatur.";
+    }
+
+    /// <summary>The service's last failure ("kind 0x… time"), or null; for the hint above and the diagnostic report.</summary>
+    internal static string? LastError()
+    {
+        try
+        {
+            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = machine.OpenSubKey(CpuSample.RegistryPath);
+            return CpuSample.ParseError(key?.GetValue(CpuSample.ErrorName) as string) is { } error ? $"{error.What} {error.Code} {DateTimeOffset.FromUnixTimeSeconds(error.At):O}" : null;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return null; }
     }
 
     /// <summary>"GenuineIntel", "AuthenticAMD" or null.</summary>

@@ -56,7 +56,7 @@ public sealed class PollIsolationTests
         // Structural: PollAsync needs the window, WebView2 and real Windows readers.
         var main = Repository.Read("src/EmberDeck/MainWindow.xaml.cs");
         var bounded = main[main.IndexOf("private async Task<T> BoundedAsync<T>", StringComparison.Ordinal)..];
-        Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException) { LogOnce(\"poll-fail-\" + part, ex); }", bounded[..800]);
+        Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error(\"poll-fail-\" + part, ex); }", bounded[..800]);
         Assert.Contains("BoundedAsync(\"audio\"", main);
         Assert.Contains("BoundedAsync(\"network\"", main);
         Assert.Contains("BoundedAsync(\"storage\"", main);
