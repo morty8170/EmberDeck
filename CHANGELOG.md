@@ -21,6 +21,13 @@ behaviour; a patch version (0.x.y) only fixes things.
   backups unreadable. The original file is kept in the data folder first.
 - Importing a profile keeps this PC's panel monitor, full screen, hotkeys, game processes and weather location and
   says which ones it kept. Before, another PC's monitor made the deck hide itself after the next start.
+- Widget settings take effect while you change them, like all other settings; **Apply** is now **Done**. Before,
+  closing the window with Escape, the X or a tap beside it silently threw the changes away.
+- Restoring a daily backup first keeps the current state as the profile "Before restoring …", and the message offers
+  **Undo** (it pointed to an arrow that is only there in edit mode).
+- Deleting a profile asks first, and removing a page with widgets in the settings takes a second tap, like in the dock.
+- Automatic profiles (before a reset, a new setup or a restore) are marked **automatic**; the five newest are kept and
+  they no longer count towards the twelve own profiles, so after about twelve resets a reset is no longer blocked.
 
 ### Fixed
 

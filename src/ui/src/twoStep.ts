@@ -1,0 +1,7 @@
+// Removing something with content takes a second tap (like deleting a page in the dock); empty things go at once.
+export const confirmWindowMs = 3500;
+
+/** "arm": show "Wirklich?" and wait for a second tap within confirmWindowMs; "remove": remove now. */
+export function removalStep(hasContent: boolean, armed: boolean): "arm" | "remove" {
+  return hasContent && !armed ? "arm" : "remove";
+}

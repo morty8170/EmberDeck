@@ -32,6 +32,23 @@ public sealed class ProfileSwitchTests : IDisposable
         Assert.Equal(id, Active(slots));
         Assert.Throws<InvalidDataException>(() => slots.Confirm("missing"));
     }
+
+    [Fact]
+    public void Automatic_profiles_keep_the_newest_five_and_never_block_the_twelve_own_ones()
+    {
+        var slots = new ProfileSlots(_root);
+        for (var i = 1; i < ProfileSlots.MaxProfiles; i++) slots.Create($"P{i}", Profile($"P{i}"));
+        // Twelve own profiles (main + 11): an automatic backup before a reset still works ...
+        for (var i = 1; i <= 7; i++) slots.Create($"Auto {i}", Profile($"A{i}"), automatic: true);
+        var items = JsonOptions.Node(slots.List())["items"]!.AsArray();
+        var autos = items.Where(x => x?["auto"]?.GetValue<bool>() == true).Select(x => x!["name"]!.GetValue<string>()).ToList();
+        Assert.Equal(["Auto 3", "Auto 4", "Auto 5", "Auto 6", "Auto 7"], autos);
+        Assert.Equal(ProfileSlots.MaxProfiles + ProfileSlots.MaxAutomatic, items.Count);
+        // Slot files: 11 own (main is still profile.json) + 5 automatic + index.json; replaced automatic ones are gone.
+        Assert.Equal(ProfileSlots.MaxProfiles - 1 + ProfileSlots.MaxAutomatic + 1, Directory.GetFiles(Path.Combine(_root, "profiles"), "*.json").Length);
+        // ... while a thirteenth own profile is still refused.
+        Assert.Throws<InvalidDataException>(() => slots.Create("P13", Profile("P13")));
+    }
 }
 
 /// <summary>Clean-ups of own backgrounds and picture frame folders keep everything another saved profile state uses.</summary>

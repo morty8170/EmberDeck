@@ -51,6 +51,8 @@ import {
   widgetCatalog,
 } from "./profile";
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "./profileShare";
+import { confirmWindowMs, removalStep } from "./twoStep";
+import { deferredWriter, type DeferredWriter } from "./deferredWrite";
 import {
   modes,
   modeLabels,
@@ -335,7 +337,16 @@ export function WidgetSettings({
   onClose: () => void;
 }) {
   const { profile, update, snapshot, toast, run } = useDeck();
-  const [draft, setDraft] = useState(structuredClone(widget.config));
+  const [draft, setDraftState] = useState(structuredClone(widget.config));
+  // Changes take effect right away (written shortly after the last change and on close), like every other setting;
+  // closing with Escape, the X or a tap beside the dialog keeps them. Undo in edit mode takes them back.
+  const writer = useRef<DeferredWriter<Widget["config"]> | null>(null);
+  writer.current ??= deferredWriter<Widget["config"]>((config) => update((p) => {
+    const target = p.layouts[mode].find((x) => x.id === pageId)?.widgets.find((w) => w.id === widget.id);
+    if (target) target.config = structuredClone(config);
+  }));
+  useEffect(() => () => writer.current?.flush(), []);
+  const setDraft = (next: Widget["config"]) => { setDraftState(next); writer.current?.set(next); };
   const [search, setSearch] = useState("");
   const tiles = draft.controlTiles ?? defaultControlTiles;
   const toggleTile = (id: ControlTile) => {
@@ -346,15 +357,12 @@ export function WidgetSettings({
   const [targetPage, setTargetPage] = useState(pageId);
   const [builder, setBuilder] = useState(false);
   const spec = widgetCatalog[widget.kind];
-  const save = () => {
-    update((p) => {
-      p.layouts[mode]
-        .find((x) => x.id === pageId)!
-        .widgets.find((w) => w.id === widget.id)!.config = draft;
-    });
+  const done = () => {
+    writer.current?.flush();
     onClose();
   };
   const duplicate = () => {
+    writer.current?.flush();
     const page = profile.layouts[mode].find((p) => p.id === pageId)!;
     const position = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
     if (!position) {
@@ -364,11 +372,12 @@ export function WidgetSettings({
     update((p) =>
       p.layouts[mode]
         .find((x) => x.id === pageId)!
-        .widgets.push({ ...structuredClone(widget), id: uid(), ...position }),
+        .widgets.push({ ...structuredClone(widget), config: structuredClone(draft), id: uid(), ...position }),
     );
     onClose();
   };
   const move = () => {
+    writer.current?.flush();
     const page = profile.layouts[mode].find((p) => p.id === targetPage);
     if (!page) return;
     const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
@@ -565,9 +574,9 @@ export function WidgetSettings({
         <button className="secondary-button" onClick={duplicate}>
           <Copy size={16} />
           {t("Duplizieren")}</button>
-        <button className="primary-button" onClick={save}>
+        <button className="primary-button" onClick={done}>
           <Check size={16} />
-          {t("Übernehmen")}</button>
+          {t("Fertig")}</button>
       </div>
     </Dialog>
   );
@@ -756,6 +765,8 @@ export function SettingsDialog({
   const [reset, setReset] = useState(false);
   // Export for sharing (default) leaves out personal and device values; off = a complete backup of this profile.
   const [shareExport, setShareExport] = useState(true);
+  // Page waiting for its second tap before it is removed (with all its widgets).
+  const [armedPage, setArmedPage] = useState<string | null>(null);
   // Home Assistant: a working connection is shown as such; address and token fields only for changing it.
   const haConnected = snapshot.haStatus === "Verbunden";
   const [haEdit, setHaEdit] = useState(false);
@@ -1095,17 +1106,24 @@ export function SettingsDialog({
                   >
                     <ArrowDown size={20} />
                   </button>
+                  {/* Like the dock: a page with widgets goes only after a second tap within 3.5 s; an empty one at once. */}
                   <button
-                    className="icon-button"
-                    aria-label={t("Seite entfernen")}
+                    className={armedPage === page.id ? "danger-button" : "icon-button"}
+                    aria-label={armedPage === page.id ? t("Seite wirklich löschen") : t("Seite entfernen")}
                     disabled={profile.layouts[mode].length === 1}
-                    onClick={() =>
+                    onClick={() => {
+                      if (removalStep(page.widgets.length > 0, armedPage === page.id) === "arm") {
+                        setArmedPage(page.id);
+                        window.setTimeout(() => setArmedPage((armed) => (armed === page.id ? null : armed)), confirmWindowMs);
+                        return;
+                      }
+                      setArmedPage(null);
                       update((p) => {
-                        p.layouts[mode].splice(index, 1);
-                      })
-                    }
+                        p.layouts[mode] = p.layouts[mode].filter((x) => x.id !== page.id);
+                      });
+                    }}
                   >
-                    <Trash2 size={17} />
+                    {armedPage === page.id ? t("Wirklich?") : <Trash2 size={17} />}
                   </button>
                 </div>
               ))}

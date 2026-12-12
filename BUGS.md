@@ -41,6 +41,13 @@
 
 ## Fixed
 
+- Unreleased: Widget settings were lost without a word when the window was closed with Escape, the X or a tap beside it.
+- Unreleased: Restoring a backup replaced the profile with one tap, and its message pointed to an undo arrow that only
+  exists in edit mode.
+- Unreleased: A profile (for example another person's) was deleted with one tap, without asking; a page with widgets
+  was removed in the settings with one tap.
+- Unreleased: After about twelve resets or new setups all profile places were taken by automatic backups and the next
+  reset stopped with "At most 12 profiles."
 - Unreleased: Four shortcut icons near the 500 KB limit made the profile larger than 2 MB; nothing was saved any more
   and the interface only showed a timeout after 90 seconds.
 - Unreleased: A failed interface start saved the default dashboard over the real profile.

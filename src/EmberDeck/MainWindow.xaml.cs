@@ -510,7 +510,7 @@ public partial class MainWindow : Window
                 "hotkeys.set" => _hotkeys.Set(args["bindings"]),
                 "power.action" => PowerService.Run(args["action"]!.GetValue<string>()),
                 "profiles.list" => _slots.List(),
-                "profiles.create" => _slots.Create(args["name"]?.GetValue<string>() ?? "", args["profile"]!.ToJsonString()),
+                "profiles.create" => _slots.Create(args["name"]?.GetValue<string>() ?? "", args["profile"]!.ToJsonString(), args["auto"] is JsonValue auto && auto.TryGetValue<bool>(out var automatic) && automatic),
                 "profiles.switch" => _slots.Switch(args["id"]!.GetValue<string>(), args["profile"]!.ToJsonString()),
                 // The UI took the target over: save it as profile.json first, then make it the active slot.
                 "profiles.confirm" => SaveProfile(args["profile"]!) is not null ? _slots.Confirm(args["id"]!.GetValue<string>()) : null,

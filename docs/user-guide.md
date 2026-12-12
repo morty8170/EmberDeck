@@ -121,7 +121,8 @@ on the current page.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
    tiles: tap to add or remove, the order follows your taps), then title, card style, accent and moving to another
-   page. **Remove**, **Duplicate** and **Apply** stay at the bottom of the window.
+   page. Changes take effect right away, also when you close the window with Escape, the X or a tap beside it;
+   **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the bottom of the window.
 6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.
 7. **Done** locks the layout again. Everything is saved automatically.
 
@@ -284,14 +285,17 @@ opens them.
 ## Profiles, backups and resetting
 
 - **Settings → Pages & profiles**: keep several complete setups side by side (for example one per person), switch,
-  rename and delete them. Export and import a profile as a file; exports never contain tokens or passwords.
+  rename and delete them (deleting asks first). Removing a page with widgets there takes a second tap (**Really?**).
+  Export and import a profile as a file; exports never contain tokens or passwords.
   **Leave out personal data** (on by default) makes an export for sharing without weather location, monitor, hotkeys,
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
   favourites and Home Assistant devices; switched off, the export is a complete backup for yourself. An import keeps
   this PC's panel monitor, full screen, hotkeys, game processes and weather location and says so.
-- EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place.
+- EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place. Before restoring, the
+  current state is saved as the profile "Before restoring …", and the message offers **Undo**.
 - **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
-  first, so a reset can be undone.
+  first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
+  **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles.
 - A profile, backup or import with values this version does not know (for example from a newer version) still opens:
   unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.

@@ -22,16 +22,34 @@ public sealed class ProfileSlots(string? root = null)
 
     public object List() { var index = Index(); return new { active = index["active"]?.GetValue<string>(), items = index["items"] }; }
 
-    /// <summary>Stores the current profile as a new named profile (the current one stays active).</summary>
-    public object Create(string name, string currentJson)
+    public const int MaxProfiles = 12, MaxAutomatic = 5;
+
+    /// <summary>Stores the current profile as a new named profile (the current one stays active). Automatic ones (before
+    /// a reset, a new setup or restoring a backup) are kept apart: at most five, the oldest is replaced, and they do not
+    /// count towards the twelve own profiles, so they can never block a reset.</summary>
+    public object Create(string name, string currentJson, bool automatic = false)
     {
         ProfileStore.Validate(currentJson);
         var index = Index(); var items = (JsonArray)index["items"]!;
-        if (items.Count >= 12) throw new InvalidDataException("Höchstens 12 Profile.");
+        var active = index["active"]?.GetValue<string>();
+        static bool IsAuto(JsonNode? item) => item?["auto"]?.GetValue<bool>() == true;
+        if (automatic)
+        {
+            var autos = items.Where(i => IsAuto(i) && i?["id"]?.GetValue<string>() != active).ToList();
+            foreach (var old in autos.Take(Math.Max(0, autos.Count - (MaxAutomatic - 1))))
+            {
+                var oldId = old!["id"]!.GetValue<string>();
+                items.Remove(old);
+                if (File.Exists(SlotPath(CheckId(oldId)))) File.Delete(SlotPath(oldId));
+            }
+        }
+        else if (items.Count(i => !IsAuto(i)) >= MaxProfiles) throw new InvalidDataException("Höchstens 12 Profile.");
         var id = Guid.NewGuid().ToString("N")[..12];
         Directory.CreateDirectory(_folder);
         File.WriteAllText(SlotPath(id), currentJson);
-        items.Add(new JsonObject { ["id"] = id, ["name"] = Clip(name) });
+        var entry = new JsonObject { ["id"] = id, ["name"] = Clip(name) };
+        if (automatic) entry["auto"] = true;
+        items.Add(entry);
         Write(index);
         return List();
     }

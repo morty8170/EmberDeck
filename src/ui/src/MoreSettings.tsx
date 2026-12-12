@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
 import { useDeck } from "./DeckContext";
-import { ChoiceChips, Toggle } from "./dialogs";
+import { ChoiceChips, ConfirmActions, Dialog, Toggle } from "./dialogs";
 import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, type HotkeyAction } from "./hotkeys";
 import { loadRepairedProfile } from "./profile";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
@@ -80,7 +80,8 @@ export function FormatSettings() {
   </>;
 }
 
-type Slots = { active: string; items: { id: string; name: string }[] };
+type Slot = { id: string; name: string; /** Kept automatically before a reset, a new setup or a restore. */ auto?: boolean };
+type Slots = { active: string; items: Slot[] };
 export function ProfileSlotsSettings() {
   const { profile, replace, run, toast, undo } = useDeck();
   const [slots, setSlots] = useState<Slots | null>(null);
@@ -88,6 +89,7 @@ export function ProfileSlotsSettings() {
   const [name, setName] = useState("");
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<Slot | null>(null);
   const load = () => {
     void run<Slots>("profiles.list").then((s) => s && setSlots(s));
     void run<{ id: string }[]>("backups.list").then((b) => setBackups(Array.isArray(b) ? b : []));
@@ -108,11 +110,18 @@ export function ProfileSlotsSettings() {
     } catch (error) { toast(t("Dieses Profil ist nicht lesbar: {message}", { message: t((error as Error).message) })); }
     finally { setBusy(false); }
   };
+  // Restoring replaces pages, themes and shortcuts: the current state is kept as an automatic profile first, and the
+  // message offers to take it back right away.
   const restore = async (day: string) => {
     const old = await run<Profile>("backups.read", { day });
     if (!old) return;
-    try { if (replace(loadRepairedProfile(old).profile)) toast(t("Stand vom {value} wiederhergestellt. Rückgängig geht mit dem Pfeil oben.", { value: new Date(day).toLocaleDateString(locale()) })); }
-    catch (error) { toast((error as Error).message); }
+    let loaded: Profile;
+    try { loaded = loadRepairedProfile(old).profile; }
+    catch (error) { toast(t("Auch diese Sicherung ist nicht lesbar: {message}", { message: t((error as Error).message) })); return; }
+    const saved = await run<Slots>("profiles.create", { name: t("Vor der Wiederherstellung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
+    if (!saved) return;
+    setSlots(saved);
+    if (replace(loaded)) toast(t("Stand vom {value} wiederhergestellt. Der vorige Stand liegt als Profil „Vor der Wiederherstellung …“.", { value: new Date(day).toLocaleDateString(locale()) }), { label: t("Rückgängig"), run: undo });
   };
   return <>
     <h3>{t("Profile")}</h3>
@@ -124,13 +133,20 @@ export function ProfileSlotsSettings() {
           ? <input value={renaming.name} maxLength={40} autoFocus aria-label={t("Profilname")} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
             onKeyDown={(e) => { if (e.key === "Enter") void run<Slots>("profiles.rename", renaming).then((s) => { if (s) setSlots(s); setRenaming(null); }); }} />
           : <strong>{slot.name}</strong>}
+        {slot.auto && <small>{t("automatisch")}</small>}
         {slot.id === slots.active ? <small>{t("Aktiv")}</small>
           : <button className="secondary-button" disabled={busy} onClick={() => void switchTo(slot.id)}>{t("Wechseln")}</button>}
         <button className="icon-button small" aria-label={`${slot.name} umbenennen`} onClick={() => setRenaming({ id: slot.id, name: slot.name })}><Pencil size={16} /></button>
         {slot.id !== slots.active && <button className="icon-button small" aria-label={t("{name} löschen", { name: slot.name })}
-          onClick={() => void run<Slots>("profiles.delete", { id: slot.id }).then((s) => s && setSlots(s))}><Trash2 size={16} /></button>}
+          onClick={() => setDeleting(slot)}><Trash2 size={16} /></button>}
       </div>)}
     </div>}
+    <p className="muted">{t("Vor dem Zurücksetzen, einer neuen Einrichtung oder einer Wiederherstellung legt EmberDeck ein automatisches Profil an; die fünf neuesten bleiben.")}</p>
+    {/* Deleting takes a whole setup (perhaps another person's) and cannot be undone: ask first. */}
+    {deleting && <Dialog title={t("Profil „{name}“ löschen?", { name: deleting.name })} subtitle={t("Seiten, Themes und Shortcuts dieses Profils gehen verloren.")} onClose={() => setDeleting(null)}>
+      <ConfirmActions danger label={t("Löschen")} onCancel={() => setDeleting(null)}
+        onConfirm={() => { const id = deleting.id; setDeleting(null); void run<Slots>("profiles.delete", { id }).then((s) => s && setSlots(s)); }} />
+    </Dialog>}
     <div className="theme-actions">
       <input value={name} maxLength={40} placeholder={t("Name, z. B. Lara")} aria-label={t("Name des neuen Profils")} onChange={(e) => setName(e.target.value)} />
       <button className="secondary-button" onClick={() => void run<Slots>("profiles.create", { name: name.trim() || t("Neues Profil"), profile }).then((s) => { if (s) { setSlots(s); setName(""); toast(t("Profil angelegt: eine Kopie der aktuellen Einrichtung.")); } })}>

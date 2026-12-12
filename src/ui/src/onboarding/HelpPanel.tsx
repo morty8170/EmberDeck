@@ -45,7 +45,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const reset = async (id: string, change: (p: Profile) => Profile) => {
     if (confirm !== id) { setConfirm(id); window.setTimeout(() => setConfirm((c) => (c === id ? "" : c)), 4000); return; }
     setConfirm("");
-    const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile });
+    const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
     if (!saved) return;
     replace(change(structuredClone(profile)));
     toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile."));
