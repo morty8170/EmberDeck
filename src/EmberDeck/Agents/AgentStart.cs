@@ -1,0 +1,19 @@
+namespace EmberDeck.Agents;
+
+/// <summary>
+/// Developer switch "--no-agents" for automatic runs (showcase pictures, host smoke tests with their own data folder):
+/// the host connects no AI agent, neither Codex nor Claude, not at start, not later and not on a command from the
+/// interface; both show as not connected. Read once at start-up like --data-dir, in Debug and Release builds alike. It
+/// switches nothing else off; a copy without it ("EmberDeck Dev": only --data-dir) keeps the agents.
+/// </summary>
+public static class AgentStart
+{
+    public const string Argument = "--no-agents";
+    /// <summary>Set once at start-up (App.OnStartup) from the command line; the adapters take it as their default.</summary>
+    public static bool Off { get; private set; }
+    public static void Configure(IEnumerable<string> args) => Off = Requested(args);
+    /// <summary>Exactly "--no-agents" (ordinal, like --data-dir); anything else, such as "--no-agents=false", is ignored.</summary>
+    internal static bool Requested(IEnumerable<string> args) => args.Contains(Argument, StringComparer.Ordinal);
+    /// <summary>What an adapter answers in such a copy to a command that would start or use an agent.</summary>
+    internal static InvalidOperationException Refusal() => new InvalidOperationException("KI-Agenten sind in dieser Kopie abgeschaltet (Startparameter --no-agents).");
+}

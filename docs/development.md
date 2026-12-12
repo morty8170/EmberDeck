@@ -82,7 +82,8 @@ dotnet run --project src/EmberDeck
 ```
 
 `dotnet run` uses your normal profile. To try things safely, start a copy with its own empty data folder:
-`EmberDeck.exe --data-dir=%TEMP%\EmberDeckProbe`. The browser preview (`npm run dev --prefix src/ui`) has no Windows
+`EmberDeck.exe --data-dir=%TEMP%\EmberDeckProbe` (for automatic runs add `--no-agents`, see
+[Host smoke test](#host-smoke-test)). The browser preview (`npm run dev --prefix src/ui`) has no Windows
 connection and deliberately shows no simulated data. It and the component tests run in React StrictMode, which runs
 every effect twice to expose missing clean-ups; the production build the host loads is not affected.
 
@@ -152,6 +153,24 @@ screens and report every control that their card or the window cuts off (`-Only 
 not fit, page scroll, cut text, cut controls, touch targets under 44 px) go to `artifacts/qa/<language>/summary.txt`
 and `report.json`, with a screenshot per layout and screen. Nothing is published.
 
+### Host smoke test
+
+A quick check that the built host starts, with a data folder of its own and without touching your AI accounts:
+
+```powershell
+$data = Join-Path $env:TEMP 'EmberDeckSmoke'
+& .\src\EmberDeck\bin\Debug\net10.0-windows10.0.19041.0\EmberDeck.exe "--data-dir=$data" --no-agents
+# window opens, the dashboard updates, close it; then:
+Remove-Item -Recurse -Force $data
+```
+
+Both are developer parameters and work in Debug and Release builds. `--data-dir` gives the copy an empty data folder
+and its own instance lock; your profile, the Windows autostart and the installed EmberDeck stay untouched.
+`--no-agents` connects no AI agent, neither Codex nor Claude: not at start, not later and not on a command (those
+answer with an error). Both agents show as not connected, nothing else is switched off, and the start line in that
+folder's `emberdeck.log` ends with `no-agents`. `Update-Showcase.ps1` starts its host the same way. A copy started
+with only `--data-dir` (like "EmberDeck Dev") keeps the agents, so AI features can still be tried there.
+
 ## Security gate
 
 Every commit and push runs `scripts/security/Invoke-SecurityAudit.ps1` through Git hooks; GitHub Actions repeat the
@@ -188,9 +207,9 @@ programs, Home Assistant, AI agents) locally; only profile and backup commands r
 stops if a name, path or other string from this PC's real data appears in the view. This check is a safety net, not a
 proof: review every image before committing it.
 
-The host itself still runs normally in the background: it reads sensors and media sessions, starts the local Codex app
-server and connects to Discord if that is set up; none of it reaches the pictures. As a test copy (`--data-dir`) it
-sends no Claude usage request. The brand images are rendered from `docs/assets/src` with Microsoft Edge. All files are
+The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if
+that is set up; none of it reaches the pictures. It is started with `--no-agents`, so it connects no AI agent (no
+Codex app server, no Claude sign-in check). The brand images are rendered from `docs/assets/src` with Microsoft Edge. All files are
 stripped of metadata.
 
 ## Releases

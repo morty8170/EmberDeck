@@ -1,7 +1,7 @@
 # Renews the public screenshots and clips (docs/media) from the REAL EmberDeck host with invented demo data.
 #   1. builds the UI and the Debug host (only Debug builds offer the DevTools port --inspect-ui)
 #   2. starts a separate host with an empty, temporary --data-dir (own instance lock; the installed EmberDeck and its
-#      profile, autostart and data stay untouched)
+#      profile, autostart and data stay untouched) and --no-agents (no Codex or Claude check with this PC's accounts)
 #   3. runs src/ui/showcase/capture.showcase.ts: the bridge shim shows demo data instead of this PC's data, answers
 #      every action with an outside effect locally and aborts if private text from the host would be captured
 #   4. closes that host, deletes its data folder, encodes clips and optimises images (ffmpeg, no metadata)
@@ -28,7 +28,7 @@ try {
     if (-not (Test-Path $hostPath)) { throw "Debug host missing: $hostPath" }
     if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is in use." }
     New-Item -ItemType Directory -Force $data | Out-Null
-    $hostProcess = Start-Process -FilePath $hostPath -ArgumentList "--inspect-ui=$Port", "--data-dir=$data" -WindowStyle Hidden -PassThru
+    $hostProcess = Start-Process -FilePath $hostPath -ArgumentList "--inspect-ui=$Port", "--data-dir=$data", '--no-agents' -WindowStyle Hidden -PassThru
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
         try { $null = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/json/version" -TimeoutSec 1 -UseBasicParsing; $ready = $true; break }

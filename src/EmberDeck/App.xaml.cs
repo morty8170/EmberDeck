@@ -1,4 +1,5 @@
 using System.Windows;
+using EmberDeck.Agents;
 using EmberDeck.Services;
 
 namespace EmberDeck;
@@ -16,6 +17,8 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, args) => { Log.Error("task", args.Exception.GetBaseException()); args.SetObserved(); };
         // Data folder first: everything below (profile, logs, WebView data) reads it.
         AppPaths.Configure(e.Args, AppContext.BaseDirectory);
+        // Developer switch for automatic runs: no AI agent is connected (also not by the self-test below).
+        AgentStart.Configure(e.Args);
         if (e.Args.Contains("--self-test"))
         {
 #if DEBUG
@@ -88,13 +91,15 @@ public partial class App : Application
         ReleaseInstance();
         Shutdown(1);
     }
-    /// <summary>"0.26.0 all-users win26300": version, kind of installation, Windows build; no paths or names.</summary>
-    internal static string StartLine()
+    /// <summary>"0.26.0 all-users win26300": version, kind of installation, Windows build; no paths or names. A copy
+    /// started with --no-agents ends with " no-agents".</summary>
+    internal static string StartLine() => StartLine(AgentStart.Off);
+    internal static string StartLine(bool agentsOff)
     {
         string kind;
         try { kind = AppPaths.Portable ? "portable" : AppPaths.Isolated ? "own-folder" : AppInfo.PerUser ? "per-user" : "all-users"; }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { kind = "unknown"; }
-        return $"{AppInfo.Version} {kind} win{Environment.OSVersion.Version.Build}";
+        return $"{AppInfo.Version} {kind} win{Environment.OSVersion.Version.Build}" + (agentsOff ? " no-agents" : "");
     }
     private void ReleaseInstance()
     {

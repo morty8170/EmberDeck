@@ -39,6 +39,7 @@ public sealed partial class ClaudeAdapter
     /// <summary>Switches the approval hook for external sessions in Claude's settings (needs the observation).</summary>
     public async Task<JsonNode> ConfigureApprovalsAsync(bool enabled)
     {
+        if (_agentsOff) throw AgentStart.Refusal();
         ReadObservationSettings(true);
         bool observing; lock (_gate) observing = _observationEnabled;
         if (!observing) throw new InvalidOperationException("Zuerst lokales Claude anbinden.");

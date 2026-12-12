@@ -445,9 +445,13 @@ test("clips", async () => {
     }
   });
   if (wanted("clip-setup")) {
+    // The first frame is also the poster: the theme clip's toast must be gone and the setup faded in completely,
+    // otherwise the poster shows the dashboard through the setup with a toast on top.
+    await expect(page.locator(".toast")).toHaveCount(0, { timeout: 15_000 });
     await openSettings("help");
     await page.getByRole("button", { name: t("Einrichtung erneut starten") }).click();
     await expect(page.locator(".setup")).toBeVisible();
+    await page.waitForTimeout(1200);
     await record("clip-setup", async () => {
       await page.waitForTimeout(1500);
       await page.getByRole("button", { name: new RegExp(`${t("Selbst einrichten")}|${t("Neu zusammenstellen")}`) }).click();
