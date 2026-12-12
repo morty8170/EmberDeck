@@ -122,13 +122,15 @@ export function useDebounced<T>(effect: (value: T) => void, delay: number) {
 
 /* ---------------- host data on demand ---------------- */
 // Drives, wireless batteries, power plans, network values and the regular agent checks ("agents": agent and limits
-// widgets, KI-Center) only run in the host while something on screen shows them. Each topic is renewed every 10 s; the
-// host stops by itself 25 s after the last renewal, so a closed or reloaded interface never leaves a reader running.
-// While the window is hidden the readers are off and come back at once (lease.ts).
-export type DemandTopic = "storage" | "batteries" | "power" | "network" | "agents";
+// widgets, KI-Center) only run in the host while something on screen shows them. "sensors" makes the sensors follow
+// every update (otherwise every 15 s for the warnings), "discord" keeps Discord's voice state checked (otherwise only
+// its events). Each topic is renewed every 10 s; the host stops by itself 25 s after the last renewal, so a closed or
+// reloaded interface never leaves a reader running. While the window is hidden the readers are off and come back at
+// once (lease.ts).
+export type DemandTopic = "storage" | "batteries" | "power" | "network" | "agents" | "sensors" | "discord";
 const demandLease = (topic: DemandTopic) =>
   createLease((enabled) => void call("demand.set", { topic, enabled }).catch(() => undefined), 10_000, 1500, nativeAvailable, pageVisibleNow());
-const leases: Record<DemandTopic, Lease> = { storage: demandLease("storage"), batteries: demandLease("batteries"), power: demandLease("power"), network: demandLease("network"), agents: demandLease("agents") };
+const leases: Record<DemandTopic, Lease> = { storage: demandLease("storage"), batteries: demandLease("batteries"), power: demandLease("power"), network: demandLease("network"), agents: demandLease("agents"), sensors: demandLease("sensors"), discord: demandLease("discord") };
 onPageVisibility((visible) => { for (const lease of Object.values(leases)) lease.setVisible(visible); });
 /** Keeps the host reading `topic` while the calling component is shown and `active` is true. */
 export function useDemand(topic: DemandTopic, active = true) {

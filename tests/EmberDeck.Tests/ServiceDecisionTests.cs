@@ -41,6 +41,11 @@ public sealed class ServiceDecisionTests
         Assert.Equal(2, enumerations);
         ProcessList.Current(Enumerate, start.AddSeconds(1));   // clock set back: read again
         Assert.Equal(3, enumerations);
+        // The activity reader takes the list game detection read in the last 10 s instead of an own one.
+        ProcessList.Current(Enumerate, start.AddSeconds(6), ActivityService.ProcessAge);
+        Assert.Equal(3, enumerations);
+        ProcessList.Current(Enumerate, start.AddSeconds(12), ActivityService.ProcessAge);
+        Assert.Equal(4, enumerations);
         ProcessList.Reset();
     }
 

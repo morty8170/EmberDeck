@@ -68,6 +68,7 @@ import { openGuidePage as openGuide } from "./GuidePage";
 import { AnalogClock } from "./AnalogClock";
 import { zoneOffset } from "./featureConfig";
 import { useCardSize, useDemand } from "./featureHooks";
+import { sensorDisplayDue } from "./sensorDisplay";
 import { forecastText, limitForecast, limitsFreshness } from "./agentLimits";
 import { ChecklistWidget, NotesWidget } from "./NotesWidgets";
 import { PhotoFrame } from "./PhotoFrame";
@@ -481,13 +482,17 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
   // Numbers and bars render again only when one of their own values changed (a 2-second update usually changes a few
   // sensors, not those of every card); the graph adds a point on every update, so it follows each one.
   const graph = widget.config.display === "graph";
+  // While the card is shown the host measures with every update (otherwise only every 15 s for the warnings).
+  useDemand("sensors");
   const snapshot = useSnapshot((s) => ({ sensors: s.sensors, hardwareNames: s.hardwareNames }),
     graph ? (a, b) => a.sensors === b.sensors && a.hardwareNames === b.hardwareNames : sameCardSensors(widget.config.sensorIds));
+  // The host marks shown values older than 10 s (a sensor read that hangs or fails): then they are greyed and dated.
+  const staleSince = useSnapshot((s) => s.sensorsStale ? s.sensorsAt ?? 0 : null);
   const [sensors, setSensors] = useState<Sensor[]>([]);
   const last = useRef(0);
   const samples = useRef<Record<string, number[]>>({});
   useEffect(() => {
-    if (Date.now() - last.current < (widget.config.pollSeconds ?? 2) * 1000)
+    if (!sensorDisplayDue(Date.now() - last.current, widget.config.pollSeconds))
       return;
     last.current = Date.now();
     const preferred = widget.config.sensorIds;
@@ -523,7 +528,7 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
     );
   return (
     <div
-      className={`sensor-list ${widget.config.display === "graph" ? "graphs" : ""} ${!widget.config.sensorIds?.length ? "default-sensors" : ""}`}
+      className={`sensor-list ${widget.config.display === "graph" ? "graphs" : ""} ${!widget.config.sensorIds?.length ? "default-sensors" : ""} ${staleSince !== null ? "stale" : ""}`}
     >
       {sensors.map((sensor) => {
         const category = sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : sensor.id.startsWith("/gpu-") || sensor.id === "unavailable/gpu/load" ? "GPU" : null;
@@ -575,7 +580,9 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
         </div>
       ); })}
       <small className="sensor-source">
-        {t("Live · Windows / LibreHardwareMonitor")}</small>
+        {staleSince !== null
+          ? staleSince ? t("Veraltet · Stand {time}", { time: new Date(staleSince).toLocaleTimeString(locale()) }) : t("Veraltet")
+          : t("Live · Windows / LibreHardwareMonitor")}</small>
     </div>
   );
 }
@@ -1228,6 +1235,8 @@ export function DiscordServerIcon({ size = 24 }: { size?: number }) {
 export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean; onOpen?: () => void } = {}) {
   const { run, update, toast } = useDeckActions();
   const profile = useProfile();
+  // While the card is shown the host checks Discord's voice state (besides its events) every 30 s.
+  useDemand("discord");
   const snapshot = useSnapshotOf("discord", "discordSpeaking");
   const discord = snapshot.discord;
   const [busy, setBusy] = useState(false);

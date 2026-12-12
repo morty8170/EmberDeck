@@ -36,17 +36,20 @@ export type Action =
 export const systemFields = ["storageUsed", "storageFree", "battery", "powerPlan", "sleepLeft"] as const;
 export type SystemField = (typeof systemFields)[number];
 /** Host readers a built widget needs while it is shown (drives, batteries, power plans and network values are only
- * read on demand). */
-export function demandsOf(custom: CustomWidget): ("storage" | "batteries" | "power" | "network")[] {
+ * read on demand; sensors follow every update and Discord's voice state is checked only while something shows them). */
+export function demandsOf(custom: CustomWidget): ("storage" | "batteries" | "power" | "network" | "sensors" | "discord")[] {
   const fields = new Set<string>();
   const visit = (source: DataSource | undefined): void => {
     if (!source) return;
     if (source.kind === "system") fields.add(source.field);
     if (source.kind === "network") fields.add("network");
+    if (source.kind === "sensor") fields.add("sensors");
+    if (source.kind === "discord") fields.add("discord");
     if (source.kind === "formula") Object.values(source.vars ?? {}).forEach(visit);
   };
   custom.blocks.forEach((b) => visit(b.source));
-  return [...(fields.has("storageUsed") || fields.has("storageFree") ? ["storage" as const] : []), ...(fields.has("battery") ? ["batteries" as const] : []), ...(fields.has("powerPlan") ? ["power" as const] : []), ...(fields.has("network") ? ["network" as const] : [])];
+  return [...(fields.has("storageUsed") || fields.has("storageFree") ? ["storage" as const] : []), ...(fields.has("battery") ? ["batteries" as const] : []), ...(fields.has("powerPlan") ? ["power" as const] : []), ...(fields.has("network") ? ["network" as const] : []),
+    ...(fields.has("sensors") ? ["sensors" as const] : []), ...(fields.has("discord") ? ["discord" as const] : [])];
 }
 export interface Rule { op: ">" | "<" | "=" | "!="; value: string; color?: string; hide?: boolean }
 export interface Block {

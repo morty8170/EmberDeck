@@ -103,6 +103,29 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Changed
 
+- While EmberDeck is hidden (notification area, minimised) or Windows has turned the screens off, it updates its data
+  every 10 seconds instead of every 2 and the interface rests (its timers, readers and theme motion); showing it again
+  updates at once. On battery it updates every 5 seconds. The panel position and the taskbar are still checked every
+  2 seconds.
+- Hardware sensors are read every 2 seconds only while something shows them (hardware widget, Gaming view,
+  **Sensor status**, a built widget with a sensor); otherwise every 15 seconds, which keeps sensor warnings working.
+- Hardware widget: the interval is now **Show every** 2, 4, 6 or 10 seconds and says that it only changes the display,
+  not the measuring; other stored values use the nearest step.
+- Discord (optional): the voice state comes from Discord's own events (channel, members, speaking, mute and deafen)
+  and is checked again every 30 seconds only while something shows Discord (Discord widget or view, a built widget
+  with Discord values, the Discord settings and status pages, the automatic Discord view, text channels), instead of
+  two requests every 2 seconds. Opening one of them checks at once; closing Discord shows at once.
+- FPS: EmberDeck counts graphics events only while a game runs (all sources) or a program covers its screen in the
+  foreground (only the kernel's events, enough to notice an unknown full-screen game). The EmberDeck service is no
+  longer asked every 2 seconds and can stop its own measurement while nothing runs full screen. An unknown full-screen
+  game is now detected a few seconds after it starts.
+- Home Assistant (optional): with each change only the entities your widgets show (home switches, built widgets with
+  Home Assistant values) and the calendars go to the dashboard, at most four times a second, instead of every
+  controllable entity of the installation; the entity pickers read the full list when they open.
+- The regular update prepares the parts that report their changes (Home Assistant, Codex and Claude Code, Discord)
+  only after a change or every 30 seconds, and the running game processes for the automatic views are only looked up
+  while game process names are set, from the list game detection read in the last seconds.
+
 - Daily backups are now the state at the end of each day you used EmberDeck (saved at the first save of the next day),
   not the state after the first change of a day; a damaged backup of that day is replaced.
 - A profile setting that is missing altogether (an older or hand-made file) gets its default instead of making the
@@ -358,6 +381,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- The hardware widget showed old values as live when the sensor reading hung. Values older than 10 seconds are now
+  greyed and dated (**Out of date · as of …**).
+- **Sensor status** showed the time of the last update as the last sensor reading.
+- A hardware widget interval of 4 seconds showed new values only every 6 seconds.
+- Standby's optional OLED protection could stay off after a tap on the deck if Windows reported EmberDeck's own
+  full-screen deck as busy; the deck in front now counts as normal.
 - **Mute mic**: when Windows uses a different microphone for calls (communications device, for example a headset for
   Discord or Teams), the tile, the hotkey and the widget builder only muted the default microphone and showed **On**
   while calls still heard the other one. They now mute both and show muted only when both are.

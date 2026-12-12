@@ -69,7 +69,7 @@ portrait changes and arranges the pages automatically again.
 | --- | --- |
 | **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, plain, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
-| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally) |
+| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally). **Show every** (**Anzeige alle**) 2, 4, 6 or 10 seconds only thins out the display; while the card is shown the sensors are measured every 2 seconds. Values older than 10 seconds (a sensor reading that hangs) are greyed and dated |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
@@ -351,7 +351,9 @@ opens them.
   icons**) instead of the taskbar. Click the icon to show or hide the deck; its menu offers **Show EmberDeck**
   (**EmberDeck anzeigen**) and **Quit EmberDeck** (**EmberDeck beenden**). **Minimise** (**Minimieren**) and the
   show/hide hotkey hide the deck there as well, and starting EmberDeck again brings it back. To keep a taskbar button,
-  turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**).
+  turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**). While the deck is hidden or Windows has
+  turned the screens off, EmberDeck updates its data every 10 seconds instead of every 2 and its interface rests;
+  showing it updates at once.
 
 - **Touch:** targets are at least 56 pixels. Swipe down from the top edge for notifications and up from the menu bar
   for the views. In full screen, Windows' own edge swipes are disabled on the panel. Touching the deck leaves your

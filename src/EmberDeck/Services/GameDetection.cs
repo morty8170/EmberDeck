@@ -31,15 +31,21 @@ public sealed partial class GameService
     private DateTimeOffset _scannedGames;
 
     /// <summary>The running game, scanned at most every 3 s. <paramref name="presenting"/>: frames per process in the
-    /// last second (FpsService), used to find the rendering process and unknown fullscreen games.</summary>
-    public RunningGame? Running(IReadOnlyDictionary<int, int> presenting)
+    /// last second (FpsService), used to find the rendering process and unknown fullscreen games; asked only while
+    /// <see cref="FramesNeeded"/> says so (a game runs, or a program covers its screen in the foreground).</summary>
+    public RunningGame? Running(Func<IReadOnlyDictionary<int, int>> presenting)
     {
         if (DateTimeOffset.UtcNow - _scannedGames < TimeSpan.FromSeconds(3)) return _runningGame;
         _scannedGames = DateTimeOffset.UtcNow;
         var known = Known();
         var launched = _launched is { } last && DateTimeOffset.UtcNow - last.At < TimeSpan.FromMinutes(5) ? last.Id : null;
-        var processes = Snapshot(presenting);
+        var processes = Snapshot();
+        var foreground = processes.FirstOrDefault(p => p.Foreground);
+        if (FramesNeeded(_current != null, foreground, Environment.ProcessId) != FrameLevel.None) processes = WithFrames(processes, presenting());
         var detection = Pick(processes, known, _current, launched, RunningSteamApp(), ProcessTitle);
+        // What the frame counter listens to until the next scan: everything for a game, the kernel's flips for a
+        // program in full screen (an unknown game there is noticed), nothing otherwise.
+        Frames = FramesNeeded(detection != null, foreground, Environment.ProcessId);
         // A game that ended may have changed its library entry (last played): read the libraries again.
         if (detection == null && _current != null) _refreshed = default;
         _current = detection;
@@ -48,6 +54,22 @@ public sealed partial class GameService
         var name = processes.FirstOrDefault(p => p.Pid == detection.Pid)?.Name ?? "";
         return _runningGame = new RunningGame(new { game.Id, game.Title, game.Source, artwork = Artwork(game), process = name }, Family(processes, detection));
     }
+
+    /// <summary>The graphics events frame measuring needs after the last scan (FpsService.Want); all until the first.</summary>
+    public FrameLevel Frames { get; private set; } = FrameLevel.Full;
+
+    /// <summary>Frames are needed for a detected game (frame rate, the rendering process) and for a program in the
+    /// foreground that covers its screen (it may be an unknown game; EmberDeck's own deck, browsers and players are not).
+    /// Otherwise nothing renders that could become a game, and neither the system service is asked nor are graphics
+    /// events counted.</summary>
+    internal static FrameLevel FramesNeeded(bool gameDetected, ProcessView? foreground, int ownPid) =>
+        gameDetected ? FrameLevel.Full
+        : foreground is { Window: true, Fullscreen: true } p && p.Pid != ownPid && !NotGameProcesses.Contains(p.Name) && !HelperName.IsMatch(p.Name) ? FrameLevel.Candidate
+        : FrameLevel.None;
+
+    /// <summary>The process list with the frames per process of the last second.</summary>
+    internal static List<ProcessView> WithFrames(List<ProcessView> processes, IReadOnlyDictionary<int, int> presenting) =>
+        presenting.Count == 0 ? processes : [.. processes.Select(p => presenting.TryGetValue(p.Pid, out var fps) ? p with { Fps = fps } : p)];
 
     private GameEntry[]? _knownFrom;
     private GameEntry[] _known = [];
@@ -286,7 +308,8 @@ public sealed partial class GameService
 
     private static readonly ImageCache Images = new(ImageInfo);
 
-    private static List<ProcessView> Snapshot(IReadOnlyDictionary<int, int> presenting)
+    /// <summary>Processes with their windows; frames are added afterwards only when needed (<see cref="WithFrames"/>).</summary>
+    private static List<ProcessView> Snapshot()
     {
         var windows = TopWindows(out var foreground);
         var list = new List<ProcessView>();
@@ -299,7 +322,7 @@ public sealed partial class GameService
                 if (pid <= 4) continue;
                 var (path, created) = Images.Get(pid, name);
                 var window = windows.TryGetValue(pid, out var fullscreen);
-                list.Add(new ProcessView(pid, name, path, created, window, pid == foreground, fullscreen, presenting.TryGetValue(pid, out var fps) ? fps : 0));
+                list.Add(new ProcessView(pid, name, path, created, window, pid == foreground, fullscreen, 0));
             }
             Images.Keep(processes.Select(p => p.Pid).ToHashSet());
         }

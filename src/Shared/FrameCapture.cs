@@ -7,6 +7,12 @@ namespace EmberDeck.Services;
 /// <summary>Frame rate, 1 % and 0.1 % lows (last 30 s), average frame time and the last 120 frame times.</summary>
 public sealed record FrameReading(int Fps, double? Low1, double? Low01, double? FrameTime, float[] Frames);
 
+/// <summary>Which graphics events a frame capture listens to. None: nothing renders that could be a game (no events at
+/// all). Candidate: a program in the foreground covers its screen, so only the kernel's present and flip events are
+/// counted (enough to notice an unknown full-screen game). Full: a game was detected, all three sources for the exact
+/// frame rate and frame times.</summary>
+public enum FrameLevel { None, Candidate, Full }
+
 /// <summary>
 /// Frames per second per process from the graphics stack's ETW events, as PresentMon does: DXGI and D3D9 Present
 /// calls and DxgKrnl present/flip events (the latter also cover Vulkan and OpenGL). Each source is counted per
@@ -31,6 +37,9 @@ internal sealed class FrameCapture : IDisposable
     private readonly System.Threading.Timer _tick;
     private TraceEventSession? _session;
     private volatile bool _disposed;
+    // The sources are switched on the running session (no restart: its permission state and name stay); starts with all.
+    private readonly object _levelGate = new();
+    private FrameLevel _level = FrameLevel.Full;
 
     /// <summary>True while events arrive; false before the session started or after it failed.</summary>
     public bool Running { get; private set; }
@@ -75,17 +84,66 @@ internal sealed class FrameCapture : IDisposable
             Math.Round(frames.TakeLast(Math.Max(1, fps)).Average(), 2), frames.TakeLast(120).ToArray());
     }
 
+    /// <summary>The sources a level listens to.</summary>
+    internal static Guid[] Providers(FrameLevel level) => level switch
+    {
+        FrameLevel.Full => [Dxgi, D3d9, DxgKrnl],
+        FrameLevel.Candidate => [DxgKrnl],
+        _ => [],
+    };
+
+    /// <summary>Sources to switch on (true) or off (false) to go from one level to another; pure, for tests.</summary>
+    internal static (Guid Provider, bool On)[] Changes(FrameLevel from, FrameLevel to)
+    {
+        var before = Providers(from); var after = Providers(to);
+        return [.. after.Where(p => !before.Contains(p)).Select(p => (p, true)), .. before.Where(p => !after.Contains(p)).Select(p => (p, false))];
+    }
+
+    /// <summary>The level the session listens on now.</summary>
+    public FrameLevel Level { get { lock (_levelGate) return _level; } }
+
+    /// <summary>Switches the sources of the running session. False when Windows refused a switch: then all sources stay
+    /// on (frames are never lost because of a level).</summary>
+    public bool Want(FrameLevel level)
+    {
+        lock (_levelGate)
+        {
+            if (level == _level || _disposed || _session == null || !Running) return true;
+            try
+            {
+                foreach (var (provider, on) in Changes(_level, level))
+                    if (on) Enable(_session, provider); else _session.DisableProvider(provider);
+                _level = level;
+                return true;
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
+            {
+                try { foreach (var provider in Providers(FrameLevel.Full)) Enable(_session, provider); _level = FrameLevel.Full; }
+                catch (Exception again) when (again is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { }
+                return false;
+            }
+        }
+    }
+
+    private static void Enable(TraceEventSession session, Guid provider)
+    {
+        if (provider == DxgKrnl) session.EnableProvider(DxgKrnl, TraceEventLevel.Informational, 0x1 | 0x8000000); // Base | Present
+        else session.EnableProvider(provider, TraceEventLevel.Informational);
+    }
+
     private void Run()
     {
         try
         {
-            _session = new TraceEventSession(_sessionName) { StopOnDispose = true };
-            _session.EnableProvider(Dxgi, TraceEventLevel.Informational);
-            _session.EnableProvider(D3d9, TraceEventLevel.Informational);
-            _session.EnableProvider(DxgKrnl, TraceEventLevel.Informational, 0x1 | 0x8000000); // Base | Present
-            _session.Source.AllEvents += OnEvent;
-            Running = true;
-            _session.Source.Process(); // blocks until the session stops
+            TraceEventSession session;
+            lock (_levelGate)
+            {
+                session = _session = new TraceEventSession(_sessionName) { StopOnDispose = true };
+                foreach (var provider in Providers(_level)) Enable(session, provider);
+                session.Source.AllEvents += OnEvent;
+                Running = true;
+            }
+            session.Source.Process(); // blocks until the session stops
         }
         catch (UnauthorizedAccessException) { Denied = true; }
         catch (Exception ex) when (!_disposed) { Error = ex; }
@@ -145,6 +203,7 @@ internal sealed class FrameCapture : IDisposable
     {
         _disposed = true;
         _tick.Dispose();
-        try { _session?.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { }
+        lock (_levelGate)
+            try { _session?.Dispose(); } catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { }
     }
 }

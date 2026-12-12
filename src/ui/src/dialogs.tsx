@@ -104,6 +104,9 @@ import { securityHint } from "./security";
 const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren"), powerplan: msg("Energieplan") });
 import { ActionPicker, CustomWidgetEditor } from "./CustomWidget";
 import { sampleCustom } from "./custom";
+import { sensorDisplaySeconds, sensorDisplaySteps } from "./sensorDisplay";
+import { useDemand } from "./featureHooks";
+import { useHaCatalog } from "./haInterest";
 import {BackgroundArt, backgroundCatalog, type BackgroundId} from "./Backgrounds";
 import {BrandMark} from "./Splash";
 import {resolveDecor} from "./themePacks";
@@ -532,9 +535,11 @@ export function WidgetSettings({
             onChange={(display) => setDraft({ ...draft, display })} />
           <Toggle label={t("Modellnamen zeigen")} detail={t("Prozessor, Grafikkarte und Arbeitsspeicher mit Namen, etwa „Ryzen 7 7800X3D“, „RTX 4070“ oder „32 GB DDR5-6000“. Kleine Karten kürzen den Namen. Aus: nur CPU, GPU und RAM.")}
             checked={draft.hardwareNames ?? true} onChange={(hardwareNames) => setDraft({ ...draft, hardwareNames: hardwareNames ? undefined : false })} />
+          <ChoiceChips label={t("Anzeige alle")} value={sensorDisplaySeconds(draft.pollSeconds)}
+            options={sensorDisplaySteps.map((s) => [s, `${s} s`] as const)}
+            onChange={(pollSeconds) => setDraft({ ...draft, pollSeconds })} />
+          <p className="muted">{t("Nur die Anzeige: Gemessen wird mit jeder Aktualisierung (etwa alle 2 Sekunden), solange die Karte zu sehen ist.")}</p>
           <div className="form-row">
-            <Stepper label={t("Intervall")} unit="s" value={draft.pollSeconds ?? 2} min={2} max={60}
-              onChange={(pollSeconds) => setDraft({ ...draft, pollSeconds: pollSeconds ?? 2 })} />
             <Stepper label={t("Warnschwelle")} value={draft.warning} min={0} max={200} step={5} offLabel="Aus" start={80}
               onChange={(warning) => setDraft({ ...draft, warning })} />
           </div>
@@ -737,9 +742,11 @@ export function Stepper({ label, value, min, max, step = 1, unit = "", onChange,
 }
 /** Multi-select of controllable Home Assistant entities with search and order. */
 function HomeEntityPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
-  const snapshot = useSnapshotOf("haControls", "haStatus");
+  const snapshot = useSnapshotOf("haStatus");
+  // Every controllable entity (the live data carries only those widgets show).
+  const catalog = useHaCatalog();
   const [search, setSearch] = useState("");
-  const all = (snapshot.haControls ?? []).filter((c) => c.domain !== "calendar");
+  const all = catalog.filter((c) => c.domain !== "calendar");
   const domainName: Record<string, string> = { light: t("Licht"), switch: t("Schalter"), input_boolean: t("Helfer"), fan: t("Ventilator"), scene: t("Szene"), script: t("Skript") };
   if (snapshot.haStatus !== "Verbunden") return <>
     <p className="info-box">{t("Home Assistant ist nicht verbunden. Zuerst unter Einstellungen → Home Assistant verbinden.")}</p>
@@ -1844,6 +1851,8 @@ const haTestScript = `emberdeck_test:
 type IntegrationStatus ={ games: { steamGridDb: boolean; invalidKey?: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
 function IntegrationSettings() {
   const { run, toast } = useDeckActions();
+  // The Discord status here stays current (the host checks Discord only while something shows it).
+  useDemand("discord");
   const snapshot = useSnapshotOf("discord");
   const [status, setStatus] = useState<IntegrationStatus>();
   const [busy, setBusy] = useState(false);

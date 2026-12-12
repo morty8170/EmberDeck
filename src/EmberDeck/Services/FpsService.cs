@@ -86,8 +86,22 @@ public sealed class FpsService : IDisposable
     /// <summary>True when only the Windows group would make measuring possible (installation just for one user).</summary>
     public bool NeedsPermission => Source == null && LocalDenied;
 
-    /// <summary>Frames per process id in the last second (empty while measuring is not possible).</summary>
+    /// <summary>Frames per process id in the last second (empty while measuring is not possible). Game detection asks only
+    /// while a program covers its screen in the foreground or a game runs (GameService.Frames), so the system service is
+    /// not asked every update and can stop its own measurement while nothing renders full screen.</summary>
     public IReadOnlyDictionary<int, int> Presenting => LocalRunning ? _local!.Presenting : AskService([])?.Presenting ?? new Dictionary<int, int>();
+
+    private bool _levelRefusedLogged;
+    /// <summary>The graphics events the in-process measurement listens to (see <see cref="FrameLevel"/>): none while
+    /// nothing could be a game, the kernel's flips while a program covers its screen, everything while a game runs. The
+    /// system service decides for itself (it stops a minute after the last request).</summary>
+    public void Want(FrameLevel level)
+    {
+        if (_local is not { Running: true } local || local.Want(level) || _levelRefusedLogged) return;
+        _levelRefusedLogged = true;
+        // Log only: Windows refused switching the sources, all of them stay on.
+        Log.Warn("fps-level", new InvalidOperationException(), "refused, all sources stay on");
+    }
 
     /// <summary>Reading of the game process (among <paramref name="pids"/>) that renders most.</summary>
     public FrameReading? Measure(IReadOnlyCollection<int> pids) => pids.Count == 0 ? null : LocalRunning ? _local!.Measure(pids) : AskService(pids)?.Reading;

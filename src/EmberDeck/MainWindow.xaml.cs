@@ -54,7 +54,9 @@ public partial class MainWindow : Window
     private readonly HomeAssistantService _ha;
     private readonly CodexAdapter _codex;
     private readonly ClaudeAdapter _claude;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer _timer = new() { Interval = HostSchedule.Visible };
+    // Panel placement and the taskbar keep a 2-second check of their own, also while the update runs slower (hidden deck).
+    private readonly DispatcherTimer _placement = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly string[] _args;
     private bool _polling, _closed;
     private bool _agentProbe;
@@ -101,7 +103,15 @@ public partial class MainWindow : Window
         // with the next 2-second poll.
         var agentPatch = new Coalescer(TimeSpan.FromMilliseconds(300), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot() }); }));
         _codex.Changed += agentPatch.Signal; _claude.Changed += agentPatch.Signal;
-        _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
+        // Each change counts a version, so the regular update rebuilds these parts only after a change (PollCarry).
+        _codex.Changed += () => Interlocked.Increment(ref _agentVersion); _claude.Changed += () => Interlocked.Increment(ref _agentVersion);
+        // Home Assistant bundles its control changes itself (HomeAssistantService.ControlsBatch, 250 ms): one patch per
+        // bundle, with only the entities widgets show.
+        _ha.ControlsChanged += () =>
+        {
+            Interlocked.Increment(ref _haVersion);
+            Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest) }); });
+        };
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
@@ -118,13 +128,18 @@ public partial class MainWindow : Window
             LauncherService.BeforeKeys = () => _focus?.GiveBackForeground() == true;
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
             if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
+            // Screens turned off by Windows count like a hidden deck (WM_POWERBROADCAST, see DisplayPower).
+            _displayPower = DisplayPower.Register(handle);
         };
         _timer.Tick += async (_, _) => await PollAsync();
+        _placement.Tick += (_, _) => KeepPlaced();
+        StateChanged += (_, _) => UpdateDeckVisibility();
+        IsVisibleChanged += (_, _) => UpdateDeckVisibility();
         SystemEvents.DisplaySettingsChanged += DisplayChanged;
         SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
-            _closed = true; _timer.Stop(); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
+            _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
@@ -161,7 +176,7 @@ public partial class MainWindow : Window
             Close(); Application.Current.Shutdown();
             return;
         }
-        RestoreDisplay(); _timer.Start();
+        RestoreDisplay(); KeepPlaced(); _started = true; _timer.Start(); _placement.Start(); UpdateDeckVisibility();
         try { await PollAsync(); }
         catch (Exception ex) { Log.Error("startup-poll", ex); }
         ConnectAgentsAsync(true).Forget("agents-connect");
@@ -287,6 +302,11 @@ public partial class MainWindow : Window
         // New scaling or resolution: check the full-screen bounds right away (after WPF has handled the message), not
         // only with the next update.
         if (message is DpiChanged or DisplayChange) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => KeepOnPanel());
+        if (message == DisplayPower.WmPowerBroadcast && DisplayPower.Read(wParam, lParam) is { } screensOn)
+        {
+            _displayOff = !screensOn;
+            Dispatcher.BeginInvoke(UpdateDeckVisibility);
+        }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
         if (message == EndSession && wParam != IntPtr.Zero)
         {
@@ -314,23 +334,41 @@ public partial class MainWindow : Window
         var pollStart = _generation;
         try
         {
-            // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
-            Try("taskbar", ApplyTaskbar);
-            // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
-            var monitors = Try("monitors", () => MonitorService.Read(), null);
-            if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
             // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
             // (until 0.23 a hanging part froze everything and "Windows-Daten sind veraltet" appeared).
-            var sensors = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
-            _lastSensors = sensors;
-            Try("sensor-warnings", () => _notifications.CheckSensors(sensors, _profile));
+            // Sensors follow every update only while something shows them, otherwise every 15 s for the warnings.
+            var sensorsShown = _demand.Active("sensors");
+            if (HostSchedule.SensorsDue(_sensorsTried, DateTimeOffset.UtcNow, sensorsShown))
+            {
+                _sensorsTried = DateTimeOffset.UtcNow;
+                var read = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
+                if (!ReferenceEquals(read, _lastSensors))
+                {
+                    _lastSensors = read; _sensorsAt = DateTimeOffset.UtcNow;
+                    Try("sensor-warnings", () => _notifications.CheckSensors(read, _profile));
+                }
+            }
+            var sensors = _lastSensors;
             // Each part on its own: one that throws keeps its field empty (and is logged) instead of ending this update.
             var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = Stale("sensors") ? "Die Sensoren antworten nicht." : _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["hardwareNames"] = HardwareNames.Current is { } hardwareNames ? JsonOptions.Node(hardwareNames) : null, ["oledActive"] = _oled.Active, ["monitors"] = JsonOptions.Node(_lastMonitors), ["haStatus"] = _ha.Status };
+            // Age of the sensor values (last successful reading) and whether shown values are older than 10 s.
+            state["sensorsAt"] = _sensorsAt == default ? null : _sensorsAt.ToUnixTimeMilliseconds();
+            state["sensorsStale"] = HostSchedule.SensorsStale(_sensorsAt, DateTimeOffset.UtcNow, sensorsShown);
             state["dashboardDeviceName"] = Try("screen", () => System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, null);
             state["haCheck"] = Try("ha-check", () => JsonOptions.Node(_ha.LastCheck), null);
-            state["haControls"] = Try("ha-controls", () => _ha.ControlsSnapshot(), null);
-            state["codex"] = Try("codex", () => _codex.Snapshot(), null);
-            state["claude"] = Try("claude", () => _claude.Snapshot(), null);
+            // Parts that report their changes are built again only after a change (or every 30 s); otherwise the part of
+            // the last update is kept as it is (no copy, not serialised again to compare).
+            var carried = new List<string>();
+            void Part(string key, string area, long version, bool always, Func<JsonNode?> build)
+            {
+                if (!always && !_carry.Due(key, version, DateTimeOffset.UtcNow) && _snapshot is JsonObject previous && previous.ContainsKey(key)) { carried.Add(key); return; }
+                try { state[key] = build(); _carry.Built(key, version, DateTimeOffset.UtcNow); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + area, ex); state[key] = null; }
+            }
+            // While Home Assistant is disconnected the switches empty themselves after 30 s: built every update then.
+            Part("haControls", "ha-controls", Interlocked.Read(ref _haVersion), _ha.DisconnectedAt != null, () => _ha.ControlsSnapshot(_haInterest));
+            Part("codex", "codex", Interlocked.Read(ref _agentVersion), false, () => _codex.Snapshot());
+            Part("claude", "claude", Interlocked.Read(ref _agentVersion), false, () => _claude.Snapshot());
             state["update"] = Try("update", () => _updates.Snapshot(), null);
             // Core Audio off the UI thread (thread pool = MTA), with the same time limit and single run as the sensors.
             // Current() reads Windows again only after a reported change or every 30 s (safety net), else the cached state.
@@ -349,10 +387,17 @@ public partial class MainWindow : Window
             if (state["media"] is JsonNode playingNow) _music.Remember(playingNow); state["mediaLast"] = _music.Last;
             // Off the UI thread: frames may come from the EmberDeck service over a local pipe.
             var (running, fps) = await BoundedAsync("game", _gameRead is { IsCompleted: false } ? _gameRead
-                : _gameRead = Task.Run<(RunningGame?, FrameReading?)>(() => { var game = _games.Running(_fps.Presenting); return (game, game == null ? null : _fps.Measure(game.Pids)); }), (null, null));
+                : _gameRead = Task.Run<(RunningGame?, FrameReading?)>(() =>
+                {
+                    // Frames only while a game runs or a program covers its screen (GameService.Frames): no graphics
+                    // events and no question to the system service otherwise.
+                    var game = _games.Running(() => _fps.Presenting);
+                    _fps.Want(_games.Frames);
+                    return (game, game == null ? null : _fps.Measure(game.Pids));
+                }), (null, null));
             if (running != null) state["game"] = JsonOptions.Node(running.Info);
             state["fps"] = JsonOptions.Node(new { value = fps?.Fps, low1 = fps?.Low1, low01 = fps?.Low01, frameTime = fps?.FrameTime, frames = fps?.Frames.Select(f => Math.Round(f, 1)), status = _fps.Status, needsPermission = _fps.NeedsPermission, source = _fps.Source });
-            state["discord"] = Try("discord", () => _discordConnection.Snapshot(), null);
+            Part("discord", "discord", Interlocked.Read(ref _discordVersion), false, () => _discordConnection.Snapshot());
             state["discordSpeaking"] = Try("discord-speaking", () => _discordConnection.Speaking(), null);
             // Network only while something shows it (network widget, ping, built widget), off the UI thread.
             if (_demand.Active("network") || _network.Wanted(DateTimeOffset.UtcNow))
@@ -361,7 +406,8 @@ public partial class MainWindow : Window
                 if (network != null) state["network"] = JsonOptions.Node(network);
                 else if (_snapshot["network"] is JsonNode lastNetwork && !Stale("network")) state["network"] = lastNetwork.DeepClone();
             }
-            if (!_discordProbe) ProbeDiscordAsync().Forget("discord-probe");
+            // Discord's voice state comes by events; it is read again only while something needs it (every 30 s).
+            if (!_discordProbe && HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted())) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);
             state["activity"] = activity == null ? _snapshot["activity"]?.DeepClone() : JsonOptions.Node(activity);
             if (Stale("activity")) state["activityStale"] = true;
@@ -372,7 +418,8 @@ public partial class MainWindow : Window
             // A push (media, audio, Discord, Home Assistant) that arrived while this update was reading is newer than
             // what the update read: keep it instead of sending the older value back.
             KeepNewerPatches(state, _snapshot, _patchedAt, pollStart);
-            _snapshot = state; EmitState(state);
+            var unchanged = PollCarry.Carry(state, _snapshot, carried);
+            _snapshot = state; EmitState(state, unchanged);
             if (_security.Due) _security.TickAsync().Forget("security-check");
             // Agents only while something shows them or an own task runs (no Codex/Claude process every minute otherwise).
             if (AgentSchedule.ProbeDue(DateTimeOffset.UtcNow, _lastAgentProbe, _demand.Active("agents"), _codex.HasActiveWork() || _claude.HasActiveWork())) ConnectAgentsAsync().Forget("agents-connect");
@@ -384,6 +431,7 @@ public partial class MainWindow : Window
         finally { _polling = false; if (_closed) _hardware.Dispose(); }
     }
     private Task<SensorReading[]>? _sensorRead;
+    private DateTimeOffset _sensorsTried, _sensorsAt;
     private Task<(RunningGame? Game, FrameReading? Fps)>? _gameRead;
     private Task<object?>? _activityRead, _networkRead, _storageRead;
     private Task<JsonNode?>? _audioRead;
@@ -478,6 +526,8 @@ public partial class MainWindow : Window
         // checks the agents at once (unless that just happened, e.g. on start).
         if (first) _ = Dispatcher.BeginInvoke(() => PollAsync().Forget("poll"));
         if (first && topic == "agents" && DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(10)) _ = Dispatcher.BeginInvoke(() => ConnectAgentsAsync(true).Forget("agents-connect"));
+        // Showing Discord reads its state at once (it may have started meanwhile) and pushes it.
+        if (first && topic == "discord") _ = Dispatcher.BeginInvoke(() => PushDiscordAsync().Forget("discord-push"));
         return true;
     }
     /// <summary>Opens a text channel in the Discord app itself (answering happens there).</summary>
@@ -545,22 +595,29 @@ public partial class MainWindow : Window
         foreach (var (key, at) in patchedAt)
             if (at > since && known.ContainsKey(key)) state[key] = known[key]?.DeepClone();
     }
-    private void EmitState(JsonObject state)
+    /// <param name="unchanged">Parts kept from the last update unchanged (PollCarry): not serialised again to compare.</param>
+    private void EmitState(JsonObject state, IReadOnlySet<string> unchanged)
     {
         if (!_fullSent)
         {
             foreach (var (key, value) in state) _sent[key] = value?.ToJsonString() ?? "null";
             _fullSent = true; Emit("snapshot", state); return;
         }
-        var delta = new JsonObject();
-        foreach (var (key, value) in state)
-        {
-            var json = value?.ToJsonString() ?? "null";
-            if (_sent.TryGetValue(key, out var old) && old == json) continue;
-            _sent[key] = json; delta[key] = value?.DeepClone();
-        }
-        foreach (var key in _sent.Keys.Where(k => !state.ContainsKey(k)).ToList()) { _sent.Remove(key); delta[key] = null; }
-        Emit("delta", delta);
+        Emit("delta", PollCarry.Delta(state, _sent, unchanged));
+    }
+    private readonly PollCarry _carry = new();
+    private long _haVersion, _agentVersion, _discordVersion;
+    /// <summary>The Home Assistant entities widgets show ("ha.watch"); null until the interface said so (then all go out).</summary>
+    private HashSet<string>? _haInterest;
+    /// <summary>The entities widgets show (home switches, built widgets with a Home Assistant value): only they and the
+    /// calendars go out with every change instead of every controllable entity of the installation. The pickers ask for
+    /// the full list with "ha.controls".</summary>
+    private object WatchEntities(JsonNode args)
+    {
+        _haInterest = HomeAssistantService.Interest(args["entities"]);
+        Interlocked.Increment(ref _haVersion);
+        Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest) });
+        return true;
     }
     /// <summary>Pushes changed top-level keys right away ("patch") and records them as sent, so the next 2-second update
     /// does not send the same values a second time (until 0.23 every media push was repeated by the next poll). Keys
@@ -635,6 +692,10 @@ public partial class MainWindow : Window
     }
     private async Task<object> ResumeMusicAsync() { var result = await _music.ResumeAsync(_media); PushMediaAsync().Forget("media-push"); return result; }
     private bool _discordPushing, _discordPushAgain;
+    private DateTimeOffset _discordReadAt;
+    /// <summary>Something shows Discord (demand "discord": widget, view, built widget, settings and status pages, the
+    /// automatic Discord view) or its text channels are on (mentions become notices).</summary>
+    private bool DiscordWanted() => _demand.Active("discord") || _discordConnection.TextEnabled;
     private async Task PushDiscordAsync()
     {
         if (_closed) return;
@@ -645,19 +706,29 @@ public partial class MainWindow : Window
             do
             {
                 _discordPushAgain = false;
+                _discordReadAt = DateTimeOffset.UtcNow;
                 var state = await _discordConnection.ReadAsync();
+                Interlocked.Increment(ref _discordVersion);
                 Patch(new JsonObject { ["discord"] = state, ["discordSpeaking"] = _discordConnection.Speaking() });
             } while (_discordPushAgain && !_closed);
         }
         catch (Exception ex) { Log.Error("discord-push", ex); }
         finally { _discordPushing = false; }
     }
+    /// <summary>New or removed Discord application: connect (or show the new status) at once instead of with the next check.</summary>
+    private async Task<object> ConfigureDiscordAsync(JsonNode args)
+    {
+        var result = await _discordConnection.ConfigureAsync(args);
+        Interlocked.Increment(ref _discordVersion);
+        PushDiscordAsync().Forget("discord-push");
+        return result;
+    }
     private async Task ProbeDiscordAsync()
     {
-        _discordProbe = true;
+        _discordProbe = true; _discordReadAt = DateTimeOffset.UtcNow;
         try { await _discordConnection.ReadAsync(); }
         catch (Exception ex) { Log.Error("discord", ex); }
-        finally { _discordProbe = false; }
+        finally { _discordProbe = false; Interlocked.Increment(ref _discordVersion); }
     }
     private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -749,6 +820,8 @@ public partial class MainWindow : Window
                 "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
                 "ha.call" => await _ha.CallAsync(args),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
+                "ha.watch" => WatchEntities(args),
+                "ha.controls" => _ha.ControlsSnapshot(),
                 "display.apply" => ApplyDisplay(args),
                 "display.brightness" => await (args["value"] is JsonValue brightness
                     ? MonitorService.BrightnessChanges.SetAsync(args["id"]!.GetValue<string>(), brightness.GetValue<uint>())
@@ -758,7 +831,7 @@ public partial class MainWindow : Window
                 "system.open" => OpenSystem(args),
                 "system.keyboard" => OpenKeyboard(),
                 "discord.action" => await DiscordActionAsync(args),
-                "discord.configure" => await _discordConnection.ConfigureAsync(args),
+                "discord.configure" => await ConfigureDiscordAsync(args),
                 "games.configure" => await _games.ConfigureAsync(args),
                 "games.library" => await Task.Run(_games.Library),
                 "games.cover" => await Task.Run(() => _games.CoverAsync(args["id"]!.GetValue<string>())),
@@ -1131,6 +1204,37 @@ public partial class MainWindow : Window
     /// hidden instead; the notification-area icon, the hotkey or starting EmberDeck again bring it back.</summary>
     private void HideDeck() { if (TaskbarButton) WindowState = WindowState.Minimized; else Hide(); }
     private void Reveal() { if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; }
+    private bool _started, _displayOff, _deckWasHidden;
+    private IntPtr _displayPower;
+    /// <summary>Hidden deck (notification area, minimised) or screens Windows turned off: the update runs every 10 s and
+    /// the page is told it is hidden (the embedded browser reports document.hidden), so its timers, demand readers, ping
+    /// and decoration rest. Showing it again makes it visible and updates at once. On battery the update runs every 5 s.</summary>
+    private void UpdateDeckVisibility()
+    {
+        if (_closed || !_started) return;
+        var hidden = DeckHidden || _displayOff;
+        var interval = HostSchedule.PollInterval(hidden, OnBattery());
+        if (_timer.Interval != interval) _timer.Interval = interval;
+        var visibility = hidden ? Visibility.Hidden : Visibility.Visible;
+        if (Browser.Visibility != visibility) Browser.Visibility = visibility;
+        if (_deckWasHidden && !hidden) PollAsync().Forget("poll");
+        _deckWasHidden = hidden;
+    }
+    private static bool OnBattery()
+    {
+        try { return System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+    /// <summary>The panel stays free: Explorer re-creates its taskbars after a restart or display change, and Windows can
+    /// change the window's bounds (see <see cref="KeepOnPanel"/>). Every 2 s, independent of the update's pace.</summary>
+    private void KeepPlaced()
+    {
+        if (_closed) return;
+        Try("taskbar", ApplyTaskbar);
+        // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
+        var monitors = Try("monitors", () => MonitorService.Read(), null);
+        if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
+    }
     public void ShowDeck(bool activate)
     {
         ShowActivated = activate; Reveal(); RestoreDisplay();
@@ -1182,7 +1286,12 @@ public partial class MainWindow : Window
 
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall(); Emit("monitors", MonitorService.Read()); });
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync()); }
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync());
+        // Charger plugged in or pulled: the update's pace follows (5 s on battery).
+        else if (e.Mode == PowerModes.StatusChange) Dispatcher.BeginInvoke(UpdateDeckVisibility);
+    }
     /// <summary>Back from standby or hibernation: everything that may not have survived is checked in one place. The
     /// window goes back onto its panel, the agents reconnect, a failed update check is tried again soon, the cursor
     /// guard's mouse hook is set again (Windows may have dropped it), a frame-rate measurement that ended is started

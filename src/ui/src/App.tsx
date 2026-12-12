@@ -30,7 +30,7 @@ import { useEditSession } from "./editSession";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
 import {Wallpaper, useImageColor} from "./Wallpaper";
 import {startDecorThrottle, type DecorThrottle} from "./decorThrottle";
-import {useDecorAutoPause, usePageVisible} from "./featureHooks";
+import {useDecorAutoPause, useDemand, usePageVisible} from "./featureHooks";
 import {measureGlassQuality} from "./glass";
 import {appearanceFor} from "./themes";
 import {paletteVars, resolveDecor} from "./themePacks";
@@ -69,6 +69,8 @@ import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget }
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
 import { hasTimeTrigger } from "./modeTriggers";
+import { discordForAutoMode } from "./hostInterest";
+import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
 import { autoTextScale, uid } from "./profile";
@@ -126,8 +128,9 @@ function ToastHost() {
 
 /** Sensor status dialog (menu "Sensorstatus"): reads the sensors itself, so only it follows the 2-second updates. */
 function HardwareDialog({ onClose }: { onClose: () => void }) {
-  const snapshot = useSnapshotOf("time", "cpuTemperatureIssue", "sensors");
-  return <Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={onClose}><h3>{t("CPU-Temperatur")}</h3>{snapshot.time&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.time).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>;
+  useDemand("sensors");
+  const snapshot = useSnapshotOf("sensorsAt", "cpuTemperatureIssue", "sensors");
+  return <Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={onClose}><h3>{t("CPU-Temperatur")}</h3>{snapshot.sensorsAt&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.sensorsAt).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>;
 }
 
 export default function App() {
@@ -292,6 +295,10 @@ export default function App() {
   const widget = page.widgets.find((w) => w.id === widgetId);
   const activeRequest = requests.find((r) => r.key === requestKey);
   const pending = requests.filter((r) => !r.stale).length;
+  // The automatic Discord view needs the voice state, so the host keeps checking it while that rule can apply.
+  useDemand("discord", discordForAutoMode(profile.settings));
+  // Home Assistant: the host sends only the entities widgets show (and the calendars).
+  useHaWatch(profile);
   useEffect(() => {
     if (editing) return;
     if (!profile.settings.autoMode) { if (manualActivity !== null) setManualActivity(null); return; }
