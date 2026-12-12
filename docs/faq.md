@@ -33,7 +33,9 @@ of getting an invented value. See [hardware sensors](integrations.md#hardware-se
 EmberDeck pauses particles, decorative animation and video or web wallpapers while you play and in Standby; a web
 wallpaper then shows its preview picture. The motion also pauses on battery and after five minutes without input at
 the PC. On a PC whose frame rate stays low, the cards switch to simple glass by themselves (**Settings → Themes**
-says so and offers the full glass again). How much it costs depends on your PC, your theme and the background (a
+says so and offers the full glass again). Sensors are read every 2 seconds only while something shows them (otherwise
+every 15 seconds for the warnings), and while the deck is hidden or the screens are off EmberDeck updates every
+10 seconds. How much it costs depends on your PC, your theme and the background (a
 video wallpaper costs more than a drawn scene). If you notice an impact, choose a calm theme, reduce animations in
 **Appearance**, or use a drawn background. A systematic measurement of the effect on frame rates has not been
 published yet.

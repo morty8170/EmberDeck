@@ -50,11 +50,16 @@
 | Low | GitHub without a token: 60 requests per hour for the whole internet connection | EmberDeck caches and shows the remaining requests; several repositories with short intervals can reach the limit. The download history starts the day a repository is added |
 | Medium | Discord streams on the panel need Discord's own pop-out window | EmberDeck can only move the window Discord opens with "Pop out" (it cannot show a stream itself). Window detection and moving were checked against Discord's real windows (overlay and minimised main window are handled), but not yet with a live stream pop-out |
 | Medium | Audio change notifications, the mute of a separate call microphone and apps on other outputs only tested with fakes | Built on Windows' Core Audio notifications and unit-tested without touching real devices; not yet tried with two microphones (default and communications) or an app routed to a second output. If Windows' notifications cannot be subscribed, EmberDeck reads audio every 2 seconds as before |
+| Low | The slower update while hidden or with the screens off only tested with fakes | The pace (2 s shown, 5 s on battery, 10 s hidden), the screen-state message and the sensor schedule are unit-tested; that the embedded browser reports the page as hidden while EmberDeck is minimised or the screens are off, and the screen-state message on a real panel, have not been seen live yet. A panel switched off at its own button is not reported by Windows and keeps the normal pace while it stays connected |
 | Medium | Audio profiles only tested with fakes | Applying a profile (output, microphone, device and app volumes, skipping missing devices) is unit-tested against a simulated audio state, not yet with real devices. Switching the default device uses the same undocumented Windows interface as the device buttons. A device is found by its Windows ID, else by its exact name; a renamed device after a driver change is reported as not found. App volumes reach only apps that have an audio session at that moment. Audio profiles are not yet available as a step of a shortcut action chain |
 | Low | Games of launchers other than Steam: only installed games | GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games do not give other programs a list of owned games; Battle.net, EA app and Rockstar Games were not installed on the reference PC and are tested with fixtures only. EA app and Battle.net games start through a guessed file (confirmed once), not through the launchers' own start links, because EmberDeck does not know their product ids |
 
 ## Fixed
 
+- Unreleased: The hardware widget showed old values as live when the sensor reading hung; values older than 10 s are
+  now greyed and dated. **Sensor status** showed the update time instead of the last sensor reading.
+- Unreleased: EmberDeck read every source every 2 seconds also while it was hidden or the screens were off, and
+  sensors every 2 seconds without anything showing them.
 - Unreleased: **Mute mic** only muted the default microphone; a different communications microphone (used by Discord
   or Teams) stayed open while the tile showed muted.
 - Unreleased: The live frequency bars stayed flat after the default output changed, until they were hidden once.

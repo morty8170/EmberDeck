@@ -579,8 +579,19 @@ export interface Snapshot {
    * (e.g. "DDR5-6000"). The graphics card's name comes with its sensors. */
   hardwareNames?: { cpu?: string | null; memory?: string | null } | null;
   time?: string;
+  /** Sensor readings. While something shows them (demand "sensors": hardware card, Gaming view, sensor status, a built
+   * widget with a sensor) the host reads them with every update (2 s, 5 s on battery); otherwise every 15 s for the
+   * warnings. */
   sensors: Sensor[];
+  /** Why sensors are missing (German host text, shown through t()): some hardware sensors are not accessible, or
+   * "Die Sensoren antworten nicht." after three updates in a row in which the reading hung or failed. */
   sensorError?: string;
+  /** Unix time in ms of the last successful sensor reading (missing before the first): the age of `sensors`. */
+  sensorsAt?: number | null;
+  /** True while sensors are shown (demand "sensors") and the newest successful reading is older than 10 s (a reading
+   * that hangs or fails): the values are old and are shown greyed with their time. Never true while nothing shows
+   * sensors (they are read slowly on purpose then). */
+  sensorsStale?: boolean;
   /** The activity reading (foreground, idle time) did not answer three updates in a row; the values are old. */
   activityStale?: boolean;
   audio?: { devices: AudioDevice[]; sessions: AudioSession[] };

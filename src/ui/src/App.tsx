@@ -30,7 +30,7 @@ import { useEditSession } from "./editSession";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
 import {Wallpaper, useImageColor} from "./Wallpaper";
 import {startDecorThrottle, type DecorThrottle} from "./decorThrottle";
-import {useDecorAutoPause, usePageVisible} from "./featureHooks";
+import {useDecorAutoPause, useDemand, usePageVisible} from "./featureHooks";
 import {measureGlassQuality} from "./glass";
 import {appearanceFor} from "./themes";
 import {paletteVars, resolveDecor} from "./themePacks";
@@ -125,8 +125,9 @@ function ToastHost() {
 
 /** Sensor status dialog (menu "Sensorstatus"): reads the sensors itself, so only it follows the 2-second updates. */
 function HardwareDialog({ onClose }: { onClose: () => void }) {
-  const snapshot = useSnapshotOf("time", "cpuTemperatureIssue", "sensors");
-  return <Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={onClose}><h3>{t("CPU-Temperatur")}</h3>{snapshot.time&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.time).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>;
+  useDemand("sensors");
+  const snapshot = useSnapshotOf("sensorsAt", "cpuTemperatureIssue", "sensors");
+  return <Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={onClose}><h3>{t("CPU-Temperatur")}</h3>{snapshot.sensorsAt&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.sensorsAt).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>;
 }
 
 export default function App() {

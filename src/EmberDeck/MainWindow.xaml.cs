@@ -54,7 +54,9 @@ public partial class MainWindow : Window
     private readonly HomeAssistantService _ha;
     private readonly CodexAdapter _codex;
     private readonly ClaudeAdapter _claude;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer _timer = new() { Interval = HostSchedule.Visible };
+    // Panel placement and the taskbar keep a 2-second check of their own, also while the update runs slower (hidden deck).
+    private readonly DispatcherTimer _placement = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly string[] _args;
     private bool _polling, _closed;
     private bool _agentProbe;
@@ -118,13 +120,18 @@ public partial class MainWindow : Window
             LauncherService.BeforeKeys = () => _focus?.GiveBackForeground() == true;
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
             if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
+            // Screens turned off by Windows count like a hidden deck (WM_POWERBROADCAST, see DisplayPower).
+            _displayPower = DisplayPower.Register(handle);
         };
         _timer.Tick += async (_, _) => await PollAsync();
+        _placement.Tick += (_, _) => KeepPlaced();
+        StateChanged += (_, _) => UpdateDeckVisibility();
+        IsVisibleChanged += (_, _) => UpdateDeckVisibility();
         SystemEvents.DisplaySettingsChanged += DisplayChanged;
         SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
-            _closed = true; _timer.Stop(); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
+            _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
@@ -161,7 +168,7 @@ public partial class MainWindow : Window
             Close(); Application.Current.Shutdown();
             return;
         }
-        RestoreDisplay(); _timer.Start();
+        RestoreDisplay(); KeepPlaced(); _started = true; _timer.Start(); _placement.Start(); UpdateDeckVisibility();
         try { await PollAsync(); }
         catch (Exception ex) { Log.Error("startup-poll", ex); }
         ConnectAgentsAsync(true).Forget("agents-connect");
@@ -287,6 +294,11 @@ public partial class MainWindow : Window
         // New scaling or resolution: check the full-screen bounds right away (after WPF has handled the message), not
         // only with the next update.
         if (message is DpiChanged or DisplayChange) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => KeepOnPanel());
+        if (message == DisplayPower.WmPowerBroadcast && DisplayPower.Read(wParam, lParam) is { } screensOn)
+        {
+            _displayOff = !screensOn;
+            Dispatcher.BeginInvoke(UpdateDeckVisibility);
+        }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
         if (message == EndSession && wParam != IntPtr.Zero)
         {
@@ -314,18 +326,26 @@ public partial class MainWindow : Window
         var pollStart = _generation;
         try
         {
-            // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
-            Try("taskbar", ApplyTaskbar);
-            // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
-            var monitors = Try("monitors", () => MonitorService.Read(), null);
-            if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
             // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
             // (until 0.23 a hanging part froze everything and "Windows-Daten sind veraltet" appeared).
-            var sensors = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
-            _lastSensors = sensors;
-            Try("sensor-warnings", () => _notifications.CheckSensors(sensors, _profile));
+            // Sensors follow every update only while something shows them, otherwise every 15 s for the warnings.
+            var sensorsShown = _demand.Active("sensors");
+            if (HostSchedule.SensorsDue(_sensorsTried, DateTimeOffset.UtcNow, sensorsShown))
+            {
+                _sensorsTried = DateTimeOffset.UtcNow;
+                var read = await BoundedAsync("sensors", _sensorRead is { IsCompleted: false } ? _sensorRead : _sensorRead = Task.Run(_hardware.Read), _lastSensors);
+                if (!ReferenceEquals(read, _lastSensors))
+                {
+                    _lastSensors = read; _sensorsAt = DateTimeOffset.UtcNow;
+                    Try("sensor-warnings", () => _notifications.CheckSensors(read, _profile));
+                }
+            }
+            var sensors = _lastSensors;
             // Each part on its own: one that throws keeps its field empty (and is logged) instead of ending this update.
             var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = Stale("sensors") ? "Die Sensoren antworten nicht." : _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["hardwareNames"] = HardwareNames.Current is { } hardwareNames ? JsonOptions.Node(hardwareNames) : null, ["oledActive"] = _oled.Active, ["monitors"] = JsonOptions.Node(_lastMonitors), ["haStatus"] = _ha.Status };
+            // Age of the sensor values (last successful reading) and whether shown values are older than 10 s.
+            state["sensorsAt"] = _sensorsAt == default ? null : _sensorsAt.ToUnixTimeMilliseconds();
+            state["sensorsStale"] = HostSchedule.SensorsStale(_sensorsAt, DateTimeOffset.UtcNow, sensorsShown);
             state["dashboardDeviceName"] = Try("screen", () => System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, null);
             state["haCheck"] = Try("ha-check", () => JsonOptions.Node(_ha.LastCheck), null);
             state["haControls"] = Try("ha-controls", () => _ha.ControlsSnapshot(), null);
@@ -384,6 +404,7 @@ public partial class MainWindow : Window
         finally { _polling = false; if (_closed) _hardware.Dispose(); }
     }
     private Task<SensorReading[]>? _sensorRead;
+    private DateTimeOffset _sensorsTried, _sensorsAt;
     private Task<(RunningGame? Game, FrameReading? Fps)>? _gameRead;
     private Task<object?>? _activityRead, _networkRead, _storageRead;
     private Task<JsonNode?>? _audioRead;
@@ -1134,6 +1155,37 @@ public partial class MainWindow : Window
     /// hidden instead; the notification-area icon, the hotkey or starting EmberDeck again bring it back.</summary>
     private void HideDeck() { if (TaskbarButton) WindowState = WindowState.Minimized; else Hide(); }
     private void Reveal() { if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; }
+    private bool _started, _displayOff, _deckWasHidden;
+    private IntPtr _displayPower;
+    /// <summary>Hidden deck (notification area, minimised) or screens Windows turned off: the update runs every 10 s and
+    /// the page is told it is hidden (the embedded browser reports document.hidden), so its timers, demand readers, ping
+    /// and decoration rest. Showing it again makes it visible and updates at once. On battery the update runs every 5 s.</summary>
+    private void UpdateDeckVisibility()
+    {
+        if (_closed || !_started) return;
+        var hidden = DeckHidden || _displayOff;
+        var interval = HostSchedule.PollInterval(hidden, OnBattery());
+        if (_timer.Interval != interval) _timer.Interval = interval;
+        var visibility = hidden ? Visibility.Hidden : Visibility.Visible;
+        if (Browser.Visibility != visibility) Browser.Visibility = visibility;
+        if (_deckWasHidden && !hidden) PollAsync().Forget("poll");
+        _deckWasHidden = hidden;
+    }
+    private static bool OnBattery()
+    {
+        try { return System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+    /// <summary>The panel stays free: Explorer re-creates its taskbars after a restart or display change, and Windows can
+    /// change the window's bounds (see <see cref="KeepOnPanel"/>). Every 2 s, independent of the update's pace.</summary>
+    private void KeepPlaced()
+    {
+        if (_closed) return;
+        Try("taskbar", ApplyTaskbar);
+        // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
+        var monitors = Try("monitors", () => MonitorService.Read(), null);
+        if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
+    }
     public void ShowDeck(bool activate)
     {
         ShowActivated = activate; Reveal(); RestoreDisplay();
@@ -1185,7 +1237,12 @@ public partial class MainWindow : Window
 
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall(); Emit("monitors", MonitorService.Read()); });
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync()); }
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync());
+        // Charger plugged in or pulled: the update's pace follows (5 s on battery).
+        else if (e.Mode == PowerModes.StatusChange) Dispatcher.BeginInvoke(UpdateDeckVisibility);
+    }
     /// <summary>Back from standby or hibernation: everything that may not have survived is checked in one place. The
     /// window goes back onto its panel, the agents reconnect, a failed update check is tried again soon, the cursor
     /// guard's mouse hook is set again (Windows may have dropped it), a frame-rate measurement that ended is started

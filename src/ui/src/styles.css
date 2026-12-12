@@ -771,6 +771,9 @@ h1 {
   margin-top: auto;
   padding-top: 3px;
 }
+/* Values the host marks as older than 10 s (sensorsStale): greyed, the source line says since when. */
+.sensor-list.stale .sensor-caption strong { color: var(--muted); }
+.sensor-list.stale .sparkline, .sensor-list.stale .meter { opacity: .45; }
 .sparkline {
   height: 30px;
   width: 100%;
