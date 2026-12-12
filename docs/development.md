@@ -53,8 +53,13 @@ the same language.
 
 `src/EmberDeck/Services/UpdateService.cs` asks `api.github.com` for the latest stable release of this repository
 (automatically about every 12 hours unless the profile setting `updateMode` is `off`; never automatically in copies
-with their own data folder). In mode `auto` (default) the interface shows a 60-second countdown (`AutoUpdateCard`) and
-then sends the same `update.install` as **Update now**; `manual` only shows the notice. The installer's choice for a new
+with their own data folder; after a failed check again after 30 minutes, doubling up to 12 hours). In mode `auto`
+(default) the interface shows a 60-second countdown (`AutoUpdateCard`) once the release is 24 hours old (`publishedAt`;
+rules in `src/ui/src/onboarding/updatePolicy.ts`) and then sends `update.install` with `{ automatic: true }`; the host
+checks for a running game once more right before the installer starts (then `deferred: "game"`). `manual` only shows
+the notice. Before the start the host writes `updates/attempt.json`; the next start compares it with its own version
+and reports a version that did not arrive as `failedVersion` (no automatic retry; **Update now** reuses the kept,
+re-verified installer). The installer's choice for a new
 installation reaches the first start through `HKCU\Software\EmberDeck\UpdateMode` (read and removed once). `update.install` downloads the release's `EmberDeck-Setup-<version>-silent.exe`,
 `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` from `github.com/morty8170/EmberDeck/releases/download/…` only, verifies the
 signature of the list with the public key built into `UpdateService.cs` (ECDSA P-256, SHA-256) and the installer's

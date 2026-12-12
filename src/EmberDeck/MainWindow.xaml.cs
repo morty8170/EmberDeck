@@ -562,7 +562,9 @@ public partial class MainWindow : Window
                 "window.drag" => DragWindow(),
                 "window.close" => CloseWindow(),
                 "update.check" => await _updates.CheckAsync(),
-                "update.install" => await _updates.InstallAsync(),
+                // "automatic": started by the countdown of mode "auto"; the host checks for a running game again right
+                // before the installer would start (a game may have started during the download).
+                "update.install" => await _updates.InstallAsync(args["automatic"]?.GetValue<bool>() == true, () => _snapshot["game"] != null),
                 "update.page" => _updates.OpenPage(),
                 "security.check" => JsonOptions.Node(await _security.RunAsync()),
                 "security.open" => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null },
@@ -900,7 +902,7 @@ public partial class MainWindow : Window
     private object DragWindow() { try { DragMove(); } catch (InvalidOperationException) { } return true; }
     private object CloseWindow() { Close(); return true; }
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); Emit("monitors", MonitorService.Read()); });
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => { RestoreDisplay(); _ = ConnectAgentsAsync(); }); }
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => { RestoreDisplay(); _ = ConnectAgentsAsync(); _updates.Resumed(); }); }
     private void Emit(string name, object? data) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = name, data }, JsonOptions.Default)); }
     private void Respond(string? id, object? result, string? error) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result, error }, JsonOptions.Default)); }
 }

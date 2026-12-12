@@ -65,7 +65,8 @@ Yes. Export a profile on one PC and import it on another (**Settings → Pages &
 several profiles, for example one per person. Tokens and keys are never part of an export.
 
 **How do I update?**
-You do not have to: EmberDeck installs new versions by itself after a 60-second countdown (with **Later**), only with a
+You do not have to: EmberDeck installs new versions by itself, a day after their release and after a 60-second
+countdown (with **Later**), only with a
 valid signature, and keeps your dashboards and settings. If you prefer to decide yourself, choose **Manual** under
 **Settings → Help & info → Updates**. You can also run the setup of the new version by hand.
 

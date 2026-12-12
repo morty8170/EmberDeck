@@ -6,6 +6,34 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- Automatic updates install a new version at the earliest 24 hours after its release, so a faulty release can be
+  withdrawn first. Until then the update notice says from when; **Update now** still installs at once.
+- With an installation for all users, the automatic update's countdown only starts while someone is using the PC:
+  Windows asks for permission, and the panel no longer waits locked behind an unanswered prompt.
+- If an update does not arrive (the installer fails, or EmberDeck comes back with the old version), EmberDeck now says
+  so after the next start and does not install that version by itself again. **Update now** retries it as a repair
+  with the installer it already downloaded and checked; a newer version installs automatically as usual.
+- After a failed update check (for example when the PC starts before the network), EmberDeck tries again after 30
+  minutes instead of 12 hours, then less often, and once more shortly after the PC wakes from sleep.
+- The app accepts updates signed with a second, offline reserve key once one is built in, so a lost or leaked release
+  key no longer has to mean a manual reinstall.
+
+### Fixed
+
+- An automatic update could still start when a game was launched while the update was downloading; it now waits until
+  the game has ended.
+- **Just for me** installed into a folder of your own was updated as an installation for all users (with a Windows
+  prompt and possibly a second copy under Program Files). The type of installation now comes from where Setup
+  registered it.
+
+### Security
+
+- The downloaded update installer stays locked against changes until it has finished, including the moment Windows
+  restarts it with administrator rights after the permission prompt.
+- The elevated update installer no longer writes its log into EmberDeck's user-writable update folder.
+
 ## [0.25.2] - 2026-12-12
 
 ### Fixed

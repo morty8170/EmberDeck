@@ -117,6 +117,15 @@ public sealed class UpdateTests
     public void The_release_key_is_built_in() => Assert.Equal(64, Convert.FromBase64String(UpdateService.PublicKey).Length);
 
     [Fact]
+    public void The_reserve_key_is_empty_or_another_P256_key()
+    {
+        // Empty until UpdateSigningKey.ps1 -NewReserve created it; then a second, different key.
+        if (UpdateService.ReservePublicKey.Length == 0) return;
+        Assert.Equal(64, Convert.FromBase64String(UpdateService.ReservePublicKey).Length);
+        Assert.NotEqual(UpdateService.PublicKey, UpdateService.ReservePublicKey);
+    }
+
+    [Fact]
     public void Checking_is_on_unless_switched_off()
     {
         Assert.True(UpdateService.Enabled(null));

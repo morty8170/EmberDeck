@@ -116,9 +116,9 @@ Next: the [user guide](user-guide.md) explains widgets, editing and every settin
 
 ## Updating
 
-EmberDeck updates itself. It looks for a new version on GitHub about every 12 hours. When there is one, a card counts
-down 60 seconds and then installs it (**Update now** starts at once, **Later** waits 6 hours); during a game it waits
-until the game ends. EmberDeck downloads the new installer, checks its signature and checksum, and only then runs it:
+EmberDeck updates itself. It looks for a new version on GitHub about every 12 hours. Once a new version is a day old,
+a card counts down 60 seconds and then installs it (**Update now** starts at once, also earlier, **Later** waits 6
+hours); during a game it waits until the game ends. EmberDeck downloads the new installer, checks its signature and checksum, and only then runs it:
 EmberDeck closes, updates in place and starts again. Your dashboards, profiles and saved connections stay. An
 installation for all users asks Windows for permission each time.
 

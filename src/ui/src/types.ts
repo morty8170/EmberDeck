@@ -621,6 +621,15 @@ export interface UpdateState {
   progress?: number | null;
   /** Installed copies update themselves; portable and test copies only get the notice. */
   canInstall: boolean;
+  /** When GitHub published the release (missing = unknown: then mode "auto" never installs it by itself). */
+  publishedAt?: string | null;
+  /** A version whose update did not arrive (installer failed or EmberDeck came back with the old version): mode "auto"
+   * does not try it again; "Jetzt aktualisieren" repairs with the kept installer. A newer release lifts it. */
+  failedVersion?: string | null;
+  /** "game": an automatic update found a game running right before the start and waits (the verified download stays). */
+  deferred?: "game" | null;
+  /** This copy is installed for the current user only (no Windows confirmation when installing). */
+  perUser?: boolean;
 }
 export interface PendingRequest {
   key: string;
