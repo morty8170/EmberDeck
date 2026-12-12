@@ -1,6 +1,7 @@
-// Contract between the interface and the host: every command the interface sends has a case in MainWindow.OnMessage,
-// and every host command has a caller (or is listed below with its reason). Read from the sources, like the language
-// checks, so a renamed or removed command on one side fails here instead of in the running app.
+// Contract between the interface and the host: every command the interface sends has an entry in the host's command
+// table (MainWindow.Commands(), run by BridgeDispatcher), and every host command has a caller (or is listed below with
+// its reason). Read from the sources, like the language checks, so a renamed or removed command on one side fails here
+// instead of in the running app.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,12 +10,16 @@ import { mainWindowSource } from "./test/hostSource";
 const ui = join(__dirname);
 const hostFile = mainWindowSource();
 
-/** The cases of the command switch in OnMessage ("name" => …). */
+/** The entries of the command table in MainWindow.Commands() ({ "name", args => … }), in order, duplicates kept. */
+function hostTable(): string[] {
+  const start = hostFile.indexOf("private BridgeCommands Commands() => new()");
+  const end = hostFile.indexOf("\n    };", start);
+  expect(start, "command table MainWindow.Commands()").toBeGreaterThan(0);
+  return [...hostFile.slice(start, end).matchAll(/\{ "([A-Za-z][\w.]*)", (?:async )?(?:_|args) =>/g)].map((m) => m[1]);
+}
+const hostEntries = hostTable();
 function hostCommands(): Set<string> {
-  const start = hostFile.indexOf("object? result = method switch");
-  const end = hostFile.indexOf("\n            };", start);
-  expect(start, "command switch in MainWindow.OnMessage").toBeGreaterThan(0);
-  return new Set([...hostFile.slice(start, end).matchAll(/^\s*"([A-Za-z][\w.]*)"\s*=>/gm)].map((m) => m[1]));
+  return new Set(hostEntries);
 }
 
 function sources(dir: string): string[] {
@@ -47,6 +52,11 @@ describe("bridge commands between interface and host", () => {
   it("finds the host's commands", () => {
     expect(host.size).toBeGreaterThan(100);
     expect(host.has("init")).toBe(true);
+  });
+
+  it("names every host command once", () => {
+    // The table is a dictionary: a second entry would replace the first (the host refuses it at start).
+    expect(hostEntries.filter((name, i) => hostEntries.indexOf(name) !== i)).toEqual([]);
   });
 
   it("has a host case for every command the interface sends", () => {

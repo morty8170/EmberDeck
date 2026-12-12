@@ -52,7 +52,7 @@ public sealed class CloseFlushTests
         Assert.Contains("protected override void OnClosing(", source);
         Assert.Contains("_closeFlush.Begin(", source);
         Assert.Contains("Emit(\"flush\", null);", source);
-        Assert.Contains("\"profile.flushed\" => Flushed(),", source);
+        Assert.Contains("{ \"profile.flushed\", _ => Flushed() },", source);
         Assert.Contains("if (message == QueryEndSession) { handled = true; Dispatcher.BeginInvoke(() => Emit(\"flush\", null));", source);
     }
 }

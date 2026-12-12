@@ -32,11 +32,11 @@ public sealed class LogDetailTests
     [Fact]
     public void Only_command_shaped_names_reach_the_log()
     {
-        Assert.Equal("games.cover", MainWindow.CommandName("games.cover", new IOException()));
-        Assert.Equal("unbekannt", MainWindow.CommandName("games.cover", new InvalidOperationException("Unbekannte EmberDeck-Aktion.")));
-        Assert.Equal("unbekannt", MainWindow.CommandName("D:\\data\\file.txt", new IOException()));
-        Assert.Equal("unbekannt", MainWindow.CommandName("hello world", new IOException()));
-        Assert.Equal("unbekannt", MainWindow.CommandName(null, new IOException()));
+        Assert.Equal("games.cover", BridgeDispatcher.CommandName("games.cover", new IOException()));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName("games.cover", new InvalidOperationException("Unbekannte EmberDeck-Aktion.")));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName("D:\\data\\file.txt", new IOException()));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName("hello world", new IOException()));
+        Assert.Equal("unbekannt", BridgeDispatcher.CommandName(null, new IOException()));
     }
 
     [Fact]

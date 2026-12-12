@@ -148,6 +148,9 @@ if ($level -ge 1) {
     # The predicates live in UiSecurity (unit-tested); the host must use them, and they must keep the exact origin.
     $uiSecurity = Get-Content src/EmberDeck/Services/UiSecurity.cs -Raw
     if ($mw -notmatch 'if \(!UiSecurity\.IsTrustedSource\(e\.Source\)' -or $uiSecurity -notmatch 'DashboardOrigin = "https://emberdeck\.local/";' -or $uiSecurity -notmatch 'IsTrustedSource\(string\? source\) => source != null && source\.StartsWith\(DashboardOrigin, StringComparison\.Ordinal\)') { $build += 'Herkunftsprüfung der Host-Nachrichten fehlt' }
+    # With the message, the command dispatcher checks origin and size again before parsing it (BridgeDispatcher.Admit, unit-tested).
+    $bridge = Get-Content src/EmberDeck/Services/BridgeDispatcher.cs -Raw
+    if ($mw -notmatch '_bridge\.ReceiveAsync\(e\.Source, e\.WebMessageAsJson\)' -or $bridge -notmatch '!UiSecurity\.IsTrustedSource\(source\) \? Admission\.Ignore' -or $bridge -notmatch 'raw\.Length > WebMessageLimit\.MaxLength \? Admission\.TooLarge' -or $bridge -notmatch 'switch \(Admit\(source, raw\)\)') { $build += 'Herkunfts-/Größenprüfung im Befehlsverteiler fehlt' }
     if ($mw -notmatch 'UiSecurity\.IsAllowedNavigation\(e\.Uri\)' -or $mw -notmatch 'UiSecurity\.IsAllowedFrame\(e\.Uri\)') { $build += 'Navigationsprüfung der Oberfläche fehlt' }
     if ($mw -notmatch '(?s)#else\s+string\? debugArg = null;.*?UiSecurity\.ClearWebViewOverrides\(\).*?#endif') { $build += 'WEBVIEW2_*-Variablen im Release nicht entfernt' }
     if ($mw -match 'AreDevToolsEnabled\s*=\s*true') { $build += 'DevTools immer an' }

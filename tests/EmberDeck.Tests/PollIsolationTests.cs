@@ -65,8 +65,8 @@ public sealed class PollIsolationTests
         Assert.DoesNotContain("state[\"audio\"] = _audio.Read()", main);
         Assert.Contains("Try(\"sensor-warnings\"", main);
         Assert.Contains("_demand.Active(\"network\") || _network.Wanted(", main);
-        Assert.Contains("\"games.cover\" => await Task.Run(", main);
-        Assert.Contains("\"games.hero\" => await Task.Run(", main);
+        Assert.Contains("{ \"games.cover\", async args => await Task.Run(", main);
+        Assert.Contains("{ \"games.hero\", async args => await Task.Run(", main);
         Assert.Contains("await GameService.ScanFolderAsync(this)", main);
         Assert.Contains("await Task.Run(() => source.CopyTo(target, true));", Repository.Read("src/EmberDeck/Services/BackgroundService.cs"));
     }

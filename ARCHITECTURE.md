@@ -24,13 +24,13 @@ React / TypeScript / GridStack
   └─ Home Assistant WebSocket (optional, ausgehend)
 ```
 
-Es gibt keinen lokalen HTTP-API-Server. Die virtuelle Origin `https://emberdeck.local/` wird durch WebView2 auf gebündelte Dateien abgebildet. Externe Navigation, neue Fenster, Downloads und Browserberechtigungen werden im Host blockiert. Die UI-CSP erlaubt keine externen Skripte und keine direkten Anbieterabrufe. Windows-Befehle laufen nur über die feste Allowlist in `MainWindow.OnMessage`.
+Es gibt keinen lokalen HTTP-API-Server. Die virtuelle Origin `https://emberdeck.local/` wird durch WebView2 auf gebündelte Dateien abgebildet. Externe Navigation, neue Fenster, Downloads und Browserberechtigungen werden im Host blockiert. Die UI-CSP erlaubt keine externen Skripte und keine direkten Anbieterabrufe. Windows-Befehle laufen nur über die feste Allowlist `MainWindow.Commands()` (Delegattabelle Name → Handler in `MainWindow.Bridge.cs`). `MainWindow.OnMessage` liest eine Nachricht nur von der eigenen Seite (`UiSecurity.IsTrustedSource`) und gibt sie an `BridgeDispatcher` weiter; der prüft Herkunft und Größe noch einmal als reine Funktion (`BridgeDispatcher.Admit`: fremde Herkunft und Frames ohne Antwort, Übergröße ungelesen), liest die Anfrage, führt den Befehl aus und antwortet mit Ergebnis oder `CommandErrors`-Text. Das Sicherheits-Gate prüft beide Stellen; `bridgeContract.test.ts` liest die Tabelle.
 
 ## Aufteilung
 
 `src/EmberDeck/Services` enthält Windows- und Datenfunktionen. `Agents` enthält Anbieterprotokolle und den Freigabebroker. `src/ui/src/types.ts` definiert das UI-Ereignis- und Konfigurationsmodell, `bridge.ts` die Anfragekorrelation, `profile.ts` Validierung und Verlauf, `modes.ts` den verzögerten Moduswechsel. React rendert Widget-Inhalte; GridStack verwaltet ausschließlich Rasterbewegung und Größen.
 
-Für die erste Fassung bleibt die kleine Befehls-Allowlist im Host zusammen. Neue Abstraktionen sind erst sinnvoll, wenn zusätzliche Implementierungen oder ausreichend komplexe Dienste sie benötigen.
+`MainWindow` ist eine `partial class` über mehrere Dateien: `MainWindow.xaml.cs` (Dienste, Verdrahtung, Start), `.Bridge.cs` (Befehlstabelle, Nachrichten, Ereignisse), `.State.cs`, `.Poll.cs` (Abfrage), `.Push.cs` (schnelle Wege), `.Window.cs` (Fenster, Panel, Standby, Schließen), `.WebView.cs` (Aufbau, Absturzheilung), `.Commands.cs` (Dateien, Dialoge, System) und `.Integrations.cs` (Home Assistant, Agenten, Online-Dienste). Testbare Bausteine ohne WPF liegen in `Services`: `BridgeDispatcher`/`BridgeCommands`, `StatePublisher`, `PollGuard`. Neue Abstraktionen sind erst sinnvoll, wenn zusätzliche Implementierungen oder ausreichend komplexe Dienste sie benötigen.
 
 ## Wichtige Entscheidungen
 

@@ -43,6 +43,6 @@ describe("approvals of external Claude sessions", () => {
     // Switching on asks first; switching off works at once.
     expect(dialogs).toMatch(/if \(on\) setAsking\(true\); else void apply\(false\)/);
     const host = mainWindowSource();
-    expect(host).toContain('"claude.approvals" => await _claude.ConfigureApprovalsAsync(args["enabled"]!.GetValue<bool>())');
+    expect(host).toContain('{ "claude.approvals", async args => await _claude.ConfigureApprovalsAsync(args["enabled"]!.GetValue<bool>()) }');
   });
 });
