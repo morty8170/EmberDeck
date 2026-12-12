@@ -23,7 +23,17 @@ internal sealed class TrayService : IDisposable
         _ownIcon = LoadIcon();
         _icon = new WinForms.NotifyIcon { Icon = _ownIcon ?? SystemIcons.Application, Text = "EmberDeck", ContextMenuStrip = menu, Visible = true };
         _icon.MouseClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) toggle(); };
-        UpdateTexts();
+        _icon.BalloonTipClicked += (_, _) => { var action = _noticeClicked; _noticeClicked = null; action?.Invoke(); };        UpdateTexts();
+    }
+
+    private Action? _noticeClicked;
+    /// <summary>A Windows notification from the notification-area icon (shown even while the deck is hidden). Clicking it
+    /// runs <paramref name="clicked"/>. "Do not disturb" may hold it back; that is Windows' decision.</summary>
+    public void Notify(string title, string text, Action clicked)
+    {
+        _noticeClicked = clicked;
+        _icon.BalloonTipTitle = title; _icon.BalloonTipText = text; _icon.BalloonTipIcon = WinForms.ToolTipIcon.Info;
+        _icon.ShowBalloonTip(10_000);
     }
 
     /// <summary>Menu in the interface language (called again when the language changes).</summary>

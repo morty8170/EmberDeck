@@ -177,6 +177,9 @@ export const enHost: Record<string, string> = {
   "CPU-Temperatur und FPS fehlen, weil Windows den EmberDeck-Dienst nicht startet. Alles andere funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "CPU temperature and FPS are missing because Windows does not start the EmberDeck service. Everything else works. More under Settings → Security & compatibility.",
   "Windows blockiert einen EmberDeck-Baustein": "Windows blocks an EmberDeck component",
   "Einzelne Funktionen können fehlen, der Rest funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "Some features may be missing; the rest works. More under Settings → Security & compatibility.",
+  // Panel found on another port or graphics card (MainWindow.NoticeMovedPanel, source "Windows")
+  "Panel wiedergefunden": "Panel found again",
+  "Das Panel hängt jetzt an einem anderen Anschluss oder einer anderen Grafikkarte. EmberDeck hat es am Modell erkannt und zeigt das Dashboard wieder dort.": "The panel is now on another port or graphics card. EmberDeck recognised it by its model and shows the dashboard there again.",
   "Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.": "This version cannot verify updates. Please download the new version from GitHub.",
   "Die Signatur des Updates ist ungültig. Es wurde nichts installiert.": "The update signature is invalid. Nothing was installed.",
   "Das Update enthält keine Prüfsumme für den Installer. Es wurde nichts installiert.": "The update contains no checksum for the installer. Nothing was installed.",

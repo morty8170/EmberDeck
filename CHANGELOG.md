@@ -91,6 +91,16 @@ behaviour; a patch version (0.x.y) only fixes things.
   fails).
 - Display brightness (DDC/CI): moving the slider quickly on a slow monitor could end on an older value. Changes now go
   to each monitor one at a time and the newest value always wins.
+- After standby or hibernation EmberDeck now checks itself: the cursor guard's mouse hook is set again (Windows can drop
+  it silently, and the cursor then jumped to the panel again), a frame-rate measurement that ended starts again, and an
+  interface that does not answer within five seconds is reloaded. The mouse hook is also renewed after display changes.
+- A panel moved to another port or graphics card is found again by its model, and a notice says so; before, the deck
+  stayed hidden until the screen was chosen again. Two identical panels are not guessed.
+- Started by hand without its panel, EmberDeck hid itself without a word. It now shows a Windows notification
+  **Panel not found** once; clicking it shows the deck on the current screen.
+- **Hide the taskbar on the panel** no longer removes the taskbar from other additional screens: the global Windows
+  setting is only turned off when the panel is the only second screen, otherwise only the panel's taskbar is hidden.
+  A taskbar hidden on the panel comes back when EmberDeck closes.
 
 ## [0.25.2] - 2026-12-12
 

@@ -22,7 +22,27 @@ public static class MonitorService
         try { return GetDpiForMonitor(MonitorFromPoint(new PointNative { X = x, Y = y }, 2), 0, out var dpi, out _) == 0 && dpi > 0 ? Math.Round(dpi / 96d, 2) : 1; }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return 1; }
     }
-    public static MonitorInfo Find(string id) => Read().FirstOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("Monitor ist nicht angeschlossen. Bitte erneut zuordnen.");
+    public static MonitorInfo Find(string id) => Resolve(id, Read()) ?? throw new InvalidOperationException("Monitor ist nicht angeschlossen. Bitte erneut zuordnen.");
+
+    /// <summary>The saved monitor among the connected ones. The id is Windows' device path
+    /// (<c>\\?\DISPLAY#&lt;EDID code&gt;#&lt;instance&gt;#{class}</c>); the instance part changes when the panel moves to
+    /// another port or graphics card. So the exact id is tried first, then the EDID code (manufacturer and model) of
+    /// the panel, but only when exactly one connected monitor has it: two identical panels are never guessed.</summary>
+    public static MonitorInfo? Resolve(string? id, IReadOnlyList<MonitorInfo> monitors)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        if (monitors.FirstOrDefault(m => m.Id == id) is { } exact) return exact;
+        if (EdidCode(id) is not { } code) return null;
+        var same = monitors.Where(m => string.Equals(EdidCode(m.Id), code, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return same.Length == 1 ? same[0] : null;
+    }
+
+    /// <summary>Manufacturer and model code from a monitor device path, or null for other ids (e.g. <c>\\.\DISPLAY1</c>).</summary>
+    internal static string? EdidCode(string id)
+    {
+        var parts = id.Split('#');
+        return parts.Length >= 4 && parts[0].EndsWith("DISPLAY", StringComparison.OrdinalIgnoreCase) && parts[1].Length > 0 ? parts[1] : null;
+    }
     /// <summary>Puts the window exactly onto the monitor (physical pixels). Moving onto a monitor with another Windows
     /// scaling makes Windows send WM_DPICHANGED during the move, and WPF then resizes the window by the scaling ratio:
     /// on a portrait 1080 × 1920 panel at 125 % next to a 100 % main monitor the deck ended up wider than the screen.

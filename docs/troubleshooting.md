@@ -64,7 +64,12 @@ message opens the overview.
 - In Windows **Settings → System → Display**, the panel must be set to **Extend these displays**, not *Duplicate*.
 - In EmberDeck open **Settings → Windows & monitor** and choose the screen. In the first-run setup, select the
   screen on the map and choose **Show on this screen**.
-- If the panel is unplugged while EmberDeck runs, EmberDeck minimises and returns when the panel is back.
+- If the panel is unplugged while EmberDeck runs, EmberDeck minimises and returns when the panel is back. Started by
+  hand without its panel, EmberDeck waits in the notification area and says so once in a Windows notification
+  (**Panel not found**); click it to show the deck on the current screen and choose another one.
+- After moving the panel to another port or graphics card, EmberDeck recognises it by its model and shows the deck
+  there again (notice **Panel found again**). With two identical panels it cannot tell them apart; choose the screen
+  again in **Settings → Windows & monitor**.
 - **The deck is cut off at the edge** (seen on a portrait 1080 × 1920 panel with a different Windows scaling than the
   main monitor): update to the latest version. EmberDeck now checks that it covers exactly its panel right after a
   change of scaling, resolution or orientation (and every two seconds as a safety net) and puts itself back.
@@ -146,6 +151,12 @@ combination. Choose another letter under **Emergency hotkey** (**Notfall-Hotkey*
 
 That is intended: while the panel is a secondary screen, EmberDeck hides the Windows taskbar on it. Turn it off in
 **Settings → Windows & monitor**. Turning it off and uninstalling EmberDeck restore your previous Windows setting.
+
+- **Panel is your only second screen:** EmberDeck also turns off the Windows setting **Show my taskbar on all
+  displays**, so the taskbar stays off the panel after Explorer restarts. It only affects the panel.
+- **Two or more additional screens:** that Windows setting would remove the taskbar from the other screens too, so
+  EmberDeck leaves it on and only hides the taskbar on the panel itself.
+- When EmberDeck closes, it shows a taskbar it hid on the panel again.
 
 ## EmberDeck is not in the taskbar
 

@@ -46,6 +46,12 @@
   panels at high scaling); the window-mode minimum size stayed active.
 - Unreleased: **Screens off** waited for every window on the PC and could freeze the dashboard on a hanging program.
 - Unreleased: Quick brightness changes on a slow DDC/CI monitor could end on an older value.
+- Unreleased: After standby the cursor guard's mouse hook, an ended frame-rate measurement and a frozen interface were
+  not checked again.
+- Unreleased: A panel on another port or graphics card was no longer found; a manual start without the panel gave no
+  hint.
+- Unreleased: Hiding the taskbar on the panel also removed it from other additional screens and kept it hidden after
+  closing.
 - Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
 - Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.

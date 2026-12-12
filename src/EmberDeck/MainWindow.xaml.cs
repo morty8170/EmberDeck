@@ -115,6 +115,7 @@ public partial class MainWindow : Window
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
+            TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
         };
     }
     // Debug builds only: "--fps-service" measures through the EmberDeck system service even when EmberDeck itself may
@@ -841,12 +842,13 @@ public partial class MainWindow : Window
             var settings = _profile?["settings"];
             if (settings?["fullscreen"]?.GetValue<bool>() != true) { ApplyTaskbar(); return; }
             var id = settings["displayId"]?.GetValue<string>() ?? "";
-            if (!MonitorService.Read().Any(m => m.Id == id))
+            if (MonitorService.Resolve(id, MonitorService.Read()) is not { } panel)
             {
-                if (!_panelMissing) { _panelMissing = true; HideDeck(); }
+                if (!_panelMissing) { _panelMissing = true; HideDeck(); NoticeMissingPanel(); }
                 return;
             }
             if (_panelMissing) { _panelMissing = false; ShowActivated = false; Reveal(); }
+            NoticeMovedPanel(id, panel);
             ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
             ApplyTaskbar();
         }
@@ -868,7 +870,7 @@ public partial class MainWindow : Window
             if (_closed || _panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
             var id = settings["displayId"]?.GetValue<string>();
             monitors ??= MonitorService.Read();
-            if (monitors.FirstOrDefault(m => m.Id == id) is not { } panel) return;
+            if (MonitorService.Resolve(id, monitors) is not { } panel) return;
             var handle = new WindowInteropHelper(this).Handle;
             if (handle == IntPtr.Zero) return;
             if (MonitorService.Fits(handle, panel)) { _placeGaveUpFor = null; return; }
@@ -974,8 +976,48 @@ public partial class MainWindow : Window
     }
     private object DragWindow() { try { DragMove(); } catch (InvalidOperationException) { } return true; }
     private object CloseWindow() { Close(); return true; }
-    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); Emit("monitors", MonitorService.Read()); });
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => { RestoreDisplay(); _ = ConnectAgentsAsync(); }); }
+
+    // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
+    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall(); Emit("monitors", MonitorService.Read()); });
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync()); }
+    /// <summary>Back from standby or hibernation: everything that may not have survived is checked in one place. The
+    /// window goes back onto its panel, the agents reconnect, the cursor guard's mouse hook is set again (Windows may
+    /// have dropped it), a frame-rate measurement that ended is started again, and the interface must answer within
+    /// five seconds, otherwise it is reloaded (or replaced when its browser process is gone).</summary>
+    private async Task ResumeAsync()
+    {
+        if (_closed) return;
+        RestoreDisplay(); _ = ConnectAgentsAsync();
+        _cursorGuard.Reinstall();
+        try { if (_fps.Revive()) Log.Error("resume-fps", new InvalidOperationException("FPS-Messung nach dem Standby neu gestartet.")); }
+        catch (Exception ex) { Log.Error("resume-fps", ex); }
+        if (Browser.CoreWebView2 is not { } core || _recovering) return;
+        try { await core.ExecuteScriptAsync("1").WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (TimeoutException ex) { Log.Error("resume-webview", ex); await RecoverWebViewAsync(browserGone: false); }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException) { Log.Error("resume-webview", ex); await RecoverWebViewAsync(browserGone: true); }
+    }
+    private bool _missingPanelNoticed;
+    /// <summary>Started by hand while the saved panel is missing: the deck hides in the notification area, and a Windows
+    /// notification says why, once per run (clicking it shows the deck here, where another screen can be chosen).
+    /// The autostart stays closed without its panel and never gets here.</summary>
+    private void NoticeMissingPanel()
+    {
+        if (_missingPanelNoticed || _tray == null) return;
+        _missingPanelNoticed = true;
+        _tray.Notify(Loc.T("Panel nicht gefunden", "Panel not found"),
+            Loc.T("Der eingestellte Bildschirm ist nicht angeschlossen. EmberDeck wartet im Infobereich und erscheint, sobald er wieder da ist. Klicken, um EmberDeck hier anzuzeigen und einen anderen Bildschirm zu wählen.",
+                "The chosen screen is not connected. EmberDeck waits in the notification area and appears once it is back. Click to show EmberDeck here and choose another screen."),
+            () => ShowDeck(true));
+    }
+    private string? _movedPanelNoticed;
+    /// <summary>The saved panel was found under another device path (other port or graphics card): say so once.</summary>
+    private void NoticeMovedPanel(string savedId, MonitorInfo panel)
+    {
+        if (panel.Id == savedId || _movedPanelNoticed == panel.Id) return;
+        _movedPanelNoticed = panel.Id;
+        _notifications.Add("display-moved:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Windows", "Panel wiedergefunden",
+            "Das Panel hängt jetzt an einem anderen Anschluss oder einer anderen Grafikkarte. EmberDeck hat es am Modell erkannt und zeigt das Dashboard wieder dort.", "normal");
+    }
     private void Emit(string name, object? data) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = name, data }, JsonOptions.Default)); }
     private void Respond(string? id, object? result, string? error) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result, error }, JsonOptions.Default)); }
 }

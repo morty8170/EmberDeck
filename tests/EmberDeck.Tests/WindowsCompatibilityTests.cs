@@ -146,6 +146,74 @@ public sealed class WindowsCompatibilityTests
         Assert.True(returnedAfter < 1000, $"the call blocked for {returnedAfter} ms");
     }
 
+    /// <summary>After standby or a display change the cursor guard sets its mouse hook again (Windows may have removed it
+    /// silently): the old hook is released and a new one set, on the hook's own thread. Fake hooks only.</summary>
+    [Fact]
+    public async Task CursorGuardSetsItsHookAgainOnRequest()
+    {
+        var installed = new List<IntPtr>(); var removed = new List<IntPtr>(); var next = 100;
+        var guard = new TouchCursorGuard(_ => { lock (installed) { var hook = new IntPtr(++next); installed.Add(hook); return hook; } }, hook => { lock (removed) removed.Add(hook); return true; });
+        await WaitForAsync(() => guard.Installs == 1);
+        guard.Reinstall();
+        await WaitForAsync(() => guard.Installs == 2);
+        lock (removed) Assert.Equal([new IntPtr(101)], removed);
+        guard.Dispose();
+        await WaitForAsync(() => { lock (removed) return removed.Count == 2; });
+        Assert.Equal(new IntPtr(102), removed[1]);
+        // A hook Windows refused (0) is tried again on the next request instead of ending the guard.
+        var attempts = 0;
+        var refusing = new TouchCursorGuard(_ => ++attempts == 1 ? IntPtr.Zero : new IntPtr(7), _ => true);
+        await WaitForAsync(() => attempts == 1);
+        refusing.Reinstall();
+        await WaitForAsync(() => refusing.Installs == 1);
+        refusing.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false, false, true, false, true)]   // failed: start again
+    [InlineData(false, false, false, true, true)]   // ended by itself (e.g. across standby)
+    [InlineData(false, false, false, false, false)] // still starting
+    [InlineData(true, false, false, false, false)]  // running
+    [InlineData(false, true, false, true, false)]   // Windows refused: stays refused
+    public void FrameRateMeasurementIsRevivedOnlyWhenItEnded(bool running, bool denied, bool failed, bool stopped, bool expected) =>
+        Assert.Equal(expected, FpsService.ShouldRevive(running, denied, failed, stopped));
+
+    /// <summary>The global Windows setting "taskbar on all displays" is only switched off when the panel is the only
+    /// secondary display; otherwise the other displays would lose their taskbar too.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    public void TaskbarSettingIsOnlyChangedWithOneSecondaryDisplay(int secondaries, bool expected) =>
+        Assert.Equal(expected, TaskbarService.UseGlobalSetting(secondaries));
+
+    private const string PanelOnPortA = @"\\?\DISPLAY#ABC1234#5&1a2b3c&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+    private const string PanelOnPortB = @"\\?\DISPLAY#ABC1234#5&9f8e7d&0&UID4356#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+    private const string MainMonitor = @"\\?\DISPLAY#XYZ0001#5&1a2b3c&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+    private static MonitorInfo Monitor(string id, int x = 0) => new(id, @"\\.\DISPLAY" + (x / 1000 + 1), x == 0, x, 0, 1024, 600);
+
+    /// <summary>A panel moved to another port or graphics card keeps its model code: it is found again, but only when
+    /// exactly one connected monitor has that code.</summary>
+    [Fact]
+    public void PanelIsFoundAgainOnAnotherPortByItsModel()
+    {
+        Assert.Equal("ABC1234", MonitorService.EdidCode(PanelOnPortA));
+        Assert.Null(MonitorService.EdidCode(@"\\.\DISPLAY1"));
+        var moved = new[] { Monitor(MainMonitor), Monitor(PanelOnPortB, 2000) };
+        Assert.Equal(PanelOnPortB, MonitorService.Resolve(PanelOnPortA, moved)?.Id);
+        // Exact id first, even when another monitor of the same model is connected.
+        var twins = new[] { Monitor(PanelOnPortA), Monitor(PanelOnPortB, 2000) };
+        Assert.Equal(PanelOnPortA, MonitorService.Resolve(PanelOnPortA, twins)?.Id);
+        // Two identical panels and neither has the saved id: no guess.
+        var third = PanelOnPortA.Replace("UID4352", "UID9999");
+        Assert.Null(MonitorService.Resolve(third, twins));
+        // Another model, a plain device name or nothing saved: not found.
+        Assert.Null(MonitorService.Resolve(MainMonitor.Replace("XYZ0001", "QQQ0002"), moved));
+        Assert.Null(MonitorService.Resolve(@"\\.\DISPLAY7", moved));
+        Assert.Null(MonitorService.Resolve("", moved));
+    }
+
     internal static async Task WaitForAsync(Func<bool> condition)
     {
         var until = DateTime.UtcNow.AddSeconds(5);
