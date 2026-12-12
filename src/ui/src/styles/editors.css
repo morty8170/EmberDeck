@@ -21,7 +21,7 @@
 /* Game library: square cover cards, tap to launch. */
 .app .widget[data-material]:has(.game-library) .widget-body { padding: 0 16px 16px; }
 .game-library { height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.game-library-head { display: flex; align-items: baseline; gap: 8px; font-size: calc(14px * var(--font-scale)); color: #e2d6dc; }
+.game-library-head { font-size: calc(14px * var(--font-scale)); color: #e2d6dc; }
 .game-library-head small { color: var(--muted); }
 .game-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(104px, 22cqw, 150px), 1fr)); gap: 12px; align-content: start; padding: 2px 2px 6px; overscroll-behavior: contain; }
 .game-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0; background: none; border: 0; text-align: left; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -97,7 +97,6 @@
 .mode-rule-move { display: flex; gap: 6px; }
 .mode-rule-move .icon-button { width: 48px; min-width: 48px; height: 48px; }
 .rotate-up { transform: rotate(90deg); }
-.mode-switch input { width: 52px; height: 30px; }
 .mode-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .mode-chips > button { min-height: 48px; padding: 0 16px; border-radius: 14px; background: #1c191e; border: 1px solid #4a4148; color: #d9ccd4; }
 .mode-chips > button[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #2a252b); color: #fff; }

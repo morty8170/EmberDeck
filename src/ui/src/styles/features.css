@@ -14,7 +14,6 @@
 .feed-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .feed-add input { flex: 1 1 180px; min-width: 0; }
 .feed-add .primary-button { flex: 0 0 auto; }
-.market-selected > div { flex-wrap: wrap; }
 .alert-field { display: flex; align-items: center; gap: 6px; font-size: max(12px, calc(13px * var(--font-scale))); color: var(--muted); }
 .alert-field input { width: 92px; min-height: 40px; }
 /* Symbol search with live prices (settings and the dialog on the card). */
@@ -27,7 +26,7 @@
 .market-preview small.down { color: #ef6a5e; }
 .market-preview-wait { color: var(--muted); flex-shrink: 0; }
 .market-hits > button:disabled { opacity: 1; }
-.market-selected > div { padding: 10px 10px 10px 14px; }
+.market-selected > div { flex-wrap: wrap; padding: 10px 10px 10px 14px; }
 .market-selected .market-chosen-name { flex: 1 1 200px; }
 .market-selected .market-preview { flex: 0 0 auto; }
 .market-chosen-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
@@ -589,13 +588,12 @@
 .library-open-empty { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 auto; }
 .game-tile.favorite .game-tile-title svg { color: var(--accent); margin-right: 3px; vertical-align: -1px; }
 .gaming-library-button { min-height: 56px; display: inline-flex; align-items: center; gap: 8px; }
-.gaming-friends .friend-list { max-height: 100%; }
+.gaming-friends .friend-list { max-height: 100%; flex: 1; overflow-y: auto; }
 /* Steam friends as a third column of the Gaming view's bottom row (quick tiles, covers, friends): the covers keep
    their full height. */
 .gaming-bottom:has(> .gaming-friends) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, .95fr); }
 .gaming-bottom:has(> .gaming-friends):not(:has(> .gaming-library)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .gaming-friends .mode-card-body { gap: 6px; min-height: 0; }
-.gaming-friends .friend-list { flex: 1; overflow-y: auto; }
 /* Cover titles sit on a dark gradient in every theme, so they stay light (light themes made them dark on dark). */
 .gaming-library-list button > span { color: #fff /* keep-color */; }
 .library-tools { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }

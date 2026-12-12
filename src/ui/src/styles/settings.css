@@ -2,8 +2,6 @@
    control. */
 .settings-layout {
   display: grid;
-  grid-template-columns: 205px minmax(0, 1fr);
-  gap: 28px;
 }
 .settings-tabs {
   display: flex;
@@ -11,12 +9,9 @@
   gap: 5px;
 }
 .settings-tabs > button {
-  min-height: 44px;
-  padding: 10px 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: calc(12px * var(--font-scale));
   text-align: left;
   color: #a9b4c5;
   border-radius: 10px;
@@ -173,10 +168,7 @@ details {
   margin-top: 15px;
 }
 summary {
-  cursor: pointer;
-  min-height: 44px;
   font-size: calc(12px * var(--font-scale));
-  color: #b2bfd2;
   padding: 12px 0;
 }
 .input-action {

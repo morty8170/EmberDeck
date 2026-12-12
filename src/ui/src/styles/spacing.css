@@ -8,11 +8,10 @@
 /* Clock: time and date are one centred group that always fits the card height. */
 .app .widget .clock-content { padding: 16px; justify-content: center; }
 .app .workspace:not([data-view=standby]) .widget .clock-digits { font-size: calc(clamp(38px, min(22cqw, 47cqh), 130px) * var(--font-scale)); line-height: .95; }
-.app .widget .clock-content p { margin: clamp(4px, 3cqh, 12px) 0 0; line-height: 1.2; }
 /* Media without playback: the placeholder follows the card height so the label is not pushed to the edge. */
 .app .widget .media-rest-art { width: clamp(44px, min(42%, 49cqh), 120px); }
 /* System values: same padding on every side; the columns never exceed the card. */
-.app .widget .default-sensors.graphs .sensor-row { padding: clamp(8px, 8.3cqh, 16px); min-height: 0; height: 100%; box-sizing: border-box; overflow: hidden; }
+.app .widget .default-sensors.graphs .sensor-row { padding: clamp(8px, 8.3cqh, 16px); height: 100%; box-sizing: border-box; overflow: hidden; }
 /* Quick controls: 16 px like the other cards once the card is high enough. */
 .app .widget .quick-controls { padding: clamp(8px, 8.3cqh, 16px); }
 /* Digits carry empty space above their top edge; lift the group so the visible gaps above and below match. */
@@ -29,7 +28,6 @@
    temperature past the card's top edge. */
 .app .widget .weather-now strong { font-size: min(calc(clamp(30px, min(13cqw, 18cqh), 72px) * var(--font-scale)), 18cqh); line-height: 1.05; }
 .app .widget .weather-now span { font-size: calc(clamp(12px, 3.4cqw, 18px) * var(--font-scale)); }
-.app .widget .forecast span { font-size: calc(clamp(11px, 3cqw, 16px) * var(--font-scale)); }
 .app .widget .forecast strong { font-size: calc(clamp(15px, 4.6cqw, 26px) * var(--font-scale)); }
 .app .widget .daily-forecast { font-size: calc(clamp(11px, 3cqw, 16px) * var(--font-scale)); }
 .app .widget .attribution { font-size: calc(clamp(10px, 2.2cqw, 12px) * var(--font-scale)); }
@@ -56,7 +54,6 @@
   .app .widget .volume-bar .touch-slider::-webkit-slider-runnable-track { height: 36px; border-radius: 12px; }
   /* System values: content starts at the top; the graph takes what is left instead of pushing the label out. */
   .app .widget .default-sensors.graphs .sensor-row { justify-content: flex-start; }
-  .app .widget .default-sensors.graphs .sensor-detail { margin-top: 2px; }
   .app .widget .default-sensors.graphs .sensor-row > svg, .app .widget .default-sensors.graphs .sparkline-placeholder { flex: 1 1 0; min-height: 0; }
 }
 @container deck-widget (max-height: 270px) {

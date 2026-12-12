@@ -92,7 +92,6 @@
 .audio-devices > button small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .audio-devices > button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, #2a252b); }
 .audio-devices > button > svg { color: var(--accent); flex-shrink: 0; }
-.mixer-devices { display: flex; flex-direction: column; gap: 8px; }
 .mixer-devices h4 { margin: 8px 0 0; font-size: max(12px, calc(14px * var(--font-scale))); color: #d9ccd4; }
 /* Standby burn-in care: slow pixel shift of the content and night dimming. */
 .workspace[data-view=standby] .dashboard { transform: translate(var(--shift-x, 0px), var(--shift-y, 0px)); transition: transform 2s ease-in-out; }

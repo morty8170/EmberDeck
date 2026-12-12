@@ -29,28 +29,28 @@
 .tile-card .mode-card-body { padding: 0; }
 
 /* Gaming: the whole page is the game's artwork with the stats floating over it. */
-.gaming-page { grid-template-rows: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); padding: 0; }
+.gaming-page { grid-template-columns: minmax(0, 1fr); padding: 0; }
 .gaming-art, .gaming-shade { position: absolute; inset: 0; border-radius: var(--card-radius); pointer-events: none; }
 .gaming-art { background: center 30% / cover no-repeat; z-index: 0; }
 .gaming-art.empty { background: radial-gradient(120% 90% at 80% 10%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 60%), #0e1420; }
 .gaming-shade { z-index: 0; background: linear-gradient(180deg, #05070bb8 0%, #05070b30 32%, #05070b55 60%, #05070bd0 100%), linear-gradient(90deg, #05070ba0, transparent 55%); }
 .gaming-page > :not(.gaming-art, .gaming-shade) { position: relative; z-index: 1; }
-.gaming-head { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; padding: 6px clamp(14px, 2vw, 28px); }
+.gaming-head { display: flex; padding: 6px clamp(14px, 2vw, 28px); }
 .gaming-kicker { display: flex; align-items: center; gap: 8px; font-size: calc(15px * var(--font-scale)); color: #f2e6e8; text-shadow: 0 1px 8px #000a; }
 .gaming-head h1 { margin: 0; max-width: 100%; font-size: calc(clamp(26px, 4.2vw, 58px) * var(--font-scale)); font-weight: 750; letter-spacing: -.5px; line-height: 1.05; color: #fff; text-shadow: 0 2px 18px #000c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gaming-play { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 22px; margin-top: 4px; }
+.gaming-play { display: flex; align-items: center; }
 .live-dot { width: 10px; height: 10px; border-radius: 50%; background: #6fe39a; box-shadow: 0 0 0 0 #6fe39a99; animation: live-pulse 1.8s ease-out infinite; }
 @keyframes live-pulse { 0% { box-shadow: 0 0 0 0 #6fe39a99; } 100% { box-shadow: 0 0 0 12px #6fe39a00; } }
 .gaming-stats { display: grid; grid-template-columns: repeat(var(--stat-count, 5), minmax(0, 1fr)); gap: var(--page-gap, 12px); padding: 0 clamp(8px, 1vw, 14px); }
-.gaming-bottom { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: var(--page-gap, 12px); padding: 0 clamp(8px, 1vw, 14px) clamp(8px, 1vw, 14px); }
+.gaming-bottom { display: grid; gap: var(--page-gap, 12px); padding: 0 clamp(8px, 1vw, 14px) clamp(8px, 1vw, 14px); }
 .gaming-bottom:not(:has(.gaming-library)) { grid-template-columns: minmax(0, 1fr); }
 .gaming-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--page-gap, 12px); min-height: 0; }
 .gaming-quick > * { min-height: 0; }
 .gaming-library .mode-card-body { gap: 8px; }
-.gaming-library-list { flex: 1 1 auto; min-height: 0; display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; }
-.gaming-library-list button { flex: 0 0 auto; height: 100%; aspect-ratio: 2 / 3; max-height: 100%; position: relative; padding: 0; border-radius: 12px; overflow: hidden; background: #ffffff0c; scroll-snap-align: start; }
+.gaming-library-list { flex: 1 1 auto; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; }
+.gaming-library-list button { flex: 0 0 auto; height: 100%; aspect-ratio: 2 / 3; max-height: 100%; position: relative; padding: 0; overflow: hidden; background: #ffffff0c; scroll-snap-align: start; }
 .gaming-library-list button :is(img, .game-cover) { width: 100%; height: 100%; object-fit: cover; display: block; }
-.gaming-library-list button > span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 5px; font-size: calc(11px * var(--font-scale)); line-height: 1.15; text-align: left; background: linear-gradient(transparent, #000c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gaming-library-list button > span { position: absolute; left: 0; right: 0; bottom: 0; line-height: 1.15; text-align: left; background: linear-gradient(transparent, #000c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gaming-library-list button:active { transform: scale(.97); }
 @container deck-widget (max-height: 120px) { .gaming-library-list button > span { display: none; } }
 
@@ -79,8 +79,7 @@
 .music-app-icon { flex: none; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, #ffffff08); font-weight: 700; }
 .music-app-icon img { width: 32px; height: 32px; object-fit: contain; }
 .media-output .mode-card-body { gap: 8px; }
-.app .media-output .audio-devices { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; align-items: stretch; gap: 8px; overflow-x: auto; overflow-y: hidden; }
-.app .media-output .audio-devices { scrollbar-width: none; }
+.app .media-output .audio-devices { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; align-items: stretch; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .app .media-output .audio-devices > button { flex: 0 0 min(260px, 72%); min-height: 0; max-height: 72px; }
 .app .media-output .audio-devices > button :is(strong, span, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .media-output .text-button { align-self: flex-end; display: flex; align-items: center; gap: 4px; min-height: 40px; color: var(--accent); }
@@ -140,7 +139,7 @@
 
 /* Standby: a calm clock with the day beside it. */
 .standby-page { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
-.standby-side { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .85fr); gap: var(--page-gap, 12px); min-height: 0; }
+.standby-side { display: grid; gap: var(--page-gap, 12px); min-height: 0; grid-auto-rows: minmax(0, 1fr); }
 .standby-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--page-gap, 12px); min-height: 0; }
 .standby-info .mode-card-body { justify-content: center; gap: 8px; }
 .standby-line { display: flex; align-items: center; gap: 8px; min-width: 0; color: #e3d8de; font-size: calc(clamp(12px, 3.4cqw, 15px) * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -149,14 +148,11 @@
 
 /* Small panels (1024x600, 800x480): fewer lines, tighter rows. */
 @media (max-height: 520px) {
-  .gaming-head { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; align-content: center; column-gap: 14px; row-gap: 2px; }
+  .gaming-head { flex-wrap: wrap; align-content: center; }
   .gaming-kicker { flex-basis: 100%; font-size: calc(13px * var(--font-scale)); }
   .gaming-head h1 { flex: 0 1 auto; font-size: calc(26px * var(--font-scale)); }
-  .gaming-play { margin-top: 0; min-height: 44px; }
 }
 @media (max-height: 640px) {
-  .gaming-page { grid-template-rows: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1fr); }
-  .gaming-play { min-height: 46px; padding: 6px 16px; }
   .stat-detail { display: none; }
   .agent-card-task small { display: none; }
 }
@@ -167,10 +163,8 @@
   .agent-card-limits { display: none; }
 }
 @media (max-width: 900px) {
-  .gaming-bottom { grid-template-columns: minmax(0, 1fr); }
   .media-page, .discord-page, .standby-page { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .discord-side { grid-template-rows: minmax(0, 1fr); }
-  .standby-side { grid-template-rows: minmax(0, 1fr) minmax(0, .9fr); }
   .media-side { grid-template-rows: minmax(0, 1fr); }
 }
 /* Portrait: the Discord call on top, quick join and text channels below over the full width (until 0.26 two narrow

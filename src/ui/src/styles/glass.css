@@ -1,14 +1,13 @@
 /* Touch shell and the shared optical glass material: wallpaper, top bar, glass surfaces, dialogs, controls,
    one pane of glass per widget, the dock. */
 /* Touch shell and shared optical glass material. Text is above the refracted backdrop. */
-:root { color: #f3f5fa; --muted: #b6c0d0; --line: #ffffff20; }
 .app { background: #0b111c; padding: 14px; gap: 12px; }
 .dashboard-wallpaper { position: absolute; inset: 0; z-index: -2; overflow: hidden; pointer-events: none;
   /* Own compositor layer: a step of the background motion repaints only this layer, never the cards' layout or paint. */
   contain: strict; will-change: transform; }
 .background-art { display: block; width: 100%; height: 100%; }
 .dashboard-wallpaper > svg { filter: brightness(var(--wall-brightness,.9)); }
-.dashboard-wallpaper::after { content: ""; position: absolute; inset: 0; background: rgb(from var(--wall-dim-color, #000) r g b / var(--wall-dim,.25)); }
+.dashboard-wallpaper::after { content: ""; position: absolute; inset: 0; background: rgb(from var(--wall-dim-color, #000) r g b / var(--wall-dim,.25)); z-index: 2; }
 .workspace { width: 100%; }
 .touch-topbar { height: 72px; min-height: 72px; padding: 0 2px 12px; gap: 14px; }
 .deck-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -27,8 +26,14 @@
   background: radial-gradient(ellipse at var(--light-x,28%) var(--light-y,0%),#ffffff20,transparent 58%) /* keep-color */;
 }
 .glass-surface::after {
-  content: ""; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
-  border: 1px solid transparent; border-top-color: #ffffff20; border-bottom-color: #0000001c;
+  content: ""; position: absolute; pointer-events: none;
+  border: 0;
+  border-radius: inherit;
+  inset: 0;
+  padding: 1px;
+  background: linear-gradient(132deg, #fff5e59c, #fff5e50a 23%, transparent 57%, #add7eb48 82%, #fff8e745) /* keep-color */;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
 }
 .glass-filter { position: absolute; pointer-events: none; overflow: hidden; }
 .glass-container { gap: 2px; padding: 3px; flex-shrink: 0; }
@@ -45,7 +50,7 @@
 .view-choices > button, .deck-menu > button { min-height: 76px; padding: 16px; border: 1px solid #ffffff20; border-radius: 18px; background: #ffffff07; display: flex; align-items: center; gap: 14px; text-align: left; font-size: calc(16px * var(--font-scale)); }
 .view-choices > button.selected { background: color-mix(in srgb,var(--accent) 18%,transparent); border-color: var(--accent); }
 .view-choices > button:active, .deck-menu > button:active { background: #ffffff18; transform: scale(.985); }
-.dialog.glass-surface { background: linear-gradient(130deg,#ffffff13,#ffffff04),#101a298c; border-radius: 28px; }
+.dialog.glass-surface { background: linear-gradient(130deg,#ffffff13,#ffffff04),#101a298c; border-radius: 28px; animation: glass-arrive .16s ease-out; }
 .dialog-backdrop { background: #02071165; backdrop-filter: none; }
 .dialog-header { min-height: 86px; padding: 18px 22px; background: transparent; }
 .dialog-header .icon-button { min-width: 56px; width: 56px; height: 56px; border: 1px solid #ffffff20; border-radius: 18px; }
@@ -80,25 +85,22 @@ input[type=range] { min-height: 56px; }
 .default-sensors.graphs { gap: 10px; }
 .default-sensors.graphs .sensor-row { background: linear-gradient(140deg,#ffffff07,transparent),#101b2be8; border-color: #ffffff25; padding: 20px 14px 12px; }
 .default-sensors.graphs .sensor-caption > span { font-size: calc(15px * var(--font-scale)); color: #dce5f2; }
-.default-sensors.graphs .sensor-caption strong { font-size: calc(clamp(28px,6cqw,44px) * var(--font-scale)); color: #f2f5fc; }
+.default-sensors.graphs .sensor-caption strong { line-height: 1; font-weight: 650; font-size: calc(clamp(28px,6cqw,44px) * var(--font-scale)); color: #f2f5fc; }
 .default-sensors.graphs .sensor-detail { display: block; font-size: calc(13px * var(--font-scale)); color: #c4cfdf; margin-top: 9px; }
 .sensor-issue { text-align: left; font-size: calc(12px * var(--font-scale)); color: var(--accent); min-height: 48px; line-height: 1.4; padding: 4px 0; margin-top: 4px; }
 .default-sensors.graphs .sparkline { height: 42px; }
-.default-sensors.graphs .sensor-caption strong.unavailable small { white-space: normal; }
 .meter > span { background: linear-gradient(90deg,color-mix(in srgb,var(--accent) 70%,white),var(--accent)); }
 .slider-control { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .slider-control .touch-slider { min-width: 0; flex: 1; }
 .touch-slider { display: block; height: 56px; min-height: 56px; }
 .touch-slider::-webkit-slider-runnable-track { height: 10px; border-radius: 8px; background: linear-gradient(90deg,var(--accent) 0%,var(--accent) var(--slider-fill,0%),#ffffff30 var(--slider-fill,0%),#ffffff30 100%); }
-.touch-slider::-webkit-slider-thumb { width: 30px; height: 30px; margin-top: -10px; background: #f8fbff; box-shadow: 0 3px 8px #00000055,inset 0 1px 0 white; border: 1px solid #ffffffb0; }
 .slider-step { width: 56px; min-width: 56px; height: 56px; border-radius: 18px; border: 1px solid #ffffff28; background: #ffffff09; display: grid; place-items: center; }
 .slider-step:active { background: #ffffff22; transform: scale(.95); }
-.quick-controls { grid-template-rows: minmax(96px,1.3fr) minmax(70px,1fr); gap: 10px; }
+.quick-controls { grid-template-rows: minmax(96px,1.3fr) minmax(70px,1fr); }
 .quick-control { border-radius: 24px; border-color: #ffffff38; padding: 10px 14px; background: linear-gradient(140deg,#ffffff16,#ffffff03 45%,#ffffff09),rgb(from #131d2c r g b / calc(var(--glass-opacity,.78) * .67)); }
 .quick-control > .icon-button { align-self: flex-start; }
 .quick-control-label { font-size: calc(19px * var(--font-scale)); line-height: 1.2; margin-bottom: 4px; }
 .quick-control-label strong { font-size: calc(18px * var(--font-scale)); color: #f3f5fb; }
-.quick-control .touch-slider { margin: 0; }
 .brightness-check { min-height: 48px; font-size: calc(14px * var(--font-scale)); padding: 6px 0; }
 .brightness-control:has(.with-steps) > svg { display: none; }
 .brightness-control:has(.with-steps) .slider-step { width: 48px; min-width: 48px; height: 48px; }
@@ -106,7 +108,6 @@ input[type=range] { min-height: 56px; }
 .audio-controls .icon-button { min-width: 56px; width: 56px; height: 56px; }
 .audio-caption { font-size: calc(15px * var(--font-scale)); }
 .audio-row { padding-bottom: 12px; }
-.mixer-content.expanded .touch-slider { min-height: 56px; }
 .transport .icon-button, .transport .play-button { width: 56px; min-width: 56px; height: 56px; }
 .shortcut-button { background: linear-gradient(140deg,#ffffff07,transparent),#101b2be8; border-color: #ffffff25; min-height: 56px; padding: 6px; flex-direction: row; gap: 12px; }
 .shortcut-button > span { font-size: calc(15px * var(--font-scale)); color: #edf2fb; }
@@ -117,9 +118,7 @@ input[type=range] { min-height: 56px; }
 .hardware-detail-list strong { font-size: calc(13px * var(--font-scale)); white-space: nowrap; }
 .glass-opaque, .reduce-transparency .glass-surface { backdrop-filter: none !important; background: #172335 !important; }
 .reduce-motion .touch-action:active, .reduce-motion .slider-step:active { transform: none; }
-.app.is-editing .dashboard { overflow-y: auto; }
-.app.is-editing .grid-stack { min-height: 640px; }
-.editing .widget-drag-handle { height: 56px; }
+.editing .widget-drag-handle { cursor: grab; touch-action: none; height: 56px; }
 .editing .widget-drag-handle .small { width: 56px; min-width: 56px; height: 56px; }
 @container (max-height: 270px) and (min-width: 410px) {
   .media-content:not(.expanded) { display: grid; grid-template-columns: minmax(0,1fr) 176px; grid-template-rows: 1fr; gap: 10px; align-items: center; }
@@ -141,7 +140,7 @@ input[type=range] { min-height: 56px; }
   .quick-control { padding: 8px 10px; gap: 6px; }
   .quick-control-label { font-size: calc(16px * var(--font-scale)); }
   .quick-control-label strong { font-size: calc(16px * var(--font-scale)); }
-  .volume-control > .icon-button { width: 56px; min-width: 56px; align-self: center; }
+  .volume-control > .icon-button { width: 56px; min-width: 56px; }
   .volume-control .slider-control { margin-left: 0; }
   .brightness-check { font-size: calc(13px * var(--font-scale)); }
 }
@@ -162,7 +161,6 @@ input[type=range] { min-height: 56px; }
 .volume-control > .icon-button { align-self: center; }
 .grid-stack:not(.editing) [data-widget-kind=shortcuts] .widget,
 .grid-stack:not(.editing) [data-widget-kind=shortcuts] .widget-body { overflow: visible; }
-.dialog.glass-surface { animation: glass-arrive .16s ease-out; }
 @keyframes glass-arrive { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
 .reduce-motion .dialog.glass-surface { animation: none; }
 @media (prefers-reduced-motion: reduce) { .dialog.glass-surface { animation: none; } }
@@ -209,7 +207,6 @@ input[type=range] { min-height: 56px; }
 .grid-stack .grid-stack-item > .widget.glass-surface { position: absolute; overflow: hidden; }
 .app .widget.glass-surface::before { opacity: .48; }
 .app .glass-surface::after { border-radius: inherit; }
-.app .dialog.glass-surface { background: linear-gradient(120deg,#fff3e60c,transparent 65%),#151820ef; }
 .app:has(.dialog-backdrop) .workspace .glass-surface { backdrop-filter: none; }
 .grid-stack:not(.editing) :is([data-widget-kind=clock],[data-widget-kind=controls],[data-widget-kind=shortcuts]) .widget-drag-handle,
 .grid-stack:not(.editing) .widget:has(.default-sensors.graphs) .widget-drag-handle { display: none; }
@@ -219,7 +216,7 @@ input[type=range] { min-height: 56px; }
   width: min(840px,100%); margin: 8px auto 0; border-radius: 23px; padding: 3px 6px;
   flex: none; gap: 2px;
 }
-.deck-dock .touch-action { justify-content: center; min-width: 0; min-height: 56px; gap: 9px; font-size: calc(15px * var(--font-scale)); }
+.deck-dock .touch-action { justify-content: center; min-width: 0; min-height: 56px; gap: 9px; font-size: calc(15px * var(--font-scale)); overflow: hidden; }
 .deck-dock .touch-action:focus-visible { outline-offset: -3px; }
 /* Not every name fits (narrow or portrait screens, high scaling): icons only, a little larger (dockFit.ts). */
 .deck-dock.icons-only .touch-action > span:not(.badge):not(.unread-dot) { display: none; }
@@ -250,7 +247,7 @@ input[type=range] { min-height: 56px; }
 .quick-shortcuts .shortcut-all { grid-column: 1/-1; flex-direction: row; align-self: center; gap: 6px; }
 .quick-shortcuts button span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 .all-shortcuts { height: auto; grid-auto-rows: minmax(60px,auto); }
-.app .clock-digits { font-size: calc(clamp(38px, 22cqw, 130px) * var(--font-scale)); font-weight: 580; }
+.app .clock-digits { font-size: calc(clamp(38px, 22cqw, 130px) * var(--font-scale)); font-weight: 580; font-family: var(--clock-font, inherit); }
 .app .clock-content p { gap: 5px; font-size: calc(clamp(12px, 4.4cqw, 22px) * var(--font-scale)); }
 .app .workspace[data-view=standby] .clock-digits { font-size: calc(clamp(66px, 24cqw, 180px) * var(--font-scale)); }
 .app .media-content:not(.expanded) { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
@@ -273,19 +270,13 @@ input[type=range] { min-height: 56px; }
 }
 
 .app .widget-indicator { display: none; }
-.glass-surface::after {
-  border: 0; border-radius: inherit; inset: 0; padding: 1px;
-  background: linear-gradient(132deg, #fff5e59c, #fff5e50a 23%, transparent 57%, #add7eb48 82%, #fff8e745) /* keep-color */;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
 .deck-dock .touch-action:active, .quick-switches button:active, .quick-shortcuts button:active { background: #fff3dc24; }
 
 .waiting-requests { min-height: 56px; padding: 8px 14px; display: flex; align-items: center; gap: 12px; color: var(--accent); background: #ffffff0a; border-radius: 12px; }
 @container (max-width: 335px) {
   .audio-row .audio-controls { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; }
   .audio-row { position: relative; }
-  .audio-row .audio-caption { min-height: 48px; align-items: center; padding-left: 46px; }
+  .audio-row .audio-caption { align-items: center; }
   .audio-row .audio-controls > .icon-button { position: absolute; top: 0; left: 0; width: 44px; min-width: 44px; height: 48px; }
   .audio-row .slider-control { width: 100%; gap: 4px; }
   .audio-row .slider-step { width: 48px; min-width: 48px; }

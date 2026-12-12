@@ -11,7 +11,7 @@
 .app .volume-bar .touch-slider::-webkit-slider-thumb { width: 5px; height: 24px; margin-top: 14px; border: 0; border-radius: 4px; background: #fff9efb0; box-shadow: none; }
 .volume-bar output { color: #fff8f1; position: absolute; right: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: calc(17px * var(--font-scale)); font-weight: 600; font-variant-numeric: tabular-nums; }
 .app .audio-controls { display: flex; align-items: center; gap: 10px; }
-.app .audio-controls > .icon-button { position: static; flex-shrink: 0; width: 52px; min-width: 52px; height: 56px; border-radius: 16px; background: #ffffff0a; }
+.app .audio-controls > .icon-button { position: static; flex-shrink: 0; height: 56px; border-radius: 16px; background: #ffffff0a; }
 .audio-row .audio-caption { min-height: 28px; padding: 0; }
 .audio-caption > span:first-child { font-size: calc(14px * var(--font-scale)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .audio-caption > span:last-child { display: none; }
@@ -79,7 +79,7 @@
 .development-task h3 { font-size: calc(clamp(18px,5cqw,28px) * var(--font-scale)); margin: 0; line-height: 1.2; }
 .development-step { font-size: calc(14px * var(--font-scale)); color: #e9d8c8; }
 .development-output { flex: 1; min-height: 0; overflow: auto; white-space: pre-wrap; line-height: 1.55; font-size: calc(14px * var(--font-scale)); color: #d2cbd8; }
-.development-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 14px; border-top: 1px solid #ffffff13; }
+.development-limits { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #ffffff13; }
 .development-limits .rate-limit { min-width: 0; font-size: calc(13px * var(--font-scale)); }
 .development-card > button { display: flex; justify-content: space-between; flex-shrink: 0; min-height: 56px; }
 /* The open button always stays at the bottom of the card. Lower cards drop the reset lines of the limits first, then
@@ -104,18 +104,17 @@
 .dock-order > div { display: flex; align-items: center; gap: 8px; background: #ffffff08; border-radius: 15px; padding: 6px 12px; }
 .dock-order strong { flex: 1; font-size: calc(15px * var(--font-scale)); }
 .dock-order button { min-width: 56px; min-height: 56px; font-size: calc(22px * var(--font-scale)); }
-.deck-dock .touch-action { overflow: hidden; }
 .deck-dock .touch-action span { overflow: hidden; text-overflow: ellipsis; }
 .discord-panel { display: flex; height: 100%; flex-direction: column; gap: 18px; overflow-y: auto; }
 .discord-profile { display: flex; align-items: center; gap: 13px; }
-.discord-avatar { width: 52px; height: 52px; flex-shrink: 0; border-radius: 17px; background: #747aec27; color: #b7b9ff; display: grid; place-items: center; }
+.discord-avatar { width: 52px; height: 52px; flex-shrink: 0; border-radius: 17px; display: grid; place-items: center; }
 .discord-profile > div:last-child { min-width: 0; }
 .discord-profile strong { font-size: calc(21px * var(--font-scale)); display: block; }
 .discord-profile span { color: var(--muted); font-size: calc(13px * var(--font-scale)); margin-top: 4px; display: block; }
 .discord-room { padding: 16px; border-radius: 17px; background: #ffffff09; border: 1px solid #ffffff13; }
 .discord-room > small { font-size: calc(12px * var(--font-scale)); color: #c7b9cf; display: block; margin-bottom: 7px; }
 .discord-room > strong { font-size: calc(22px * var(--font-scale)); }
-.voice-people { display: flex; flex-direction: column; gap: 9px; margin-top: 17px; }
+.voice-people { display: flex; flex-direction: column; gap: 9px; }
 .voice-people > div { display: flex; gap: 10px; align-items: center; font-size: calc(15px * var(--font-scale)); }
 .person-initial { width: 36px; height: 36px; display: grid; place-items: center; background: #9696bd26; border-radius: 50%; font-size: calc(12px * var(--font-scale)); }
 .discord-switches { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -127,11 +126,10 @@
 .discord-window-tools { margin-top: 24px; }
 summary { min-height: 56px; display: flex; align-items: center; cursor: pointer; color: #d7cadf; }
 
-.dialog .media-player-large { min-height: 320px; }
 .app .media-player-large .media-title { justify-self: stretch; }
 @container (max-width: 430px) {
   .app .media-player-large { gap: 8px; }
-  .app .media-player-large .media-record { grid-template-columns: minmax(0,1fr); justify-items: center; text-align: center; gap: 10px; }
+  .app .media-player-large .media-record { grid-template-columns: minmax(0,1fr); justify-items: center; }
   .app .media-player-large .media-art { width: min(54cqw,26cqh); }
   .app .media-player-large .media-title { justify-self: center; }
 }
@@ -197,7 +195,6 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .media-player-small .media-art { grid-column: 1; grid-row: 1 / span 2; width: 100%; }
   .app .media-player-small .media-title { grid-column: 2; grid-row: 1; align-self: end; }
   .app .media-player-small .media-buttons { grid-column: 2; grid-row: 2; justify-content: flex-start; gap: 4px; }
-  .app .media-player-small .media-buttons .icon-button { width: 44px; min-width: 44px; height: 44px; }
   .app .media-player-small .media-buttons .play-button { width: 48px; min-width: 48px; height: 48px; }
 }
 /* Very short widgets: one title line and slightly smaller transport keep everything visible. */
@@ -205,7 +202,6 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .media-player-small { grid-template-rows: auto auto; align-content: center; row-gap: 4px; }
   .app .media-player-small .media-title strong { -webkit-line-clamp: 1; font-size: calc(14px * var(--font-scale)); }
   .app .media-player-small .media-title span { font-size: calc(12px * var(--font-scale)); }
-  .app .media-player-small .media-buttons .icon-button { width: 42px; min-width: 42px; height: 42px; }
   .app .media-player-small .media-buttons .play-button { width: 44px; min-width: 44px; height: 44px; }
 }
 @container deck-widget (max-height: 240px) and (max-width: 289px) {
@@ -228,7 +224,6 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
   .app .media-player-small :is(.media-title, .media-buttons) { grid-column: 1; }
   /* The title keeps one full line: the artist line goes and the buttons get a little smaller. */
   .app .media-player-small .media-title span { display: none; }
-  .app .media-player-small .media-buttons .icon-button { width: 40px; min-width: 40px; height: 40px; }
   .app .media-player-small .media-buttons .play-button { width: 44px; min-width: 44px; height: 44px; }
 }
 @container deck-widget (max-width: 229px) {

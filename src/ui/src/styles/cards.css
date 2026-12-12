@@ -31,7 +31,6 @@
 .default-sensors.graphs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
 }
 .default-sensors.graphs .sensor-row,
 .quick-control {
@@ -43,7 +42,6 @@
 .default-sensors.graphs .sensor-row {
   position: relative;
   min-width: 0;
-  padding: 18px 16px 8px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -63,19 +61,11 @@
   gap: 4px;
 }
 .default-sensors.graphs .sensor-caption > span {
-  color: #f5ece7;
-  font-size: calc(15px * var(--font-scale));
   font-weight: 600;
 }
 .default-sensors.graphs .sensor-caption > .fit-label {
   flex: none;
   align-self: stretch;
-}
-.default-sensors.graphs .sensor-caption strong {
-  font-size: calc(clamp(25px, 5.2cqw, 43px) * var(--font-scale));
-  line-height: 1;
-  color: #fff4ea;
-  font-weight: 650;
 }
 .default-sensors.graphs .sensor-caption strong small {
   color: inherit;
@@ -92,12 +82,10 @@
   font-size: calc(11px * var(--font-scale));
   color: var(--muted);
   font-weight: 400;
+  white-space: normal;
 }
 .default-sensors.graphs .sensor-detail {
-  display: block;
   margin-left: 48px;
-  color: #d7ccd2;
-  font-size: calc(12px * var(--font-scale));
 }
 .default-sensors.graphs .sparkline,
 .default-sensors.graphs .sparkline-placeholder {
@@ -114,16 +102,12 @@
 }
 .quick-controls {
   height: 100%;
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-  gap: 12px;
 }
 .quick-control {
   min-height: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px;
 }
 .quick-control > svg {
   width: 44px;
@@ -137,47 +121,26 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 6px;
-  font-size: calc(15px * var(--font-scale));
-  line-height: 1.1;
 }
 .quick-control-label strong {
-  color: #e7dce0;
-  font-size: calc(12px * var(--font-scale));
   font-weight: 500;
 }
 .quick-control .touch-slider {
   display: block;
-  margin: -4px 0 -8px;
+  margin: 0;
 }
 .brightness-check {
-  min-height: 28px;
-  padding: 3px 0;
-  font-size: calc(11px * var(--font-scale));
   text-align: left;
-}
-.shortcut-grid {
-  align-content: stretch;
 }
 .shortcut-button {
   border-radius: var(--card-radius);
-  background: linear-gradient(135deg, #302a2f, #211e24);
-  border-color: #51464e;
   box-shadow: inset 0 1px 0 #ffffff09;
-  min-height: 0;
-}
-.shortcut-button > svg {
-  width: 30px;
-  height: 30px;
-  color: #e8c1a6;
 }
 .shortcut-button > span {
-  color: #f5ece9;
-  font-size: calc(13px * var(--font-scale));
   font-weight: 500;
 }
 .shortcut-button:hover {
   border-color: var(--accent);
-  background: linear-gradient(135deg, #46332c, #292126);
 }
 @container (min-width: 420px) and (min-height: 210px) {
   .media-content {
@@ -204,38 +167,23 @@
   .media-progress > span { display: flex; }
 }
 @container (max-width: 500px) {
-  .default-sensors.graphs { gap: 8px; }
-  .default-sensors.graphs .sensor-row { padding: 12px 10px 6px; }
   .default-sensors.graphs .sensor-symbol { display: none; }
   .default-sensors.graphs .sensor-caption,
   .default-sensors.graphs .sensor-detail { margin-left: 0; }
-  .default-sensors.graphs .sensor-caption > span { font-size: calc(12px * var(--font-scale)); }
-  .default-sensors.graphs .sensor-caption strong { font-size: calc(25px * var(--font-scale)); }
 }
 @container (max-height: 175px) {
-  .clock-digits { font-size: calc(clamp(40px, 21cqw, 100px) * var(--font-scale)); }
-  .clock-content p { font-size: calc(12px * var(--font-scale)); margin-top: 8px; gap: 8px; }
+  .clock-content p { gap: 8px; }
   .clock-content p svg { width: 18px; height: 18px; }
-  .quick-controls { gap: 8px; }
-  .quick-control { padding: 3px 10px; gap: 4px; }
-  .quick-control-label { font-size: calc(12px * var(--font-scale)); }
-  .quick-control-label strong { font-size: calc(11px * var(--font-scale)); }
-  .default-sensors.graphs .sensor-row { padding-top: 12px; }
+  .quick-control { gap: 4px; }
   .default-sensors.graphs .sensor-symbol { top: 15px; width: 28px; height: 28px; }
   .default-sensors.graphs .sensor-caption { margin-left: 37px; }
-  .default-sensors.graphs .sensor-detail { margin-left: 37px; font-size: calc(10px * var(--font-scale)); }
-  .default-sensors.graphs .sensor-caption strong { font-size: calc(30px * var(--font-scale)); }
-  .shortcut-button { gap: 4px; padding: 5px; }
-  .shortcut-button > svg { width: 24px; height: 24px; }
-  .shortcut-button > span { font-size: calc(11px * var(--font-scale)); }
+  .default-sensors.graphs .sensor-detail { margin-left: 37px; }
 }
 @container (max-width: 500px) and (max-height: 175px) {
   .default-sensors.graphs .sensor-caption, .default-sensors.graphs .sensor-detail { margin-left: 0; }
 }
 @container (max-height: 90px) {
-  .shortcut-button { gap: 2px; padding: 3px; }
-  .shortcut-button > svg { width: 20px; height: 20px; }
-  .shortcut-button > span { font-size: calc(11px * var(--font-scale)); line-height: 1.1; }
+  .shortcut-button > span { line-height: 1.1; }
 }
 .reduce-transparency [data-widget-kind="clock"] .widget { background: #30252b; }
 @media (prefers-reduced-transparency: reduce) {

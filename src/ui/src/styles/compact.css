@@ -19,10 +19,6 @@
   .sensor-source {
     display: none;
   }
-  .clock-content p {
-    margin-top: 9px;
-    font-size: calc(12px * var(--font-scale));
-  }
   .track {
     min-height: 45px;
     gap: 10px;
@@ -76,9 +72,6 @@
   .agent-provider .agent-badge {
     font-size: calc(8px * var(--font-scale));
   }
-  .agent-task {
-    display: none;
-  }
   .agent-limits {
     gap: 12px;
     margin-top: 6px;
@@ -86,15 +79,6 @@
   .limit-row {
     font-size: calc(9px * var(--font-scale));
     margin-bottom: 6px;
-  }
-  .limit-block > small {
-    font-size: calc(8px * var(--font-scale));
-  }
-  .mixer-content {
-    gap: 3px;
-  }
-  .mixer-content .app-audio {
-    gap: 3px;
   }
   .mixer-content .app-audio > .audio-row:nth-child(n + 2) {
     display: none;
@@ -107,10 +91,6 @@
   }
   .mixer-content.expanded .app-audio > .audio-row {
     display: block;
-  }
-  .shortcut-button {
-    min-height: 66px;
-    gap: 8px;
   }
   .oled-content {
     gap: 5px;
@@ -166,17 +146,8 @@
   .widget-drag-handle {
     height: 33px;
   }
-  .widget-heading {
-    font-size: calc(11px * var(--font-scale));
-  }
   .widget-body {
     padding-bottom: 8px;
-  }
-  .clock-content p {
-    font-size: calc(10px * var(--font-scale));
-  }
-  .clock-digits {
-    font-size: calc(44px * var(--font-scale));
   }
   .sensor-list {
     gap: 7px;
@@ -246,22 +217,8 @@
     width: 17px;
     height: 17px;
   }
-  .mixer-content .app-audio {
-    display: none;
-  }
   .mixer-content .audio-controls {
     height: 32px;
-  }
-  .shortcut-button {
-    min-height: 52px;
-    gap: 5px;
-  }
-  .shortcut-button > svg {
-    width: 19px;
-    height: 19px;
-  }
-  .shortcut-button > span {
-    font-size: calc(9px * var(--font-scale));
   }
   .shortcut-grid {
     gap: 6px;
@@ -286,10 +243,6 @@
   }
 }
 @media (max-width: 1100px) {
-  .app {
-    padding: 9px 8px 5px 8px;
-    gap: 9px;
-  }
   .rail {
     width: 64px;
     border-radius: 20px;
@@ -351,7 +304,6 @@
     font-size: calc(9px * var(--font-scale));
     padding-right: 6px;
     padding-left: 6px;
-    height: 34px;
   }
   .footer-link {
     font-size: calc(9px * var(--font-scale));
@@ -359,16 +311,6 @@
   .footer-detail,
   .status-divider {
     display: none;
-  }
-  .save-status {
-    display: none;
-  }
-  .settings-layout {
-    grid-template-columns: 175px minmax(0, 1fr);
-    gap: 20px;
-  }
-  .dialog-content {
-    padding: 20px;
   }
   .agent-center {
     grid-template-columns: 220px minmax(0, 1fr);
@@ -411,18 +353,12 @@
     max-height: calc(100dvh - 28px);
     border-radius: 20px;
   }
-  .dialog-header {
-    padding: 17px 20px 15px;
-  }
   .dialog-header h2 {
     font-size: calc(21px * var(--font-scale));
   }
   .dialog-header p {
     font-size: calc(11px * var(--font-scale));
     margin-top: 5px;
-  }
-  .dialog-content {
-    padding: 18px;
   }
   .session-list {
     max-height: 300px;
@@ -467,17 +403,6 @@
   }
   .footer-link {
     display: none;
-  }
-  .statusbar {
-    height: 34px;
-  }
-  .settings-layout {
-    grid-template-columns: 150px minmax(0, 1fr);
-    gap: 14px;
-  }
-  .settings-tabs > button {
-    font-size: calc(11px * var(--font-scale));
-    padding: 9px;
   }
   .library-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -554,14 +479,6 @@
   width: 44px;
   height: 44px;
 }
-.touch-slider {
-  height: 44px;
-  min-height: 44px;
-}
-.audio-controls .icon-button {
-  height: 44px;
-  min-width: 34px;
-}
 .statusbar {
   height: 44px;
 }
@@ -570,20 +487,9 @@
   max-width: 60%;
   scrollbar-width: none;
 }
-.page-navigation > button:not(.icon-button) {
-  min-height: 44px;
-}
 .page-navigation > .icon-button.small {
   height: 44px;
   min-width: 36px;
-}
-.editing .widget-drag-handle {
-  height: 44px;
-}
-.editing .widget-drag-handle .small {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
 }
 .save-status {
   display: inline;

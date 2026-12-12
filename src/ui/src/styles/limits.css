@@ -25,7 +25,7 @@
 /* Old limits stay visible but dimmed, with their time in the corner (out of the layout flow, so no card grows). */
 .app .limits-agent, .development-limits { position: relative; }
 .app .limits-agent.stale .limits-gauges, .development-limits.stale .rate-limit { opacity: .62; }
-.app .limits-age { position: absolute; top: 4px; right: 10px; font-size: calc(11px * var(--font-scale)); line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.app .limits-age { position: absolute; top: 4px; right: 10px; line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
 .development-limits .limits-age { top: 1px; right: 0; }
 /* Tall and narrow: agents stacked. */
 @container deck-widget (max-aspect-ratio: 1/1) {

@@ -1,7 +1,7 @@
 /* Tokens (accent, surfaces, card radius, the layer scale), reset, form elements and type. */
 :root {
   font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
-  color: #fff5ee;
+  color: #f3f5fa;
   background: #100e11;
   font-synthesis: none;
   font-size: calc(15px * var(--font-scale));
@@ -15,8 +15,8 @@
   --surface: #242025;
   /* Input fields everywhere (dialogs, setup, guide pages): a little darker than the surface, in every theme. */
   --field-bg: oklch(from var(--surface) calc(l - .05) c h);
-  --muted: #bcb3bd;
-  --line: #49414a;
+  --muted: #b6c0d0;
+  --line: #ffffff20;
   /* One scale for everything above the dashboard (lowest first). Notification banners and hint cards stay below
      dialogs; agent approvals lie above every other dialog; the waiting-approval pill and toasts above those; tour,
      setup, guide (also opened from the setup) and update screens on top. */

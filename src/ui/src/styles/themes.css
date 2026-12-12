@@ -1,8 +1,6 @@
 /* Themes (backgrounds, card styles, fonts), theme gallery, widget settings look, hotkeys, profiles, PC actions. */
 /* ===== Themes: own backgrounds, card styles, fonts (0.8.0) ===== */
 .app { font-family: var(--font-family, "Segoe UI Variable", "Segoe UI", sans-serif); }
-.app .clock-digits { font-family: var(--clock-font, inherit); }
-.dashboard-wallpaper::after { z-index: 2; }
 .dashboard-wallpaper .wall-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: 0; display: block;
   filter: brightness(var(--wall-brightness, .9)) blur(var(--wall-blur, 0px)); transform: scale(var(--wall-zoom, 1)); }
 .dashboard-wallpaper .wall-media.previous { z-index: 0; }
@@ -32,7 +30,7 @@
 .theme-swatch { position: relative; height: 74px; border-radius: 11px; overflow: hidden; display: block; background: #0b111c; }
 .theme-swatch .background-art { width: 100%; height: 100%; }
 .theme-swatch > i { position: absolute; left: 10px; bottom: 10px; width: 46%; height: 26px; border-radius: 8px; border: 1px solid #ffffff40; background: #ffffff1a; }
-.theme-swatch > b { position: absolute; right: 10px; top: 10px; width: 18px; height: 18px; border-radius: 50%; }
+.theme-swatch > b { position: absolute; top: 10px; width: 18px; height: 18px; border-radius: 50%; }
 .theme-choice strong { padding: 0 4px; font-size: calc(14px * var(--font-scale)); }
 .theme-choice small { padding: 0 4px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .theme-actions, .media-sources { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
@@ -96,4 +94,3 @@
 .stat-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .stat-pick > button[role=switch] { min-height: 46px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; }
 .stat-pick .icon-button { width: 44px; min-width: 44px; height: 44px; }
-.standby-side { grid-template-rows: none !important; grid-auto-rows: minmax(0, 1fr); }
