@@ -425,6 +425,8 @@ export interface AudioSession {
 export interface Media {
   available: boolean;
   source?: string;
+  /** Catalogue name of the playing app (Apple Music, Amazon Music …), when known. */
+  appName?: string | null;
   title?: string;
   artist?: string;
   album?: string;

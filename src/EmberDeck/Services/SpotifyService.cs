@@ -62,6 +62,7 @@ public sealed class SpotifyService : IDisposable
         if (args["remove"]?.GetValue<bool>() == true)
         {
             CredentialStore.Delete("spotify-refresh"); _access = null; _user = null; _premium = null;
+            ForgetAccount();
             if (args["all"]?.GetValue<bool>() == true) try { File.Delete(_configPath); } catch (IOException) { }
             return Status();
         }
@@ -72,11 +73,39 @@ public sealed class SpotifyService : IDisposable
         return Status();
     }
 
+    // ---------- One sign-in at a time ----------
+    // A second tap on "Verbinden" while the browser sign-in still waits opens the same page again and waits for the same
+    // answer, instead of starting a second listener on the same port ("Port belegt").
+    private readonly object _signInGate = new();
+    private Task<object>? _signInTask;
+    private string? _signInUrl;
     /// <summary>Opens Spotify's sign-in in the browser and waits (up to 5 minutes) for the one answer on 127.0.0.1.</summary>
-    public async Task<object> SignInAsync()
+    public Task<object> SignInAsync()
+    {
+        lock (_signInGate)
+        {
+            if (_signInTask is { IsCompleted: false } running)
+            {
+                if (_signInUrl != null) Process.Start(new ProcessStartInfo(_signInUrl) { UseShellExecute = true });
+                return running;
+            }
+            return _signInTask = SignInOnceAsync();
+        }
+    }
+
+    /// <summary>Lists, liked states, pauses and covers belong to one account: forgotten when it disconnects or another
+    /// account signs in.</summary>
+    private void ForgetAccount()
+    {
+        _lists.Clear(); _liked.Clear();
+        lock (_paused) _paused.Clear();
+        lock (_covers) _covers.Clear();
+        _profileAsked = false;
+    }
+
+    private async Task<object> SignInOnceAsync()
     {
         var clientId = ClientId ?? throw new InvalidDataException("Zuerst die Client-ID der eigenen Spotify-App eintragen.");
-        _signIn?.Cancel();
         using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         _signIn = cancel;
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(48));
@@ -90,6 +119,7 @@ public sealed class SpotifyService : IDisposable
             var url = "https://accounts.spotify.com/authorize?" + string.Join('&',
                 "client_id=" + clientId, "response_type=code", "redirect_uri=" + Uri.EscapeDataString(RedirectUri), "code_challenge_method=S256",
                 "code_challenge=" + challenge, "state=" + state, "scope=" + Uri.EscapeDataString(Scopes));
+            _signInUrl = url;
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             string? code = null, error = null;
             while (code == null && error == null)
@@ -111,12 +141,13 @@ public sealed class SpotifyService : IDisposable
             {
                 ["grant_type"] = "authorization_code", ["code"] = code!, ["redirect_uri"] = RedirectUri, ["client_id"] = clientId, ["code_verifier"] = verifier,
             }));
+            ForgetAccount(); _premium = null;
             await StoreTokensAsync(response);
             await ProfileAsync();
             return Status();
         }
         catch (OperationCanceledException) { throw new InvalidOperationException("Die Spotify-Anmeldung wurde nicht rechtzeitig abgeschlossen."); }
-        finally { listener.Stop(); _signIn = null; }
+        finally { listener.Stop(); if (ReferenceEquals(_signIn, cancel)) _signIn = null; _signInUrl = null; }
     }
 
     private static async Task<string?> ReadRequestLineAsync(NetworkStream stream, CancellationToken token)
@@ -200,7 +231,9 @@ public sealed class SpotifyService : IDisposable
         var data = bytes.Length == 0 ? null : JsonNode.Parse(bytes);
         if (response.IsSuccessStatusCode) return data;
         var reason = data?["error"]?["reason"]?.GetValue<string>();
-        if (reason == "PREMIUM_REQUIRED" || (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal))) { _premium = false; throw new InvalidDataException("Steuern über Spotify braucht Spotify Premium."); }
+        // Only Spotify's own reason marks the account as without Premium; another 403 on the player keeps the state open.
+        if (reason == "PREMIUM_REQUIRED") { _premium = false; throw new InvalidDataException("Steuern über Spotify braucht Spotify Premium."); }
+        if (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Spotify hat die Steuerung abgelehnt (Premium nötig oder Gerät eingeschränkt).");
         if (reason == "NO_ACTIVE_DEVICE" || response.StatusCode == HttpStatusCode.NotFound && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.");
         if (response.StatusCode == HttpStatusCode.Unauthorized) { _access = null; throw new InvalidDataException("Spotify lehnt den Zugang ab. Bitte neu verbinden."); }
         if (response.StatusCode == HttpStatusCode.Forbidden) throw new InvalidDataException("Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).");
@@ -233,14 +266,16 @@ public sealed class SpotifyService : IDisposable
                 {
                     var player = await CallAsync(HttpMethod.Get, "me/player?additional_types=episode");
                     var item = player?["item"];
-                    var liked = false;
+                    // null = unknown (Spotify did not answer, e.g. during a pause): the heart then shows no state and
+                    // cannot like a song that may already be liked.
+                    bool? liked = null;
                     if (item?["uri"]?.GetValue<string>() is { } uri && uri.StartsWith("spotify:track:", StringComparison.Ordinal))
                     {
                         // Asked once per track (and again after 10 minutes), not with every player refresh: checking it
                         // every 15-30 s all day used up Spotify's allowance for the app (HTTP 429 for about 12 hours).
                         if (_liked.Get(uri) is { } known) liked = known;
                         else
-                            try { liked = (await CallAsync(HttpMethod.Get, "me/library/contains?uris=" + Uri.EscapeDataString(uri)))?.AsArray().FirstOrDefault()?.GetValue<bool>() == true; _liked.Set(uri, liked); }
+                            try { liked = (await CallAsync(HttpMethod.Get, "me/library/contains?uris=" + Uri.EscapeDataString(uri)))?.AsArray().FirstOrDefault()?.GetValue<bool>() == true; _liked.Set(uri, liked.Value); }
                             catch (InvalidDataException) { }
                     }
                     return new { active = player != null, playing = player?["is_playing"]?.GetValue<bool>() == true, device = Device(player?["device"]), track = Track(item, await CoverAsync(item)), liked, premium = _premium, user = _user };
@@ -296,6 +331,12 @@ public sealed class SpotifyService : IDisposable
 
     /// <summary>Playback actions (Premium): play a playlist or track, add to the queue, switch the device, like/unlike.</summary>
     public async Task<object?> ActAsync(JsonNode args)
+    {
+        var result = await ActOnceAsync(args);
+        if (args["action"]?.GetValue<string>() is "play" or "queue" or "device") _premium = true; // control worked
+        return result;
+    }
+    private async Task<object?> ActOnceAsync(JsonNode args)
     {
         var uri = args["uri"]?.GetValue<string>();
         static bool Valid(string? u, params string[] kinds) => u != null && u.Length <= 120 && kinds.Any(k => u.StartsWith("spotify:" + k + ":", StringComparison.Ordinal)) && u.All(c => char.IsAsciiLetterOrDigit(c) || c == ':');
@@ -376,6 +417,7 @@ internal sealed class LikedCache(Func<DateTimeOffset>? clock = null)
     private readonly Dictionary<string, (bool Liked, DateTimeOffset At)> _known = [];
     public bool? Get(string uri) { lock (_known) return _known.TryGetValue(uri, out var k) && _now() - k.At < Fresh ? k.Liked : null; }
     public void Set(string uri, bool liked) { lock (_known) { if (_known.Count > 200) _known.Clear(); _known[uri] = (liked, _now()); } }
+    public void Clear() { lock (_known) _known.Clear(); }
 }
 
 /// <summary>
@@ -411,4 +453,5 @@ internal sealed class SpotifyLists(Func<DateTimeOffset>? clock = null)
     /// <summary>A list changed by an action here (a song liked or removed) is loaded again next time; the old one stays
     /// as the fallback.</summary>
     public void Outdated(string part) { lock (_lists) if (_lists.TryGetValue(part, out var known)) _lists[part] = known with { Current = false }; }
+    public void Clear() { lock (_lists) _lists.Clear(); }
 }

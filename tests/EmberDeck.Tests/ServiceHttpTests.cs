@@ -425,6 +425,59 @@ public sealed class ServiceHttpTests
         Assert.Equal(-13.41, WeatherService.Coarse(-13.40954));
     }
 
+    /* ---------------- Spotify answers (recorded shape, artificial data) ---------------- */
+    [Fact]
+    public async Task SpotifyAnswersMapToTheWidgetShapeAndAnUnknownHeartStaysUnknown()
+    {
+        var http = Spotify(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/v1/me/player" => FakeHttp.Json(new
+            {
+                is_playing = true,
+                device = new { id = "dev1", name = "Schreibtisch", type = "Computer", is_active = true, volume_percent = 40, is_restricted = false },
+                item = new { uri = "spotify:track:abc", name = "Lied", duration_ms = 200000, artists = new[] { new { name = "Band A" }, new { name = "Band B" } }, album = new { name = "Album", images = Array.Empty<object>() } },
+            }),
+            "/v1/me/library/contains" => FakeHttp.Json(new { error = new { status = 429 } }, HttpStatusCode.TooManyRequests),
+            "/v1/me/player/devices" => FakeHttp.Json(new { devices = new[] { new { id = "dev1", name = "Schreibtisch", type = "Computer", is_active = true, volume_percent = 40, is_restricted = false } } }),
+            "/v1/me/playlists" => FakeHttp.Json(new { items = new[] { new { uri = "spotify:playlist:p1", name = "Mix", owner = new { display_name = "Ich" }, items = new { total = 12 }, images = Array.Empty<object>() } } }),
+            _ => FakeHttp.Json(new { }),
+        });
+        using var scope = SpotifyScope(http);
+        using var spotify = new SpotifyService();
+        var player = JsonOptions.Node(await spotify.ReadAsync("player", null));
+        Assert.Equal(("Lied", "Band A, Band B", "Album", 200000), (player["track"]!["name"]!.GetValue<string>(), player["track"]!["artists"]!.GetValue<string>(), player["track"]!["album"]!.GetValue<string>(), player["track"]!["duration"]!.GetValue<int>()));
+        Assert.Equal("Schreibtisch", player["device"]!["name"]!.GetValue<string>());
+        Assert.Null(player["liked"]); // Spotify paused the check: unknown, not "not liked"
+        var devices = JsonOptions.Node(await spotify.ReadAsync("devices", null))["items"]!.AsArray();
+        Assert.True(devices[0]!["active"]!.GetValue<bool>());
+        Assert.Equal(40, devices[0]!["volume"]!.GetValue<int>());
+        var playlist = JsonOptions.Node(await spotify.ReadAsync("playlists", null))["items"]![0]!;
+        Assert.Equal(("Mix", "Ich", 12), (playlist["name"]!.GetValue<string>(), playlist["owner"]!.GetValue<string>(), playlist["count"]!.GetValue<int>()));
+
+        // Disconnecting forgets the account's lists: the next account loads its own.
+        spotify.Configure(new JsonObject { ["remove"] = true });
+        scope.Secrets["spotify-refresh"] = "refresh-other";
+        var asked = http.Count("/me/playlists");
+        await spotify.ReadAsync("playlists", null);
+        Assert.Equal(asked + 1, http.Count("/me/playlists"));
+    }
+
+    [Fact]
+    public async Task OnlySpotifysOwnReasonMarksAnAccountWithoutPremium()
+    {
+        var premiumReason = false;
+        using var scope = SpotifyScope(Spotify(_ => premiumReason
+            ? FakeHttp.Json(new { error = new { status = 403, reason = "PREMIUM_REQUIRED" } }, HttpStatusCode.Forbidden)
+            : FakeHttp.Json(new { error = new { status = 403, message = "Restricted device" } }, HttpStatusCode.Forbidden)));
+        using var spotify = new SpotifyService();
+        var act = new JsonObject { ["action"] = "queue", ["uri"] = "spotify:track:abc" };
+        Assert.StartsWith("Spotify hat die Steuerung abgelehnt", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ActAsync(act.DeepClone()))).Message);
+        Assert.Null(JsonOptions.Node(spotify.Status())["premium"]);
+        premiumReason = true;
+        Assert.Equal("Steuern über Spotify braucht Spotify Premium.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ActAsync(act.DeepClone()))).Message);
+        Assert.False(JsonOptions.Node(spotify.Status())["premium"]!.GetValue<bool>());
+    }
+
     /* ---------------- Discord and hotkeys ---------------- */
     [Fact]
     public void DiscordErrorCodesBecomeSetupHints()

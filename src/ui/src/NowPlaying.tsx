@@ -58,7 +58,8 @@ export function Bars({ bands, count, className = "" }: { bands: number[]; count:
 
 /* ---------------- shared player state ---------------- */
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-export const appLabel = (source?: string) => !source ? "" : /spotify/i.test(source) ? "Spotify" : /zune|music/i.test(source) ? t("Medienwiedergabe")
+/** Name of the playing app: the host's catalogue name first (Apple Music, Amazon Music …), else from the app id. */
+export const appLabel = (source?: string, appName?: string | null) => appName ? t(appName) : !source ? "" : /spotify/i.test(source) ? "Spotify" : /zunemusic|microsoft\.media\.player/i.test(source) ? t("Medienwiedergabe")
   : /chrome|msedge|firefox|opera|brave/i.test(source) ? t("Browser") : source.replace(/\.exe$/i, "").split(/[!\\._]/).filter(Boolean).at(-1) ?? source;
 /** Position that keeps running between the player's reports. */
 function usePosition(media: Media | undefined) {
@@ -82,10 +83,18 @@ function Timeline({ media, seekable }: { media: Media; seekable: boolean }) {
   const bar = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   if (!duration) return null;
+  const step = (by: number) => control("seek", { position: Math.min(duration, Math.max(0, position + by)) });
   const shown = drag ?? position;
   const at = (x: number) => { const r = bar.current!.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)) * duration; };
   return <div className="np-timeline">
     <div ref={bar} className={`np-track ${seekable ? "seekable" : ""}`} role="slider" aria-label={t("Position im Titel")} aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(shown)}
+      aria-valuetext={`${clock(shown)} / ${clock(duration)}`} tabIndex={seekable ? 0 : -1}
+      onKeyDown={(e) => {
+        if (!seekable) return;
+        const keys: Record<string, () => void> = { ArrowLeft: () => step(-5), ArrowDown: () => step(-5), ArrowRight: () => step(5), ArrowUp: () => step(5), Home: () => control("seek", { position: 0 }), End: () => control("seek", { position: Math.max(0, duration - 1) }) };
+        if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+      }}
+      onPointerCancel={() => setDrag(null)}
       onPointerDown={(e) => { if (!seekable) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag(at(e.clientX)); }}
       onPointerMove={(e) => { if (drag !== null) setDrag(at(e.clientX)); }}
       onPointerUp={(e) => { if (drag === null) return; control("seek", { position: at(e.clientX) }); setDrag(null); }}>
@@ -143,7 +152,7 @@ export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
         {cover ? <img src={cover} alt="" draggable={false} /> : <Music2 size={88} />}
       </div>
       <div className="np-info">
-        <span className="np-source">{media ? <>{media.playing ? <Bars bands={bands} count={4} className="mini" /> : <Pause size={16} />}{appLabel(media.source) || t("Wiedergabe")}{media.playing ? "" : t(" · Pausiert")}</>
+        <span className="np-source">{media ? <>{media.playing ? <Bars bands={bands} count={4} className="mini" /> : <Pause size={16} />}{appLabel(media.source, media.appName) || t("Wiedergabe")}{media.playing ? "" : t(" · Pausiert")}</>
           : last ? t("Zuletzt gehört") + (last.appName ? ` · ${last.appName}` : "") : t("Nichts läuft")}</span>
         <h2 className="np-title">{title || t("Noch nichts gehört")}</h2>
         <p className="np-artist">{media ? media.artist : last?.artist}{(media?.album || (!media && last?.album)) && <span> · {media ? media.album : last?.album}</span>}</p>
@@ -225,7 +234,7 @@ export function MediaIsland() {
       {media.playing ? <Bars bands={bands} count={5} className="mi-bars" /> : <Pause size={22} className="mi-paused" />}
     </button> : <div className="mi-player" role="region" aria-label={t("Wiedergabe")}>
       <span className="mi-cover big">{media.cover ? <img src={media.cover} alt="" draggable={false} /> : <Music2 size={30} />}</span>
-      <div className="mi-text"><strong>{media.title || t("Wiedergabe")}</strong><span>{media.artist || appLabel(media.source)}</span><Timeline media={media} seekable={!!can?.seek} /></div>
+      <div className="mi-text"><strong>{media.title || t("Wiedergabe")}</strong><span>{media.artist || appLabel(media.source, media.appName)}</span><Timeline media={media} seekable={!!can?.seek} /></div>
       <div className="mi-controls">
         <button aria-label={t("Vorheriger Titel")} disabled={!can?.previous} onClick={() => control("previous")}><SkipBack size={28} fill="currentColor" /></button>
         <button className="mi-play" aria-label={media.playing ? t("Pause") : t("Abspielen")} disabled={!can?.play} onClick={() => control("toggle")}>

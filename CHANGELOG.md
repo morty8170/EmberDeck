@@ -39,6 +39,16 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Markets**: when CoinGecko or Twelve Data does not answer, the last prices stay with the time they are from; each
   share shows the time of its price, and "Exchange closed" is no longer mixed up with "delayed". The symbol search, its
   preview and the widgets share the prices they already have.
+- **Spotify**: when Spotify does not say whether a song is liked (for example during one of its pauses), the heart is
+  dimmed and cannot be tapped, instead of showing "not liked". Only Spotify's own reason marks an account as without
+  Premium. Disconnecting or signing in with another account forgets the old account's lists. Tapping **Connect** again
+  while the browser sign-in waits opens the same page instead of failing with "port in use".
+- Home Assistant: an entity whose every change is reported notifies at most once a minute; further changes follow in
+  one notice with the latest state.
+- Media: Apple Music and Amazon Music are named as such instead of "Media player"; the position bar can be moved with
+  the arrow keys (5 s), Home and End.
+- Discord: a followed text channel keeps receiving new messages after a quiet reconnect; cached avatars are limited in
+  memory and deleted after 90 days without use.
 - **Weather**: the position goes to Open-Meteo rounded to about 1 km, and the place search waits for a short pause in
   typing.
 - **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need

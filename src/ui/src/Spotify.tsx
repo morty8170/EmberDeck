@@ -33,12 +33,12 @@ export function useSpotifyConnected() {
 export function SpotifyHeart({ title, className = "", size = 22 }: { title?: string; className?: string; size?: number }) {
   const { run, toast } = useDeck();
   const connected = useSpotifyConnected();
-  const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean } | null>(null);
+  const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean | null } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!connected || !title) { setPlayer(null); return; }
     let live = true;
-    const load = () => void run<{ track?: Track | null; liked: boolean }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
+    const load = () => void run<{ track?: Track | null; liked: boolean | null }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
     load();
     const timer = window.setInterval(load, 30_000);
     return () => { live = false; window.clearInterval(timer); };
@@ -46,6 +46,9 @@ export function SpotifyHeart({ title, className = "", size = 22 }: { title?: str
   const track = player?.track;
   if (!connected || !player || !track?.uri || (title && track.name && track.name.toLowerCase() !== title.toLowerCase())) return null;
   const liked = player.liked;
+  // Unknown (Spotify paused the check): dimmed and not tappable, so a liked song is not liked again by mistake.
+  if (liked === null) return <button className={`icon-button sp-heart unknown ${className}`} disabled aria-label={t("Ob der Song in den Lieblingssongs ist, meldet Spotify gerade nicht.")}
+    title={t("Ob der Song in den Lieblingssongs ist, meldet Spotify gerade nicht.")}><Heart size={size} fill="none" /></button>;
   return <button className={`icon-button sp-heart ${liked ? "active" : ""} ${className}`} aria-pressed={liked} disabled={busy}
     aria-label={liked ? t("Aus Lieblingssongs entfernen") : t("Zu Lieblingssongs hinzufügen")}
     onClick={async () => {
@@ -142,10 +145,10 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
   const [part, setPart] = useState<Part>("queue");
   const [query, setQuery] = useState("");
   const [stamp, setStamp] = useState(0);
-  const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean; active: boolean } | null>(null);
+  const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean | null; active: boolean } | null>(null);
   useEffect(() => {
     let live = true;
-    const load = () => void run<{ track?: Track | null; liked: boolean; active: boolean }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
+    const load = () => void run<{ track?: Track | null; liked: boolean | null; active: boolean }>("spotify.read", { part: "player" }).then((r) => { if (live) setPlayer(r ?? null); });
     load();
     const timer = window.setInterval(load, 15_000);
     return () => { live = false; window.clearInterval(timer); };
@@ -173,7 +176,7 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
     {player?.track && <div className="sp-now">
       <Cover src={player.track.cover} />
       <span className="sp-text"><small>{t("Läuft gerade")}</small><strong>{player.track.name}</strong><small>{player.track.artists}</small></span>
-      <button className={`icon-button ${player.liked ? "active" : ""}`} aria-pressed={player.liked} aria-label={player.liked ? t("Aus Lieblingssongs entfernen") : t("Zu Lieblingssongs hinzufügen")}
+      <button className={`icon-button ${player.liked ? "active" : ""}`} aria-pressed={player.liked ?? undefined} disabled={player.liked === null} aria-label={player.liked ? t("Aus Lieblingssongs entfernen") : t("Zu Lieblingssongs hinzufügen")}
         onClick={() => void act({ action: player.liked ? "unlike" : "like", uri: player.track!.uri }, player.liked ? t("Aus Lieblingssongs entfernt.") : t("Zu Lieblingssongs hinzugefügt."))}>
         <Heart size={20} fill={player.liked ? "currentColor" : "none"} /></button>
     </div>}

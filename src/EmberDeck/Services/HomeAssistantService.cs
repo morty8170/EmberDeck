@@ -320,7 +320,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     if (state == null || state == previous?["state"]?.GetValue<string>() || state is "unknown" or "unavailable") continue;
                     var name = current?["attributes"]?["friendly_name"]?.GetValue<string>() ?? entity;
                     var time = current?["last_updated"]?.GetValue<string>() ?? DateTimeOffset.UtcNow.ToString("O");
-                    notifications.Add("ha:" + entity + ":" + time, "Home Assistant", name, state);
+                    Report(entity, name, state, time);
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
@@ -366,12 +366,44 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             if (value == null || !entities.Contains(entity) || value == known?.State || value is "unknown" or "unavailable") continue;
             var seconds = Number(plus?["lu"]) ?? Number(plus?["lc"]);
             var time = seconds is { } at ? DateTimeOffset.FromUnixTimeMilliseconds((long)(at * 1000)).ToString("O") : DateTimeOffset.UtcNow.ToString("O");
-            notifications.Add("ha:" + entity + ":" + time, "Home Assistant", name, value);
+            Report(entity, name, value, time);
         }
         foreach (var removed in change?["r"] as JsonArray ?? [])
             if (Text(removed) is { Length: > 0 } entity) { watched.Remove(entity); lock (_controlsGate) controls |= _controls.Remove(entity); }
         if (controls) ControlsChanged?.Invoke();
     }
+    // ---------- Reported entities: at most one notice per entity and minute ----------
+    // A sensor that changes often would otherwise create a notice (and a write of the notification file) per change.
+    // Further changes within the minute are summed up in one notice with the latest state when the minute is over.
+    internal TimeSpan ReportWindow { get; set; } = TimeSpan.FromSeconds(60);
+    private readonly Dictionary<string, (DateTimeOffset Last, int Pending, string Name, string State)> _reported = new(StringComparer.Ordinal);
+    private void Report(string entity, string name, string state, string time)
+    {
+        lock (_reported)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (!_reported.TryGetValue(entity, out var known) || now - known.Last >= ReportWindow)
+            {
+                _reported[entity] = (now, 0, name, state);
+                notifications.Add("ha:" + entity + ":" + time, "Home Assistant", name, state);
+                return;
+            }
+            _reported[entity] = (known.Last, known.Pending + 1, name, state);
+            if (known.Pending == 0) _ = ReportLaterAsync(entity, known.Last + ReportWindow - now, _stop?.Token ?? CancellationToken.None);
+        }
+    }
+    private async Task ReportLaterAsync(string entity, TimeSpan wait, CancellationToken stop)
+    {
+        try { await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, stop); } catch (OperationCanceledException) { return; }
+        lock (_reported)
+        {
+            if (!_reported.TryGetValue(entity, out var known) || known.Pending == 0) return;
+            var now = DateTimeOffset.UtcNow;
+            _reported[entity] = (now, 0, known.Name, known.State);
+            notifications.Add("ha:" + entity + ":" + now.ToString("O"), "Home Assistant", known.Name, $"{known.State} ({known.Pending} weitere Änderungen)");
+        }
+    }
+
     private static JsonObject Control(string entity, string state, string name) => new()
     {
         ["id"] = entity, ["domain"] = entity.Split('.')[0], ["state"] = state, ["name"] = Clip(name, 80),

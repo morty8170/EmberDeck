@@ -222,14 +222,14 @@ public sealed partial class DiscordConnection : IDisposable
                 using var response = await _http.GetAsync($"https://cdn.discordapp.com/avatars/{id}/{hash}{extension}?size=128");
                 if (response.IsSuccessStatusCode && response.Content.Headers.ContentLength is null or <= 4_000_000)
                 {
-                    bytes = await response.Content.ReadAsByteArrayAsync();
-                    if (bytes.Length is 0 or > 4_000_000) bytes = null;
+                    bytes = await SafeHttp.ReadLimitedAsync(response.Content, 4_000_000);
+                    if (bytes.Length == 0) bytes = null;
                     else { Directory.CreateDirectory(Path.GetDirectoryName(file)!); await File.WriteAllBytesAsync(file, bytes); }
                 }
             }
             _selfAvatar = (hash, bytes == null ? null : $"data:image/{(animated ? "gif" : "png")};base64,{Convert.ToBase64String(bytes)}");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { _selfAvatar = (hash, null); Log.Error("discord-avatar", ex); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException) { _selfAvatar = (hash, null); Log.Error("discord-avatar", ex); }
         finally { _selfFetching = false; }
         VoiceChanged?.Invoke();
     }
@@ -239,7 +239,7 @@ public sealed partial class DiscordConnection : IDisposable
         {
             foreach (var url in urls)
                 try { await IconAsync(url); }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException) { }
         }
         finally { _avatarFetching = false; }
         VoiceChanged?.Invoke();
@@ -251,6 +251,32 @@ public sealed partial class DiscordConnection : IDisposable
     // list is returned immediately with the icons known so far; missing ones are fetched in the
     // background (index on disk: guild id -> cached file) and appear on the next request.
     private readonly ConcurrentDictionary<string, string?> _iconCache = [];
+    // With text channels every author's avatar is cached: memory keeps at most 300, the disk drops files unused for 90 days.
+    private const int IconMemory = 300;
+    private int _iconsPruned;
+    private void KeepIconCacheSmall()
+    {
+        if (_iconCache.Count > IconMemory) _iconCache.Clear();
+        if (Interlocked.Exchange(ref _iconsPruned, 1) == 0)
+            _ = Task.Run(() => PruneIcons(Path.Combine(AppPaths.Root, "discord-icons"), DateTime.UtcNow));
+    }
+    /// <summary>Deletes cached pictures not written or read for 90 days (the server index stays).</summary>
+    internal static int PruneIcons(string folder, DateTime now)
+    {
+        var removed = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(folder))
+            {
+                if (Path.GetFileName(file).Equals("index.json", StringComparison.OrdinalIgnoreCase)) continue;
+                var info = new FileInfo(file);
+                if (now - (info.LastAccessTimeUtc > info.LastWriteTimeUtc ? info.LastAccessTimeUtc : info.LastWriteTimeUtc) <= TimeSpan.FromDays(90)) continue;
+                try { info.Delete(); removed++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return removed;
+    }
     private readonly string _iconIndexPath = Path.Combine(AppPaths.Root, "discord-icons", "index.json");
     private Dictionary<string, string>? _iconIndex;
     private bool _iconFetching;
@@ -308,6 +334,7 @@ public sealed partial class DiscordConnection : IDisposable
     private static string? IconKey(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsolutePath)))[..32] : null;
     private async Task<string?> CachedIconAsync(string key)
     {
+        KeepIconCacheSmall();
         if (_iconCache.TryGetValue(key, out var cached)) return cached;
         var file = Path.Combine(AppPaths.Root, "discord-icons", key + ".png");
         return File.Exists(file) ? _iconCache[key] = "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file)) : null;
@@ -317,14 +344,17 @@ public sealed partial class DiscordConnection : IDisposable
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsDiscordCdn(uri)) return null;
         var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsolutePath)))[..32];
+        KeepIconCacheSmall();
         if (_iconCache.TryGetValue(key, out var cached)) return cached;
         var file = Path.Combine(AppPaths.Root, "discord-icons", key + ".png");
         if (File.Exists(file)) return _iconCache[key] = "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
         var sized = new UriBuilder(uri) { Query = "size=96", Path = Path.ChangeExtension(uri.AbsolutePath, ".png") }.Uri;
         using var response = await _http.GetAsync(sized);
         if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 500_000) return _iconCache[key] = null;
-        var bytes = await response.Content.ReadAsByteArrayAsync();
-        if (bytes.Length is 0 or > 500_000) return _iconCache[key] = null;
+        byte[] bytes;
+        try { bytes = await SafeHttp.ReadLimitedAsync(response.Content, 500_000); }
+        catch (InvalidDataException) { return _iconCache[key] = null; }
+        if (bytes.Length == 0) return _iconCache[key] = null;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         await File.WriteAllBytesAsync(file, bytes);
         return _iconCache[key] = "data:image/png;base64," + Convert.ToBase64String(bytes);
@@ -362,7 +392,9 @@ public sealed partial class DiscordConnection : IDisposable
         Snowflake(JsonValue.Create(id));
         if (_application != id || _token == null || _tokenExpires <= DateTimeOffset.UtcNow.AddSeconds(60) || _tokenText != TextEnabled)
         {
-            var saved = Credential("discord-rpc-token");
+            // A saved RPC token exists only from the Console registration (EmberDeck itself never stores one): read it only
+            // while that fallback is in use, own applications always get a fresh token from their client secret.
+            var saved = !CredentialStore.HasOwn("discord-id") ? Credential("discord-rpc-token") : null;
             var data = saved == null ? null : JsonNode.Parse(saved);
             if (!TextEnabled && data?["application"]?.GetValue<string>() == id && data["expires"]?.GetValue<long>() > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60)
             {
@@ -429,6 +461,7 @@ public sealed partial class DiscordConnection : IDisposable
             if (_textGranted)
                 try { await RequestAsync("SUBSCRIBE", new { }, "NOTIFICATION_CREATE"); }
                 catch (InvalidDataException ex) { Log.Error("discord-notifications", ex); }
+            await ResubscribeTextAsync();
         }
         catch { pipe.Dispose(); if (ReferenceEquals(_pipe, pipe)) _pipe = null; throw; }
     }

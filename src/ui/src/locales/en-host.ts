@@ -161,6 +161,7 @@ export const enHost: Record<string, string> = {
   "Keine Berechtigung in Home Assistant. Gehört der Token einem Benutzer mit Zugriff?": "No permission in Home Assistant. Does the token belong to a user with access?",
   "Home Assistant hat den Befehl abgelehnt ({code}).": "Home Assistant refused the command ({code}).",
   "Home Assistant hat den Befehl abgelehnt.": "Home Assistant refused the command.",
+  "{state} ({n} weitere Änderungen)": "{state} ({n} more changes)",
   "{title}: steht an · {details}": "{title}: pending · {details}",
   "{title}: nichts offen · {details}": "{title}: nothing pending · {details}",
   // Sensors and notifications the host creates
@@ -308,6 +309,7 @@ export const enHost: Record<string, string> = {
   "Unbekannte Steam-Aktion.": "Unknown Steam action.",
   "Steam liefert die Spieleliste nicht (Profil-Spieldetails privat?).": "Steam does not return the games list (profile game details private?).",
   "Ungültige Steam-App.": "Invalid Steam app.",
+  "Spotify hat die Steuerung abgelehnt (Premium nötig oder Gerät eingeschränkt).": "Spotify refused the control (Premium needed or device restricted).",
   "Die Client-ID der Spotify-App hat 32 Zeichen (0–9, a–f).": "The client ID of the Spotify app has 32 characters (0–9, a–f).",
   "Zuerst die Client-ID der eigenen Spotify-App eintragen.": "First enter the client ID of your own Spotify app.",
   "Port {port} ist belegt. Ein anderes Programm nutzt ihn gerade.": "Port {port} is in use. Another program is using it right now.",

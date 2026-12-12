@@ -108,10 +108,15 @@ public sealed class MediaService(CoverStore? covers = null)
         // position smoothly from the moment the player last reported it.
         // Some players keep the pre-pause timestamp after resuming; never extrapolate across a pause.
         if (playing != _lastPlaying || key != _statusKey) { _lastPlaying = playing; _statusKey = key; _statusChanged = DateTimeOffset.UtcNow; }
-        var reported = timeline.LastUpdatedTime;
-        if (reported.Year <= 2000 || reported > DateTimeOffset.UtcNow.AddSeconds(5)) reported = DateTimeOffset.UtcNow;
-        var positionAt = (reported < _statusChanged ? _statusChanged : reported).ToUnixTimeMilliseconds();
-        return JsonOptions.Node(new { available = true, source = session.SourceAppUserModelId, title = properties.Title, artist = properties.Artist, album = properties.AlbumTitle, cover = _cover, playing, position = timeline.Position.TotalSeconds, positionAt, duration = timeline.EndTime.TotalSeconds, shuffle = playback.IsShuffleActive, repeat = playback.AutoRepeatMode?.ToString(), controls = new { play = controls.IsPlayPauseToggleEnabled, next = controls.IsNextEnabled, previous = controls.IsPreviousEnabled, seek = controls.IsPlaybackPositionEnabled, shuffle = controls.IsShuffleEnabled, repeat = controls.IsRepeatEnabled }, sessions = sessions.Select(x => x.SourceAppUserModelId).ToArray() });
+        var positionAt = PositionAt(timeline.LastUpdatedTime, _statusChanged, DateTimeOffset.UtcNow);
+        return JsonOptions.Node(new { available = true, source = session.SourceAppUserModelId, appName = MusicService.AppName(session.SourceAppUserModelId), title = properties.Title, artist = properties.Artist, album = properties.AlbumTitle, cover = _cover, playing, position = timeline.Position.TotalSeconds, positionAt, duration = timeline.EndTime.TotalSeconds, shuffle = playback.IsShuffleActive, repeat = playback.AutoRepeatMode?.ToString(), controls = new { play = controls.IsPlayPauseToggleEnabled, next = controls.IsNextEnabled, previous = controls.IsPreviousEnabled, seek = controls.IsPlaybackPositionEnabled, shuffle = controls.IsShuffleEnabled, repeat = controls.IsRepeatEnabled }, sessions = sessions.Select(x => x.SourceAppUserModelId).ToArray() });
+    }
+    /// <summary>When the reported position was true: the player's own time, unless it is missing or in the future, and
+    /// never before the last play/pause change (some players keep the pre-pause time after resuming).</summary>
+    internal static long PositionAt(DateTimeOffset reported, DateTimeOffset statusChanged, DateTimeOffset now)
+    {
+        if (reported.Year <= 2000 || reported > now.AddSeconds(5)) reported = now;
+        return (reported < statusChanged ? statusChanged : reported).ToUnixTimeMilliseconds();
     }
     /// <summary>Starts playback in the session whose app id contains <paramref name="sourceMatch"/> (null: the current session).</summary>
     public async Task<bool> PlayAsync(string? sourceMatch)

@@ -11,6 +11,9 @@ public sealed partial class DiscordConnection
 {
     private bool _textEnabled, _tokenText, _textGranted, _textRefused;
     private string? _watchedText;
+    // The channel the card wants to follow, kept apart from the subscription itself: after a quiet reconnect (new pipe,
+    // new AUTHENTICATE) it is subscribed again, so new messages keep arriving.
+    private string? _wantedText;
     private static readonly string[] TextEvents = ["MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE"];
     /// <summary>A message in the watched text channel was created, changed or deleted (event name, compact message).</summary>
     public event Action<string, JsonNode>? TextChanged;
@@ -70,6 +73,7 @@ public sealed partial class DiscordConnection
     /// <summary>Follows one text channel (new, changed and deleted messages); null stops following.</summary>
     private async Task<object> WatchTextAsync(string? channel)
     {
+        _wantedText = channel;
         if (channel == _watchedText) return TextState();
         if (_watchedText != null)
             foreach (var evt in TextEvents)
@@ -82,6 +86,14 @@ public sealed partial class DiscordConnection
             catch (InvalidDataException ex) { Log.Error("discord-text-subscribe", ex); throw new InvalidDataException("Discord liefert für diesen Kanal keine neuen Nachrichten."); }
         }
         return TextState();
+    }
+
+    /// <summary>After a reconnect: follow the wanted channel again (the old subscription ended with the old pipe).</summary>
+    private async Task ResubscribeTextAsync()
+    {
+        if (_wantedText is not { } wanted || !_textGranted) return;
+        try { await WatchTextAsync(wanted); }
+        catch (InvalidDataException ex) { Log.Error("discord-text-resubscribe", ex); }
     }
 
     private void OnTextEvent(string evt, JsonNode? data)

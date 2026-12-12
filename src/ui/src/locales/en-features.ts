@@ -478,6 +478,7 @@ export const enFeatures: Record<string, string> = {
   "Spotify-Bibliothek öffnen": "Open Spotify library",
   "Spotify ist gerade nicht erreichbar.": "Spotify is not reachable right now.",
   "Gezeigt wird die Liste von {time} Uhr.": "Showing the list from {time}.",
+  "Ob der Song in den Lieblingssongs ist, meldet Spotify gerade nicht.": "Spotify is not saying right now whether this song is in your liked songs.",
   "{name} zur Warteschlange": "Add {name} to the queue",
   "{name} abspielen": "Play {name}",
   "Warteschlange": "Queue",

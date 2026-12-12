@@ -6,7 +6,7 @@ namespace EmberDeck.Services;
 /// Music apps on this PC (desktop and Store), the last track that played, and "resume": when nothing is
 /// running, the app of the last track is started minimised and told to play once its media session appears.
 /// </summary>
-public sealed class MusicService(CoverStore? covers = null)
+public sealed class MusicService(CoverStore? covers = null, string? lastPath = null)
 {
     private readonly CoverStore _covers = covers ?? new CoverStore();
     private sealed record MusicApp(string Id, string Name, string[] Exes, string? StoreApp, string SessionMatch, string Arguments = "");
@@ -28,7 +28,9 @@ public sealed class MusicService(CoverStore? covers = null)
         new("vlc", "VLC", [Programs(@"VideoLAN\VLC\vlc.exe"), Programs86(@"VideoLAN\VLC\vlc.exe")], null, "vlc"),
         new("mediaplayer", "Medienwiedergabe", [], "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "ZuneMusic"),
     ];
-    private readonly string _lastPath = AppPaths.FilePath("media-last.json");
+    private readonly string _lastPath = lastPath ?? AppPaths.FilePath("media-last.json");
+    /// <summary>The catalogue name of the app behind a media session ("Apple Music", "Amazon Music" …), or null.</summary>
+    public static string? AppName(string? source) => string.IsNullOrEmpty(source) ? null : Catalog.FirstOrDefault(a => source.Contains(a.SessionMatch, StringComparison.OrdinalIgnoreCase))?.Name;
     private readonly Dictionary<string, string?> _icons = [];
     private JsonNode? _last;
     private string? _lastKey;
