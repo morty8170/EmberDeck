@@ -12,6 +12,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   location, monitor, hotkeys, game processes, program paths and addresses of shortcuts, notes, checklists, picture
   folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
   complete backup.
+- Spotify (optional): tapping a playlist in the library or the search opens its songs. **Play all** plays the whole
+  playlist; a tapped song plays inside the playlist, so next, previous and shuffle work as in the Spotify app. Spotify
+  shows own apps the songs only of playlists you own or collaborate on; for others EmberDeck says so.
+- Audio profiles: save output device, microphone, device volumes and app volumes under a name in the **Mixer** and
+  apply them with one tap, automatically when switching to a chosen view, or as a button or long-press action. Missing
+  devices and apps without sound are skipped and named.
 
 ### Changed
 

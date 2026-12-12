@@ -141,7 +141,8 @@ message says why. Outside edit mode, widgets cannot be moved, so tapping a busy 
 - **Data:** sensors, media, Home Assistant, network, time, Discord, audio, the running game, EmberDeck itself,
   **System** (drive usage and free space, battery level, power plan, sleep timer) and simple formulas.
 - **Rules:** change a colour or hide a block above or below a threshold.
-- **Actions:** on tap or long press, for example run a shortcut or toggle a Home Assistant entity.
+- **Actions:** on tap or long press, for example run a shortcut, toggle a Home Assistant entity or apply an
+  [audio profile](#audio-profiles). The same actions are available for a long press on any card (widget settings).
 
 Save a widget as a template, and export or import it as `*.emberdeck-widget.json`. Actions from an imported widget
 ask before they run for the first time.
@@ -233,8 +234,8 @@ Windows games list and games you added yourself.
 
 ## Audio, media and notifications
 
-- **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices and
-  microphones. With a mouse, the wheel over a fader changes the volume.
+- **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices,
+  microphones and [audio profiles](#audio-profiles). With a mouse, the wheel over a fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
   repeat and seeking appear when the player supports them. While music plays, a small *audio island* at the top of
   the Home and Gaming views gives quick access to the player. If you already use your own dynamic island, switch it
@@ -245,7 +246,25 @@ Windows games list and games you added yourself.
 - **Spotify library (optional):** with the [Spotify connection](integrations.md#spotify), the button with the list
   symbol in the Media view (**Open Spotify library**) shows the queue, playlists, liked songs, last played, search and
   the playback devices. A song tapped in **Liked songs** plays on with the songs after it, as in the Spotify app.
-  Without Spotify, the Media view works as before with every player.
+  Tapping a playlist opens its songs: **Play all**, or tap a song to play the playlist from there (Spotify shows own
+  apps the songs only of playlists you own or collaborate on). Without Spotify, the Media view works as before with
+  every player.
+
+### Audio profiles
+
+An audio profile saves a whole audio situation, for example "Headset" (headset as output and microphone, Discord a
+little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the devices, **Audio profiles**
+(**Audioprofile**) lists your profiles. Tap one to apply it. **Create audio profile** (**Audioprofil anlegen**) or
+**Manage** (**Verwalten**) saves the current state under a name; choose what it contains: **Output device**,
+**Microphone**, **Device volumes** (output and microphone) and **App volumes** (the apps the mixer shows).
+
+- A profile sets the output and the microphone as Windows default for everything, including calls, then the volumes.
+- **With view** (**Bei Ansicht**) applies a profile automatically when the dashboard switches to that view, for
+  example a headset profile for **Gaming**. Each view can have one profile; nothing changes when EmberDeck starts.
+- In the widget builder, and for a long press on any card, **Audio profile** is available as an action.
+- A device that is not connected is skipped and named, and so is an app that has no sound at that moment. A device
+  whose Windows ID changed (for example after a driver update) is found by its exact name.
+- The refresh button saves the current state into an existing profile; deleting asks once more.
 
 ### Music sleep timer
 

@@ -213,6 +213,12 @@ public sealed class AudioService : IDisposable
         }
         catch (System.Runtime.InteropServices.COMException ex) { Log.Error("audio-sessions", ex); }
     }
+    /// <summary>Applies a saved audio profile (see <see cref="AudioProfile"/>) and reports skipped and refused steps.</summary>
+    public object ApplyProfile(JsonNode profile)
+    {
+        var result = AudioProfile.Apply(profile, Read, SetDefault, Set);
+        return new { applied = result.Applied, missing = result.Missing, idle = result.Idle, failed = result.Failed };
+    }
     public void Set(JsonNode args)
     {
         using var enumerator = new MMDeviceEnumerator(); using var device = enumerator.GetDevice(args["deviceId"]!.GetValue<string>());

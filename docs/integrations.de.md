@@ -246,7 +246,10 @@ zeigt in der Spielebibliothek auch Steam-Spiele, die du besitzt, aber nicht inst
 freiwilligen Spotify-Verbindung fügt ein Herz neben dem laufenden Spotify-Titel (Medienansicht und Widget **Medien**)
 ihn zu den Lieblingssongs hinzu oder entfernt ihn, und **Spotify-Bibliothek öffnen** zeigt zusätzlich **Warteschlange**,
 **Playlists** mit Covern, **Lieblingssongs** (abspielen, einreihen, entfernen; ein angetippter Song spielt mit den
-folgenden weiter), **Zuletzt gehört**, die Suche und den Wechsel des Wiedergabegeräts. Auf dem Widget **Medien** erscheint das, wo die Karte Platz hat: das Herz ab 240 px
+folgenden weiter), **Zuletzt gehört**, die Suche und den Wechsel des Wiedergabegeräts. Ein Tipp auf eine Playlist
+(unter **Playlists** oder in der Suche) öffnet sie: **Alles abspielen** spielt die ganze Playlist, ein angetippter Titel
+spielt innerhalb der Playlist, sodass Weiter, Zurück und Zufall wie in der Spotify-App funktionieren. Die Liste zeigt die
+ersten 200 Titel und hat ein Filterfeld. Auf dem Widget **Medien** erscheint das, wo die Karte Platz hat: das Herz ab 240 px
 Breite, der Knopf für die Bibliothek ab 320 px und auf großen Karten (640 px hoch) die nächsten drei Titel der
 Warteschlange.
 
@@ -266,7 +269,11 @@ deinem Spotify-Konto kannst du der App den Zugriff zusätzlich entziehen.
 **Grenzen (von Spotify vorgegeben):** Apps im Entwicklungsmodus können höchstens 5 Personen nutzen, die du im
 Entwicklerbereich einträgst, und die Inhaberin oder der Inhaber der App braucht **Spotify Premium**. Abspielen,
 Warteschlange und Gerätewechsel brauchen Premium auch für das hörende Konto. Die Suche zeigt höchstens 10 Treffer je
-Art. Spotify hat seine Web-API für solche Apps 2026 geändert und kann sie wieder ändern. Um Spotifys Kontingent zu
-schonen, teilen sich Herz, Widget **Medien** und Bibliothek eine Abfrage für den laufenden Titel und die Warteschlange
-(10 Sekunden lang wiederverwendet), und bei verborgenem Deck wird nichts abgefragt. Antwortet Spotify nicht, bleibt das
+Art. Seit Februar 2026 zeigt Spotify solchen Apps die Titel nur von Playlists, die dir gehören oder an denen du
+mitarbeitest; bei anderen Playlists (auch Spotifys eigenen redaktionellen) sagt EmberDeck das und bietet **Alles
+abspielen** an. Spotify hat seine Web-API für solche Apps 2026 geändert und kann sie wieder ändern. Spotify zählt
+Anfragen je Entwicklerkonto und veröffentlicht die Grenzen nicht. Um dieses Kontingent zu schonen, teilen sich Herz,
+Widget **Medien** und Bibliothek eine Abfrage für den laufenden Titel und die Warteschlange (10 Sekunden lang
+wiederverwendet), die Titel einer Playlist werden erst beim Öffnen gelesen (eine Minute lang gemerkt), und bei
+verborgenem Deck wird nichts abgefragt. Antwortet Spotify nicht, bleibt das
 Herz einfach weg, statt alle 30 Sekunden einen Fehler zu zeigen.

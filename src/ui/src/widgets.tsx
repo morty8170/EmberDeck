@@ -61,6 +61,7 @@ import {
 import { appGroups, appKey, micMuteCalls, microphones, mixerAppNames, mixerApps } from "./mixer";
 import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
 import { CustomWidgetView } from "./CustomWidget";
+import { AudioProfilesSection } from "./AudioProfilesPanel";
 import { useDeck } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
 import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
 import { openGuidePage as openGuide } from "./GuidePage";
@@ -837,6 +838,7 @@ export function MixerWidget({
       {devices && !discordOnly && <section className="mixer-devices">
         <h4>{t("Ausgabegerät")}</h4><AudioDevices flow="Render" />
         <h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" />
+        <AudioProfilesSection />
         <button className="text-button mixer-settings" onClick={() => void run("system.open", { name: "audio" })}>
           {t("Windows-Soundeinstellungen")}{" "}<ExternalLink size={15} />
         </button>

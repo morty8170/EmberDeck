@@ -356,6 +356,8 @@ export interface Profile {
     viewBrightness?: Partial<Record<Mode, number>>;
     /** Saved widget builder templates. */
     widgetTemplates?: import("./custom").WidgetTemplate[];
+    /** Audio profiles: output, microphone and volumes applied together (see audioProfiles.ts). */
+    audioProfiles?: import("./audioProfiles").AudioProfile[];
     /** Updates from GitHub (missing = "auto"): see UpdateMode. */
     updateMode?: UpdateMode;
     /** Before 0.17: false = no automatic check; read once as updateMode "off" (loadSavedProfile), then removed. */

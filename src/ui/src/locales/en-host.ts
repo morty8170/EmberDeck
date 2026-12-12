@@ -295,6 +295,8 @@ export const enHost: Record<string, string> = {
   "Unbekannter Spotify-Eintrag.": "Unknown Spotify item.",
   "Unbekanntes Gerät.": "Unknown device.",
   "Unbekannte Spotify-Aktion.": "Unknown Spotify action.",
+  "Spotify gibt die Titel dieser Playlist für eigene Apps nicht frei. Die Playlist lässt sich als Ganzes abspielen.": "Spotify does not release the songs of this playlist to your own app. The playlist can still be played as a whole.",
+  "Ungültiges Audioprofil.": "Invalid audio profile.",
   "Discord erlaubt dieser Anwendung keine Textkanäle (Bereich messages.read).": "Discord does not allow text channels for this application (scope messages.read).",
   "Textkanäle sind in EmberDeck ausgeschaltet (Einstellungen → Integrationen → Discord-Textkanäle).": "Text channels are switched off in EmberDeck (Settings → Integrations → Discord text channels).",
   "Discord liefert für diesen Kanal keine neuen Nachrichten.": "Discord delivers no new messages for this channel.",

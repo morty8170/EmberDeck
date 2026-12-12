@@ -59,6 +59,7 @@ import {
   StreamReturnButton,
 } from "./AgentDialogs";
 import { micMuteCalls, microphones, mixerSelection } from "./mixer";
+import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
@@ -468,6 +469,7 @@ export default function App() {
     window.addEventListener("emberdeck:action", listener);
     return () => window.removeEventListener("emberdeck:action", listener);
   }, []);
+  useAudioProfileForMode(mode);
   // Panel brightness per view (DDC/CI), set once when the view changes.
   const brightnessKey = useRef("");
   const dashboardMonitor = snapshot.monitors.find((m) => m.deviceName === snapshot.dashboardDeviceName)?.id;

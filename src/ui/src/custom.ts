@@ -28,7 +28,9 @@ export type Action =
   // confirm: set on actions from an imported file (profile, widget template); they ask before running.
   | { kind: "ha"; entity: string; confirm?: boolean }
   | { kind: "url"; url: string; confirm?: boolean }
-  | { kind: "power"; action: PowerAction };
+  | { kind: "power"; action: PowerAction }
+  // A saved audio profile (settings.audioProfiles) by its id.
+  | { kind: "audio"; profile: string };
 /** System values of the newer readers: system drive used % / free GB, the lowest wireless battery %, the active power
  * plan and the minutes left on the sleep timer. */
 export const systemFields = ["storageUsed", "storageFree", "battery", "powerPlan", "sleepLeft"] as const;
@@ -236,6 +238,7 @@ export function validAction(a: unknown): boolean {
     case "ha": return str(x.entity, 200) && (x.confirm === undefined || typeof x.confirm === "boolean");
     case "url": return typeof x.url === "string" && x.url.length <= 2000 && /^https?:\/\//i.test(x.url) && (x.confirm === undefined || typeof x.confirm === "boolean");
     case "power": return isPowerAction(x.action);
+    case "audio": return typeof x.profile === "string" && x.profile.length > 0 && x.profile.length <= 64;
     default: return false;
   }
 }
@@ -268,6 +271,7 @@ export const validTemplate = (t: unknown): t is WidgetTemplate => {
   const x = t as WidgetTemplate;
   return !!x && typeof x === "object" && str(x.id, 64) && typeof x.name === "string" && x.name.length > 0 && x.name.length <= 60 && validCustom(x.custom);
 };
-export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[]) => !a ? t("Keine")
+export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[], audioProfiles: { id: string; name: string }[] = []) => !a ? t("Keine")
   : a.kind === "deck" ? hotkeyActions[a.action] : a.kind === "shortcut" ? t("Shortcut: {label}", { label: shortcuts.find((s) => s.id === a.id)?.label ?? t("fehlt") })
+  : a.kind === "audio" ? t("Audioprofil: {name}", { name: audioProfiles.find((p) => p.id === a.profile)?.name ?? t("fehlt") })
   : a.kind === "ha" ? `Home Assistant: ${a.entity}` : a.kind === "url" ? t("Webseite: {url}", { url: a.url }) : `PC: ${a.action}`;

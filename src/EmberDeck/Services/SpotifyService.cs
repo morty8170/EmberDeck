@@ -16,7 +16,7 @@ namespace EmberDeck.Services;
 /// refresh token stays in the Windows credential store. Controlling playback, the queue and devices needs Spotify
 /// Premium; reading the library works without. The universal Windows media control is not touched by any of this.
 /// </summary>
-public sealed class SpotifyService : IDisposable
+public sealed partial class SpotifyService : IDisposable
 {
     public const int CallbackPort = 43819;
     public static string RedirectUri => $"http://127.0.0.1:{CallbackPort}/callback";
@@ -211,7 +211,7 @@ public sealed class SpotifyService : IDisposable
         if (reason == "PREMIUM_REQUIRED" || (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith("me/player", StringComparison.Ordinal))) { _premium = false; throw new InvalidDataException("Steuern über Spotify braucht Spotify Premium."); }
         if (reason == "NO_ACTIVE_DEVICE" || response.StatusCode == HttpStatusCode.NotFound && path.StartsWith("me/player", StringComparison.Ordinal)) throw new InvalidDataException("Kein aktives Spotify-Gerät. Spotify einmal öffnen und abspielen.");
         if (response.StatusCode == HttpStatusCode.Unauthorized) { _access = null; throw new InvalidDataException("Spotify lehnt den Zugang ab. Bitte neu verbinden."); }
-        if (response.StatusCode == HttpStatusCode.Forbidden) throw new InvalidDataException("Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).");
+        if (response.StatusCode == HttpStatusCode.Forbidden) throw SpotifyRefused.Create(response.StatusCode, "Diese Funktion erlaubt Spotify für die eigene App nicht (Development Mode).");
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
             var now = DateTimeOffset.UtcNow;
@@ -220,7 +220,7 @@ public sealed class SpotifyService : IDisposable
             Log.Error("spotify-pause", new InvalidDataException("Spotify 429"), $"{endpoint} {Math.Round(wait.TotalSeconds)}s");
             throw new InvalidDataException(PauseMessage(now + wait, now));
         }
-        throw new InvalidDataException(ErrorMessage(response.StatusCode));
+        throw SpotifyRefused.Create(response.StatusCode, ErrorMessage(response.StatusCode));
     }
 
     /// <summary>A response body as JSON, or null when it is empty or not JSON.</summary>
@@ -312,6 +312,8 @@ public sealed class SpotifyService : IDisposable
                     foreach (var p in found?["playlists"]?["items"]?.AsArray().Where(p => p != null) ?? []) playlists.Add(new { uri = p?["uri"]?.GetValue<string>(), name = p?["name"]?.GetValue<string>(), owner = p?["owner"]?["display_name"]?.GetValue<string>(), cover = await CoverUrlAsync(p?["images"]) });
                     return new { items, playlists };
                 }
+            case "playlist":
+                return await PlaylistAsync(query);
             default: throw new InvalidDataException("Unbekannte Spotify-Ansicht.");
         }
     }
@@ -331,6 +333,8 @@ public sealed class SpotifyService : IDisposable
         {
             case "play":
                 if (Valid(uri, "playlist", "album", "artist")) await CallAsync(HttpMethod.Put, "me/player/play", new { context_uri = uri });
+                // A song tapped in an opened playlist plays inside that playlist: next, previous and shuffle as in the Spotify app.
+                else if (args["context"] is JsonValue context && context.TryGetValue<string>(out var contextUri)) await CallAsync(HttpMethod.Put, "me/player/play", ContextPlay(contextUri, uri));
                 else if (Valid(uri, "track", "episode"))
                 {
                     // A song tapped in a list (liked songs) plays on with the songs after it, like in the Spotify app.

@@ -578,6 +578,7 @@ public partial class MainWindow : Window
                 "audio.set" => SetAudio(args),
                 "cursor.touch" => TouchEnded(),
                 "audio.default" => SetDefaultAudio(args),
+                "audio.profile" => await ApplyAudioProfileAsync(args),
                 "media.control" => await ControlMediaAsync(args),
                 "audio.spectrum" => SetSpectrum(args),
                 "network.ping" => SetPing(args),
@@ -803,6 +804,8 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("audio-push", ex); }
     }
     private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(args["deviceId"]!.GetValue<string>()); PushAudio(); return true; }
+    // Several Windows audio calls in a row: off the UI thread.
+    private async Task<object> ApplyAudioProfileAsync(JsonNode args) { var result = await Task.Run(() => _audio.ApplyProfile(args)); PushAudio(); return result; }
     private static async Task<object> RunShortcutAsync(JsonNode args) { await LauncherService.RunAsync(args); return true; }
     private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
     private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(args["sessionId"]!.GetValue<string>()); return true; }
