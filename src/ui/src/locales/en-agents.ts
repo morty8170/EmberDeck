@@ -12,4 +12,18 @@ export const enAgents: Record<string, string> = {
   "Limit erreicht": "Limit reached",
   "Voll in {time}": "Full in {time}",
   "{text} (Prognose unsicher)": "{text} (forecast uncertain)",
+  // ---- Approvals of external Claude sessions (opt-in) ----
+  "Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.": "Contains invisible or direction-changing characters; they are marked as ⟦U+…⟧. If in doubt, decline.",
+  "Wirklich erlauben?": "Really allow?",
+  "Externe Claude-Sitzung (Terminal oder IDE)": "External Claude session (terminal or IDE)",
+  "Sitzung: {title}": "Session: {title}",
+  "Projekt: {path}": "Project: {path}",
+  "Nur einmalig. Ohne Entscheidung innerhalb von 2 Minuten, nach einer Entscheidung im Terminal oder wenn EmberDeck schließt, fragt Claude selbst.": "One time only. Without a decision within 2 minutes, after a decision in the terminal or when EmberDeck closes, Claude asks itself.",
+  "Freigaben externer Claude-Sitzungen eingeschaltet. Gilt für neu gestartete Claude-Sitzungen.": "Approvals of external Claude sessions switched on. Applies to Claude sessions started from now on.",
+  "Freigaben externer Claude-Sitzungen ausgeschaltet.": "Approvals of external Claude sessions switched off.",
+  "Freigaben externer Claude-Sitzungen am Panel beantworten": "Answer approvals of external Claude sessions on the panel",
+  "Standardmäßig aus. Claude im Terminal oder in der IDE fragt dann hier: einmalig erlauben oder ablehnen. Ohne Entscheidung fragt Claude nach 2 Minuten selbst.": "Off by default. Claude in the terminal or IDE then asks here: allow once or decline. Without a decision, Claude asks itself after 2 minutes.",
+  "Freigaben externer Claude-Sitzungen einschalten?": "Switch on approvals of external Claude sessions?",
+  "Wer am Panel steht, kann damit Befehle und Dateiänderungen deiner Claude-Sitzungen erlauben. EmberDeck trägt dafür einen Hook in deine Claude-Einstellungen ein; „Anbindung entfernen“ nimmt ihn wieder heraus.": "Anyone at the panel can then allow commands and file changes of your Claude sessions. EmberDeck adds a hook to your Claude settings for this; \"Remove connection\" takes it out again.",
+  "Einschalten": "Switch on",
 };

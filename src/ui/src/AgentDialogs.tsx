@@ -23,6 +23,7 @@ import { locale, t } from "./i18n";
 import { useDemand } from "./featureHooks";
 import { codexContextTokens, limitsFreshness } from "./agentLimits";
 import { changePreview, omittedFiles } from "./approvalPreview";
+import { isExternalRequest, needsSecondTap, revealHidden, secondTapMs } from "./externalApproval";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
   const { snapshot, run, toast, profile, update } = useDeck();
@@ -292,6 +293,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               label={t("Jede Antwort beobachteter Sitzungen melden")}
               detail={t("Sonst nur Antworten nach mindestens einer Minute. Rückfragen und Fehler werden immer gemeldet.")} />
           )}
+          {provider === "claude" && state.observationEnabled && <ExternalApprovalsSetting enabled={state.approvalsEnabled === true} />}
             <div className="account-limits">
               <h4>
                 {t("Accountlimits")}{" "}
@@ -455,6 +457,14 @@ export function RequestDialog({
     const focus = window.setTimeout(() => neutral.current?.focus(), 0);
     return () => { window.clearTimeout(arm); window.clearTimeout(focus); };
   }, []);
+  // External Claude sessions (opt-in): "Erlauben" for tools that change something needs a second tap.
+  const external = isExternalRequest(request);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    const reset = window.setTimeout(() => setConfirming(false), secondTapMs);
+    return () => window.clearTimeout(reset);
+  }, [confirming]);
   const questions = (request.payload.questions ?? []) as Question[];
   const answer = async (choice: string) => {
     if (busy) return;
@@ -482,6 +492,9 @@ export function RequestDialog({
     answer: t("Antwort senden"),
   };
   const summary = describeRequest(request);
+  // Invisible and direction-changing characters are shown as markers instead of hiding or reordering the command.
+  const detail = summary?.detail ? revealHidden(summary.detail) : null;
+  const reason = summary?.reason ? revealHidden(summary.reason) : null;
   const preview = changePreview(request);
   const omitted = omittedFiles(request);
   return (
@@ -504,10 +517,12 @@ export function RequestDialog({
           <span>{request.method}</span>
         </div>
       </div>
+      {external && <ExternalApprovalNote request={request} />}
       {summary && <div className="approval-summary">
         <span className="approval-action">{summary.title}</span>
-        {summary.detail && <code>{summary.detail}</code>}
-        {summary.reason && <p>{summary.reason}</p>}
+        {detail && <code>{detail.text}</code>}
+        {reason && <p>{reason.text}</p>}
+        {(detail?.hidden || reason?.hidden) && <p className="error-box">{t("Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.")}</p>}
         {summary.where && <small>{t("in")}{" "}{summary.where}</small>}
       </div>}
       {(preview.length > 0 || omitted > 0) && (
@@ -593,6 +608,7 @@ export function RequestDialog({
             onClick={(event) => {
               // A click from a pointer reports detail > 0; keyboard activation reports 0.
               if (!approvalClickAllowed(choice, armed, pressed.current, event.detail > 0)) return;
+              if (choice === "accept" && needsSecondTap(request) && !confirming) { setConfirming(true); return; }
               void answer(choice);
             }}
           >
@@ -601,7 +617,7 @@ export function RequestDialog({
             ) : choice === "accept" ? (
               <Check size={16} />
             ) : null}
-            {choiceLabels[choice] ?? choice}
+            {choice === "accept" && confirming ? t("Wirklich erlauben?") : choiceLabels[choice] ?? choice}
           </button>
         ))}
       </div>
@@ -814,4 +830,46 @@ export function StreamReturnButton() {
 }
 function MonitorIcon() {
   return <TerminalSquare size={20} />;
+}
+
+/** What an approval of an external Claude session (terminal, IDE) is about: session, project, and what happens without
+ * a decision. Only one-time decisions; nothing is remembered for later. */
+function ExternalApprovalNote({ request }: { request: PendingRequest }) {
+  const title = typeof request.payload.session_title === "string" && request.payload.session_title.trim() ? revealHidden(request.payload.session_title).text : null;
+  const cwd = typeof request.payload.cwd === "string" ? request.payload.cwd : request.project;
+  return <div className="info-box approval-external" role="note">
+    <strong>{t("Externe Claude-Sitzung (Terminal oder IDE)")}</strong>
+    {title && <span>{t("Sitzung: {title}", { title })}</span>}
+    <span className="mono">{t("Projekt: {path}", { path: cwd || t("Projekt nicht gemeldet") })}</span>
+    <small>{t("Nur einmalig. Ohne Entscheidung innerhalb von 2 Minuten, nach einer Entscheidung im Terminal oder wenn EmberDeck schließt, fragt Claude selbst.")}</small>
+  </div>;
+}
+
+/** "Freigaben externer Claude-Sitzungen am Panel beantworten": off by default; switching it on asks once more and says
+ * what it does. Changes Claude's own settings (one PermissionRequest hook), like the observation itself. */
+function ExternalApprovalsSetting({ enabled }: { enabled: boolean }) {
+  const { run, toast } = useDeck();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const apply = async (on: boolean) => {
+    setBusy(true);
+    try {
+      const result = await run("claude.approvals", { enabled: on });
+      if (result) toast(on ? t("Freigaben externer Claude-Sitzungen eingeschaltet. Gilt für neu gestartete Claude-Sitzungen.") : t("Freigaben externer Claude-Sitzungen ausgeschaltet."));
+    } finally { setBusy(false); setAsking(false); }
+  };
+  return <div className="external-approvals-setting">
+    <Toggle checked={enabled} disabled={busy}
+      onChange={(on) => { if (on) setAsking(true); else void apply(false); }}
+      label={t("Freigaben externer Claude-Sitzungen am Panel beantworten")}
+      detail={t("Standardmäßig aus. Claude im Terminal oder in der IDE fragt dann hier: einmalig erlauben oder ablehnen. Ohne Entscheidung fragt Claude nach 2 Minuten selbst.")} />
+    {asking && !enabled && <div className="info-box" role="alertdialog" aria-label={t("Freigaben externer Claude-Sitzungen einschalten?")}>
+      <strong>{t("Freigaben externer Claude-Sitzungen einschalten?")}</strong>
+      <p>{t("Wer am Panel steht, kann damit Befehle und Dateiänderungen deiner Claude-Sitzungen erlauben. EmberDeck trägt dafür einen Hook in deine Claude-Einstellungen ein; „Anbindung entfernen“ nimmt ihn wieder heraus.")}</p>
+      <div className="dialog-actions">
+        <button className="secondary-button" disabled={busy} onClick={() => setAsking(false)}>{t("Abbrechen")}</button>
+        <button className="primary-button" disabled={busy} onClick={() => void apply(true)}>{busy ? <LoaderCircle size={16} className="spin" /> : null}{t("Einschalten")}</button>
+      </div>
+    </div>}
+  </div>;
 }

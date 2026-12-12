@@ -7,7 +7,7 @@ using EmberDeck.Services;
 
 namespace EmberDeck.Agents;
 
-public sealed class ClaudeAdapter : IDisposable
+public sealed partial class ClaudeAdapter : IDisposable
 {
     private readonly RequestBroker _broker;
     private readonly object _gate = new();
@@ -35,17 +35,19 @@ public sealed class ClaudeAdapter : IDisposable
     /// <summary>"Jede Antwort beobachteter Claude-Sitzungen melden" (default off: only turns of a minute or longer).</summary>
     public bool NotifyEveryTurn { get => _telemetry.NotifyEveryTurn; set => _telemetry.NotifyEveryTurn = value; }
     public ClaudeAdapter(RequestBroker broker, NotificationCenter notifications) : this(broker, notifications, ObservationPipe) { }
-    internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe)
+    internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe, string? approvalBridgePipe = null)
     {
         _broker = broker; _telemetry = new(notifications);
         _ = ListenAsync(_pipe, false); _ = ListenAsync(observationPipe, true);
+        // Tests with their own observation channel get their own approval channel too.
+        _ = ListenExternalAsync(approvalBridgePipe ?? (observationPipe == ObservationPipe ? ApprovalBridgePipe : observationPipe + ".Approve"));
     }
     public JsonNode Snapshot()
     {
         var installed = _executable.Get() != null;
         lock (_gate) return JsonOptions.Node(new
         {
-            installed, auth = _auth?.DeepClone(), account = _account?.DeepClone(),
+            installed, auth = _auth?.DeepClone(), account = _account?.DeepClone(), approvalsEnabled = _approvalsEnabled,
             status = _observationEnabled ? "Lokale Hooks eingerichtet" : _auth?["loggedIn"]?.GetValue<bool>() == true ? "CLI angemeldet" : "CLI nicht angemeldet",
             integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
             telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
@@ -63,11 +65,14 @@ public sealed class ClaudeAdapter : IDisposable
             copy["output"] = text[^ObservedOutputLimit..];
         return copy;
     }
-    public async Task<JsonNode> ConfigureObservationAsync(bool enabled)
+    /// <param name="approvals">Also register the approval hook for external sessions; null keeps the current state.
+    /// Removing the observation always removes it too.</param>
+    public async Task<JsonNode> ConfigureObservationAsync(bool enabled, bool? approvals = null)
     {
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", "Configure-Claude.ps1"), "-BridgeDirectory", Path.Combine(AppPaths.Root, "claude-bridge"), "-PipeName", ObservationPipe }) start.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", "Configure-Claude.ps1"), "-BridgeDirectory", Path.Combine(AppPaths.Root, "claude-bridge"), "-PipeName", ObservationPipe, "-ApprovalPipeName", ApprovalBridgePipe }) start.ArgumentList.Add(arg);
         if (!enabled) start.ArgumentList.Add("-Disable");
+        else if (approvals ?? _approvalsEnabled) start.ArgumentList.Add("-Approvals");
         // A script that hangs is ended after 15 s, so it can no longer write the settings after the error was shown.
         AgentProcesses.Result run;
         try { run = await AgentProcesses.RunAsync(start, TimeSpan.FromSeconds(15)); }
@@ -88,14 +93,18 @@ public sealed class ClaudeAdapter : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { stamp = DateTime.MaxValue; }
         if (!force && stamp == _settingsStamp && stamp != DateTime.MaxValue) return _settingsLegacy;
         _settingsStamp = stamp;
-        var enabled = false; var lineEnabled = false; var legacy = false;
+        var enabled = false; var lineEnabled = false; var legacy = false; var approvals = false;
         try
         {
             if (File.Exists(settingsPath))
-                (enabled, lineEnabled, legacy) = ObservationState(JsonNode.Parse(File.ReadAllText(settingsPath)), Path.Combine(AppPaths.Root, "claude-bridge", "Claude-Observe.ps1"), ObservationPipe);
+            {
+                var settings = JsonNode.Parse(File.ReadAllText(settingsPath));
+                (enabled, lineEnabled, legacy) = ObservationState(settings, Path.Combine(AppPaths.Root, "claude-bridge", "Claude-Observe.ps1"), ObservationPipe);
+                approvals = enabled && ApprovalsState(settings, Path.Combine(AppPaths.Root, "claude-bridge", "Claude-Approve.ps1"), ApprovalBridgePipe);
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { Log.Error("claude-settings", ex); }
-        lock (_gate) { _observationEnabled = enabled; _statusLineEnabled = lineEnabled; }
+        lock (_gate) { _observationEnabled = enabled; _statusLineEnabled = lineEnabled; _approvalsEnabled = approvals; }
         // An older form stays "legacy" until a rewrite succeeded (the next read after it sees the new time stamp).
         _settingsLegacy = legacy;
         return legacy;
@@ -557,6 +566,8 @@ public sealed class ClaudeAdapter : IDisposable
                     var source = input["kind"]?.GetValue<string>();
                     if (source is not ("Hook" or "StatusLine")) return;
                     lock (_gate) _telemetry.Apply(input["payload"]!, source == "StatusLine", true);
+                    // The session went on in the terminal: an open external approval of it was decided there.
+                    if (source == "Hook") RetractExternal(input["payload"]?["session_id"], input["payload"]?["hook_event_name"]);
                     Changed?.Invoke(); return;
                 }
                 var id = input["session_id"]?.GetValue<string>() ?? ""; var kind = input["hook_event_name"]?.GetValue<string>() ?? "";
@@ -664,7 +675,7 @@ public sealed class ClaudeAdapter : IDisposable
         lock (_gate)
         {
             foreach (var process in _runs.Values) try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            foreach (var id in _telemetry.Sessions.Keys) _broker.Invalidate(id);
+            foreach (var id in _telemetry.Sessions.Keys) { _broker.Invalidate(id); _broker.Invalidate(ExternalConnection(id)); }
         }
     }
 }

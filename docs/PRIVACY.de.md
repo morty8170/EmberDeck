@@ -53,6 +53,11 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 
 - `%USERPROFILE%\.claude\settings.json`: Hooks und Statuszeile für die Claude-Anzeige (KI-Center → Claude →
   „Lokales Claude anbinden“), vorher wird eine Sicherung `settings.json.emberdeck-<Zeit>.bak` angelegt. Abschalten entfernt nur EmberDecks Einträge.
+  Nur wenn du **Freigaben externer Claude-Sitzungen am Panel beantworten** einschaltest (Standard aus), kommt ein
+  weiterer Hook dazu: Er schickt bei einer Freigabeanfrage Sitzungs-ID, Projektordner, Werkzeugname und die Eingabe
+  des Werkzeugs (zum Beispiel den Befehl) an EmberDeck auf diesem PC, über eine Pipe, die nur dein Windows-Konto
+  öffnen kann. Die Anfrage liegt wie jede andere Freigabe in `pending-requests.json`; sonst wird nichts von Claude
+  weitergegeben (kein Transkript, kein Prompt).
 - Windows-Autostart (`HKCU\…\Run`), wenn du ihn einschaltest.
 - Installation für alle Benutzer: EmberDeck-Dienst (`EmberDeck CPU-Sensor`, LocalSystem). Er liest die CPU-Temperatur und
   zählt, solange EmberDeck danach fragt, die Bilder pro Sekunde laufender Programme (Grafik-Ereignisse von Windows). Er gibt

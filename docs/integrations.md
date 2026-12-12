@@ -213,8 +213,19 @@ first 5 % of a window there is no forecast, and values older than 30 minutes are
 notification only after a turn of a minute or longer; **Report every answer of observed sessions** (AI Center,
 Claude) reports every one. Questions and errors are always reported.
 
-**Limits:** Claude desktop does not provide usage data itself; the values come from the CLI. Approvals of sessions
-you started outside EmberDeck are shown but answered in the original session.
+**Approvals of external Claude sessions (optional, off by default):** with **Answer approvals of external Claude
+sessions on the panel** (AI Center, Claude, needs **Connect local Claude**) a Claude session you started yourself in a
+terminal or an IDE asks on the panel too when it wants permission. Switching it on asks once more and adds one hook
+to your Claude settings (**Remove connection** takes it out again); it applies to Claude sessions started afterwards.
+The approval shows **External Claude session (terminal or IDE)** with the session, the project folder and the full
+command; invisible or direction-changing characters are marked as ⟦U+…⟧. You can only **Allow** once or **Decline**,
+never "always"; tools that can change something need a second tap (**Really allow?**). If you do not decide within 2
+minutes, answer in the terminal, or EmberDeck is closed, EmberDeck gives no answer and Claude asks in its own dialog as
+usual. Requests larger than 256 KB stay in the terminal.
+
+**Limits:** Claude desktop does not provide usage data itself; the values come from the CLI. Without the option above,
+approvals of sessions you started outside EmberDeck are shown but answered in the original session. Codex sessions
+started outside EmberDeck cannot be answered on the panel (Codex offers no way to do that).
 
 ## Games and FPS
 

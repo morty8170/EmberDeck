@@ -48,7 +48,11 @@ only to its own interface, only from the folders and files you chose.
 Only with your consent does EmberDeck write outside its folder:
 
 - `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (set up in the AI centre).
-  A backup is made first; removing the connection removes only EmberDeck's entries.
+  A backup is made first; removing the connection removes only EmberDeck's entries. Only if you switch on **Answer
+  approvals of external Claude sessions on the panel** (off by default) is one more hook added: it sends the session
+  ID, project folder, tool name and the tool's input (for example the command) of a permission request to EmberDeck on
+  this PC, through a pipe only your Windows account can open. Such a request is kept in `pending-requests.json` like
+  any other approval; nothing else from Claude (no transcript, no prompt) is passed on.
 - Windows autostart (`HKCU\…\Run`), if you turn it on.
 - Installation for all users: the EmberDeck service (LocalSystem). It reads the CPU temperature and, while EmberDeck
   asks for it, counts the frames per second of running programs from Windows graphics events. It passes only process

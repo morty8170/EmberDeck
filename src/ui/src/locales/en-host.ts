@@ -23,6 +23,7 @@ export const enHost: Record<string, string> = {
   "nicht gefunden": "not found",
   // AI agents
   "Claude-Anbindung konnte nicht konfiguriert werden. Bestehende Einstellungen prüfen.": "The Claude connection could not be configured. Check the existing settings.",
+  "Zuerst lokales Claude anbinden.": "Connect local Claude first.",
   "Claude Code ist nicht installiert.": "Claude Code is not installed.",
   "Aufgabe fehlt oder ist zu lang.": "The task is missing or too long.",
   "Ungültiges Modell.": "Invalid model.",

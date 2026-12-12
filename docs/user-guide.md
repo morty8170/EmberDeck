@@ -92,7 +92,7 @@ portrait changes and arranges the pages automatically again.
 | **Notifications** | Recent notifications |
 | **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant) |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
-| **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace |
+| **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too |
 | **Custom widget** | See [the widget builder](#the-widget-builder) |
 
 If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values. Widgets

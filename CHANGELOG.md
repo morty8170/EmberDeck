@@ -17,6 +17,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Usage limits of Codex and Claude Code (optional) show a pace forecast: **Lasts until reset**, **Tight until reset**
   or **Full in ~1 h 20 min**, with a mark on the limit rings where the use will be at the reset. A straight-line
   estimate from the values EmberDeck already has; no extra requests.
+- AI Center (optional Claude Code): **Answer approvals of external Claude sessions on the panel**, off by default.
+  Claude sessions you start in a terminal or an IDE then ask on the panel too: allow once or decline, with session,
+  project and the full command (hidden characters marked) and a second tap for tools that change something. Without a
+  decision within 2 minutes, after a decision in the terminal or with EmberDeck closed, Claude asks in its own dialog.
+- Approval dialogs mark invisible and direction-changing characters in commands as ⟦U+…⟧.
 
 ### Changed
 

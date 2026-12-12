@@ -598,6 +598,7 @@ public partial class MainWindow : Window
                 "claude.launch" => _claude.Launch(args),
                 "claude.interrupt" => _claude.Interrupt(args["sessionId"]!.GetValue<string>()),
                 "claude.observe" => await _claude.ConfigureObservationAsync(args["enabled"]!.GetValue<bool>()),
+                "claude.approvals" => await _claude.ConfigureApprovalsAsync(args["enabled"]!.GetValue<bool>()),
                 "agents.refresh" => await RefreshAgentsAsync(),
                 "request.answer" => await AnswerAsync(args),
                 "requests.dismissStale" => DismissStale(),

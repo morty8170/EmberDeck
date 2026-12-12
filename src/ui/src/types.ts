@@ -489,6 +489,8 @@ export interface AgentState {
   connectionId?: string;
   installed?: boolean;
   observationEnabled?: boolean;
+  /** Claude: the opt-in approval hook for external sessions is in Claude's settings. */
+  approvalsEnabled?: boolean;
   statusLineEnabled?: boolean;
   telemetryAt?: string;
   auth?: { loggedIn: boolean; authMethod: string };

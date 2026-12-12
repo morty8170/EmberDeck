@@ -671,3 +671,9 @@
 }
 /* Approval preview: files beyond the listed ones are counted, never silently left out. */
 .approval-diff .approval-diff-more { margin: 0; font-size: calc(13px * var(--font-scale)); font-weight: 600; color: #f0b45c; }
+/* Approvals of external Claude sessions (opt-in): session and project above the request, the confirmation inline. */
+.approval-external { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
+.approval-external .mono { word-break: break-all; }
+.external-approvals-setting { display: flex; flex-direction: column; gap: 10px; }
+.external-approvals-setting .info-box { display: flex; flex-direction: column; gap: 8px; }
+.external-approvals-setting .info-box p { margin: 0; }
