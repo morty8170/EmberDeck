@@ -35,6 +35,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The analog clock (and its digital time and date) switched to the new minute up to 15 seconds late; it now changes
   exactly on the minute.
 - The network widget showed very small rates as "< 0,01" with a German decimal comma in the English interface.
+- Notification banners said "jetzt" instead of "now" in the English interface; a few host messages (weather, media,
+  Home Assistant, GitHub, Claude) appeared in German there too.
+- Picture frame: a folder holding no supported pictures (for example only HEIC or TIFF photos) was reported as moved or
+  renamed; the frame now says that the pictures have a format it cannot show and lists the supported ones.
+- Portrait screens: AI Development and Home switches get one more row, so the session button and the third and fourth
+  switch are no longer cut off at their standard size.
 - Built widgets: a value with an action can now be reached and run with the keyboard and a screen reader.
 - The small sleep timer button told screen readers "on/off" although it only starts a 30-minute timer.
 - **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved

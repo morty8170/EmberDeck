@@ -204,8 +204,17 @@ public sealed class PhotoTests
             var list = JsonOptions.Node(photos.List("0123456789abcdef"));
             Assert.True(list["found"]!.GetValue<bool>());
             Assert.Equal(2, list["items"]!.AsArray().Count);
+            // A folder that is there but holds only formats the frame cannot show says so (not "moved").
+            File.Delete(Path.Combine(folder, "pics", "a.jpg")); File.Delete(Path.Combine(folder, "pics", "sub", "b.png"));
+            File.WriteAllBytes(Path.Combine(folder, "pics", "c.HEIC"), [1]); File.WriteAllBytes(Path.Combine(folder, "pics", "sub", "d.tif"), [1]);
+            var unsupported = JsonOptions.Node(photos.List("0123456789abcdef"));
+            Assert.False(unsupported["found"]!.GetValue<bool>());
+            Assert.True(unsupported["exists"]!.GetValue<bool>());
+            Assert.Equal(2, unsupported["unsupported"]!.GetValue<int>());
             Directory.Delete(Path.Combine(folder, "pics"), true);
-            Assert.False(JsonOptions.Node(photos.List("0123456789abcdef"))["found"]!.GetValue<bool>());
+            var gone = JsonOptions.Node(photos.List("0123456789abcdef"));
+            Assert.False(gone["found"]!.GetValue<bool>());
+            Assert.False(gone["exists"]!.GetValue<bool>());
             // Sources no saved profile uses are forgotten (after the grace period).
             photos.Prune("{}");
             Assert.NotNull(JsonNode.Parse(File.ReadAllText(registry))!["0123456789abcdef"]);

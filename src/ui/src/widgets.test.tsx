@@ -187,6 +187,22 @@ describe("custom widget", () => {
   });
 });
 
+describe("picture frame", () => {
+  const frame = () => widget("photos", { photoSource: { id: "0123456789abcdef", name: "Urlaub", kind: "folder" } });
+  it("says a folder that is still there holds only unsupported formats, not that it moved", async () => {
+    setDeck({ run: async (method) => method === "photos.list" ? { found: false, exists: true, unsupported: 3, missing: 0, items: [] } : undefined });
+    await render(<WidgetContent widget={frame()} />);
+    expect(text()).toContain("Keine passenden Bilder");
+    expect(text()).toContain("„Urlaub“ enthält 3 Bilder");
+    expect(text()).not.toContain("verschoben");
+  });
+  it("still says moved or renamed when the folder is gone", async () => {
+    setDeck({ run: async (method) => method === "photos.list" ? { found: false, exists: false, unsupported: 0, missing: 0, items: [] } : undefined });
+    await render(<WidgetContent widget={frame()} />);
+    expect(text()).toContain("wurde verschoben, umbenannt");
+  });
+});
+
 describe("analog clock", () => {
   afterEach(() => vi.useRealTimers());
   it("shows the new minute right at the minute boundary, not up to 15 seconds later", async () => {

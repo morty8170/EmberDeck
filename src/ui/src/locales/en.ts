@@ -390,6 +390,7 @@ export const en: Record<string, string> = {
   "Diagnosebericht gespeichert: {saved}": "Diagnostic report saved: {saved}",
   "Diagnosebericht speichern": "Save diagnostic report",
   "Bericht kopieren": "Copy report",
+  "jetzt": "now",
   "Diagnosebericht in die Zwischenablage kopiert.": "Diagnostic report copied to the clipboard.",
   "Protokoll öffnen": "Open log",
   "Verbindungen und Zugangsdaten (Home Assistant, Discord, Spotify, Steam, API-Schlüssel) bleiben dabei erhalten. Entfernen lassen sie sich unter Einstellungen → Integrationen.": "Connections and credentials (Home Assistant, Discord, Spotify, Steam, API keys) are kept. Remove them under Settings → Integrations.",

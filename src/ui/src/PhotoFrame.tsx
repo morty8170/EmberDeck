@@ -8,7 +8,8 @@ import { orderPictures, type Picture, type PhotoSource } from "./featureConfig";
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 
-type Listing = { found: boolean; missing: number; items: Picture[] };
+/** exists: the folder is still there; unsupported: pictures in formats the frame does not show (HEIC, TIFF …). */
+type Listing = { found: boolean; exists?: boolean; unsupported?: number; missing: number; items: Picture[] };
 
 /** Buttons to choose a folder or single pictures; the choice goes straight into this widget. */
 export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: PhotoSource) => void; compact?: boolean }) {
@@ -81,8 +82,15 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   if (!listing) return <div className="photo-frame empty"><LoaderCircle className="spin" size={28} /><span>{t("Bilder werden gelesen …")}</span></div>;
   if (!listing.found || !current) return <div className="photo-frame empty">
     <Images size={32} strokeWidth={1.4} />
-    <strong>{t("Bilder nicht gefunden")}</strong>
-    <span>{t("„{name}“ wurde verschoben, umbenannt oder ist auf diesem PC nicht vorhanden.", { name: source.name })}</span>
+    {listing.exists && source.kind !== "files" ? <>
+      <strong>{t("Keine passenden Bilder")}</strong>
+      <span>{listing.unsupported
+        ? t("„{name}“ enthält {n} Bilder in einem Format, das der Bilderrahmen nicht zeigt (z. B. HEIC oder TIFF). Unterstützt: JPG, PNG, WebP, GIF, BMP, AVIF.", { name: source.name, n: listing.unsupported })
+        : t("Der Ordner „{name}“ enthält keine unterstützten Bilder (JPG, PNG, WebP, GIF, BMP, AVIF).", { name: source.name })}</span>
+    </> : <>
+      <strong>{t("Bilder nicht gefunden")}</strong>
+      <span>{t("„{name}“ wurde verschoben, umbenannt oder ist auf diesem PC nicht vorhanden.", { name: source.name })}</span>
+    </>}
     <PhotoPicker onPicked={choose} compact />
   </div>;
   const taken = info?.taken ?? current.date;

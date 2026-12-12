@@ -15,9 +15,13 @@ namespace EmberDeck.Services;
 /// </summary>
 public sealed partial class SteamService : IDisposable
 {
-    private readonly HttpClient _http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(12));
-    private readonly string _configPath = AppPaths.FilePath("steam.json");
+    private readonly HttpClient _http;
+    private readonly string _configPath;
+    private readonly Func<string?> _key;
     private readonly Dictionary<string, string?> _avatars = [];
+    public SteamService() : this(SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(12)), () => CredentialStore.Read("steam-key"), AppPaths.FilePath("steam.json")) { }
+    /// <summary>Tests: their own HTTP answers, key and settings file (never the Windows credential store).</summary>
+    internal SteamService(HttpClient http, Func<string?> key, string configPath) { _http = http; _key = key; _configPath = configPath; }
     private (DateTimeOffset At, object Data)? _last;
 
     private string? SteamId
@@ -65,7 +69,7 @@ public sealed partial class SteamService : IDisposable
     public async Task<object> FriendsAsync()
     {
         if (_last is { } last && DateTimeOffset.UtcNow - last.At < TimeSpan.FromSeconds(60)) return last.Data;
-        var key = CredentialStore.Read("steam-key");
+        var key = _key();
         var steamId = SteamId;
         if (key == null || steamId == null) return new { ready = false, error = key == null ? "Steam-Web-API-Schlüssel fehlt." : "Keine SteamID gefunden.", friends = Array.Empty<object>() };
         try
@@ -108,7 +112,7 @@ public sealed partial class SteamService : IDisposable
     /// listed with play time; installing goes through Steam (steam://install). Cached for 6 hours.</summary>
     public async Task<object> OwnedAsync()
     {
-        var key = CredentialStore.Read("steam-key"); var steamId = SteamId;
+        var key = _key(); var steamId = SteamId;
         if (key == null || steamId == null) return new { ready = false, games = Array.Empty<object>() };
         if (_owned is not { } cache || DateTimeOffset.UtcNow - cache.At > TimeSpan.FromHours(6))
         {

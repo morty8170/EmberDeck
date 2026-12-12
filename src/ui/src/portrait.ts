@@ -37,6 +37,11 @@ function preferredWidth(widget: Widget) {
   return widget.w >= 5 || minSize(widget).w > half ? PORTRAIT_COLUMNS : half;
 }
 
+/** Rows a widget wants at least in portrait, where it is narrower than in landscape: measured at 600 × 1024 in its
+ *  standard size, AI Development cut off "open sessions" and Home switches their third and fourth switch. */
+export const portraitMinRows: Partial<Record<Widget["kind"], number>> = { agents: 4, homecontrols: 4 };
+const preferredRows = (widget: Widget) => Math.min(PORTRAIT_ROWS, Math.max(widget.h, portraitMinRows[widget.kind] ?? 0));
+
 function freeSlot(taken: Placement[], want: Placement, min: { w: number; h: number }): Placement | null {
   const sizes: { w: number; h: number }[] = [];
   for (let w = want.w; w >= min.w; w--) for (let h = want.h; h >= min.h; h--) sizes.push({ w, h });
@@ -67,7 +72,7 @@ export function portraitLayout(widgets: Widget[]): Map<string, Placement> {
   }
   open.sort((a, b) => a.y - b.y || a.x - b.x);
   for (const widget of open) {
-    const want = { x: 0, y: 0, w: preferredWidth(widget), h: Math.min(PORTRAIT_ROWS, widget.h) };
+    const want = { x: 0, y: 0, w: preferredWidth(widget), h: preferredRows(widget) };
     const place = freeSlot(taken, want, minSize(widget));
     if (place) { result.set(widget.id, place); taken.push(place); }
   }
