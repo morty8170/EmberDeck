@@ -1,0 +1,70 @@
+// Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle".
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink, Gamepad2, LayoutGrid, Monitor } from "lucide-react";
+import { useDeckActions, useProfile } from "../DeckContext";
+import { t } from "../i18n";
+import { Empty } from "./Basics";
+
+export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?: boolean; onOpen?: () => void; group?: string }) {
+  const { run } = useDeckActions();
+  const profile = useProfile();
+  // The widget shows as many shortcuts as fit (tiles of at least 104 x 60 px); "Alle" only
+  // appears when some do not fit.
+  const box = useRef<HTMLDivElement>(null);
+  const [capacity, setCapacity] = useState(4);
+  useEffect(() => {
+    if (expanded || !box.current) return;
+    const element = box.current;
+    const measure = () => {
+      // Columns as actually rendered (other rules, e.g. in edit mode, may change the template).
+      const { height } = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const cols = Math.max(1, style.gridTemplateColumns.split(" ").filter(Boolean).length);
+      const gap = parseFloat(style.rowGap) || 8;
+      const rows = Math.max(1, Math.floor((height + gap) / (60 + gap)));
+      setCapacity(cols * rows);
+    };
+    const observer = new ResizeObserver(measure); observer.observe(element); measure();
+    return () => observer.disconnect();
+  }, [expanded]);
+  const all = group && !expanded ? profile.shortcuts.filter((s) => (s.group ?? "") === group) : profile.shortcuts;
+  // The widget has no visible header, so when not everything fits, the last tile becomes "Alle".
+  const overflow = !expanded && all.length > capacity;
+  const visible = expanded ? all : overflow ? all.slice(0, Math.max(0, capacity - 1)) : all;
+  return (
+    <div ref={box} className={expanded ? "shortcut-grid all-shortcuts" : "shortcut-grid quick-shortcuts fill"}>
+      {visible.map((shortcut) => (
+        <button
+          key={shortcut.id}
+          className="shortcut-button"
+          title={shortcut.label}
+          onClick={() =>
+            void run(
+              shortcut.type === "system" ? "system.open" : "shortcut.run",
+              shortcut.type === "system" ? { name: shortcut.target } : shortcut,
+            )
+          }
+        >
+          {shortcut.icon ? (
+            <img src={shortcut.icon} alt="" />
+          ) : shortcut.type === "system" ? (
+            <Monitor size={23} />
+          ) : shortcut.type === "url" ? (
+            <ExternalLink size={23} />
+          ) : (
+            <Gamepad2 size={23} />
+          )}
+          <span>{shortcut.label}</span>
+        </button>
+      ))}
+      {overflow && <button className="shortcut-all" onClick={onOpen}><LayoutGrid size={18}/>{t("Alle")}{" "}{all.length}</button>}
+      {profile.shortcuts.length === 0 && (
+        <Empty
+          icon={Gamepad2}
+          title={t("Platz für deine Favoriten")}
+          detail={t("Shortcuts in den Einstellungen hinzufügen.")}
+        />
+      )}
+    </div>
+  );
+}

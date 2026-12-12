@@ -23,7 +23,7 @@ describe("agent limits freshness", () => {
   });
   it("is used by the KI-Center and both limit widgets, and the widgets ask the host for agent data", () => {
     const dialogs = readFileSync(join(__dirname, "AgentDialogs.tsx"), "utf8");
-    const widgets = readFileSync(join(__dirname, "widgets.tsx"), "utf8");
+    const widgets = readFileSync(join(__dirname, "widgets", "Agents.tsx"), "utf8");
     expect(dialogs).toContain("limitsFreshness(provider");
     expect(dialogs).not.toMatch(/180_000\s*\n?\s*:\s*true/);
     expect(widgets.match(/limitsFreshness\(/g)?.length).toBeGreaterThanOrEqual(2);
@@ -81,7 +81,7 @@ describe("limit pace forecast", () => {
     expect(forecastDuration((51 * 60) * 60_000)).toBe("~2 T. 3 Std.");
   });
   it("is shown on the limit rings, in the KI-Center and on the development card", () => {
-    const widgets = readFileSync(join(__dirname, "widgets.tsx"), "utf8");
+    const widgets = readFileSync(join(__dirname, "widgets", "Agents.tsx"), "utf8");
     const dialogs = readFileSync(join(__dirname, "AgentDialogs.tsx"), "utf8");
     const pages = readFileSync(join(__dirname, "ModePages.tsx"), "utf8");
     expect(widgets.match(/limitForecast\(window, at\)/g)?.length).toBe(2);

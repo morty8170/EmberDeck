@@ -1,0 +1,101 @@
+// Media: the player card (small, or large with a timeline on tall cards); its other side shows the weather while
+// nothing plays.
+import { useEffect, useRef, useState } from "react";
+import { CloudSun, Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward } from "lucide-react";
+import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
+import { useCardSize } from "../featureHooks";
+import { SpotifyHeart, SpotifyLibraryButton, SpotifyNext, useSpotifyConnected } from "../Spotify";
+import { spotifyExtras } from "../layoutRules";
+import { PlaybackTimes, usePlaybackPosition } from "../playbackTime";
+import type { Media, Widget } from "../types";
+import { t } from "../i18n";
+import { Slider } from "./Basics";
+import { WeatherWidget } from "./Weather";
+
+/** Timeline of the large media card. The position ticks only here (small cards have no timeline), once per second. */
+function MediaTimeline({ media, onSeek }: { media: Media; onSeek: (position: number) => void }) {
+  const position = usePlaybackPosition(media);
+  const duration = media.duration ?? 0;
+  return <div className="media-timeline"><Slider label={t("Wiedergabeposition")}
+    value={duration ? position / duration : 0} disabled={!media.controls?.seek}
+    onCommit={(value) => onSeek(value * duration)} />
+    <div><PlaybackTimes position={position} duration={duration} /></div></div>;
+}
+/** The media widget on a page: the large player (timeline, shuffle, repeat, album) on tall cards. Measured on the card,
+ * so the picture while resizing in edit mode is the one after release. A hidden probe finds the card. */
+export function MediaCard({ widget }: { widget: Widget }) {
+  const probe = useRef<HTMLSpanElement>(null);
+  const card = useCardSize(probe);
+  return <><span ref={probe} hidden />{card.height > 0 && <MediaWidget expanded={card.height >= 460} widget={widget} size={card} />}</>;
+}
+/** Paused media keeps its controls this long before an idle media card turns to the weather. */
+const MEDIA_IDLE_MS = 120_000;
+export function MediaWidget({ expanded = false, widget, size }: { expanded?: boolean; widget?: Widget; size?: { width: number; height: number } } = {}) {
+  const { run, update } = useDeckActions();
+  const profile = useProfile();
+  const { media: raw, mediaError } = useSnapshotOf("media", "mediaError");
+  const spotifyConnected = useSpotifyConnected();
+  // Optimistic play/pause: show the new state immediately; the player's confirmation replaces it.
+  const [pending, setPending] = useState<{ playing: boolean; until: number } | null>(null);
+  useEffect(() => { setPending(null); }, [raw?.playing, raw?.title]);
+  const media = raw && pending && Date.now() < pending.until ? { ...raw, playing: pending.playing } : raw;
+  // Two-sided card: while nothing plays it shows the weather (if a location is set), while audio plays the
+  // controls. Paused media stays for two minutes; the corner button flips by hand until playback changes.
+  const playing = !!media?.available && !!media.playing;
+  const [lastPlayed, setLastPlayed] = useState(0);
+  const [, setTick] = useState(0);
+  const [side, setSide] = useState<"auto" | "media" | "weather">("auto");
+  useEffect(() => { if (playing) setLastPlayed(Date.now()); setSide("auto"); }, [playing, media?.title]);
+  const recentlyPlayed = Date.now() - lastPlayed < MEDIA_IDLE_MS;
+  useEffect(() => {
+    if (playing || !recentlyPlayed) return;
+    const timer = window.setTimeout(() => setTick((n) => n + 1), MEDIA_IDLE_MS - (Date.now() - lastPlayed) + 50);
+    return () => window.clearTimeout(timer);
+  }, [playing, recentlyPlayed, lastPlayed]);
+  // The weather side is off until it is switched on (widget settings, or the hint on the idle card).
+  const weatherSide = !!widget && (widget.config.idleWeather ?? false) && profile.settings.weather.enabled;
+  const autoWeather = !playing && !(media?.available && recentlyPlayed);
+  if (weatherSide && (side === "weather" || (side === "auto" && autoWeather)))
+    return <div className="media-weather">
+      <WeatherWidget />
+      {media?.available && <button className="icon-button media-flip" aria-label={t("Mediensteuerung zeigen")} onClick={() => setSide("media")}><Music2 size={20} /></button>}
+    </div>;
+  if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>
+    <strong>{t("Keine Wiedergabe")}</strong>{mediaError ? <span>{t(mediaError)}</span>
+      : widget && !widget.config.idleWeather && <>
+        <span>{t("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.")}</span>
+        <button className="secondary-button media-weather-on" onClick={() => {
+          if (!profile.settings.weather.enabled) { window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "weather" })); return; }
+          update((p) => { for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
+        }}><CloudSun size={18} />{profile.settings.weather.enabled ? t("Wetter zeigen, solange nichts läuft") : t("Wetterstandort wählen")}</button>
+      </>}</div>;
+  const control = (action: string) => {
+    if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
+    void run("media.control", {action});
+  };
+  const spotify = /spotify/i.test(media.source ?? "");
+  const extras = spotifyExtras(size, expanded);
+  return <div className={expanded ? "media-player media-player-large" : "media-player media-player-small"}>
+    <div className="media-record">
+      <div className="media-art">{media.cover ? <img src={media.cover} alt={t("Albumcover")}/> : <Music2 size={52}/>}</div>
+      <div className="media-title"><strong title={media.title}>{media.title || t("Unbekannter Titel")}</strong>
+        <span>{media.artist || media.source}</span>{expanded && <small>{media.album}</small>}</div>
+    </div>
+    {expanded && <MediaTimeline media={raw!} onSeek={(position) => void run("media.control", { action: "seek", position })} />}
+    <div className="media-buttons">
+      {expanded && <button className="icon-button media-shuffle" disabled={!media.controls?.shuffle} aria-label={t("Shuffle umschalten")}
+        aria-pressed={media.shuffle ?? false} onClick={() => control("shuffle")}><Shuffle size={21}/></button>}
+      <button className="icon-button media-prev" disabled={!media.controls?.previous} aria-label={t("Vorheriger Titel")} onClick={() => control("previous")}><SkipBack size={24}/></button>
+      <button className="play-button" disabled={!media.controls?.play} aria-label={media.playing ? t("Pause") : t("Wiedergabe")} onClick={() => control("toggle")}>
+        {media.playing ? <Pause size={27}/> : <Play size={27}/>}</button>
+      <button className="icon-button" disabled={!media.controls?.next} aria-label={t("Nächster Titel")} onClick={() => control("next")}><SkipForward size={24}/></button>
+      {expanded && <button className="icon-button media-repeat" disabled={!media.controls?.repeat} aria-label={t("Wiederholung umschalten")}
+        aria-pressed={!!media.repeat && media.repeat !== "None"} onClick={() => control("repeat")}><Repeat2 size={21}/></button>}
+      {spotify && extras.heart && <SpotifyHeart title={media.title} size={20} className="media-heart" />}
+      {spotify && spotifyConnected && extras.library && <SpotifyLibraryButton className="media-library" />}
+    </div>
+    {spotify && spotifyConnected && extras.next && <SpotifyNext title={media.title} />}
+  </div>;
+}
+export const formatTime = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
