@@ -1,7 +1,8 @@
 # Build and test on every push and pull request (read-only token, pinned actions, no persisted credentials).
-# Release artifacts are built only for version tags and only after the security workflow's checks pass on that
-# commit (can be made a required status check in the repository rules).
-# Nothing is published from here. Host end-to-end and installer tests need an interactive desktop and run locally
+# Release artifacts (an unsigned cross-check) are built only for version tags and only after the test job; the
+# security checks run separately in security.yml and are not a precondition here. Published releases are built
+# locally through the release gate (scripts/security/Invoke-SecurityAudit.ps1 -Mode Release). Nothing is published
+# from here. Host end-to-end and installer tests need an interactive desktop and run locally
 # (scripts/Test-UI.ps1, scripts/Test-Installer.ps1; Publish-Release.ps1 checks their records).
 # One command per step: a multi-line PowerShell step only fails on its last command's exit code.
 name: build
@@ -39,8 +40,9 @@ jobs:
       - name: UI build
         run: npm run build --prefix src/ui
       # CI=true makes warnings errors (Directory.Build.props); EmberDeckCoverage keeps source paths for the coverage.
+      # Locked mode: the host restores exactly packages.lock.json (the test tools are pinned by exact version).
       - name: .NET tests with results and coverage report
-        run: dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj -p:EmberDeckCoverage=true --logger trx --results-directory artifacts/test-results --collect "XPlat Code Coverage"
+        run: dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj -p:RestoreLockedMode=true -p:EmberDeckCoverage=true --logger trx --results-directory artifacts/test-results --collect "XPlat Code Coverage"
       # Otherwise built only for version tags: the setup front end targets .NET Framework 4.8 (its engine rules are
       # tested under .NET 10 above), the CPU sensor service is a separate program.
       - name: Setup front end, release build (.NET Framework 4.8)

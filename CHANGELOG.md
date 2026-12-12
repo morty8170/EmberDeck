@@ -8,6 +8,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Changed
 
+- The setup no longer installs on Windows on ARM. EmberDeck is built for x64 only; under emulation the CPU temperature
+  driver cannot load and the rest is untested, so the setup now stops with a message instead.
+- Connecting the local Claude Code keeps only the three newest backups of Claude's `settings.json`
+  (`settings.json.emberdeck-<time>.bak`) instead of adding two more with every switch on and off; the file can hold
+  credentials.
 - Development: the host end-to-end tests (`scripts/Test-UI.ps1`) now run entirely in temporary data folders and never
   read or change your own profile. Publishing a release requires a recorded successful run of the host and installer
   tests on exactly the code being released.

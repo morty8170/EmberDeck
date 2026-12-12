@@ -41,8 +41,10 @@ UsePreviousPrivileges=yes
 DisableDirPage=auto
 DefaultGroupName={#AppTitle}
 DisableProgramGroupPage=yes
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+; Real x64 Windows only: the app is built for win-x64, and on ARM64 (x64 emulation) the CPU temperature driver cannot
+; load and WebView2/media/ETW are untested, so Setup stops there with Inno's message instead of a half-working install.
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
 ; Windows 10 2004 (19041) or newer: the WebView2/WinRT APIs EmberDeck uses.
 MinVersion=10.0.19041
 OutputDir=..\artifacts\installer
@@ -316,9 +318,10 @@ begin
 #ifdef TestBuild
   Result := False; Exit;
 #endif
-  { find returns 0 when tasklist lists the process. }
-  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq EmberDeck.exe" /NH | find /I "EmberDeck.exe" >NUL',
-    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  { find returns 0 when tasklist lists the process. Both by full path and run in the system folder, like taskkill and
+    sc elsewhere in this script, so no program of the same name in another folder is started. }
+  Result := Exec(ExpandConstant('{cmd}'), '/C ' + ExpandConstant('{sys}\tasklist.exe') + ' /FI "IMAGENAME eq EmberDeck.exe" /NH | '
+    + ExpandConstant('{sys}\find.exe') + ' /I "EmberDeck.exe" >NUL', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
 procedure CloseRunningApp();

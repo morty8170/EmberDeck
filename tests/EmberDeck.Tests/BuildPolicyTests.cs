@@ -68,5 +68,32 @@ public sealed class BuildPolicyTests
         Assert.Matches(@"\$sha256 = '[0-9a-f]{64}'", workflow);
         // A multi-line PowerShell step fails only when its last command fails: the test steps hold one command each.
         Assert.DoesNotMatch(@"run: \|\r?\n\s+(npm|dotnet) ", workflow);
+        // Every .NET restore in the test job uses the lock files.
+        Assert.Contains("dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj -p:RestoreLockedMode=true", workflow);
+        // The header describes what the workflow really does: no dependency on security.yml.
+        Assert.DoesNotContain("only after the security workflow's checks pass", workflow);
+    }
+
+    [Fact]
+    public void Documentation_checks_block_only_on_local_links_and_report_external_ones_weekly()
+    {
+        var docs = Repository.Read(".github/workflows/docs.yml");
+        var steps = docs.Split("- name: lychee", StringSplitOptions.None).Skip(1).ToArray();
+        Assert.Equal(2, steps.Length);
+        Assert.Contains("--offline", steps[0]); Assert.Contains("github.event_name == 'push'", steps[0]); Assert.Contains("fail: true", steps[0]);
+        Assert.DoesNotContain("--offline", steps[1]); Assert.Contains("github.event_name == 'schedule'", steps[1]); Assert.Contains("fail: false", steps[1]);
+    }
+
+    [Fact]
+    public void Installer_runs_system_tools_by_full_path_and_only_on_real_x64_Windows()
+    {
+        var script = Repository.Read("installer/EmberDeck.iss");
+        Assert.Contains("ArchitecturesAllowed=x64os", script);
+        Assert.Contains("ArchitecturesInstallIn64BitMode=x64os", script);
+        Assert.DoesNotContain("x64compatible", script);
+        // tasklist/find/taskkill/sc/cmdkey only as {sys}\<tool>.exe, never by bare name through cmd.
+        Assert.DoesNotMatch(@"(?<!\\)\b(tasklist|find|taskkill|sc|cmdkey)(\.exe)?\s+/", script);
+        Assert.Contains("{sys}\\tasklist.exe", script);
+        Assert.Contains("{sys}\\find.exe", script);
     }
 }

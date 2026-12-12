@@ -12,15 +12,17 @@ Datenschutz: [docs/PRIVACY.md](../PRIVACY.md#update-check).
    `https://api.github.com/repos/<owner>/<repo>/releases/latest` ab. Diese Adresse liefert nur das neueste
    veröffentlichte, stabile Release: keine Entwürfe, keine Vorabversionen. Gezählt wird nur ein Tag `vX.Y.Z`, das neuer
    als die installierte Version ist (kein Downgrade).
-Update„Update verfügbar“ erscheint als Hinweis und unter Hilfe & Info. Ohne „Jetzt aktualisieren“ wird nichts geladen.
-3. Auf „Jetzt aktualisieren“ lädt EmberDeck `EmberDeck-Setup-X.Y.Z-silent.exe`, `SHA256SUMS.txt` und
+2. „Update verfügbar“ erscheint als Hinweis und unter Hilfe & Info. Im Modus `auto` (Standard; fehlendes Feld =
+   `auto`) startet die Oberfläche danach selbst die Installation: Hinweis mit 60 Sekunden Countdown, nie während eines
+   Spiels, „Später“ verschiebt um 6 Stunden. Im Modus `manual` wird ohne „Jetzt aktualisieren“ nichts geladen.
+3. Auf „Jetzt aktualisieren“ (bzw. nach dem Countdown, über denselben Befehl `update.install`) lädt EmberDeck `EmberDeck-Setup-X.Y.Z-silent.exe`, `SHA256SUMS.txt` und
    `SHA256SUMS.txt.sig` des Releases in einen neuen Ordner mit zufälligem Namen unter `%LOCALAPPDATA%\EmberDeck\updates`
    (ältere Update-Ordner werden vorher entfernt), mit Größengrenzen (Installer 300 MB, Liste 64 KB, Signatur 1 KB).
 4. Prüfung: Die Signatur von `SHA256SUMS.txt` muss zum fest eingebauten öffentlichen Schlüssel passen (ECDSA P-256
    über SHA-256, IEEE-P1363-Format, Base64). Danach wird der Installer gegen Änderungen gesperrt und seine SHA-256 mit
    der Zeile in der Liste verglichen. Schlägt etwas fehl, läuft nichts und die Oberfläche sagt, warum.
 5. Start der Engine mit `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG=… /ALLUSERS|/CURRENTUSER` passend zur
-Für„Für alle Benutzer“ fragt Windows einmal (UAC). Die Engine beendet EmberDeck, aktualisiert
+   Installationsart der vorhandenen Installation. Bei „Für alle Benutzer“ fragt Windows einmal (UAC). Die Engine beendet EmberDeck, aktualisiert
    an Ort und Stelle und startet es wieder. Portable Kopien und Kopien mit eigenem Datenordner aktualisieren sich nicht
    selbst; sie zeigen den Hinweis mit Link.
    Ab 0.20.0: `/VERYSILENT` statt `/SILENT` (kein Setup-Fenster; die Oberfläche zeigt einen eigenen Update-Bildschirm)

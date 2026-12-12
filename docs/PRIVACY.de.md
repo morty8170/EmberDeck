@@ -52,7 +52,8 @@ Eine im Terminal gestartete Claude-Aufgabe wird kurz als `prompt-<id>.txt` abgel
 Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenordners:
 
 - `%USERPROFILE%\.claude\settings.json`: Hooks und Statuszeile für die Claude-Anzeige (KI-Center → Claude →
-  „Lokales Claude anbinden“), vorher wird eine Sicherung `settings.json.emberdeck-<Zeit>.bak` angelegt. Abschalten entfernt nur EmberDecks Einträge.
+  „Lokales Claude anbinden“), vorher wird eine Sicherung `settings.json.emberdeck-<Zeit>.bak` angelegt
+  (nur die drei neuesten bleiben, weil die Datei Zugangsdaten enthalten kann). Abschalten entfernt nur EmberDecks Einträge.
 - Windows-Autostart (`HKCU\…\Run`), wenn du ihn einschaltest.
 - Installation für alle Benutzer: EmberDeck-Dienst (`EmberDeck CPU-Sensor`, LocalSystem). Er liest die CPU-Temperatur und
   zählt, solange EmberDeck danach fragt, die Bilder pro Sekunde laufender Programme (Grafik-Ereignisse von Windows). Er gibt

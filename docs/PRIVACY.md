@@ -48,7 +48,8 @@ only to its own interface, only from the folders and files you chose.
 Only with your consent does EmberDeck write outside its folder:
 
 - `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (set up in the AI centre).
-  A backup is made first; removing the connection removes only EmberDeck's entries.
+  A backup is made first (`settings.json.emberdeck-<time>.bak`; only the three newest are kept, because the file can
+  hold credentials); removing the connection removes only EmberDeck's entries.
 - Windows autostart (`HKCU\…\Run`), if you turn it on.
 - Installation for all users: the EmberDeck service (LocalSystem). It reads the CPU temperature and, while EmberDeck
   asks for it, counts the frames per second of running programs from Windows graphics events. It passes only process
