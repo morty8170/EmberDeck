@@ -1,0 +1,81 @@
+// The dashboard and its screen: text size from the window, the minute clock of Standby and the evening profile, the
+// panel's brightness per view, OLED protection in Standby and the glass quality measurement.
+import { useEffect, useRef, useState } from "react";
+import { call, nativeAvailable } from "../bridge";
+import { useDeckActions, useSnapshot, useSnapshotStore } from "../DeckContext";
+import { measureGlassQuality } from "../glass";
+import { t } from "../i18n";
+import { oledTarget, standbyOledAllowed } from "../oled";
+import { autoTextScale } from "../profile";
+import type { Mode, Profile } from "../types";
+
+/** Text grows with the window's pixel size (see autoTextScale); the user's font size multiplies on top. */
+export function useTextScale() {
+  const [textScale, setTextScale] = useState(() => autoTextScale(window.innerWidth, window.innerHeight));
+  useEffect(() => {
+    const update = () => setTextScale(autoTextScale(window.innerWidth, window.innerHeight));
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return textScale;
+}
+
+/** Minute clock for the Standby pixel shift, the night dimming and the evening profile: renders the caller once a
+ * minute while Standby is shown or the evening profile is on, and is set anew whenever the view changes. */
+export function useStandbyClock(mode: Mode, evening: boolean) {
+  const [tick, setTick] = useState(() => new Date());
+  useEffect(() => {
+    if (mode !== "standby" && !evening) return;
+    setTick(new Date());
+    const timer = setInterval(() => setTick(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, [mode, evening]);
+  return tick;
+}
+
+/** Panel brightness per view (DDC/CI), set once when the view, its value or the dashboard's monitor changes. */
+export function useViewBrightness(ready: boolean, mode: Mode, viewBrightness: number | undefined) {
+  const { toast } = useDeckActions();
+  const brightnessKey = useRef("");
+  const dashboardMonitor = useSnapshot((s) => s.monitors.find((m) => m.deviceName === s.dashboardDeviceName)?.id);
+  useEffect(() => {
+    if (!ready || viewBrightness === undefined || !dashboardMonitor || !nativeAvailable()) return;
+    const key = `${mode}:${viewBrightness}:${dashboardMonitor}`;
+    if (brightnessKey.current === key) return;
+    brightnessKey.current = key;
+    void call("display.brightness", { id: dashboardMonitor, value: viewBrightness })
+      .catch(() => toast(t("Das Display nimmt keine Helligkeit per DDC/CI an.")));
+  }, [ready, mode, viewBrightness, dashboardMonitor, toast]);
+}
+
+/** Standby option "Auch OLED-Schutz einschalten": once per standby phase, and only while nothing plays or runs full
+ * screen (oled.ts). Any input ends it (exitOnInput), which also ends the idle time and so the standby phase. Checked on
+ * every host update without rendering the caller. */
+export function useStandbyOled(mode: Mode, profile: Profile) {
+  const { run } = useDeckActions();
+  const store = useSnapshotStore();
+  const standbyOled = useRef(false);
+  useEffect(() => {
+    if (mode !== "standby") { standbyOled.current = false; return; }
+    const check = () => {
+      const snapshot = store.get();
+      if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
+      const { target, tile } = oledTarget(profile, snapshot);
+      if (!target) return;
+      standbyOled.current = true;
+      void run("oled.toggle", { id: target.id, key: tile?.config.hotkey ?? 79, exitOnInput: true });
+    };
+    check();
+    return store.subscribe(check);
+  }, [mode, store, profile, run]);
+}
+
+/** Glass quality (glass.ts): a PC that keeps a low frame rate with the refraction gets simple glass, measured once a
+ * few seconds after the start (not with opaque cards, which have no glass to lower). */
+export function useGlassQuality(ready: boolean, opaqueCards: boolean) {
+  useEffect(() => {
+    if (!ready || opaqueCards) return;
+    const timer = window.setTimeout(() => void measureGlassQuality(), 6000);
+    return () => window.clearTimeout(timer);
+  }, [ready, opaqueCards]);
+}

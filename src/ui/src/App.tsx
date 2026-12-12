@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   Bell,
   ShieldAlert,
@@ -28,7 +28,6 @@ import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPrevie
 import {Wallpaper} from "./Wallpaper";
 import {startDecorThrottle, type DecorThrottle} from "./decorThrottle";
 import {useDecorAutoPause, useDemand, usePageVisible} from "./featureHooks";
-import {measureGlassQuality} from "./glass";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaAppIcon, MediaIsland} from "./NowPlaying";
@@ -66,9 +65,9 @@ import { detectMode, nextMode, type ModeState } from "./modes";
 import { hasTimeTrigger } from "./modeTriggers";
 import { discordForAutoMode } from "./hostInterest";
 import { useHaWatch } from "./haInterest";
-import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
+import { oledNoticeVisible } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
-import { autoTextScale, uid } from "./profile";
+import { uid } from "./profile";
 import { NotificationBanner, deleteWithUndo } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { locale, t, takeReopen } from "./i18n";
 import { openSettingsEvent } from "./IntegrationGuide";
@@ -80,6 +79,8 @@ import { modeIcons, type Panel } from "./shell/panels";
 import { ToastHost } from "./shell/ToastHost";
 import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
+import { nightDim, standbyShift } from "./shell/display";
+import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -141,8 +142,8 @@ export default function App() {
     return () => { window.removeEventListener(particlePreviewEvent, show); window.clearTimeout(timer); };
   }, []);
   useEffect(() => { if (ready) rememberSplashChoices(profile.settings.splash !== false, profile.settings.reducedMotion); }, [ready, profile.settings.splash, profile.settings.reducedMotion]);
-  // Text grows with the window's pixel size (see autoTextScale); the user's font size multiplies on top.
-  const [textScale, setTextScale] = useState(() => autoTextScale(window.innerWidth, window.innerHeight));
+  // Text grows with the window's pixel size; the user's font size multiplies on top (shell/useDisplay.ts).
+  const textScale = useTextScale();
   const orientation = useOrientation(profile.settings.orientation);
   // PC actions in the menu bar (optional entries) ask first like the tiles do.
   const { start: startPower, dialog: powerDialog } = usePowerTiles();
@@ -150,11 +151,6 @@ export default function App() {
   const [quitAsk, setQuitAsk] = useState(false);
   // The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the first one).
   const [audioFrom, setAudioFrom] = useState<string | null>(null);
-  useEffect(() => {
-    const update = () => setTextScale(autoTextScale(window.innerWidth, window.innerHeight));
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
   useEffect(() => {
     const listener = (event: Event) => setBackgroundPreview((event as CustomEvent<BackgroundPreview>).detail);
     window.addEventListener(backgroundPreviewEvent, listener);
@@ -174,19 +170,10 @@ export default function App() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const edge = useRef<{ from: "top" | "bottom"; y: number } | null>(null);
   const mode = modeState.current;
-  // Standby burn-in care: shift the content by a few pixels every minute and dim at night.
-  const [standbyTick, setStandbyTick] = useState(() => new Date());
-  useEffect(() => {
-    // Minute tick: standby pixel shift, night dimming and the evening profile.
-    if (mode !== "standby" && !profile.settings.evening?.enabled) return;
-    setStandbyTick(new Date());
-    const timer = setInterval(() => setStandbyTick(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, [mode, profile.settings.evening?.enabled]);
-  const standbyShift = mode === "standby" && !profile.settings.reducedMotion
-    ? ({ "--shift-x": `${((standbyTick.getMinutes() * 7) % 13) - 6}px`, "--shift-y": `${((standbyTick.getMinutes() * 5) % 9) - 4}px` } as CSSProperties)
-    : undefined;
-  const nightDim = mode === "standby" && (standbyTick.getHours() >= 22 || standbyTick.getHours() < 7);
+  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
+  const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
+  const shift = standbyShift(standbyTick, mode, profile.settings.reducedMotion);
+  const dimmed = nightDim(standbyTick, mode);
   // Background motion is CSS animation stepped at 24 frames per second (decorThrottle.ts): at the display's rate every
   // frame repainted and re-blurred the whole dashboard behind the glass cards (measured with 0.23 on a 3440 × 1440
   // window: renderer ~75 % and GPU ~75 % of a core; stepped ~18 % each). Paused while gaming, in standby and with
@@ -205,14 +192,8 @@ export default function App() {
     return () => { decorThrottle.current = null; throttle.stop(); };
   }, []);
   useEffect(() => { decorThrottle.current?.setPaused(wallpaperPaused); }, [wallpaperPaused]);
-  // Glass quality (glass.ts): a PC that keeps a low frame rate with the refraction gets simple glass, measured once
-  // a few seconds after the start (not with opaque cards, which have no glass to lower).
-  const opaqueCards = profile.settings.reducedTransparency;
-  useEffect(() => {
-    if (!ready || opaqueCards) return;
-    const timer = window.setTimeout(() => void measureGlassQuality(), 6000);
-    return () => window.clearTimeout(timer);
-  }, [ready, opaqueCards]);
+  // Glass quality: measured once a few seconds after the start (shell/useDisplay.ts).
+  useGlassQuality(ready, profile.settings.reducedTransparency);
   const pages = profile.layouts[mode];
   const safePageIndex = Math.min(pageIndex, pages.length - 1);
   const page = pages[safePageIndex];
@@ -276,22 +257,8 @@ export default function App() {
   useEffect(() => {
     setPageIndex(0); setPageSwipe(undefined);
   }, [mode]);
-  // Standby option "Auch OLED-Schutz einschalten": once per standby phase, and only while nothing plays or runs full
-  // screen (oled.ts). Any input ends it (exitOnInput), which also ends the idle time and so the standby phase.
-  const standbyOled = useRef(false);
-  useEffect(() => {
-    if (mode !== "standby") { standbyOled.current = false; return; }
-    const check = () => {
-      const snapshot = store.get();
-      if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
-      const { target, tile } = oledTarget(profile, snapshot);
-      if (!target) return;
-      standbyOled.current = true;
-      void run("oled.toggle", { id: target.id, key: tile?.config.hotkey ?? 79, exitOnInput: true });
-    };
-    check();
-    return store.subscribe(check);
-  }, [mode, store, profile, run]);
+  // Standby option "Auch OLED-Schutz einschalten", once per standby phase (shell/useDisplay.ts).
+  useStandbyOled(mode, profile);
   useEffect(() => {
     const next = requests.find(
       (request) => !request.stale && !dismissed.current.has(request.key),
@@ -446,18 +413,8 @@ export default function App() {
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode, startPower });
   useAudioProfileForMode(mode);
-  // Panel brightness per view (DDC/CI), set once when the view changes.
-  const brightnessKey = useRef("");
-  const dashboardMonitor = useSnapshot((s) => s.monitors.find((m) => m.deviceName === s.dashboardDeviceName)?.id);
-  const viewBrightness = profile.settings.viewBrightness?.[mode];
-  useEffect(() => {
-    if (!ready || viewBrightness === undefined || !dashboardMonitor || !nativeAvailable()) return;
-    const key = `${mode}:${viewBrightness}:${dashboardMonitor}`;
-    if (brightnessKey.current === key) return;
-    brightnessKey.current = key;
-    void call("display.brightness", { id: dashboardMonitor, value: viewBrightness })
-      .catch(() => toast(t("Das Display nimmt keine Helligkeit per DDC/CI an.")));
-  }, [ready, mode, viewBrightness, dashboardMonitor, toast]);
+  // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts).
+  useViewBrightness(ready, mode, profile.settings.viewBrightness?.[mode]);
   const closeRequest = () => {
     if (requestKey) dismissed.current.add(requestKey);
     setRequestKey("");
@@ -512,7 +469,7 @@ export default function App() {
       }}
     >
       <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible} cover={mediaCover} scheme={scheme}/></div>
-      <div className={`workspace ${nightDim ? "night-dim" : ""}`} data-view={mode} style={standbyShift} inert={setupOpen || undefined}>
+      <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}>
         <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />
         {!connected && (
           <div className="connection-banner" role="status">
