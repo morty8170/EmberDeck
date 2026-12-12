@@ -1,0 +1,109 @@
+// Weather: the weather card (Open-Meteo, location from the settings); the media card shows it while nothing plays.
+import { useEffect, useState } from "react";
+import { CloudSun, LoaderCircle } from "lucide-react";
+import { useDeckActions, useProfile } from "../DeckContext";
+import { forecastStart, placeTime, usableWeather, weatherCondition, weatherExpired, weatherStaleNote } from "../weather";
+import type { Weather } from "../types";
+import { locale, t } from "../i18n";
+import { Empty } from "./Basics";
+
+export function weatherLabel(code: number) {
+  return t(weatherCondition(code).label);
+}
+export function WeatherWidget() {
+  const { run } = useDeckActions();
+  const profile = useProfile();
+  const [weather, setWeather] = useState<Weather>();
+  const [error, setError] = useState(false);
+  // Time of the last answer (or failure): every refresh renders again, so kept weather is replaced once too old.
+  const [checked, setChecked] = useState(0);
+  const config = profile.settings.weather;
+  useEffect(() => {
+    if (!config.enabled) {
+      setWeather(undefined);
+      return;
+    }
+    let live = true;
+    // A failed refresh keeps the last weather of this place and says how old it is (the host also delivers its last
+    // weather marked stale); only without any weather, or after three hours, the widget shows the error. Quiet: the
+    // card shows the failure itself, a message every quarter of an hour would only cover the dashboard.
+    const load = async () => {
+      const result = await run<Weather>("weather.read", config, { quiet: true });
+      if (live) {
+        const usable = usableWeather(result);
+        if (usable) setWeather(result);
+        setError(!usable);
+        setChecked(Date.now());
+      }
+    };
+    setWeather(undefined);
+    void load();
+    const timer = setInterval(() => void load(), 900_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [config.enabled, config.latitude, config.longitude, config.unit, run]);
+  if (!config.enabled)
+    return (
+      <Empty
+        icon={CloudSun}
+        title={t("Dein Wetter, dein Standort")}
+        detail={t("Standort in den Einstellungen wählen.")}
+      />
+    );
+  const source = t("Wetterdaten: Open-Meteo · CC BY 4.0");
+  // Only kept weather (a failed refresh) runs out; an answer that came through is current by definition.
+  const expired = !!weather && (error || !!weather.stale) && weatherExpired(weather.updatedAt, checked || Date.now());
+  if (!weather || expired)
+    return (
+      <Empty
+        icon={error || expired ? CloudSun : LoaderCircle}
+        title={error || expired ? t("Wetter nicht erreichbar") : t("Wetter wird geladen …")}
+        detail={expired ? `${weatherStaleNote(weather!.updatedAt, true)} · Open-Meteo` : "Open-Meteo"}
+      />
+    );
+  const data = weather.data;
+  const start = forecastStart(data.hourly.time, placeTime(data, checked || Date.now()));
+  const staleNote = weatherStaleNote(weather.updatedAt, error || !!weather.stale);
+  const condition = weatherCondition(data.current.weather_code, data.current.is_day !== 0);
+  const ConditionIcon = condition.icon;
+  // The source stays named on every card size: as tooltip and for screen readers (small cards hide the line).
+  return (
+    <div className="weather-content" title={source}>
+      <div className="weather-now">
+        <ConditionIcon size={44} strokeWidth={1.2} aria-hidden="true" />
+        <div>
+          <strong>{Math.round(data.current.temperature_2m)}°</strong>
+          <span>
+            {t(config.name)} · {t(condition.label)}
+          </span>
+        </div>
+      </div>
+      <div className="forecast">
+        {data.hourly.time.slice(start, start + 4).map((time, i) => (
+          <div key={time}>
+            <span>{time.slice(11, 16)}</span>
+            <strong>
+              {Math.round(data.hourly.temperature_2m[start + i])}°
+            </strong>
+          </div>
+        ))}
+      </div>
+      <div className="daily-forecast">
+        {data.daily.time.slice(0, 3).map((time, i) => (
+          <span key={time}>
+            {new Date(time + "T12:00:00").toLocaleDateString(locale(), {
+              weekday: "short",
+            })}{" "}
+            {Math.round(data.daily.temperature_2m_min[i])}° /{" "}
+            {Math.round(data.daily.temperature_2m_max[i])}°
+          </span>
+        ))}
+      </div>
+      {staleNote && <small className="weather-stale" role="status" title={weather.stale ? t(weather.stale) : undefined}>{staleNote}</small>}
+      <small className="attribution" aria-hidden="true">{t("Open-Meteo · CC BY 4.0")}</small>
+      <p className="sr-only">{source}</p>
+    </div>
+  );
+}
