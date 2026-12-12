@@ -36,12 +36,18 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+const minor = (v: string) => v.split(".").slice(0, 2).join(".");
+/** The newest tour of the current minor version up to `current` (0.25.2 has no tour of its own: the 0.25 one). */
+const latestOfMinor = (current: string) => Object.keys(tours)
+  .filter((v) => minor(v) === minor(current) && compareVersions(v, current) <= 0).sort(compareVersions).pop();
+
 /** Versions after `seen` up to and including `current` that bring a tour, oldest first. Without `seen` (nothing
- * recorded yet) only the current version counts. */
+ * recorded yet, or "Neuheiten-Tour" in Hilfe & Info) the newest tour of the current minor version counts. */
 export function newsVersions(seen: string | undefined, current: string): string[] {
   if (!current) return [];
+  if (!seen) { const latest = latestOfMinor(current); return latest ? [latest] : []; }
   return Object.keys(tours)
-    .filter((v) => compareVersions(v, current) <= 0 && (seen ? compareVersions(v, seen) > 0 : v === current))
+    .filter((v) => compareVersions(v, current) <= 0 && compareVersions(v, seen) > 0)
     .sort(compareVersions);
 }
 
@@ -63,4 +69,4 @@ export function newsTour(seen: string | undefined, current: string): TourChapter
 export const isNewsChapter = (id: string) => id.startsWith("news-");
 
 /** Whether this version has a tour of its own (for "Neuheiten-Tour" in Hilfe & Info). */
-export const hasNewsTour = (version: string) => !!tours[version]?.length;
+export const hasNewsTour = (version: string) => !!latestOfMinor(version);

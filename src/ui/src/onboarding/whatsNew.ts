@@ -12,6 +12,32 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.25.2", [
+    "EmberDeck passt auf jeden Bildschirm: Hochkant-Panels mit anderer Windows-Skalierung werden nicht mehr abgeschnitten, und auf kleinen oder flachen Bildschirmen zeigt die Menüleiste nur Symbole, statt Namen abzuschneiden.",
+    "Spotify-Lieblingssongs: Spotify hatte die Abfrage stundenlang gesperrt, weil EmberDeck zu oft nachgefragt hat. Jetzt fragt EmberDeck viel seltener und zeigt den echten Grund samt Uhrzeit.",
+    "Lange Songtitel schieben die Steuerung in der Medienansicht nicht mehr aus der Karte.",
+  ], [
+    "EmberDeck fits every screen: portrait panels with another Windows scaling are no longer cut off, and on small or flat screens the menu bar shows icons only instead of cut names.",
+    "Spotify liked songs: Spotify had blocked the request for hours because EmberDeck asked too often. EmberDeck now asks far less and shows the real reason and until when.",
+    "Long song titles no longer push the controls out of the media view's card.",
+  ], {
+    de: {
+      fixed: [
+        "Auf einem Hochkant-Panel (z. B. 1080 × 1920) mit anderer Windows-Skalierung als der Hauptmonitor ragte EmberDeck über den Bildschirmrand. EmberDeck prüft jetzt nach dem Platzieren, bei jeder Skalierungs- oder Auflösungsänderung und alle zwei Sekunden, dass es genau sein Panel abdeckt.",
+        "Auf kleinen, schmalen oder flachen Bildschirmen zeigt die Menüleiste nur Symbole, wenn nicht alle Namen passen; Wetter, Termin, Bilderrahmen, Discord-Gesprächsdauer und Medienknöpfe werden nicht mehr abgeschnitten. Geprüft mit allen Vorlagen und Ansichten auf 111 Bildschirmgrößen.",
+        "Spotify: Lieblingssongs und Zuletzt gehört zeigten nur „nicht erreichbar“. EmberDeck fragt den Herz-Status jetzt nur einmal pro Song ab, hält Listen eine Minute vor und wartet Spotifys Pause ab; die Bibliothek nennt den Grund und zeigt die zuletzt geladene Liste.",
+        "Medienansicht: Ein langer Songtitel schob die Steuerung unter den Kartenrand.",
+      ],
+    },
+    en: {
+      fixed: [
+        "On a portrait panel (for example 1080 × 1920) with another Windows scaling than the main monitor, EmberDeck stuck out of the screen. EmberDeck now checks that it covers exactly its panel after placing itself, after every change of scaling or resolution and every two seconds.",
+        "On small, narrow or flat screens the menu bar shows icons only when not every name fits; weather, appointment, picture frame, Discord call time and media buttons are no longer cut off. Checked with every template and view on 111 screen sizes.",
+        "Spotify: liked songs and recently played only said “not reachable”. EmberDeck now checks the heart once per song, keeps lists for a minute and waits out Spotify's pause; the library names the reason and shows the last list.",
+        "Media view: a long song title pushed the controls below the card's edge.",
+      ],
+    },
+  }),
   release("0.25.1", [
     "Die Neuheiten-Tour blieb am letzten Schritt hängen und verdunkelte alles; jetzt lässt sie sich bis zum Ende durchgehen.",
     "Die Tour zeigt noch einmal alles aus 0.25: Modellnamen im Hardware-Widget, das Theme „Schlicht“, die abschaltbare Audio-Insel und den OLED-Schutz im Standby.",

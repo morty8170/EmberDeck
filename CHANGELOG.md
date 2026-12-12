@@ -15,17 +15,14 @@ behaviour; a patch version (0.x.y) only fixes things.
   when not every name fits (instead of "Vi…" or names on two lines); the weather temperature, the next appointment,
   the picture frame's start text, the Discord call time and the quick-join hint are no longer cut off. Checked for every
   dashboard template and view on 24 screens from 480 × 800 to 3840 × 2160 at 100-250 % scaling, in English and German.
-
 - The deck could stick out of its screen, for example cut off on the right on a portrait 1080 × 1920 panel. When the
   panel uses a different Windows scaling than the main monitor, Windows resized the window during the move onto it.
   EmberDeck now checks that it covers exactly its panel after placing itself, right after Windows reports a new
   scaling or resolution, and every two seconds as a safety net, and puts itself back. If Windows does not accept the
   size, it stops trying until the monitors change instead of fighting Windows. Reported in the community.
-
 - Media view: a long song title pushed the play controls below the edge of the player card. The title now also
   follows the card's height, uses two lines where there is room and one line with "…" otherwise; the controls always
   stay inside the card.
-
 - Spotify: **Liked songs** and **Recently played** only said "Spotify is not reachable right now". Spotify had blocked
   these parts of the library for the app for about 12 hours, because EmberDeck checked whether the playing song is a
   liked one with every player refresh (every 15-30 s, all day). The check now happens once per song (again after 10

@@ -33,6 +33,12 @@ describe("0.25.1 repeats the 0.25 tour", () => {
     expect(fresh.steps.map((s) => s.title)).toEqual(newsTour(undefined, "0.25.0")!.steps.map((s) => s.title));
     expect(newsTour("0.25.0", "0.25.1")!.steps.length).toBe(fresh.steps.length);
   });
+  it("keeps the 0.25 tour in Hilfe & Info for 0.25.2, without offering it again after 0.25.1", () => {
+    expect(hasNewsTour("0.25.2")).toBe(true);
+    expect(newsTour(undefined, "0.25.2")!.steps.length).toBe(newsTour(undefined, "0.25.1")!.steps.length);
+    expect(newsTour("0.25.1", "0.25.2")).toBeNull();
+    expect(hasNewsTour("0.26.0")).toBe(false); // a new minor version without a tour has none
+  });
   it("shows every step once when updating across several versions", () => {
     expect(newsVersions("0.24.0", "0.25.1")).toEqual(["0.25.0", "0.25.1"]);
     const steps = newsTour("0.23.0", "0.25.1")!.steps;
