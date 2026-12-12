@@ -149,13 +149,36 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     private readonly System.Net.Http.HttpClient _http = SafeHttp.Create(publicOnly: false, TimeSpan.FromSeconds(10), redirects: false);
     public event Action? ControlsChanged;
     private static bool Controllable(string entity) => ControlDomains.Contains(entity.Split('.')[0]) || entity.StartsWith("calendar.", StringComparison.Ordinal);
-    private void StoreControl(JsonNode? state)
+    /// <summary>Stores a control from a full state; true when the control list changed.</summary>
+    private bool StoreControl(JsonNode? state)
     {
         var entity = Text(state?["entity_id"]);
-        if (entity.Length == 0 || !Controllable(entity)) return;
-        if (Excluded(entity, state!["attributes"])) { _excludedControls.Add(entity); _controls.Remove(entity); return; }
+        if (entity.Length == 0 || !Controllable(entity)) return false;
+        if (Excluded(entity, state!["attributes"])) { _excludedControls.Add(entity); return _controls.Remove(entity); }
         _excludedControls.Remove(entity);
-        _controls[entity] = Control(entity, Text(state["state"]), Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, KeepAttributes(state["attributes"]));
+        return SetControl(entity, Control(entity, Text(state["state"]), Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, KeepAttributes(state["attributes"])));
+    }
+    /// <summary>True when the control is new or differs in what EmberDeck shows: state, name or a kept attribute (other
+    /// attributes, such as a light's colour or a timestamp, are not kept and change nothing).</summary>
+    private bool SetControl(string entity, JsonObject control)
+    {
+        if (_controls.TryGetValue(entity, out var before) && JsonNode.DeepEquals(before, control)) return false;
+        _controls[entity] = control;
+        return true;
+    }
+    /// <summary>Changes within this time reach the interface as one update (a dimmer or a scene sends several in a row).</summary>
+    internal TimeSpan ControlsBatch { get; set; } = TimeSpan.FromMilliseconds(250);
+    private int _controlsPending;
+    private void ControlsTouched()
+    {
+        if (Interlocked.Exchange(ref _controlsPending, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(ControlsBatch);
+            // Cleared before the event: a change while the interface reads the list schedules the next update.
+            Volatile.Write(ref _controlsPending, 0);
+            ControlsChanged?.Invoke();
+        });
     }
     /// <summary>The switches and their states; empty once the connection has been down for 30 seconds (or after
     /// disconnecting), so built widgets never show old states as current.</summary>
@@ -362,8 +385,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     var data = message["event"]?["data"]; var entity = data?["entity_id"]?.GetValue<string>();
                     if (entity != null && Controllable(entity))
                     {
-                        lock (_controlsGate) { if (data!["new_state"] is JsonNode next) StoreControl(next); else _controls.Remove(entity); }
-                        ControlsChanged?.Invoke();
+                        bool changed;
+                        lock (_controlsGate) changed = data!["new_state"] is JsonNode next ? StoreControl(next) : _controls.Remove(entity);
+                        if (changed) ControlsTouched();
                     }
                     if (entity == null || !entities.Contains(entity)) continue;
                     var current = data!["new_state"]; var previous = data["old_state"];
@@ -412,10 +436,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             {
                 lock (_controlsGate)
                 {
-                    if (Excluded(entity, state?["a"])) { _excludedControls.Add(entity); _controls.Remove(entity); }
-                    else { _excludedControls.Remove(entity); _controls[entity] = Control(entity, value, name, KeepAttributes(state?["a"])); }
+                    if (Excluded(entity, state?["a"])) { _excludedControls.Add(entity); controls |= _controls.Remove(entity); }
+                    else { _excludedControls.Remove(entity); controls |= SetControl(entity, Control(entity, value, name, KeepAttributes(state?["a"]))); }
                 }
-                controls = true;
             }
         }
         foreach (var (entity, diff) in change?["c"] as JsonObject ?? [])
@@ -432,10 +455,9 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     _controls.TryGetValue(entity, out var before);
                     var attributes = KeepAttributes(plus?["a"], before?["attributes"] as JsonObject, diff?["-"]?["a"]);
                     // An excluded cover stays out even when a change does not repeat its device class.
-                    if (_excludedControls.Contains(entity) || Excluded(entity, attributes)) { _excludedControls.Add(entity); _controls.Remove(entity); }
-                    else _controls[entity] = Control(entity, value ?? known?.State ?? "", name, attributes);
+                    if (_excludedControls.Contains(entity) || Excluded(entity, attributes)) { _excludedControls.Add(entity); controls |= _controls.Remove(entity); }
+                    else controls |= SetControl(entity, Control(entity, value ?? known?.State ?? "", name, attributes));
                 }
-                controls = true;
             }
             if (value == null || !entities.Contains(entity) || value == known?.State || value is "unknown" or "unavailable") continue;
             var seconds = Number(plus?["lu"]) ?? Number(plus?["lc"]);
@@ -444,7 +466,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         }
         foreach (var removed in change?["r"] as JsonArray ?? [])
             if (Text(removed) is { Length: > 0 } entity) { watched.Remove(entity); lock (_controlsGate) controls |= _controls.Remove(entity); }
-        if (controls) ControlsChanged?.Invoke();
+        if (controls) ControlsTouched();
     }
     // ---------- Reported entities: at most one notice per entity and minute ----------
     // A sensor that changes often would otherwise create a notice (and a write of the notification file) per change.

@@ -58,6 +58,31 @@ public sealed class ServiceHttpTests
     }
 
     [Fact]
+    public async Task SpotifyRenewsARefusedAccessTokenOnceAndAsksAgain()
+    {
+        // An access token refused before its time (rights changed): renewed once, the request asked again, no message.
+        var refusals = 1;
+        var http = Spotify(_ => refusals-- > 0
+            ? FakeHttp.Json(new { error = new { status = 401, message = "The access token expired" } }, HttpStatusCode.Unauthorized)
+            : FakeHttp.Json(new { devices = Array.Empty<object>() }));
+        using var scope = SpotifyScope(http);
+        using var spotify = new SpotifyService();
+        Assert.Empty(JsonOptions.Node(await spotify.ReadAsync("devices", null))["items"]!.AsArray());
+        Assert.Equal(2, http.Count("me/player/devices"));
+        Assert.Equal(2, http.Count("accounts.spotify.com"));
+    }
+
+    [Fact]
+    public async Task SpotifyAsksToConnectAgainOnlyAfterASecondRefusal()
+    {
+        var http = Spotify(_ => FakeHttp.Json(new { error = new { status = 401 } }, HttpStatusCode.Unauthorized));
+        using var scope = SpotifyScope(http);
+        using var spotify = new SpotifyService();
+        Assert.Equal("Spotify lehnt den Zugang ab. Bitte neu verbinden.", (await Assert.ThrowsAsync<InvalidDataException>(() => spotify.ReadAsync("devices", null))).Message);
+        Assert.Equal(2, http.Count("me/player/devices")); // exactly one more try, never a loop
+    }
+
+    [Fact]
     public async Task SpotifyPausesAnEndpointAfter429AndDoesNotAskAgain()
     {
         var http = Spotify(_ => { var r = FakeHttp.Json(new { error = new { status = 429 } }, HttpStatusCode.TooManyRequests); r.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(90)); return r; });

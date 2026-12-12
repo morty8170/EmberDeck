@@ -253,6 +253,13 @@ behaviour; a patch version (0.x.y) only fixes things.
   while the browser sign-in waits opens the same page instead of failing with "port in use".
 - Home Assistant: an entity whose every change is reported notifies at most once a minute; further changes follow in
   one notice with the latest state.
+- Home Assistant (optional): **Home switches** are only updated when a device changed in what EmberDeck shows (state,
+  name, brightness and the other values of the finer control); changes such as a light's colour or a timestamp no
+  longer send the whole switch list to the interface, and several changes within a quarter of a second arrive as one
+  update.
+- Spotify (optional): when Spotify refuses the access token before it runs out (for example after its permissions
+  changed), EmberDeck renews it once and asks again; "Please connect again" only appears when Spotify refuses the new
+  token too.
 - Media: Apple Music and Amazon Music are named as such instead of "Media player"; the position bar can be moved with
   the arrow keys (5 s), Home and End.
 - Discord: a followed text channel keeps receiving new messages after a quiet reconnect; cached avatars are limited in
