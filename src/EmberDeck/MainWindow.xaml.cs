@@ -522,7 +522,7 @@ public partial class MainWindow : Window
                 "codex.connect" => await ConnectCodexAsync(),
                 "codex.start" => await _codex.StartAsync(args),
                 "codex.interrupt" => await InterruptAsync(args),
-                "codex.archive" => await ArchiveCodexAsync(args),
+                "codex.archive" => await ArchiveCodexAsync(args), // no button: the host end-to-end tests clean up their test sessions with it
                 "claude.launch" => _claude.Launch(args),
                 "claude.interrupt" => _claude.Interrupt(args["sessionId"]!.GetValue<string>()),
                 "claude.observe" => await _claude.ConfigureObservationAsync(args["enabled"]!.GetValue<bool>()),
@@ -572,7 +572,6 @@ public partial class MainWindow : Window
                 "demand.set" => SetDemand(args),
                 "power.plans" => PowerPlanService.Read(),
                 "power.setPlan" => SetPowerPlan(args),
-                "batteries.refresh" => await _batteries.RefreshAsync(),
                 "photos.pickFolder" => _photos.PickFolder(this),
                 "photos.pickFiles" => _photos.PickFiles(this),
                 "photos.list" => await Task.Run(() => _photos.List(args["id"]!.GetValue<string>())),
