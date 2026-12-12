@@ -233,6 +233,7 @@ export const enHost: Record<string, string> = {
   "Die Signatur des Updates ist ungültig. Es wurde nichts installiert.": "The update signature is invalid. Nothing was installed.",
   "Das Update enthält keine Prüfsumme für den Installer. Es wurde nichts installiert.": "The update contains no checksum for the installer. Nothing was installed.",
   "Die Prüfsumme des Installers stimmt nicht. Es wurde nichts installiert.": "The installer checksum does not match. Nothing was installed.",
+  "Der Installer ist nicht gültig vom Herausgeber dieser EmberDeck-Version signiert. Es wurde nichts installiert.": "The installer is not validly signed by the publisher of this EmberDeck version. Nothing was installed.",
   "Keine Release-Seite bekannt.": "No release page known.",
   "Das Update sollte von einer unbekannten Adresse kommen. Es wurde nichts installiert.": "The update was to come from an unknown address. Nothing was installed.",
   "Zu viele Weiterleitungen beim Laden des Updates.": "Too many redirects while downloading the update.",

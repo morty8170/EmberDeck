@@ -29,6 +29,8 @@
     <Compile Include="..\Shared\WindowsProtection.cs" Link="WindowsProtection.cs" />
     <!-- Version order (update, repair or older version): the same SemVer rules as the app's update check. -->
     <Compile Include="..\Shared\SemVer.cs" Link="SemVer.cs" />
+    <!-- Strict signer check of the downloads Setup runs (WebView2, PawnIO); the app's updater uses the same one. -->
+    <Compile Include="..\Shared\Authenticode.cs" Link="Authenticode.cs" />
     <Resource Include="..\EmberDeck\Assets\EmberDeck.ico" Link="EmberDeck.ico" />
   </ItemGroup>
   <ItemGroup Condition="'$(PayloadDir)' != ''">

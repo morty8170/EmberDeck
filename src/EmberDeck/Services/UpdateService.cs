@@ -28,7 +28,8 @@ internal sealed class ProcessLauncher : IInstallerLauncher
 /// The check asks api.github.com for the latest stable release. Installing downloads that release's silent installer,
 /// SHA256SUMS.txt and SHA256SUMS.txt.sig, verifies the list against a release signing key built in here (ECDSA P-256
 /// over SHA-256, scripts/release/UpdateSigningKey.ps1; the active key or the offline reserve key) and the installer
-/// against the list, and only then runs it. The installer closes EmberDeck, updates it in place (settings stay) and
+/// against the list (once EmberDeck is code-signed, also the installer's Windows signature: same publisher as the running
+/// copy), and only then runs it. The installer closes EmberDeck, updates it in place (settings stay) and
 /// starts it again. Without a valid signature nothing runs. Portable copies and copies with their own data folder only
 /// show the notice (they update by hand). Status texts are German like every host text; the interface translates them.
 /// </summary>
@@ -66,6 +67,10 @@ public sealed class UpdateService : IDisposable
     internal Func<bool> Installable { get; init; } = () => CanInstall;
     internal Func<bool> Isolated { get; init; } = () => AppPaths.Isolated;
     internal Func<bool> PerUser { get; init; } = () => AppInfo.PerUser;
+    internal TimeSpan IdleLimit { get; init; } = DownloadIdleLimit;
+    /// <summary>The Windows signer of this running EmberDeck (organisation and common name), read when an update is
+    /// installed. Null while EmberDeck is not code-signed: then the signed checksum list alone decides.</summary>
+    internal Func<(string? Organization, string CommonName)?> RunningPublisher { get; init; } = () => Authenticode.ValidSigner(Environment.ProcessPath);
 
     // Redirects are followed by hand (GetAsync below), only over HTTPS and only to GitHub's own hosts. The client comes
     // from the shared factory (connection time limit, renewed connections after a network change).
@@ -212,8 +217,10 @@ public sealed class UpdateService : IDisposable
     public async Task<JsonObject> InstallAsync(bool automatic = false, Func<bool>? gameRunning = null)
     {
         if (!Installable()) throw new InvalidOperationException("Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Bitte die neue Version von GitHub laden.");
-        if (_status != "available" || _latest == null) throw new InvalidOperationException("Kein Update verfügbar.");
-        if (!await _busy.WaitAsync(0)) return Snapshot();
+        // A second tap (or the countdown) while this update is already loading, being checked or installing changes
+        // nothing and is no error (until 0.25 it reported "Kein Update verfügbar.").
+        if (_status is "downloading" or "verifying" or "installing" || !await _busy.WaitAsync(0)) return Snapshot();
+        if (_status != "available" || _latest == null) { _busy.Release(); throw new InvalidOperationException("Kein Update verfügbar."); }
         FileStream? locked = null;
         try
         {
@@ -253,10 +260,18 @@ public sealed class UpdateService : IDisposable
             // The installer stays locked against changes from the check until it has ended (also across the elevated
             // restart Windows does after the UAC prompt): FileShare.Read lets Windows run it, nobody can replace it.
             locked = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
-            try { Verify(sums, signature, installerName, await SHA256.HashDataAsync(locked)); }
-            catch (UpdateException) when (kept != null)
+            try
             {
-                // A kept copy that no longer matches is thrown away; the next attempt downloads again.
+                Verify(sums, signature, installerName, await SHA256.HashDataAsync(locked));
+                // A second, independent check once EmberDeck is code-signed: the installer carries a valid Windows
+                // signature (revocation checked) of exactly the publisher of this running copy.
+                if (RunningPublisher() is { } publisher && !Authenticode.SignedBy(installer, Authenticode.Signer(publisher.Organization, publisher.CommonName)))
+                    throw new UpdateException("Der Installer ist nicht gültig vom Herausgeber dieser EmberDeck-Version signiert. Es wurde nichts installiert.");
+            }
+            catch (UpdateException)
+            {
+                // A download or kept copy that does not match is thrown away, so the next attempt downloads again
+                // (until 0.25 a damaged fresh download stayed and failed a second time from disk).
                 locked.Dispose(); locked = null;
                 try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 throw;
@@ -464,7 +479,7 @@ public sealed class UpdateService : IDisposable
         await using var source = await response.Content.ReadAsStreamAsync();
         var buffer = new byte[81920];
         long total = 0; int read;
-        while ((read = await ReadWithIdleLimitAsync(source, buffer, DownloadIdleLimit)) > 0)
+        while ((read = await ReadWithIdleLimitAsync(source, buffer, IdleLimit)) > 0)
         {
             total += read;
             if (total > limit) throw new UpdateException($"Die Datei {name} ist unerwartet groß. Es wurde nichts installiert.");

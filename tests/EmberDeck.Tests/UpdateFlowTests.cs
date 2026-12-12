@@ -66,7 +66,8 @@ public sealed class UpdateFlowTests : IDisposable
     }.ToJsonString();
     private static JsonObject Asset(string name, long size) => new() { ["name"] = name, ["browser_download_url"] = Prefix + name, ["size"] = size };
 
-    private (UpdateService service, FakeHandler http, FakeLauncher launcher) Setup(string? release = null, string current = "0.17.0", DateTimeOffset? now = null, string[]? keys = null)
+    private (UpdateService service, FakeHandler http, FakeLauncher launcher) Setup(string? release = null, string current = "0.17.0", DateTimeOffset? now = null, string[]? keys = null, TimeSpan? idle = null,
+        (string? Organization, string CommonName)? publisher = null)
     {
         var http = new FakeHandler();
         var sums = Sums();
@@ -79,6 +80,9 @@ public sealed class UpdateFlowTests : IDisposable
         var service = new UpdateService(new HttpClient(http), keys ?? [PublicKey(_key)], current)
         {
             Launcher = launcher, UpdatesRoot = () => _root, Installable = () => true, Isolated = () => false, PerUser = () => true, Now = () => _now,
+            IdleLimit = idle ?? UpdateService.DownloadIdleLimit,
+            // The test host is signed by Microsoft; the copy under test is an unsigned EmberDeck unless a test says otherwise.
+            RunningPublisher = () => publisher,
         };
         return (service, http, launcher);
     }
@@ -370,6 +374,139 @@ public sealed class UpdateFlowTests : IDisposable
     [InlineData(@"D:\Apps\EmberDeck\", null, null, false)]
     public void The_install_scope_comes_from_the_uninstall_entry(string baseDirectory, string? machine, string? user, bool perUser) =>
         Assert.Equal(perUser, AppInfo.InstallScope(baseDirectory, machine, user, @"C:\Users\x\AppData\Local"));
+
+    // ---------- failure paths of the download (fake network, temporary folder, nothing runs) ----------
+
+    [Fact]
+    public async Task A_damaged_download_is_thrown_away_and_the_next_attempt_loads_it_again()
+    {
+        var (service, http, launcher) = Setup();
+        var damaged = (byte[])_installer.Clone();
+        damaged[0] ^= 0xFF; // same size, other content: only the checksum notices
+        http.Routes[Prefix + InstallerName] = () => Bytes(damaged);
+        await service.CheckAsync();
+        var state = await service.InstallAsync();
+        Assert.Equal("Die Prüfsumme des Installers stimmt nicht. Es wurde nichts installiert.", Text(state, "error"));
+        Assert.Empty(launcher.Started);
+        Assert.Empty(Directory.EnumerateFiles(_root, InstallerName, SearchOption.AllDirectories));
+        // The line is fine again: the next attempt downloads anew instead of failing a second time on the damaged copy.
+        http.Routes[Prefix + InstallerName] = () => Bytes(_installer);
+        Assert.Equal("installing", Text(await service.InstallAsync(), "status"));
+        Assert.Single(launcher.Started);
+        Assert.Equal(2, http.Requests.Count(url => url == Prefix + InstallerName));
+    }
+
+    [Fact]
+    public async Task A_download_that_stalls_midway_stops_and_the_next_attempt_works()
+    {
+        var (service, http, launcher) = Setup(idle: TimeSpan.FromMilliseconds(200));
+        http.Routes[Prefix + InstallerName] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StallingStream()) };
+        await service.CheckAsync();
+        var state = await service.InstallAsync();
+        Assert.Equal("Der Download ist stehen geblieben. Es wurde nichts installiert; später erneut versuchen.", Text(state, "error"));
+        Assert.Equal("available", Text(state, "status"));
+        Assert.Null(state["progress"]);
+        Assert.Empty(launcher.Started);
+        Assert.False(File.Exists(Path.Combine(_root, "attempt.json")));
+        http.Routes[Prefix + InstallerName] = () => Bytes(_installer);
+        Assert.Equal("installing", Text(await service.InstallAsync(), "status"));
+        Assert.Single(launcher.Started);
+    }
+
+    [Fact]
+    public async Task A_second_tap_while_the_update_loads_or_installs_changes_nothing_and_is_no_error()
+    {
+        var (service, http, launcher) = Setup();
+        var gate = new TaskCompletionSource();
+        http.Routes[Prefix + InstallerName] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new GatedStream(_installer, gate.Task)) };
+        await service.CheckAsync();
+        var first = service.InstallAsync();
+        for (var i = 0; i < 100 && Text(service.Snapshot(), "status") != "downloading"; i++) await Task.Delay(20);
+        Assert.Equal("downloading", Text(service.Snapshot(), "status"));
+        // By hand and from the countdown: the running download goes on, nothing starts twice.
+        Assert.Equal("downloading", Text(await service.InstallAsync(), "status"));
+        Assert.Equal("downloading", Text(await service.InstallAsync(automatic: true, gameRunning: () => false), "status"));
+        gate.SetResult();
+        Assert.Equal("installing", Text(await first, "status"));
+        Assert.Equal("installing", Text(await service.InstallAsync(), "status"));
+        Assert.Single(launcher.Started);
+        Assert.Equal(1, http.Requests.Count(url => url == Prefix + InstallerName));
+    }
+
+    [Fact]
+    public async Task Without_write_access_to_the_update_folder_nothing_runs()
+    {
+        var (service, _, launcher) = Setup();
+        var folder = Directory.CreateDirectory(_root);
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.CreateFiles | System.Security.AccessControl.FileSystemRights.CreateDirectories, System.Security.AccessControl.AccessControlType.Deny);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(deny);
+        folder.SetAccessControl(security);
+        try
+        {
+            await service.CheckAsync();
+            var state = await service.InstallAsync();
+            Assert.Equal("Update fehlgeschlagen. Nichts wurde verändert; später erneut versuchen oder die neue Version von GitHub laden.", Text(state, "error"));
+            Assert.Equal("available", Text(state, "status"));
+            Assert.Empty(launcher.Started);
+            Assert.False(File.Exists(Path.Combine(_root, "attempt.json")));
+        }
+        finally
+        {
+            security = folder.GetAccessControl();
+            security.RemoveAccessRule(deny);
+            folder.SetAccessControl(security);
+        }
+    }
+
+    [Fact]
+    public async Task Once_EmberDeck_is_code_signed_an_installer_without_the_same_publisher_is_not_run()
+    {
+        // The running copy is signed by this (invented) publisher; the test installer carries no Windows signature.
+        var (service, _, launcher) = Setup(publisher: ("Example Org", "Example Publisher"));
+        await service.CheckAsync();
+        var state = await service.InstallAsync();
+        Assert.Equal("Der Installer ist nicht gültig vom Herausgeber dieser EmberDeck-Version signiert. Es wurde nichts installiert.", Text(state, "error"));
+        Assert.Empty(launcher.Started);
+        Assert.False(File.Exists(Path.Combine(_root, "attempt.json")));
+        Assert.Empty(Directory.EnumerateFiles(_root, InstallerName, SearchOption.AllDirectories));
+    }
+
+    /// <summary>Sends one byte, then nothing more (until the reader gives up).</summary>
+    private sealed class StallingStream : Stream
+    {
+        private bool _sent;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_sent) { _sent = true; buffer.Span[0] = 1; return 1; }
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException(); public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { } public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException(); public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>Holds the body back until the test opens the gate, then sends it whole.</summary>
+    private sealed class GatedStream(byte[] body, Task gate) : Stream
+    {
+        private readonly MemoryStream _body = new(body);
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await gate.WaitAsync(cancellationToken);
+            return _body.Read(buffer.Span);
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException(); public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { } public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException(); public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 
     private sealed class BrokenStream : Stream
     {

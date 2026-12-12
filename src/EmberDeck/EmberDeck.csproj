@@ -12,6 +12,8 @@
     <Compile Include="..\Shared\WindowsProtection.cs" Link="Services\WindowsProtection.cs" />
     <!-- Version order, shared with the setup. -->
     <Compile Include="..\Shared\SemVer.cs" Link="Services\SemVer.cs" />
+    <!-- Strict Authenticode signer check, shared with the setup (the updater requires the running copy's publisher). -->
+    <Compile Include="..\Shared\Authenticode.cs" Link="Services\Authenticode.cs" />
     <Resource Include="Assets\EmberDeck.ico" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
