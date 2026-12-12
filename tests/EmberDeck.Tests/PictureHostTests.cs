@@ -51,7 +51,9 @@ public sealed class PictureHostTests
         // The gate comes first in the handler; the referrer check (only the dashboard itself gets pictures) stays.
         var handler = source[source.IndexOf("private void OnRequest", StringComparison.Ordinal)..];
         Assert.Matches(@"^private void OnRequest[^{]+\{\s+if \(_core == null \|\| PictureHost\.Serves\(e\.Request\.Uri, Host, e\.ResourceContext\) is not \{ \} picture\) return;\s+if \(!picture\) \{ PictureHost\.Refuse\(_core, e, ""[\w-]+""\); return; \}", handler);
-        Assert.Matches(@"UiSecurity\.IsDashboardReferrer\(referrer\)|referrer\.StartsWith\(Origin \+ ""/"", StringComparison\.Ordinal\)", handler);
+        // The icon store checks through its Serve method (tested directly in IconStoreTests), the others inline.
+        var check = Regex.IsMatch(handler, @"= Serve\(e\.Request\.Uri, ") ? source[source.IndexOf("internal byte[]? Serve(", StringComparison.Ordinal)..] : handler;
+        Assert.Matches(@"UiSecurity\.IsDashboardReferrer\(referrer\)|referrer\.StartsWith\(Origin \+ ""/"", StringComparison\.Ordinal\)", check);
     }
 
     [Fact]
