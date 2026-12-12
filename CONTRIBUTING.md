@@ -29,12 +29,14 @@ More on building, testing and the architecture: [docs/development.md](docs/devel
 
 ```powershell
 npm test --prefix src/ui
+npm run lint --prefix src/ui
 npm run build --prefix src/ui
 dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj
 powershell -File scripts/security/Invoke-SecurityAudit.ps1 -Mode Full
 ```
 
-Check interface changes in the real host with `scripts/Test-UI.ps1`. If you change what the app looks like, renew the
+Check interface changes in the real host with `scripts/Test-UI.ps1` (it uses temporary data folders, never your own
+profile). If you change what the app looks like, renew the
 affected pictures with `scripts/showcase/Update-Showcase.ps1 -Only <scene>` and review them.
 
 ## Rules

@@ -6,6 +6,20 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- Development: the host end-to-end tests (`scripts/Test-UI.ps1`) now run entirely in temporary data folders and never
+  read or change your own profile. Publishing a release requires a recorded successful run of the host and installer
+  tests on exactly the code being released.
+- Development: CI also checks the React hook rules, runs component tests, builds the setup and the CPU sensor service,
+  treats compiler warnings as errors, attaches test results and coverage reports, and installs a checksum-pinned
+  Inno Setup 7.1.1 for release builds. Build tools are pinned to exact versions.
+
+### Fixed
+
+- The third-party notices named an outdated version of the Lucide icons. The release build now takes the licences of
+  the bundled interface packages and the WebView2 SDK from the project files, so an update cannot leave them behind.
+
 ## [0.25.2] - 2026-12-12
 
 ### Fixed

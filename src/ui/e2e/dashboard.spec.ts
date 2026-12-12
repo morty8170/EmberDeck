@@ -15,7 +15,8 @@ import { execFileSync } from "node:child_process";
 let browser: Browser;
 let page: Page;
 let cdp: CDPSession;
-let original: unknown;
+// The host's own temporary data folder (checked in beforeAll; never the normal profile folder).
+let dataDir = "";
 // Codex sessions started by the tests; their notifications are removed in afterAll.
 const testSessions: string[] = [];
 async function native<T = unknown>(
@@ -76,7 +77,24 @@ async function restoreProfile(profile: unknown) {
     const current = (await native<{ profile: { layouts?: unknown } }>("init")).profile;
     if (JSON.stringify(current.layouts) === expected) return;
   }
-  throw new Error("The original profile could not be restored");
+  throw new Error("The test profile could not be restored");
+}
+// A fresh data folder starts with the first-run setup; the interface saves that first-run profile (the default
+// dashboard) right after loading. The tests use exactly that dashboard, with the setup marked as done, in German and
+// at 100 % display size (the viewport sizes below assume no host zoom). Demo data only, the same on every run.
+async function seedDashboard(version: string) {
+  await expect.poll(async () => Boolean((await native<{ profile: unknown }>("init")).profile), { timeout: 20_000 }).toBe(true);
+  const first = (await native<{ profile: { settings: Record<string, unknown> } }>("init")).profile;
+  const seeded = { ...first, settings: { ...first.settings, language: "de", uiScale: 1, onboarding: { setup: "done", seenVersion: version } } };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await native("profile.save", seeded);
+    await page.reload();
+    await page.waitForSelector(".widget", { timeout: 20_000 }).catch(() => undefined);
+    await page.waitForTimeout(1500);
+    const { profile } = await native<{ profile: { settings: { language?: string; onboarding?: { setup?: string } } } }>("init");
+    if (profile.settings.onboarding?.setup === "done" && profile.settings.language === "de") return;
+  }
+  throw new Error("The demo dashboard could not be set up in the isolated data folder");
 }
 async function metrics(width: number, height: number) {
   await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -108,23 +126,20 @@ test.beforeAll(async () => {
     .find((p) => p.url().startsWith("https://emberdeck.local/"))!;
   if (!page) throw new Error("EmberDeck.exe --inspect-ui=9223 must be running");
   cdp = await page.context().newCDPSession(page);
-  await page.waitForSelector(".widget");
-  original = (await native<{ profile: unknown }>("init")).profile;
-  // After an update the real profile shows "what's new" once (a small card); it would sit on top of the
-  // tests. Dismiss it here; the original profile (without the seen flag) is restored afterwards.
-  await page.waitForTimeout(800);
-  const hint = page.locator(".hint-card");
-  if (await hint.count()) await hint.getByRole("button", { name: /Schließen|Nein, danke/ }).click();
-  // The viewport sizes below assume no host zoom; the original profile (incl. its uiScale) is restored afterwards.
-  const settings = (original as { settings: { uiScale?: number } }).settings;
-  if ((settings.uiScale ?? 1) !== 1) await restoreProfile({ ...(original as object), settings: { ...settings, uiScale: 1 } });
+  // Never against the normal profile: the host must run with its own data folder (scripts/Test-UI.ps1 starts it
+  // with an empty temporary --data-dir). Nothing here reads, changes or restores %LOCALAPPDATA%\EmberDeck.
+  const info = await native<{ app?: { isolated?: boolean; dataDir?: string }; version?: string }>("init");
+  const normal = path.resolve(process.env.LOCALAPPDATA ?? "", "EmberDeck").toLowerCase();
+  if (!info.app?.isolated || !info.app.dataDir || path.resolve(info.app.dataDir).toLowerCase() === normal)
+    throw new Error("Refusing to run the dashboard tests against the real profile: start the host with --data-dir (scripts/Test-UI.ps1).");
+  dataDir = info.app.dataDir;
+  await seedDashboard(info.version ?? "");
   await fs.mkdir(path.resolve("../../artifacts"), { recursive: true });
 });
 test.afterAll(async () => {
   // Test conversations are archived in Codex (otherwise they show up as unread chats in the Codex app)
-  // and forgotten by EmberDeck together with their notifications.
+  // and forgotten by EmberDeck together with their notifications. The data folder itself is temporary.
   for (const id of testSessions) await native("codex.archive", { sessionId: id }).catch(() => deleteTestNotifications(id).catch(() => undefined));
-  if (original) await restoreProfile(original);
   if(cdp)await cdp.send("Emulation.clearDeviceMetricsOverride");
   if(browser)await browser.close();
 });
@@ -168,7 +183,7 @@ test("renders complete pages at 1280×720, 1024×600 and 800×480", async () => 
   }
   expect(errors).toEqual([]);
 });
-// The suite runs on the real profile: pick a widget that is above its minimum size so it can shrink.
+// Pick a widget that is above its minimum size so it can shrink (the layout may differ between versions).
 // GridStack 14 keeps minW/minH only on the node, not as gs-min-* attributes.
 // Returns the grip box plus a drag distance of 1.4 cells so the size always snaps to a smaller cell count.
 const shrinkable = async () => {
@@ -425,7 +440,10 @@ test('configured font scaling changes rendered widget text without changing the 
 test("Claude telemetry fixtures render independent limits and context for an observed session", async () => {
   // Explicit test fixture, not evidence of live provider data. No task is sent to Claude.
   const sid = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"], {encoding: "utf8"}).trim();
-  const pipe = "EmberDeck.Claude.Observe." + createHash("sha256").update(sid).digest("hex").toUpperCase().slice(0, 24);
+  // The host's channel; a copy with its own data folder adds a suffix (ClaudeAdapter.ObservationPipe), so the fixture
+  // reaches only the test host and never an installed EmberDeck.
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex").toUpperCase();
+  const pipe = "EmberDeck.Claude.Observe." + sha(sid).slice(0, 24) + "." + sha(dataDir.toLowerCase()).slice(0, 8);
   const id = crypto.randomUUID();
   const payload = {
     session_id: id, cwd: path.resolve("../.."), session_name: "Claude-Telemetrie · Testdaten",

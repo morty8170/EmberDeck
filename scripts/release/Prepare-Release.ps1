@@ -171,5 +171,9 @@ Write-Host "Release notes: $notes"
 Write-Host ''
 Write-Host "Prepared EmberDeck $Version. Files: artifacts/release/$Version" -ForegroundColor Green
 if ($fitAdvice) { Write-Host "RECOMMENDED before publishing: $fitAdvice" -ForegroundColor Yellow }
+foreach ($kind in 'ui', 'installer') {
+    $record = & (Join-Path $PSScriptRoot 'TestRecord.ps1') -Kind $kind -Check
+    if ($LASTEXITCODE) { Write-Host "NEEDED before publishing: $($record -join ' ')" -ForegroundColor Yellow }
+}
 Write-Host 'Next: review the staged diff, the release notes and the files, commit them ("Release <version>"), then - only after the'
 Write-Host "maintainer's explicit approval - run: scripts/release/Publish-Release.ps1 -Version $Version -Approved"
