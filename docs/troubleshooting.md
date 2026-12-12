@@ -198,7 +198,7 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
 | Update check failed | Check the internet connection. Firewalls must allow `api.github.com`, `github.com` and `objects.githubusercontent.com`. |
 | The update signature is invalid / the installer checksum does not match | Nothing was installed. Download the new setup from the [releases](../../../releases/latest) yourself, check it against `SHA256SUMS.txt` and report the problem through a [private security report](../SECURITY.md). |
 | Update cancelled: the Windows confirmation was declined | An installation for all users needs administrator rights once. Tap **Update now** again and confirm. |
-| Update not installed: the Windows confirmation was declined or the installer stopped | Tap **Update now** again and confirm the Windows prompt. The installer's log is in the `updates` folder of EmberDeck's data folder. |
+| Update not installed: the Windows confirmation was declined or the installer stopped | Tap **Update now** again and confirm the Windows prompt. The installer's log (`Setup Log <date>.txt`) is in the Windows temp folder (`%TEMP%`). |
 | This copy does not update itself | Test copies with their own data folder (`--data-dir`) are updated by hand from the release page. |
 
 - Close EmberDeck if the setup cannot close it, then run the setup again.
@@ -276,4 +276,7 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
    only states and counts: no credentials, contents, paths or names. Have a look before you share it.
 2. [Open a bug report](../../../issues/new/choose) and attach the report. Do not include tokens, addresses, personal
    names or screenshots with private content.
+   - If the setup itself fails, the Windows temp folder (`%TEMP%`) holds `EmberDeck-Setup-errors-<time>.log` (only
+     steps and error codes, written only when a step failed) and Inno Setup's `Setup Log <date>.txt` (names the
+     installation folder; have a look before you share it).
 3. Security problems go [through a private report](../SECURITY.md), not an issue.

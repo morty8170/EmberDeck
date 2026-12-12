@@ -82,6 +82,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   project and the full command (hidden characters marked) and a second tap for tools that change something. Without a
   decision within 2 minutes, after a decision in the terminal or with EmberDeck closed, Claude asks in its own dialog.
 - Approval dialogs mark invisible and direction-changing characters in commands as ⟦U+…⟧.
+- The setup writes a short error log when cleaning up or an optional step fails (`EmberDeck-Setup-errors-<time>.log`
+  in the Windows temp folder): only the step, the error type and its code, no messages, paths or names.
 
 ### Changed
 
@@ -541,12 +543,16 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Updates: tapping **Update now** again (or the countdown ending) while an update downloads or installs no longer says
   "No update available.", and a damaged download is thrown away at once, so the next attempt downloads it again instead
   of failing a second time.
+- Setup: cancelling while it downloaded the CPU temperature driver left the download in the temp folder.
 
 ### Security
 
 - Updates: once EmberDeck is code-signed, the updater also requires the installer to carry a valid Windows signature of
   exactly the publisher of the running version, in addition to the signed checksum list. EmberDeck is not code-signed
   yet, so nothing changes until then.
+- Setup for all users: from before the Windows permission prompt until the installation ends, other programs running
+  under your account can no longer place or change files in the setup's temporary engine folder, where the elevated
+  installer writes its progress.
 
 - The downloaded update installer stays locked against changes until it has finished, including the moment Windows
   restarts it with administrator rights after the permission prompt.
