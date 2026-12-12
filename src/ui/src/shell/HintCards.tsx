@@ -1,11 +1,50 @@
-// The contents of the small cards top right (HintCard.tsx): update notice and community invitation. The first button
-// is always the quiet answer, which Escape inside the card gives too.
+// The contents of the small cards top right (HintCard.tsx): tour offer, what's new, update notice and community
+// invitation. The first button is always the quiet answer, which Escape inside the card gives too.
 import { useDeckActions } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { HintCard } from "../HintCard";
 import { t } from "../i18n";
 import { autoUpdateNote } from "../onboarding/updatePolicy";
+import { releaseFor } from "../onboarding/whatsNew";
 import type { UpdateMode, UpdateState } from "../types";
+
+/** After the setup: a one-minute tour on the dashboard, or not. */
+export function TourOfferCard({ onStart, onDecline }: { onStart: () => void; onDecline: () => void }) {
+  return <HintCard label={t("Tour anbieten")} onDismiss={onDecline}>
+    <h2>{t("Kurze Tour gefällig?")}</h2>
+    <p>{t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.")}</p>
+    <div className="hint-card-actions">
+      <button className="secondary-button" onClick={onDecline}>{t("Nein, danke")}</button>
+      <button className="primary-button" onClick={onStart}>{t("Tour starten")}</button>
+    </div>
+  </HintCard>;
+}
+
+/** Once after an update: the first points of what's new in `version`. Versions that changed menus or added something
+ * to find offer a short, optional tour (`tour`); fix releases do not. */
+export function NewsCard({ version, tour, onClose, onAll, onTour }: {
+  version: string;
+  tour: boolean;
+  onClose: () => void;
+  /** "Alle Neuerungen" / "Mehr ansehen": the help with all release notes. */
+  onAll: () => void;
+  onTour: () => void;
+}) {
+  return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose}>
+    <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
+    <ul>{releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
+    {tour && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
+    <div className="hint-card-actions">
+      <button className="secondary-button" onClick={onClose}>{t("Schließen")}</button>
+      {tour
+        ? <>
+          <button className="secondary-button" onClick={onAll}>{t("Alle Neuerungen")}</button>
+          <button className="primary-button" onClick={onTour}>{t("Neuheiten zeigen")}</button>
+        </>
+        : <button className="primary-button" onClick={onAll}>{t("Mehr ansehen")}</button>}
+    </div>
+  </HintCard>;
+}
 
 /** "Update verfügbar": the new version, why an automatic update waits, and the way to install it or to its page. */
 export function UpdateNoticeCard({ state, mode, game, onSkip, onDetails }: {

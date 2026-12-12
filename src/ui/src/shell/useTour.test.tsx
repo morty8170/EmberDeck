@@ -1,0 +1,156 @@
+// Component tests (happy-dom, no host) for useTour and useSetupRerun: when what's new is offered, how a tour starts,
+// pauses and ends (the what's-new tour leaves the regular progress alone), the tour offer, and the setup run again with
+// its backup. DeckContext is a fake. Versions are invented except the release notes the app ships.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+
+import { useProfile } from "../DeckContext";
+import { firstTour } from "../onboarding/tourChapters";
+import { defaultProfile } from "../profile";
+import { fakeDeck } from "../test/fakeDeck";
+import { cleanup, render } from "../test/dom";
+import type { Profile } from "../types";
+import { useSetupRerun, useTour } from "./useTour";
+
+const seen = (version: string) => { const p = defaultProfile(); p.settings.onboarding = { setup: "done", seenVersion: version, tour: { done: ["basics"] } }; return p; };
+let tour: ReturnType<typeof useTour>;
+let leave: ReturnType<typeof vi.fn<() => void>>;
+type Props = { version?: string; ready?: boolean; blocked?: boolean; setupOpen?: boolean };
+function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = false }: Props) {
+  tour = useTour({ profile: useProfile(), version, ready, blocked, setupOpen, leave });
+  return null;
+}
+const onboarding = () => fakeDeck.profile.settings.onboarding;
+
+beforeEach(() => {
+  fakeDeck.reset({ profile: seen("0.25.1") });
+  leave = vi.fn<() => void>();
+});
+afterEach(cleanup);
+
+describe("useTour: what's new", () => {
+  it("offers what's new once the app is ready, and counts the version as seen when closed", async () => {
+    await render(<Probe ready={false} />);
+    expect(tour.hint).toBeNull();
+    await render(<Probe />);
+    expect(tour.hint).toBe("news");
+    await act(async () => tour.closeNews());
+    expect(tour.hint).toBeNull();
+    expect(onboarding()?.seenVersion).toBe("0.25.2");
+  });
+
+  it("waits for the setup and never comes after a failed start", async () => {
+    await render(<Probe setupOpen />);
+    expect(tour.hint).toBeNull();
+    cleanup();
+    await render(<Probe blocked />);
+    expect(tour.hint).toBeNull();
+  });
+
+  it("does not come back with later profile edits", async () => {
+    await render(<Probe />);
+    await act(async () => tour.closeNews());
+    // Seen again as "not seen" by a later edit: nothing reopens it in this session.
+    await act(async () => fakeDeck.actions.update((p: Profile) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: "0.25.1" }; }));
+    await render(<Probe />);
+    expect(tour.hint).toBeNull();
+  });
+
+  it("says nothing for a version already seen", async () => {
+    fakeDeck.reset({ profile: seen("0.25.2") });
+    await render(<Probe />);
+    expect(tour.hint).toBeNull();
+  });
+});
+
+describe("useTour: the tour", () => {
+  it("starts with closed dialogs and no card, and saves where it was paused", async () => {
+    await render(<Probe />);
+    await act(async () => tour.startTour(firstTour));
+    expect(leave).toHaveBeenCalled();
+    expect(tour.hint).toBeNull();
+    expect(tour.tourRun?.chapters.map((c) => c.id)).toEqual(firstTour);
+    await act(async () => tour.pauseTour({ ...tour.tourRun!, chapter: 1, step: 2 }, ["basics"]));
+    expect(tour.tourRun).toBeNull();
+    expect(onboarding()?.tour?.resume).toEqual({ chapter: "edit", step: 2 });
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.");
+  });
+
+  it("saves the finished chapters at the end and says so only when something was finished", async () => {
+    await render(<Probe />);
+    await act(async () => tour.startTour(firstTour));
+    await act(async () => tour.endTour([]));
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    await act(async () => tour.startTour(firstTour));
+    await act(async () => tour.endTour(["basics", "edit"]));
+    expect(onboarding()?.tour?.done).toEqual(["basics", "edit"]);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.");
+  });
+
+  it("leaves the regular progress alone after the what's-new tour", async () => {
+    await render(<Probe />);
+    const chapter = { id: "news-0.25.2", name: "Neu", summary: "", steps: [] };
+    await act(async () => tour.startNewsTour(chapter));
+    expect(tour.tourRun).toEqual({ chapters: [chapter], chapter: 0, step: 0 });
+    await act(async () => tour.endTour(["news-0.25.2"]));
+    expect(onboarding()?.tour).toEqual({ done: ["basics"] });
+    await act(async () => tour.startNewsTour(chapter));
+    await act(async () => tour.pauseTour(tour.tourRun!, []));
+    expect(onboarding()?.tour).toEqual({ done: ["basics"] });
+  });
+
+  it("offers the tour after the setup, and Nein, danke keeps it in the help", async () => {
+    fakeDeck.reset({ profile: seen("0.25.2") });
+    await render(<Probe />);
+    await act(async () => tour.offerTour());
+    expect(tour.hint).toBe("tour");
+    await act(async () => tour.declineTour());
+    expect(tour.hint).toBeNull();
+    expect(onboarding()?.tour?.dismissed).toBe(true);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Die Tour findest du unter Einstellungen → Hilfe & Info.");
+  });
+});
+
+describe("useSetupRerun", () => {
+  let rerun: ReturnType<typeof useSetupRerun>;
+  let closeSettings: ReturnType<typeof vi.fn<() => void>>;
+  function Rerun() { rerun = useSetupRerun(useProfile(), closeSettings); return null; }
+  beforeEach(() => { closeSettings = vi.fn<() => void>(); });
+
+  it("saves the profile as a slot first and then opens the setup; Abbrechen restores it", async () => {
+    fakeDeck.actions.run.mockResolvedValue({ id: "slot" });
+    await render(<Rerun />);
+    const before = structuredClone(fakeDeck.profile);
+    await act(async () => { await rerun.start(); });
+    expect(closeSettings).toHaveBeenCalled();
+    const [method, args] = fakeDeck.actions.run.mock.calls[0] as [string, { name: string; profile: Profile; auto: boolean }];
+    expect(method).toBe("profiles.create");
+    expect(args.auto).toBe(true);
+    expect(args.name).toMatch(/^Vor der Einrichtung /);
+    expect(args.profile.settings.onboarding?.setup).toBe("done");
+    expect(onboarding()).toMatchObject({ step: "welcome", path: "custom", rerun: true });
+    await act(async () => rerun.cancel());
+    expect(fakeDeck.actions.replace).toHaveBeenCalled();
+    expect(fakeDeck.profile.layouts).toEqual(before.layouts);
+    expect(onboarding()?.rerun).toBeUndefined();
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.");
+  });
+
+  it("does not open the setup when the slot could not be saved", async () => {
+    await render(<Rerun />);
+    await act(async () => { await rerun.start(); });
+    expect(onboarding()?.rerun).toBeUndefined();
+  });
+
+  it("ends the setup as done when there is nothing to restore", async () => {
+    fakeDeck.actions.run.mockResolvedValue({ id: "slot" });
+    await render(<Rerun />);
+    await act(async () => { await rerun.start(); });
+    rerun.finish();
+    await act(async () => rerun.cancel());
+    expect(fakeDeck.actions.replace).not.toHaveBeenCalled();
+    expect(onboarding()).toMatchObject({ setup: "done", rerun: undefined });
+  });
+});

@@ -20,7 +20,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot, useSnapshotStore } from "./DeckContext";
+import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot } from "./DeckContext";
 import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
@@ -31,12 +31,11 @@ import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaAppIcon, MediaIsland} from "./NowPlaying";
 import {Setup} from "./onboarding/Setup";
-import {Tour, type TourRun} from "./onboarding/Tour";
+import {Tour} from "./onboarding/Tour";
 import {HelpPanel} from "./onboarding/HelpPanel";
-import {chapterById, chaptersFor, firstTour, type TourAction, type TourChapter} from "./onboarding/tourChapters";
-import {isNewsChapter, newsTour} from "./onboarding/newsTour";
-import {needsSetup, showWhatsNew} from "./onboarding/state";
-import {releaseFor} from "./onboarding/whatsNew";
+import {firstTour, type TourAction} from "./onboarding/tourChapters";
+import {newsTour} from "./onboarding/newsTour";
+import {needsSetup} from "./onboarding/state";
 import {AutoUpdateCard, UpdateScreen} from "./onboarding/Updates";
 import {InitErrorDialog, LoadErrorDialog} from "./onboarding/Recovery";
 import {WidgetBoundary} from "./ErrorBoundary";
@@ -62,9 +61,8 @@ import { oledNoticeVisible } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
 import { uid } from "./profile";
 import { NotificationBanner, deleteWithUndo } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
-import { locale, t, takeReopen } from "./i18n";
+import { t, takeReopen } from "./i18n";
 import { GuidePage } from "./GuidePage";
-import { HintCard } from "./HintCard";
 import { QuitDialog } from "./QuitDialog";
 import { HardwareDialog } from "./shell/HardwareDialog";
 import { modeIcons, type Panel } from "./shell/panels";
@@ -78,7 +76,8 @@ import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsR
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
 import { useCommunityOffer, useUpdateOffer } from "./shell/useOffers";
-import { CommunityCard, UpdateNoticeCard } from "./shell/HintCards";
+import { CommunityCard, NewsCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
+import { useSetupRerun, useTour } from "./shell/useTour";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -88,7 +87,7 @@ const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
 export default function App() {
-  const { update, undo, redo, run, toast, replace, setEditing: setEditingHistory } = useDeckActions();
+  const { update, undo, redo, run, toast, setEditing: setEditingHistory } = useDeckActions();
   const history = useHistory();
   const profile = history.present;
   const saving = useSaving();
@@ -96,7 +95,6 @@ export default function App() {
   const { ready, connected, version, loadError, initError } = useDeckStatus();
   // Live host data: App reads only the few values it shows or decides on; the widgets read their own parts. Handlers
   // and effects that need more read the store at that moment instead of rendering App on every update.
-  const store = useSnapshotStore();
   const gameRunning = useSnapshot((s) => !!s.game);
   const oledActive = useSnapshot((s) => s.oledActive);
   // Timer widgets report when they run out whatever view or page is shown (timerAlarm.ts).
@@ -114,9 +112,6 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>(reopen ? "settings" : null);
   // Settings opened on a given section (tour, help links); the dialog is re-created when it changes.
   const [settingsTab, setSettingsTab] = useState(reopen ?? "");
-  const [tourRun, setTourRun] = useState<TourRun | null>(null);
-  // Small card top right: the tour offer after the setup, or what's new once after an update.
-  const [hint, setHint] = useState<"tour" | "news" | null>(null);
   const [widgetId, setWidgetId] = useState("");
   // Live preview from the background sliders in the settings (shell/useWindowEvents.ts).
   const backgroundPreview = useBackgroundPreview();
@@ -203,45 +198,22 @@ export default function App() {
   const [popup, setPopup] = useNotificationPopup(ready, notifications, profile.settings);
   // Ctrl+Z / Ctrl+Y in the layout editor, Escape leaves it (shell/useHotkeys.ts).
   useEditorKeys(editing, !!panel || !!widgetId || !!requestKey, setEditing);
-  const selectMode = (value: Mode) => {
+  const selectMode = useCallback((value: Mode) => {
     showMode(value);
     setEditing(false);
-  };
+  }, [showMode]);
+  const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, []);
+  const closeSettings = () => { setPanel(null); setSettingsTab(""); };
   /* ---------- first run, tour, what's new, updates ---------- */
   const setupOpen = ready && !blocked && needsSetup(profile);
+  // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts).
+  const tour = useTour({ profile, version, ready, blocked, setupOpen, leave: () => { closeSettings(); setEditing(false); } });
+  const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts).
-  const calm = !setupOpen && !tourRun && hint === null && !editing;
+  const calm = !setupOpen && !tour.tourRun && tour.hint === null && !editing;
   const updates = useUpdateOffer(profile.settings, calm, gameRunning);
-  useEffect(() => {
-    if (ready && !blocked && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
-    // Only when the app is ready or the version is known; later profile edits must not re-open it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, version, setupOpen]);
-  // Re-running the setup: the profile as it is now is saved as a profile slot first (and kept in memory, so
-  // "Abbrechen" can restore it). If saving the slot fails, the setup does not open.
-  const rerunBackup = useRef<typeof profile | null>(null);
-  const startRerun = async () => {
-    setPanel(null); setSettingsTab("");
-    const backup = structuredClone(profile);
-    if (backup.settings.onboarding) backup.settings.onboarding = { ...backup.settings.onboarding, step: undefined, rerun: undefined, apply: undefined, setup: backup.settings.onboarding.setup ?? "done" };
-    const saved = await run("profiles.create", { name: t("Vor der Einrichtung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile: backup, auto: true });
-    if (!saved) return;
-    rerunBackup.current = backup;
-    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined }; });
-  };
-  const cancelRerun = () => {
-    const backup = rerunBackup.current;
-    rerunBackup.current = null;
-    if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
-    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined }; });
-  };
-  const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
   const community = useCommunityOffer(profile.settings.onboarding, { ready, blocked, setupOpen, editing,
-    busy: setupOpen || !!tourRun || hint !== null, free: calm && !updates.autoUpdate && !updates.updateNotice });
-  // The quiet answer of each hint card (its first button, also Escape inside the card, HintCard.tsx).
-  const declineTour = () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); };
-  const closeNews = () => { setHint(null); markSeen(); };
-  const openSettings = (tab: string) => { setSettingsTab(tab); setPanel("settings"); };
+    busy: setupOpen || !!tour.tourRun || tour.hint !== null, free: calm && !updates.autoUpdate && !updates.updateNotice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
   const [guide, setGuide] = useGuideRequest();
@@ -257,30 +229,7 @@ export default function App() {
     if (action === "views") setPanel("views");
     if (action === "mode-discord" || action === "mode-media") { setPanel(null); setSettingsTab(""); setEditing(false); selectMode(action === "mode-discord" ? "discord" : "media"); }
     if (action === "start") setEditing(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
-  const startTour = (ids?: string[]) => {
-    const all = chaptersFor(profile, store.get());
-    const list = ids ? ids.map(chapterById).filter((c): c is NonNullable<typeof c> => !!c) : all;
-    if (!list.length) return;
-    const resume = profile.settings.onboarding?.tour?.resume;
-    const at = !ids || !resume ? 0 : Math.max(0, list.findIndex((c) => c.id === resume.chapter));
-    setPanel(null); setSettingsTab(""); setHint(null); setEditing(false);
-    setTourRun({ chapters: list, chapter: at, step: resume && list[at]?.id === resume.chapter ? Math.min(resume.step, list[at].steps.length - 1) : 0 });
-  };
-  // What's new as a tour (onboarding/newsTour.ts): from the version seen last up to this one, or this version alone.
-  const newsChapter = version ? newsTour(profile.settings.onboarding?.seenVersion, version) : null;
-  const startNewsTour = (chapter: TourChapter) => {
-    setPanel(null); setSettingsTab(""); setHint(null); setEditing(false);
-    setTourRun({ chapters: [chapter], chapter: 0, step: 0 });
-  };
-  const saveTour = (doneIds: string[], resume?: { chapter: string; step: number }) => update((p) => {
-    const tour = p.settings.onboarding?.tour ?? { done: [] };
-    p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [...new Set([...tour.done, ...doneIds])].slice(-30), dismissed: tour.dismissed, resume } };
-  });
-  // The what's-new tour leaves the regular tour's progress alone: its chapter "news-<version>" is no chapter name of
-  // the regular tour, and saving it would make the stored onboarding state invalid (which then drops all of it).
-  const isNewsRun = (run: TourRun | null) => !!run?.chapters.length && run.chapters.every((c) => isNewsChapter(c.id));
+  }, [mode, selectMode, openSettings]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode, startPower });
   useAudioProfileForMode(mode);
@@ -456,9 +405,9 @@ export default function App() {
       {panel==="media"&&<Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={()=>setPanel(null)}><MediaWidget expanded/></Dialog>}
       {panel === "settings" && (
         <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { setPanel(null); setSettingsTab(""); }}
-          help={<HelpPanel onOpenTab={(tab) => setSettingsTab(tab)} onStartTour={startTour}
-            onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) startNewsTour(chapter); }}
-            onRerunSetup={() => void startRerun()} />}
+          help={<HelpPanel onOpenTab={(tab) => setSettingsTab(tab)} onStartTour={tour.startTour}
+            onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
+            onRerunSetup={() => void rerun.start()} />}
           actions={
             <div className="settings-actions">
               <button onClick={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}><Pencil/>{t("Layout anpassen")}</button>
@@ -537,29 +486,10 @@ export default function App() {
           }}
         />
       )}
-      {hint === "tour" && !tourRun && <HintCard label={t("Tour anbieten")} onDismiss={declineTour}>
-        <h2>{t("Kurze Tour gefällig?")}</h2>
-        <p>{t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.")}</p>
-        <div className="hint-card-actions">
-          <button className="secondary-button" onClick={declineTour}>{t("Nein, danke")}</button>
-          <button className="primary-button" onClick={() => startTour(firstTour)}>{t("Tour starten")}</button>
-        </div>
-      </HintCard>}
-      {hint === "news" && !tourRun && !setupOpen && <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={closeNews}>
-        <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
-        <ul>{releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
-        {/* Versions that changed menus or added something to find offer a short, optional tour; fix releases do not. */}
-        {newsChapter && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
-        <div className="hint-card-actions">
-          <button className="secondary-button" onClick={closeNews}>{t("Schließen")}</button>
-          {newsChapter
-            ? <>
-              <button className="secondary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Alle Neuerungen")}</button>
-              <button className="primary-button" onClick={() => { setHint(null); markSeen(); startNewsTour(newsChapter); }}>{t("Neuheiten zeigen")}</button>
-            </>
-            : <button className="primary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Mehr ansehen")}</button>}
-        </div>
-      </HintCard>}
+      {tour.hint === "tour" && !tour.tourRun && <TourOfferCard onDecline={tour.declineTour} onStart={() => tour.startTour(firstTour)} />}
+      {tour.hint === "news" && !tour.tourRun && !setupOpen && <NewsCard version={version} tour={!!tour.newsChapter} onClose={tour.closeNews}
+        onAll={() => { tour.closeNews(); openSettings("help"); }}
+        onTour={() => { const chapter = tour.newsChapter; tour.closeNews(); if (chapter) tour.startNewsTour(chapter); }} />}
       {updates.autoUpdate && <AutoUpdateCard latest={updates.updateState!.latest!} onInstall={updates.installAutomatic} onLater={updates.later} />}
       <UpdateScreen />
       {powerDialog}
@@ -574,10 +504,8 @@ export default function App() {
       {updates.updateNotice && <UpdateNoticeCard state={updates.updateState!} mode={updates.updateMode} game={gameRunning}
         onSkip={updates.skip} onDetails={() => openSettings("help")} />}
       {community.notice && <CommunityCard lastChance={community.lastChance} onLater={community.later} onMember={community.member} onJoin={community.join} />}
-      {tourRun && <Tour run={tourRun} onAction={tourAction} onMove={setTourRun}
-        onPause={(at, doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!isNewsRun(at)) saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step }); toast(t("Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.")); }}
-        onEnd={(doneIds) => { const news = isNewsRun(tourRun); setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!news) saveTour(doneIds); if (doneIds.length && !news) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.")); }} />}
-      {setupOpen && <Setup onCancelRerun={cancelRerun} onFinish={(offerTour) => { rerunBackup.current = null; setPanel(null); setEditing(false); if (offerTour) setHint("tour"); }} />}
+      {tour.tourRun && <Tour run={tour.tourRun} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}
+      {setupOpen && <Setup onCancelRerun={rerun.cancel} onFinish={(offerTour) => { rerun.finish(); setPanel(null); setEditing(false); if (offerTour) tour.offerTour(); }} />}
       {loadError && <LoadErrorDialog reason={loadError} />}
       {initError && !loadError && <InitErrorDialog reason={initError} />}
     </div>

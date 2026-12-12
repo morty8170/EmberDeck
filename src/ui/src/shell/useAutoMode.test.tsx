@@ -102,6 +102,21 @@ describe("useAutoMode", () => {
     expect(auto.mode).toBe("standby");
   });
 
+  it("keeps selectMode one function across profile changes and uses the latest settings", async () => {
+    fakeDeck.reset({ snapshot: music });
+    await render(<Probe s={settings()} />);
+    const first = auto.selectMode;
+    // Media switched off as an automatic view: the activity detected when picking by hand is Start, not Media.
+    await render(<Probe s={settings((x) => { x.modeRules = { disabled: ["media"] }; })} />);
+    expect(auto.selectMode).toBe(first);
+    await pick("gaming");
+    // The activity has not changed against Start, so the hand-picked view stays, also after the delay.
+    await host({ ...music });
+    await later(10_000);
+    await host({ ...music });
+    expect(auto.mode).toBe("gaming");
+  });
+
   it("keeps Discord's voice state checked only while the Discord rule can apply", async () => {
     await render(<Probe s={settings()} />);
     expect(demand.calls.at(-1)).toEqual(["discord", true]);

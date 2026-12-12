@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSnapshotStore } from "../DeckContext";
 import { useDemand } from "../featureHooks";
 import { discordForAutoMode } from "../hostInterest";
@@ -35,10 +35,13 @@ export function useAutoMode(settings: Profile["settings"], editing: boolean) {
     const unsubscribe = store.subscribe(evaluate);
     return () => { unsubscribe(); if (timer !== undefined) window.clearInterval(timer); };
   }, [store, settings, editing, manualActivity]);
+  // The settings of the last render, so selectMode stays one function (the tour's actions keep it).
+  const latestSettings = useRef(settings);
+  useLayoutEffect(() => { latestSettings.current = settings; }, [settings]);
   /** Shows `value` now; the automatic change resumes when the activity detected at this moment changes. */
-  const selectMode = (value: Mode) => {
+  const selectMode = useCallback((value: Mode) => {
     setModeState({ current: value, candidate: value, since: Date.now() });
-    setManualActivity(detectMode(store.get(), settings));
-  };
+    setManualActivity(detectMode(store.get(), latestSettings.current));
+  }, [store]);
   return { mode: modeState.current, selectMode };
 }
