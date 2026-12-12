@@ -15,6 +15,7 @@
 | Low | Theme editor colours, the mixer app choice and the in-app update screen tried in the browser preview and the showcase | The update screen and the non-elevated restart after an update need a real update from 0.20.0 to a later version to be seen end to end |
 | Medium | On Home pages the music island sits at the top centre, over widgets (for example the "Claude Code" title in the AI & development template, values in the system monitor) | On fixed views it was moved in 0.17; it can now be switched off (**Settings → Appearance → Audio island**). Idea: only show it when no widget is at the top centre, or as part of the menu bar |
 | Medium | Touching the deck no longer moves the mouse cursor (touch-promoted mouse input on the dashboard window is dropped) | Built and unit-tested; not yet tried on the real touch panel. Touches on other windows on the panel still move the cursor briefly; it then comes back visibly |
+| Medium | The deck keeps the keyboard with the program in front (full screen); tried with a test window and touch input, not yet with real games | Checked: a tap reaches the interface and focuses a text field without activating the window, typing works once the field is focused, and the keyboard goes back afterwards. Not yet seen with a game in exclusive full screen, with a mouse click on the deck or with the Windows touch keyboard. In full screen, keyboard navigation of the deck only works while a text field or window of the deck is open |
 | Medium | Notifications from other Windows apps (for example WhatsApp) cannot be shown on the deck | Windows hands its notification list (`UserNotificationListener`) only to packaged apps with an identity (signed MSIX); EmberDeck is a classic, unsigned desktop app. Possible once EmberDeck ships signed and packaged |
 | Low | Standby's optional OLED protection relies on what Windows reports | It waits for media sessions, playing audio, detected games and Windows' full-screen/presentation/busy state. A borderless game that Windows does not report and EmberDeck does not detect could be blacked out after the idle time; any input ends it |
 | Low | The new Epic Games launcher is read from its own local files | Their format (`installations.jsonl`, `library-cache.json`, `last-played.json`) is not documented and may change; checked against the real files on the reference PC with Fortnite. The classic launcher's manifests are still read too |
@@ -52,6 +53,8 @@
   hint.
 - Unreleased: Hiding the taskbar on the panel also removed it from other additional screens and kept it hidden after
   closing.
+- Unreleased: Tapping the full-screen deck activated EmberDeck, so a game lost its focus and keyboard shortcut tiles
+  reached EmberDeck instead of the intended program.
 - Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
 - Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.

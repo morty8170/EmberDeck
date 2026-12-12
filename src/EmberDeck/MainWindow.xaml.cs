@@ -103,6 +103,9 @@ public partial class MainWindow : Window
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(SessionHook);
             _cursorGuard.Dashboard = handle;
+            // Taps on the full-screen panel do not take the focus from the program in front (see FocusGuard).
+            _focus = new FocusGuard(handle); HwndSource.FromHwnd(handle)?.AddHook(_focus.Hook);
+            LauncherService.BeforeKeys = () => _focus?.GiveBackForeground() == true;
             // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
             if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
         };
@@ -116,6 +119,7 @@ public partial class MainWindow : Window
             _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
             TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
+            LauncherService.BeforeKeys = null; _focus?.Dispose();
         };
     }
     // Debug builds only: "--fps-service" measures through the EmberDeck system service even when EmberDeck itself may
@@ -627,6 +631,7 @@ public partial class MainWindow : Window
                 "window.minimize" => Minimize(),
                 "window.toggle" => ToggleWindow(),
                 "window.drag" => DragWindow(),
+                "window.keyboard" => new { protectedFocus = _focus?.SetKeyboard(args["needed"]?.GetValue<bool>() == true) ?? false },
                 "window.close" => CloseWindow(),
                 "update.check" => await _updates.CheckAsync(),
                 "update.install" => await _updates.InstallAsync(),
@@ -829,7 +834,8 @@ public partial class MainWindow : Window
         if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject saved) { saved["enabled"] = false; File.WriteAllText(path, saved.ToJsonString()); }
         return true;
     }
-    private object ApplyDisplay(JsonNode args) { _oled.Stop(); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
+    private FocusGuard? _focus;
+    private object ApplyDisplay(JsonNode args) { _oled.Stop(); _focus?.SetPanel(args["fullscreen"]?.GetValue<bool>() == true); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
     private bool _panelMissing;
     /// <summary>
     /// Puts the window back on the configured panel. If the panel is gone (unplugged, switched off), the
@@ -866,6 +872,8 @@ public partial class MainWindow : Window
     {
         try
         {
+            // The embedded browser creates its child windows late and anew after a restart: keep their focus style.
+            _focus?.Apply();
             var settings = _profile?["settings"];
             if (_closed || _panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
             var id = settings["displayId"]?.GetValue<string>();

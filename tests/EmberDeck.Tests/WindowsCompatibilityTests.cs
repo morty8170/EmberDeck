@@ -214,6 +214,71 @@ public sealed class WindowsCompatibilityTests
         Assert.Null(MonitorService.Resolve("", moved));
     }
 
+    [Theory]
+    [InlineData(true, false, true)]   // full-screen panel: taps do not take the focus
+    [InlineData(true, true, false)]   // a text field or dialog is focused: the deck needs the keyboard
+    [InlineData(false, false, false)] // window mode: normal Windows behaviour
+    public void PanelOnlyStaysNonActivatingWithoutTextInput(bool panel, bool keyboard, bool expected) =>
+        Assert.Equal(expected, FocusGuard.ShouldProtect(panel, keyboard));
+
+    /// <summary>Hidden throw-away window: while protected it carries WS_EX_NOACTIVATE, answers WM_MOUSEACTIVATE and
+    /// WM_POINTERACTIVATE with "no activate", and keeps the style when its styles are rewritten (as WPF does for the
+    /// taskbar button). Never brought to the front here.</summary>
+    [Fact]
+    public void FocusGuardKeepsThePanelFromActivating()
+    {
+        RunSta(() =>
+        {
+            var window = new Window { WindowStyle = WindowStyle.None, ShowInTaskbar = false, Width = 50, Height = 50 };
+            var handle = new WindowInteropHelper(window).EnsureHandle();
+            using var guard = new FocusGuard(handle);
+            HwndSource.FromHwnd(handle)!.AddHook(guard.Hook);
+            bool NoActivate() => (GetWindowLongPtr(handle, -20).ToInt64() & FocusGuard.WsExNoActivate) != 0;
+            IntPtr Ask(int message) { var handled = false; var result = guard.Hook(handle, message, IntPtr.Zero, IntPtr.Zero, ref handled); return handled ? result : new IntPtr(-1); }
+
+            Assert.False(NoActivate());
+            Assert.Equal(new IntPtr(-1), Ask(0x0021)); // window mode: not handled
+            guard.SetPanel(true);
+            Assert.True(guard.Protected); Assert.True(NoActivate());
+            Assert.Equal(new IntPtr(3), Ask(0x0021)); // WM_MOUSEACTIVATE -> MA_NOACTIVATE
+            Assert.Equal(new IntPtr(3), Ask(0x024B)); // WM_POINTERACTIVATE -> PA_NOACTIVATE
+            // A style rewrite without the flag keeps it (WM_STYLECHANGING).
+            SetWindowLongPtr(handle, -20, new IntPtr(GetWindowLongPtr(handle, -20).ToInt64() & ~(long)FocusGuard.WsExNoActivate));
+            Assert.True(NoActivate());
+            guard.SetPanel(false);
+            Assert.False(guard.Protected); Assert.False(NoActivate());
+            // Keyboard needed (text field): no protection even in full screen. (Set before the panel mode here so the
+            // hidden test window is never brought to the front.)
+            guard.SetKeyboard(true); guard.SetPanel(true);
+            Assert.False(guard.Protected); Assert.False(NoActivate());
+            Assert.Equal(new IntPtr(-1), Ask(0x0021));
+            guard.SetKeyboard(false); // gives the foreground back only if this window had it
+            Assert.True(guard.Protected); Assert.True(NoActivate());
+            window.Close();
+        });
+    }
+
+    /// <summary>A keyboard shortcut tile asks once per combination and run; "always ask", other action types and
+    /// arguments keep asking.</summary>
+    [Fact]
+    public void KeyboardShortcutTilesAskOncePerRun()
+    {
+        var hotkey = System.Text.Json.Nodes.JsonNode.Parse("""{"type":"hotkey","target":"CTRL+SHIFT+F9"}""")!;
+        Assert.True(LauncherService.RequiresConfirmation(hotkey));
+        Assert.False(LauncherService.ConfirmedBefore(hotkey));
+        LauncherService.RememberConfirmed(hotkey);
+        Assert.True(LauncherService.ConfirmedBefore(hotkey));
+        Assert.False(LauncherService.ConfirmedBefore(System.Text.Json.Nodes.JsonNode.Parse("""{"type":"hotkey","target":"CTRL+SHIFT+F10"}""")!));
+        var always = System.Text.Json.Nodes.JsonNode.Parse("""{"type":"hotkey","target":"CTRL+SHIFT+F9","confirm":true}""")!;
+        Assert.False(LauncherService.ConfirmedBefore(always));
+        var script = System.Text.Json.Nodes.JsonNode.Parse("""{"type":"script","target":"CTRL+SHIFT+F9"}""")!;
+        LauncherService.RememberConfirmed(script);
+        Assert.False(LauncherService.ConfirmedBefore(script));
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
+
     internal static async Task WaitForAsync(Func<bool> condition)
     {
         var until = DateTime.UtcNow.AddSeconds(5);

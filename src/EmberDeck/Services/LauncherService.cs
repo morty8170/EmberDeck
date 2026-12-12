@@ -15,9 +15,31 @@ public static class LauncherService
             foreach (var step in steps) if (step != null) { if (step["steps"] != null) throw new InvalidDataException("Verschachtelte Aktionsketten sind nicht erlaubt."); await ExecuteAsync(step); }
             return;
         }
-        if (RequiresConfirmation(action)) Confirm(Loc.T("Aktion ausführen?", "Run action?"), action.ToJsonString(JsonOptions.Pretty));
+        if (RequiresConfirmation(action) && !ConfirmedBefore(action))
+        {
+            Confirm(Loc.T("Aktion ausführen?", "Run action?"), action.ToJsonString(JsonOptions.Pretty));
+            RememberConfirmed(action);
+        }
         await ExecuteAsync(action);
     }
+    /// <summary>Key combinations confirmed in this run. A keyboard shortcut tile asks once per combination and run instead
+    /// of on every tap: the question took the focus from the program the keys were meant for (a game in exclusive full
+    /// screen even minimised). Keys cannot start programs by themselves; a chain of keys still asks every time, and a
+    /// tile marked "always ask" too. Nothing is stored: after a restart the first tap asks again.</summary>
+    private static readonly HashSet<string> ConfirmedHotkeys = new(StringComparer.OrdinalIgnoreCase);
+    internal static bool ConfirmedBefore(JsonNode action)
+    {
+        if (action["type"]?.GetValue<string>() != "hotkey" || action["confirm"]?.GetValue<bool>() == true || !string.IsNullOrWhiteSpace(action["arguments"]?.GetValue<string>())) return false;
+        lock (ConfirmedHotkeys) return ConfirmedHotkeys.Contains(action["target"]?.GetValue<string>() ?? "");
+    }
+    internal static void RememberConfirmed(JsonNode action)
+    {
+        if (action["type"]?.GetValue<string>() != "hotkey" || action["confirm"]?.GetValue<bool>() == true) return;
+        lock (ConfirmedHotkeys) ConfirmedHotkeys.Add(action["target"]?.GetValue<string>() ?? "");
+    }
+    /// <summary>Set by the dashboard: gives the foreground back to the program that was in front before EmberDeck (true
+    /// when it switched), so a keyboard shortcut reaches that program and not EmberDeck itself.</summary>
+    public static Func<bool>? BeforeKeys;
     public static bool RequiresConfirmation(JsonNode action)
     {
         var type = action["type"]?.GetValue<string>();
@@ -73,13 +95,19 @@ public static class LauncherService
             case "hotkey":
                 var keys = target.Split('+').Select(ParseKey).ToArray();
                 if (keys.Length is 0 or > 5) throw new InvalidDataException("Ungültige Tastenkombination.");
-                // Key release always runs, including when a later key fails.
-                try { foreach (var key in keys) keybd_event(key, 0, 0, UIntPtr.Zero); }
-                finally { foreach (var key in keys.Reverse()) keybd_event(key, 0, 2, UIntPtr.Zero); }
-                break;
+                return SendKeysAsync(keys);
             default: throw new InvalidDataException("Unbekannter Aktionstyp.");
         }
         return Task.CompletedTask;
+    }
+    /// <summary>Keys go to the foreground window. If that is EmberDeck itself (after a confirmation, or a click in window
+    /// mode), the program from before is brought back first and given a moment to take the keyboard.</summary>
+    private static async Task SendKeysAsync(byte[] keys)
+    {
+        if (BeforeKeys?.Invoke() == true) await Task.Delay(80);
+        // Key release always runs, including when a later key fails.
+        try { foreach (var key in keys) keybd_event(key, 0, 0, UIntPtr.Zero); }
+        finally { foreach (var key in keys.Reverse()) keybd_event(key, 0, 2, UIntPtr.Zero); }
     }
     private static byte ParseKey(string key) => key.Trim().ToUpperInvariant() switch { "CTRL" => 0x11, "ALT" => 0x12, "SHIFT" => 0x10, "WIN" => 0x5B, "ENTER" => 0x0D, "ESC" => 0x1B, var s when s.Length == 1 && char.IsAsciiLetterOrDigit(s[0]) => (byte)s[0], var s when s.StartsWith('F') && int.TryParse(s[1..], out var n) && n is >= 1 and <= 24 => (byte)(0x6F + n), _ => throw new InvalidDataException("Nicht unterstützte Taste.") };
     /// <summary>Marks a start by Windows sign-in, so EmberDeck can stay closed without its panel.</summary>

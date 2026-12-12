@@ -101,6 +101,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Hide the taskbar on the panel** no longer removes the taskbar from other additional screens: the global Windows
   setting is only turned off when the panel is the only second screen, otherwise only the panel's taskbar is hidden.
   A taskbar hidden on the panel comes back when EmberDeck closes.
+- Tapping the full-screen deck took the focus from the program in front: a game lost its focus, and keyboard shortcut
+  tiles typed into EmberDeck instead of the program they were meant for. The panel now leaves the keyboard where it
+  is; only while a text field or a window of the deck is open does it take the keyboard, and gives it back
+  afterwards. Keyboard shortcut tiles send their keys to the program you used before EmberDeck and ask once per key
+  combination each time EmberDeck runs instead of on every tap (multi-step actions and tiles set to
+  **Confirm before running** still ask every time).
 
 ## [0.25.2] - 2026-12-12
 

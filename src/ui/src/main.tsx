@@ -4,6 +4,7 @@ import { DeckProvider } from "./DeckContext";
 import { RootBoundary } from "./ErrorBoundary";
 import { call, nativeAvailable, setListenerErrorHandler } from "./bridge";
 import { createReporter } from "./errorReport";
+import { watchKeyboardFocus } from "./keyboardFocus";
 import "./styles.css";
 import "./themefx.css";
 import "./splash.css";
@@ -18,6 +19,8 @@ const report = createReporter((entry) => {
 window.addEventListener("error", (event) => { report("error", event.error ?? event.message); });
 window.addEventListener("unhandledrejection", (event) => { report("promise", event.reason); });
 setListenerErrorHandler((error, name) => report("listener", error, name));
+// Text field or dialog focused: the host lets the panel take the keyboard, otherwise the program in front keeps it.
+if (nativeAvailable()) watchKeyboardFocus((needed) => { void call("window.keyboard", { needed }).catch(() => undefined); });
 
 createRoot(document.getElementById("root")!, {
   // Caught by a boundary (one widget, card or dialog shows a notice) or not caught at all.

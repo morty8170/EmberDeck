@@ -199,7 +199,13 @@ actions, optionally in groups. For safety:
 
 - Programs and scripts need a full path on a local drive; network and device paths are refused.
 - Scripts, programs with arguments and a changed start folder ask for confirmation.
+- A key combination asks once per combination each time EmberDeck runs; a multi-step action asks every time. The
+  keys go to the program you used before EmberDeck (for example the game or editor in front), not to EmberDeck.
 - Shortcuts from an imported profile ask before they run the first time.
+
+On the full-screen panel, tapping or clicking the deck does not take the keyboard from the program in front, so a game
+keeps its focus. Only while a text field or a window of the deck is open does the deck take the keyboard, and it gives
+it back afterwards. In window mode EmberDeck behaves like any other window.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
