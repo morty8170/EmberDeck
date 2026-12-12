@@ -121,9 +121,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   foreground (only the kernel's events, enough to notice an unknown full-screen game). The EmberDeck service is no
   longer asked every 2 seconds and can stop its own measurement while nothing runs full screen. An unknown full-screen
   game is now detected a few seconds after it starts.
-- Home Assistant (optional): with each change only the entities your widgets show (home switches, built widgets with
-  Home Assistant values) and the calendars go to the dashboard, at most four times a second, instead of every
-  controllable entity of the installation; the entity pickers read the full list when they open.
+- Home Assistant (optional): **Home switches** are only updated when a device changed in what EmberDeck shows (state,
+  name, brightness and the other values of the finer control); changes such as a light's colour or a timestamp no
+  longer send anything to the interface, and several changes within a quarter of a second arrive as one update. Only
+  the entities your widgets show (home switches, built widgets with Home Assistant values) and the calendars go to the
+  dashboard instead of every controllable entity of the installation; the entity pickers read the full list when they
+  open.
 - The regular update prepares the parts that report their changes (Home Assistant, Codex and Claude Code, Discord)
   only after a change or every 30 seconds, and the running game processes for the automatic views are only looked up
   while game process names are set, from the list game detection read in the last seconds.
@@ -324,10 +327,6 @@ behaviour; a patch version (0.x.y) only fixes things.
   while the browser sign-in waits opens the same page instead of failing with "port in use".
 - Home Assistant: an entity whose every change is reported notifies at most once a minute; further changes follow in
   one notice with the latest state.
-- Home Assistant (optional): **Home switches** are only updated when a device changed in what EmberDeck shows (state,
-  name, brightness and the other values of the finer control); changes such as a light's colour or a timestamp no
-  longer send the whole switch list to the interface, and several changes within a quarter of a second arrive as one
-  update.
 - Spotify (optional): when Spotify refuses the access token before it runs out (for example after its permissions
   changed), EmberDeck renews it once and asks again; "Please connect again" only appears when Spotify refuses the new
   token too.
@@ -621,8 +620,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   every option was its own Tab stop (26 for the hotkey) and the arrow keys did nothing.
 - Screen readers now hear which settings section is open, and the settings search announces the number of hits; the
   hits no longer pretend to be a selectable list.
-- Screen readers heard the accent colours of a widget as hex codes and ten list buttons all called "Remove". Colours now
-  have names (for example "Turquoise"), and the remove and move buttons of Home Assistant devices, feeds, markets,
+- Screen readers heard accent colours (in the widget settings and under **Themes**) as hex codes and ten list buttons
+  all called "Remove". Colours now have names (for example "Turquoise"), and the remove and move buttons of Home Assistant devices, feeds, markets,
   repositories and pages name their item; the Home Assistant device search has a name.
 - **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved
   returns to its place instead of being dropped where the finger last was.
@@ -722,9 +721,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Setup: the screen marked as recommended was not used after **Next**; the summary said "Not chosen yet" and EmberDeck
   stayed on the old monitor.
 - English interface: the evening profile showed "21 Uhr" (now a time such as 21:00 or 9:00 pm, following the 12/24-hour
-  setting), the hardware warning threshold "Aus", and screen readers heard German for accent colours, slider and
-  mode buttons, theme export and builder values (paused, muted, nobody). Accent colours are now read by colour name
-  instead of their hex code.
+  setting), the hardware warning threshold "Aus", and screen readers heard German for accent colours, mode buttons and
+  the theme export.
 - German interface: RAM, data rates, sensor values and the host figures in **Help & info** use a decimal comma
   ("15,3 GB", "14,2 MB/s").
 - **AI Center** widget: **Open sessions** (or the open requests) was pushed out of the card in its standard size.

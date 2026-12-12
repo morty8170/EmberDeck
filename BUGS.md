@@ -343,8 +343,8 @@
   disconnecting; reconfiguring could let the old connection loop overwrite the new one.
 - Unreleased: In the setup the marked screen was not used after **Next**; the summary said "Not chosen yet" and
   EmberDeck stayed on the old monitor.
-- Unreleased: German words in the English interface ("21 Uhr", "Aus", screen-reader names of accent colours, sliders,
-  mode buttons and builder values); accent colours were read out as hex codes.
+- Unreleased: German words in the English interface ("21 Uhr", "Aus", screen-reader names of accent colours, mode
+  buttons and the theme export).
 - Unreleased: The German interface showed decimal points in RAM, data rates and sensor values ("15.3 GB").
 - Unreleased: The unreadable-profile dialog showed an X that did nothing, and the dashboard behind it looked usable.
 - Unreleased: Input fields in the setup and on guide pages were navy next to the warm dialogs.
