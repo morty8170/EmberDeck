@@ -85,7 +85,7 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 
 | Bereich | Was du bekommst |
 | --- | --- |
-| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster (im Hochformat 6 × 12, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
+| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster (im Hochformat 6 × 12, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby, die auch von selbst wechseln können (standardmäßig aus; etwa nach Spiel, Programm im Vordergrund oder Uhrzeit). Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
 | **34 Widget-Arten** | Uhr (digital oder analog, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, KI-Center, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
 | **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet und EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger, eine Liste kabelloser Razer-Mäuse), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
@@ -103,7 +103,7 @@ ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 
 | Integration | Was sie bringt | Was du brauchst |
 | --- | --- | --- |
-| [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Licht dimmen, Rollläden, Thermostate und Lautsprecher einstellen (geprüft gegen das, was das Gerät meldet), Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
+| [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Licht dimmen, Rollläden, Thermostate und Lautsprecher einstellen (geprüft gegen das, was das Gerät meldet), Termine, Haushaltsmeldungen | Adresse deines Home Assistant (HTTPS auch mit eigenem Zertifikat, nachdem du seinen Fingerabdruck bestätigt hast) und ein Long-Lived Access Token |
 | [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
 | [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt, Lautstärke für Mikrofon, Lautsprecher und einzelne Teilnehmer; einen Stream im Pop-out-Fenster aufs Panel holen; auf Wunsch Textkanäle und Erwähnungen mitlesen (schreiben bleibt in Discord) | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
 | [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel (auf Wunsch auch für Claude-Sitzungen im eigenen Terminal), Nutzungslimits mit Prognose bis zum Reset | Die offiziellen CLI-Programme, installiert und angemeldet |
@@ -170,7 +170,9 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
   Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
   einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in
-  Exporten, Logs oder Diagnoseberichten.
+  Exporten, Logs oder Diagnoseberichten. Ein Profil-Export lässt Persönliches standardmäßig weg (**Persönliches
+  weglassen**), und **Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen** nimmt EmberDecks Änderungen an
+  Windows zurück, bevor es deinstalliert.
 - Jede Änderung durchläuft Secret-, Datenschutz-, Abhängigkeits- und statische Code-Prüfungen; Releases enthalten
   SHA-256-Prüfsummen, eine Signatur der Prüfsummenliste, die der Updater in der App prüft, und eine
   Software-Stückliste (SBOM). Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md).
@@ -184,8 +186,8 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
   Skalierungen wurden erst an einem Aufbau ausprobiert. Die Oberfläche wird mit automatischen Tests in der echten
   Windows-App geprüft.
 - Einige Ecken der Oberfläche sind bekannt unrund, etwa die Musik-Insel, die oben auf Start-Seiten Widgets verdeckt.
-- Hochformat-Anordnung und CPU-Temperatur bei AMD Ryzen sind neu und noch nicht an einem echten Hochformat-Panel bzw.
-  AMD-Prozessor ausprobiert.
+- Hochformat-Anordnung und CPU-Temperatur bei AMD Ryzen hat der Entwickler noch nicht an einem echten Hochformat-Panel
+  bzw. AMD-Prozessor ausprobiert.
 - Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
   Textkanäle lassen sich nur lesen; einen erlaubten Weg zum Senden bietet Discord für EmberDeck nicht.
 - Akkustände kommen nur von Geräten, die sie Windows melden (Bluetooth, Controller), die Logitechs HID++ sprechen oder

@@ -85,7 +85,7 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 
 | Area | What you get |
 | --- | --- |
-| **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid (6 × 12 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views. Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
+| **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid (6 × 12 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views, which can also switch on by themselves (off by default; for example by game, program in the foreground or time of day). Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
 | **34 widget types** | Clock (digital or analog, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, calendar, home switches, Discord, AI Center, usage limits, market prices, GitHub and a **widget builder** for your own. Small cards show the essentials, large ones add charts and controls. |
 | **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it and EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers, a list of wireless Razer mice), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
@@ -102,7 +102,7 @@ Discord, the setup and the settings include an optional step-by-step guide (in E
 
 | Integration | What it adds | What you need |
 | --- | --- | --- |
-| [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, dim lights, move blinds, set thermostats and speaker volume (checked against what each device reports), see appointments, get household notifications | Your Home Assistant address and a long-lived access token |
+| [Home Assistant](docs/integrations.md#home-assistant) | Switch lights, plugs and scenes, dim lights, move blinds, set thermostats and speaker volume (checked against what each device reports), see appointments, get household notifications | Your Home Assistant address (HTTPS also with its own certificate, after you confirm its fingerprint) and a long-lived access token |
 | [Weather](docs/integrations.md#weather) | Current conditions, hourly and daily forecast (Open-Meteo) | A location you choose |
 | [Discord](docs/integrations.md#discord) | Voice channel with who is speaking, mute, deafen, quick join, microphone, speaker and per-member volume; a popped-out stream onto the panel; optionally read text channels and mentions (writing stays in Discord) | Discord desktop app and your own free Discord application |
 | [Codex and Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Task status, approvals on the panel (optionally also for Claude sessions in your own terminal), usage limits with a forecast until the reset | The official CLI tools, installed and signed in |
@@ -168,7 +168,8 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
   News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
   and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,
-  logs or diagnostic reports.
+  logs or diagnostic reports. A profile export leaves out personal data by default (**Leave out personal data**), and
+  **Settings → Help & info → Remove EmberDeck completely** takes back EmberDeck's Windows changes before uninstalling.
 - Every change runs through secret, privacy, dependency and static-analysis scans; releases ship with SHA-256
   checksums, a signature of the checksum list that the in-app updater verifies, and a software bill of materials
   (SBOM). Please report vulnerabilities privately: [SECURITY.md](SECURITY.md).
@@ -181,8 +182,8 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
 - Touch is tested on a real panel. OLED protection across two monitors and other screen sizes and scaling have only
   been tried on one setup. The interface is checked with automated tests in the real Windows app.
 - Some rough edges in the interface are known, for example the music island covering widgets at the top of Home pages.
-- The portrait layout and the CPU temperature on AMD Ryzen are new and not yet tried on a real portrait panel or AMD
-  processor.
+- The portrait layout and the CPU temperature on AMD Ryzen are not yet tried on a real portrait panel or AMD processor
+  by the developer.
 - Discord voice features need your own Discord application, because Discord restricts its local API. Text channels can
   only be read; Discord offers no allowed way for EmberDeck to send messages.
 - Battery levels come only from devices that report them to Windows (Bluetooth, controllers), speak Logitech's HID++ or

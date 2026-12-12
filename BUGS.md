@@ -56,345 +56,338 @@
 | Low | Discord voice state by events and FPS sources by need not yet tried live | Discord's mute/deafen event (`VOICE_SETTINGS_UPDATE`), the re-read after Discord closes and the 30-second safety net are unit-tested for their decisions only. Switching the graphics event sources of a running FPS measurement (none, kernel flips, all) follows Windows' documented calls and is tested for its decisions; the measurement itself was not run on the development PC. If Windows refuses a switch, all sources stay on and the log says so |
 | Medium | Audio profiles only tested with fakes | Applying a profile (output, microphone, device and app volumes, skipping missing devices) is unit-tested against a simulated audio state, not yet with real devices. Switching the default device uses the same undocumented Windows interface as the device buttons. A device is found by its Windows ID, else by its exact name; a renamed device after a driver change is reported as not found. App volumes reach only apps that have an audio session at that moment |
 | Low | PC controls: flat tiles between about 104 and 130 pixels wide can cut off the state | From about 130 pixels the symbol sits beside name and state, so the smallest card (3 × 2) is complete in a window of 1280 × 720 or more. Narrower, flat tiles (a 3 × 2 card in a window about 1200 pixels wide) stack symbol, name and state and can cut the state off at the bottom; below about 104 pixels a tile shows its symbol only (the name stays for screen readers). A taller card (3 × 3) shows everything |
+| Low | Windows on ARM is not supported | EmberDeck is built for x64 only; under emulation the CPU temperature driver cannot load and the rest is untested, so the setup says beforehand that ARM devices are not supported and does not install there |
 | Low | Games of launchers other than Steam: only installed games | GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games do not give other programs a list of owned games; Battle.net, EA app and Rockstar Games were not installed on the reference PC and are tested with fixtures only. EA app and Battle.net games start through a guessed file (confirmed once), not through the launchers' own start links, because EmberDeck does not know their product ids |
 
 ## Fixed
 
-- Unreleased: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
+- 0.26.0: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
   stayed below WCAG AA (2.8 to 4.4:1).
-- Unreleased: The smallest **PC controls** card (3 × 2) cut off the state of its lower tiles.
-- Unreleased: Price alerts of the **Markets** widget appeared as **Hardware** notifications with high priority.
-- Unreleased: Requests other than picture loads for the internal picture hosts (picture frame, covers, program icons)
+- 0.26.0: The smallest **PC controls** card (3 × 2) cut off the state of its lower tiles.
+- 0.26.0: Price alerts of the **Markets** widget appeared as **Hardware** notifications with high priority.
+- 0.26.0: Requests other than picture loads for the internal picture hosts (picture frame, covers, program icons)
   left EmberDeck as a name lookup in the home network.
-- Unreleased: A second tap on **Update now** during a download said "No update available."; a damaged update download
+- 0.26.0: A second tap on **Update now** during a download said "No update available."; a damaged update download
   failed a second time from disk before it was downloaded again.
-- Unreleased: Cancelling the setup during the driver download left the download in the temp folder; failed clean-ups
+- 0.26.0: Cancelling the setup during the driver download left the download in the temp folder; failed clean-ups
   and optional steps of the setup left no trace (now a short error log without personal data).
-- Unreleased: **Enable FPS** said nothing when the Windows prompt was declined or could not be shown, and reported
+- 0.26.0: **Enable FPS** said nothing when the Windows prompt was declined or could not be shown, and reported
   success when Windows had not answered within a minute.
-- Unreleased: The hardware widget showed old values as live when the sensor reading hung; values older than 10 s are
+- 0.26.0: The hardware widget showed old values as live when the sensor reading hung; values older than 10 s are
   now greyed and dated. **Sensor status** showed the update time instead of the last sensor reading.
-- Unreleased: EmberDeck read every source every 2 seconds also while it was hidden or the screens were off, and
+- 0.26.0: EmberDeck read every source every 2 seconds also while it was hidden or the screens were off, and
   sensors every 2 seconds without anything showing them; it asked Discord twice every 2 seconds without a Discord
   widget, and counted every program's graphics events (and asked the EmberDeck service every 2 seconds) without a game.
   Every Home Assistant state change sent all controllable entities to the dashboard at once.
-- Unreleased: Standby's OLED protection could stay off after a tap on the deck if Windows reported the deck itself as a
+- 0.26.0: Standby's OLED protection could stay off after a tap on the deck if Windows reported the deck itself as a
   busy full-screen app.
-- Unreleased: On portrait panels (600 × 1024, 480 × 800) the Media view pushed its controls past the edge and the
+- 0.26.0: On portrait panels (600 × 1024, 480 × 800) the Media view pushed its controls past the edge and the
   Discord Stream view cut its text channel card; on bar screens the Media and Discord Stream buttons and the reset
   times of the Development view's limits were cut off.
-- Unreleased: A **Timer** widget only reported that it ran out while it was on screen; on another view or page the
+- 0.26.0: A **Timer** widget only reported that it ran out while it was on screen; on another view or page the
   notification came only after going back.
-- Unreleased: Narrow **Audio mixer** cards showed the microphone but not the output.
-- Unreleased: The minus button of sliders kept its German name in English, and a slider jumped back to the old value
+- 0.26.0: Narrow **Audio mixer** cards showed the microphone but not the output.
+- 0.26.0: The minus button of sliders kept its German name in English, and a slider jumped back to the old value
   for a moment after a change.
-- Unreleased: The Media view's timeline could keep showing the finger's position after an interrupted gesture, and Page
+- 0.26.0: The Media view's timeline could keep showing the finger's position after an interrupted gesture, and Page
   Up and Page Down did nothing.
-- Unreleased: **Mute mic** only muted the default microphone; a different communications microphone (used by Discord
+- 0.26.0: **Mute mic** only muted the default microphone; a different communications microphone (used by Discord
   or Teams) stayed open while the tile showed muted.
-- Unreleased: The live frequency bars stayed flat after the default output changed, until they were hidden once.
-- Unreleased: A program ending during the audio read made the whole audio display "not available" for one update.
-- Unreleased: Choosing a default audio device reported success even when Windows did not apply it.
-- Unreleased: The mixer did not list apps that Windows plays on another output than the default one.
-- Unreleased: Audio profiles could not be used as a step of a shortcut's action chain.
-- Unreleased: Spotify error answers that were not JSON showed a parser message instead of the last list.
-- Unreleased: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
-- Unreleased: A Spotify search text longer than 100 characters broke the library window.
-- Unreleased: The Spotify library showed an error message every 15 seconds while Spotify did not answer, and a
+- 0.26.0: The live frequency bars stayed flat after the default output changed, until they were hidden once.
+- 0.26.0: A program ending during the audio read made the whole audio display "not available" for one update.
+- 0.26.0: Choosing a default audio device reported success even when Windows did not apply it.
+- 0.26.0: The mixer did not list apps that Windows plays on another output than the default one.
+- 0.26.0: Spotify error answers that were not JSON showed a parser message instead of the last list.
+- 0.26.0: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
+- 0.26.0: A Spotify search text longer than 100 characters broke the library window.
+- 0.26.0: The Spotify library showed an error message every 15 seconds while Spotify did not answer, and a
   dashboard without Spotify wrote a Spotify error to the log at start.
-- Unreleased: In light themes the saved-key and connection rows in **Integrations** and **Home Assistant** were dark
+- 0.26.0: In light themes the saved-key and connection rows in **Integrations** and **Home Assistant** were dark
   boxes with dark text (1.04-1.19:1).
-- Unreleased: Secondary widget text (times, units, sources) was below 4.5:1 in many places in the light themes (up to
+- 0.26.0: Secondary widget text (times, units, sources) was below 4.5:1 in many places in the light themes (up to
   53 texts in **Honey bear** with demo data) and on bright scenes in the dark ones; price changes in red reached 3.7:1.
-- Unreleased: The **Development** view let the agents' limits freeze and showed old values as current; its approval
+- 0.26.0: The **Development** view let the agents' limits freeze and showed old values as current; its approval
   button read "2 Approvaln open" in English.
-- Unreleased: Messages at start came in the last session's language instead of the profile's.
-- Unreleased: The **Flat dark** theme was called "Plain" in English (two translations for one German text).
-- Unreleased: A **Shortcuts** widget showing a group without shortcuts was an empty card.
-- Unreleased: **Leave out personal data** kept Home Assistant entities and full web addresses (with access parameters)
-  of built widgets, widget templates and long-press actions in the shared file.
-- Unreleased: The setup's template descriptions, the top of the settings' section list and the last entry of the
+- 0.26.0: Messages at start came in the last session's language instead of the profile's.
+- 0.26.0: The **Flat dark** theme was called "Plain" in English (two translations for one German text).
+- 0.26.0: A **Shortcuts** widget showing a group without shortcuts was an empty card.
+- 0.26.0: The setup's template descriptions, the top of the settings' section list and the last entry of the
   **Notifications** widget were cut at their edge; the setup's screen, template, take-over and theme choices had no
   arrow keys.
-- Unreleased: An access token Spotify refused before it ran out showed "Please connect again", although a renewed token
+- 0.26.0: An access token Spotify refused before it ran out showed "Please connect again", although a renewed token
   worked.
-- Unreleased: **Save and check** stored CoinGecko and Twelve Data keys without checking them.
-- Unreleased: The settings and documentation said SteamGridDB only learned games without a cover, while it was asked
+- 0.26.0: **Save and check** stored CoinGecko and Twelve Data keys without checking them.
+- 0.26.0: The settings and documentation said SteamGridDB only learned games without a cover, while it was asked
   for nearly every installed Steam game; Steam games now use Steam's own pictures first.
-- Unreleased: Falling back to the previous profile version happened silently, and two saves later the unreadable file
+- 0.26.0: Falling back to the previous profile version happened silently, and two saves later the unreadable file
   was gone; now it is announced and the file is kept.
-- Unreleased: A profile saved just under 2 MB could be unreadable at the next start (the indented file is larger).
-- Unreleased: After a power cut `profile.json` could be empty (no flush before the swap); a cut-off profile list hid
+- 0.26.0: A profile saved just under 2 MB could be unreadable at the next start (the indented file is larger).
+- 0.26.0: After a power cut `profile.json` could be empty (no flush before the swap); a cut-off profile list hid
   all other profiles.
-- Unreleased: A daily backup was the state after the first change of a day, a damaged one was never replaced, and
+- 0.26.0: A daily backup was the state after the first change of a day, a damaged one was never replaced, and
   restoring it showed the raw parser error.
-- Unreleased: A missing setting such as `columns` or `accent` made a profile unreadable; check messages did not say
+- 0.26.0: A missing setting such as `columns` or `accent` made a profile unreadable; check messages did not say
   where the problem was.
-- Unreleased: A notification that could not be saved disturbed the service that sent it.
-- Unreleased: The recovery dialog offered only daily backups and showed host texts in German in the English interface.
-- Unreleased: The suggested hotkeys Ctrl+Alt+E and Ctrl+Alt+M blocked "€" and "µ" on German keyboards (AltGr).
-- Unreleased: **Restore default layouts** kept no copy of the replaced pages and their notes.
-- Unreleased: **Fetch weather** without a chosen place showed the weather at 0° N, 0° E; the ping target was fixed to
+- 0.26.0: A notification that could not be saved disturbed the service that sent it.
+- 0.26.0: The recovery dialog offered only daily backups and showed host texts in German in the English interface.
+- 0.26.0: The suggested hotkeys Ctrl+Alt+E and Ctrl+Alt+M blocked "€" and "µ" on German keyboards (AltGr).
+- 0.26.0: **Restore default layouts** kept no copy of the replaced pages and their notes.
+- 0.26.0: **Fetch weather** without a chosen place showed the weather at 0° N, 0° E; the ping target was fixed to
   `1.1.1.1`.
-- Unreleased: A failed save outside edit mode was only a short message.
-- Unreleased: With the 6-column grid, a template (reset, setup, import) put widgets on half cells; edit mode then
+- 0.26.0: A failed save outside edit mode was only a short message.
+- 0.26.0: With the 6-column grid, a template (reset, setup, import) put widgets on half cells; edit mode then
   threw back every move.
-- Unreleased: Portrait hid widgets of dense pages although they would have fitted, and hidden widgets could not be
+- 0.26.0: Portrait hid widgets of dense pages although they would have fitted, and hidden widgets could not be
   reached in edit mode.
-- Unreleased: **Pages & profiles** opened from a fixed view edited that view's old, invisible layout; each key in a
+- 0.26.0: **Pages & profiles** opened from a fixed view edited that view's old, invisible layout; each key in a
   page name was its own undo step.
-- Unreleased: Undo in edit mode also took back changes from before editing (for example the accent colour).
-- Unreleased: Overlapping widgets in a saved profile were left out when loading instead of being moved.
-- Unreleased: A warning threshold in an old layout of a fixed view still raised hardware notices.
-- Unreleased: A Discord pop-out stayed "always on top" after EmberDeck ended unexpectedly; many Discord mentions created
+- 0.26.0: Undo in edit mode also took back changes from before editing (for example the accent colour).
+- 0.26.0: Overlapping widgets in a saved profile were left out when loading instead of being moved.
+- 0.26.0: A warning threshold in an old layout of a fixed view still raised hardware notices.
+- 0.26.0: A Discord pop-out stayed "always on top" after EmberDeck ended unexpectedly; many Discord mentions created
   one notification each.
-- Unreleased: Guessed start files of EA app, Battle.net and Windows-listed games were started without asking.
-- Unreleased: Games without artwork were looked up on every start; a short network outage hid covers until a restart.
-- Unreleased: Own Wallpaper Engine projects were missing, and Wallpaper Engine installed later was only found after a
+- 0.26.0: Guessed start files of EA app, Battle.net and Windows-listed games were started without asking.
+- 0.26.0: Games without artwork (also those shown with their program icon when a SteamGridDB key is set) were looked
+  up on every start; a short network outage hid covers until a restart.
+- 0.26.0: Own Wallpaper Engine projects were missing, and Wallpaper Engine installed later was only found after a
   restart.
-- Unreleased: Full screen did not cover panels below 800 × 480 at their scaling (portrait 600 × 1024, bar panels, small
+- 0.26.0: Full screen did not cover panels below 800 × 480 at their scaling (portrait 600 × 1024, bar panels, small
   panels at high scaling); the window-mode minimum size stayed active.
-- Unreleased: **Screens off** waited for every window on the PC and could freeze the dashboard on a hanging program.
-- Unreleased: Quick brightness changes on a slow DDC/CI monitor could end on an older value.
-- Unreleased: After standby the cursor guard's mouse hook, an ended frame-rate measurement and a frozen interface were
+- 0.26.0: **Screens off** waited for every window on the PC and could freeze the dashboard on a hanging program.
+- 0.26.0: Quick brightness changes on a slow DDC/CI monitor could end on an older value.
+- 0.26.0: After standby the cursor guard's mouse hook, an ended frame-rate measurement and a frozen interface were
   not checked again.
-- Unreleased: A panel on another port or graphics card was no longer found; a manual start without the panel gave no
+- 0.26.0: A panel on another port or graphics card was no longer found; a manual start without the panel gave no
   hint.
-- Unreleased: Hiding the taskbar on the panel also removed it from other additional screens and kept it hidden after
+- 0.26.0: Hiding the taskbar on the panel also removed it from other additional screens and kept it hidden after
   closing.
-- Unreleased: FPS permission reported success although the account was not added (Microsoft and work accounts).
-- Unreleased: Level bars and switches could become invisible or ambiguous in Windows contrast themes.
-- Unreleased: Tapping the full-screen deck activated EmberDeck, so a game lost its focus and keyboard shortcut tiles
+- 0.26.0: FPS permission reported success although the account was not added (Microsoft and work accounts).
+- 0.26.0: Level bars and switches could become invisible or ambiguous in Windows contrast themes.
+- 0.26.0: Tapping the full-screen deck activated EmberDeck, so a game lost its focus and keyboard shortcut tiles
   reached EmberDeck instead of the intended program.
-- Unreleased: A Wallpaper Engine web wallpaper and animated GIF backgrounds kept running while a game ran, in Standby
+- 0.26.0: A Wallpaper Engine web wallpaper and animated GIF backgrounds kept running while a game ran, in Standby
   and with reduced motion; theme card decoration ran at the display's rate even while gaming.
-- Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
+- 0.26.0: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
-- Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.
-- Unreleased: Two Spotify requests at the same moment renewed the access token twice, which could end the connection.
-- Unreleased: Home Assistant state-rule notices were removed on reconnect while entities were still unavailable.
-- Unreleased: A picture frame whose pictures could not be loaded requested them endlessly.
-- Unreleased: The approval dialog opened by itself with **Allow** active at once, so a tap that was already on its way
+- 0.26.0: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.
+- 0.26.0: Two Spotify requests at the same moment renewed the access token twice, which could end the connection.
+- 0.26.0: Home Assistant state-rule notices were removed on reconnect while entities were still unavailable.
+- 0.26.0: A picture frame whose pictures could not be loaded requested them endlessly.
+- 0.26.0: The approval dialog opened by itself with **Allow** active at once, so a tap that was already on its way
   could approve an agent's command.
-- Unreleased: A notification banner covered the title of the approval dialog and other windows; the "Approval waiting"
+- 0.26.0: A notification banner covered the title of the approval dialog and other windows; the "Approval waiting"
   pill and a banner overlapped.
-- Unreleased: Claude Code hooks, setup and terminal start did not run on Windows' default execution policy
+- 0.26.0: Claude Code hooks, setup and terminal start did not run on Windows' default execution policy
   (Restricted).
-- Unreleased: Without EmberDeck, the approval hook of background Claude Code tasks gave no answer, so tools your own
+- 0.26.0: Without EmberDeck, the approval hook of background Claude Code tasks gave no answer, so tools your own
   Claude settings allowed ran without asking.
-- Unreleased: A Codex error that Codex retries itself marked the task as failed, and the idle check then stopped the
+- 0.26.0: A Codex error that Codex retries itself marked the task as failed, and the idle check then stopped the
   Codex app server in the middle of the task.
-- Unreleased: The Codex app server and `claude auth status` were started every minute, also in games and without any
+- 0.26.0: The Codex app server and `claude auth status` were started every minute, also in games and without any
   agent view; without Codex an error went to the log every minute.
-- Unreleased: The Claude usage check spent a request on the Claude plan every 15 minutes without being asked for, and
+- 0.26.0: The Claude usage check spent a request on the Claude plan every 15 minutes without being asked for, and
   limits counted as old after 3 minutes in the AI Center but never in the widgets.
-- Unreleased: Codex installed through npm was shown as not installed.
-- Unreleased: A hanging Claude command-line call stayed in the background after its time limit, and helper processes
+- 0.26.0: Codex installed through npm was shown as not installed.
+- 0.26.0: A hanging Claude command-line call stayed in the background after its time limit, and helper processes
   (Codex app server, background Claude tasks) kept running after an EmberDeck crash.
-- Unreleased: Every answer of an observed Claude session became a notification.
-- Unreleased: The Claude terminal start split tasks with quotation marks apart (Windows PowerShell 5.1) and failed on
+- 0.26.0: Every answer of an observed Claude session became a notification.
+- 0.26.0: The Claude terminal start split tasks with quotation marks apart (Windows PowerShell 5.1) and failed on
   long tasks; terminal sessions stayed "running" after the terminal was closed.
-- Unreleased: A terminal approval that ran out of time or met a closed EmberDeck was declined instead of leaving the
+- 0.26.0: A terminal approval that ran out of time or met a closed EmberDeck was declined instead of leaving the
   decision to Claude's own dialog.
-- Unreleased: An approval whose Claude hook had already ended stayed open and its answer was reported as delivered.
-- Unreleased: Every Claude tool call waited for EmberDeck's observation hooks (about half a second each), and tasks
+- 0.26.0: An approval whose Claude hook had already ended stayed open and its answer was reported as delivered.
+- 0.26.0: Every Claude tool call waited for EmberDeck's observation hooks (about half a second each), and tasks
   started from EmberDeck started a PowerShell for every status event.
-- Unreleased: Expected rejections of other Claude sessions filled the log (91 % of all lines).
-- Unreleased: The Codex context window showed the thread's token total instead of the current use.
-- Unreleased: Codex approvals settled elsewhere stayed open on the panel; unsupported Codex requests were declined
+- 0.26.0: Expected rejections of other Claude sessions filled the log (91 % of all lines).
+- 0.26.0: The Codex context window showed the thread's token total instead of the current use.
+- 0.26.0: Codex approvals settled elsewhere stayed open on the panel; unsupported Codex requests were declined
   silently.
-- Unreleased: Agent session lists grew until a restart; agent changes waited for the next 2-second update.
-- Unreleased: The command-line self-test wrote the Claude account e-mail into its report and overwrote the open
+- 0.26.0: Agent session lists grew until a restart; agent changes waited for the next 2-second update.
+- 0.26.0: The command-line self-test wrote the Claude account e-mail into its report and overwrote the open
   approvals of a running EmberDeck.
-- Unreleased: A crash of the embedded browser (WebView2) left the deck empty until a restart, without a log entry.
-- Unreleased: An error in one widget emptied the whole interface (no dock, no settings) until a restart, and interface
+- 0.26.0: A crash of the embedded browser (WebView2) left the deck empty until a restart, without a log entry.
+- 0.26.0: An error in one widget emptied the whole interface (no dock, no settings) until a restart, and interface
   errors left no trace in the log.
-- Unreleased: Widget settings were lost without a word when the window was closed with Escape, the X or a tap beside it.
-- Unreleased: A note or setting changed within about a second before **Quit EmberDeck**, the tray icon's quit or an
+- 0.26.0: Widget settings were lost without a word when the window was closed with Escape, the X or a tap beside it.
+- 0.26.0: A note or setting changed within about a second before **Quit EmberDeck**, the tray icon's quit or an
   update restart was not saved.
-- Unreleased: **Quit EmberDeck** closed the dashboard on a single tap, without asking.
-- Unreleased: In edit mode the **Widget** button had no name for screen readers when the menu bar showed only symbols;
+- 0.26.0: **Quit EmberDeck** closed the dashboard on a single tap, without asking.
+- 0.26.0: In edit mode the **Widget** button had no name for screen readers when the menu bar showed only symbols;
   hint cards were dialogs that never got the focus.
-- Unreleased: On a guide page opened from the settings, Tab and Escape went to the settings behind it; from the setup
+- 0.26.0: On a guide page opened from the settings, Tab and Escape went to the settings behind it; from the setup
   the guide was hidden behind the setup. Windows left links and expandable sections out of the Tab loop.
-- Unreleased: When the setup ran again from the settings, Tab moved on into the settings left open behind it.
-- Unreleased: Choice buttons had no arrow-key navigation (one Tab stop per option); the open settings section and the
+- 0.26.0: When the setup ran again from the settings, Tab moved on into the settings left open behind it.
+- 0.26.0: Choice buttons had no arrow-key navigation (one Tab stop per option); the open settings section and the
   number of search hits were not announced to screen readers.
-- Unreleased: Accent colours were read out as hex codes and list buttons only as "Remove"; the widget library repeated
+- 0.26.0: Accent colours were read out as hex codes and list buttons only as "Remove"; the widget library repeated
   a pink warning on every card, and its search never took the focus.
-- Unreleased: Saved keys and tokens, Spotify's access and all notifications were deleted with one tap; own themes,
+- 0.26.0: Saved keys and tokens, Spotify's access and all notifications were deleted with one tap; own themes,
   builder templates and single notifications could not be brought back; resets and the removal used a second tap that
   ran out silently.
-- Unreleased: Restoring a backup replaced the profile with one tap, and its message pointed to an undo arrow that only
+- 0.26.0: Restoring a backup replaced the profile with one tap, and its message pointed to an undo arrow that only
   exists in edit mode.
-- Unreleased: A profile (for example another person's) was deleted with one tap, without asking; a page with widgets
+- 0.26.0: A profile (for example another person's) was deleted with one tap, without asking; a page with widgets
   was removed in the settings with one tap.
-- Unreleased: After about twelve resets or new setups all profile places were taken by automatic backups and the next
+- 0.26.0: After about twelve resets or new setups all profile places were taken by automatic backups and the next
   reset stopped with "At most 12 profiles."
-- Unreleased: Four shortcut icons near the 500 KB limit made the profile larger than 2 MB; nothing was saved any more
+- 0.26.0: Four shortcut icons near the 500 KB limit made the profile larger than 2 MB; nothing was saved any more
   and the interface only showed a timeout after 90 seconds.
-- Unreleased: A failed interface start saved the default dashboard over the real profile.
-- Unreleased: One unknown widget, dock entry or setting (for example from a newer version) made the whole profile and
+- 0.26.0: A failed interface start saved the default dashboard over the real profile.
+- 0.26.0: One unknown widget, dock entry or setting (for example from a newer version) made the whole profile and
   its backups unreadable; only "Start over" was left.
-- Unreleased: An imported profile brought the other PC's monitor id, so the deck hid itself after the next start.
-- Unreleased: A profile switch the dashboard could not complete let the next switch overwrite the other profile.
-- Unreleased: A profile export meant for sharing contained the weather location, monitor id, program paths, notes and
+- 0.26.0: An imported profile brought the other PC's monitor id, so the deck hid itself after the next start.
+- 0.26.0: A profile switch the dashboard could not complete let the next switch overwrite the other profile.
+- 0.26.0: A profile export meant for sharing contained the weather location, monitor id, program paths, notes and
   feed addresses.
-- Unreleased: Switching profiles, restoring a backup or starting over deleted the own backgrounds (copied pictures and
+- 0.26.0: Switching profiles, restoring a backup or starting over deleted the own backgrounds (copied pictures and
   videos) and forgot the picture frame folders of the other profiles; the clean-up only looked at the profile being
   saved.
-- Unreleased: Behind a proxy on the PC or in the home network every online service failed with "Addresses in the
+- 0.26.0: Behind a proxy on the PC or in the home network every online service failed with "Addresses in the
   local network are not allowed"; imported games added by hand started without a question; the confirmation before a
   shortcut showed raw profile text; when updating, the setup offered a desktop-shortcut tick without effect.
-- Unreleased: Web wallpapers could connect anywhere and probe EmberDeck's background and slideshow files; waiting
+- 0.26.0: Web wallpapers could connect anywhere and probe EmberDeck's background and slideshow files; waiting
   approvals were stored with full file contents; stepping back in the tour into the previous chapter left a dark
   screen; release notes showed raw Markdown; old update downloads stayed after a manual update.
-- Unreleased: An automatic update could start although a game had been launched while it downloaded; a failed update
+- 0.26.0: An automatic update could start although a game had been launched while it downloaded; a failed update
   was tried again automatically after every start; after a failed check (offline at start) the next one came only 12
   hours later.
-- Unreleased: **Just for me** in a folder of one's own was updated as an installation for all users.
-- Unreleased: Updates and the setup closed every EmberDeck.exe on the PC (development copies, other accounts); an update
+- 0.26.0: **Just for me** in a folder of one's own was updated as an installation for all users.
+- 0.26.0: Updates and the setup closed every EmberDeck.exe on the PC (development copies, other accounts); an update
   just for me failed while another account ran EmberDeck.
-- Unreleased: **Cancel** while the setup closed EmberDeck had no effect; a sensor service that did not start after an
+- 0.26.0: **Cancel** while the setup closed EmberDeck had no effect; a sensor service that did not start after an
   update left EmberDeck closed; a setup run as administrator started EmberDeck elevated; the uninstaller did not close a
   running EmberDeck first.
-- Unreleased: Uninstalling with "keep my data" left EmberDeck's Claude Code hooks active, so every Claude event started
+- 0.26.0: Uninstalling with "keep my data" left EmberDeck's Claude Code hooks active, so every Claude event started
   PowerShell for nothing.
-- Unreleased: A missing WebView2 runtime only produced a technical error message at start.
-- Unreleased: A controller chosen in the Batteries widget was lost after every restart; two equal controllers or two
+- 0.26.0: A missing WebView2 runtime only produced a technical error message at start.
+- 0.26.0: A controller chosen in the Batteries widget was lost after every restart; two equal controllers or two
   similarly named mice were merged into one entry, hiding the lower battery.
-- Unreleased: Sensor thresholds warned again on every swing around the limit; they now use a 5 % hysteresis and at
+- 0.26.0: Sensor thresholds warned again on every swing around the limit; they now use a 5 % hysteresis and at
   most one notice per sensor every 10 minutes.
-- Unreleased: Home Assistant refused local short names, `.lan` and `.home.arpa` addresses as "public", retried a
+- 0.26.0: Home Assistant refused local short names, `.lan` and `.home.arpa` addresses as "public", retried a
   refused token every 30 s for good and reported switching and the test notification as successful even when Home
   Assistant refused them; the test needed an undocumented script.
-- Unreleased: All-day appointments were read as midnight UTC (wrong day or too long outside Central Europe); a failed
+- 0.26.0: All-day appointments were read as midnight UTC (wrong day or too long outside Central Europe); a failed
   calendar silently disappeared from the list.
-- Unreleased: A failed weather refresh hid the last weather; Steam friends showed old online states as current; a slow
+- 0.26.0: A failed weather refresh hid the last weather; Steam friends showed old online states as current; a slow
   feed or picture server could keep the news widget loading for good.
-- Unreleased: A calendar request that failed showed "No events"; the window switcher showed "No open windows" and the
+- 0.26.0: A calendar request that failed showed "No events"; the window switcher showed "No open windows" and the
   Markets widget kept loading when their request failed; weather, calendar, window list and prices put up a message
   on every failed background refresh (every 4 seconds for the window list).
-- Unreleased: Weather codes 1–3 all read "Cloudy" and the symbol was always sun and cloud; kept weather of any age
+- 0.26.0: Weather codes 1–3 all read "Cloudy" and the symbol was always sun and cloud; kept weather of any age
   could be shown after failed refreshes; an unexpected weather answer could break the card; small cards did not name
   the weather source.
-- Unreleased: In the hardware card every GPU sensor carried the graphics card's name, a clock or fan was always above
+- 0.26.0: In the hardware card every GPU sensor carried the graphics card's name, a clock or fan was always above
   the warning threshold (also raising a high-priority notification), many chosen sensors cut off the first rows, and a
   failure of the sensors was only visible elsewhere.
-- Unreleased: Usage limits kept the old percentage after the reset time (Codex); Home switches that did not fit were
+- 0.26.0: Usage limits kept the old percentage after the reset time (Codex); Home switches that did not fit were
   hidden without a hint; game covers were asked for twice when the widget and the library showed them at once.
-- Unreleased: Similar game names were merged in the library; pictures with ".." in their name were never shown.
-- Unreleased: An unreachable network drive could block the hardware sensor update; an AMD in-process CPU temperature
+- 0.26.0: Different games with similar names, or two games of the same launcher with exactly the same name, were
+  merged in the library; pictures with ".." in their name were never shown.
+- 0.26.0: An unreachable network drive could block the hardware sensor update; an AMD in-process CPU temperature
   of 0 °C could hide the service value.
-- Unreleased: Narrow Media widgets let their buttons run past the card's edge, and in English the timer kept "+1
+- 0.26.0: A failed window start (for example a data folder without write access) left an invisible EmberDeck process
+  that blocked every further start.
+- 0.26.0: A read-only or locked log file could turn an error report into a crash; failures of background tasks were
+  not logged.
+- 0.26.0: A protection check that kept failing was repeated every two seconds.
+- 0.26.0: Missing interface files, a read-only data folder or a missing WebView2 runtime led to an empty window or a
+  raw error text at start.
+- 0.26.0: A damaged `home-assistant.json` blocked Home Assistant setup, disconnecting and the settings; an
+  unreadable or missing token showed "EmberDeck could not start" at every start although the app ran.
+- 0.26.0: Several settings files were written directly, so a power cut could leave half a file (for example the
+  profiles list, which then fell back to "My profile").
+- 0.26.0: An error in one part of the regular update (drive removed while read, locked notifications file) discarded
+  the whole update; values that kept timing out were shown as current.
+- 0.26.0: A hanging Windows storage provider could freeze all Windows data while the Drives widget was visible.
+- 0.26.0: Audio, network, background copies and game artwork, game start and folder scan ran on the interface thread
+  and could make the deck stall.
+- 0.26.0: A push (media, audio, Discord) that arrived during the regular update could be overwritten with the older
+  value.
+- 0.26.0: File dialogs open longer than 90 seconds ended in a time-out message while the dialog was still open.
+- 0.26.0: Raw English exception texts (sometimes with paths) reached the interface as error messages.
+- 0.26.0: "Last played" was rewritten every two seconds for tracks without a cover; the GitHub history was written
+  directly on every refresh.
+- 0.26.0: A damaged or briefly locked `photos.json` emptied all picture frame sources.
+- 0.26.0: A Home Assistant state list over 8 MB caused an endless retry loop; switch states stayed visible after
+  disconnecting; reconfiguring could let the old connection loop overwrite the new one.
+- 0.26.0: In the setup the marked screen was not used after **Next**; the summary said "Not chosen yet" and
+  EmberDeck stayed on the old monitor.
+- 0.26.0: German words in the English interface ("21 Uhr", "Aus", screen-reader names of accent colours, mode
+  buttons and the theme export).
+- 0.26.0: The German interface showed decimal points in RAM, data rates and sensor values ("15.3 GB").
+- 0.26.0: The unreadable-profile dialog showed an X that did nothing, and the dashboard behind it looked usable.
+- 0.26.0: Input fields in the setup and on guide pages were navy next to the warm dialogs.
+- 0.26.0: The English Discord button **Deafen** read "Deafened", like a state.
+- 0.26.0: The **AI Center** widget pushed its open button out of the card in its standard size.
+- 0.26.0: PC actions broke long German names in the middle of a word ("Energiespar-en"); on 800 × 480 panels the
+  group's tiles were only 28 px high.
+- 0.26.0: Widget texts went down to 7.5 px on small panels; timer presets, checklist rows and **Library** in the
+  games widget were 40 px high.
+- 0.26.0: Custom widget: titles and names made of digits ("1999", "007") showed as numbers ("1.999", "7"); state
+  words and action labels were German in the English interface.
+- 0.26.0: Ticks in a note sat inside a button (screen readers announced them as part of it).
+- 0.26.0: Without the PawnIO driver, or on a processor the CPU sensor service does not read, the hint mostly said
+  the service's value was out of date instead of naming the cause.
+- 0.26.0: Imported feeds at `.fritz.box` addresses were fetched without asking (the interface's home network rule
+  differed from the host's).
+- 0.26.0: Home Assistant with the token of a user without administrator rights: the refused notification event
+  ended the whole connection in a loop; switches and calendars now stay connected.
+- 0.25.2: Narrow Media widgets let their buttons run past the card's edge, and in English the timer kept "+1
   minute" on small cards; two CSS rules matched the German button labels only.
-- Unreleased: The deck stuck out of a portrait 1080 × 1920 panel (cut off on the right) when that panel used another
+- 0.25.2: The deck stuck out of a portrait 1080 × 1920 panel (cut off on the right) when that panel used another
   Windows scaling than the main monitor; Windows resized the window while it moved onto the panel.
-- Unreleased: In the media view a long song title pushed the play controls below the edge of the player card.
-- Unreleased: Spotify liked songs and recently played only showed "not reachable": Spotify had paused them for about
+- 0.25.2: In the media view a long song title pushed the play controls below the edge of the player card.
+- 0.25.2: Spotify liked songs and recently played only showed "not reachable": Spotify had paused them for about
   12 hours because the heart asked "is this song liked?" with every player refresh; the real reason was hidden.
-- Unreleased (0.25.1): The tour of what's new froze on its last step behind a full-screen shade, because its card was
+- 0.25.1: The tour of what's new froze on its last step behind a full-screen shade, because its card was
   placed off screen when the highlighted settings entry was scrolled out of view.
-- Unreleased: Epic Games games (for example Fortnite) were missing from the library and could not be started since
+- 0.25.0: Epic Games games (for example Fortnite) were missing from the library and could not be started since
   Epic's new launcher; it keeps its game list per user and no longer writes the classic manifests. Starting a game
   that was still listed made it disappear with "Game not found".
-- Unreleased: Tapping the touch panel pulled the mouse cursor onto it; it jumped back after a moment but stayed
+- 0.25.0: Tapping the touch panel pulled the mouse cursor onto it; it jumped back after a moment but stayed
   invisible until the real mouse moved.
-- Unreleased: While OLED protection was on, the notice **End OLED protection** lay above every dialog and the settings
+- 0.25.0: While OLED protection was on, the notice **End OLED protection** lay above every dialog and the settings
   and also appeared next to the OLED tile; the hint on the black screen vanished after 10 seconds.
-- Unreleased: A song tapped in Spotify **Liked songs** played alone instead of continuing with the following songs.
-- Unreleased: "Windows data is out of date. Checking the connection." stayed for good after a single gap of more than
+- 0.25.0: A song tapped in Spotify **Liked songs** played alone instead of continuing with the following songs.
+- 0.24.0: "Windows data is out of date. Checking the connection." stayed for good after a single gap of more than
   12 seconds; only the very first full update set the connection back. It now disappears with the next update.
-- Unreleased: A Windows media session that stopped answering (seen with Spotify) froze the regular update and the
+- 0.24.0: A Windows media session that stopped answering (seen with Spotify) froze the regular update and the
   media buttons; every media request now has a 3-second limit, and every slow part of the update has its own limit.
-- Unreleased: The interface process grew and slowed down over hours (on the reference PC about 1 GB and half a CPU
+- 0.24.0: The interface process grew and slowed down over hours (on the reference PC about 1 GB and half a CPU
   core after 1.5 hours), so lists and checks seemed to load forever; causes were the theme motion at the display's
   rate behind the glass cards and the album cover resent inside every media update.
-- Unreleased: Connecting Spotify reported "Windows action did not answer in time" when the browser sign-in took longer
+- 0.24.0: Connecting Spotify reported "Windows action did not answer in time" when the browser sign-in took longer
   than 90 seconds; Spotify messages had broken umlauts.
-- Unreleased: Discord was refused after an update while EmberDeck ran with admin rights (pipe owner compared with the
+- 0.24.0: Discord was refused after an update while EmberDeck ran with admin rights (pipe owner compared with the
   Administrators group instead of the account) and came back only after the next start.
-- Unreleased: Discord text channel lists stayed empty for good after one failed request; the switched-off message
+- 0.24.0: Discord text channel lists stayed empty for good after one failed request; the switched-off message
   pointed to the wrong settings.
-- Unreleased: Connected integrations (Home Assistant, SteamGridDB, the Discord application, online services) looked
+- 0.24.0: Connected integrations (Home Assistant, SteamGridDB, the Discord application, online services) looked
   like they still needed setting up, because a saved key showed only as an empty input field.
-- Unreleased: A window that opened while OLED protection was on (for example a Windows error message) appeared above
+- 0.22.1: A window that opened while OLED protection was on (for example a Windows error message) appeared above
   the black screen and stayed there; the black screen now moves back in front within half a second.
-- Unreleased: OLED protection failed with "An Application Control policy has blocked this file" when Smart App
+- 0.21.1: OLED protection failed with "An Application Control policy has blocked this file" when Smart App
   Control refused the second `EmberDeck.exe` it started; the black screen now runs inside EmberDeck itself, and the app
   no longer starts any of its own files.
-- Unreleased: After an automatic update EmberDeck came back with administrator rights and the Discord connection was
+- 0.20.0: After an automatic update EmberDeck came back with administrator rights and the Discord connection was
   refused until a manual restart; the updater no longer starts the installer elevated.
-- Unreleased: OLED protection could leave a screen black with no visible way back (for example after removing the
+- 0.20.0: OLED protection could leave a screen black with no visible way back (for example after removing the
   widget); the black screen explains how to end it and the deck always offers **End OLED protection**.
-- Unreleased: Dragging a widget into a place without room only reported "Invalid widget position or size"; the layout
+- 0.20.0: Dragging a widget into a place without room only reported "Invalid widget position or size"; the layout
   springs back and the widget is marked red with a reason.
-- Unreleased: The mixer widget showed a half strip at its edge and listed background tools; it shows whole strips and
+- 0.20.0: The mixer widget showed a half strip at its edge and listed background tools; it shows whole strips and
   only the apps people adjust (adjustable on the widget).
-- Unreleased: Small Discord widgets had no way to the setup; accent dots were oval; album covers took up to 15 s.
-
-- Unreleased: Home pages get their own portrait grid (6 × 12) instead of being scaled; selectable in the setup.
-- Unreleased: The setup can be cancelled while installing (a new installation until all files are copied, with roll
+- 0.20.0: Small Discord widgets had no way to the setup; accent dots were oval; album covers took up to 15 s.
+- 0.19.0: Home pages get their own portrait grid (6 × 12) instead of being scaled; selectable in the setup.
+- 0.19.0: The setup can be cancelled while installing (a new installation until all files are copied, with roll
   back) and ends on its own page.
-- Unreleased: The setup step "Design" at 800 × 480 shows a large preview (title above the choices).
-- Unreleased: In "Customise layout" the title bar no longer covers the labels of the hardware, PC controls and
+- 0.19.0: The setup step "Design" at 800 × 480 shows a large preview (title above the choices).
+- 0.19.0: In "Customise layout" the title bar no longer covers the labels of the hardware, PC controls and
   shortcuts widgets.
-- Unreleased: The ping to `1.1.1.1` only runs while a ping is shown.
-- Unreleased: CPU temperature on AMD Ryzen through the EmberDeck service; the graphics card is preferred over an
+- 0.19.0: The ping to `1.1.1.1` only runs while a ping is shown.
+- 0.19.0: CPU temperature on AMD Ryzen through the EmberDeck service; the graphics card is preferred over an
   integrated GPU.
-- Unreleased: A failed window start (for example a data folder without write access) left an invisible EmberDeck process
-  that blocked every further start.
-- Unreleased: A read-only or locked log file could turn an error report into a crash; failures of background tasks were
-  not logged.
-- Unreleased: A protection check that kept failing was repeated every two seconds.
-- Unreleased: Missing interface files, a read-only data folder or a missing WebView2 runtime led to an empty window or a
-  raw error text at start.
-- Unreleased: A damaged `home-assistant.json` blocked Home Assistant setup, disconnecting and the settings; an
-  unreadable or missing token showed "EmberDeck could not start" at every start although the app ran.
-- Unreleased: Several settings files were written directly, so a power cut could leave half a file (for example the
-  profiles list, which then fell back to "My profile").
-- Unreleased: An error in one part of the regular update (drive removed while read, locked notifications file) discarded
-  the whole update; values that kept timing out were shown as current.
-- Unreleased: A hanging Windows storage provider could freeze all Windows data while the Drives widget was visible.
-- Unreleased: Audio, network, background copies and game artwork, game start and folder scan ran on the interface thread
-  and could make the deck stall.
-- Unreleased: A push (media, audio, Discord) that arrived during the regular update could be overwritten with the older
-  value.
-- Unreleased: File dialogs open longer than 90 seconds ended in a time-out message while the dialog was still open.
-- Unreleased: Raw English exception texts (sometimes with paths) reached the interface as error messages.
-- Unreleased: "Last played" was rewritten every two seconds for tracks without a cover; the GitHub history was written
-  directly on every refresh.
-- Unreleased: A damaged or briefly locked `photos.json` emptied all picture frame sources.
-- Unreleased: A Home Assistant state list over 8 MB caused an endless retry loop; switch states stayed visible after
-  disconnecting; reconfiguring could let the old connection loop overwrite the new one.
-- Unreleased: In the setup the marked screen was not used after **Next**; the summary said "Not chosen yet" and
-  EmberDeck stayed on the old monitor.
-- Unreleased: German words in the English interface ("21 Uhr", "Aus", screen-reader names of accent colours, mode
-  buttons and the theme export).
-- Unreleased: The German interface showed decimal points in RAM, data rates and sensor values ("15.3 GB").
-- Unreleased: The unreadable-profile dialog showed an X that did nothing, and the dashboard behind it looked usable.
-- Unreleased: Input fields in the setup and on guide pages were navy next to the warm dialogs.
-- Unreleased: The English Discord button **Deafen** read "Deafened", like a state.
-- Unreleased: The **AI Center** widget pushed its open button out of the card in its standard size.
-- Unreleased: PC actions broke long German names in the middle of a word ("Energiespar-en"); on 800 × 480 panels the
-  group's tiles were only 28 px high.
-- Unreleased: Widget texts went down to 7.5 px on small panels; timer presets, checklist rows and **Library** in the
-  games widget were 40 px high.
-- Unreleased: Custom widget: titles and names made of digits ("1999", "007") showed as numbers ("1.999", "7"); state
-  words and action labels were German in the English interface.
-- Unreleased: Ticks in a note sat inside a button (screen readers announced them as part of it).
-- Unreleased: The game library still merged two games of the same launcher with exactly the same name; with a
-  SteamGridDB key, games shown with their program icon were looked up again on every start.
-- Unreleased: Without the PawnIO driver, or on a processor the CPU sensor service does not read, the hint mostly said
-  the service's value was out of date instead of naming the cause.
-- Unreleased: Imported feeds at `.fritz.box` addresses were fetched without asking (the interface's home network rule
-  differed from the host's).
-- Unreleased: On Windows on ARM the setup failed after the Windows prompt with a general message instead of saying
-  beforehand that ARM devices are not supported.
-- Unreleased: Home Assistant with the token of a user without administrator rights: the refused notification event
-  ended the whole connection in a loop; switches and calendars now stay connected.
-- Unreleased: **Remove EmberDeck completely** deleted credentials and removed autostart and Claude hooks even when the
-  Windows prompt was declined, and did not mention the PawnIO driver and the FPS unlock that stay.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.

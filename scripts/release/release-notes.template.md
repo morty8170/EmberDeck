@@ -36,11 +36,13 @@ Step-by-step guide: [Getting started](https://github.com/{{REPO}}/blob/v{{VERSIO
 ## Known limitations
 
 - The interface is fully available in English and German. The complete documentation is in English; in German there
-  are so far only the README and the guide for Home Assistant and Discord.
+  are so far the README, the guide to the optional integrations, the privacy notes and the Windows security page.
 - Touch is tested on a real panel. OLED protection across two monitors and other screen sizes and scaling have only
   been tried on one setup. Reports from other setups are very welcome.
-- The portrait layout and the CPU temperature on AMD Ryzen are new and not yet tried on a real portrait panel or AMD
-  processor. Reports are very welcome.
+- The portrait layout and the CPU temperature on AMD Ryzen are not yet tried on a real portrait panel or AMD processor
+  by the developer. Reports are very welcome.
+- Several parts are tested automatically but not yet live, among them saving before closing, Home Assistant over HTTPS,
+  approvals of external Claude sessions, audio profiles and removing EmberDeck from the app.
 - Discord voice features need your own Discord application.
 - The release files are not code-signed yet (a publicly trusted certificate is being worked on, no date yet).
   **Settings → Security & compatibility** shows whether Windows blocks any part of EmberDeck.
