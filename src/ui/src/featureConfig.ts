@@ -12,7 +12,8 @@ export interface Checklist { id: string; title: string; items: ChecklistItem[] }
 export interface PhotoSource { id: string; name: string; kind: "folder" | "files" }
 export const storageDetails = ["type", "speed", "temp", "health"] as const;
 export type StorageDetail = (typeof storageDetails)[number];
-export interface NewsFeed { id: string; url: string; title?: string; category?: string }
+/** confirm: a home network address from an imported profile; nothing is fetched until the person allows it. */
+export interface NewsFeed { id: string; url: string; title?: string; category?: string; confirm?: true }
 export interface MarketSymbol { id: string; kind: "crypto" | "stock"; symbol: string; name?: string; above?: number; below?: number }
 export const githubParts = ["stars", "downloads", "release", "issues", "pulls", "actions", "commits"] as const;
 export type GithubPart = (typeof githubParts)[number];
@@ -69,6 +70,26 @@ export function validFeedUrl(url: unknown): boolean {
   if (typeof url !== "string" || url.length > 2000) return false;
   try { const u = new URL(url); return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password && !!u.hostname; } catch { return false; }
 }
+const localSuffixes = [".local", ".lan", ".home.arpa", ".internal", ".localdomain"];
+/** The same rule as SafeHttp.LooksLocal in the host: a name without a dot, a home network suffix, or an IP address
+ * outside the public internet. The host fetches such addresses with its home network client; every other address
+ * may only reach public IPs. IPv6 counts as local unless it is a global unicast address. Unreadable: local. */
+export function looksLocalFeed(url: string): boolean {
+  let host: string;
+  try { host = new URL(url).hostname.toLowerCase().replace(/\.$/, ""); } catch { return true; }
+  if (host.startsWith("[")) { const v6 = host.slice(1, -1); return !/^[23][0-9a-f]{0,3}:/.test(v6) || v6.startsWith("2001:db8:"); }
+  if (!host.includes(".") || localSuffixes.some((s) => host.endsWith(s))) return true;
+  const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host)?.slice(1).map(Number);
+  if (!v4) return false;
+  const [a, b, c] = v4;
+  return a === 10 || a === 0 || a === 127 || a >= 224 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
+    || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && (b === 18 || b === 19))
+    || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113);
+}
+/** Feeds of an imported profile that point into the home network wait for a confirmation in the widget. */
+export function markImportedFeeds(feeds: NewsFeed[]): void {
+  for (const feed of feeds) if (looksLocalFeed(feed.url)) feed.confirm = true;
+}
 /** "owner/name" as GitHub allows it. */
 export const validRepo = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/.test(v) && !v.endsWith(".git");
 const validNote = (n: Note) => !!n && typeof n === "object" && id(n.id) && str(n.title, limits.noteTitle) && str(n.text, limits.noteText) && num(n.updated, 0, 1e14);
@@ -78,7 +99,7 @@ const validPhotoSource = (p: unknown) => {
   const x = p as PhotoSource;
   return p === undefined || (!!x && typeof x === "object" && /^[a-f0-9]{16}$/.test(x.id) && str(x.name, 120) && (x.kind === "folder" || x.kind === "files"));
 };
-const validFeed = (f: NewsFeed) => !!f && typeof f === "object" && id(f.id) && validFeedUrl(f.url) && (f.title === undefined || str(f.title, 80)) && (f.category === undefined || str(f.category, 40));
+const validFeed = (f: NewsFeed) => !!f && typeof f === "object" && id(f.id) && validFeedUrl(f.url) && (f.title === undefined || str(f.title, 80)) && (f.category === undefined || str(f.category, 40)) && (f.confirm === undefined || f.confirm === true);
 const validSymbol = (s: MarketSymbol) => !!s && typeof s === "object" && id(s.id) && (s.kind === "crypto" || s.kind === "stock")
   && typeof s.symbol === "string" && /^[A-Za-z0-9.\-^=:/_]{1,40}$/.test(s.symbol) && (s.name === undefined || str(s.name, 80)) && num(s.above, 0, 1e12) && num(s.below, 0, 1e12);
 const driveLetter = (v: unknown) => typeof v === "string" && /^[A-Z]:$/.test(v);

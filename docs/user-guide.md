@@ -199,6 +199,8 @@ actions, optionally in groups. For safety:
 - Programs and scripts need a full path on a local drive; network and device paths are refused.
 - Scripts, programs with arguments and a changed start folder ask for confirmation.
 - Shortcuts from an imported profile ask before they run the first time.
+- News feeds of an imported profile that point into your home network (a name without a dot, `.local` and similar, or
+  a private IP address) are not fetched until you press **Allow fetching** in the widget.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the

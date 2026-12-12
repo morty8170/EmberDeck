@@ -204,6 +204,25 @@ describe("picture frame", () => {
   });
 });
 
+describe("news widget", () => {
+  it("fetches nothing while an imported home network feed waits for a confirmation, and offers it", async () => {
+    const run = vi.fn(async () => undefined);
+    const update = vi.fn();
+    setDeck({ run });
+    deck.value.update = update;
+    await render(<WidgetContent widget={widget("news", { newsFeeds: [
+      { id: "f1", url: "https://example.com/feed.xml" },
+      { id: "f2", url: "http://router.local/status", confirm: true },
+    ] })} />);
+    expect(text()).toContain("Feed im Heimnetz aus einer importierten Datei");
+    expect(text()).toContain("http://router.local/status");
+    expect(run).not.toHaveBeenCalledWith("feeds.read", expect.anything());
+    const allow = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Abrufen erlauben"))!;
+    await act(async () => { allow.click(); });
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("analog clock", () => {
   afterEach(() => vi.useRealTimers());
   it("shows the new minute right at the minute boundary, not up to 15 seconds later", async () => {

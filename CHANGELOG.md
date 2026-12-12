@@ -16,6 +16,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Edit layout:** widening a card now pushes a whole row of neighbours to the right (each just as far as needed), not
   only the first one; it still refuses when a card would leave the screen.
 - **Help & info:** below the reset buttons a note says that connections and credentials are kept.
+- **News:** feeds of an imported profile that point into your home network are no longer fetched on their own; the
+  widget shows their address and waits until you press **Allow fetching**.
 - Small widget state kept in the app's local storage (a timer's run, the chosen note or list, read news, price alert
   marks) is cleared at start for alerts of earlier days and for widgets that no saved profile has any more, including
   your other profiles and the backups; switching back to another profile keeps its chosen note and running timer.
