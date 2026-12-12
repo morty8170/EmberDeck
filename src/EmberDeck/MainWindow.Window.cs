@@ -130,6 +130,7 @@ public partial class MainWindow
     private static bool OnBattery()
     {
         try { return System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline; }
+        // Windows cannot tell the power state: treated as mains power (the normal 2-second pace), checked again next time.
         catch (System.ComponentModel.Win32Exception) { return false; }
     }
     /// <summary>The panel stays free: Explorer re-creates its taskbars after a restart or display change, and Windows can
@@ -156,7 +157,13 @@ public partial class MainWindow
         if (!created) { _showSignal.Dispose(); _showSignal = null; return; }
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(() => { if (!_closed) ShowDeck(true); }), null, Timeout.Infinite, false);
     }
-    private object DragWindow() { try { DragMove(); } catch (InvalidOperationException) { } return true; }
+    private object DragWindow()
+    {
+        // DragMove needs the left mouse button still down; a short tap or an ended touch reaches the host after release.
+        try { DragMove(); }
+        catch (InvalidOperationException) { /* expected (button already up): the window stays where it is, nothing to report */ }
+        return true;
+    }
     private object CloseWindow() { Close(); return true; }
     /// <summary>Every close (quit button, tray icon, update or uninstaller, Alt+F4) first lets the interface save what it
     /// still holds back: this close is cancelled, "flush" goes out, and the window closes on the answer

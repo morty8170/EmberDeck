@@ -78,6 +78,7 @@ public sealed partial class BridgeDispatcher(BridgeCommands commands, Action<str
             var args = message["args"] ?? new JsonObject();
             method = message["method"]?.GetValue<string>();
             var run = commands.TryGet(method, out var handler) ? handler : throw new InvalidOperationException("Unbekannte EmberDeck-Aktion.");
+            // No ConfigureAwait(false): the host calls this on its UI thread, and the answer must go out there (WebView2).
             var result = await run(args);
             respond(id, result, null);
         }
