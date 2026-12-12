@@ -21,11 +21,20 @@ public sealed class UpdateFlowTests : IDisposable
     private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     private readonly byte[] _installer = Encoding.UTF8.GetBytes("installer bytes of a test release");
     private DateTimeOffset _now = DateTimeOffset.UtcNow;
+    private readonly List<FakeLauncher> _launchers = [];
 
     public void Dispose()
     {
+        // The service keeps a started installer locked until it has ended (also across the elevated restart): every fake
+        // installer ends first, otherwise the locked file kept the test folder (emberdeck-tests-*) in the temp folder.
+        // Exit code 0 writes nothing; the lock is released by a continuation, so deleting is tried again briefly.
+        foreach (var launcher in _launchers) launcher.Exit.TrySetResult(0);
         _key.Dispose();
-        try { Directory.Delete(_root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        for (var i = 0; i < 100 && Directory.Exists(_root); i++)
+        {
+            try { Directory.Delete(_root, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(20); }
+        }
     }
 
     private string PublicKey(ECDsa key) { var p = key.ExportParameters(false); return Convert.ToBase64String([.. p.Q.X!, .. p.Q.Y!]); }
@@ -76,6 +85,7 @@ public sealed class UpdateFlowTests : IDisposable
         http.Routes[Prefix + "SHA256SUMS.txt.sig"] = () => Bytes(Signature(sums));
         http.Routes[Prefix + InstallerName] = () => Bytes(_installer);
         var launcher = new FakeLauncher();
+        _launchers.Add(launcher);
         _now = now ?? DateTimeOffset.UtcNow;
         var service = new UpdateService(new HttpClient(http), keys ?? [PublicKey(_key)], current)
         {
@@ -103,6 +113,20 @@ public sealed class UpdateFlowTests : IDisposable
         Assert.Empty(start.Verb);
         // The elevated engine writes no log into this user-writable folder.
         Assert.DoesNotContain("/LOG", start.Arguments);
+    }
+
+    /// <summary>A test whose installer was started but never ended still leaves no folder behind.</summary>
+    [Fact]
+    public async Task A_started_installer_does_not_keep_the_test_folder()
+    {
+        var run = new UpdateFlowTests();
+        var (service, _, launcher) = run.Setup();
+        await service.CheckAsync();
+        await service.InstallAsync();
+        Assert.Single(launcher.Started);
+        Assert.True(Directory.Exists(run._root));
+        run.Dispose();
+        Assert.False(Directory.Exists(run._root));
     }
 
     [Fact]

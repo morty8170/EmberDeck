@@ -12,7 +12,6 @@ namespace EmberDeck.Services;
 public sealed class IconStore
 {
     public const string Host = "icons.emberdeck.local";
-    private const string Origin = "https://emberdeck.local";
     private const int Keep = 200, MaxBytes = 200_000;
     private readonly object _gate = new();
     private readonly Dictionary<string, string?> _byPath = new(StringComparer.OrdinalIgnoreCase);
@@ -57,12 +56,14 @@ public sealed class IconStore
         lock (_gate) return _icons.TryGetValue(address[($"https://{Host}/").Length..], out var png) ? png : null;
     }
 
+    /// <summary>The icon for a request, or null: only the dashboard shows icons (same referrer check as the other virtual
+    /// hosts, <see cref="UiSecurity.IsDashboardReferrer"/>; a web wallpaper in its frame gets nothing).</summary>
+    internal byte[]? Serve(string address, string? referrer) => UiSecurity.IsDashboardReferrer(referrer) ? Find(address) : null;
+
     private void OnRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
         if (_core == null || !e.Request.Uri.StartsWith($"https://{Host}/", StringComparison.OrdinalIgnoreCase)) return;
-        // Only the dashboard shows icons (a web wallpaper in its frame gets nothing).
-        var referrer = e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : "";
-        var png = referrer.StartsWith(Origin + "/", StringComparison.Ordinal) ? Find(e.Request.Uri) : null;
+        var png = Serve(e.Request.Uri, e.Request.Headers.Contains("Referer") ? e.Request.Headers.GetHeader("Referer") : null);
         try
         {
             e.Response = png != null
