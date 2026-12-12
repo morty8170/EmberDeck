@@ -10,10 +10,11 @@ namespace EmberDeck;
 public partial class MainWindow
 {
     /// <summary>Checks Codex and Claude. <paramref name="explicitCheck"/> (start, opening the KI-Center) searches the CLIs
-    /// again and asks Claude's sign-in at once; a missing CLI is skipped quietly instead of logging an error every minute.</summary>
+    /// again and asks Claude's sign-in at once; a missing CLI is skipped quietly instead of logging an error every minute.
+    /// Started with --no-agents (AgentStart) never: start, update, demand and standby all come through here.</summary>
     private async Task ConnectAgentsAsync(bool explicitCheck = false)
     {
-        if (_agentProbe || _closed) return; _agentProbe = true; _lastAgentProbe = DateTimeOffset.UtcNow;
+        if (AgentStart.Off || _agentProbe || _closed) return; _agentProbe = true; _lastAgentProbe = DateTimeOffset.UtcNow;
         try
         {
             if (_codex.Installed(renew: explicitCheck)) try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }

@@ -44,6 +44,7 @@ export const enHost: Record<string, string> = {
   "Claude wartet auf dich": "Claude is waiting for you",
   "Codex CLI ist nicht installiert oder nicht im PATH.": "The Codex CLI is not installed or not in PATH.",
   "Codex App Server konnte nicht gestartet werden.": "The Codex app server could not be started.",
+  "KI-Agenten sind in dieser Kopie abgeschaltet (Startparameter --no-agents).": "AI agents are switched off in this copy (start parameter --no-agents).",
   "Nicht unterstützte Codex-Anfrage abgelehnt": "Unsupported Codex request declined",
   "Codex fragte nach „{method}“. EmberDeck unterstützt das nicht und hat abgelehnt; im ursprünglichen Agenten prüfen.": "Codex asked for “{method}”. EmberDeck does not support this and declined; check in the original agent.",
   "Nur bestehende ChatGPT-Anmeldung erlaubt. API-Abrechnung ist in EmberDeck nicht aktiviert.": "Only an existing ChatGPT sign-in is allowed. API billing is not turned on in EmberDeck.",

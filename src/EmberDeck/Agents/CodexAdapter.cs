@@ -35,9 +35,13 @@ public sealed class CodexAdapter : IDisposable
     private DateTimeOffset? _limitsAt;
     public string Status { get; private set; } = "Nicht verbunden";
     public event Action? Changed;
-    public CodexAdapter(RequestBroker broker, NotificationCenter notifications, string? stateDirectory = null)
+    /// <summary>Started with --no-agents (AgentStart): the app server is never started, the status stays "Nicht verbunden".</summary>
+    private readonly bool _agentsOff;
+    public CodexAdapter(RequestBroker broker, NotificationCenter notifications, string? stateDirectory = null) : this(broker, notifications, stateDirectory, null, FindExecutable) { }
+    /// <summary>Tests: switched off or not (null: AgentStart.Off) and how the CLI is found.</summary>
+    internal CodexAdapter(RequestBroker broker, NotificationCenter notifications, string? stateDirectory, bool? agentsOff, Func<string?> findExecutable)
     {
-        this.broker = broker; this.notifications = notifications;
+        this.broker = broker; this.notifications = notifications; _agentsOff = agentsOff ?? AgentStart.Off; _executable = new(findExecutable, TimeSpan.FromMinutes(5));
         var root = stateDirectory ?? AppPaths.Root; Directory.CreateDirectory(root); _statePath = Path.Combine(root, "codex-managed.json");
         try
         {
@@ -76,7 +80,7 @@ public sealed class CodexAdapter : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Swallow("codex-find", ex); }
         return roots.Select(root => Path.Combine(root, "vendor", target, "codex", "codex.exe")).FirstOrDefault(File.Exists);
     }
-    private readonly ExecutableCache _executable = new(FindExecutable, TimeSpan.FromMinutes(5));
+    private readonly ExecutableCache _executable;
     /// <summary>Whether the Codex CLI was found (cached; <paramref name="renew"/> searches again).</summary>
     public bool Installed(bool renew = false) => _executable.Get(renew) != null;
     public JsonNode Snapshot()
@@ -85,6 +89,8 @@ public sealed class CodexAdapter : IDisposable
     }
     public async Task ConnectAsync()
     {
+        // Every way to the app server (start, check, task, archive) leads through here.
+        if (_agentsOff) throw AgentStart.Refusal();
         await _connectionGate.WaitAsync(_stop.Token);
         try
         {

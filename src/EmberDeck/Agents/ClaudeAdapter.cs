@@ -28,16 +28,21 @@ public sealed partial class ClaudeAdapter : IDisposable
     ], Environment.GetEnvironmentVariable("PATH"), "claude.exe");
     // The 2-second snapshot asks for the installation; the PATH is searched again at most every 5 minutes, on
     // "Aktualisieren" and when a start finds nothing.
-    private readonly ExecutableCache _executable = new(FindExecutable, TimeSpan.FromMinutes(5));
+    private readonly ExecutableCache _executable;
     /// <summary>"Claude-Limits automatisch aktualisieren" (setting, default off): only then do the host's automatic
     /// probes spend a request of the person's Claude plan; "Aktualisieren" always works.</summary>
     public bool AutoLimits { get; set; }
     /// <summary>"Jede Antwort beobachteter Claude-Sitzungen melden" (default off: only turns of a minute or longer).</summary>
     public bool NotifyEveryTurn { get => _telemetry.NotifyEveryTurn; set => _telemetry.NotifyEveryTurn = value; }
+    /// <summary>Started with --no-agents (AgentStart): no "claude auth status", no task, no limits request and no change
+    /// to Claude's settings; the status says "Nicht verbunden".</summary>
+    private readonly bool _agentsOff;
     public ClaudeAdapter(RequestBroker broker, NotificationCenter notifications) : this(broker, notifications, ObservationPipe) { }
-    internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe, string? approvalBridgePipe = null)
+    /// <param name="agentsOff">Tests: switched off or not (null: AgentStart.Off).</param>
+    /// <param name="findExecutable">Tests: how the CLI is found (null: the real search).</param>
+    internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe, string? approvalBridgePipe = null, bool? agentsOff = null, Func<string?>? findExecutable = null)
     {
-        _broker = broker; _telemetry = new(notifications);
+        _broker = broker; _telemetry = new(notifications); _agentsOff = agentsOff ?? AgentStart.Off; _executable = new(findExecutable ?? FindExecutable, TimeSpan.FromMinutes(5));
         _ = ListenAsync(_pipe, false); _ = ListenAsync(observationPipe, true);
         // Tests with their own observation channel get their own approval channel too.
         _ = ListenExternalAsync(approvalBridgePipe ?? (observationPipe == ObservationPipe ? ApprovalBridgePipe : observationPipe + ".Approve"));
@@ -48,7 +53,7 @@ public sealed partial class ClaudeAdapter : IDisposable
         lock (_gate) return JsonOptions.Node(new
         {
             installed, auth = _auth?.DeepClone(), account = _account?.DeepClone(), approvalsEnabled = _approvalsEnabled,
-            status = _observationEnabled ? "Lokale Hooks eingerichtet" : _auth?["loggedIn"]?.GetValue<bool>() == true ? "CLI angemeldet" : "CLI nicht angemeldet",
+            status = _agentsOff ? "Nicht verbunden" : _observationEnabled ? "Lokale Hooks eingerichtet" : _auth?["loggedIn"]?.GetValue<bool>() == true ? "CLI angemeldet" : "CLI nicht angemeldet",
             integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
             telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
             limitsProbing = Volatile.Read(ref _probing) == 1, limitsAuto = AutoLimits,
@@ -69,6 +74,7 @@ public sealed partial class ClaudeAdapter : IDisposable
     /// Removing the observation always removes it too.</param>
     public async Task<JsonNode> ConfigureObservationAsync(bool enabled, bool? approvals = null)
     {
+        if (_agentsOff) throw AgentStart.Refusal();
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", "Configure-Claude.ps1"), "-BridgeDirectory", Path.Combine(AppPaths.Root, "claude-bridge"), "-PipeName", ObservationPipe, "-ApprovalPipeName", ApprovalBridgePipe }) start.ArgumentList.Add(arg);
         if (!enabled) start.ArgumentList.Add("-Disable");
@@ -157,6 +163,7 @@ public sealed partial class ClaudeAdapter : IDisposable
     internal static bool AuthDue(DateTimeOffset now, DateTimeOffset checkedAt, bool lastFailed, bool force) => force || lastFailed || now - checkedAt >= AuthLifetime;
     public async Task RefreshAsync(bool force = false)
     {
+        if (_agentsOff) return;
         if (ReadObservationSettings(force))
         {
             try { await ConfigureObservationAsync(true); }
@@ -212,7 +219,8 @@ public sealed partial class ClaudeAdapter : IDisposable
 
     public string Launch(JsonNode args)
     {
-        var executable = _executable.Get() ?? _executable.Get(renew: true) ?? throw new FileNotFoundException("Claude Code ist nicht installiert.");
+        if (_agentsOff) throw AgentStart.Refusal();
+        var executable =_executable.Get() ?? _executable.Get(renew: true) ?? throw new FileNotFoundException("Claude Code ist nicht installiert.");
         var cwd = args["cwd"]?.GetValue<string>() ?? ""; var prompt = args["prompt"]?.GetValue<string>() ?? "";
         var model = args["model"]?.GetValue<string>() ?? "";
         var terminal = args["terminal"]?.GetValue<bool>() == true;
@@ -442,7 +450,7 @@ public sealed partial class ClaudeAdapter : IDisposable
     public async Task<bool> ProbeLimitsAsync(bool force = false)
     {
         // A --data-dir test copy (tests, showcase) never spends the person's Claude usage on this request.
-        if (AppPaths.TestCopy) return false;
+        if (AppPaths.TestCopy || _agentsOff) return false;
         // Automatic probes only with "Claude-Limits automatisch aktualisieren" (the host also asks only while a limits or
         // agent widget or the KI-Center is shown); "Aktualisieren" (force) always works.
         if (!force && !AutoLimits) return false;
