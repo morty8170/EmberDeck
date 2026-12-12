@@ -73,6 +73,8 @@ async function click(name: string) {
   await act(async () => { button!.click(); });
 }
 const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+// Dialogs are named by their title (aria-labelledby), as a screen reader reads them.
+const dialogName = (dialog: Element) => document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent ?? dialog.getAttribute("aria-label");
 const calls = (method: string) => run.mock.calls.filter(([m]) => m === method).length;
 
 describe("dock", () => {
@@ -95,7 +97,7 @@ describe("quit", () => {
     await click("EmberDeck beenden");
     expect(calls("window.close")).toBe(0);
     const dialog = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
-    expect(dialog.getAttribute("aria-label")).toBe("EmberDeck beenden?");
+    expect(dialogName(dialog)).toBe("EmberDeck beenden?");
     await later(0);
     expect(document.activeElement?.textContent).toBe("Abbrechen");
     await click("Beenden");
@@ -112,7 +114,7 @@ describe("quit", () => {
     await later(900);
     await click("Abbrechen");
     expect(calls("window.close")).toBe(0);
-    expect([...document.querySelectorAll('[role="dialog"]')].map((d) => d.getAttribute("aria-label"))).toEqual(["Dein EmberDeck"]);
+    expect([...document.querySelectorAll('[role="dialog"]')].map(dialogName)).toEqual(["Dein EmberDeck"]);
   });
 });
 

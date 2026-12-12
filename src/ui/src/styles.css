@@ -4291,7 +4291,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .settings-side { display: flex; flex-direction: column; gap: 14px; }
 .settings-side .settings-quick { margin: 0; }
 .settings-side .settings-actions { flex-direction: column; flex-wrap: nowrap; gap: 6px; margin: 0; }
-.settings-side .settings-actions button { width: 100%; justify-content: flex-start; text-align: left; padding-inline: 12px; }
+/* One line each in the 220 px column: "EmberDeck beenden" broke at text scale 1.2 (1280 × 720) and above; with the
+   smaller gap and padding it stays on one line up to 1.3 (measured in Edge with Segoe UI). */
+.settings-side .settings-actions button { width: 100%; justify-content: flex-start; text-align: left; padding-inline: 10px; gap: 6px; white-space: nowrap; }
 .settings-side .settings-tabs { max-height: none; overflow: visible; padding-right: 0; }
 /* Group headings of the sections (side list and tile overview). */
 .settings-group-title { margin: 14px 12px 2px; font-size: max(12px, calc(12px * var(--font-scale))); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

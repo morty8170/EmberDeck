@@ -28,6 +28,7 @@ import { Setup } from "./Setup";
 import { LoadErrorDialog } from "./Recovery";
 import { firstRunProfile } from "./state";
 import { Dialog } from "../dialogs";
+import { topOverlay } from "../overlayStack";
 
 const primary: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1 } as Monitor;
 const panel: Monitor = { id: "D2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 } as Monitor;
@@ -139,6 +140,26 @@ describe("other steps", () => {
     await render(setup());
     const tagline = container.querySelector(".preset-detail .preset-tagline");
     expect(tagline?.textContent).toBe("Uhr, Wetter, Musik, Leistung und Schnellzugriffe – ein guter Start für alles.");
+  });
+
+  it("lies in the modal stack: a dialog left open behind the setup no longer takes Escape", async () => {
+    // The real layers: setup 1500, dialogs 40 (styles.css / setup.css are not loaded in component tests).
+    const style = document.createElement("style");
+    style.textContent = ".setup { position: fixed; z-index: 1500; } .dialog-backdrop { position: fixed; z-index: 40; }";
+    document.head.append(style);
+    try {
+      setDeck("interests", [panel]);
+      const onClose = vi.fn();
+      const behind = (open: boolean) => <><Dialog title="Dein EmberDeck" onClose={onClose}><button>Innen</button></Dialog>{open && setup()}</>;
+      await render(behind(true));
+      expect(topOverlay()).toBe(container.querySelector(".setup"));
+      await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      expect(onClose).not.toHaveBeenCalled();
+      // Once the setup is closed, the dialog below answers again.
+      await render(behind(false));
+      await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally { style.remove(); }
   });
 
   it("show the coordinates only once a place is chosen", async () => {

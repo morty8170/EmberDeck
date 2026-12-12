@@ -18,6 +18,7 @@ import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
 import { useRadioGroup } from "../radioGroup";
+import { registerOverlay } from "../overlayStack";
 import { languages, msg, t } from "../i18n";
 import { useFpsPermit } from "../FpsPermit";
 
@@ -67,6 +68,10 @@ export function Setup({ onFinish, onCancelRerun }: {
   const { version, app } = useDeckStatus();
   const snapshot = useSnapshotOf("monitors", ...capabilityKeys);
   const heading = useRef<HTMLHeadingElement>(null);
+  // The setup is a modal layer too (overlayStack.ts): a dialog left open behind it (the settings, from which a re-run
+  // starts) no longer takes Tab and Escape, and a guide page opened from here lies above it.
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => frame.current ? registerOverlay(frame.current) : undefined, []);
   const o = profile.settings.onboarding ?? {};
   const path = o.path ?? "custom";
   const monitors = snapshot.monitors;
@@ -116,7 +121,7 @@ export function Setup({ onFinish, onCancelRerun }: {
     try { await beforeNext.current?.(); } finally { setAdvancing(false); }
     go(forward);
   };
-  return <div className={`setup ${finishing ? "finishing" : ""}`} role="dialog" aria-modal="true" aria-label={t("Einrichtung von EmberDeck")}>
+  return <div ref={frame} className={`setup ${finishing ? "finishing" : ""}`} role="dialog" aria-modal="true" aria-label={t("Einrichtung von EmberDeck")}>
     <div className="setup-frame">
       <header className="setup-head">
         <ProgressMark done={finishing ? steps.length : index} total={steps.length} finished={finishing} />
