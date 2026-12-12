@@ -9,6 +9,7 @@ import { labels, locale, msg, t } from "../i18n";
 import type { UpdateMode, UpdateState } from "../types";
 import { updateModes } from "../types";
 import { isAppControlMessage, openSecuritySettings } from "../security";
+import { HintCard } from "../HintCard";
 import { autoUpdateDelay, autoUpdateNote, releaseNotesBlocks, updateAvailable, updateModeOf, type NotesBlock } from "./updatePolicy";
 
 /** Release notes from GitHub (English Markdown) as plain text: headings, lists and paragraphs, no links or HTML. */
@@ -80,14 +81,14 @@ export function AutoUpdateCard({ latest, onLater, onInstall }: { latest: string;
     started.current = true;
     onInstall();
   }, [left, onInstall]);
-  return <div className="hint-card" role="dialog" aria-label={t("Update wird installiert")}>
+  return <HintCard label={t("Update wird installiert")} onDismiss={onLater}>
     <h2>{t("Update auf {latest}", { latest })}</h2>
     <p role="timer" aria-live="off">{t("EmberDeck installiert das Update in {seconds} s und startet danach neu. Einstellungen und Dashboards bleiben erhalten.", { seconds: left })}</p>
     <div className="hint-card-actions">
       <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
       <button className="primary-button" onClick={() => { if (!started.current) { started.current = true; onInstall(); } }}>{t("Jetzt aktualisieren")}</button>
     </div>
-  </div>;
+  </HintCard>;
 }
 
 /** Full-screen "installing" screen on the panel while an update is downloaded, checked and installed: the engine runs

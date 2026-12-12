@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private readonly GitHubService _github = new();
     private readonly SteamService _steam = new();
     private readonly SpotifyService _spotify = new();
+    private readonly CloseFlush _closeFlush = new();
     private DateTimeOffset _storageAt, _powerAt, _warningsAt;
     private SensorReading[] _lastSensors = [];
     private TrayService? _tray;
@@ -283,7 +284,9 @@ public partial class MainWindow : Window
     private IntPtr SessionHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int QueryEndSession = 0x0011, EndSession = 0x0016, DpiChanged = 0x02E0, DisplayChange = 0x007E;
-        if (message == QueryEndSession) { handled = true; return new IntPtr(1); }
+        // Windows signs out, restarts or an installer closes apps: the window is closed right after WM_ENDSESSION, with
+        // no time to wait. The interface saves what it still holds back already now (see CloseFlush).
+        if (message == QueryEndSession) { handled = true; Dispatcher.BeginInvoke(() => Emit("flush", null)); return new IntPtr(1); }
         // New scaling or resolution: check the full-screen bounds right away (after WPF has handled the message), not
         // only with the next update.
         if (message is DpiChanged or DisplayChange) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => KeepOnPanel());
@@ -689,6 +692,7 @@ public partial class MainWindow : Window
                 "icon.fromFile" => IconFromFile(args),
                 "notification.sound" => PlaySound(),
                 "profile.save" => SaveProfile(args),
+                "profile.flushed" => Flushed(),
                 "profile.export" => ExportProfile(args),
                 "profile.import" => ImportProfile(),
                 "background.pick" => await _backgrounds.PickAsync(this, args["kind"]?.GetValue<string>() ?? "image"),
@@ -1150,6 +1154,20 @@ public partial class MainWindow : Window
     }
     private object DragWindow() { try { DragMove(); } catch (InvalidOperationException) { } return true; }
     private object CloseWindow() { Close(); return true; }
+    /// <summary>Every close (quit button, tray icon, update or uninstaller, Alt+F4) first lets the interface save what it
+    /// still holds back: this close is cancelled, "flush" goes out, and the window closes on the answer
+    /// ("profile.flushed") or after 1.5 s (CloseFlush). Application.Shutdown (Windows signing out) ignores the cancel.</summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || !_closeFlush.Begin(!_closed && Browser.CoreWebView2 != null, out var wait)) return;
+        e.Cancel = true;
+        if (wait == null) return;
+        Emit("flush", null);
+        CloseAfterAsync(wait).Forget("close-flush");
+    }
+    private async Task CloseAfterAsync(Task wait) { await wait; if (!_closed) Close(); }
+    private object Flushed() { _closeFlush.Answered(); return true; }
 
     /// <summary>
     /// "EmberDeck vollständig entfernen": takes back, as the signed-in user, what EmberDeck changed (autostart, Claude

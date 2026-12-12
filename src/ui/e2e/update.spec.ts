@@ -58,7 +58,7 @@ test.describe("Updates", () => {
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await open(page, undefined);
-      const card = page.getByRole("dialog", { name: "Update wird installiert" });
+      const card = page.getByRole("region", { name: "Update wird installiert" });
       await expect(card).toContainText("Update auf 0.17.1");
       // Only after the card is on screen does the countdown run; a cold start may show it a moment later, so the
       // check allows a second or two of tolerance instead of exactly 30.
@@ -73,8 +73,8 @@ test.describe("Updates", () => {
 
       const later = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await open(later, "auto");
-      await later.getByRole("dialog", { name: "Update wird installiert" }).getByRole("button", { name: "Später" }).click();
-      await expect(later.getByRole("dialog", { name: "Update wird installiert" })).toHaveCount(0);
+      await later.getByRole("region", { name: "Update wird installiert" }).getByRole("button", { name: "Später" }).click();
+      await expect(later.getByRole("region", { name: "Update wird installiert" })).toHaveCount(0);
       await later.clock.fastForward(120_000);
       expect(await installs(later)).toBe(0);
     } finally { await browser.close(); }
@@ -86,20 +86,20 @@ test.describe("Updates", () => {
       const gaming = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await open(gaming, "auto", { game: true });
       await gaming.clock.fastForward(120_000);
-      await expect(gaming.getByRole("dialog", { name: "Update wird installiert" })).toHaveCount(0);
+      await expect(gaming.getByRole("region", { name: "Update wird installiert" })).toHaveCount(0);
       expect(await installs(gaming)).toBe(0);
 
       const manual = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await open(manual, "manual");
-      await expect(manual.getByRole("dialog", { name: "Update verfügbar" })).toBeVisible();
+      await expect(manual.getByRole("region", { name: "Update verfügbar" })).toBeVisible();
       await manual.clock.fastForward(120_000);
       expect(await installs(manual)).toBe(0);
-      await manual.getByRole("dialog", { name: "Update verfügbar" }).getByRole("button", { name: "Jetzt aktualisieren" }).click();
+      await manual.getByRole("region", { name: "Update verfügbar" }).getByRole("button", { name: "Jetzt aktualisieren" }).click();
       await expect.poll(() => installs(manual)).toBe(1);
 
       const english = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await open(english, "auto", { language: "en" });
-      const card = english.getByRole("dialog", { name: "Update is being installed" });
+      const card = english.getByRole("region", { name: "Update is being installed" });
       await expect(card).toContainText("Update to 0.17.1");
       await expect(card.getByRole("button", { name: "Later" })).toBeVisible();
       await expect(card.getByRole("button", { name: "Update now" })).toBeVisible();
@@ -115,8 +115,8 @@ test.describe("Updates", () => {
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
       await open(page, "auto", { fresh: true });
-      await expect(page.getByRole("dialog", { name: "Update wird installiert" })).toHaveCount(0);
-      const notice = page.getByRole("dialog", { name: "Update verfügbar" });
+      await expect(page.getByRole("region", { name: "Update wird installiert" })).toHaveCount(0);
+      const notice = page.getByRole("region", { name: "Update verfügbar" });
       await expect(notice).toContainText("Wird automatisch ab");
       await page.clock.fastForward(120_000);
       expect(await installs(page)).toBe(0);

@@ -255,7 +255,7 @@
 .style-card .style-preview .style-sample i { width: 10px; height: 10px; border-radius: 50%; background: var(--sw-accent); }
 .style-card strong { margin: 6px 4px 0; font-size: calc(15px * var(--font-scale)); }
 .style-card small { margin: 0 4px; line-height: 1.4; }
-.style-card .style-badge { position: absolute; top: 14px; right: 14px; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: #1a120b; font-size: 11px; font-weight: 700; }
+.style-card .style-badge { position: absolute; top: 14px; right: 14px; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink, #1a120b); font-size: 12px; font-weight: 700; }
 .style-card.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
 .accent-dots { display: flex; flex-wrap: wrap; gap: 10px; }
 .accent-dots button { width: 44px; height: 44px; border-radius: 50%; background: var(--dot); border: 3px solid transparent; box-shadow: inset 0 0 0 2px #ffffff40; }
@@ -322,11 +322,13 @@
 .app.reduce-motion :is(.mode-page, .dashboard > .grid-stack) { animation: none; }
 @media (prefers-reduced-motion: reduce) { .mode-page, .dashboard > .grid-stack { animation: none; } }
 /* Page dots (Start view with more than one page): they sit in the dock's top margin, so nothing moves.
-   The dot is drawn small; the touch area around it is larger. */
-.page-dots { flex: none; position: relative; z-index: 3; display: flex; justify-content: center; align-items: center; gap: 2px; height: calc(var(--card-gap, 12px) / 2); min-height: 6px; }
+   The dot is drawn small; each one has a 44 × 44 px touch area: 44 px wide, and from the 6 px row 21 px up into the
+   cards' outer margin and padding (controls start 19 to 31 px above the row in the demo layouts) and 17 px down over
+   the dock's top edge (before: 12 px). */
+.page-dots { flex: none; position: relative; z-index: 3; display: flex; justify-content: center; align-items: center; gap: 0; height: calc(var(--card-gap, 12px) / 2); min-height: 6px; }
 .app .page-dots + .deck-dock { margin-top: 0; }
-.page-dots button { position: relative; display: grid; place-items: center; width: 24px; height: 6px; padding: 0; border: 0; background: none; }
-.page-dots button::before { content: ""; position: absolute; inset: -12px -1px; }
+.page-dots button { position: relative; display: grid; place-items: center; width: 44px; height: 6px; padding: 0; border: 0; background: none; }
+.page-dots button::before { content: ""; position: absolute; inset: -21px 0 -17px; }
 .page-dots button::after { content: ""; width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 70%, transparent); transition: width .28s cubic-bezier(.2, .8, .2, 1), background-color .28s ease; }
 .page-dots button.active::after { width: 20px; background: var(--accent); }
 .page-dots button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; }

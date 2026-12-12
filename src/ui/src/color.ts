@@ -39,6 +39,23 @@ export function fromOklch(l: number, c: number, h: number): string {
   }
 }
 
+/** WCAG 2 contrast ratio of two opaque sRGB colours (1 to 21; AA asks 4.5 for normal text). */
+export function contrastRatio(a: Rgba, b: Rgba): number {
+  const y = ({ r, g, b: bl }: Rgba) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(bl);
+  const [hi, lo] = [y(a), y(b)].sort((p, q) => q - p);
+  return (hi + .05) / (lo + .05);
+}
+
+/** Text colour for labels on the accent (badges): the usual dark ink while it reaches WCAG AA (4.5:1), otherwise
+ * black or white, whichever reads better. Light themes darken the accent (readableAccent) so far that the dark ink
+ * fails (4.2:1 measured on Honigbär); one of black and white always reaches at least 4.58:1. */
+export function inkOnAccent(accent: string, ink = "#21160d"): string {
+  const bg = parseHex(accent), dark = parseHex(ink);
+  if (!bg || !dark || contrastRatio(bg, dark) >= 4.5) return ink;
+  const black = { r: 0, g: 0, b: 0, a: 1 }, white = { r: 255, g: 255, b: 255, a: 1 };
+  return contrastRatio(bg, black) >= contrastRatio(bg, white) ? "#000000" : "#ffffff";
+}
+
 /** The accent made readable on the theme's surfaces: darker on light themes, brighter on dark ones. */
 export function readableAccent(hex: string, scheme: "dark" | "light"): string {
   const parsed = parseHex(hex);

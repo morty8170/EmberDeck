@@ -4,13 +4,16 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { call, nativeAvailable, subscribe } from "./bridge";
+import { flushEvent } from "./exitFlush";
 import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
 import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
 import {
@@ -316,6 +319,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       clearInterval(health);
     };
   }, [toast, store]);
+  // The newest profile and the last one saved, for the save right before closing (see the "flush" handler below).
+  const present = useRef(history.present);
+  useLayoutEffect(() => { present.current = history.present; }, [history.present]);
+  const saved = useRef<Profile | null>(null);
   useEffect(() => {
     if (!autosaveAllowed({ ready, loadError, initError })) return;
     if (!saveFailed.current) setSaving(msg("Speichert …"));
@@ -330,6 +337,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
               "emberdeck-preview-profile",
               JSON.stringify(history.present),
             );
+          saved.current = history.present;
           saveFailed.current = false;
           setSaving(msg("Gespeichert"));
         } catch (error) {
@@ -395,6 +403,24 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const lang: Language = loaded ? profileLanguage ?? "de" : rememberedLanguage();
   if (activeLanguage() !== lang) setLanguage(lang);
   useEffect(() => { if (loaded) rememberLanguage(lang); }, [loaded, lang]);
+  // Closing (quit, tray, update, Windows signing out): the host asks for what still waits ("flush") and closes once
+  // the interface answers ("profile.flushed", at most 1.5 s later). Widgets with their own short delay write first,
+  // synchronously, then the newest profile is saved at once instead of after the autosave delay. With autosave off
+  // (a profile that could not be read) nothing is saved; the answer still comes, so closing is not held up.
+  useEffect(() => subscribe("flush", () => {
+    void (async () => {
+      try {
+        flushSync(() => { window.dispatchEvent(new Event(flushEvent)); });
+        const profile = present.current;
+        if (loaded && profile !== saved.current) {
+          validateProfile(profile);
+          await call("profile.save", profile);
+          saved.current = profile;
+        }
+      } catch { /* a failed save is shown by the autosave ("Nicht gespeichert"); closing goes on */ }
+      await call("profile.flushed").catch(() => undefined);
+    })();
+  }), [loaded]);
   const undoStep = useCallback(() => setHistory(undo), []);
   const restartStep = useCallback(() => setHistory(restartHistory), []);
   const redoStep = useCallback(() => setHistory(redo), []);

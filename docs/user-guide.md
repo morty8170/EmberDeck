@@ -31,7 +31,7 @@ things yourself (pages, shortcuts, widgets) stay as you wrote them.
 
 | View | What it shows |
 | --- | --- |
-| **Home** | Your own pages with widgets. Up to 12 pages; swipe left or right to change. |
+| **Home** | Your own pages with widgets. Up to 12 pages; swipe left or right to change, or tap a dot above the menu bar. |
 | **Gaming** | The running (or last played) game with its artwork, FPS with 1 % and 0.1 % lows, frame time, CPU, GPU and RAM, quick toggles and your library to start another game. |
 | **Media** | A large player for whatever plays in Windows, with a live spectrum, your music apps and the audio output. When nothing plays, it offers to continue the last track. |
 | **Development** | Codex and Claude Code side by side: current task, approvals waiting for you and usage limits. Only useful if you use these tools. |
@@ -324,9 +324,11 @@ opens them.
   icons**) instead of the taskbar. Click the icon to show or hide the deck; its menu offers **Show EmberDeck**
   (**EmberDeck anzeigen**) and **Quit EmberDeck** (**EmberDeck beenden**). **Minimise** (**Minimieren**) and the
   show/hide hotkey hide the deck there as well, and starting EmberDeck again brings it back. To keep a taskbar button,
-  turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**).
+  turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**). **Quit EmberDeck** in the settings asks
+  first (**Quit**, **Beenden**). Before it closes, EmberDeck saves a change made a moment ago (when Windows signs out,
+  as soon as Windows announces it).
 
-- **Touch:** targets are at least 56 pixels. Swipe down from the top edge for notifications and up from the menu bar
+- **Touch:** main controls are at least 56 pixels, small symbol buttons and the page dots at least 44. Swipe down from the top edge for notifications and up from the menu bar
   for the views. In full screen, Windows' own edge swipes are disabled on the panel. Touching the deck leaves your
   mouse pointer where it was, visible on the main monitor (**Mouse cursor stays on the main monitor**, on by default).
 - **Touch on the wrong screen:** Windows sometimes maps a touch panel to the main monitor. Use
