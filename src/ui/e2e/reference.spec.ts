@@ -183,7 +183,16 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await expect(page.getByRole("dialog")).toContainText("Testmeldung eins");
     await page.getByRole("button",{name:"Testmeldung eins löschen",exact:true}).click();
     await expect(page.getByRole("dialog")).not.toContainText("Testmeldung eins");
+    // Deleting all cannot be taken back: a confirmation window asks first and nothing is deleted before the yes.
+    const deleteAll = () => (window as any).fixtureCalls.filter((c:any)=>c.method==="notifications.delete"&&!c.args.id).length;
     await page.getByRole("button",{name:"Alle löschen",exact:true}).click();
+    const confirmAll = page.getByRole("dialog",{name:"Alle Mitteilungen löschen?",exact:true});
+    await expect(confirmAll).toBeVisible();
+    expect(await page.evaluate(deleteAll)).toBe(0);
+    await expect(page.getByRole("dialog",{name:"Mitteilungen",exact:true})).toContainText("Testmeldung zwei");
+    await confirmAll.getByRole("button",{name:"Alle löschen",exact:true}).click();
+    await expect(confirmAll).toHaveCount(0);
+    expect(await page.evaluate(deleteAll)).toBe(1);
     await expect(page.getByText("Noch keine Mitteilungen",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Schließen",exact:true}).click();
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
@@ -223,7 +232,8 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
     // Accent colours live on the Themes page (suggestions of the active theme).
     await page.getByRole("button",{name:"Themes",exact:true}).click();
-    await page.getByRole("radio",{name:"Akzent 5: Blau",exact:true}).click();
+    // The app's own swatches carry their exact names (colorName.ts): #7fbcff is "Hellblau".
+    await page.getByRole("radio",{name:"Akzent 5: Hellblau",exact:true}).click();
     await expect.poll(()=>page.locator(".app").evaluate(el=>getComputedStyle(el).getPropertyValue("--accent"))).toBe("#7fbcff");
     await page.getByRole("button",{name:"Hintergründe",exact:true}).click();
     await page.locator(".background-choice").filter({has:page.getByText("Seide",{exact:true})}).click();

@@ -2,8 +2,9 @@
 # with their own empty, temporary data folder (--data-dir), so the tests never read, change or restore the normal
 # profile in %LOCALAPPDATA%\EmberDeck:
 #   9223  dashboard tests (e2e/dashboard.spec.ts): the spec sets up the default dashboard and refuses a host that is
-#         not isolated
-#   9224  first-run tests (e2e/onboarding.spec.ts)
+#         not isolated. This host keeps the AI agents: two of its tests run real Codex turns.
+#   9224  first-run tests (e2e/onboarding.spec.ts), started with --no-agents (no Codex or Claude check with this PC's
+#         accounts; none of these tests needs an agent)
 # After a successful run the tested content is recorded for Publish-Release.ps1 (scripts/release/TestRecord.ps1).
 param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
@@ -31,7 +32,7 @@ try {
     }
     if (!$ready) { throw 'EmberDeck diagnostic WebView did not become ready.' }
     # Second host with an empty data folder for the first-run tests.
-    $onboardingProcess = Start-Process -FilePath $hostPath -ArgumentList '--inspect-ui=9224', "`"--data-dir=$onboardingData`"" -WindowStyle Hidden -PassThru
+    $onboardingProcess = Start-Process -FilePath $hostPath -ArgumentList '--inspect-ui=9224', "`"--data-dir=$onboardingData`"", '--no-agents' -WindowStyle Hidden -PassThru
     for ($attempt=0; $attempt -lt 40; $attempt++) {
         try { $null = Invoke-WebRequest -Uri 'http://127.0.0.1:9224/json/version' -TimeoutSec 1 -UseBasicParsing; break }
         catch { Start-Sleep -Milliseconds 250 }

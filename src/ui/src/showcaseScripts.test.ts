@@ -1,4 +1,4 @@
-// Showcase and check scripts (read as text, nothing is started): their test hosts run without the agents, their
+// Showcase, check and host UI test scripts (read as text, nothing is started): their test hosts run without the agents, their
 // temporary data folder is deleted only after the WebView2 processes have ended, and "-Only clip-…" picks one clip.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,5 +28,13 @@ describe("showcase scripts", () => {
     const capture = readFileSync(join(__dirname, "..", "showcase", "capture.showcase.ts"), "utf8");
     const clips = capture.slice(capture.indexOf('test("clips"'));
     expect(clips.split("\n")[2]).toContain('o.startsWith("clip-")');
+  });
+});
+
+describe("host UI tests (scripts/Test-UI.ps1)", () => {
+  it("start the first-run host without the agents", () => {
+    const starts = readFileSync(join(scripts, "..", "Test-UI.ps1"), "utf8").split("\n").filter((line) => line.includes("Start-Process -FilePath $hostPath"));
+    expect(starts).toHaveLength(2);
+    expect(starts.find((line) => line.includes("'--inspect-ui=9224'"))).toMatch(/'--no-agents'/);
   });
 });

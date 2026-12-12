@@ -86,9 +86,14 @@ test("reset everything keeps a backup profile and starts the setup again; skippi
   const slotsBefore = (await native<{ items: unknown[] }>("profiles.list")).items.length;
   await page.getByRole("button", { name: "Einstellungen", exact: true }).first().click();
   await page.locator('[data-tour="settings-tab-help"]').first().click();
-  const reset = page.getByRole("button", { name: /Alles zurücksetzen/ });
-  await reset.click();
-  await page.getByRole("button", { name: /Wirklich alles zurücksetzen/ }).click();
+  await page.getByRole("button", { name: "Alles zurücksetzen und neu einrichten", exact: true }).click();
+  // Irreversible, so a confirmation window asks first (ConfirmDialog); nothing is saved or reset before the yes.
+  const confirm = page.getByRole("dialog", { name: "Alles zurücksetzen?", exact: true });
+  await expect(confirm).toBeVisible();
+  expect((await native<{ items: unknown[] }>("profiles.list")).items.length).toBe(slotsBefore);
+  // The yes only works after a moment (a double tap cannot confirm); the click waits until it is armed.
+  await confirm.getByRole("button", { name: "Alles zurücksetzen und neu einrichten", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
   await expect(page.locator(".setup")).toBeVisible({ timeout: 5000 });
   expect((await native<{ items: unknown[] }>("profiles.list")).items.length).toBe(slotsBefore + 1);
   await page.getByRole("button", { name: "Später einrichten" }).click();
@@ -98,15 +103,21 @@ test("reset everything keeps a backup profile and starts the setup again; skippi
 });
 
 test("an unreadable profile is not overwritten and can be replaced on purpose", async () => {
-  // Valid for the host (version 1), invalid for the UI (raster must be 6 or 12).
-  const broken = await saved() as unknown as { settings: { columns: number } };
-  broken.settings.columns = 7;
+  // Valid for the host (version 1 with layouts), unreadable for the UI: without a settings object there is nothing
+  // to repair. A single wrong value (e.g. columns: 7) is no longer enough, because loading is tolerant and resets it
+  // to its default (repairProfile, see profileSafety.test.ts).
+  const broken = { ...(await saved()), settings: null };
   await native("profile.save", broken);
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "Profil konnte nicht gelesen werden" })).toBeVisible({ timeout: 20_000 });
+  const recovery = page.getByRole("dialog", { name: "Profil konnte nicht gelesen werden", exact: true });
+  await expect(recovery).toBeVisible({ timeout: 20_000 });
+  // A decision is needed: no close button, and Escape does not dismiss it.
+  await expect(recovery.getByRole("button", { name: "Schließen", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(recovery).toBeVisible();
   await page.waitForTimeout(1200);
-  expect(((await saved()) as unknown as { settings: { columns: number } }).settings.columns).toBe(7);
-  await page.getByRole("button", { name: "Neu einrichten" }).click();
+  expect((await native<{ profile: { settings: unknown } }>("init")).profile.settings).toBeNull();
+  await recovery.getByRole("button", { name: "Neu einrichten", exact: true }).click();
   await expect(page.locator(".setup")).toBeVisible();
   await settle();
   expect((await saved()).settings.onboarding?.step).toBe("welcome");

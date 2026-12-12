@@ -109,7 +109,9 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   the collector needs). CI attaches both, plus the test results, as the `test-results` artifact.
 - **Warnings** are errors in Release builds and in CI (`Directory.Build.props`); local Debug builds only warn.
 - `Test-UI.ps1` starts both hosts with their own temporary data folder; the dashboard tests set up the default
-  dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed.
+  dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed. The
+  first-run host also gets `--no-agents`; the dashboard host keeps the agents, because two of its tests run real
+  turns through the installed Codex (optional) with your account.
 - After a successful run, `Test-UI.ps1` and `Test-Installer.ps1` record which code they tested
   (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than the
   changelog, documentation, "what's new" and version numbers.
