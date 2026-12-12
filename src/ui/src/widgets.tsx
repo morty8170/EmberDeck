@@ -1235,6 +1235,8 @@ export function DiscordServerIcon({ size = 24 }: { size?: number }) {
 export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean; onOpen?: () => void } = {}) {
   const { run, update, toast } = useDeckActions();
   const profile = useProfile();
+  // While the card is shown the host checks Discord's voice state (besides its events) every 30 s.
+  useDemand("discord");
   const snapshot = useSnapshotOf("discord", "discordSpeaking");
   const discord = snapshot.discord;
   const [busy, setBusy] = useState(false);

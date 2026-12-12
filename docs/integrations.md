@@ -128,7 +128,9 @@ you create your own (free) Discord application once:
 3. In EmberDeck open **Settings → Integrations → Discord application**, paste both and choose
    **Connect Discord**. In the first-run setup, the fields appear when you open the guide on the Discord card.
 4. Keep the Discord desktop app running; EmberDeck connects to it on your PC within a few seconds, without a
-   restart.
+   restart. Afterwards Discord reports changes (channel, members, speaking, mute and deafen) by itself; EmberDeck
+   checks again every 30 seconds while something shows Discord, and at once when a Discord widget, the Discord view or
+   these settings open.
 
 **Guide and setup** on the Discord widget opens a guide page with these steps, the fields and the live status.
 
@@ -313,7 +315,9 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   EmberDeck runs without one (only the optional service reads the CPU package temperature). Without administrator
   rights many CPU clock and core temperature sensors also stay empty; the sensor choice marks them with "no value".
 - **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
-  PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics.
+  PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics. EmberDeck listens to them only while a
+  game runs (all three) or a program covers its screen in the foreground (only the kernel's events, enough to notice
+  an unknown full-screen game, which is therefore detected a few seconds after it starts); otherwise it counts none.
 - **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and
   performance counters), read and write speed from Windows' disk counters. Temperature and remaining life are
   currently only available when EmberDeck itself was started as administrator; the service of the installation for all

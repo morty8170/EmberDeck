@@ -7,6 +7,7 @@ import { BookOpen, Check, ExternalLink, Gamepad2, House, X } from "lucide-react"
 import { useDeckActions, useSnapshotOf } from "./DeckContext";
 import { DiscordLogo } from "./DeckIcons";
 import { DiscordApplicationFields } from "./dialogs";
+import { useDemand } from "./featureHooks";
 import { language, msg, t } from "./i18n";
 
 export type GuidePageTopic = "discord" | "ha" | "steamgriddb";
@@ -43,6 +44,8 @@ function Step({ index, title, done, children }: { index: number; title: string; 
 
 export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: () => void }) {
   const { run, toast } = useDeckActions();
+  // The Discord page shows the live connection status (the host checks Discord only while something shows it).
+  useDemand("discord", topic === "discord");
   const snapshot = useSnapshotOf("discord", "haStatus");
   const [status, setStatus] = useState<Status>();
   const [apiKey, setApiKey] = useState("");

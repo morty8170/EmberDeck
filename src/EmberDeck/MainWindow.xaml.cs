@@ -369,7 +369,14 @@ public partial class MainWindow : Window
             if (state["media"] is JsonNode playingNow) _music.Remember(playingNow); state["mediaLast"] = _music.Last;
             // Off the UI thread: frames may come from the EmberDeck service over a local pipe.
             var (running, fps) = await BoundedAsync("game", _gameRead is { IsCompleted: false } ? _gameRead
-                : _gameRead = Task.Run<(RunningGame?, FrameReading?)>(() => { var game = _games.Running(_fps.Presenting); return (game, game == null ? null : _fps.Measure(game.Pids)); }), (null, null));
+                : _gameRead = Task.Run<(RunningGame?, FrameReading?)>(() =>
+                {
+                    // Frames only while a game runs or a program covers its screen (GameService.Frames): no graphics
+                    // events and no question to the system service otherwise.
+                    var game = _games.Running(() => _fps.Presenting);
+                    _fps.Want(_games.Frames);
+                    return (game, game == null ? null : _fps.Measure(game.Pids));
+                }), (null, null));
             if (running != null) state["game"] = JsonOptions.Node(running.Info);
             state["fps"] = JsonOptions.Node(new { value = fps?.Fps, low1 = fps?.Low1, low01 = fps?.Low01, frameTime = fps?.FrameTime, frames = fps?.Frames.Select(f => Math.Round(f, 1)), status = _fps.Status, needsPermission = _fps.NeedsPermission, source = _fps.Source });
             state["discord"] = Try("discord", () => _discordConnection.Snapshot(), null);
@@ -381,7 +388,8 @@ public partial class MainWindow : Window
                 if (network != null) state["network"] = JsonOptions.Node(network);
                 else if (_snapshot["network"] is JsonNode lastNetwork && !Stale("network")) state["network"] = lastNetwork.DeepClone();
             }
-            if (!_discordProbe) ProbeDiscordAsync().Forget("discord-probe");
+            // Discord's voice state comes by events; it is read again only while something needs it (every 30 s).
+            if (!_discordProbe && HostSchedule.DiscordDue(_discordReadAt, DateTimeOffset.UtcNow, DiscordWanted())) ProbeDiscordAsync().Forget("discord-probe");
             var activity = await BoundedAsync("activity", _activityRead is { IsCompleted: false } ? _activityRead : _activityRead = Task.Run<object?>(ActivityService.Read), null);
             state["activity"] = activity == null ? _snapshot["activity"]?.DeepClone() : JsonOptions.Node(activity);
             if (Stale("activity")) state["activityStale"] = true;
@@ -499,6 +507,8 @@ public partial class MainWindow : Window
         // checks the agents at once (unless that just happened, e.g. on start).
         if (first) _ = Dispatcher.BeginInvoke(() => PollAsync().Forget("poll"));
         if (first && topic == "agents" && DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(10)) _ = Dispatcher.BeginInvoke(() => ConnectAgentsAsync(true).Forget("agents-connect"));
+        // Showing Discord reads its state at once (it may have started meanwhile) and pushes it.
+        if (first && topic == "discord") _ = Dispatcher.BeginInvoke(() => PushDiscordAsync().Forget("discord-push"));
         return true;
     }
     /// <summary>Opens a text channel in the Discord app itself (answering happens there).</summary>
@@ -654,6 +664,10 @@ public partial class MainWindow : Window
     }
     private async Task<object> ResumeMusicAsync() { var result = await _music.ResumeAsync(_media); PushMediaAsync().Forget("media-push"); return result; }
     private bool _discordPushing, _discordPushAgain;
+    private DateTimeOffset _discordReadAt;
+    /// <summary>Something shows Discord (demand "discord": widget, view, built widget, settings and status pages, the
+    /// automatic Discord view) or its text channels are on (mentions become notices).</summary>
+    private bool DiscordWanted() => _demand.Active("discord") || _discordConnection.TextEnabled;
     private async Task PushDiscordAsync()
     {
         if (_closed) return;
@@ -664,6 +678,7 @@ public partial class MainWindow : Window
             do
             {
                 _discordPushAgain = false;
+                _discordReadAt = DateTimeOffset.UtcNow;
                 var state = await _discordConnection.ReadAsync();
                 Patch(new JsonObject { ["discord"] = state, ["discordSpeaking"] = _discordConnection.Speaking() });
             } while (_discordPushAgain && !_closed);
@@ -671,9 +686,16 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("discord-push", ex); }
         finally { _discordPushing = false; }
     }
+    /// <summary>New or removed Discord application: connect (or show the new status) at once instead of with the next check.</summary>
+    private async Task<object> ConfigureDiscordAsync(JsonNode args)
+    {
+        var result = await _discordConnection.ConfigureAsync(args);
+        PushDiscordAsync().Forget("discord-push");
+        return result;
+    }
     private async Task ProbeDiscordAsync()
     {
-        _discordProbe = true;
+        _discordProbe = true; _discordReadAt = DateTimeOffset.UtcNow;
         try { await _discordConnection.ReadAsync(); }
         catch (Exception ex) { Log.Error("discord", ex); }
         finally { _discordProbe = false; }
@@ -775,7 +797,7 @@ public partial class MainWindow : Window
                 "system.open" => OpenSystem(args),
                 "system.keyboard" => OpenKeyboard(),
                 "discord.action" => await DiscordActionAsync(args),
-                "discord.configure" => await _discordConnection.ConfigureAsync(args),
+                "discord.configure" => await ConfigureDiscordAsync(args),
                 "games.configure" => await _games.ConfigureAsync(args),
                 "games.library" => await Task.Run(_games.Library),
                 "games.cover" => await Task.Run(() => _games.CoverAsync(args["id"]!.GetValue<string>())),

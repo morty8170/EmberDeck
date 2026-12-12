@@ -144,7 +144,7 @@ public sealed partial class DiscordConnection : IDisposable
         if (had) SpeakingChanged?.Invoke();
     }
 
-    private void OnEvent(string? evt, JsonNode? data)
+    internal void OnEvent(string? evt, JsonNode? data)
     {
         try
         {
@@ -164,7 +164,7 @@ public sealed partial class DiscordConnection : IDisposable
                     if (removed) SpeakingChanged?.Invoke();
                     VoiceChanged?.Invoke();
                     break;
-                case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_CHANNEL_SELECT":
+                case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_CHANNEL_SELECT" or "VOICE_SETTINGS_UPDATE":
                     VoiceChanged?.Invoke();
                     break;
                 case "MESSAGE_CREATE" or "MESSAGE_UPDATE" or "MESSAGE_DELETE":
@@ -459,6 +459,9 @@ public sealed partial class DiscordConnection : IDisposable
             _subscribedChannel = null; ClearSpeaking();
             try { await RequestAsync("SUBSCRIBE", new { }, "VOICE_CHANNEL_SELECT"); }
             catch (InvalidDataException ex) { Log.Error("discord-subscribe", ex); }
+            // Own mute and deafen come as an event too, so the state is read only on a change (or as a safety net).
+            try { await RequestAsync("SUBSCRIBE", new { }, "VOICE_SETTINGS_UPDATE"); }
+            catch (InvalidDataException ex) { Log.Error("discord-subscribe", ex); }
             _watchedText = null;
             if (_textGranted)
                 try { await RequestAsync("SUBSCRIBE", new { }, "NOTIFICATION_CREATE"); }
@@ -493,6 +496,8 @@ public sealed partial class DiscordConnection : IDisposable
             foreach (var key in _pending.Keys)
                 if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(ex is InvalidDataException known ? new InvalidDataException(known.Message) : new IOException("Discord hat die Verbindung geschlossen."));
             ClearSpeaking();
+            // Discord closed (or restarted): read again at once, so the deck shows it without waiting for the safety net.
+            VoiceChanged?.Invoke();
         }
     }
 

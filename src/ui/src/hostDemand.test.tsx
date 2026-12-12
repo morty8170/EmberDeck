@@ -24,7 +24,7 @@ vi.mock("./featureHooks", async (original) => ({
 }));
 
 import { defaultProfile, newWidget } from "./profile";
-import { WidgetContent } from "./widgets";
+import { DiscordWidget, WidgetContent } from "./widgets";
 
 const snapshot = (extra: Partial<Snapshot> = {}): Snapshot => ({
   sensors: [{ id: "windows/cpu/load", name: "CPU gesamt", group: "CPU", kind: "Load", unit: "%", value: 23 }],
@@ -50,6 +50,14 @@ async function render(node: ReactNode, snap: Snapshot) {
   deck.value = { profile: defaultProfile(), snapshot: snap, run: vi.fn(async () => undefined), update: vi.fn(), toast: vi.fn() };
   await act(async () => { root.render(<StrictMode>{node}</StrictMode>); });
 }
+
+describe("Discord card and the Discord demand", () => {
+  it("keeps Discord's voice state checked while the card is shown", async () => {
+    await render(<DiscordWidget />, snapshot({ discord: { ready: false, message: "Discord wird geprüft." } } as Partial<Snapshot>));
+    expect(demand.topics).toContain("discord");
+    expect(demand.topics).not.toContain("sensors");
+  });
+});
 
 describe("hardware card and the sensor demand", () => {
   it("asks the host for every sensor update while it is shown", async () => {

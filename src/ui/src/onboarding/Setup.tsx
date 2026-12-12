@@ -6,6 +6,7 @@ import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, Loader
 import { BackgroundArt } from "../Backgrounds";
 import { useDeck, useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
 import { DiscordApplicationFields, Toggle, WeatherLocation } from "../dialogs";
+import { useDemand } from "../featureHooks";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { applyScheme, applyStyle } from "../themes";
 import { resolveDecor, themePacks } from "../themePacks";
@@ -381,6 +382,8 @@ function HomeAssistantCard() {
 /** Discord needs an own (free) Discord application; the fields only appear when someone opens the guide. */
 function DiscordCard() {
   const { run } = useDeckActions();
+  // Shows whether Discord is connected right after it starts (the host checks Discord only while something shows it).
+  useDemand("discord");
   const snapshot = useSnapshotOf("discord");
   const ready = !!snapshot.discord?.ready;
   return <div className="integration-card">

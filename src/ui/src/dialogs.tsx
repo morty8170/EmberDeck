@@ -105,6 +105,7 @@ const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lau
 import { ActionPicker, CustomWidgetEditor } from "./CustomWidget";
 import { sampleCustom } from "./custom";
 import { sensorDisplaySeconds, sensorDisplaySteps } from "./sensorDisplay";
+import { useDemand } from "./featureHooks";
 import {BackgroundArt, backgroundCatalog, type BackgroundId} from "./Backgrounds";
 import {BrandMark} from "./Splash";
 import {resolveDecor} from "./themePacks";
@@ -1841,6 +1842,8 @@ const haTestScript = `emberdeck_test:
 type IntegrationStatus ={ games: { steamGridDb: boolean; invalidKey?: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
 function IntegrationSettings() {
   const { run, toast } = useDeckActions();
+  // The Discord status here stays current (the host checks Discord only while something shows it).
+  useDemand("discord");
   const snapshot = useSnapshotOf("discord");
   const [status, setStatus] = useState<IntegrationStatus>();
   const [busy, setBusy] = useState(false);

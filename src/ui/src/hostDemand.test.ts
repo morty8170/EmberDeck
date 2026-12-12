@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { demandsOf, type CustomWidget } from "./custom";
 import { sensorDisplayDue, sensorDisplaySeconds, sensorDisplaySteps } from "./sensorDisplay";
 import { applyDelta, emptySnapshot, normalizeSnapshot, setContractWarning } from "./snapshotStore";
+import { discordForAutoMode } from "./hostInterest";
+import { defaultProfile } from "./profile";
 
 const built = (...sources: NonNullable<CustomWidget["blocks"][number]["source"]>[]): CustomWidget =>
   ({ layout: "row", blocks: sources.map((source, i) => ({ id: `b${i}`, type: "value" as const, source })) });
@@ -18,6 +20,21 @@ describe("demand of built widgets", () => {
   it("keeps Discord checked only when a block shows Discord values", () => {
     expect(demandsOf(built({ kind: "discord", field: "members" }))).toEqual(["discord"]);
     expect(demandsOf(built({ kind: "media", field: "title" }))).toEqual([]);
+  });
+});
+
+describe("Discord for the automatic views", () => {
+  it("keeps Discord checked only while the automatic Discord view can apply", () => {
+    const settings = structuredClone(defaultProfile().settings);
+    settings.autoMode = true;
+    expect(discordForAutoMode(settings)).toBe(true);
+    settings.modeRules = { ...settings.modeRules, discordVoice: false } as typeof settings.modeRules;
+    expect(discordForAutoMode(settings)).toBe(false);
+    settings.modeRules = { ...settings.modeRules, discordVoice: true, disabled: ["discord"] } as typeof settings.modeRules;
+    expect(discordForAutoMode(settings)).toBe(false);
+    settings.modeRules = { ...settings.modeRules, disabled: [] } as typeof settings.modeRules;
+    settings.autoMode = false;
+    expect(discordForAutoMode(settings)).toBe(false);
   });
 });
 

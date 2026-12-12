@@ -7,6 +7,7 @@ import { hasNewsTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
 import { useDeck, useDeckActions, useDeckStatus, useProfile } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
+import { useDemand } from "../featureHooks";
 import { applyStyle } from "../themes";
 import type { Profile } from "../types";
 import { applyPreset, capabilitiesFrom, presetById } from "./presets";
@@ -31,6 +32,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const profile = useProfile();
   const { app, version } = useDeckStatus();
   const { snapshot } = useDeck();
+  // The connection check shows Discord's live status (the host checks Discord only while something shows it).
+  useDemand("discord");
   const online = useIntegrations();
   const onlineOn = online ? [
     online.spotify.connected && "Spotify", online.github.authenticated && "GitHub", online.steam.key && t("Steam-Freunde"),

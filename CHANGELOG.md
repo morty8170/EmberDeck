@@ -93,6 +93,14 @@ behaviour; a patch version (0.x.y) only fixes things.
   **Sensor status**, a built widget with a sensor); otherwise every 15 seconds, which keeps sensor warnings working.
 - Hardware widget: the interval is now **Show every** 2, 4, 6 or 10 seconds and says that it only changes the display,
   not the measuring; other stored values use the nearest step.
+- Discord (optional): the voice state comes from Discord's own events (channel, members, speaking, mute and deafen)
+  and is checked again every 30 seconds only while something shows Discord (Discord widget or view, a built widget
+  with Discord values, the Discord settings and status pages, the automatic Discord view, text channels), instead of
+  two requests every 2 seconds. Opening one of them checks at once; closing Discord shows at once.
+- FPS: EmberDeck counts graphics events only while a game runs (all sources) or a program covers its screen in the
+  foreground (only the kernel's events, enough to notice an unknown full-screen game). The EmberDeck service is no
+  longer asked every 2 seconds and can stop its own measurement while nothing runs full screen. An unknown full-screen
+  game is now detected a few seconds after it starts.
 
 - Daily backups are now the state at the end of each day you used EmberDeck (saved at the first save of the next day),
   not the state after the first change of a day; a damaged backup of that day is replaced.

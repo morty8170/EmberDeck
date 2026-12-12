@@ -68,6 +68,7 @@ import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
+import { discordForAutoMode } from "./hostInterest";
 import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
 import { autoTextScale, uid } from "./profile";
@@ -292,6 +293,8 @@ export default function App() {
   const widget = page.widgets.find((w) => w.id === widgetId);
   const activeRequest = requests.find((r) => r.key === requestKey);
   const pending = requests.filter((r) => !r.stale).length;
+  // The automatic Discord view needs the voice state, so the host keeps checking it while that rule can apply.
+  useDemand("discord", discordForAutoMode(profile.settings));
   useEffect(() => {
     if (editing) return;
     if (!profile.settings.autoMode) { if (manualActivity !== null) setManualActivity(null); return; }
