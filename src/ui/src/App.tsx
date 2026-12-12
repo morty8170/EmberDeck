@@ -1,22 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import {
-  Bell,
-  ShieldAlert,
-  Bot,
-  Check,
-  Gamepad2,
-  LayoutDashboard,
-  Activity,
-  Music2,
-  Plus,
-  Redo2,
-  RotateCcw,
-  Settings2,
-  Trash2,
-  Undo2,
-  Volume2,
-} from "lucide-react";
-import { useDeckActions, useDeckStatus, useHistory, useInbox, useSaving, useSnapshot } from "./DeckContext";
+import { LayoutDashboard, Plus, ShieldAlert, Trash2 } from "lucide-react";
+import { useDeckActions, useDeckStatus, useInbox, useProfile, useSnapshot } from "./DeckContext";
 import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
@@ -35,17 +19,15 @@ import {AutoUpdateCard, UpdateScreen} from "./onboarding/Updates";
 import {InitErrorDialog, LoadErrorDialog} from "./onboarding/Recovery";
 import {WidgetBoundary} from "./ErrorBoundary";
 import "./onboarding/setup.css";
-import {GlassSurface} from "./GlassSurface";
 import {ModePage} from "./ModePages";
 import { RequestDialog, StreamReturnButton } from "./AgentDialogs";
 import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { useTimerAlarms } from "./timerAlarm";
-import { dockLabels, dockPowerItems, type Mode, type Widget } from "./types";
-import { powerActions, usePowerTiles } from "./PowerWidget";
+import { type Mode, type Widget } from "./types";
+import { usePowerTiles } from "./PowerWidget";
 import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible } from "./oled";
-import { useDockIconsOnly } from "./dockFit";
-import { NotificationBanner, deleteWithUndo } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
+import { NotificationBanner, deleteWithUndo } from "./NotificationBanner";
 import { t, takeReopen } from "./i18n";
 import { GuidePage } from "./GuidePage";
 import { QuitDialog } from "./QuitDialog";
@@ -64,6 +46,8 @@ import { useCommunityOffer, useUpdateOffer } from "./shell/useOffers";
 import { CommunityCard, NewsCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { usePages } from "./shell/usePages";
+import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
+import { Dock } from "./shell/Dock";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -73,10 +57,8 @@ const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
 export default function App() {
-  const { undo, redo, run, toast, setEditing: setEditingHistory } = useDeckActions();
-  const history = useHistory();
-  const profile = history.present;
-  const saving = useSaving();
+  const { run, toast, setEditing: setEditingHistory } = useDeckActions();
+  const profile = useProfile();
   const { requests, notifications } = useInbox();
   const { ready, connected, version, loadError, initError } = useDeckStatus();
   // Live host data: App reads only the few values it shows or decides on; the widgets read their own parts. Handlers
@@ -115,12 +97,8 @@ export default function App() {
   // The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the first one).
   const [audioFrom, setAudioFrom] = useState<string | null>(null);
   const wallpaper = useRef<HTMLDivElement>(null);
-  const touch = useRef<{ x: number; y: number } | null>(null);
-  const swallowTap = useRef(0);
   // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
   const session = useEditSession(editing);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const edge = useRef<{ from: "top" | "bottom"; y: number } | null>(null);
   // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
   const shift = standbyShift(standbyTick, mode, profile.settings.reducedMotion);
@@ -133,6 +111,9 @@ export default function App() {
   useGlassQuality(ready, profile.settings.reducedTransparency);
   // The pages of the view shown, page changes and the editor's page buttons (shell/usePages.ts).
   const { pages, page, pageIndex: safePageIndex, pageSwipe, onLayout, goToPage, addPage, removePage, askRemovePage, confirmRemove } = usePages(profile, mode);
+  // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
+  const pageSwipeHandlers = usePageSwipe(!editing && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
+  const edgeSwipe = useEdgeSwipe(editing || !!panel, setPanel);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
   const onOpenWidget = useCallback((widget: Widget) => {
     const kind = widget.kind;
@@ -144,9 +125,6 @@ export default function App() {
     if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
   }, []);
   const onOpenPanel = useCallback((next: string) => setPanel(next as Panel), []);
-  // Menu bar: names only while all of them fit (dockFit.ts).
-  const dockRef = useRef<HTMLDivElement>(null);
-  const dockCompact = useDockIconsOnly(dockRef, `${editing}|${pages.length}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
   const widget = page.widgets.find((w) => w.id === widgetId);
   // Home Assistant: the host sends only the entities widgets show (and the calendars).
   useHaWatch(profile);
@@ -228,20 +206,9 @@ export default function App() {
       onPointerUpCapture={(event) => {
         if (event.pointerType === "touch" && nativeAvailable()) void call("cursor.touch").catch(() => undefined);
       }}
-      // Edge gestures: down from the top edge opens notifications, up from the dock opens the views. On the
-      // root element, because a swipe from the very edge starts in the app's outer padding, outside the
-      // workspace (Windows hands edge swipes to the full-screen window, see EdgeGestures in the host).
-      onTouchStart={(event) => {
-        const y = event.touches[0].clientY;
-        edge.current = editing || panel || event.touches.length > 1 ? null : y <= 56 ? { from: "top", y } : y >= window.innerHeight - 110 ? { from: "bottom", y } : null;
-      }}
-      onTouchEnd={(event) => {
-        const start = edge.current; edge.current = null;
-        if (!start) return;
-        const dy = event.changedTouches[0].clientY - start.y;
-        if (start.from === "top" && dy > 60) setPanel("notifications");
-        if (start.from === "bottom" && dy < -60) setPanel("views");
-      }}
+      // Edge gestures: down from the top edge opens notifications, up from the dock opens the views (shell/useSwipes.ts).
+      onTouchStart={edgeSwipe.onTouchStart}
+      onTouchEnd={edgeSwipe.onTouchEnd}
     >
       <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible} cover={mediaCover} scheme={scheme}/></div>
       <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}>
@@ -256,27 +223,11 @@ export default function App() {
         <main
           className="dashboard"
           data-swipe={pageSwipe}
-          // Swipe left/right between the pages of the Start view. It may start on a widget (most of a widget
-          // is buttons); only controls that move sideways themselves are left alone. A recognised swipe
-          // swallows the tap that would otherwise follow on the widget under the finger.
-          onTouchStart={(event) => {
-            if (editing || pages.length < 2 || event.touches.length > 1 ||
-              (event.target instanceof Element && event.target.closest("input,select,textarea,[role=slider],.np-track,.ui-resizable-handle,.gaming-library-list,.np-strip-list,.scroll-x")))
-              { touch.current = null; return; }
-            touch.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
-          }}
-          onTouchEnd={(event) => {
-            if (!touch.current) return;
-            const dx = event.changedTouches[0].clientX - touch.current.x,
-              dy = event.changedTouches[0].clientY - touch.current.y;
-            touch.current = null;
-            if (Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * .6) return;
-            swallowTap.current = Date.now();
-            goToPage(safePageIndex + (dx < 0 ? 1 : -1));
-          }}
-          onClickCapture={(event) => {
-            if (Date.now() - swallowTap.current < 450) { event.preventDefault(); event.stopPropagation(); swallowTap.current = 0; }
-          }}
+          // Swipe left/right between the pages of the Start view; a swipe swallows the tap that would follow
+          // on the widget under the finger (shell/useSwipes.ts).
+          onTouchStart={pageSwipeHandlers.onTouchStart}
+          onTouchEnd={pageSwipeHandlers.onTouchEnd}
+          onClickCapture={pageSwipeHandlers.onClickCapture}
         >
           {mode !== "standard" && !editing ? <WidgetBoundary key={mode}><StableModePage mode={mode} onOpen={onOpenPanel} /></WidgetBoundary> : <>
           <StableWidgetGrid
@@ -316,37 +267,9 @@ export default function App() {
         {pages.length>1&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
           {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
         </div>}
-          <GlassSurface ref={dockRef} className={`top-actions deck-dock glass-container${dockCompact ? " icons-only" : ""}`} role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
-            {editing ? <>
-              <span className={`save-status ${saving==="Nicht gespeichert"?"error":""}`}>{t(saving)}</span>
-              <button className="touch-action" aria-label={t("Rückgängig")} disabled={!history.past.length} onClick={undo}><Undo2 size={22}/></button>
-              <button className="touch-action" aria-label={t("Wiederholen")} disabled={!history.future.length} onClick={redo}><Redo2 size={22}/></button>
-              {/* Back to the Start pages as they were when editing began (second tap within 3.5 s confirms). */}
-              <button className={`touch-action ${confirmDiscard?"danger-action":""}`} aria-label={confirmDiscard?t("Alle Änderungen wirklich verwerfen"):t("Alle Änderungen dieser Bearbeitung verwerfen")}
-                disabled={!session.changed} onClick={()=>{ if (!confirmDiscard) { setConfirmDiscard(true); window.setTimeout(()=>setConfirmDiscard(false),3500); return; } setConfirmDiscard(false); session.discard(); }}>
-                <RotateCcw size={22}/><span>{confirmDiscard?t("Wirklich?"):t("Verwerfen")}</span></button>
-              <button className="touch-action" data-tour="add-widget" aria-label={t("Widget hinzufügen")} onClick={()=>setPanel("library")}><Plus size={23}/><span>Widget</span></button>
-              <button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pages.length>=12} onClick={addPage}><LayoutDashboard size={22}/><span>{t("Seite")}</span></button>
-              {pages.length>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
-                onClick={askRemovePage}>
-                <Trash2 size={22}/><span>{confirmRemove?t("Wirklich?"):t("Löschen")}</span></button>}
-              <button className="touch-action primary-action" aria-label={t("Fertig")} onClick={()=>setEditing(false)}><Check size={23}/><span>{t("Fertig")}</span></button>
-            </> : profile.settings.dockItems.map(item => {
-              const icons = { views: LayoutDashboard, audio: Volume2, agents: Bot, notifications: Bell,
-                settings: Settings2, media: Music2, discord: DiscordLogo, hardware: Activity, shortcuts: Gamepad2,
-                lock: powerActions.lock.icon, sleep: powerActions.sleep.icon, restart: powerActions.restart.icon, shutdown: powerActions.shutdown.icon };
-              const Icon = icons[item];
-              const power = (dockPowerItems as readonly string[]).includes(item);
-              return <button key={item} className={`touch-action${power ? ` dock-power power-${item}` : ""}`} aria-label={dockLabels[item]}
-                aria-expanded={power ? undefined : panel === item} onClick={() => power ? startPower(item as typeof dockPowerItems[number]) : setPanel(item as Panel)}>
-                <Icon size={23}/><span>{dockLabels[item]}</span>
-                {item === "agents" && pending > 0 && <span className="badge">{pending}</span>}
-                {item === "notifications" && notifications.some(n => !n.read) && <span className="unread-dot"/>}
-                {/* Saving fails (full disk, rights): stays visible until a save works again, not only while editing. */}
-                {item === "settings" && saving === "Nicht gespeichert" && <span className="badge save-failed" role="status" title={t("Nicht gespeichert")} aria-label={t("Nicht gespeichert")}>!</span>}
-              </button>;
-            })}
-          </GlassSurface>
+        {/* Menu bar, or the layout editor's tools while editing (shell/Dock.tsx). */}
+        <Dock editing={editing} panel={panel} onPanel={setPanel} onDone={() => setEditing(false)} pageCount={pages.length}
+          onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending} />
       </div>
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
