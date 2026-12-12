@@ -64,6 +64,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   signed-in user.
 - The uninstaller now closes a running EmberDeck of this installation first, so no program file stays in use and the
   taskbar setting is not changed again afterwards.
+- When updating, the setup's options no longer show a **Desktop shortcut** tick that had no effect, and they explain
+  why the installation type is locked and how to switch (uninstall first, your settings stay).
+- The setup's PawnIO tick and the uninstaller's final message now say that the PawnIO driver stays when EmberDeck is
+  removed; the final message also explains how to leave the Windows group *Performance Log Users* after unlocking FPS.
+- The setup orders versions like the update check, so a pre-release counts as older than the final version of the same
+  number.
 
 ### Security
 
@@ -79,6 +85,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   setup's WebView2 download has a size limit and its temporary folder is removed also after a failure, and a leftover
   empty WebView2 registry entry no longer counts as installed. An installed pre-release counts as older than the final
   version of the same number.
+- The setup checks the signer of the WebView2 and PawnIO downloads by the certificate's name attributes instead of
+  splitting its subject text, so a crafted organisation name with commas cannot pass as Microsoft or the PawnIO author.
+- EmberDeck only stores Windows credentials under the names the uninstaller knows, so "delete my data" always removes
+  all of them.
 
 ## [0.25.2] - 2026-12-12
 

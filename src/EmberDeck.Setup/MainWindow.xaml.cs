@@ -86,8 +86,10 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(CurrentUser, CurrentUserTitle.Text);
         CurrentUserText.Text = L.T("Ohne Adminrechte. Die CPU-Temperatur fehlt dann; FPS lassen sich später einmal freischalten.",
             "Without admin rights. The CPU temperature is then missing; FPS can be enabled once later.");
-        PawnIoText.Text = L.T("Treiber für die CPU-Temperatur mitinstallieren (PawnIO, signiert, wird geprüft geladen)",
-            "Also install the driver for the CPU temperature (PawnIO, signed, downloaded and verified)");
+        ScopeLockedText.Text = L.T("Wechsel: erst unter Einstellungen → Apps deinstallieren (Einstellungen und Dashboards bleiben), dann neu installieren.",
+            "To switch: first uninstall under Settings → Apps (your settings and dashboards stay), then install again.");
+        PawnIoText.Text = L.T("Treiber für die CPU-Temperatur mitinstallieren (PawnIO, signiert, wird geprüft geladen; bleibt beim Entfernen von EmberDeck erhalten)",
+            "Also install the driver for the CPU temperature (PawnIO, signed, downloaded and verified; stays when EmberDeck is removed)");
         AutomationProperties.SetName(PawnIoBox, L.T("Treiber für die CPU-Temperatur mitinstallieren", "Also install the driver for the CPU temperature"));
         PawnIoBox.ToolTip = L.T("PawnIO: offizieller, signierter Treiber. Setup lädt genau diese Version, prüft Prüfsumme und Signatur und installiert sie. Bleibt beim Entfernen von EmberDeck erhalten.",
             "PawnIO: official, signed driver. Setup downloads exactly this version, checks its checksum and signature and installs it. It stays when EmberDeck is removed.");
@@ -193,8 +195,10 @@ public partial class MainWindow : Window
         CurrentUser.IsEnabled = _existing == null;
         if (!_directoryTouched) FolderBox.Text = _existing?.Location is { Length: > 0 } location ? location : Engine.DefaultDirectory(AllUsers.IsChecked == true, _payload.Title);
         FolderBox.IsEnabled = _existing == null;
-        // An update keeps the update mode from the settings; only a new installation asks.
-        UpdatesBox.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;
+        ScopeLockedText.Visibility = _existing != null ? Visibility.Visible : Visibility.Collapsed;
+        // An update keeps the update mode from the settings and the shortcuts of the installation (the engine passes no
+        // tasks for an update); only a new installation asks.
+        UpdatesBox.Visibility = DesktopBox.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;
         if (_existing != null)
         {
             var newer = CompareVersions(_existing.Version, _payload.Version);
@@ -266,7 +270,8 @@ public partial class MainWindow : Window
     }
 
     private static string Format(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB" : $"{bytes / (double)(1 << 20):0} MB";
-    private static int CompareVersions(string a, string b) => Version.TryParse(a, out var x) && Version.TryParse(b, out var y) ? x.CompareTo(y) : 0;
+    /// <summary>SemVer order (pre-releases before the release of the same core); 0 when one of them is not a version.</summary>
+    private static int CompareVersions(string a, string b) => SemVer.Compare(a, b) ?? 0;
 
     /* ---------------- events ---------------- */
     private void OnDrag(object sender, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); }

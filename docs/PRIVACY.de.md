@@ -118,4 +118,8 @@ das Update angekommen ist; davon wird nichts gesendet.
   EmberDeck entfernt. Ohne „Ja“ (und bei stiller Deinstallation) bleiben sie für eine spätere Neuinstallation erhalten.
   Läuft der Deinstaller mit dem Kennwort eines anderen Administratorkontos, räumt er dessen Profil auf, nicht deins;
   „Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen“ räumt als du auf (wahlweise samt Einstellungen,
-  Dashboards und Zugangsdaten) und startet danach den Deinstaller.
+  Dashboards und Zugangsdaten) und startet danach den Deinstaller. Zwei Systemänderungen bleiben bewusst (die
+  Abschlussmeldung des Deinstallers nennt sie): der PawnIO-Treiber, falls das Setup ihn installiert hat, und die
+  Mitgliedschaft deines Kontos in der Windows-Gruppe „Leistungsprotokollbenutzer“, falls du FPS freigeschaltet hast.
+  Die Gruppe verlässt du in der „Computerverwaltung → Lokale Benutzer und Gruppen“ oder in PowerShell als Administrator
+  mit `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>`.

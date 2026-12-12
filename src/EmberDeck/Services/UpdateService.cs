@@ -499,15 +499,9 @@ public sealed class UpdateService : IDisposable
         return System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d{1,4}\.\d{1,4}\.\d{1,4}$");
     }
     /// <summary>SemVer order of a stable release against the running version: a higher X.Y.Z is newer, and with the same
-    /// core a release is newer than a pre-release ("0.26.0" after "0.26.0-beta.1"); build metadata (+…) does not count.</summary>
-    internal static bool IsNewer(string candidate, string current)
-    {
-        var withoutBuild = current.Split('+')[0];
-        var dash = withoutBuild.IndexOf('-');
-        var core = dash < 0 ? withoutBuild : withoutBuild[..dash];
-        if (!Version.TryParse(candidate, out var a) || !Version.TryParse(core, out var b)) return false;
-        return a > b || (a == b && dash >= 0 && !candidate.Contains('-'));
-    }
+    /// core a release is newer than a pre-release ("0.26.0" after "0.26.0-beta.1"); build metadata (+…) does not count.
+    /// Only stable candidates count (the callers check TryVersion as well); the order is the shared one of the setup.</summary>
+    internal static bool IsNewer(string candidate, string current) => SemVer.IsStable(candidate) && SemVer.Compare(candidate, current) > 0;
 
     private void Set(string status, int? progress = null) { _status = status; _progress = progress; if (status != "error") _error = null; Changed?.Invoke(); }
     private void Fail(string message) { _status = _latest != null && IsNewer(_latest, _current) ? "available" : "error"; _error = message; _progress = null; Changed?.Invoke(); }

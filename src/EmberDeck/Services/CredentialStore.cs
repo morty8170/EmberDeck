@@ -17,6 +17,9 @@ public static class CredentialStore
 
     public static void Write(string name, string value)
     {
+        // Only the names in Own: the uninstaller and "remove EmberDeck completely" delete exactly that list.
+        if (!Own.Contains(name, StringComparer.Ordinal)) throw new ArgumentException("Unbekannter Name für Zugangsdaten.", nameof(name));
+
         byte[] data = Encoding.UTF8.GetBytes(value);
         if (data.Length is < 1 or > 2560) throw new InvalidDataException("Zugangsdaten sind leer oder zu lang.");
         var pointer = Marshal.AllocHGlobal(data.Length);

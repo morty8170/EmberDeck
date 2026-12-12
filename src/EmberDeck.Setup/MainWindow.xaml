@@ -63,6 +63,8 @@
           <RadioButton x:Name="CurrentUser" Style="{StaticResource Choice}" GroupName="Scope" Checked="OnScope" AutomationProperties.Name="Nur für mich">
             <StackPanel><TextBlock x:Name="CurrentUserTitle" Text="Nur für mich" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="CurrentUserText" Style="{StaticResource Body}" FontSize="13" Text="Ohne Adminrechte. Die CPU-Temperatur fehlt dann; FPS lassen sich später einmal freischalten."/></StackPanel>
           </RadioButton>
+          <!-- With an existing installation the choice is locked (otherwise two copies); this says how to switch. -->
+          <TextBlock x:Name="ScopeLockedText" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,0,0,8" Visibility="Collapsed"/>
           <CheckBox x:Name="PawnIoBox" Style="{StaticResource Check}" IsChecked="True" Visibility="Collapsed" AutomationProperties.Name="Treiber für die CPU-Temperatur mitinstallieren"
                     ToolTip="PawnIO: offizieller, signierter Treiber. Setup lädt genau diese Version, prüft Prüfsumme und Signatur und installiert sie. Bleibt beim Entfernen von EmberDeck erhalten.">
             <TextBlock x:Name="PawnIoText" TextWrapping="Wrap" Text="Treiber für die CPU-Temperatur mitinstallieren (PawnIO, signiert, wird geprüft geladen)"/>

@@ -122,20 +122,89 @@ public sealed class SetupEngineTests
     [InlineData("CN=namazso.eu.evil, O=namazso, C=HU", false)]
     [InlineData("CN=namazso.eu, O=namazso fake, C=HU", false)]
     [InlineData("CN=Microsoft Corporation, O=Microsoft Corporation, C=US", false)]
-    public void PawnIoMustBeSignedByItsAuthorExactly(string subject, bool expected) => Assert.Equal(expected, PawnIoDriver.NamazsoSubject(subject));
+    [InlineData("CN=Evil, O=\"Evil, O=namazso, CN=namazso.eu, X=\"", false)]
+    public void PawnIoMustBeSignedByItsAuthorExactly(string subject, bool expected)
+    {
+        using var certificate = Certificate(subject);
+        Assert.Equal(expected, PawnIoDriver.NamazsoSigner(certificate));
+    }
+
+    /// <summary>A throw-away self-signed certificate with exactly this subject (only its name attributes are read).</summary>
+    private static System.Security.Cryptography.X509Certificates.X509Certificate2 Certificate(string subject)
+    {
+        using var key = System.Security.Cryptography.ECDsa.Create();
+        var request = new System.Security.Cryptography.X509Certificates.CertificateRequest(new System.Security.Cryptography.X509Certificates.X500DistinguishedName(subject), key, System.Security.Cryptography.HashAlgorithmName.SHA256);
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(5));
+    }
 
     [Fact]
     public void UninstallRemovesEveryCredentialTheAppWrites()
     {
-        // "Delete settings and credentials" on uninstall has to know every "EmberDeck/<name>" entry the host stores.
+        // "Delete settings and credentials" on uninstall has to know every "EmberDeck/<name>" entry the host stores; the
+        // host can only write names of that one list (CredentialStore.Own), also names built at run time.
         var root = RepositoryRoot();
         var iss = File.ReadAllText(Path.Combine(root, "installer", "EmberDeck.iss"));
-        var names = Directory.GetFiles(Path.Combine(root, "src", "EmberDeck"), "*.cs", SearchOption.AllDirectories)
+        Assert.Contains("github-token", EmberDeck.Services.CredentialStore.Own);
+        foreach (var name in EmberDeck.Services.CredentialStore.Own) Assert.Contains($"/delete:EmberDeck/{name}'", iss);
+        var literals = Directory.GetFiles(Path.Combine(root, "src", "EmberDeck"), "*.cs", SearchOption.AllDirectories)
             .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), "CredentialStore\\.Write\\(\"([a-z0-9-]+)\"").Select(m => m.Groups[1].Value))
             .Distinct().ToArray();
-        Assert.Contains("github-token", names);
-        foreach (var name in names) Assert.Contains($"/delete:EmberDeck/{name}'", iss);
+        foreach (var name in literals) Assert.Contains(name, EmberDeck.Services.CredentialStore.Own);
     }
+
+    [Fact]
+    public void SetupAndUninstallerSayWhatStaysAndHowToSwitch()
+    {
+        // Structural check of the WPF front end (.NET Framework, not loadable here) and the Inno messages.
+        var root = RepositoryRoot();
+        var window = File.ReadAllText(Path.Combine(root, "src", "EmberDeck.Setup", "MainWindow.xaml.cs"));
+        // An update passes no tasks to the engine: the desktop tick is hidden like the update tick.
+        Assert.Contains("UpdatesBox.Visibility = DesktopBox.Visibility = _existing == null ? Visibility.Visible : Visibility.Collapsed;", window);
+        // The locked choice says how to switch between "for all users" and "just for me".
+        Assert.Contains("ScopeLockedText.Visibility = _existing != null ? Visibility.Visible : Visibility.Collapsed;", window);
+        Assert.Contains("x:Name=\"ScopeLockedText\"", File.ReadAllText(Path.Combine(root, "src", "EmberDeck.Setup", "MainWindow.xaml")));
+        // The driver tick itself says that PawnIO stays.
+        Assert.Contains("bleibt beim Entfernen von EmberDeck erhalten)\",", window);
+        Assert.Contains("stays when EmberDeck is removed)\");", window);
+        var iss = File.ReadAllText(Path.Combine(root, "installer", "EmberDeck.iss"));
+        foreach (var language in new[] { "english", "german" })
+        {
+            var line = iss.Split('\n').Single(l => l.StartsWith(language + ".UninstalledAll=", StringComparison.Ordinal));
+            Assert.Contains("PawnIO", line);
+            Assert.Contains("Remove-LocalGroupMember -SID S-1-5-32-559", line);
+        }
+    }
+
+    [Fact]
+    public void OnlyListedCredentialNamesCanBeWritten()
+    {
+        // Refused before anything reaches the Windows credential store.
+        var refused = Assert.Throws<ArgumentException>(() => EmberDeck.Services.CredentialStore.Write("not-listed-key", "value"));
+        Assert.DoesNotContain("value", refused.Message);
+    }
+
+    [Theory]
+    [InlineData("0.25.2", "0.25.10", -1)]
+    [InlineData("0.26.0", "0.26.0-beta.1", 1)]
+    [InlineData("0.26.0-beta.2", "0.26.0-beta.10", -1)]
+    [InlineData("0.26.0-alpha", "0.26.0-alpha.1", -1)]
+    [InlineData("0.26.0-1", "0.26.0-alpha", -1)]
+    [InlineData("1.0.0+build.5", "1.0.0", 0)]
+    [InlineData("v1.2.3", "1.2.3", 0)]
+    public void SetupAndUpdaterOrderVersionsBySemVer(string a, string b, int expected)
+    {
+        Assert.Equal(expected, Math.Sign(EmberDeck.Services.SemVer.Compare(a, b)!.Value));
+        Assert.Equal(-expected, Math.Sign(EmberDeck.Services.SemVer.Compare(b, a)!.Value));
+    }
+
+    [Theory]
+    [InlineData("1.2")]
+    [InlineData("1.2.3.4")]
+    [InlineData("1.2.x")]
+    [InlineData("1.2.3-")]
+    [InlineData("1.2.3-beta..1")]
+    [InlineData("")]
+    public void NotAVersionHasNoOrder(string text) => Assert.Null(EmberDeck.Services.SemVer.Compare(text, "1.0.0"));
 
     private static string RepositoryRoot()
     {
@@ -149,7 +218,13 @@ public sealed class SetupEngineTests
     [InlineData("CN=Microsoft Corporation, O=Microsoft Corporation Fake, L=Redmond, C=US", false)]
     [InlineData("CN=Contoso, O=Microsoft Corporation Ltd, C=US", false)]
     [InlineData("CN=Example, OU=O=Microsoft Corporation, C=US", false)]
-    public void WebView2DownloadMustBeSignedByMicrosoftExactly(string subject, bool expected) => Assert.Equal(expected, Engine.MicrosoftSubject(subject));
+    // One quoted organisation that contains the text of both attributes: passed the old comma split of the subject.
+    [InlineData("CN=Contoso, O=\"Contoso, O=Microsoft Corporation, CN=Microsoft Corporation, X=\", C=US", false)]
+    public void WebView2DownloadMustBeSignedByMicrosoftExactly(string subject, bool expected)
+    {
+        using var certificate = Certificate(subject);
+        Assert.Equal(expected, Engine.MicrosoftSigner(certificate));
+    }
 
     [Theory]
     [InlineData(4551, true)]  // Smart App Control / App Control for Business

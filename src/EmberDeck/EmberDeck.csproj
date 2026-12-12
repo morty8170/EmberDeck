@@ -10,6 +10,8 @@
     <Compile Include="..\Shared\FpsProtocol.cs" Link="Services\FpsProtocol.cs" />
     <!-- Shared with the setup. System.Management comes with LibreHardwareMonitorLib (no extra package). -->
     <Compile Include="..\Shared\WindowsProtection.cs" Link="Services\WindowsProtection.cs" />
+    <!-- Version order, shared with the setup. -->
+    <Compile Include="..\Shared\SemVer.cs" Link="Services\SemVer.cs" />
     <Resource Include="Assets\EmberDeck.ico" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />

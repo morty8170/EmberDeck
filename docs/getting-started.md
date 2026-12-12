@@ -51,7 +51,9 @@ ways to install:
 | **Just for me** (under **Options**) | Installs to your user folder without administrator rights. No service: the CPU temperature is not available, and FPS need a one-time unlock that takes effect after you sign in to Windows again. | You cannot or do not want to use administrator rights. |
 
 Under **Options** you can also pick the folder, add a desktop shortcut or autostart, and untick **Install updates
-automatically** if EmberDeck should only report new versions (see [Updating](#updating)).
+automatically** if EmberDeck should only report new versions (see [Updating](#updating)). When EmberDeck is already
+installed, the setup keeps its type and folder (and the shortcuts and update mode); to switch between **For all users**
+and **Just for me**, uninstall first (your settings and dashboards stay) and install again.
 
 While it installs, **Cancel** (**Abbrechen**) stops the setup. A new installation can be cancelled until all files are
 copied, and the files copied so far are removed again. An update or repair can be cancelled until it starts replacing
@@ -141,3 +143,9 @@ always removes EmberDeck's Claude Code hooks and asks whether to delete your set
 credentials as well. If you say no (or uninstall silently), they stay in `%LOCALAPPDATA%\EmberDeck` for a later
 reinstall. If Windows asks for the password of another administrator account, that uninstaller works in the other
 account's profile; use the way through **Help & info** then.
+
+Two things stay on purpose, and the uninstaller's final message names them: the PawnIO driver for the CPU temperature,
+if the setup installed it (other hardware tools use it too; remove it under **Settings → Apps** if you no longer need
+it), and, if you unlocked FPS for your account, its membership in the Windows group *Performance Log Users*. To leave
+that group, use **Computer Management → Local Users and Groups**, or run
+`Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator.

@@ -73,6 +73,10 @@ SignedUninstaller=yes
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+[Messages]
+; The uninstaller's final message also names the two changes that stay on purpose and how to undo them.
+english.UninstalledAll=%1 was removed from your computer.%n%nStays on purpose: the PawnIO driver for the CPU temperature, if it was installed (other hardware tools use it too; remove it under Settings > Apps if you no longer need it). If you unlocked FPS for your account, it also stays in the Windows group "Performance Log Users": remove it under Computer Management > Local Users and Groups, or in PowerShell as administrator with Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>.
+german.UninstalledAll=%1 wurde von diesem Computer entfernt.%n%nBewusst erhalten bleibt der PawnIO-Treiber für die CPU-Temperatur, falls er installiert wurde (auch andere Hardware-Programme nutzen ihn; bei Bedarf unter Einstellungen > Apps entfernen). Wenn du FPS für dein Konto freigeschaltet hast, bleibt es außerdem in der Windows-Gruppe "Leistungsprotokollbenutzer": in der Computerverwaltung > Lokale Benutzer und Gruppen entfernen oder in PowerShell als Administrator mit Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>.
 [CustomMessages]
 ; LangCode goes to EmberDeck's first start (--language), so its own setup opens in the same language.
 english.LangCode=en

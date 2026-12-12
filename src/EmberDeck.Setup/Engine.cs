@@ -135,16 +135,15 @@ public static class PawnIoDriver
     internal static FileStream? Verify(string path, string sha256 = Sha256, long size = Size, bool checkSignature = true)
     {
         var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (locked.Length == size && Engine.Sha256(locked) == sha256 && (!checkSignature || Engine.SignedBy(path, NamazsoSubject))) return locked;
+        if (locked.Length == size && Engine.Sha256(locked) == sha256 && (!checkSignature || Engine.SignedBy(path, NamazsoSigner))) return locked;
         locked.Dispose();
         return null;
     }
 
-    internal static bool NamazsoSubject(string subject)
-    {
-        var parts = subject.Split(',').Select(p => p.Trim()).ToArray();
-        return parts.Contains("O=namazso", StringComparer.Ordinal) && parts.Contains("CN=namazso.eu", StringComparer.Ordinal);
-    }
+    /// <summary>The signer's organisation (O) and common name (CN) are exactly the PawnIO author's (read as attributes,
+    /// not from the subject text).</summary>
+    internal static bool NamazsoSigner(System.Security.Cryptography.X509Certificates.X509Certificate certificate) =>
+        Engine.SubjectAttribute(certificate, Engine.OrganizationOid) == "namazso" && Engine.SubjectAttribute(certificate, Engine.CommonNameOid) == "namazso.eu";
 }
 
 public static class Engine
@@ -503,18 +502,37 @@ public static class Engine
         }
     }
 
-    /// <summary>The signer's subject names Microsoft Corporation exactly (O= and CN=), not merely contains the text.</summary>
-    internal static bool MicrosoftSubject(string subject)
+    /// <summary>The signer's organisation (O) and common name (CN) are exactly "Microsoft Corporation", read as attributes
+    /// of the certificate: a quoted organisation such as O="Contoso, O=Microsoft Corporation, CN=Microsoft Corporation"
+    /// is one value and does not pass (splitting the subject text at commas would have let it through).</summary>
+    internal static bool MicrosoftSigner(System.Security.Cryptography.X509Certificates.X509Certificate certificate) =>
+        SubjectAttribute(certificate, OrganizationOid) == "Microsoft Corporation" && SubjectAttribute(certificate, CommonNameOid) == "Microsoft Corporation";
+
+    internal const string OrganizationOid = "2.5.4.10", CommonNameOid = "2.5.4.3";
+
+    /// <summary>The value of a subject attribute (by OID) of the certificate, or null if it has none (CertGetNameString,
+    /// CERT_NAME_ATTR_TYPE: the attribute itself, not a parsed text form).</summary>
+    internal static string? SubjectAttribute(System.Security.Cryptography.X509Certificates.X509Certificate certificate, string oid)
     {
-        var parts = subject.Split(',').Select(p => p.Trim()).ToArray();
-        return parts.Contains("O=Microsoft Corporation", StringComparer.Ordinal) && parts.Contains("CN=Microsoft Corporation", StringComparer.Ordinal);
+        var oidPointer = Marshal.StringToHGlobalAnsi(oid);
+        try
+        {
+            var size = CertGetNameString(certificate.Handle, 3, 0, oidPointer, null, 0); // CERT_NAME_ATTR_TYPE
+            if (size <= 1) return null;
+            var name = new char[size];
+            var written = CertGetNameString(certificate.Handle, 3, 0, oidPointer, name, size);
+            return written <= 1 ? null : new string(name, 0, (int)written - 1);
+        }
+        finally { Marshal.FreeHGlobal(oidPointer); }
     }
+    [DllImport("crypt32.dll", EntryPoint = "CertGetNameStringW", CharSet = CharSet.Unicode)]
+    private static extern uint CertGetNameString(IntPtr certificate, uint type, uint flags, IntPtr typePara, [Out] char[]? name, uint size);
 
-    private static bool SignedByMicrosoft(string path) => SignedBy(path, MicrosoftSubject);
+    private static bool SignedByMicrosoft(string path) => SignedBy(path, MicrosoftSigner);
 
-    /// <summary>Valid Authenticode signature (revocation checked for the whole chain) by a signer whose subject passes
-    /// <paramref name="subjectOk"/>.</summary>
-    internal static bool SignedBy(string path, Func<string, bool> subjectOk)
+    /// <summary>Valid Authenticode signature (revocation checked for the whole chain) by a signer that passes
+    /// <paramref name="signerOk"/>.</summary>
+    internal static bool SignedBy(string path, Func<System.Security.Cryptography.X509Certificates.X509Certificate, bool> signerOk)
     {
         var file = new WinTrustFileInfo { StructSize = (uint)Marshal.SizeOf<WinTrustFileInfo>(), FilePath = path };
         var filePointer = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustFileInfo>());
@@ -527,7 +545,11 @@ public static class Engine
             if (WinVerifyTrust(IntPtr.Zero, ref action, ref data) != 0) return false;
         }
         finally { Marshal.FreeHGlobal(filePointer); }
-        try { return subjectOk(System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(path).Subject); }
+        try
+        {
+            using var signer = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(path);
+            return signerOk(signer);
+        }
         catch (System.Security.Cryptography.CryptographicException) { return false; }
     }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct WinTrustFileInfo { public uint StructSize; [MarshalAs(UnmanagedType.LPWStr)] public string FilePath; public IntPtr File; public IntPtr KnownSubject; }

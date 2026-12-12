@@ -114,4 +114,7 @@ The downloaded installer, its checksum list and a small note of which version an
   for silent uninstalls) they stay for a later reinstall. An uninstaller that Windows runs with another administrator
   account's password cleans up that account's profile, not yours; **Settings → Help & info → Remove EmberDeck
   completely** does the cleanup as you (with the option to delete settings, dashboards and credentials) and then starts
-  the uninstaller.
+  the uninstaller. Two system changes stay on purpose (the final message of the uninstaller names them): the PawnIO
+  driver, if the setup installed it, and the membership of your account in the Windows group *Performance Log Users*,
+  if you unlocked FPS. Leave the group under **Computer Management → Local Users and Groups** or with
+  `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>` in PowerShell as administrator.
