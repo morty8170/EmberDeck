@@ -32,3 +32,23 @@ export function roomToTheRight(boxes: Box[], card: Box, wantW: number, cols: num
   const moves = [...current.values()].filter((b) => b.x !== start.get(b.id)).map((b) => ({ id: b.id, x: b.x }));
   return moves.length ? moves.sort((a, b) => b.x - a.x) : null;
 }
+
+/** What pushNeighbours needs of GridStack's engine. `_notify` is internal (not in the public API, pinned version):
+ * gridPush.test.ts runs against the real engine, so an update that drops or changes it fails the tests. */
+export type PushEngine = {
+  nodes: { id?: unknown }[];
+  moveNode: (node: never, options: { x: number }) => unknown;
+  _notify?: () => void;
+};
+
+/** Applies the moves inside a running resize the way GridStack pushes cards itself (engine move, then notify, which
+ * writes the positions). Without `_notify` (a changed GridStack) the cards would not move on screen: the moves are
+ * still made in the engine and a warning names the cause instead of failing silently. */
+export function pushNeighbours(engine: PushEngine, moves: Move[]): void {
+  for (const move of moves) {
+    const neighbour = engine.nodes.find((n) => String(n.id) === move.id);
+    if (neighbour) engine.moveNode(neighbour as never, { x: move.x });
+  }
+  if (typeof engine._notify === "function") engine._notify();
+  else console.warn("EmberDeck: GridStack engine without _notify – widened cards cannot push their neighbours aside.");
+}

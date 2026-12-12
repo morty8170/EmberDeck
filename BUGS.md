@@ -22,11 +22,13 @@
 | Low | Standby's optional OLED protection relies on what Windows reports | It waits for media sessions, playing audio, detected games and Windows' full-screen/presentation/busy state. A borderless game that Windows does not report and EmberDeck does not detect could be blacked out after the idle time; any input ends it |
 | Low | The new Epic Games launcher is read from its own local files | Their format (`installations.jsonl`, `library-cache.json`, `last-played.json`) is not documented and may change; checked against the real files on the reference PC with Fortnite. The classic launcher's manifests are still read too |
 | Low | Spotify liked songs play on only within the loaded list | The library loads the latest 50 liked songs; a tapped song plays on to the end of that list (Spotify has no public way to start the whole liked-songs collection at a position) |
-| Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800; a community report showed a real 1080 × 1920 portrait panel | The automatic arrangement uses half or full width; fixed views (Gaming, Media …) keep their own responsive layout. The layout itself was measured without overflow at 17 sizes from 480 × 800 to 3840 × 2160 and 100-150 % scaling. The fix for a window larger than its panel (different scaling per monitor) was tried by distorting the window on a 100 % panel, not on a panel with another scaling |
+| Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800; a community report showed a real 1080 × 1920 portrait panel | The automatic arrangement uses half or full width (the smallest widths on dense pages); fixed views (Gaming, Media …) keep their own responsive layout. The layout itself was measured without overflow at 17 sizes from 480 × 800 to 3840 × 2160 and 100-150 % scaling. The fix for a window larger than its panel (different scaling per monitor) was tried by distorting the window on a 100 % panel, not on a panel with another scaling |
 | Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
 | Low | Only German and English; the English texts were translated without a native speaker's review | Feedback on wording is welcome; another language needs a catalog next to `src/ui/src/locales/en.ts` |
 | Low | No backup key for update signatures yet | The app accepts a second, offline reserve key and the tool to create it exists (`UpdateSigningKey.ps1 -NewReserve`), but no reserve key has been created and shipped yet. Until then losing or leaking the key means one manually installed version with a new key (docs/security/UPDATES.md) |
 | High | No code-signing certificate | The setup is unsigned; SmartScreen warns the first time. With Windows 11 Smart App Control on, Windows blocks unsigned EmberDeck files completely (error 4551): the setup and updates, and it can also start blocking an installed EmberDeck (restart, autostart, the CPU-temperature service at boot, the uninstaller). A window that is already open keeps working. **Settings → Security & compatibility** and the setup show what Windows blocks. The signing path (`Build.ps1 -Sign` or `EMBERDECK_SIGN=1`, all EXE and DLL files, Certum timestamp, signature check) is prepared and off; only its readiness check is tried (docs/security/CODE_SIGNING.md). Making signed releases mandatory is prepared as well (`scripts/release/code-signing.json`, off) |
+| Low | The last change before quitting can be lost | A note or setting changed within about a second before **Quit EmberDeck**, a Windows sign-out or an update restart may not be saved yet |
+| Low | Hotkeys taken from the old suggestions keep Ctrl+Alt+E/M | Only the suggestions changed; an existing binding that types a character on the keyboard layout (AltGr) still blocks it until it is recorded again; other layouts (for example Polish Ctrl+Alt+N = "ń") are only warned about while recording |
 | Medium | Security & compatibility: some states only tried on one PC | Checked on Windows 11 26300 with Smart App Control off (real) and with simulated states in tests. A real block with Smart App Control on was seen before the feature existed, not with it. On this build the direct link to the Smart App Control page lands on the Windows Security start page while it is off, so EmberDeck then opens App & browser control. Smart App Control in evaluation mode, another antivirus (no Defender status) and App Control/AppLocker policies are only simulated |
 | Low | An update or repair cannot be cancelled once it replaces files | Inno Setup does not restore replaced files, so the setup only offers **Cancel** until then (a new installation until all files are copied). If an update fails halfway, EmberDeck reports it at the next start (if it still starts) and **Update now** repairs it with the kept installer; running the setup again repairs it too (user data untouched). There is no automatic rollback to the previous version |
 | Low | Recovery after a crash of the embedded browser (WebView2) not seen with a real crash | Reloading after a renderer crash and replacing the browser after its main process ended are built on WebView2's crash event and the restart limit is tested; a real graphics driver reset or runtime update has not been tried yet |
@@ -57,6 +59,31 @@
 - Unreleased: The mixer did not list apps that Windows plays on another output than the default one.
 - Unreleased: Spotify error answers that were not JSON showed a parser message instead of the last list.
 - Unreleased: The Spotify heart showed an error message every 30 seconds while Spotify did not answer.
+- Unreleased: Falling back to the previous profile version happened silently, and two saves later the unreadable file
+  was gone; now it is announced and the file is kept.
+- Unreleased: A profile saved just under 2 MB could be unreadable at the next start (the indented file is larger).
+- Unreleased: After a power cut `profile.json` could be empty (no flush before the swap); a cut-off profile list hid
+  all other profiles.
+- Unreleased: A daily backup was the state after the first change of a day, a damaged one was never replaced, and
+  restoring it showed the raw parser error.
+- Unreleased: A missing setting such as `columns` or `accent` made a profile unreadable; check messages did not say
+  where the problem was.
+- Unreleased: A notification that could not be saved disturbed the service that sent it.
+- Unreleased: The recovery dialog offered only daily backups and showed host texts in German in the English interface.
+- Unreleased: The suggested hotkeys Ctrl+Alt+E and Ctrl+Alt+M blocked "€" and "µ" on German keyboards (AltGr).
+- Unreleased: **Restore default layouts** kept no copy of the replaced pages and their notes.
+- Unreleased: **Fetch weather** without a chosen place showed the weather at 0° N, 0° E; the ping target was fixed to
+  `1.1.1.1`.
+- Unreleased: A failed save outside edit mode was only a short message.
+- Unreleased: With the 6-column grid, a template (reset, setup, import) put widgets on half cells; edit mode then
+  threw back every move.
+- Unreleased: Portrait hid widgets of dense pages although they would have fitted, and hidden widgets could not be
+  reached in edit mode.
+- Unreleased: **Pages & profiles** opened from a fixed view edited that view's old, invisible layout; each key in a
+  page name was its own undo step.
+- Unreleased: Undo in edit mode also took back changes from before editing (for example the accent colour).
+- Unreleased: Overlapping widgets in a saved profile were left out when loading instead of being moved.
+- Unreleased: A warning threshold in an old layout of a fixed view still raised hardware notices.
 - Unreleased: A news feed entry with many unclosed `<script>` tags kept the whole app busy for minutes (quadratic text
   clean-up on the interface thread).
 - Unreleased: A small picture file with huge dimensions (from a news feed) took gigabytes of memory when decoded.

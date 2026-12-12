@@ -85,7 +85,7 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 
 | Bereich | Was du bekommst |
 | --- | --- |
-| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster (im Hochformat 6 × 12, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, automatisches Speichern. |
+| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster (im Hochformat 6 × 12, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, ganze Bearbeitung verwerfen, Position und Größe auch per Tastatur; automatisches Speichern. |
 | **34 Widget-Arten** | Uhr (digital oder analog, jede Zeitzone), Wetter, Hardware-Sensoren, Laufwerke, Akkus kabelloser Geräte, Energiepläne, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer und Musik-Sleep-Timer, Notizen, Checklisten, Bilderrahmen, Nachrichten (RSS/Atom), Spiele, Steam-Freunde, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, AI Development, Nutzungslimits, Kurse, GitHub und ein **Widget-Baukasten** für eigene. Kleine Karten zeigen das Wichtigste, große zusätzlich Verläufe und Bedienung. |
 | **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Laufwerke (Belegung, Lese- und Schreibtempo, Zustand, Temperatur, soweit das Laufwerk sie meldet und EmberDeck als Administrator läuft), Akkustand kabelloser Mäuse, Tastaturen, Headsets und Controller (Bluetooth, Xbox- und andere Controller, Logitech-Empfänger, eine Liste kabelloser Razer-Mäuse), Windows-Energiesparpläne mit einem Tipp wechseln, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet Spiele aus Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games und von Windows erkannte Spiele. Bibliotheksansicht mit Suche, Filtern, Favoriten, eigenen Namen, ausgeblendeten und selbst hinzugefügten Spielen; optional Steam-Freunde. |
@@ -164,8 +164,8 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
 - Alles läuft auf deinem PC. Es gibt keinen EmberDeck-Server, kein Konto, keine Telemetrie und keine Werbung.
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
   (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, mit einer winzigen Claude-Anfrage alle
-  15 Minuten; Cover deiner Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` alle
-  5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar).
+  15 Minuten; Cover deiner Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` oder ein
+  gewähltes Ping-Ziel alle 5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar).
   Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
   einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in

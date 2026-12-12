@@ -71,11 +71,24 @@ export function portraitLayout(widgets: Widget[]): Map<string, Placement> {
     } else open.push(widget);
   }
   open.sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const widget of open) {
-    const want = { x: 0, y: 0, w: preferredWidth(widget), h: preferredRows(widget) };
-    const place = freeSlot(taken, want, minSize(widget));
-    if (place) { result.set(widget.id, place); taken.push(place); }
+  const arrange = (width: (widget: Widget) => number) => {
+    const places = new Map<string, Placement>();
+    const used = [...taken];
+    for (const widget of open) {
+      const want = { x: 0, y: 0, w: width(widget), h: preferredRows(widget) };
+      const place = freeSlot(used, want, minSize(widget));
+      if (place) { places.set(widget.id, place); used.push(place); }
+    }
+    return places;
+  };
+  let placed = arrange(preferredWidth);
+  // A dense page (many small tiles): half widths use the room up in blocks of three columns before the smaller sizes
+  // are tried. A second pass at the smallest widths then shows more widgets and wins; pages that fit keep the first.
+  if (placed.size < open.length) {
+    const dense = arrange((widget) => minSize(widget).w);
+    if (dense.size > placed.size) placed = dense;
   }
+  for (const [id, place] of placed) result.set(id, place);
   return result;
 }
 

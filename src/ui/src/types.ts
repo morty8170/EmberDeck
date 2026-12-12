@@ -350,6 +350,13 @@ export interface Profile {
     clock24?: boolean;
     /** Network rates in Mbit/s (default, like internet contracts) or MB/s (like downloads). */
     rateUnit?: "mbit" | "mbyte";
+    /** Address the internet ping goes to (an IP address; missing = 1.1.1.1). The host reads it when a ping starts. */
+    pingTarget?: string;
+    /** Version that last saved the profile (written by the host on every save); a newer one than the running
+     *  version is shown once at start. */
+    savedBy?: string;
+    /** Migration state of the profile (profileSchema in profile.ts); missing = before 0.26. */
+    schema?: number;
     /** What the fixed pages show. */
     pages?: PageOptions;
     /** Hardware brightness (DDC/CI, 0–100) of the dashboard monitor per view; missing = unchanged. */

@@ -42,8 +42,57 @@ behaviour; a patch version (0.x.y) only fixes things.
   temperature or speed; covers, thermostats and media players open their controls with a tap (position, target
   temperature and mode, play/pause, skip, volume). Only what the device reports is offered, every value is checked
   before Home Assistant is called, and garage doors, gates, doors and locks are never offered.
+- Edit mode: **Discard** in the menu bar brings back the Home pages as they were when editing began (a second tap
+  confirms). Undo now starts with each editing session, so it no longer also takes back an accent colour or a note
+  changed before.
+- Widget settings: **Position and size** moves and resizes a widget in steps (column, row, width, height), with the
+  keyboard or by tapping instead of dragging, also in portrait. A place that is taken, past the edge or below the
+  widget's smallest size is refused with a reason.
+- Portrait: edit mode lists the widgets that do not fit on the page, each with **Settings**, so they can be removed or
+  moved to another page without switching the orientation.
+- Settings → Appearance → Formats → **Ping target**: the internet ping can go to Cloudflare (`1.1.1.1`, default), Google
+  (`8.8.8.8`), Quad9 (`9.9.9.9`) or an IP address of your own, for networks where `1.1.1.1` does not answer.
+- The recovery dialog for an unreadable profile also offers the previous version of the file, your other profiles and
+  **Import file …**, not only the daily backups.
+- A failed save stays visible: a red mark on **Settings** in the menu bar until saving works again, with a new attempt
+  every 30 seconds.
+- Recording a hotkey with Ctrl+Alt warns when that combination types a character on your keyboard layout (AltGr, for
+  example "€" or "@"), because the hotkey would block that character everywhere.
+- The settings search also finds formats, the ping target, profiles, automatic backups, quick switches, pop-up
+  duration and sources, card style, fonts and themes per view.
 
 ### Changed
+
+- Daily backups are now the state at the end of each day you used EmberDeck (saved at the first save of the next day),
+  not the state after the first change of a day; a damaged backup of that day is replaced.
+- A profile setting that is missing altogether (an older or hand-made file) gets its default instead of making the
+  profile unreadable; only wrong values are rejected.
+- Profile check messages name the place: view, page, widget and field (for example "Invalid widget configuration.
+  (View Gaming, Page 1, Widget Hardware, Field title)"), never the content.
+- The suggested hotkeys for **Mute mic** and **Show/hide EmberDeck** are now Ctrl+Alt+Shift+M and
+  Ctrl+Alt+Shift+E; Ctrl+Alt+M and Ctrl+Alt+E typed "µ" and "€" on German keyboards. Bindings you already have stay.
+- **Restore default layouts** first keeps the current state as an automatic profile, and its question says that widget
+  content such as notes is replaced too.
+- **Fetch weather** can only be switched on once a place is chosen; profiles where it was on without a place switch it
+  off.
+- Profiles now record which EmberDeck version saved them; opening one from a newer version says so once.
+
+- Portrait: dense pages with many small tiles show every widget that fits; before, a page full of 2 × 2 tiles showed
+  only 12 of 18.
+- Widget library: the largest free area is given in cells of the grid you see (coarse grid, portrait), and a page with
+  less room than the smallest widget says it is full. In portrait a widget that portrait would hide goes onto a new
+  page.
+- Switching to the 6-column grid names the widgets on half cells and offers **Adjust automatically**; only the Home
+  pages count, no longer the hidden old layouts of the fixed views.
+- **Settings → Pages & profiles** always edits the Home pages, also when opened from another view (it edited that
+  view's old layout, which is never shown). Page names are saved when you leave the field (one undo step instead of
+  one per key); an empty name becomes "Page N" again.
+- Removing a notes, checklist or builder widget with content takes a second tap.
+- Moving a widget to another page shows that page; a copy or moved widget that had to be made smaller says so.
+- Loading a profile with overlapping widgets or widgets past the edge moves them to free room (or a new page) instead
+  of leaving them out; a widget kind this version does not know is named as such.
+- Hardware warning thresholds count only on the Home pages; a threshold left in an old layout of a fixed view (from
+  before 0.17) no longer warns without a visible setting.
 
 - A profile, backup, other profile or import with values this version does not know (for example from a newer
   version) now opens: unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their
@@ -219,6 +268,21 @@ behaviour; a patch version (0.x.y) only fixes things.
   loaded list.
 - Spotify (optional): while Spotify did not answer (offline, or a pause Spotify asked for), the heart showed an error
   message every 30 seconds. It now simply stays away until Spotify answers; errors appear only after tapping it.
+- When `profile.json` could not be read and the previous version was loaded, nothing said so and two saves later the
+  unreadable file (perhaps from a newer version) was gone; now a message names the time of the loaded state and the
+  file is kept as `profile.unreadable-…json`.
+- A profile saved just under the size limit could be refused at the next start, because the file on disk is indented
+  and larger; the limit for reading now matches what is written.
+- The profile file is flushed to the disk before it replaces the old one, so a power cut no longer leaves it empty.
+- A damaged profile list (cut off by a crash) no longer hides your other profiles: the list is rebuilt from the profile
+  files ("Profile 1", "Profile 2", …), and the list and profile files are written in one piece.
+- Restoring a damaged daily backup showed the raw parser error; it now says the backup is damaged.
+- A notification that could not be written to disk (full disk, locked file) no longer disturbed the part that sent it.
+- The recovery dialog showed the reason and the default profile name "Mein Profil" in German in the English interface.
+- With **Fetch weather** on but no place chosen, the weather of a point in the Atlantic (0° N, 0° E) was shown as "My
+  location".
+- With the 6-column grid, resetting the Home dashboard, the first-run setup or an import placed widgets on half cells
+  that could no longer be moved or resized. Such layouts now switch to 12 columns, and the reset says so.
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no
   summary) and away from the interface thread.

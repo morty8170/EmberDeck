@@ -45,15 +45,18 @@ whether Standby shows seconds.
 
 ## Pages and widgets
 
-The Home view is a grid of 12 × 6 cells (a coarser 6-column grid is available for very small panels). Every widget is
-its own instance with its own settings, so you can have two hardware widgets showing different sensors.
+The Home view is a grid of 12 × 6 cells (a coarser 6-column grid is available for very small panels under
+**Settings → Pages & profiles → Grid**; widgets on half cells are named there and **Adjust automatically** straightens
+them, and a template with half cells switches back to 12 columns). Every widget is its own instance with its own
+settings, so you can have two hardware widgets showing different sensors.
 
 ### Portrait screens
 
 On a screen that is taller than wide, the Home pages use their own grid of 6 × 12 cells. EmberDeck arranges it from
 the landscape layout: top row first, each widget at half or full width. **Customise layout** in portrait moves and
-resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. If a widget
-does not fit, edit mode says so.
+resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. A dense page
+with many small tiles is arranged at their smallest widths so that every widget that fits is shown. If a widget still
+does not fit, edit mode lists it with **Settings** (**Einstellen**), so it can be removed or moved to another page.
 
 **Orientation** (**Ausrichtung**) is **Automatic** by default (by the window shape). **Landscape** or **Portrait** fix
 it, for example for a panel that is rotated later. You find it in the first-run setup and under
@@ -67,7 +70,7 @@ portrait changes and arranges the pages automatically again.
 | **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, plain, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally) |
-| **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen) |
+| **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap |
@@ -119,13 +122,19 @@ Windows settings, an app that starts playing) show up right away.
    content as it will look; a dashed frame follows your finger. A neighbour in the way moves aside when there is room
    next to it (cards below move down). If there is no room, the frame turns red with **No room**.
 3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
-   for example "lautstarke" or "sound"). If the new widget does not fit, EmberDeck puts it on a new page.
+   for example "lautstarke" or "sound"). The largest free area is given in cells of the grid you see (in portrait,
+   of the portrait grid). If the new widget does not fit, EmberDeck puts it on a new page.
 4. **Page** adds a page. An empty page offers to delete it again.
 5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
-   tiles: tap to add or remove, the order follows your taps), then title, card style, accent and moving to another
-   page. Changes take effect right away, also when you close the window with Escape, the X or a tap beside it;
-   **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the bottom of the window.
-6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.
+   tiles: tap to add or remove, the order follows your taps), then title, card style, accent, **Position and size**
+   (**Position und Größe**: column, row, width and height in steps, for the keyboard or instead of dragging) and
+   moving to another page, which then shows that page. Changes take effect right away, also when you close the window
+   with Escape, the X or a tap beside it; **Undo** takes them back. **Remove**, **Duplicate** and **Done** stay at the
+   bottom of the window. Notes, checklists and builder widgets with content are removed only after a second tap. A
+   copy or a moved widget that had to be made smaller to fit says so.
+6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>. Undo starts with each
+   editing session; changes from before (an accent colour, a note) stay. **Discard** (**Verwerfen**, second tap
+   confirms) brings back the Home pages as they were when you started editing.
 7. **Done** locks the layout again. Everything is saved automatically.
 
 If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a
@@ -330,8 +339,10 @@ opens them.
   program paths and addresses of shortcuts, notes, checklists, picture folders, feed addresses, repositories,
   favourites and Home Assistant devices; switched off, the export is a complete backup for yourself. An import keeps
   this PC's panel monitor, full screen, hotkeys, game processes and weather location and says so.
-- EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place. Before restoring, the
-  current state is saved as the profile "Before restoring …", and the message offers **Undo**.
+- EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place. Each one is the state at
+  the end of a day you used EmberDeck (made at the first save of the next day). Before restoring, the current state is
+  saved as the profile "Before restoring …", and the message offers **Undo**. **Restore default layouts** also keeps
+  the current state as an automatic profile first.
 - **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
   first, so a reset can be undone. These automatic profiles (before a reset, a new setup or a restore) are marked
   **automatic**; EmberDeck keeps the five newest, and they do not count towards the twelve own profiles. Even **Reset
@@ -340,12 +351,17 @@ opens them.
 - A profile, backup or import with values this version does not know (for example from a newer version) still opens:
   unknown widgets, dock entries and shortcuts are left out, invalid settings go back to their defaults, and a message
   says how many entries were changed. The original file is kept as `profile.unreadable-….json` in the data folder.
+  A setting that is missing altogether gets its default; a message about an invalid profile names the view, page,
+  widget and field. A profile saved by a newer version says so once at start.
 - **Help & info → Remove EmberDeck → Remove EmberDeck completely** (installed copies only, tap twice) takes back what
   EmberDeck changed for your Windows account (taskbar setting, autostart, Claude Code hooks), optionally deletes
   settings, dashboards and saved credentials, and then starts the uninstaller.
-- If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. It offers the
-  latest backups or a fresh start instead. If the interface itself could not finish starting, it saves nothing and
-  offers **Load again**.
+- If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. When the
+  previous version of the file can be read, it loads that one, says so and keeps the unreadable file. Otherwise it
+  offers the previous version, the daily backups, your other profiles, **Import file …** or a fresh start. If the
+  interface itself could not finish starting, it saves nothing and offers **Load again**.
+- If saving fails (for example a full disk), **Settings** in the menu bar shows a red mark until a save works again;
+  EmberDeck tries again every 30 seconds.
 
 ## Updates
 

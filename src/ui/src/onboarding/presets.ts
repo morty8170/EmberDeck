@@ -2,6 +2,7 @@
 // a slot that needs an optional integration names it and a fallback that fits the same box, so a preset never
 // shows a dead widget when, say, Home Assistant is not set up. New presets are one entry in `presets`.
 import { newWidget, uid } from "../profile";
+import { notCoarse } from "../layoutEdit";
 import { interests, type Interest, type Page, type Profile, type Snapshot, type Widget, type WidgetConfig, type WidgetKind } from "../types";
 import { labels, localize, msg, t } from "../i18n";
 
@@ -172,6 +173,8 @@ export function applyPreset(profile: Profile, preset: DashboardPreset, caps: Set
   const next = structuredClone(profile);
   const pages = presetPages(preset, caps);
   next.layouts.standard = mode === "replace" ? pages : [...next.layouts.standard, ...pages].slice(0, 12);
+  // Presets use half cells of the coarse raster (e.g. four widgets of 1.5 coarse columns): they get the fine raster.
+  if (next.settings.columns === 6 && notCoarse(next.layouts.standard).length) next.settings.columns = 12;
   return next;
 }
 

@@ -106,7 +106,8 @@ public sealed class HardwareTests : IDisposable
     public void HiddenPageThresholdsAreEvaluatedAndOnlyWarnAgainAfterRecovery()
     {
         var notifications = new NotificationCenter(_directory);
-        var profile = JsonNode.Parse("""{"layouts":{"gaming":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":70}}]}]}}""");
+        // A second Start page that is not shown right now still warns.
+        var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[]},{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":70}}]}]}}""");
         SensorReading[] readings = [new("cpu", "CPU", "CPU", "Temperature", "°C", 80)];
         var start = DateTimeOffset.UtcNow;
         notifications.CheckSensors(readings, profile, start); notifications.CheckSensors(readings, profile, start.AddSeconds(2));
@@ -119,7 +120,8 @@ public sealed class HardwareTests : IDisposable
     public void ASensorSwingingAroundItsThresholdWarnsOnceInTenMinutes()
     {
         var notifications = new NotificationCenter(_directory);
-        var profile = JsonNode.Parse("""{"layouts":{"gaming":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":80}}]}]}}""");
+        // A Home page (the old layouts of fixed views such as Gaming no longer warn).
+        var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":80}}]}]}}""");
         SensorReading At(double value) => new("cpu", "CPU", "CPU", "Temperature", "°C", value);
         var start = DateTimeOffset.UtcNow;
         // 79 is within the 5 % hysteresis: the alarm goes on, no new message.
@@ -134,6 +136,15 @@ public sealed class HardwareTests : IDisposable
         notifications.CheckSensors([At(70)], profile, start.AddMinutes(12));
         notifications.CheckSensors([At(85)], profile, start.AddMinutes(13));
         Assert.Equal(2, notifications.Read().Length);
+    }
+    [Fact]
+    public void OldLayoutsOfFixedViewsDoNotWarn()
+    {
+        // Gaming, Media, … are fixed pages since 0.17; a threshold left in their old layout has no visible setting.
+        var notifications = new NotificationCenter(_directory);
+        var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[]}],"gaming":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["cpu"],"warning":70}}]}]}}""");
+        notifications.CheckSensors([new("cpu", "CPU", "CPU", "Temperature", "°C", 80)], profile);
+        Assert.Empty(notifications.Read());
     }
     [Fact]
     public void MissingValuesAndMalformedThresholdsDoNotGenerateWarnings()

@@ -26,6 +26,25 @@ public sealed class NetworkService
     private bool _pinging;
     private readonly object _gate = new();
 
+    internal static readonly IPAddress DefaultTarget = IPAddress.Parse("1.1.1.1");
+    /// <summary>Where the internet ping goes (settings → Formate → Ping-Ziel, profile setting "pingTarget").</summary>
+    public IPAddress Target { get; set; } = DefaultTarget;
+
+    /// <summary>The ping target of a profile: an IP address only (no host name, so pinging needs no name lookup);
+    /// anything else, an unspecified, broadcast or multicast address, means the default 1.1.1.1.</summary>
+    public static IPAddress TargetOf(JsonNode? profile)
+    {
+        try
+        {
+            return profile?["settings"]?["pingTarget"] is JsonValue value && value.TryGetValue<string>(out var text) && text.Length <= 45
+                && IPAddress.TryParse(text, out var address) && text.Contains(address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? '.' : ':')
+                && !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any) && !address.Equals(IPAddress.Broadcast) && !address.IsIPv6Multicast
+                && !(address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.GetAddressBytes()[0] is >= 224 and <= 239)
+                ? address : DefaultTarget;
+        }
+        catch (InvalidOperationException) { return DefaultTarget; }
+    }
+
     /// <summary>The interface shows a ping (<paramref name="enabled"/>) or no longer does.</summary>
     public void Request(bool enabled, DateTimeOffset? now = null)
     {
@@ -147,7 +166,7 @@ public sealed class NetworkService
             using var ping = new Ping();
             var routerReply = await ping.SendPingAsync(gateway, 1000);
             router = routerReply.Status == IPStatus.Success ? routerReply.RoundtripTime : null;
-            var internetReply = await ping.SendPingAsync(IPAddress.Parse("1.1.1.1"), 1500);
+            var internetReply = await ping.SendPingAsync(Target, 1500);
             ok = internetReply.Status == IPStatus.Success;
             internet = ok ? internetReply.RoundtripTime : null;
         }

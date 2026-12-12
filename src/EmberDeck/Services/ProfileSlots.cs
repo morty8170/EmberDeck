@@ -6,15 +6,38 @@ namespace EmberDeck.Services;
 /// </summary>
 public sealed class ProfileSlots(string? root = null)
 {
+    private readonly string _root = root ?? AppPaths.Root;
     private readonly string _folder = Path.Combine(root ?? AppPaths.Root, "profiles");
     private readonly string _backups = Path.Combine(root ?? AppPaths.Root, "backups");
     private string IndexPath => Path.Combine(_folder, "index.json");
 
     private JsonObject Index()
     {
-        try { if (File.Exists(IndexPath) && JsonNode.Parse(File.ReadAllText(IndexPath)) is JsonObject index && index["items"] is JsonArray) return index; }
-        catch (Exception ex) when (ex is IOException or JsonException) { Log.Error("profiles-index", ex); }
-        return new JsonObject { ["active"] = "main", ["items"] = new JsonArray(new JsonObject { ["id"] = "main", ["name"] = "Mein Profil" }) };
+        if (!File.Exists(IndexPath)) return Fresh();
+        try { if (JsonNode.Parse(File.ReadAllText(IndexPath)) is JsonObject index && index["items"] is JsonArray) return index; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { Log.Error("profiles-index", ex); }
+        return Rebuild();
+    }
+    private static JsonObject Fresh() => new() { ["active"] = "main", ["items"] = new JsonArray(new JsonObject { ["id"] = "main", ["name"] = "Mein Profil" }) };
+    /// <summary>A damaged index (cut off by a crash) must not hide the other profiles: the list is built again from the
+    /// profile files, which keep their content. The names were only in the index ("Profil 1", "Profil 2", …). When
+    /// main.json exists, another profile was active, which one is unknown: the shown one becomes "Aktives Profil".</summary>
+    private JsonObject Rebuild()
+    {
+        var files = Directory.Exists(_folder)
+            ? Directory.EnumerateFiles(_folder, "*.json").Select(Path.GetFileNameWithoutExtension).OfType<string>()
+                .Where(id => id != "index" && id.Length is > 0 and <= 40 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')).Order(StringComparer.Ordinal).ToList()
+            : [];
+        if (files.Count == 0) return Fresh();
+        var items = new JsonArray();
+        string active = "main";
+        if (files.Remove("main")) { active = Guid.NewGuid().ToString("N")[..12]; items.Add(new JsonObject { ["id"] = active, ["name"] = "Aktives Profil" }); }
+        items.Insert(0, new JsonObject { ["id"] = "main", ["name"] = "Mein Profil" });
+        for (var i = 0; i < files.Count; i++) items.Add(new JsonObject { ["id"] = files[i], ["name"] = $"Profil {i + 1}" });
+        var index = new JsonObject { ["active"] = active, ["items"] = items };
+        try { if (File.Exists(IndexPath)) File.Move(IndexPath, IndexPath + ".broken", true); Write(index); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("profiles-index", ex); }
+        return index;
     }
     private void Write(JsonObject index) { Directory.CreateDirectory(_folder); AtomicFile.WriteAllText(IndexPath, index.ToJsonString()); }
     private string SlotPath(string id) => Path.Combine(_folder, id + ".json");
@@ -118,18 +141,32 @@ public sealed class ProfileSlots(string? root = null)
 
     // ---------- daily backups ----------
 
-    /// <summary>Copies the saved profile once a day into backups\ and keeps the newest 14.</summary>
-    public void DailyBackup(string json)
+    private string ProfilePath => Path.Combine(_root, "profile.json");
+
+    /// <summary>Called before a save replaces profile.json. On the first save of a new day, the profile as it was at the
+    /// end of its last day of use is copied to backups\profile-&lt;that day&gt;.json, so each backup is the state at the
+    /// end of a day (not after the first change of the next one). A damaged backup of that day is replaced; the newest
+    /// 14 are kept.</summary>
+    public void DailyBackup(DateTime? now = null)
     {
         try
         {
-            Directory.CreateDirectory(_backups);
-            var path = Path.Combine(_backups, $"profile-{DateTime.Now:yyyy-MM-dd}.json");
-            if (File.Exists(path)) return;
+            if (!File.Exists(ProfilePath)) return;
+            var day = File.GetLastWriteTime(ProfilePath).Date;
+            if (day >= (now ?? DateTime.Now).Date) return;
+            var path = Path.Combine(_backups, $"profile-{day:yyyy-MM-dd}.json");
+            if (File.Exists(path) && Readable(path)) return;
+            var json = File.ReadAllText(ProfilePath);
+            if (!Readable(json, isText: true)) return;
             AtomicFile.WriteAllText(path, json);
             foreach (var old in Directory.EnumerateFiles(_backups, "profile-*.json").Order().Reverse().Skip(14)) File.Delete(old);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("profile-backup", ex); }
+    }
+    private static bool Readable(string pathOrJson, bool isText = false)
+    {
+        try { ProfileStore.Validate(isText ? pathOrJson : File.ReadAllText(pathOrJson), ProfileStore.MaxFileBytes); return true; }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException) { return false; }
     }
 
     public object Backups() => !Directory.Exists(_backups) ? Array.Empty<object>()
@@ -139,6 +176,18 @@ public sealed class ProfileSlots(string? root = null)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(day, @"^\d{4}-\d{2}-\d{2}$")) throw new InvalidDataException("Ungültige Sicherung.");
         var path = Path.Combine(_backups, $"profile-{day}.json");
-        return File.Exists(path) ? ProfileStore.Validate(File.ReadAllText(path)) : throw new InvalidDataException("Diese Sicherung gibt es nicht mehr.");
+        if (!File.Exists(path)) throw new InvalidDataException("Diese Sicherung gibt es nicht mehr.");
+        // The parser's own text (with positions and characters of the file) is no message for people.
+        try { return ProfileStore.Validate(File.ReadAllText(path), ProfileStore.MaxFileBytes); }
+        catch (JsonException) { throw new InvalidDataException("Diese Sicherung ist beschädigt."); }
+    }
+
+    /// <summary>Reads another profile without switching to it (recovery dialog: take it over as the shown profile).</summary>
+    public JsonNode Read(string id)
+    {
+        CheckId(id);
+        if (!Exists(Index(), id) || !File.Exists(SlotPath(id))) throw new InvalidDataException("Dieses Profil gibt es nicht mehr.");
+        try { return ProfileStore.Validate(File.ReadAllText(SlotPath(id)), ProfileStore.MaxFileBytes); }
+        catch (JsonException) { throw new InvalidDataException("Die Profildatei ist beschädigt oder nicht lesbar."); }
     }
 }

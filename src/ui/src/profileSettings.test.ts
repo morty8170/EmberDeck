@@ -1,0 +1,128 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { defaultProfile, loadRepairedProfile, loadSavedProfile, newWidget, ProfileError, profileErrorText, profileSchema, savedByNewer, validPingTarget, validateProfile } from "./profile";
+import { comboFromEvent, defaultHotkeys, typedCharacter } from "./hotkeys";
+import { setLanguage } from "./i18n";
+import type { Profile } from "./types";
+
+const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+afterEach(() => setLanguage("de"));
+
+describe("profile check messages", () => {
+  it("say where a widget setting is wrong, without its content", () => {
+    const p = defaultProfile();
+    const widget = newWidget("sensors", 0, 0);
+    widget.config.title = "x".repeat(61);
+    p.layouts.gaming = [{ id: "g", name: "Seite", widgets: [widget] }];
+    let error: unknown;
+    try { validateProfile(copy(p)); } catch (e) { error = e; }
+    expect(error).toBeInstanceOf(ProfileError);
+    expect((error as ProfileError).path).toEqual({ mode: "gaming", page: 0, widget: "sensors", field: "title" });
+    expect((error as Error).message).toBe("Ungültige Widget-Konfiguration.");
+    expect(profileErrorText(error)).toBe("Ungültige Widget-Konfiguration. (Ansicht Gaming, Seite 1, Widget Hardware, Feld title)");
+    expect(profileErrorText(error)).not.toContain("xxx");
+    setLanguage("en");
+    expect(profileErrorText(error)).toMatch(/^Invalid widget configuration\. \(View Gaming, Page 1, Widget .+, Field title\)$/);
+  });
+  it("name the setting and the shortcut", () => {
+    const p = defaultProfile();
+    expect(() => validateProfile({ ...copy(p), settings: { ...copy(p).settings, accent: "rot" } })).toThrow(expect.objectContaining({ path: { setting: "accent" } }));
+    const q = copy(p);
+    (q.shortcuts[1] as { type: string }).type = "virus";
+    expect(() => validateProfile(q)).toThrow(expect.objectContaining({ path: { shortcut: 1 } }));
+  });
+});
+
+describe("missing settings", () => {
+  it("get their defaults instead of rejecting the profile", () => {
+    const p = copy(defaultProfile()) as unknown as { settings: Record<string, unknown> };
+    for (const key of ["columns", "modeDelay", "popupSeconds", "accent", "weather", "notificationSources", "dnd"]) delete p.settings[key];
+    const loaded = validateProfile(p);
+    expect(loaded.settings.columns).toBe(12);
+    expect(loaded.settings.modeDelay).toBe(5);
+    expect(loaded.settings.popupSeconds).toBe(7);
+    expect(loaded.settings.accent).toBe("#ffb47a");
+    expect(loaded.settings.weather.enabled).toBe(false);
+    expect(loaded.settings.dnd).toBe(false);
+  });
+  it("still reject a value that is there but wrong", () => {
+    const p = copy(defaultProfile());
+    expect(() => validateProfile({ ...p, settings: { ...p.settings, columns: 7 } })).toThrow();
+  });
+  it("keep the one-time switch-off of the automatic view for old profiles", () => {
+    const p = copy(defaultProfile()) as unknown as { settings: Record<string, unknown> };
+    p.settings.autoMode = true; delete p.settings.autoModeReviewed;
+    expect(validateProfile(p).settings.autoMode).toBe(false);
+  });
+});
+
+describe("schema and saving version", () => {
+  it("stamps the schema and runs each migration once", () => {
+    const p = copy(defaultProfile());
+    delete p.settings.schema;
+    p.settings.weather = { ...p.settings.weather, enabled: true };
+    const loaded = loadSavedProfile(p);
+    expect(loaded.settings.schema).toBe(profileSchema);
+    // Weather switched on without a place (0/0) is switched off.
+    expect(loaded.settings.weather.enabled).toBe(false);
+    // A profile at the current schema is not migrated again: here the place is chosen by hand as 0/0 on purpose.
+    const current = copy(loaded); current.settings.weather.enabled = true;
+    expect(loadSavedProfile(current).settings.weather.enabled).toBe(true);
+  });
+  it("migrates imports, switches and backups the same way", () => {
+    const p = copy(defaultProfile());
+    p.settings.weather.enabled = true;
+    expect(loadRepairedProfile(p).profile.settings.schema).toBe(profileSchema);
+    expect(loadRepairedProfile(p).profile.settings.weather.enabled).toBe(false);
+  });
+  it("keeps a chosen place switched on", () => {
+    const p = copy(defaultProfile());
+    p.settings.weather = { ...p.settings.weather, enabled: true, latitude: 52.52, longitude: 13.4 };
+    expect(loadSavedProfile(p).settings.weather.enabled).toBe(true);
+  });
+  it("does not migrate a profile from a newer schema backwards", () => {
+    const p = copy(defaultProfile());
+    p.settings.schema = profileSchema + 5;
+    expect(loadSavedProfile(p).settings.schema).toBe(profileSchema + 5);
+  });
+  it("names a newer saving version and accepts valid stamps only", () => {
+    const p: Profile = copy(defaultProfile());
+    p.settings.savedBy = "0.30.1";
+    expect(savedByNewer(p, "0.26.0")).toBe("0.30.1");
+    expect(savedByNewer(p, "0.30.1")).toBeNull();
+    expect(savedByNewer(p, "1.0.0")).toBeNull();
+    expect(() => validateProfile(p)).not.toThrow();
+    expect(() => validateProfile({ ...p, settings: { ...p.settings, savedBy: "<script>" } })).toThrow();
+    expect(() => validateProfile({ ...p, settings: { ...p.settings, schema: 1.5 } })).toThrow();
+  });
+});
+
+describe("ping target", () => {
+  it("accepts IP addresses only", () => {
+    for (const ok of ["1.1.1.1", "198.51.100.7", "2606:4700:4700::1111", "fe80::1"]) expect(validPingTarget(ok), ok).toBe(true);
+    for (const bad of ["example.com", "1.1.1", "256.1.1.1", "0.0.0.0", "::", "1:::2", "", "1.1.1.1 "]) expect(validPingTarget(bad), bad).toBe(false);
+    const p = copy(defaultProfile());
+    expect(() => validateProfile({ ...p, settings: { ...p.settings, pingTarget: "8.8.8.8" } })).not.toThrow();
+    expect(() => validateProfile({ ...p, settings: { ...p.settings, pingTarget: "evil.example" } })).toThrow();
+  });
+});
+
+describe("hotkey suggestions and AltGr", () => {
+  const key = (code: string, key: string, shift = false) => ({ code, key, ctrlKey: true, altKey: true, shiftKey: shift, metaKey: false });
+  it("suggest no Ctrl+Alt letter that types € or µ on a German keyboard", () => {
+    const bindings = Object.values(defaultHotkeys.bindings);
+    expect(bindings).not.toContain("Ctrl+Alt+E");
+    expect(bindings).not.toContain("Ctrl+Alt+M");
+    expect(bindings).not.toContain("Ctrl+Alt+Q");
+  });
+  it("recognise a combination that types a character on this layout", () => {
+    expect(typedCharacter(key("KeyE", "€"))).toBe("€");
+    expect(typedCharacter(key("KeyQ", "@"))).toBe("@");
+    expect(typedCharacter(key("KeyE", "Ę", true))).toBe("Ę");
+    expect(typedCharacter(key("KeyD", "d"))).toBeNull();
+    expect(typedCharacter(key("KeyM", "M", true))).toBeNull();
+    expect(typedCharacter(key("Digit1", "1"))).toBeNull();
+    expect(typedCharacter(key("ArrowLeft", "ArrowLeft"))).toBeNull();
+    expect(typedCharacter({ ...key("KeyE", "€"), ctrlKey: false })).toBeNull();
+    expect(comboFromEvent(key("KeyE", "€"))).toBe("Ctrl+Alt+E");
+  });
+});

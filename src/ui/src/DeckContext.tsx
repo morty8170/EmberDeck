@@ -13,17 +13,20 @@ import {
   commit,
   defaultProfile,
   redo,
+  restartHistory,
   undo,
   validateProfile,
   loadSavedProfile,
   loadRepairedProfile,
+  profileErrorText,
+  savedByNewer,
   type History,
 } from "./profile";
 import { autosaveAllowed } from "./loadState";
 import { profileTooLarge } from "./sizeLimits";
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 import { firstRunProfile } from "./onboarding/state";
-import { detectLanguage, isLanguage, language as activeLanguage, msg, setLanguage, t, type Language } from "./i18n";
+import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
 import { pruneWidgetStorage } from "./widgetStorage";
 
@@ -75,6 +78,8 @@ interface Deck {
   history: History<Profile>;
   undo: () => void;
   redo: () => void;
+  /** Forgets the undo steps so far (entering edit mode); the profile itself stays. */
+  restartHistory: () => void;
   run: <T = unknown>(method: string, args?: unknown) => Promise<T | undefined>;
   /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
   toast: (text: string, action?: ToastAction) => void;
@@ -105,6 +110,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState("");
+  // A failed autosave is tried again every 30 s until it works (SET-014); meanwhile the dock shows "Nicht gespeichert".
+  const [saveRetry, setSaveRetry] = useState(0);
+  const saveFailed = useRef(false);
   const [message, setMessage] = useState("");
   const [messageAction, setMessageAction] = useState<ToastAction | null>(null);
   const [connected, setConnected] = useState(false);
@@ -162,6 +170,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     let active = true;
     const load = async () => {
       let repaired = 0;
+      const notices: string[] = [];
       try {
         if (nativeAvailable()) {
           const result = await call<{
@@ -173,6 +182,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             app?: AppInfo;
             /** A profile file exists but the host could not read it (no first run then). */
             profileError?: string | null;
+            /** profile.json could not be read and the previous version (saved at this time) was loaded instead. */
+            profileRecovered?: string | null;
           }>("init");
           if (!active) return;
           setApp(result.app ?? null);
@@ -194,12 +205,15 @@ export function DeckProvider({ children }: { children: ReactNode }) {
                 if (!active) return;
                 repaired = repairs.length;
               }
+              if (result.profileRecovered) notices.push(t("Profil aus der Vorversion vom {value} geladen; die nicht lesbare Datei liegt als „profile.unreadable-…json“ im Datenordner.", { value: new Date(result.profileRecovered).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }));
+              const newer = savedByNewer(loaded, result.version);
+              if (newer) notices.push(t("Dieses Profil wurde mit der neueren Version {version} gespeichert. Einstellungen, die diese Version nicht kennt, können verloren gehen.", { version: newer }));
               const present = withInstallerChoice(loaded, result.app?.updates);
               setHistory({ past: [], present, future: [] });
               // State of deleted widgets and old alert marks; a blocked storage must not count as an unreadable profile.
               try { pruneWidgetStorage(present, localStorage); } catch { /* storage unavailable */ }
             } catch (error) {
-              setLoadError(error instanceof Error ? error.message : t("Profil konnte nicht gelesen werden."));
+              setLoadError(error instanceof Error ? profileErrorText(error) : t("Profil konnte nicht gelesen werden."));
             }
           } else if (result.profileError) setLoadError(result.profileError);
           else {
@@ -230,7 +244,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       }
       if (!active) return;
       setReady(true);
-      if (repaired) toast(t("Profil geladen: {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt. Das Original liegt als „profile.unreadable-…json“ im Datenordner.", { count: repaired }));
+      if (repaired) notices.push(t("Profil geladen: {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt. Das Original liegt als „profile.unreadable-…json“ im Datenordner.", { count: repaired }));
+      if (notices.length) toast(notices.join(" "));
     };
     void load();
     const health = setInterval(() => {
@@ -245,7 +260,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   }, [toast]);
   useEffect(() => {
     if (!autosaveAllowed({ ready, loadError, initError })) return;
-    setSaving(msg("Speichert …"));
+    if (!saveFailed.current) setSaving(msg("Speichert …"));
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const timeout = setTimeout(() => {
       const save = async () => {
         try {
@@ -256,20 +272,19 @@ export function DeckProvider({ children }: { children: ReactNode }) {
               "emberdeck-preview-profile",
               JSON.stringify(history.present),
             );
+          saveFailed.current = false;
           setSaving(msg("Gespeichert"));
         } catch (error) {
           setSaving(msg("Nicht gespeichert"));
-          toast(
-            error instanceof Error
-              ? error.message
-              : t("Speichern fehlgeschlagen."),
-          );
+          if (!saveFailed.current) toast(profileErrorText(error instanceof Error ? error : new Error(msg("Speichern fehlgeschlagen."))));
+          saveFailed.current = true;
+          retry = setTimeout(() => setSaveRetry((n) => n + 1), 30_000);
         }
       };
       void save();
     }, 450);
-    return () => clearTimeout(timeout);
-  }, [history.present, ready, toast, loadError, initError]);
+    return () => { clearTimeout(timeout); clearTimeout(retry); };
+  }, [history.present, ready, toast, loadError, initError, saveRetry]);
   useEffect(() => {
     if (!message) return;
     const timeout = setTimeout(() => { setMessage(""); setMessageAction(null); }, messageAction ? 12000 : 7000);
@@ -283,7 +298,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         try {
           return commit(state, checkedSize(validateProfile(next)));
         } catch (error) {
-          queueMicrotask(() => toast((error as Error).message));
+          queueMicrotask(() => toast(profileErrorText(error)));
           return state;
         }
       }),
@@ -296,7 +311,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         setHistory((state) => commit(state, next));
         return true;
       } catch (error) {
-        toast((error as Error).message);
+        toast(profileErrorText(error));
         return false;
       }
     },
@@ -323,6 +338,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         history,
         undo: () => setHistory(undo),
         redo: () => setHistory(redo),
+        restartHistory: () => setHistory(restartHistory),
         run,
         toast,
         message,

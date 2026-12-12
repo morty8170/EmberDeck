@@ -85,7 +85,7 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 
 | Area | What you get |
 | --- | --- |
-| **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid (6 × 12 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views. Undo and redo; changes save automatically. |
+| **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid (6 × 12 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views. Undo and redo, discarding a whole editing session, position and size also by keyboard; changes save automatically. |
 | **34 widget types** | Clock (digital or analog, any time zone), weather, hardware sensors, drives, wireless batteries, power plans, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer and music sleep timer, notes, checklists, picture frame, news (RSS/Atom), games, Steam friends, OLED protection, notifications, calendar, home switches, Discord, AI development, usage limits, market prices, GitHub and a **widget builder** for your own. Small cards show the essentials, large ones add charts and controls. |
 | **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, drives (usage, read and write speed, health, and temperature where the drive reports it and EmberDeck runs as administrator), battery levels of wireless mice, keyboards, headsets and controllers (Bluetooth, Xbox and other controllers, Logitech receivers, a list of wireless Razer mice), Windows power plans with one-tap switching, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar Games and games Windows recognises. A library view with search, filters, favourites, own names, hidden games and games added by hand; optional Steam friends. |
@@ -163,7 +163,7 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 - Everything runs on your PC. There is no EmberDeck server, account, telemetry or advertising.
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
   or Codex, with a tiny Claude request every 15 minutes; covers of your Steam games), from a network latency check (a ping to
-  `1.1.1.1` every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off).
+  `1.1.1.1` or a ping target you choose, every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off).
   News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
   and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,

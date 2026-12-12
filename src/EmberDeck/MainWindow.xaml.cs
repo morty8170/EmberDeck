@@ -659,8 +659,9 @@ public partial class MainWindow : Window
             method = message["method"]?.GetValue<string>();
             object? result = method switch
             {
-                "init" => new { profile = _profile, snapshot = _snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null },
+                "init" => new { profile = _profile, snapshot = _snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom },
                 "profile.preserve" => new { file = _profiles.Preserve() },
+                "profile.backup.read" => _profiles.ReadBackup(),
                 "ui.error" => _uiErrors.Record(args),
                 "diagnostics.export" => ExportDiagnostics(),
             "diagnostics.copy" => CopyDiagnostics(),
@@ -695,6 +696,7 @@ public partial class MainWindow : Window
                 "profiles.unusedIds" => ProfileSlots.Unused(args["ids"], new ProfileReferences().Collect(_profile?.ToJsonString() ?? "")),
                 "backups.list" => _slots.Backups(),
                 "backups.read" => _slots.Backup(args["day"]!.GetValue<string>()),
+                "profiles.read" => _slots.Read(args["id"]!.GetValue<string>()),
                 "audio.set" => SetAudio(args),
                 "cursor.touch" => TouchEnded(),
                 "audio.default" => SetDefaultAudio(args),
@@ -829,7 +831,7 @@ public partial class MainWindow : Window
             else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
         }
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); _slots.DailyBackup(json); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _slots.DailyBackup(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); PruneUnused(json); _discordConnection.TextEnabled = _profile?["settings"]?["discordText"]?.GetValue<bool>() == true; _games.SetManual(_profile); return true; }
     /// <summary>At most once an hour: forgets own backgrounds and picture frame folders that no saved profile state
     /// (other profiles, backups, kept unreadable profiles) uses any more. Nothing is removed when one is unreadable.</summary>
     private void PruneUnused(string json)
@@ -1078,7 +1080,7 @@ public partial class MainWindow : Window
     private object SetSpectrum(JsonNode args) { _spectrum.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
     /// <summary>The interface shows a ping (network widget, gaming ping tile, built widget) and renews this request;
     /// without it EmberDeck sends no pings at all.</summary>
-    private object SetPing(JsonNode args) { _network.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
+    private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
     private object Minimize() { HideDeck(); return true; }
     /// <summary>Hotkey and notification-area icon: hide EmberDeck or bring it back without stealing focus from a game.</summary>
     private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }

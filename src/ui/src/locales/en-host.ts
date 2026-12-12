@@ -400,4 +400,9 @@ export const enHost: Record<string, string> = {
   "Diese Steuerung gibt es für dieses Gerät nicht.": "This control does not exist for this device.",
   "Wert fehlt oder ist keine Zahl.": "The value is missing or not a number.",
   "Thermostate lassen sich nicht einfach umschalten. Temperatur und Modus über die Feinsteuerung einstellen.": "Thermostats cannot simply be switched. Set temperature and mode with the finer controls.",
+  "Die Profildatei ist beschädigt oder nicht lesbar.": "The profile file is damaged or cannot be read.",
+  "Keine Vorversion vorhanden.": "There is no previous version.",
+  "Profil ist zu groß zum Speichern.": "The profile is too large to save.",
+  "Profil überschreitet 8 MB.": "The profile exceeds 8 MB.",
+  "Diese Sicherung ist beschädigt.": "This backup is damaged.",
 };

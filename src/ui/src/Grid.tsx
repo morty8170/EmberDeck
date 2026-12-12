@@ -5,7 +5,8 @@ import "gridstack/dist/gridstack.min.css";
 import { widgetCatalog } from "./profile";
 import type { Orientation, Page, Widget } from "./types";
 import { PORTRAIT_COLUMNS, PORTRAIT_ROWS, portraitLayout, resolveOrientation, type Placement } from "./portrait";
-import { roomToTheRight } from "./gridPush";
+import { pushNeighbours, roomToTheRight, type PushEngine } from "./gridPush";
+import { invalidNodes } from "./layoutEdit";
 import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
@@ -65,7 +66,9 @@ export function WidgetGrid({
   geometryRef.current = geometry;
   const [invalid, setInvalid] = useState<string[]>([]);
   const shown = page.widgets.filter((widget) => geometry(widget));
-  const hidden = page.widgets.length - shown.length;
+  const hidden = page.widgets.filter((widget) => !geometry(widget));
+  const labelOf = (widget: Widget) => widget.config.title || (widget.kind === "agents"
+    ? (widget.config.agent === "claude" ? "Claude Code" : "Codex") : widgetCatalog[widget.kind].name);
   const structure = shown.map((x) => x.id).join(",");
   useLayoutEffect(() => {
     if (!root.current) return;
@@ -94,21 +97,14 @@ export function WidgetGrid({
     instance.on("change", () => {
       if (syncing.current) return;
       const positions = new Map(
-        instance.engine.nodes.map((node: GridStackNode) => [node.id, node]),
+        instance.engine.nodes.map((node: GridStackNode) => [String(node.id), node]),
       );
       // GridStack can push other widgets past the edge while one is dragged. Such a layout is never saved: the grid
       // goes back to the last valid one and the widgets concerned are marked red with a reason (instead of only the
       // profile check's "invalid widget position or size").
-      const bad = pageRef.current.widgets.filter((widget) => {
-        const node = positions.get(widget.id);
-        if (!node) return false;
-        const spec = widgetCatalog[widget.kind];
-        const x = node.x ?? 0, y = node.y ?? 0, w = node.w ?? 0, h = node.h ?? 0;
-        return ![x, y, w, h].every(Number.isInteger) || x < 0 || y < 0 || x + w > cols || y + h > rows
-          || w < Math.min(cols, Math.ceil(spec.minW / scale)) || h < spec.minH;
-      });
+      const bad = invalidNodes(pageRef.current.widgets, positions, cols, rows, scale);
       if (bad.length) {
-        setInvalid(bad.map((widget) => widget.id));
+        setInvalid(bad);
         window.setTimeout(() => setInvalid([]), 2200);
         syncing.current = true;
         try { instance.load(pageRef.current.widgets.flatMap((w) => { const g = geometryRef.current(w); return g ? [{ id: w.id, ...g }] : []; }), false); }
@@ -159,12 +155,7 @@ export function WidgetGrid({
             // Moved inside the running gesture the way GridStack pushes cards itself (engine move + notify, which
             // writes the positions). grid.update() must not be used here: it ends the update of whichever card comes
             // first in the engine, which can be the one being resized, and the size then jumps back on release.
-            const engine = instance.engine as typeof instance.engine & { _notify?: () => void };
-            for (const move of moves) {
-              const neighbour = engine.nodes.find((n) => String(n.id) === move.id);
-              if (neighbour) engine.moveNode(neighbour, { x: move.x });
-            }
-            engine._notify?.();
+            pushNeighbours(instance.engine as unknown as PushEngine, moves);
             delete (node as GridStackNode & { _lastTried?: unknown })._lastTried;
           }
         }
@@ -311,14 +302,21 @@ export function WidgetGrid({
       {invalid.length > 0 && <p className="grid-portrait-note invalid" role="alert">
         {t("Dort ist kein Platz: Das Widget würde über den Rand oder unter seine Mindestgröße geschoben. Erst ein anderes Widget verkleinern oder verschieben.")}
       </p>}
-      {editing && hidden > 0 && <p className="grid-portrait-note" role="status">
-        {t("Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden })}
-      </p>}
+      {editing && hidden.length > 0 && <div className="grid-portrait-note" role="status">
+        <p>{t("Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden.length })}</p>
+        {/* The hidden widgets have no card here: their settings (remove, move to another page) stay reachable. */}
+        <ul className="grid-hidden-list">
+          {hidden.map((widget) => <li key={widget.id}>
+            <span>{labelOf(widget)}</span>
+            <button className="secondary-button small" aria-label={t("{name} konfigurieren", { name: labelOf(widget) })} onClick={() => onConfigure(widget.id)}>
+              <Settings2 size={15} />{t("Einstellen")}</button>
+          </li>)}
+        </ul>
+      </div>}
       {shown.map((widget) => {
         const spec = widgetCatalog[widget.kind];
         const place = geometry(widget)!;
-        const label = widget.config.title || (widget.kind === "agents"
-          ? (widget.config.agent === "claude" ? "Claude Code" : "Codex") : spec.name);
+        const label = labelOf(widget);
         return (
           <div
             className="grid-stack-item"
@@ -348,7 +346,7 @@ export function WidgetGrid({
                     <GripHorizontal size={17} className="drag-grip" />
                     <button
                       className="icon-button small"
-                      aria-label={t("{name} konfigurieren", { name: spec.name })}
+                      aria-label={t("{name} konfigurieren", { name: label })}
                       data-tour="widget-config"
                       onClick={() => onConfigure(widget.id)}
                     >

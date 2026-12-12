@@ -397,6 +397,8 @@ h1 {
   display: grid;
   place-items: center;
 }
+/* Saving failed: red, so it is not mistaken for pending approvals. */
+.badge.save-failed { background: #ff6b6b; color: #1a0606; }
 .unread-dot {
   position: absolute;
   top: 8px;
@@ -4715,6 +4717,11 @@ button.cw-block small { color: #d9ccd4; }
 /* Portrait raster: a note in edit mode when widgets do not fit the 6 × 12 page (they stay in the landscape layout). */
 .grid-portrait-note { position: absolute; z-index: 5; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px;
   border-radius: 14px; background: #1d1a20f0; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22); color: #f3eff1; font-size: calc(13px * var(--font-scale)); line-height: 1.35; pointer-events: none; }
+.grid-portrait-note p { margin: 0; }
+/* The widgets that do not fit, each with its settings (remove, move to another page): the list takes taps. */
+.grid-hidden-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 40vh; overflow-y: auto; pointer-events: auto; }
+.grid-hidden-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.grid-hidden-list .secondary-button { min-height: 40px; }
 /* In-app update screen: covers the deck while an update is loaded, checked and installed (no setup window). */
 .update-screen { position: fixed; inset: 0; z-index: var(--z-system); display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--accent) 22%, #17131a), #0d0b0f 70%); color: #f3eff1; }

@@ -20,9 +20,9 @@ public sealed class NotificationCenter
         _deletedPath = Path.Combine(Path.GetDirectoryName(_path)!, "notifications-deleted.json");
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         try { _items = JsonSerializer.Deserialize<List<DeckNotification>>(File.ReadAllText(_path), JsonOptions.Default) ?? []; }
-        catch (Exception ex) when (ex is IOException or JsonException) { _items = []; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _items = []; }
         try { _deleted = File.Exists(_deletedPath) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(_deletedPath)) ?? [] : []; }
-        catch (Exception ex) when (ex is IOException or JsonException) { _deleted = []; }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _deleted = []; }
         _deletedSet = [.. _deleted];
     }
     public void Add(string id, string source, string title, string message, string priority = "normal")
@@ -32,7 +32,7 @@ public sealed class NotificationCenter
             if (_deletedSet.Contains(id) || _items.Any(x => x.Id == id)) return;
             _items.Insert(0, new(id, source, title, message, priority, DateTimeOffset.UtcNow));
             if (_items.Count > 200) _items.RemoveRange(200, _items.Count - 200);
-            Save();
+            SaveQuietly();
         }
         Changed?.Invoke();
     }
@@ -47,7 +47,7 @@ public sealed class NotificationCenter
             _items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal));
             _items.Insert(0, new(prefix + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), source, title, message, priority, DateTimeOffset.UtcNow));
             if (_items.Count > 200) _items.RemoveRange(200, _items.Count - 200);
-            Save();
+            SaveQuietly();
         }
         Changed?.Invoke();
     }
@@ -56,7 +56,7 @@ public sealed class NotificationCenter
 
     public void DeletePrefix(string prefix)
     {
-        lock (_gate) { if (_items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal)) == 0) return; Save(); }
+        lock (_gate) { if (_items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal)) == 0) return; SaveQuietly(); }
         Changed?.Invoke();
     }
     // A sensor alarm ends only when the value falls 5 % below the threshold (hysteresis), and one sensor reports at
@@ -68,10 +68,11 @@ public sealed class NotificationCenter
     {
         var at = now ?? DateTimeOffset.UtcNow;
         var alerts = new Dictionary<string, (SensorReading Sensor, double Limit)>();
+        // Only the Start pages: the other views are fixed pages, their old layouts stay in the profile without a
+        // visible setting and must not warn.
         if (profile?["layouts"] is not JsonObject layouts) return;
-        foreach (var layout in layouts)
+        if (layouts["standard"] is JsonArray pages)
         {
-            if (layout.Value is not JsonArray pages) continue;
             foreach (var page in pages)
             {
                 if (page is not JsonObject pageObject || pageObject["widgets"] is not JsonArray widgets) continue;
@@ -125,10 +126,18 @@ public sealed class NotificationCenter
         foreach (var id in ids) if (_deletedSet.Add(id)) _deleted.Add(id);
         if (_deleted.Count > DeletedLimit) { foreach (var old in _deleted.Take(_deleted.Count - DeletedLimit)) _deletedSet.Remove(old); _deleted.RemoveRange(0, _deleted.Count - DeletedLimit); }
         try { AtomicFile.WriteAllText(_deletedPath, JsonSerializer.Serialize(_deleted)); }
-        catch (IOException ex) { Log.Error("notifications-deleted", ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("notifications-deleted", ex); }
     }
     private void Save()
     {
         AtomicFile.WriteAllText(_path, JsonSerializer.Serialize(_items, JsonOptions.Default));
+    }
+    /// <summary>For notifications that services add (updates, security check, hardware, Discord): a full disk, a locked
+    /// file or missing rights must never reach the service. The entry is still shown (Changed) and is only missing
+    /// after a restart.</summary>
+    private void SaveQuietly()
+    {
+        try { Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("notifications-save", ex); }
     }
 }

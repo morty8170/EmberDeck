@@ -1,6 +1,7 @@
 import {
   gamingStats,
   modes,
+  modeLabels,
   defaultDock,
   dockLabels,
   type Mode,
@@ -24,6 +25,7 @@ import {keepAudioProfiles, validAudioProfiles} from "./audioProfiles";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import {validGameSettings} from "./gameLibrary";
+import {compareVersions} from "./onboarding/newsTour";
 
 export const widgetCatalog: Record<
   WidgetKind,
@@ -256,7 +258,32 @@ export function loadRepairedProfile(value: unknown): { profile: Profile; repairs
   const { profile, repairs } = repairProfile(value);
   return { profile: migrateSaved(profile), repairs };
 }
+/** Migration state written to settings.schema. A new migration gets the next number in `migrations`; each runs once,
+ * in order, for every profile below its number (missing = 0) – at start, on a switch, a restore and an import alike,
+ * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
+ * number) is not migrated backwards. */
+export const profileSchema = 2;
+const migrations: [schema: number, run: (profile: Profile) => void][] = [
+  [1, migrateBefore026],
+  // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
+  [2, (profile) => { const w = profile.settings.weather; if (w.enabled && !placeChosen(w)) w.enabled = false; }],
+];
+/** A weather place has been chosen (search or coordinates); 0/0 is the default of a profile that has none. */
+export const placeChosen = (w: { latitude: number; longitude: number }) => w.latitude !== 0 || w.longitude !== 0;
 function migrateSaved(profile: Profile): Profile {
+  const from = profile.settings.schema ?? 0;
+  for (const [schema, run] of migrations) if (from < schema) run(profile);
+  if (from < profileSchema) profile.settings.schema = profileSchema;
+  return profile;
+}
+/** The version that saved the profile when it is newer than the running one (after going back to an older version):
+ * settings it does not know may be reset. Null otherwise. */
+export function savedByNewer(profile: Profile, running: string | undefined): string | null {
+  const saved = profile.settings.savedBy;
+  return saved && running && compareVersions(saved, running) > 0 ? saved : null;
+}
+/** The checks that existed before settings.schema; they only touch untouched stock layouts and old settings. */
+function migrateBefore026(profile: Profile) {
   // Profiles from before 0.17 were made with the German-only interface.
   profile.settings.language ??= "de";
   // Before 0.17 there was only "look for updates" on/off; off stays off, everything else gets the new default.
@@ -294,7 +321,6 @@ function migrateSaved(profile: Profile): Profile {
         return w.kind === kind && w.x === x && w.y === y && w.w === width && w.h === height && JSON.stringify(w.config) === JSON.stringify(config ?? {});
       })) page.widgets = presetWidgets(presets[mode]);
   }
-  return profile;
 }
 
 /**
@@ -314,6 +340,13 @@ function finite(value: unknown, min: number, max: number): value is number {
     value >= min &&
     value <= max
   );
+}
+/** An IPv4 address or a plain IPv6 address for the internet ping; no host names, so pinging never needs a name lookup. */
+export function validPingTarget(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 45) return false;
+  const v4 = value.split(".");
+  if (v4.length === 4) return v4.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255) && value !== "0.0.0.0" && value !== "255.255.255.255";
+  return value.includes(":") && /^[\da-f:]+$/i.test(value) && value.split(":").length <= 8 && !/:::/.test(value) && (value.match(/::/g) ?? []).length <= 1 && value !== "::";
 }
 const autoModeIds = ["gaming", "development", "discord", "media", "standby"];
 function validModeRules(rules: unknown): boolean {
@@ -385,6 +418,9 @@ const settingRules: SettingRule[] = [
   ["viewBrightness", (s) => s.viewBrightness === undefined || (typeof s.viewBrightness === "object" && s.viewBrightness !== null
     && Object.entries(s.viewBrightness).every(([m, v]) => (modes as readonly string[]).includes(m) && finite(v, 0, 100)))],
   ["rateUnit", (s) => s.rateUnit === undefined || ["mbit", "mbyte"].includes(s.rateUnit)],
+  ["pingTarget", (s) => s.pingTarget === undefined || validPingTarget(s.pingTarget)],
+  ["savedBy", (s) => s.savedBy === undefined || (typeof s.savedBy === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}([-+][0-9A-Za-z.-]{1,40})?$/.test(s.savedBy))],
+  ["schema", (s) => s.schema === undefined || (Number.isInteger(s.schema) && finite(s.schema, 0, 1000))],
   ["backgroundBlur", (s) => s.backgroundBlur === undefined || finite(s.backgroundBlur, 0, 30)],
   ["fontFamily", (s) => validFont(s.fontFamily)],
   ["clockFont", (s) => validFont(s.clockFont)],
@@ -431,35 +467,54 @@ function invalidPlace(w: Widget, ids: Set<string>) {
     !finite(w.x, 0, 11) || !finite(w.y, 0, 5) || !finite(w.w, spec.minW, 12) || !finite(w.h, spec.minH, 6) ||
     ![w.x, w.y, w.w, w.h].every(Number.isInteger) || w.x + w.w > 12 || w.y + w.h > 6;
 }
-function invalidConfig(w: Widget) {
+/** Pulls a widget with numeric but impossible geometry (past the edge, below its smallest size, half cells) back
+ * into the 12 × 6 raster; true when something changed. Only for loading – editing never saves such a widget. */
+function clampPlace(w: Widget): boolean {
+  const spec = widgetCatalog[w.kind];
+  if (!spec || ![w.x, w.y, w.w, w.h].every((n) => typeof n === "number" && Number.isFinite(n))) return false;
+  const width = Math.min(12, Math.max(spec.minW, Math.round(w.w)));
+  const height = Math.min(6, Math.max(spec.minH, Math.round(w.h)));
+  const next = { x: Math.min(12 - width, Math.max(0, Math.round(w.x))), y: Math.min(6 - height, Math.max(0, Math.round(w.y))), w: width, h: height };
+  if (next.x === w.x && next.y === w.y && next.w === w.w && next.h === w.h) return false;
+  Object.assign(w, next);
+  return true;
+}
+/** One check per widget setting, named by its key, so an error can say which field is wrong (never its content). */
+const configChecks: [field: string, bad: (c: Widget["config"], w: Widget) => boolean][] = [
+  ["title", (c) => c.title !== undefined && (typeof c.title !== "string" || c.title.length > 60)],
+  ["sensorIds", (c) => c.sensorIds !== undefined && (!Array.isArray(c.sensorIds) || c.sensorIds.length > 300 || c.sensorIds.some((x) => typeof x !== "string"))],
+  ["display", (c) => c.display !== undefined && !["numbers", "bars", "graph"].includes(c.display)],
+  ["hardwareNames", (c) => c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean"],
+  ["agent", (c) => c.agent !== undefined && !["codex", "claude"].includes(c.agent)],
+  ["pollSeconds", (c) => c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)],
+  ["warning", (c) => c.warning !== undefined && !finite(c.warning, -1e12, 1e12)],
+  ["monitorId", (c) => c.monitorId !== undefined && typeof c.monitorId !== "string"],
+  ["pinnedSession", (c) => c.pinnedSession !== undefined && typeof c.pinnedSession !== "string"],
+  ["hotkey", (c) => c.hotkey !== undefined && (!Number.isInteger(c.hotkey) || !finite(c.hotkey, 65, 90))],
+  ["exitOnInput", (c) => c.exitOnInput !== undefined && typeof c.exitOnInput !== "boolean"],
+  ["showSeconds", (c) => c.showSeconds !== undefined && typeof c.showSeconds !== "boolean"],
+  ["showDate", (c) => c.showDate !== undefined && typeof c.showDate !== "boolean"],
+  ["limitsAgent", (c) => c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)],
+  ["shortcutGroup", (c) => c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)],
+  ["haEntities", (c) => c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))],
+  ["timerDnd", (c) => c.timerDnd !== undefined && typeof c.timerDnd !== "boolean"],
+  ["idleWeather", (c) => c.idleWeather !== undefined && typeof c.idleWeather !== "boolean"],
+  ["cardStyle", (c) => c.cardStyle !== undefined && !cardStyles.includes(c.cardStyle)],
+  ["accent", (c) => c.accent !== undefined && !validColor(c.accent)],
+  ["hideTitle", (c) => c.hideTitle !== undefined && typeof c.hideTitle !== "boolean"],
+  ["powerAction", (c) => c.powerAction !== undefined && !isPowerAction(c.powerAction)],
+  ["custom", (c, w) => (w.kind === "custom" && !validCustom(c.custom)) || (w.kind !== "custom" && c.custom !== undefined)],
+  ["longPress", (c) => c.longPress !== undefined && !validAction(c.longPress)],
+  ["mixerMode", (c) => c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)],
+  ["mixerPinned", (c) => !validMixerList(c.mixerPinned)],
+  ["mixerHidden", (c) => !validMixerList(c.mixerHidden)],
+  ["controlTiles", (c) => c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 9 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))],
+];
+/** The first invalid setting of a widget, or undefined when all are valid. */
+function invalidConfig(w: Widget): string | undefined {
   const c = w.config;
-  return (c.title !== undefined && (typeof c.title !== "string" || c.title.length > 60)) ||
-    (c.sensorIds !== undefined && (!Array.isArray(c.sensorIds) || c.sensorIds.length > 300 || c.sensorIds.some((x) => typeof x !== "string"))) ||
-    (c.display !== undefined && !["numbers", "bars", "graph"].includes(c.display)) ||
-    (c.hardwareNames !== undefined && typeof c.hardwareNames !== "boolean") ||
-    (c.agent !== undefined && !["codex", "claude"].includes(c.agent)) ||
-    (c.pollSeconds !== undefined && !finite(c.pollSeconds, 2, 60)) ||
-    (c.warning !== undefined && !finite(c.warning, -1e12, 1e12)) ||
-    (c.monitorId !== undefined && typeof c.monitorId !== "string") ||
-    (c.pinnedSession !== undefined && typeof c.pinnedSession !== "string") ||
-    (c.hotkey !== undefined && (!Number.isInteger(c.hotkey) || !finite(c.hotkey, 65, 90))) ||
-    (c.exitOnInput !== undefined && typeof c.exitOnInput !== "boolean") ||
-    (c.showSeconds !== undefined && typeof c.showSeconds !== "boolean") ||
-    (c.showDate !== undefined && typeof c.showDate !== "boolean") ||
-    (c.limitsAgent !== undefined && !["codex", "claude"].includes(c.limitsAgent)) ||
-    (c.shortcutGroup !== undefined && (typeof c.shortcutGroup !== "string" || c.shortcutGroup.length > 60)) ||
-    (c.haEntities !== undefined && (!Array.isArray(c.haEntities) || c.haEntities.length > 24 || c.haEntities.some((e) => typeof e !== "string" || e.length > 200))) ||
-    (c.timerDnd !== undefined && typeof c.timerDnd !== "boolean") ||
-    (c.idleWeather !== undefined && typeof c.idleWeather !== "boolean") ||
-    (c.cardStyle !== undefined && !cardStyles.includes(c.cardStyle)) ||
-    (c.accent !== undefined && !validColor(c.accent)) ||
-    (c.hideTitle !== undefined && typeof c.hideTitle !== "boolean") ||
-    (c.powerAction !== undefined && !isPowerAction(c.powerAction)) ||
-    (w.kind === "custom" && !validCustom(c.custom)) || (w.kind !== "custom" && c.custom !== undefined) ||
-    (c.longPress !== undefined && !validAction(c.longPress)) ||
-    (c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)) || !validMixerList(c.mixerPinned) || !validMixerList(c.mixerHidden) ||
-    (c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 9 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x)))) ||
-    !validFeatureConfig(w.kind, c);
+  for (const [field, bad] of configChecks) if (bad(c, w)) return field;
+  return validFeatureConfig(w.kind, c) ? undefined : "config";
 }
 const shortcutTypes = ["app", "folder", "url", "hotkey", "script", "system"];
 const invalidShortcutBase = (shortcut: Shortcut) => !shortcut || typeof shortcut !== "object" || typeof shortcut.id !== "string" || typeof shortcut.label !== "string" ||
@@ -476,6 +531,31 @@ const invalidSteps = (shortcut: Shortcut) => shortcut.steps !== undefined && (!A
 /** What a tolerant load left out or reset: one entry per element ("widget:weather", "setting:accent", …), no content. */
 export type Repairs = string[];
 
+/** Where a strict check failed: view, page, widget, shortcut, setting or field – names and numbers only, no content. */
+export interface ProfilePath { mode?: Mode; page?: number; widget?: string; shortcut?: number; setting?: string; field?: string }
+/** A failed strict check. The message stays the catalog text (so it is translated as before); the path says where. */
+export class ProfileError extends Error {
+  constructor(message: string, readonly path: ProfilePath = {}) { super(message); this.name = "ProfileError"; }
+}
+/** "Ansicht Gaming, Seite 1, Widget Hardware, Feld title" in the interface language; empty without a path. */
+export function profilePathText(path: ProfilePath): string {
+  const parts: string[] = [];
+  if (path.mode) parts.push(t("Ansicht {name}", { name: path.mode === "standard" ? t("Start") : modeLabels[path.mode] }));
+  if (path.page !== undefined) parts.push(t("Seite {v}", { v: path.page + 1 }));
+  if (path.widget) parts.push(t("Widget {name}", { name: Object.hasOwn(widgetCatalog, path.widget) ? widgetCatalog[path.widget as WidgetKind].name : path.widget }));
+  if (path.shortcut !== undefined) parts.push(t("Shortcut {v}", { v: path.shortcut + 1 }));
+  if (path.setting) parts.push(t("Einstellung {name}", { name: path.setting }));
+  if (path.field) parts.push(t("Feld {name}", { name: path.field }));
+  return parts.join(", ");
+}
+/** The message of an error for the interface: translated, with the place of a failed profile check. */
+export function profileErrorText(error: unknown): string {
+  if (!(error instanceof Error)) return t("Profil konnte nicht gelesen werden.");
+  const where = error instanceof ProfileError ? profilePathText(error.path) : "";
+  return where ? `${t(error.message)} (${where})` : t(error.message);
+}
+let settingKeys: string[] | undefined;
+
 /**
  * Checks a profile. Without `repairs` (editing, saving) the first problem throws, so nothing invalid is ever saved.
  * With `repairs` (loading a saved profile, a backup, another profile or an import) each element is checked on its
@@ -487,8 +567,10 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   const p = value as Profile;
   const broken = (x: unknown) => !x || typeof x !== "object";
   if (broken(p) || p.version !== 1 || broken(p.layouts) || broken(p.settings)) throw new Error(msg("Ungültiges Profilformat."));
+  // The element being checked, for the message of a strict check (SET-006: which view, page, widget or field).
+  let where: ProfilePath = {};
   const fix = (message: string, what: string, repair: () => void) => {
-    if (!repairs) throw new Error(message);
+    if (!repairs) throw new ProfileError(message, where);
     repair();
     repairs.push(what);
   };
@@ -497,6 +579,7 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   if (!Array.isArray(p.shortcuts)) fix(msg("Ungültiges Profilformat."), "shortcuts", () => { p.shortcuts = []; });
   const ids = new Set<string>();
   for (const mode of modes) {
+    where = { mode };
     const given = p.layouts[mode];
     if (!Array.isArray(given) || given.length < 1 || given.length > 12)
       fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => {
@@ -505,6 +588,7 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
     const pages = p.layouts[mode];
     for (let pi = 0; pi < pages.length; pi++) {
       const page = pages[pi];
+      where = { mode, page: pi };
       if (broken(page)) { fix(msg("Ungültige Seite."), "page", () => { pages.splice(pi--, 1); }); continue; }
       if (typeof page.id !== "string" || ids.has(page.id)) fix(msg("Ungültige Seite."), "page", () => { page.id = uid(); });
       if (typeof page.name !== "string" || page.name.length > 80)
@@ -515,21 +599,40 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
       for (let wi = 0; wi < page.widgets.length; wi++) {
         const w = page.widgets[wi];
         const kind = broken(w) ? "?" : String(w.kind).slice(0, 40);
+        where = { mode, page: pi, widget: kind };
         // A repeated id (e.g. a widget copied by hand) gets a new one instead of losing the widget.
         if (repairs && !broken(w) && (typeof w.id !== "string" || ids.has(w.id))) { w.id = uid(); repairs.push(`widget:${kind}`); }
+        // A widget kind this version does not know (a profile from a newer version) has its own message.
+        if (!broken(w) && !Object.hasOwn(widgetCatalog, w.kind)) { fix(msg("Unbekannter Widget-Typ."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
+        // Loading: a widget past the edge or below its smallest size is pulled back into the raster instead of lost.
+        if (repairs && !broken(w) && clampPlace(w)) repairs.push(`widget:${kind}`);
         if (broken(w) || invalidPlace(w, ids)) { fix(msg("Ungültige Widget-Position oder -Größe."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
         ids.add(w.id);
         // A broken portrait place is only a hint: the page is then arranged automatically again.
         if (w.portrait !== undefined && !validPlacement(w.portrait, w)) delete w.portrait;
         // An unknown card style (e.g. from a newer version) only falls back to the page's style; the widget stays.
         if (repairs && typeof w.config.cardStyle === "string" && !cardStyles.includes(w.config.cardStyle)) { delete w.config.cardStyle; repairs.push(`widget:${kind}`); }
-        if (invalidConfig(w)) { fix(msg("Ungültige Widget-Konfiguration."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
+        const field = invalidConfig(w);
+        if (field) { where = { ...where, field }; fix(msg("Ungültige Widget-Konfiguration."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
       }
       for (let i = 0; i < page.widgets.length; i++)
         for (let j = i + 1; j < page.widgets.length; j++)
-          if (overlaps(page.widgets[i], page.widgets[j]))
-            fix(msg("Widgets im Profil überschneiden sich."), `widget:${page.widgets[j].kind}`, () => { page.widgets.splice(j--, 1); });
+          if (overlaps(page.widgets[i], page.widgets[j]) && (where = { mode, page: pi, widget: page.widgets[j].kind }))
+            fix(msg("Widgets im Profil überschneiden sich."), `widget:${page.widgets[j].kind}`, () => {
+              // Loading: the later widget moves to free room on its page, else onto a new page; lost only when
+              // the view already has 12 pages.
+              const [moved] = page.widgets.splice(j--, 1);
+              delete moved.portrait;
+              const spec = widgetCatalog[moved.kind];
+              const pos = freePosition(page.widgets, moved.w, moved.h, spec.minW, spec.minH, p.settings.columns === 6 ? 2 : 1);
+              if (pos) page.widgets.push({ ...moved, ...pos });
+              else if (pages.length < 12) {
+                ids.delete(moved.id);
+                pages.push({ id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets: [{ ...moved, x: 0, y: 0 }] });
+              }
+            });
     }
+    where = { mode };
     if (!pages.length) fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => { p.layouts[mode] = defaults().layouts[mode]; });
   }
   const s = p.settings;
@@ -548,6 +651,11 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   s.backgroundTint ??= .72;
   s.backgroundDim ??= .25;
   s.uiScale ??= 1;
+  // A setting that is missing altogether (an older or hand-made profile) gets its default like the ones above; only a
+  // value that is there but wrong is an error. Runs after the autoModeReviewed step, which needs to see it missing.
+  const given = s as unknown as Record<string, unknown>;
+  for (const key of (settingKeys ??= Object.keys(defaultProfile().settings)))
+    if (given[key] === undefined) given[key] = structuredClone((defaults().settings as unknown as Record<string, unknown>)[key]);
   // The colour presets before 0.9 became complete styles; views that used one get its successor.
   if (s.modeThemes && typeof s.modeThemes === "object")
     for (const [m, id] of Object.entries(s.modeThemes)) if (typeof id === "string" && legacyPresets[id]) (s.modeThemes as Record<string, string>)[m] = legacyPresets[id];
@@ -559,14 +667,24 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   for (const [key, ok, repair] of settingRules) {
     let valid: boolean;
     try { valid = ok(s); } catch { valid = false; }
+    where = { setting: key };
     if (!valid) fix(msg("Ungültige Darstellung oder Moduseinstellungen."), `setting:${key}`, () => { if (repair) repair(s); if (!repair || !ok(s)) reset(key); });
   }
+  // The coarse raster cannot show half cells. A Start layout with odd positions or widths (a preset, an import, a
+  // profile slot) switches to the fine raster instead of ending in a crooked page that cannot be edited.
+  if (s.columns === 6 && p.layouts.standard.some((page) => page.widgets.some((w) => w.x % 2 || w.w % 2))) {
+    s.columns = 12;
+    repairs?.push("setting:columns");
+  }
   for (const key of booleanSettings)
-    if (typeof s[key] !== "boolean") fix(msg("Ungültige Profileinstellung."), `setting:${key}`, () => reset(key));
+    if (typeof s[key] !== "boolean" && (where = { setting: key })) fix(msg("Ungültige Profileinstellung."), `setting:${key}`, () => reset(key));
+  where = { setting: "weather" };
   if (!validWeather(s.weather)) fix(msg("Ungültiger Wetterstandort."), "setting:weather", () => reset("weather"));
+  where = {};
   if (p.shortcuts.length > 100) fix(msg("Zu viele Shortcuts."), "shortcuts", () => { p.shortcuts.splice(100); });
   for (let i = 0; i < p.shortcuts.length; i++) {
     const shortcut = p.shortcuts[i];
+    where = { shortcut: i };
     if (invalidShortcutBase(shortcut) || invalidShortcutDetails(shortcut)) { fix(msg("Ungültiger Shortcut."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
     if (invalidIcon(shortcut)) fix(msg("Ungültiges Shortcut-Icon."), "shortcut-icon", () => { delete shortcut.icon; });
     if (invalidSteps(shortcut)) { fix(msg("Ungültige Aktionskette."), "shortcut", () => { p.shortcuts.splice(i--, 1); }); continue; }
@@ -651,6 +769,11 @@ export function commit<T>(state: History<T>, value: T): History<T> {
     present: value,
     future: [],
   };
+}
+/** Undo starts afresh (entering edit mode): only the steps of this editing session can be taken back, not an accent
+ *  colour or a note changed earlier. */
+export function restartHistory<T>(state: History<T>): History<T> {
+  return state.past.length || state.future.length ? { past: [], present: state.present, future: [] } : state;
 }
 export function undo<T>(state: History<T>): History<T> {
   return state.past.length

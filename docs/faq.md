@@ -43,7 +43,7 @@ setups, because it surprised people. Switch it on under **Settings → Automatic
 Type into the search field at the top of **Settings**; typos and other words are fine ("ton", "theme", "helligkeit").
 
 **Does EmberDeck send data anywhere?**
-Only for the features you use, plus a small network latency check (a ping to `1.1.1.1` every 5 seconds while a ping is on screen) and, unless you
+Only for the features you use, plus a small network latency check (a ping to `1.1.1.1`, or the **Ping target** you choose, every 5 seconds while a ping is on screen) and, unless you
 turn it off, the update check on GitHub about every 12 hours and the download of new versions. The complete list is in
 [PRIVACY.md](PRIVACY.md).
 

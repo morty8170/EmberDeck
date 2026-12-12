@@ -25,12 +25,20 @@ export const hotkeyActions = labels({
 });
 export type HotkeyAction = keyof typeof hotkeyActions;
 export type HotkeySettings = { enabled: boolean; bindings: Partial<Record<HotkeyAction, string>> };
-/** Suggestions; nothing is registered until hotkeys are switched on. */
+/** Suggestions; nothing is registered until hotkeys are switched on. Windows treats Ctrl+Alt like AltGr, so a
+ * suggestion must not be a letter that types a character with AltGr (German: E = €, M = µ, Q = @). */
 export const defaultHotkeys: HotkeySettings = {
   enabled: false,
-  bindings: { micMute: "Ctrl+Alt+M", dnd: "Ctrl+Alt+D", mediaToggle: "Ctrl+Alt+Space", mediaNext: "Ctrl+Alt+Right", mediaPrevious: "Ctrl+Alt+Left",
-    discordMute: "Ctrl+Alt+N", nextView: "Ctrl+Alt+V", toggleWindow: "Ctrl+Alt+E" },
+  bindings: { micMute: "Ctrl+Alt+Shift+M", dnd: "Ctrl+Alt+D", mediaToggle: "Ctrl+Alt+Space", mediaNext: "Ctrl+Alt+Right", mediaPrevious: "Ctrl+Alt+Left",
+    discordMute: "Ctrl+Alt+N", nextView: "Ctrl+Alt+V", toggleWindow: "Ctrl+Alt+Shift+E" },
 };
+/** The character a Ctrl+Alt key press types on the current keyboard layout, or null. Windows reads Ctrl+Alt as AltGr
+ * (on a German layout Ctrl+Alt+E is "€"); a hotkey on such a combination would swallow that character everywhere. */
+export function typedCharacter(e: { key: string; code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): string | null {
+  if (!e.ctrlKey || !e.altKey || e.metaKey || [...e.key].length !== 1 || e.key === " ") return null;
+  const plain = /^Key([A-Z])$/.exec(e.code)?.[1] ?? /^Digit(\d)$/.exec(e.code)?.[1];
+  return plain && e.key.toUpperCase() === plain ? null : e.key;
+}
 export const isHotkeyAction = (v: string): v is HotkeyAction => Object.hasOwn(hotkeyActions, v);
 
 const named: Record<string, string> = { " ": "Space", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", Pause: "Pause",
