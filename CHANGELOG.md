@@ -13,8 +13,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   folders, feed addresses, repositories, favourites and Home Assistant devices. Switched off, the export stays a
   complete backup.
 - **Settings → Help & info → Remove EmberDeck completely**: EmberDeck first takes back, for your Windows account, what
-  it changed (taskbar setting, autostart, Claude Code hooks), optionally deletes settings, dashboards and saved
-  credentials, and then starts the uninstaller. This also works when Windows asks for another administrator's password,
+  it changed (taskbar setting, autostart, Claude Code hooks), and then starts the uninstaller. Settings, dashboards and
+  saved credentials are deleted, if you choose so, only once EmberDeck is really removed; if you decline the Windows
+  prompt, autostart and hooks come back and nothing is deleted. The confirmation names what stays on purpose (the PawnIO
+  driver, the FPS unlock) and how to remove it. This also works when Windows asks for another administrator's password,
   where the uninstaller alone would clean up the other account's profile.
 - Home Assistant: **Send test notification** now reports whether Home Assistant ran the test script. If the script
   `emberdeck_test` does not exist yet, the settings show it ready to copy (also in the guide).
@@ -836,6 +838,20 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Usage limits**: after the reset time a Codex window kept showing its old use (for example "95 % · reset 14:00"
   after 14:00); it now shows **Reset**.
 - **Weather**: an unexpected answer from the weather service could break the card; it now counts as a failed refresh.
+- Game library: two different games of the same launcher with exactly the same name were still shown as one entry.
+  Only the same game from two sources (for example a launcher and Windows) is merged now.
+- Game library: with a SteamGridDB key, a game without a cover (shown with its program icon) was looked up again on
+  every start. It now keeps its icon for a day before EmberDeck asks again (**Read again** asks at once).
+- CPU temperature: without the PawnIO driver, or on a processor the service does not read, **Sensor status**, **Help &
+  info** and the setup mostly said that the service's last value was out of date instead of naming the cause and the
+  fix.
+- **News:** a feed of an imported profile at a `.fritz.box` address was fetched without asking. The interface now uses
+  exactly the home network rules of EmberDeck's network protection, also for IPv6 addresses with an IPv4 address inside.
+- Setup: on Windows on ARM the setup only failed after the Windows prompt with "Setup could not start". Its check list
+  now says beforehand that ARM devices are not supported, and **Install** stays off.
+- Home Assistant (optional): with the token of a user without administrator rights, the whole connection failed again
+  and again because Home Assistant refused EmberDeck's notification event. Switches, calendars and rules now stay
+  connected, and one notification explains that notifications from Home Assistant need an administrator's token.
 
 ## [0.25.2] - 2026-12-12
 

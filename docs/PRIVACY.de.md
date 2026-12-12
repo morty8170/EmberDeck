@@ -21,7 +21,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | Datei / Ordner | Inhalt | Schutz |
 | --- | --- | --- |
 | `profile.json`, `backups\`, `profiles\` | Layouts, Darstellung, Shortcuts (Pfade, Argumente), Widget-Einstellungen, Sicherungen | Benutzerprofil (NTFS-Rechte des Kontos) |
-| `home-assistant.json` | Adresse, gewählte Entitäten, Zustandsregeln | Benutzerprofil |
+| `home-assistant.json` | Adresse, gewählte Entitäten, Zustandsregeln und, falls du eines bestätigt hast, der SHA-256-Fingerabdruck des Zertifikats deines Home Assistant mit dessen Adresse | Benutzerprofil |
 | `ha-token.bin` | Home-Assistant-Token, an die Adresse gebunden | Windows DPAPI (nur dieses Konto auf diesem PC) |
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/discord-id`, `discord-secret`, `discord-rpc-token`, `steamgriddb-key` | Discord-Anwendung und -Zugang, SteamGridDB-Schlüssel | Windows Credential Manager |
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/github-token`, `coingecko-key`, `twelvedata-key`, `steam-key`, `spotify-refresh` | Nur wenn eingerichtet: GitHub-Token, CoinGecko- und Twelve-Data-Schlüssel, Steam-Web-API-Schlüssel, Spotify-Zugang (Refresh-Token) | Windows Credential Manager |
@@ -40,6 +40,8 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `taskbar-previous.txt` | Vorheriger Windows-Wert „Taskleiste auf allen Bildschirmen“ | Benutzerprofil |
 | `discord-moved.json` | Fensterkennung, Prozess-ID und Startzeit eines von EmberDeck verschobenen Discord-Fensters, bis es zurückgelegt ist (damit ein Absturz es nicht „immer im Vordergrund“ lässt) | Benutzerprofil |
 | `game-launch-confirmed.json` | Spiele, deren erratene Startdatei du bestätigt hast, mit dem Pfad dieser Datei | Benutzerprofil |
+| `sleep-volumes.json` | Nur während der Sleep-Timer die Musik ausblendet: die Lautstärke jeder spielenden App, geordnet nach der Audiositzungskennung von Windows (sie enthält den Programmpfad), damit die Lautstärken zurückgesetzt werden können. Nach dem Ausblenden gelöscht; bleibt nur liegen, wenn EmberDeck währenddessen endet, und wird dann beim nächsten Start genutzt und gelöscht | Benutzerprofil |
+| `running.marker` | Die Prozessnummer des laufenden EmberDeck. Beim normalen Beenden gelöscht; liegt sie beim nächsten Start noch da, endete der letzte Lauf nicht normal | Benutzerprofil |
 
 Ist der Spiele-Launcher „Console“ installiert (Ordner `%LOCALAPPDATA%\io.local.consolelauncher`), liest EmberDeck
 dessen Spielebibliothek und Artwork-Cache nur lesend und kann dessen in der Windows-Anmeldeinformationsverwaltung
@@ -137,9 +139,11 @@ das Update angekommen ist; davon wird nichts gesendet.
   Zugangsdaten gelöscht werden sollen; mit „Ja“ werden der Datenordner und die Windows-Anmeldeinformationen von
   EmberDeck entfernt. Ohne „Ja“ (und bei stiller Deinstallation) bleiben sie für eine spätere Neuinstallation erhalten.
   Läuft der Deinstaller mit dem Kennwort eines anderen Administratorkontos, räumt er dessen Profil auf, nicht deins;
-  „Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen“ räumt als du auf (wahlweise samt Einstellungen,
-  Dashboards und Zugangsdaten) und startet danach den Deinstaller. Zwei Systemänderungen bleiben bewusst (die
-  Abschlussmeldung des Deinstallers nennt sie): der PawnIO-Treiber, falls das Setup ihn installiert hat, und die
+  „Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen“ räumt als du auf und startet danach den
+  Deinstaller; Zugangsdaten und Datenordner (wenn gewählt) löscht es erst, wenn EmberDeck wirklich entfernt ist.
+  Lehnst du die Windows-Abfrage ab, kommen Autostart und Claude-Hooks zurück und nichts wird gelöscht. Zwei
+  Systemänderungen bleiben bewusst (der Bestätigungsdialog in der App und die Abschlussmeldung des Deinstallers nennen
+  sie): der PawnIO-Treiber, falls das Setup ihn installiert hat, und die
   Mitgliedschaft deines Kontos in der Windows-Gruppe „Leistungsprotokollbenutzer“, falls du FPS freigeschaltet hast.
   Die Gruppe verlässt du in der „Computerverwaltung → Lokale Benutzer und Gruppen“ oder in PowerShell als Administrator
   mit `Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>`.

@@ -87,6 +87,12 @@ actions:
 Send `tag` with `clear: true` to remove that notification again. EmberDeck can also report every state change of
 entities you list in **Settings → Home Assistant** (one entity ID per line).
 
+**Token role:** Home Assistant lets only administrators subscribe to a custom event such as `emberdeck_notification`.
+With the token of a user without administrator rights, switches, calendars, state rules and the listed entities work
+as usual, but notifications from your automations do not arrive; EmberDeck then stays connected and shows the
+notification *Notifications from Home Assistant not subscribed* once. For those notifications, create the token as an
+administrator user.
+
 EmberDeck follows only the entities it uses live (switches, scenes, scripts, calendars, the listed entities and the
 entities of state rules), so busy sensors elsewhere in Home Assistant cost nothing. Of the switches, only those your
 widgets show (and the calendars) go to the dashboard with each change, at most four times a second; the entity

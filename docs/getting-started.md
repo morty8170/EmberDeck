@@ -11,7 +11,7 @@ tools, Git or a GitHub account.
 
 | | |
 | --- | --- |
-| **Windows** | Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). ARM devices are not supported; the setup does not install there. |
+| **Windows** | Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). ARM devices are not supported; the setup's check list says so before anything starts and does not install there. |
 | **Screen** | A second screen of any size. EmberDeck is designed for 7- to 10-inch touch panels (800 × 480 to 1920 × 1200) but works on any monitor. You can also try it on your main screen. |
 | **Touch** | Optional. Mouse and keyboard work everywhere. |
 | **WebView2** | The Microsoft Edge WebView2 Runtime. It is part of Windows 11 and most Windows 10 installations; the setup offers to install it if it is missing. |
@@ -136,9 +136,11 @@ place. After an update, EmberDeck shows **What's new** once.
 ## Uninstalling
 
 The most complete way is **Settings → Help & info → Remove EmberDeck → Remove EmberDeck completely** (a small window
-asks first). EmberDeck first takes back, for your Windows account, what it changed (the taskbar setting, the autostart
-entry, the Claude Code hooks); with **Also delete settings, dashboards and saved credentials** it also removes those,
-then it starts the uninstaller. An installation for all users asks Windows for permission.
+asks first and names what stays, see below). EmberDeck first takes back, for your Windows account, what it changed (the
+taskbar setting, the autostart entry, the Claude Code hooks), then it starts the uninstaller. An installation for all
+users asks Windows for permission. With **Also delete settings, dashboards and saved credentials**, those are removed
+once EmberDeck is really gone. If you decline the Windows prompt, EmberDeck stays installed: the autostart entry and the
+Claude Code hooks come back, your credentials and settings stay, and you can start EmberDeck again from the Start menu.
 
 Windows **Settings → Apps → Installed apps → EmberDeck → Uninstall** works too. It closes a running EmberDeck first,
 always removes EmberDeck's Claude Code hooks and asks whether to delete your settings, dashboards and saved
@@ -146,7 +148,8 @@ credentials as well. If you say no (or uninstall silently), they stay in `%LOCAL
 reinstall. If Windows asks for the password of another administrator account, that uninstaller works in the other
 account's profile; use the way through **Help & info** then.
 
-Two things stay on purpose, and the uninstaller's final message names them: the PawnIO driver for the CPU temperature,
+Two things stay on purpose. The confirmation window of **Remove EmberDeck completely** names them, and so does the
+uninstaller's final message when you uninstall through Windows Settings: the PawnIO driver for the CPU temperature,
 if the setup installed it (other hardware tools use it too; remove it under **Settings → Apps** if you no longer need
 it), and, if you unlocked FPS for your account, its membership in the Windows group *Performance Log Users*. To leave
 that group, use **Computer Management → Local Users and Groups**, or run

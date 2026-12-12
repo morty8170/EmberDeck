@@ -138,6 +138,8 @@ The status under **Settings → Home Assistant** names the cause:
 | *Token invalid – please enter it again in the settings* | EmberDeck stops trying (Home Assistant can block a PC after failed sign-ins). Create a new token and save it |
 | *Settings damaged – please set it up again in the settings* | The saved Home Assistant settings could not be read (for example after a power cut); EmberDeck kept them as `home-assistant.json.broken` in the data folder. Enter address and token again |
 | *Home Assistant does not know this service* (on **Send test notification**) | Create the script `emberdeck_test` shown in the settings (also in the [guide](integrations.md#home-assistant)) |
+| *Home Assistant refused the subscription* | Home Assistant refused the live updates of the switches and watched entities; EmberDeck tries again with growing pauses. Check that the token's user still exists and has access, or create a new token |
+| *Connected*, but the notification *Notifications from Home Assistant not subscribed* appeared and notifications from automations do not arrive | The token belongs to a user without administrator rights; Home Assistant lets only administrators subscribe to EmberDeck's event. Switches, calendars and rules keep working. For notifications, create a token as an administrator user and save it |
 
 ## A token, key or secret is rejected
 
