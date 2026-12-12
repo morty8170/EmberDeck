@@ -20,6 +20,52 @@ public sealed class MarketService : IDisposable
 
     public static object Status() => new { coingecko = CredentialStore.HasOwn("coingecko-key"), twelvedata = CredentialStore.HasOwn("twelvedata-key") };
 
+    /// <summary>"Speichern und prüfen" for a market key: the format, then one free request with exactly this key
+    /// (CoinGecko "ping"; Twelve Data "api_usage", which uses no credits and tells today's usage). Only a key the
+    /// provider accepts is stored. No message, log entry or answer contains the key.</summary>
+    public async Task<object> SaveKeyAsync(string service, string key)
+    {
+        if (service is not ("coingecko" or "twelvedata")) throw new InvalidDataException("Unbekannte Integration.");
+        key = key.Trim();
+        if (key.Length is < 16 or > 128 || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) throw new InvalidDataException("Der Schlüssel hat ein unerwartetes Format.");
+        object check;
+        try { check = service == "coingecko" ? await CheckCoinGeckoAsync(key) : await CheckTwelveDataAsync(key); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        { throw new InvalidDataException($"Schlüssel nicht gespeichert: {ServiceErrors.Describe(ex, service == "coingecko" ? "CoinGecko" : "Twelve Data")}"); }
+        CredentialStore.Write(service + "-key", key);
+        // A pause from the free shared limit does not apply to the new key.
+        if (service == "coingecko") _coinGeckoPause = default; else _twelvePause = default;
+        return check;
+    }
+
+    private async Task<object> CheckCoinGeckoAsync(string key)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.coingecko.com/api/v3/ping");
+        request.Headers.TryAddWithoutValidation("x-cg-demo-api-key", key);
+        using var response = await _http.SendAsync(request);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new InvalidDataException("CoinGecko lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.");
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException(null, null, response.StatusCode);
+        return new { service = "coingecko" };
+    }
+
+    private async Task<object> CheckTwelveDataAsync(string key)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.twelvedata.com/api_usage");
+        request.Headers.TryAddWithoutValidation("Authorization", "apikey " + key);
+        using var response = await _http.SendAsync(request);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw new InvalidDataException("Twelve Data lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.");
+        if (!response.IsSuccessStatusCode) throw new HttpRequestException(null, null, response.StatusCode);
+        // Twelve Data answers a refused key with status 200 and its own code in the body.
+        var data = JsonNode.Parse(await SafeHttp.ReadLimitedAsync(response.Content, 100_000));
+        var code = Number(data?["code"]);
+        if (code is 401 or 403) throw new InvalidDataException("Twelve Data lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.");
+        if (code == 429) throw new HttpRequestException(null, null, HttpStatusCode.TooManyRequests);
+        if (data?["status"] is JsonValue status && status.TryGetValue<string>(out var text) && text == "error") throw new InvalidDataException("Twelve Data hat den Schlüssel nicht bestätigt. Er wurde nicht gespeichert.");
+        var used = Number(data?["daily_usage"]); var limit = Number(data?["plan_daily_limit"]);
+        return new { service = "twelvedata", used = used is { } u ? (int)u : (int?)null, limit = limit is > 0 ? (int)limit.Value : (int?)null };
+    }
+
     public async Task<object> SearchAsync(string kind, string query)
     {
         query = query.Trim();

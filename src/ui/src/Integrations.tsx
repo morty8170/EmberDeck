@@ -9,6 +9,7 @@ import { openSettingsTab } from "./IntegrationGuide";
 import { setSpotifyStatus } from "./Spotify";
 import { useOpenLink } from "./InfoWidgets";
 import { locale, t } from "./i18n";
+import { keyCheckMessage, type KeyCheck } from "./keyCheck";
 
 export type Integrations = {
   github: { authenticated: boolean; login?: string | null; limit?: number | null; remaining?: number | null; reset?: number | null };
@@ -16,6 +17,8 @@ export type Integrations = {
   steam: { key: boolean; steamId?: string | null; detected?: string | null };
   spotify: { clientId?: string | null; connected: boolean; user?: string | null; premium?: boolean | null; redirectUri: string; signingIn: boolean };
   discordText: { enabled: boolean };
+  /** Only in the answer to saving a market key: the key was checked with the provider (Twelve Data with today's usage). */
+  check?: KeyCheck | null;
 };
 let cached: Integrations | null = null;
 const listeners = new Set<(value: Integrations) => void>();
@@ -59,9 +62,9 @@ export function OnlineServices() {
   const status = useIntegrations();
   const open = useOpenLink();
   const [busy, setBusy] = useState("");
-  const set = async (service: string, args: Record<string, unknown>, done: string) => {
+  const set = async (service: string, args: Record<string, unknown>, done: string | ((result: Integrations) => string)) => {
     setBusy(service);
-    try { const r = await run<Integrations>("integrations.set", { service, ...args }); if (r) { publish(r); toast(done); } }
+    try { const r = await run<Integrations>("integrations.set", { service, ...args }); if (r) { publish(r); toast(typeof done === "string" ? done : done(r)); } }
     finally { setBusy(""); }
   };
   const [steamId, setSteamId] = useState("");
@@ -88,9 +91,9 @@ export function OnlineServices() {
     <Card icon={<TrendingUp size={20} />} title={t("Kurse")} ok={status.markets.coingecko || status.markets.twelvedata} state={[status.markets.coingecko ? "CoinGecko ✓" : "CoinGecko", status.markets.twelvedata ? "Twelve Data ✓" : "Twelve Data"].join(" · ")}>
       <p className="muted">{t("Kryptowährungen kommen von CoinGecko: ohne Schlüssel höchstens alle 15 Minuten, mit kostenlosem Demo-Schlüssel alle 5 Minuten. Aktien, ETFs und Indizes kommen von Twelve Data und brauchen einen kostenlosen Schlüssel (persönliche Nutzung, im kostenlosen Plan vor allem US-Börsen). Nur zum Beobachten, keine Anlageberatung.")}</p>
       <button className="text-button" onClick={() => open("https://www.coingecko.com/en/api/pricing")}><ExternalLink size={15} />{t("CoinGecko-Demo-Schlüssel")}</button>
-      <KeyField label={t("CoinGecko-Schlüssel (optional)")} saved={status.markets.coingecko} busy={busy === "coingecko"} onSave={(key) => void set("coingecko", { key }, t("CoinGecko-Schlüssel gespeichert."))} onRemove={() => void set("coingecko", { remove: true }, t("CoinGecko-Schlüssel entfernt."))} />
+      <KeyField label={t("CoinGecko-Schlüssel (optional)")} saved={status.markets.coingecko} busy={busy === "coingecko"} onSave={(key) => void set("coingecko", { key }, (r) => keyCheckMessage("coingecko", r.check))} onRemove={() => void set("coingecko", { remove: true }, t("CoinGecko-Schlüssel entfernt."))} />
       <button className="text-button" onClick={() => open("https://twelvedata.com/register")}><ExternalLink size={15} />{t("Twelve-Data-Schlüssel")}</button>
-      <KeyField label={t("Twelve-Data-Schlüssel")} saved={status.markets.twelvedata} busy={busy === "twelvedata"} onSave={(key) => void set("twelvedata", { key }, t("Twelve-Data-Schlüssel gespeichert."))} onRemove={() => void set("twelvedata", { remove: true }, t("Twelve-Data-Schlüssel entfernt."))} />
+      <KeyField label={t("Twelve-Data-Schlüssel")} saved={status.markets.twelvedata} busy={busy === "twelvedata"} onSave={(key) => void set("twelvedata", { key }, (r) => keyCheckMessage("twelvedata", r.check))} onRemove={() => void set("twelvedata", { remove: true }, t("Twelve-Data-Schlüssel entfernt."))} />
     </Card>
 
     <Card icon={<Users size={20} />} title={t("Steam-Freunde")} ok={status.steam.key} state={status.steam.key ? t("Eingerichtet") : t("Nicht eingerichtet")}>

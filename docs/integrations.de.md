@@ -263,6 +263,10 @@ Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderun
   Schlüssel (**Twelve-Data-Schlüssel**). Der kostenlose Plan gilt für die persönliche Nutzung und umfasst vor allem
   US-Börsen; Kurse können verzögert sein. Das Widget nennt Quelle und Zeitpunkt jedes Werts und kennzeichnet
   verzögerte Kurse und geschlossene Börsen.
+- **Speichern und prüfen** schickt mit dem neuen Schlüssel eine kostenlose Testanfrage (bei CoinGecko die
+  Statusabfrage, bei Twelve Data die Nutzungsabfrage, die keine Credits kostet) und speichert ihn nur, wenn der Dienst
+  ihn annimmt; bei Twelve Data nennt die Meldung die heute noch verfügbaren Abfragen. Ohne Internetverbindung lässt
+  sich ein neuer Schlüssel nicht speichern.
 - Kurswarnungen werden nur geprüft, während das Widget aktualisiert; sie ersetzen keine Warnung deines Brokers.
 
 ## Steam-Freunde

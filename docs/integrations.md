@@ -391,6 +391,9 @@ results appear while you type, each with its current price and change; **+** add
 - **Shares, ETFs and indices** come from [Twelve Data](https://twelvedata.com/) and need a free key (**Twelve Data
   key**). The free plan is for personal use and covers mainly US exchanges; prices can be delayed. The widget names the
   source and the time of each value and marks delayed prices and closed markets.
+- **Save and check** sends one free test request with the new key (CoinGecko's status check, Twelve Data's usage
+  query, which costs no credits) and stores the key only when the provider accepts it; for Twelve Data the message
+  says how many requests are left today. Without an internet connection a new key cannot be saved.
 - Price alerts are checked only while the widget refreshes, so they are not a replacement for an exchange's own alerts.
 
 ## Steam friends

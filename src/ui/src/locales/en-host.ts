@@ -301,6 +301,11 @@ export const enHost: Record<string, string> = {
   "Limit des kostenlosen Plans erreicht, gleich wieder.": "Free plan limit reached, back shortly.",
   "Twelve Data lehnt den Schlüssel ab.": "Twelve Data rejects the key.",
   "Dieser Wert ist im kostenlosen Plan nicht enthalten.": "This value is not included in the free plan.",
+  // Checking a new market key before it is stored ("Speichern und prüfen").
+  "CoinGecko lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.": "CoinGecko rejects this key. It was not saved.",
+  "Twelve Data lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.": "Twelve Data rejects this key. It was not saved.",
+  "Twelve Data hat den Schlüssel nicht bestätigt. Er wurde nicht gespeichert.": "Twelve Data did not confirm the key. It was not saved.",
+  "Schlüssel nicht gespeichert: {reason}": "Key not saved: {reason}",
   "Zeitüberschreitung.": "Timeout.",
   // Shared reasons of failed integration requests (ServiceErrors); {service} is the integration's name.
   "Zeitüberschreitung: {service} antwortet nicht.": "Time-out: {service} does not answer.",
