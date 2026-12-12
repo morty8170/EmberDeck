@@ -22,6 +22,7 @@ import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 import { firstRunProfile } from "./onboarding/state";
 import { detectLanguage, isLanguage, language as activeLanguage, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
+import { pruneWidgetStorage } from "./widgetStorage";
 
 // Language before the profile is there (splash, load errors): the last one used on this PC, else the Windows
 // language. Kept in localStorage only as a hint; the profile setting decides.
@@ -162,7 +163,10 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           // read must not be overwritten with defaults by the autosave below.
           if (result.profile) {
             try {
-              setHistory({ past: [], present: withInstallerChoice(loadSavedProfile(result.profile), result.app?.updates), future: [] });
+              const loaded = withInstallerChoice(loadSavedProfile(result.profile), result.app?.updates);
+              setHistory({ past: [], present: loaded, future: [] });
+              // State of deleted widgets and old alert marks; a blocked storage must not count as an unreadable profile.
+              try { pruneWidgetStorage(loaded, localStorage); } catch { /* storage unavailable */ }
             } catch (error) {
               setLoadError(error instanceof Error ? error.message : t("Profil konnte nicht gelesen werden."));
             }
