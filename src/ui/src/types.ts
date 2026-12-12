@@ -604,15 +604,20 @@ export interface Snapshot {
   /** States read from Home Assistant on the last connect (one line per rule). */
   haCheck?: string[];
   /** Controllable Home Assistant entities (lights, switches, scenes …) and calendars with live state. */
-  /** Controllable Home Assistant entities; attributes holds only what the finer controls need (see haControls.ts). */
+  /** Controllable Home Assistant entities; attributes holds only what the finer controls need (see haControls.ts).
+   * Only the entities widgets show (reported with "ha.watch", haInterest.ts) and every calendar; all of them until the
+   * interface reported its list. Pickers read the full list with "ha.controls" (useHaCatalog). Changes come as a patch
+   * at most every 250 ms. */
   haControls?: import("./haControls").HaControl[];
   network?: { connected: boolean; name?: string; wireless?: boolean; linkMbps?: number | null; downBytes?: number | null; upBytes?: number | null; pingRouter?: number | null; pingInternet?: number | null; lossPercent?: number | null };
   codex: AgentState;
   claude: AgentState;
   /** attention: what Windows reports for interruptions (SHQueryUserNotificationState): "busy" (an app wants no
    * interruptions), "fullscreen" (Direct3D full screen), "presentation", "quiet" (focus or quiet time), "normal". */
-  /** `processes`: only the entries of settings.gameProcesses that run now (lower case, without ".exe"), never the
-   * names of all programs. */
+  /** `processes`: only the entries of settings.gameProcesses that run now (lower case, without ".exe", sorted), never
+   * the names of all programs. Read only while such names are set, from a process list at most 10 s old (game detection
+   * reads one every few seconds). `foreground` and `idleSeconds` come with every update (the mode triggers and
+   * "Entwicklung" compare against `foreground`). `attention` is "normal" while EmberDeck's own deck is in front. */
   activity?: { foreground: string; idleSeconds: number; processes: string[]; attention?: "normal" | "busy" | "fullscreen" | "presentation" | "quiet" | "unknown" };
   resources?: { workingSetMB: number; cpuSeconds: number };
   /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */

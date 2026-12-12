@@ -15,11 +15,16 @@ public static class ActivityService
         foreground = _lastForeground = Foreground(foreground, _lastForeground);
         var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);
         var idleSeconds = unchecked((uint)Environment.TickCount - input.Time) / 1000;
-        // The same list game detection uses in this update (one enumeration instead of two). Only the game processes the
-        // person listed ("Automatische Modi") and that run now leave the host, not the names of every program on the PC.
-        var running = new HashSet<string>(Names(ProcessList.Current()), StringComparer.OrdinalIgnoreCase);
-        return new { foreground, idleSeconds, processes = Matches(_watched, running), attention = Attention() };
+        // Only the game processes the person listed ("Automatische Modi") and that run now leave the host, not the names
+        // of every program on the PC. Without such names no process list is read at all; with them the list game
+        // detection read in the last 10 s is enough (one enumeration every few seconds instead of an own one every update).
+        var watched = _watched;
+        string[] processes = watched.Length == 0 ? [] : Matches(watched, new HashSet<string>(Names(ProcessList.Recent(ProcessAge)), StringComparer.OrdinalIgnoreCase));
+        return new { foreground, idleSeconds, processes, attention = Attention(ownForeground: pid == (uint)Environment.ProcessId) };
     }
+
+    /// <summary>How old the process list for the watched names may be (game detection reads one every 3 s).</summary>
+    internal static readonly TimeSpan ProcessAge = TimeSpan.FromSeconds(10);
 
     /// <summary>The app the person works in: the foreground process, but EmberDeck itself (touching the panel) or no
     /// window keeps the app before it.</summary>
@@ -31,9 +36,11 @@ public static class ActivityService
         [.. processes.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     private static volatile string[] _watched = [];
-    /// <summary>Takes the game process names from the profile (settings.gameProcesses).</summary>
-    public static void Watch(JsonNode? profile) =>
-        _watched = (profile?["settings"]?["gameProcesses"] as JsonArray ?? []).Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? Normalize(s) : "").Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(500).ToArray();
+    /// <summary>Takes the game process names from the profile (settings.gameProcesses), sorted, so the running ones always
+    /// come in the same order and an unchanged list is not sent again.</summary>
+    public static void Watch(JsonNode? profile) => _watched = Watched(profile);
+    internal static string[] Watched(JsonNode? profile) =>
+        [.. (profile?["settings"]?["gameProcesses"] as JsonArray ?? []).Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? Normalize(s) : "").Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(500).Order(StringComparer.Ordinal)];
     internal static string Normalize(string name) { var n = name.Trim().ToLowerInvariant(); return n.EndsWith(".exe", StringComparison.Ordinal) ? n[..^4] : n; }
     /// <summary>The watched names that are running (normalised like the interface does: lower case, without ".exe").</summary>
     internal static string[] Matches(IEnumerable<string> watched, IReadOnlySet<string> running) =>
@@ -41,9 +48,12 @@ public static class ActivityService
 
     /// <summary>What Windows says about interruptions right now (the same check it uses before showing toasts): a game or
     /// video in full screen, a presentation, or an app that asked not to be disturbed. Standby's optional OLED protection
-    /// waits while one of these applies.</summary>
-    internal static string Attention(int? state = null)
+    /// waits while one of these applies. <paramref name="ownForeground"/>: EmberDeck's own borderless full-screen deck is
+    /// in front (after a tap); Windows may report that as "busy", which would keep the OLED protection from ever starting,
+    /// so it counts as normal (games are recognised on their own).</summary>
+    internal static string Attention(int? state = null, bool ownForeground = false)
     {
+        if (ownForeground) return "normal";
         if (state == null) { if (SHQueryUserNotificationState(out var value) != 0) return "unknown"; state = value; }
         return state switch
         {

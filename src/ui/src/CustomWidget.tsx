@@ -9,6 +9,7 @@ import { powerActionIds } from "./power";
 import { uid } from "./profile";
 import { usePingDemand } from "./pingDemand";
 import { useDemand } from "./featureHooks";
+import { useHaCatalog } from "./haInterest";
 import { demandsOf } from "./custom";
 import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, usesPing, validCustom, validTemplate,
   type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
@@ -173,7 +174,9 @@ function defaultSource(kind: string): DataSource {
   return { kind, field: sourceFields[kind][0][0] } as DataSource;
 }
 function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSource; onChange: (s: DataSource | undefined) => void; allowFormula?: boolean }) {
-  const snapshot = useSnapshotOf("haControls", "sensors");
+  const snapshot = useSnapshotOf("sensors");
+  // Every controllable entity (the live data carries only those widgets show).
+  const haControls = useHaCatalog();
   const [search, setSearch] = useState("");
   const kinds = Object.entries(sourceKinds).filter(([k]) => allowFormula || k !== "formula");
   return <div className="cw-picker">
@@ -189,7 +192,7 @@ function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSo
       </select></>}
     {value?.kind === "ha" && <select aria-label={t("Home-Assistant-Entität")} value={value.entity} onChange={(e) => onChange({ kind: "ha", entity: e.target.value })}>
       <option value="">{t("Entität wählen")}</option>
-      {(snapshot.haControls ?? []).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.state})</option>)}
+      {haControls.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.state})</option>)}
     </select>}
     {value && "field" in value && <select aria-label={t("Wert")} value={value.field} onChange={(e) => onChange({ ...value, field: e.target.value } as DataSource)}>
       {sourceFields[value.kind].map(([f, label]) => <option key={f} value={f}>{t(label)}</option>)}
@@ -207,14 +210,14 @@ function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSo
 }
 export function ActionPicker({ label, value, onChange }: { label: string; value?: Action; onChange: (a: Action | undefined) => void }) {
   const profile = useProfile();
-  const snapshot = useSnapshotOf("haControls");
+  const haControls = useHaCatalog();
   const audioProfiles = profile.settings.audioProfiles ?? [];
   const kind = value?.kind ?? "";
   return <div className="cw-picker"><span className="cw-picker-label">{label}</span>
     <select aria-label={label} value={kind} onChange={(e) => {
       const k = e.target.value;
       onChange(!k ? undefined : k === "deck" ? { kind: "deck", action: "micMute" } : k === "shortcut" ? { kind: "shortcut", id: profile.shortcuts[0]?.id ?? "" }
-        : k === "ha" ? { kind: "ha", entity: snapshot.haControls?.[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" }
+        : k === "ha" ? { kind: "ha", entity: haControls[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" }
         : k === "audio" ? { kind: "audio", profile: audioProfiles[0]?.id ?? "" } : { kind: "power", action: "lock" });
     }}>
       <option value="">{t("Keine")}</option><option value="deck">{t("EmberDeck-Aktion")}</option><option value="shortcut">{t("Shortcut")}</option>
@@ -229,7 +232,7 @@ export function ActionPicker({ label, value, onChange }: { label: string; value?
     {value?.kind === "shortcut" && <select aria-label={t("Shortcut")} value={value.id} onChange={(e) => onChange({ kind: "shortcut", id: e.target.value })}>
       {profile.shortcuts.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>}
     {value?.kind === "ha" && <select aria-label={t("Entität")} value={value.entity} onChange={(e) => onChange({ kind: "ha", entity: e.target.value })}>
-      {(snapshot.haControls ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+      {haControls.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
     {value?.kind === "url" && <input aria-label={t("Adresse")} value={value.url} maxLength={2000} onChange={(e) => onChange({ kind: "url", url: e.target.value })} />}
     {value?.kind === "power" && <select aria-label={t("PC-Aktion")} value={value.action} onChange={(e) => onChange({ kind: "power", action: e.target.value as typeof value.action })}>
       {powerActionIds.map((id) => <option key={id} value={id}>{powerTitles[id]}</option>)}</select>}

@@ -82,7 +82,9 @@ Send `tag` with `clear: true` to remove that notification again. EmberDeck can a
 entities you list in **Settings → Home Assistant** (one entity ID per line).
 
 EmberDeck follows only the entities it uses live (switches, scenes, scripts, calendars, the listed entities and the
-entities of state rules), so busy sensors elsewhere in Home Assistant cost nothing. Entities added in Home Assistant
+entities of state rules), so busy sensors elsewhere in Home Assistant cost nothing. Of the switches, only those your
+widgets show (and the calendars) go to the dashboard with each change, at most four times a second; the entity
+pickers list all of them. Entities added in Home Assistant
 later appear after the next connection (for example **Save** in the settings).
 
 **Test script** for **Send test notification**:

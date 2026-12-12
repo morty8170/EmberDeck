@@ -62,6 +62,9 @@
 - Unreleased: EmberDeck read every source every 2 seconds also while it was hidden or the screens were off, and
   sensors every 2 seconds without anything showing them; it asked Discord twice every 2 seconds without a Discord
   widget, and counted every program's graphics events (and asked the EmberDeck service every 2 seconds) without a game.
+  Every Home Assistant state change sent all controllable entities to the dashboard at once.
+- Unreleased: Standby's OLED protection could stay off after a tap on the deck if Windows reported the deck itself as a
+  busy full-screen app.
 - Unreleased: **Mute mic** only muted the default microphone; a different communications microphone (used by Discord
   or Teams) stayed open while the tile showed muted.
 - Unreleased: The live frequency bars stayed flat after the default output changed, until they were hidden once.

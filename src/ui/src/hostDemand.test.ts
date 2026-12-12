@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { demandsOf, type CustomWidget } from "./custom";
 import { sensorDisplayDue, sensorDisplaySeconds, sensorDisplaySteps } from "./sensorDisplay";
 import { applyDelta, emptySnapshot, normalizeSnapshot, setContractWarning } from "./snapshotStore";
-import { discordForAutoMode } from "./hostInterest";
+import { discordForAutoMode, haEntitiesInUse } from "./hostInterest";
+import { newWidget } from "./profile";
 import { defaultProfile } from "./profile";
 
 const built = (...sources: NonNullable<CustomWidget["blocks"][number]["source"]>[]): CustomWidget =>
@@ -35,6 +36,19 @@ describe("Discord for the automatic views", () => {
     settings.modeRules = { ...settings.modeRules, disabled: [] } as typeof settings.modeRules;
     settings.autoMode = false;
     expect(discordForAutoMode(settings)).toBe(false);
+  });
+});
+
+describe("Home Assistant entities in use", () => {
+  it("collects home switches and built widget values on every view, also inside formulas, sorted and once", () => {
+    const profile = defaultProfile();
+    profile.layouts.standard[0].widgets.push({ ...newWidget("homecontrols"), config: { haEntities: ["switch.fan", "light.desk"] } });
+    const formula = { kind: "formula" as const, expr: "a", vars: { a: { kind: "ha" as const, entity: "sensor.power" } } };
+    profile.layouts.gaming[0].widgets.push({ ...newWidget("custom"), config: { custom: { layout: "row", blocks: [
+      { id: "x", type: "value", source: formula }, { id: "y", type: "toggle", source: { kind: "ha", entity: "light.desk" } },
+    ] } } });
+    expect(haEntitiesInUse(profile)).toEqual(["light.desk", "sensor.power", "switch.fan"]);
+    expect(haEntitiesInUse(defaultProfile())).toEqual([]);
   });
 });
 

@@ -158,12 +158,19 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         _controls[entity] = Control(entity, Text(state["state"]), Text(state["attributes"]?["friendly_name"]) is { Length: > 0 } n ? n : entity, KeepAttributes(state["attributes"]));
     }
     /// <summary>The switches and their states; empty once the connection has been down for 30 seconds (or after
-    /// disconnecting), so built widgets never show old states as current.</summary>
-    public JsonArray ControlsSnapshot()
+    /// disconnecting), so built widgets never show old states as current. <paramref name="only"/>: just these entities
+    /// (the ones widgets show, see MainWindow "ha.watch") and every calendar; null = all (pickers, before the interface
+    /// said which it shows).</summary>
+    public JsonArray ControlsSnapshot(IReadOnlySet<string>? only = null)
     {
         if (_disconnectedAt is { } since && DateTimeOffset.UtcNow - since > ControlsKeptWhileDown) ClearControls();
-        lock (_controlsGate) return new JsonArray(_controls.Values.Select(v => (JsonNode)v.DeepClone()).ToArray());
+        lock (_controlsGate) return new JsonArray(_controls.Where(c => Shown(c.Key, only)).Select(c => (JsonNode)c.Value.DeepClone()).ToArray());
     }
+    internal static bool Shown(string entity, IReadOnlySet<string>? only) =>
+        only == null || only.Contains(entity) || entity.StartsWith("calendar.", StringComparison.Ordinal);
+    /// <summary>The entity ids the interface shows ("ha.watch"): valid ids only, at most 2000.</summary>
+    internal static HashSet<string> Interest(JsonNode? entities) =>
+        new((entities as JsonArray ?? []).Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").Where(s => s.Length <= 255 && EntityPattern().IsMatch(s)).Take(2000), StringComparer.Ordinal);
     internal static readonly TimeSpan ControlsKeptWhileDown = TimeSpan.FromSeconds(30);
     private DateTimeOffset? _disconnectedAt;
     internal DateTimeOffset? DisconnectedAt { get => _disconnectedAt; set => _disconnectedAt = value; }

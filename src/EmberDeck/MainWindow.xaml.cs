@@ -103,7 +103,11 @@ public partial class MainWindow : Window
         // with the next 2-second poll.
         var agentPatch = new Coalescer(TimeSpan.FromMilliseconds(300), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot() }); }));
         _codex.Changed += agentPatch.Signal; _claude.Changed += agentPatch.Signal;
-        _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot() }); });
+        // Each change counts a version, so the regular update rebuilds these parts only after a change (PollCarry).
+        _codex.Changed += () => Interlocked.Increment(ref _agentVersion); _claude.Changed += () => Interlocked.Increment(ref _agentVersion);
+        // Home Assistant reports every state change: at most one patch per 250 ms, with only the entities widgets show.
+        var haPatch = new Coalescer(TimeSpan.FromMilliseconds(250), () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest) }); }));
+        _ha.ControlsChanged += () => { Interlocked.Increment(ref _haVersion); haPatch.Signal(); };
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
@@ -348,9 +352,19 @@ public partial class MainWindow : Window
             state["sensorsStale"] = HostSchedule.SensorsStale(_sensorsAt, DateTimeOffset.UtcNow, sensorsShown);
             state["dashboardDeviceName"] = Try("screen", () => System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, null);
             state["haCheck"] = Try("ha-check", () => JsonOptions.Node(_ha.LastCheck), null);
-            state["haControls"] = Try("ha-controls", () => _ha.ControlsSnapshot(), null);
-            state["codex"] = Try("codex", () => _codex.Snapshot(), null);
-            state["claude"] = Try("claude", () => _claude.Snapshot(), null);
+            // Parts that report their changes are built again only after a change (or every 30 s); otherwise the part of
+            // the last update is kept as it is (no copy, not serialised again to compare).
+            var carried = new List<string>();
+            void Part(string key, string area, long version, bool always, Func<JsonNode?> build)
+            {
+                if (!always && !_carry.Due(key, version, DateTimeOffset.UtcNow) && _snapshot is JsonObject previous && previous.ContainsKey(key)) { carried.Add(key); return; }
+                try { state[key] = build(); _carry.Built(key, version, DateTimeOffset.UtcNow); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + area, ex); state[key] = null; }
+            }
+            // While Home Assistant is disconnected the switches empty themselves after 30 s: built every update then.
+            Part("haControls", "ha-controls", Interlocked.Read(ref _haVersion), _ha.DisconnectedAt != null, () => _ha.ControlsSnapshot(_haInterest));
+            Part("codex", "codex", Interlocked.Read(ref _agentVersion), false, () => _codex.Snapshot());
+            Part("claude", "claude", Interlocked.Read(ref _agentVersion), false, () => _claude.Snapshot());
             state["update"] = Try("update", () => _updates.Snapshot(), null);
             // Core Audio off the UI thread (thread pool = MTA), with the same time limit and single run as the sensors.
             // Current() reads Windows again only after a reported change or every 30 s (safety net), else the cached state.
@@ -379,7 +393,7 @@ public partial class MainWindow : Window
                 }), (null, null));
             if (running != null) state["game"] = JsonOptions.Node(running.Info);
             state["fps"] = JsonOptions.Node(new { value = fps?.Fps, low1 = fps?.Low1, low01 = fps?.Low01, frameTime = fps?.FrameTime, frames = fps?.Frames.Select(f => Math.Round(f, 1)), status = _fps.Status, needsPermission = _fps.NeedsPermission, source = _fps.Source });
-            state["discord"] = Try("discord", () => _discordConnection.Snapshot(), null);
+            Part("discord", "discord", Interlocked.Read(ref _discordVersion), false, () => _discordConnection.Snapshot());
             state["discordSpeaking"] = Try("discord-speaking", () => _discordConnection.Speaking(), null);
             // Network only while something shows it (network widget, ping, built widget), off the UI thread.
             if (_demand.Active("network") || _network.Wanted(DateTimeOffset.UtcNow))
@@ -400,7 +414,8 @@ public partial class MainWindow : Window
             // A push (media, audio, Discord, Home Assistant) that arrived while this update was reading is newer than
             // what the update read: keep it instead of sending the older value back.
             KeepNewerPatches(state, _snapshot, _patchedAt, pollStart);
-            _snapshot = state; EmitState(state);
+            var unchanged = PollCarry.Carry(state, _snapshot, carried);
+            _snapshot = state; EmitState(state, unchanged);
             if (_security.Due) _security.TickAsync().Forget("security-check");
             // Agents only while something shows them or an own task runs (no Codex/Claude process every minute otherwise).
             if (AgentSchedule.ProbeDue(DateTimeOffset.UtcNow, _lastAgentProbe, _demand.Active("agents"), _codex.HasActiveWork() || _claude.HasActiveWork())) ConnectAgentsAsync().Forget("agents-connect");
@@ -574,22 +589,29 @@ public partial class MainWindow : Window
         foreach (var (key, at) in patchedAt)
             if (at > since && known.ContainsKey(key)) state[key] = known[key]?.DeepClone();
     }
-    private void EmitState(JsonObject state)
+    /// <param name="unchanged">Parts kept from the last update unchanged (PollCarry): not serialised again to compare.</param>
+    private void EmitState(JsonObject state, IReadOnlySet<string> unchanged)
     {
         if (!_fullSent)
         {
             foreach (var (key, value) in state) _sent[key] = value?.ToJsonString() ?? "null";
             _fullSent = true; Emit("snapshot", state); return;
         }
-        var delta = new JsonObject();
-        foreach (var (key, value) in state)
-        {
-            var json = value?.ToJsonString() ?? "null";
-            if (_sent.TryGetValue(key, out var old) && old == json) continue;
-            _sent[key] = json; delta[key] = value?.DeepClone();
-        }
-        foreach (var key in _sent.Keys.Where(k => !state.ContainsKey(k)).ToList()) { _sent.Remove(key); delta[key] = null; }
-        Emit("delta", delta);
+        Emit("delta", PollCarry.Delta(state, _sent, unchanged));
+    }
+    private readonly PollCarry _carry = new();
+    private long _haVersion, _agentVersion, _discordVersion;
+    /// <summary>The Home Assistant entities widgets show ("ha.watch"); null until the interface said so (then all go out).</summary>
+    private HashSet<string>? _haInterest;
+    /// <summary>The entities widgets show (home switches, built widgets with a Home Assistant value): only they and the
+    /// calendars go out with every change instead of every controllable entity of the installation. The pickers ask for
+    /// the full list with "ha.controls".</summary>
+    private object WatchEntities(JsonNode args)
+    {
+        _haInterest = HomeAssistantService.Interest(args["entities"]);
+        Interlocked.Increment(ref _haVersion);
+        Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest) });
+        return true;
     }
     /// <summary>Pushes changed top-level keys right away ("patch") and records them as sent, so the next 2-second update
     /// does not send the same values a second time (until 0.23 every media push was repeated by the next poll). Keys
@@ -680,6 +702,7 @@ public partial class MainWindow : Window
                 _discordPushAgain = false;
                 _discordReadAt = DateTimeOffset.UtcNow;
                 var state = await _discordConnection.ReadAsync();
+                Interlocked.Increment(ref _discordVersion);
                 Patch(new JsonObject { ["discord"] = state, ["discordSpeaking"] = _discordConnection.Speaking() });
             } while (_discordPushAgain && !_closed);
         }
@@ -690,6 +713,7 @@ public partial class MainWindow : Window
     private async Task<object> ConfigureDiscordAsync(JsonNode args)
     {
         var result = await _discordConnection.ConfigureAsync(args);
+        Interlocked.Increment(ref _discordVersion);
         PushDiscordAsync().Forget("discord-push");
         return result;
     }
@@ -698,7 +722,7 @@ public partial class MainWindow : Window
         _discordProbe = true; _discordReadAt = DateTimeOffset.UtcNow;
         try { await _discordConnection.ReadAsync(); }
         catch (Exception ex) { Log.Error("discord", ex); }
-        finally { _discordProbe = false; }
+        finally { _discordProbe = false; Interlocked.Increment(ref _discordVersion); }
     }
     private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -788,6 +812,8 @@ public partial class MainWindow : Window
                 "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
                 "ha.call" => await _ha.CallAsync(args),
                 "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
+                "ha.watch" => WatchEntities(args),
+                "ha.controls" => _ha.ControlsSnapshot(),
                 "display.apply" => ApplyDisplay(args),
                 "display.brightness" => await (args["value"] is JsonValue brightness
                     ? MonitorService.BrightnessChanges.SetAsync(args["id"]!.GetValue<string>(), brightness.GetValue<uint>())

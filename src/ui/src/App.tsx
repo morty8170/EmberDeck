@@ -69,6 +69,7 @@ import { dockLabels, dockPowerItems, modeLabels, modes, type Mode, type Widget }
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
 import { discordForAutoMode } from "./hostInterest";
+import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible, oledTarget, standbyOledAllowed } from "./oled";
 import { useDockIconsOnly } from "./dockFit";
 import { autoTextScale, uid } from "./profile";
@@ -295,6 +296,8 @@ export default function App() {
   const pending = requests.filter((r) => !r.stale).length;
   // The automatic Discord view needs the voice state, so the host keeps checking it while that rule can apply.
   useDemand("discord", discordForAutoMode(profile.settings));
+  // Home Assistant: the host sends only the entities widgets show (and the calendars).
+  useHaWatch(profile);
   useEffect(() => {
     if (editing) return;
     if (!profile.settings.autoMode) { if (manualActivity !== null) setManualActivity(null); return; }

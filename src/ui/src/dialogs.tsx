@@ -106,6 +106,7 @@ import { ActionPicker, CustomWidgetEditor } from "./CustomWidget";
 import { sampleCustom } from "./custom";
 import { sensorDisplaySeconds, sensorDisplaySteps } from "./sensorDisplay";
 import { useDemand } from "./featureHooks";
+import { useHaCatalog } from "./haInterest";
 import {BackgroundArt, backgroundCatalog, type BackgroundId} from "./Backgrounds";
 import {BrandMark} from "./Splash";
 import {resolveDecor} from "./themePacks";
@@ -738,9 +739,11 @@ export function Stepper({ label, value, min, max, step = 1, unit = "", onChange,
 }
 /** Multi-select of controllable Home Assistant entities with search and order. */
 function HomeEntityPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
-  const snapshot = useSnapshotOf("haControls", "haStatus");
+  const snapshot = useSnapshotOf("haStatus");
+  // Every controllable entity (the live data carries only those widgets show).
+  const catalog = useHaCatalog();
   const [search, setSearch] = useState("");
-  const all = (snapshot.haControls ?? []).filter((c) => c.domain !== "calendar");
+  const all = catalog.filter((c) => c.domain !== "calendar");
   const domainName: Record<string, string> = { light: t("Licht"), switch: t("Schalter"), input_boolean: t("Helfer"), fan: t("Ventilator"), scene: t("Szene"), script: t("Skript") };
   if (snapshot.haStatus !== "Verbunden") return <>
     <p className="info-box">{t("Home Assistant ist nicht verbunden. Zuerst unter Einstellungen → Home Assistant verbinden.")}</p>

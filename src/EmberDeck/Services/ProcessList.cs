@@ -19,11 +19,15 @@ internal static class ProcessList
 
     public static Entry[] Current() => Current(Enumerate, DateTimeOffset.UtcNow);
 
-    internal static Entry[] Current(Func<Entry[]> enumerate, DateTimeOffset now)
+    /// <summary>A list at most <paramref name="maxAge"/> old: the activity reader takes the one game detection read in
+    /// the last seconds instead of enumerating every process again.</summary>
+    public static Entry[] Recent(TimeSpan maxAge) => Current(Enumerate, DateTimeOffset.UtcNow, maxAge);
+
+    internal static Entry[] Current(Func<Entry[]> enumerate, DateTimeOffset now, TimeSpan? maxAge = null)
     {
         lock (Gate)
         {
-            if (_at != default && now >= _at && now - _at < MaxAge) return _last;
+            if (_at != default && now >= _at && now - _at < (maxAge ?? MaxAge)) return _last;
             _last = enumerate();
             _at = now;
             return _last;
