@@ -1,13 +1,15 @@
 // Layout matrix for the newer widgets: the REAL EmberDeck host (isolated --data-dir, demo data through shim.ts) renders
 // every new widget at its smallest, a medium, a wide, a tall and a large size, in landscape and portrait, at many screen
 // sizes (CSS pixels, so Windows scaling is covered as well: 1920 × 1080 at 150 % is 1280 × 720). Each card is checked for
-// content that does not fit (clipped), horizontal page scroll and touch targets below 40 px; screenshots go to
+// content that does not fit (clipped), horizontal page scroll and touch targets below 40 px; the app shell and the
+// dialogs for touch targets below 44 px and text under WCAG AA (test "shell", shellChecks.ts); screenshots go to
 // artifacts/qa/<language>. Run: scripts/showcase/Test-Layout.ps1 (no pictures are published from here).
 import { test, chromium, type Browser, type CDPSession, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
+import { shellIssues } from "./shellChecks";
 import { defaultProfile, newWidget, uid, widgetCatalog } from "../src/profile";
 import type { Profile, Widget, WidgetKind } from "../src/types";
 import { setLanguage, t } from "../src/i18n";
@@ -401,4 +403,33 @@ test("light theme and dialogs", async () => {
   await page.screenshot({ path: path.join(out, "setup-github-1280x720.png") });
   await page.keyboard.press("Escape");
   void t;
+});
+
+/** App shell and dialogs (shellChecks.ts): touch targets under 44 px and text under WCAG AA on plain backgrounds, in
+ * the dark default and a light theme. Two pages, so the page dots are checked too. */
+test("shell and dialogs", async () => {
+  test.skip(!!only && !only.includes("shell"));
+  const shell = async (name: string, scope: string) => {
+    for (const issue of await page.evaluate(shellIssues, scope)) findings.push({ layout: "shell", screen: "1280x720", kind: name, ...issue });
+    await page.screenshot({ path: path.join(out, `shell-${name}.png`) });
+  };
+  const secondPage = (p: Profile) => { p.layouts.standard.push({ id: uid(), name: "QA 2", widgets: [] }); };
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  for (const [theme, tweak] of [["dark", secondPage], ["light", (p: Profile) => { secondPage(p); p.settings.style = "bear"; p.settings.decor = { scheme: "light" }; }]] as const) {
+    await useProfile(profileFor(layouts.medium, tweak));
+    await page.waitForTimeout(1200);
+    await shell(`${theme}-dashboard`, ".app");
+    await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
+    for (const tab of ["layouts", "hotkeys", "pages", "themes", "navigation", "help"]) {
+      await page.locator(`[data-tour="settings-tab-${tab}"]`).first().click();
+      await page.waitForTimeout(700);
+      await shell(`${theme}-settings-${tab}`, ".dialog");
+    }
+    await page.getByRole("button", { name: t("EmberDeck beenden"), exact: true }).click();
+    await page.waitForTimeout(500);
+    await shell(`${theme}-quit`, ".dialog");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+  }
 });

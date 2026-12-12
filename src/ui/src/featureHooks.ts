@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { call, nativeAvailable } from "./bridge";
 import { useDeckActions, useSnapshot } from "./DeckContext";
 import { createLease, onPageVisibility, pageVisibleNow, type Lease } from "./lease";
+import { useFlushOnExit } from "./exitFlush";
 import type { Widget } from "./types";
 
 /** Whether the page is shown (false while the window is minimised or hidden, as the embedded browser reports it). */
@@ -117,6 +118,8 @@ export function useDebounced<T>(effect: (value: T) => void, delay: number) {
     timer.current = window.setTimeout(flush, delay);
   }, [delay, flush]);
   useEffect(() => flush, [flush]);
+  // Closing EmberDeck right after typing: the waiting value is written before the last save (exitFlush.ts).
+  useFlushOnExit(flush);
   return { schedule, flush };
 }
 

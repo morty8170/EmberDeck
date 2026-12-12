@@ -199,6 +199,16 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Notification banners and hint cards no longer lie above open windows: a banner covered the title of the approval
   dialog, and the "Approval waiting" pill and a banner overlapped at the top. The approval dialog now lies above every
   other window.
+- **Quit EmberDeck** in the settings asks first, like the PC actions: **Cancel** has the focus and **Quit** only counts
+  after a moment, so a stray tap on the panel no longer closes the dashboard.
+- Hint cards (tour offer, what's new, update, community invitation) are announced to screen readers when they appear
+  instead of being dialogs without focus, and Escape inside a card answers like its first button (**Later**, **Close**).
+- Touch: each page dot above the menu bar now has a 44 × 44 px touch area (the dots sit a little further apart), and
+  the small symbol buttons in the settings (rename or delete a profile, remove a hotkey, order of the Gaming values,
+  own themes) and the tour's close button are 44 px wide.
+- Readability (WCAG AA): values that are not available ("—" on the Gaming page) and **Delete** behind a swiped
+  notification read more clearly, and badges (**Active** on a theme, the count in the menu bar) use 12 px and a text
+  colour that stays readable on the darker accent of light themes.
 - Automatic profiles (before a reset, a new setup or a restore) are marked **automatic**; the five newest are kept and
   they no longer count towards the twelve own profiles, so after about twelve resets a reset is no longer blocked.
 - Uninstalling EmberDeck always removes its Claude Code hooks, also when you keep your data or uninstall silently;
@@ -487,6 +497,10 @@ behaviour; a patch version (0.x.y) only fixes things.
   others.
 - If the interface could not finish starting, it saved the default dashboard over your profile half a second later.
   It now saves nothing and offers **Load again**.
+- Closing EmberDeck right after a change (a note typed a moment ago, a setting just changed) lost up to about a second
+  of it, also when an update or Windows closed EmberDeck. EmberDeck now saves before the window closes (waiting at most
+  1.5 seconds); when Windows signs out or restarts, it saves as soon as Windows announces that.
+- Edit mode: the **Widget** button in the menu bar had no name for screen readers when the bar showed only symbols.
 - Switching profiles: if the dashboard could not take the other profile over, the next switch overwrote that profile
   with the one still shown. The switch is now only completed once the dashboard has taken the profile over.
 - A few large shortcut icons could make the profile larger than the 2 MB EmberDeck saves; from then on nothing was

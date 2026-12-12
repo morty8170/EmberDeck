@@ -6,6 +6,8 @@
   font-size: calc(15px * var(--font-scale));
   color-scheme: dark;
   --accent: #ffb47a;
+  /* Text on the accent (badges); App sets it from the active accent so it keeps 4.5:1 (inkOnAccent in color.ts). */
+  --accent-ink: #21160d;
   --font-scale: 1;
   --card-radius: 22px;
   --glass-opacity: 0.78;
@@ -313,10 +315,11 @@ h1 {
   background: #ffffff0b;
   color: #fff;
 }
+/* Small symbol buttons keep a small symbol but a 44 px touch area (rename, delete, remove a key, the tour's X). */
 .icon-button.small {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
 }
 .primary-button,
 .secondary-button,
@@ -388,12 +391,13 @@ h1 {
   top: 2px;
   right: 2px;
   background: var(--accent);
-  color: #21160d;
-  font-size: calc(9px * var(--font-scale));
+  color: var(--accent-ink);
+  font-size: calc(12px * var(--font-scale));
   font-weight: 700;
-  min-width: 15px;
-  height: 15px;
-  border-radius: 9px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
 }
@@ -3446,7 +3450,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .swipe-hint { margin: -4px 0 2px; }
 .swipe-row { position: relative; border-radius: 20px; overflow: hidden; transition: opacity .22s ease; }
 .swipe-row.removing { opacity: 0; }
-.swipe-delete-bg { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding-left: 22px; background: #d9434b; color: #fff; font-weight: 600; font-size: calc(15px * var(--font-scale)); }
+.swipe-delete-bg { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding-left: 22px; background: #d23a43; color: #fff; font-weight: 600; font-size: calc(15px * var(--font-scale)); }
 .swipe-content { position: relative; touch-action: pan-y; transition: transform .28s cubic-bezier(.2, .9, .25, 1.05); }
 .swipe-row.dragging .swipe-content { transition: none; }
 .notification-card { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 10px 12px 13px; border-radius: 20px; background: #2a2a31; border: 1px solid #ffffff14; user-select: none; }
@@ -4390,7 +4394,9 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .stat-value { position: relative; display: flex; align-items: baseline; gap: 4px; font-size: calc(clamp(26px, min(17cqw, 30cqh), 60px) * var(--font-scale)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: #fff8f1; }
 .stat-value small { font-size: .45em; font-weight: 550; color: #d9ccd4; }
 .stat-detail { position: relative; font-size: calc(clamp(12px, 3cqw, 15px) * var(--font-scale)); color: #d9ccd4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stat-value.none { color: #ffffff59 !important; font-weight: 400; }
+/* "—" for a value that is not available: calmer than a value but readable (WCAG AA; measured about 9:1 on the
+   dark Gaming page, 5:1 in a light theme, where #ffffffa0 reached only 4.1:1). */
+.stat-value.none { color: #ffffffb3 !important; font-weight: 400; }
 .stat-card.high .stat-value { color: #ffd27a; }
 .stat-card.bad .stat-value { color: #ff9b8f; }
 .stat-card.fps .stat-value { color: color-mix(in srgb, var(--accent) 55%, #fff); }
@@ -4596,7 +4602,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .font-list button { min-height: 50px; padding: 6px 12px; text-align: left; border-radius: 12px; background: #ffffff08; border: 1px solid #ffffff16; font-size: calc(18px * var(--font-scale)); }
 .font-list button.selected { border-color: var(--accent); }
 .style-chips .chip-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 4px; vertical-align: -2px; }.theme-own-actions { position: absolute; right: 10px; top: 10px; display: flex; gap: 4px; }
-.theme-own-actions .icon-button { width: 40px; min-width: 40px; height: 40px; background: #000a; border-radius: 12px; }
+.theme-own-actions .icon-button { width: 44px; min-width: 44px; height: 44px; background: #000a; border-radius: 12px; }
 .theme-swatch > b { left: 10px; right: auto; }
 .widget-style-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 12px; }
 .widget-style-row .accent-dot { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #ffffff30; padding: 0; }
@@ -4630,7 +4636,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .stat-pick { display: flex; align-items: center; gap: 2px; border-radius: 14px; background: #ffffff07; border: 1px solid #ffffff18; padding: 2px; }
 .stat-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .stat-pick > button[role=switch] { min-height: 46px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; }
-.stat-pick .icon-button { width: 40px; min-width: 40px; height: 40px; }
+.stat-pick .icon-button { width: 44px; min-width: 44px; height: 44px; }
 .standby-side { grid-template-rows: none !important; grid-auto-rows: minmax(0, 1fr); }
 /* ===== Widget builder (0.8.0) ===== */
 .cw { height: 100%; min-height: 0; display: flex; gap: clamp(6px, 2cqw, 14px); align-items: stretch; }

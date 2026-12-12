@@ -34,7 +34,7 @@ import {useDecorAutoPause, useDemand, usePageVisible} from "./featureHooks";
 import {measureGlassQuality} from "./glass";
 import {appearanceFor} from "./themes";
 import {paletteVars, resolveDecor} from "./themePacks";
-import {readableAccent} from "./color";
+import {inkOnAccent, readableAccent} from "./color";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaAppIcon, MediaIsland} from "./NowPlaying";
@@ -78,6 +78,8 @@ import { NotificationBanner } from "./NotificationBanner"; import { DiscordLogo 
 import { locale, t, takeReopen } from "./i18n";
 import { openSettingsEvent } from "./IntegrationGuide";
 import { GuidePage, openGuideEvent, type GuidePageTopic } from "./GuidePage";
+import { HintCard } from "./HintCard";
+import { QuitDialog } from "./QuitDialog";
 
 const modeIcons = {
   standard: LayoutDashboard,
@@ -189,6 +191,8 @@ export default function App() {
   const orientation = useOrientation(profile.settings.orientation);
   // PC actions in the menu bar (optional entries) ask first like the tiles do.
   const { start: startPower, dialog: powerDialog } = usePowerTiles();
+  // "EmberDeck beenden" in the settings asks first (QuitDialog.tsx).
+  const [quitAsk, setQuitAsk] = useState(false);
   // The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the first one).
   const [audioFrom, setAudioFrom] = useState<string | null>(null);
   const startPowerRef = useRef(startPower);
@@ -450,6 +454,11 @@ export default function App() {
   const communityNotice = calm && !autoUpdate && !updateNotice && !busySession && now - startedAt > 120_000
     && communityOfferDue(profile.settings.onboarding, now, discordMember);
   const setCommunity = (change: typeof communityDone) => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: change(p.settings.onboarding?.community) }; });
+  // The quiet answer of each hint card (its first button, also Escape inside the card, HintCard.tsx).
+  const declineTour = () => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); };
+  const closeNews = () => { setHint(null); markSeen(); };
+  const skipUpdate = () => update((p) => { p.settings.updateSkip = updateState?.latest ?? undefined; });
+  const communityLaterStep = () => { const last = community?.later !== undefined; setCommunity((c) => communityLater(c, Date.now())); if (!last) toast(t("EmberDeck fragt in zwei Wochen noch ein letztes Mal.")); };
   const openSettings = (tab: string) => { setSettingsTab(tab); setPanel("settings"); };
   // Widgets and dialogs ask for a settings section (e.g. the Home Assistant guide) through a window event.
   useEffect(() => {
@@ -617,6 +626,8 @@ export default function App() {
   const font = (name?: string) => name ? `"${name}", "Segoe UI Variable", "Segoe UI", sans-serif` : undefined;
   const theme = {
     "--accent": accent,
+    // Labels on the accent (badges) stay readable when a light theme darkens it (WCAG AA, color.ts).
+    "--accent-ink": inkOnAccent(accent),
     "--wall-a": `color-mix(in srgb, ${accent} ${(wall.backgroundTint*100).toFixed(1)}%, ${wallBase[0]})`,
     "--wall-b": `color-mix(in srgb, ${accent} 28%, ${wallBase[1]})`,
     "--wall-c": `color-mix(in srgb, ${accent} 12%, ${wallBase[2]})`,
@@ -766,7 +777,7 @@ export default function App() {
               <button className={`touch-action ${confirmDiscard?"danger-action":""}`} aria-label={confirmDiscard?t("Alle Änderungen wirklich verwerfen"):t("Alle Änderungen dieser Bearbeitung verwerfen")}
                 disabled={!session.changed} onClick={()=>{ if (!confirmDiscard) { setConfirmDiscard(true); window.setTimeout(()=>setConfirmDiscard(false),3500); return; } setConfirmDiscard(false); session.discard(); }}>
                 <RotateCcw size={22}/><span>{confirmDiscard?t("Wirklich?"):t("Verwerfen")}</span></button>
-              <button className="touch-action" data-tour="add-widget" onClick={()=>setPanel("library")}><Plus size={23}/><span>Widget</span></button>
+              <button className="touch-action" data-tour="add-widget" aria-label={t("Widget hinzufügen")} onClick={()=>setPanel("library")}><Plus size={23}/><span>Widget</span></button>
               <button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pages.length>=12} onClick={addPage}><LayoutDashboard size={22}/><span>{t("Seite")}</span></button>
               {pages.length>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
                 onClick={()=>{ if (page.widgets.length && !confirmRemove) { setConfirmRemove(true); window.setTimeout(()=>setConfirmRemove(false),3500); return; } removePage(); }}>
@@ -813,7 +824,7 @@ export default function App() {
               <button onClick={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}><Pencil/>{t("Layout anpassen")}</button>
               <button onClick={() => setPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
               <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
-              <button onClick={() => void run("window.close")}><X/>{t("EmberDeck beenden")}</button>
+              <button onClick={() => setQuitAsk(true)}><X/>{t("EmberDeck beenden")}</button>
             </div>
           } />
       )}
@@ -886,21 +897,21 @@ export default function App() {
           }}
         />
       )}
-      {hint === "tour" && !tourRun && <div className="hint-card" role="dialog" aria-label={t("Tour anbieten")}>
+      {hint === "tour" && !tourRun && <HintCard label={t("Tour anbieten")} onDismiss={declineTour}>
         <h2>{t("Kurze Tour gefällig?")}</h2>
         <p>{t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.")}</p>
         <div className="hint-card-actions">
-          <button className="secondary-button" onClick={() => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); }}>{t("Nein, danke")}</button>
+          <button className="secondary-button" onClick={declineTour}>{t("Nein, danke")}</button>
           <button className="primary-button" onClick={() => startTour(firstTour)}>{t("Tour starten")}</button>
         </div>
-      </div>}
-      {hint === "news" && !tourRun && !setupOpen && <div className="hint-card" role="dialog" aria-label={t("Neu in Version {version}", { version: version })}>
+      </HintCard>}
+      {hint === "news" && !tourRun && !setupOpen && <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={closeNews}>
         <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
         <ul>{releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
         {/* Versions that changed menus or added something to find offer a short, optional tour; fix releases do not. */}
         {newsChapter && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}
         <div className="hint-card-actions">
-          <button className="secondary-button" onClick={() => { setHint(null); markSeen(); }}>{t("Schließen")}</button>
+          <button className="secondary-button" onClick={closeNews}>{t("Schließen")}</button>
           {newsChapter
             ? <>
               <button className="secondary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Alle Neuerungen")}</button>
@@ -908,11 +919,12 @@ export default function App() {
             </>
             : <button className="primary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Mehr ansehen")}</button>}
         </div>
-      </div>}
+      </HintCard>}
       {autoUpdate && <AutoUpdateCard latest={updateState!.latest!} onInstall={installUpdate}
         onLater={() => { setUpdateLater(Date.now() + 6 * 3600_000); toast(t("Das Update wartet. EmberDeck fragt in 6 Stunden wieder.")); }} />}
       <UpdateScreen />
       {powerDialog}
+      {quitAsk && <QuitDialog onClose={() => setQuitAsk(false)} />}
       {guide && <GuidePage topic={guide} onClose={() => setGuide(null)} />}
       {/* While OLED protection blacks out another monitor and no OLED tile is on screen, the way back is here. */}
       {oledNoticeVisible({ active: oledActive, editing, overlayOpen: panel !== null || !!widget || !!guide, mode,
@@ -920,28 +932,28 @@ export default function App() {
         <span>{t("OLED-Schutz aktiv: Der andere Bildschirm ist schwarz.")}</span>
         <button className="secondary-button" onClick={() => void run("oled.toggle", {})}>{t("OLED-Schutz beenden")}</button>
       </div>}
-      {updateNotice && <div className="hint-card" role="dialog" aria-label={t("Update verfügbar")}>
+      {updateNotice && <HintCard label={t("Update verfügbar")} onDismiss={skipUpdate}>
         <h2>{t("Update verfügbar")}</h2>
         <p>{t("EmberDeck {latest} ist da. Deine Einstellungen und Dashboards bleiben beim Aktualisieren erhalten.", { latest: updateState!.latest ?? "" })}</p>
         {autoUpdateNote(updateState, updateMode, Date.now(), gameRunning) && <p className="muted">{autoUpdateNote(updateState, updateMode, Date.now(), gameRunning)}</p>}
         <div className="hint-card-actions">
-          <button className="secondary-button" onClick={() => update((p) => { p.settings.updateSkip = updateState?.latest ?? undefined; })}>{t("Später")}</button>
+          <button className="secondary-button" onClick={skipUpdate}>{t("Später")}</button>
           <button className="secondary-button" onClick={() => openSettings("help")}>{t("Details")}</button>
           {updateState!.canInstall
             ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
             : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
         </div>
-      </div>}
-      {communityNotice && <div className="hint-card" role="dialog" aria-label={t("EmberDeck-Community auf Discord")}>
+      </HintCard>}
+      {communityNotice && <HintCard label={t("EmberDeck-Community auf Discord")} onDismiss={communityLaterStep}>
         <h2><DiscordLogo size={20} />{t("Komm in die EmberDeck-Community")}</h2>
         <p>{t("Auf dem EmberDeck-Server bei Discord stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen. Der Link bleibt unter Einstellungen → Hilfe & Info.")}</p>
         <div className="hint-card-actions">
-          <button className="secondary-button" onClick={() => { const last = community?.later !== undefined; setCommunity((c) => communityLater(c, Date.now())); if (!last) toast(t("EmberDeck fragt in zwei Wochen noch ein letztes Mal.")); }}>
+          <button className="secondary-button" onClick={communityLaterStep}>
             {community?.later !== undefined ? t("Nein, danke") : t("Später")}</button>
           <button className="secondary-button" onClick={() => setCommunity(communityDone)}>{t("Bin schon dabei")}</button>
           <button className="primary-button" onClick={() => { setCommunity(communityDone); void run("system.open", { name: "community" }); }}>{t("Zum Discord-Server")}</button>
         </div>
-      </div>}
+      </HintCard>}
       {tourRun && <Tour run={tourRun} onAction={tourAction} onMove={setTourRun}
         onPause={(at, doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!isNewsRun(at)) saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step }); toast(t("Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.")); }}
         onEnd={(doneIds) => { const news = isNewsRun(tourRun); setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); if (!news) saveTour(doneIds); if (doneIds.length && !news) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.")); }} />}

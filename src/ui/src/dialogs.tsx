@@ -81,6 +81,7 @@ function PageNameInput({ name, index, onCommit }: { name: string; index: number;
 import { confirmWindowMs, removalStep } from "./twoStep";
 import { DialogBoundary } from "./ErrorBoundary";
 import { deferredWriter, type DeferredWriter } from "./deferredWrite";
+import { useFlushOnExit } from "./exitFlush";
 import {
   modes,
   modeLabels,
@@ -395,6 +396,7 @@ export function WidgetSettings({
     if (target) target.config = structuredClone(config);
   }));
   useEffect(() => () => writer.current?.flush(), []);
+  useFlushOnExit(() => writer.current?.flush());
   const setDraft = (next: Widget["config"]) => { setDraftState(next); writer.current?.set(next); };
   const [search, setSearch] = useState("");
   const tiles = draft.controlTiles ?? defaultControlTiles;
