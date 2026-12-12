@@ -56,26 +56,60 @@ public static class SelfRemoval
     }
 
     /// <summary>
-    /// PowerShell that deletes the data folder once this EmberDeck has exited and the uninstaller has removed the
-    /// program file. If the program is still there after 30 minutes (the uninstall failed), the data stays. Directory
-    /// deletion through .NET removes links inside the folder without following them.
+    /// What the hidden clean-up decides once the uninstaller has ended. Inno's uninstaller starts without admin rights and
+    /// asks Windows itself (its first phase, <see cref="Uninstaller"/>, lives until the elevated second phase is done),
+    /// so whether the program was really removed is only known then. Program file still there (Windows prompt declined,
+    /// uninstall failed): <see cref="Autostart"/> and the Claude hooks (<see cref="RestoreHooks"/>: program and
+    /// arguments) are put back. Program file gone: <see cref="CredentialTargets"/> and, with <see cref="DeleteData"/>, the
+    /// data folder are deleted.
     /// </summary>
-    internal static string CleanupScript(int processId, string programFile, string dataFolder)
+    internal sealed record Cleanup(int AppProcess, int Uninstaller, string ProgramFile, string DataFolder, bool DeleteData,
+        string? Autostart, IReadOnlyList<string>? RestoreHooks, IReadOnlyList<string> CredentialTargets)
+    {
+        /// <summary>How long the program file may still take to disappear after the uninstaller ended.</summary>
+        public TimeSpan Grace { get; init; } = TimeSpan.FromSeconds(30);
+        /// <summary>The longest wait for the uninstaller (a Windows prompt nobody answers).</summary>
+        public TimeSpan UninstallerLimit { get; init; } = TimeSpan.FromHours(1);
+    }
+
+    /// <summary>
+    /// PowerShell for <see cref="Cleanup"/>: waits for this EmberDeck and the uninstaller, then either puts back what the
+    /// app took back or deletes credentials (cmdkey, as the signed-in user) and the data folder. Without a known
+    /// uninstaller process it waits up to 30 minutes for the program file. Directory deletion through .NET removes links
+    /// inside the folder without following them. Single quotes in values are doubled, so none can end a string.
+    /// </summary>
+    internal static string CleanupScript(Cleanup c)
     {
         static string Quote(string text) => "'" + text.Replace("'", "''") + "'";
-        return string.Join("\n",
+        var program = Quote(c.ProgramFile);
+        var lines = new List<string>
+        {
             "$ErrorActionPreference = 'SilentlyContinue'",
-            $"Wait-Process -Id {processId} -Timeout 120",
-            "$deadline = (Get-Date).AddMinutes(30)",
-            $"while ((Test-Path -LiteralPath {Quote(programFile)}) -and (Get-Date) -lt $deadline) {{ Start-Sleep -Seconds 2 }}",
-            $"if (Test-Path -LiteralPath {Quote(programFile)}) {{ exit 1 }}",
-            $"for ($i = 0; $i -lt 15 -and (Test-Path -LiteralPath {Quote(dataFolder)}); $i++) {{ try {{ [IO.Directory]::Delete({Quote(dataFolder)}, $true) }} catch {{ Start-Sleep -Seconds 2 }} }}");
+            $"Wait-Process -Id {c.AppProcess} -Timeout 120",
+            c.Uninstaller > 0
+                ? $"Wait-Process -Id {c.Uninstaller} -Timeout {(int)c.UninstallerLimit.TotalSeconds}; $deadline = (Get-Date).AddSeconds({(int)Math.Ceiling(c.Grace.TotalSeconds)})"
+                : "$deadline = (Get-Date).AddMinutes(30)",
+            $"while ((Test-Path -LiteralPath {program}) -and (Get-Date) -lt $deadline) {{ Start-Sleep -Milliseconds 500 }}",
+            $"if (Test-Path -LiteralPath {program}) {{",
+        };
+        if (c.Autostart != null) lines.Add($"  Set-ItemProperty -LiteralPath {Quote("HKCU:\\" + RunKey)} -Name 'EmberDeck' -Value {Quote(c.Autostart)}");
+        if (c.RestoreHooks is { Count: > 0 } hooks) lines.Add($"  & {Quote(hooks[0])} {string.Join(" ", hooks.Skip(1).Select(Quote))} > $null");
+        lines.Add("  exit 1");
+        lines.Add("}");
+        if (c.DeleteData)
+        {
+            var cmdkey = Quote(Path.Combine(Environment.SystemDirectory, "cmdkey.exe"));
+            foreach (var target in c.CredentialTargets) lines.Add($"& {cmdkey} {Quote("/delete:" + target)} > $null");
+            var data = Quote(c.DataFolder);
+            lines.Add($"for ($i = 0; $i -lt 15 -and (Test-Path -LiteralPath {data}); $i++) {{ try {{ [IO.Directory]::Delete({data}, $true) }} catch {{ Start-Sleep -Seconds 2 }} }}");
+        }
+        return string.Join("\n", lines);
     }
 
     /// <summary>Starts the cleanup hidden, as the signed-in user, by full path (never a bare "powershell.exe").</summary>
-    internal static void StartCleanup(string programFile, string dataFolder)
+    internal static void StartCleanup(Cleanup cleanup)
     {
-        var script = CleanupScript(Environment.ProcessId, programFile, dataFolder);
+        var script = CleanupScript(cleanup);
         var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded }) start.ArgumentList.Add(arg);
