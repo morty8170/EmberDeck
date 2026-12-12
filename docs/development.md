@@ -147,9 +147,10 @@ It starts the real Debug host with an empty data folder and the showcase's demo 
 layouts (small, medium, wide, tall, large …) and renders each on 16 screens: 800×480 up to 1920×1080 and 1080×1920,
 bar panels, and 125 % to 200 % scaling. It also opens the light themes and the dialogs, and resizes a widget in edit
 mode to check that the preview while dragging, the size after release and the page after **Done** show the same
-variant (`-Only edit`). Findings (content that does not
-fit, page scroll, cut text, touch targets under 44 px) go to `artifacts/qa/<language>/summary.txt` and `report.json`,
-with a screenshot per layout and screen. Nothing is published.
+variant (`-Only edit`). The fixed views (Media, Discord Stream, Development, Gaming, Standby) run on the same 16
+screens and report every control that their card or the window cuts off (`-Only views`). Findings (content that does
+not fit, page scroll, cut text, cut controls, touch targets under 44 px) go to `artifacts/qa/<language>/summary.txt`
+and `report.json`, with a screenshot per layout and screen. Nothing is published.
 
 ## Security gate
 

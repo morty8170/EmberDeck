@@ -14,6 +14,7 @@ import { useCardSize, useDemand } from "./featureHooks";
 import { eventTime } from "./calendarTime";
 import { startPolling } from "./polling";
 import { HaFineControlSheet, useHold } from "./HaFineControl";
+import { loadTimer, saveTimer, subscribeTimers, type TimerState } from "./timerAlarm";
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
 import { overflowSplit, useGridCapacity } from "./gridCapacity";
@@ -152,38 +153,32 @@ export function NetworkWidget() {
   </div>;
 }
 
-/* ---------- Timer / Pomodoro ---------- */
-type TimerState = { duration: number; end: number | null; remaining: number; dndSet: boolean };
-const timerKey = (id: string) => `emberdeck-timer-${id}`;
-function loadTimer(id: string): TimerState {
-  try { const v = JSON.parse(localStorage.getItem(timerKey(id)) ?? "null"); if (v && typeof v.duration === "number") return v; } catch { /* storage unavailable */ }
-  return { duration: 25 * 60, end: null, remaining: 25 * 60, dndSet: false };
-}
+/* ---------- Timer (countdown with presets) ---------- */
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** Shows and sets the timer; the alarm when it runs out comes from useTimerAlarms (timerAlarm.ts), shown or not. */
 export function TimerWidget({ widget }: { widget: Widget }) {
-  const { update, run } = useDeckActions();
+  const { update } = useDeckActions();
   const profile = useProfile();
   const [state, setState] = useState<TimerState>(() => loadTimer(widget.id));
+  // The alarm resets a timer that ran out: show that at once.
+  useEffect(() => subscribeTimers((id) => { if (id === widget.id) setState(loadTimer(id)); }), [widget.id]);
   const [now, setNow] = useState(Date.now());
-  const save = (next: TimerState) => { setState(next); try { localStorage.setItem(timerKey(widget.id), JSON.stringify(next)); } catch { /* ignore */ } };
+  const save = (next: TimerState) => { setState(next); saveTimer(widget.id, next); };
   const running = state.end !== null;
   const left = running ? Math.max(0, Math.ceil((state.end! - now) / 1000)) : state.remaining;
-  const finished = useRef(false);
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [running]);
-  useEffect(() => {
-    if (!running || left > 0 || finished.current) return;
-    finished.current = true;
-    if (state.dndSet) update((p) => { p.settings.dnd = false; });
-    save({ ...state, end: null, remaining: state.duration, dndSet: false });
-    void run("notification.add", { id: `timer-${widget.id}-${Date.now()}`, source: "Timer", title: t("Timer abgelaufen"), message: t("{value} Minuten sind um.", { value: Math.round(state.duration / 60) }) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [left, running]);
+    if (state.end === null) return;
+    // Wakes when the shown second changes (until 0.26 four times a second).
+    const end = state.end;
+    let timer = 0;
+    const plan = () => {
+      const rest = end - Date.now();
+      if (rest > 0) timer = window.setTimeout(() => { setNow(Date.now()); plan(); }, (rest % 1000 || 1000) + 5);
+    };
+    plan();
+    return () => window.clearTimeout(timer);
+  }, [state.end]);
   const start = () => {
-    finished.current = false;
     const dnd = (widget.config.timerDnd ?? false) && !profile.settings.dnd;
     if (dnd) update((p) => { p.settings.dnd = true; });
     setNow(Date.now());

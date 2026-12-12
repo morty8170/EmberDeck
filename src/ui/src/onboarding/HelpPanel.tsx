@@ -5,12 +5,13 @@ import { AlertTriangle, CheckCircle2, CircleDashed, ClipboardCopy, FileDown, Fil
 import { useIntegrations } from "../Integrations";
 import { hasNewsTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
-import { useDeck, useDeckActions, useDeckStatus, useProfile } from "../DeckContext";
+import { useDeckActions, useDeckStatus, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
+import { shallowEqual } from "../snapshotStore";
 import { DiscordLogo } from "../DeckIcons";
 import { useDemand } from "../featureHooks";
 import { applyStyle } from "../themes";
 import type { Profile } from "../types";
-import { applyPreset, capabilitiesFrom, presetById } from "./presets";
+import { applyPreset, capabilitiesFrom, capabilityKeys, presetById } from "./presets";
 import { firstRunProfile } from "./state";
 import { chaptersFor } from "./tourChapters";
 import { releases, type Release } from "./whatsNew";
@@ -33,7 +34,13 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const { run, replace, update, toast } = useDeckActions();
   const profile = useProfile();
   const { app, version } = useDeckStatus();
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf(...capabilityKeys, "audioError", "cpuTemperatureIssue", "fps", "security", "sensorError");
+  // Counts and flags instead of whole lists: sensor values, the media position and network rates change with nearly
+  // every host update.
+  const sensorsWithValue = useSnapshot((s) => s.sensors.filter((x) => x.value !== null).length);
+  const audioDevices = useSnapshot((s) => s.audio?.devices.length ?? 0);
+  const mediaFound = useSnapshot((s) => !!s.media?.available);
+  const network = useSnapshot((s) => ({ connected: s.network?.connected, name: s.network?.name }), shallowEqual);
   // The connection check shows Discord's live status (the host checks Discord only while something shows it).
   useDemand("discord");
   const online = useIntegrations();
@@ -69,7 +76,6 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     if (r && !r.started) toast(t("Deinstallation abgebrochen. Es wurde nichts entfernt."));
   };
   const caps = capabilitiesFrom(snapshot, profile.settings);
-  const sensorsWithValue = snapshot.sensors.filter((s) => s.value !== null).length;
   const fps = snapshot.fps;
   const fpsPermit = useFpsPermit();
   const checks: [string, State, string, string?, (() => void)?][] = [
@@ -80,7 +86,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     [t("FPS in Spielen"), fps?.status == null ? "ok" : fps.needsPermission ? "off" : "warn",
       fps?.status == null ? (fps?.source === "service" ? t("Bereit (über den EmberDeck-Dienst).") : t("Bereit.")) : fps.needsPermission ? t("Einmal freischalten; gilt ab der nächsten Windows-Anmeldung. Mit der Installation „Für alle Benutzer“ ist es sofort bereit.") : t(fps.status),
       undefined, fps?.needsPermission ? fpsPermit.ask : undefined],
-    [t("Audio & Medien"), snapshot.audioError ? "warn" : "ok", snapshot.audioError ? t(snapshot.audioError) : t("{n} Audiogeräte", { n: snapshot.audio?.devices.length ?? 0 }) + (snapshot.media?.available ? t(", Wiedergabe erkannt") : "") + "."],
+    [t("Audio & Medien"), snapshot.audioError ? "warn" : "ok", snapshot.audioError ? t(snapshot.audioError) : t("{n} Audiogeräte", { n: audioDevices }) + (mediaFound ? t(", Wiedergabe erkannt") : "") + "."],
     ["Codex", caps.has("codex") ? "ok" : "off", caps.has("codex") ? t("Verbunden.") : t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")],
     ["Claude Code", caps.has("claude") ? "ok" : "off", caps.has("claude") ? t("Installiert.") : t("Nicht gefunden. Nach der Installation erscheint es automatisch.")],
     ["Discord", caps.has("discord") ? "ok" : "off", caps.has("discord") ? t("Verbunden.") : (snapshot.discord?.message ? t(snapshot.discord.message) : t("Discord-Desktop starten.")), "integrations"],
@@ -88,7 +94,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     // Windows protection: a warning only for a part Windows actually blocks; the details are one tap away.
     [t("Windows-Schutz"), snapshot.security?.summary === "blocked" ? "warn" : snapshot.security?.summary === "attention" ? "off" : "ok",
       summaryText(snapshot.security)[0] + (snapshot.security ? "." : ""), "security"],
-    [t("Netzwerk"), snapshot.network?.connected === false ? "warn" : "ok", snapshot.network?.connected === false ? t("Keine Verbindung. Lokale Funktionen laufen weiter.") : snapshot.network?.name ? t("Verbunden ({name}).", { name: snapshot.network.name }) : t("Verbunden.")],
+    [t("Netzwerk"), network.connected === false ? "warn" : "ok", network.connected === false ? t("Keine Verbindung. Lokale Funktionen laufen weiter.") : network.name ? t("Verbunden ({name}).", { name: network.name }) : t("Verbunden.")],
   ];
   const latest = releases.find((r) => r.version === version) ?? releases[0];
   return <>

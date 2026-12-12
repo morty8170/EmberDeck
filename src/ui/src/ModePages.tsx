@@ -6,7 +6,8 @@ import {
   Music2, Play, Radio, Rocket, ShieldCheck, Star, Wifi,
   Thermometer, LayoutGrid, Users,
 } from "lucide-react";
-import { useDeck } from "./DeckContext";
+import { useDeckActions, useInbox, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
+import { shallowEqual } from "./snapshotStore";
 import { MediaPage } from "./NowPlaying";
 import { GlassSurface } from "./GlassSurface";
 import { WidgetBoundary } from "./ErrorBoundary";
@@ -89,11 +90,12 @@ function Stat({ icon, label, value, unit, detail, history, tone = "" }: {
   </Card>;
 }
 function GamingPage() {
-  const { snapshot, run, profile } = useDeck();
+  const { run } = useDeckActions();
+  const profile = useProfile();
   const fpsPermit = useFpsPermit();
   const [hero, setHero] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const running = snapshot.game;
+  const running = useSnapshot((s) => s.game);
   const { games: corrected } = useLibrary(running?.id ? 1 : 0);
   const library: LibraryGame[] | null = corrected ? sortGames(corrected, "recent", profile.settings.games?.favorites ?? []) : null;
   const launch = useLaunch();
@@ -114,46 +116,10 @@ function GamingPage() {
     return () => { live = false; };
   }, [game?.id, run, running?.artwork]);
 
-  const sensors = snapshot.sensors;
-  const value = (id?: string) => sensors.find((s) => s.id === id)?.value ?? null;
-  const [, gpuId] = defaultSensorIds(sensors);
-  const gpu = sensors.find((s) => s.id === gpuId);
-  const cpuLoad = value("windows/cpu/load"), gpuLoad = gpu?.value ?? null, ram = value("windows/ram/load");
-  const cpuTemp = processorTemperature(sensors)?.value, gpuTemp = gpu ? graphicsTemperature(sensors, gpu.group)?.value : null;
-  const ping = snapshot.network?.pingInternet ?? null;
-  const fps = snapshot.fps;
-  const fpsHistory = useHistory(running ? fps?.value : null);
-  const cpuHistory = useHistory(cpuLoad), gpuHistory = useHistory(gpuLoad);
-  const pct = (v: number | null) => v == null ? "—" : String(Math.round(v));
   const recent = (library ?? []).filter((g) => g.id !== game?.id).slice(0, 24);
   const narrow = useNarrow();
   const options = profile.settings.pages ?? {};
   const stats = (options.gamingStats ?? defaultGamingStats).slice(0, narrow ? 5 : 6);
-  usePingDemand(stats.includes("ping"));
-  // Load and temperatures follow every update while the Gaming view is shown.
-  useDemand("sensors");
-  const frames = running ? fps?.frames ?? [] : [];
-  const vram = gpu ? sensors.find((s) => s.group === gpu.group && s.kind === "Load" && /memory/i.test(s.name))?.value ?? null : null;
-  const degrees = (v: number | null | undefined) => v == null ? "—" : String(Math.round(v));
-  const statCards: Record<GamingStat, () => ReactNode> = {
-    fps: () => <Card key="fps" className="stat-card fps" label={t("Bilder pro Sekunde")}>
-      {fpsHistory.length > 1 && <StableRateGraph values={fpsHistory} />}
-      <span className="stat-label"><Gauge size={18} />FPS</span>
-      <strong className={`stat-value ${running && fps?.value != null ? "" : "none"}`}>{running && fps?.value != null ? fps.value : "—"}</strong>
-      <span className="stat-detail">{!running ? t("Startet mit dem Spiel") : fps?.low1 != null ? t("1 %: {low1} · 0,1 %: {low01}", { low1: Math.round(fps.low1), low01: Math.round(fps.low01 ?? 0) }) : fps?.status ? t(fps.status) : t("Hauptbildschirm")}</span>
-      {fps?.needsPermission && <button className="secondary-button fps-permit" onClick={fpsPermit.ask}><ShieldCheck size={18} />{t("FPS freischalten")}</button>}
-    </Card>,
-    frametime: () => <Stat key="frametime" icon={<Activity size={18} />} label="Frametime" value={running && fps?.frameTime != null ? fps.frameTime.toLocaleString(locale(), { maximumFractionDigits: 1 }) : "—"}
-      unit="ms" history={frames.length > 1 ? frames : undefined} detail={running && frames.length ? `max. ${Math.max(...frames).toLocaleString(locale(), { maximumFractionDigits: 1 })} ms` : t("Zeit je Bild")} />,
-    cpu: () => <Stat key="cpu" icon={<Cpu size={18} />} label="CPU" value={pct(cpuLoad)} unit="%" detail={cpuTemp != null ? `${Math.round(cpuTemp)} °C` : undefined} history={cpuHistory} />,
-    gpu: () => <Stat key="gpu" icon={<GpuIcon size={18} />} label="GPU" value={pct(gpuLoad)} unit="%" detail={gpuTemp != null ? `${Math.round(gpuTemp)} °C` : undefined} history={gpuHistory} />,
-    ram: () => <Stat key="ram" icon={<MemoryStick size={18} />} label="RAM" value={pct(ram)} unit="%" detail={t("Arbeitsspeicher")} />,
-    ping: () => <Stat key="ping" icon={<Wifi size={18} />} label={t("Ping")} value={ping == null ? "—" : String(Math.round(ping))} unit={ping == null ? undefined : "ms"}
-      tone={ping == null ? "bad" : ping > 80 ? "high" : ""} detail={snapshot.network?.lossPercent ? t("{loss} % Verlust", { loss: snapshot.network.lossPercent }) : ping == null ? t("Keine Antwort") : t("Internet")} />,
-    cputemp: () => <Stat key="cputemp" icon={<Thermometer size={18} />} label={t("CPU-Temp.")} value={degrees(cpuTemp)} unit="°C" tone={(cpuTemp ?? 0) > 90 ? "bad" : (cpuTemp ?? 0) > 80 ? "high" : ""} detail={t("Prozessor")} />,
-    gputemp: () => <Stat key="gputemp" icon={<Thermometer size={18} />} label={t("GPU-Temp.")} value={degrees(gpuTemp)} unit="°C" tone={(gpuTemp ?? 0) > 88 ? "bad" : (gpuTemp ?? 0) > 80 ? "high" : ""} detail={t("Grafikkarte")} />,
-    vram: () => <Stat key="vram" icon={<GpuIcon size={18} />} label="VRAM" value={pct(vram)} unit="%" detail={t("Grafikspeicher")} />,
-  };
 
   return <div className="mode-page gaming-page">
     <div className={`gaming-art ${hero ? "" : "empty"}`} style={hero ? { backgroundImage: `url("${hero}")` } : undefined} aria-hidden="true" />
@@ -168,9 +134,7 @@ function GamingPage() {
     </header>
     {libraryOpen && <GamesLibraryDialog onClose={() => setLibraryOpen(false)} />}
     {fpsPermit.dialog}
-    <section className="gaming-stats" aria-label={t("Leistung")} style={{ "--stat-count": stats.length } as CSSProperties}>
-      {stats.map((stat) => statCards[stat]())}
-    </section>
+    <GamingStats stats={stats} running={!!running} onPermit={fpsPermit.ask} />
     <section className="gaming-bottom">
       {(options.gamingQuick ?? true) && <div className="gaming-quick">
         <Card className="tile-card"><MicTile solo /></Card>
@@ -192,13 +156,58 @@ function GamingPage() {
     </section>
   </div>;
 }
+/** The stat cards: the only part of the Gaming page that follows the sensors (nearly every host update), so the
+ * artwork, the library, the friends and the quick tiles do not render with them. */
+function GamingStats({ stats, running, onPermit }: { stats: GamingStat[]; running: boolean; onPermit: () => void }) {
+  const snapshot = useSnapshotOf("sensors", "network", "fps");
+  const sensors = snapshot.sensors;
+  const value = (id?: string) => sensors.find((s) => s.id === id)?.value ?? null;
+  const [, gpuId] = defaultSensorIds(sensors);
+  const gpu = sensors.find((s) => s.id === gpuId);
+  const cpuLoad = value("windows/cpu/load"), gpuLoad = gpu?.value ?? null, ram = value("windows/ram/load");
+  const cpuTemp = processorTemperature(sensors)?.value, gpuTemp = gpu ? graphicsTemperature(sensors, gpu.group)?.value : null;
+  const ping = snapshot.network?.pingInternet ?? null;
+  const fps = snapshot.fps;
+  const fpsHistory = useHistory(running ? fps?.value : null);
+  const cpuHistory = useHistory(cpuLoad), gpuHistory = useHistory(gpuLoad);
+  const pct = (v: number | null) => v == null ? "—" : String(Math.round(v));
+  usePingDemand(stats.includes("ping"));
+  // Load and temperatures follow every update while the Gaming view is shown.
+  useDemand("sensors");
+  const frames = running ? fps?.frames ?? [] : [];
+  const vram = gpu ? sensors.find((s) => s.group === gpu.group && s.kind === "Load" && /memory/i.test(s.name))?.value ?? null : null;
+  const degrees = (v: number | null | undefined) => v == null ? "—" : String(Math.round(v));
+  const statCards: Record<GamingStat, () => ReactNode> = {
+    fps: () => <Card key="fps" className="stat-card fps" label={t("Bilder pro Sekunde")}>
+      {fpsHistory.length > 1 && <StableRateGraph values={fpsHistory} />}
+      <span className="stat-label"><Gauge size={18} />FPS</span>
+      <strong className={`stat-value ${running && fps?.value != null ? "" : "none"}`}>{running && fps?.value != null ? fps.value : "—"}</strong>
+      <span className="stat-detail">{!running ? t("Startet mit dem Spiel") : fps?.low1 != null ? t("1 %: {low1} · 0,1 %: {low01}", { low1: Math.round(fps.low1), low01: Math.round(fps.low01 ?? 0) }) : fps?.status ? t(fps.status) : t("Hauptbildschirm")}</span>
+      {fps?.needsPermission && <button className="secondary-button fps-permit" onClick={onPermit}><ShieldCheck size={18} />{t("FPS freischalten")}</button>}
+    </Card>,
+    frametime: () => <Stat key="frametime" icon={<Activity size={18} />} label="Frametime" value={running && fps?.frameTime != null ? fps.frameTime.toLocaleString(locale(), { maximumFractionDigits: 1 }) : "—"}
+      unit="ms" history={frames.length > 1 ? frames : undefined} detail={running && frames.length ? `max. ${Math.max(...frames).toLocaleString(locale(), { maximumFractionDigits: 1 })} ms` : t("Zeit je Bild")} />,
+    cpu: () => <Stat key="cpu" icon={<Cpu size={18} />} label="CPU" value={pct(cpuLoad)} unit="%" detail={cpuTemp != null ? `${Math.round(cpuTemp)} °C` : undefined} history={cpuHistory} />,
+    gpu: () => <Stat key="gpu" icon={<GpuIcon size={18} />} label="GPU" value={pct(gpuLoad)} unit="%" detail={gpuTemp != null ? `${Math.round(gpuTemp)} °C` : undefined} history={gpuHistory} />,
+    ram: () => <Stat key="ram" icon={<MemoryStick size={18} />} label="RAM" value={pct(ram)} unit="%" detail={t("Arbeitsspeicher")} />,
+    ping: () => <Stat key="ping" icon={<Wifi size={18} />} label={t("Ping")} value={ping == null ? "—" : String(Math.round(ping))} unit={ping == null ? undefined : "ms"}
+      tone={ping == null ? "bad" : ping > 80 ? "high" : ""} detail={snapshot.network?.lossPercent ? t("{loss} % Verlust", { loss: snapshot.network.lossPercent }) : ping == null ? t("Keine Antwort") : t("Internet")} />,
+    cputemp: () => <Stat key="cputemp" icon={<Thermometer size={18} />} label={t("CPU-Temp.")} value={degrees(cpuTemp)} unit="°C" tone={(cpuTemp ?? 0) > 90 ? "bad" : (cpuTemp ?? 0) > 80 ? "high" : ""} detail={t("Prozessor")} />,
+    gputemp: () => <Stat key="gputemp" icon={<Thermometer size={18} />} label={t("GPU-Temp.")} value={degrees(gpuTemp)} unit="°C" tone={(gpuTemp ?? 0) > 88 ? "bad" : (gpuTemp ?? 0) > 80 ? "high" : ""} detail={t("Grafikkarte")} />,
+    vram: () => <Stat key="vram" icon={<GpuIcon size={18} />} label="VRAM" value={pct(vram)} unit="%" detail={t("Grafikspeicher")} />,
+  };
+  return <section className="gaming-stats" aria-label={t("Leistung")} style={{ "--stat-count": stats.length } as CSSProperties}>
+    {stats.map((stat) => statCards[stat]())}
+  </section>;
+}
 
 /* Media: see NowPlaying.tsx (song in the foreground, apps and output as strips). */
 
 /* ===================================== Discord ===================================== */
 function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
-  const { snapshot, profile, run } = useDeck();
-  const discord = snapshot.discord;
+  const { run } = useDeckActions();
+  const profile = useProfile();
+  const discord = useSnapshot((s) => s.discord);
   const inCall = !!discord?.ready && !!discord.voice?.id;
   // Call duration from the moment EmberDeck saw this channel.
   const [since, setSince] = useState<{ id: string; at: number } | null>(null);
@@ -253,8 +262,8 @@ function DiscordPage({ onOpen }: { onOpen: PanelOpener }) {
 
 /* ===================================== Development ===================================== */
 function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen: PanelOpener }) {
-  const { snapshot, requests } = useDeck();
-  const state = snapshot[provider];
+  const { requests } = useInbox();
+  const state = useSnapshot((s) => s[provider]);
   const name = provider === "codex" ? "Codex" : "Claude Code";
   const session = state.sessions.find((s) => (s.owned || provider === "claude") && ["running", "waiting", "starting"].includes(s.status))
     ?? state.sessions.find((s) => s.owned || provider === "claude");
@@ -280,7 +289,7 @@ function AgentCard({ provider, onOpen }: { provider: "codex" | "claude"; onOpen:
   </Card>;
 }
 function DevelopmentPage({ onOpen }: { onOpen: PanelOpener }) {
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("codex", "claude");
   const sessions = useMemo(() => [
     ...snapshot.codex.sessions.filter((s) => s.owned).map((s) => ({ ...s, agent: "Codex" as const })),
     ...snapshot.claude.sessions.map((s) => ({ ...s, agent: "Claude Code" as const })),
@@ -302,11 +311,13 @@ function DevelopmentPage({ onOpen }: { onOpen: PanelOpener }) {
 
 /* ===================================== Standby ===================================== */
 function StandbyPage() {
-  const { snapshot, notifications, profile } = useDeck();
+  const { notifications } = useInbox();
+  const profile = useProfile();
   const pages = profile.settings.pages ?? {};
-  const media = snapshot.media;
+  // Only what the status card shows: the position of a playing track changes with nearly every update.
+  const media = useSnapshot((s) => s.media && { available: s.media.available, playing: s.media.playing, title: s.media.title, artist: s.media.artist }, shallowEqual);
   const unread = notifications.filter((n) => !n.read).length;
-  const discord = snapshot.discord;
+  const discord = useSnapshot((s) => s.discord);
   const narrow = useNarrow();
   return <div className="mode-page standby-page">
     <Card className="standby-clock" label={t("Uhr")}><ClockWidget widget={pseudoWidget("clock", { showDate: true, showSeconds: pages.standbySeconds ?? false })} /></Card>

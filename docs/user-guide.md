@@ -79,7 +79,7 @@ portrait changes and arranges the pages automatically again.
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
 | **Windows** | Bring open programs to the front or move them to a screen |
-| **Timer** | Pomodoro and countdown, optionally with do not disturb, or the [music sleep timer](#music-sleep-timer) |
+| **Timer** | Countdown with presets (5, 15, 25 and 45 minutes, **+** adds a minute), optionally with do not disturb, or the [music sleep timer](#music-sleep-timer). It reports when it runs out even while another view or page is shown. No Pomodoro cycle with breaks |
 | **Games** | Installed games, the running game; **Library** opens the [game library](#game-library) |
 | **Notes** | Several notes, saved as you type; a tap opens a large editor over the whole screen. `- [ ]` makes a tick box, `-` a list, `#` a heading; ticks can be set right on the card |
 | **Checklist** | Several lists; tick, reorder and delete tasks, with a progress bar. On very small cards, the progress ring opens the list |
@@ -106,7 +106,8 @@ The **Audio mixer** widget shows what people usually adjust: the output, the run
 browsers, anything that is playing right now and the microphone. Background programs such as RGB or wallpaper tools
 stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**) is chosen in the widget's settings;
 the gear at the top right of the widget shows or hides single apps. Strips that do not fit completely are behind
-**+N**, which opens the full mixer. The full mixer shows the same app choice as the widget; **Show all apps**
+**+N**, which opens the full mixer; the output always stays on the card, and the microphone from three strips on. The
+full mixer shows the same app choice as the widget; **Show all apps**
 (**Alle Apps zeigen**) shows the hidden ones as well. Opened from the menu bar, it uses the choice of the mixer widget
 on the current page. An app that Windows plays on another output (set in the Windows app volume settings, for example
 Discord on a headset) has its own strip with that device below its name. Changes made outside EmberDeck (volume keys,
@@ -305,6 +306,10 @@ Windows games list and games you added yourself.
   small *audio island* at the top of
   the Home and Gaming views gives quick access to the player. If you already use your own dynamic island, switch it
   off under **Settings → Appearance → Audio island** (**Audio-Insel**).
+- **Track time:** every player shows the position and the length of the track. Tap the length to see the time left
+  instead (**Show time left**, **Restzeit anzeigen**); the choice applies to every player and is kept on this PC. The
+  timeline of the Media view and the audio island also works with the keyboard: arrow keys jump 5 seconds, Page Up and
+  Page Down 30 seconds, Home and End to the start and the end.
 - **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them
   one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
   **Settings → Notifications**. A pop-up stays while the mouse is over it; its **X** (or a swipe up) hides it and keeps

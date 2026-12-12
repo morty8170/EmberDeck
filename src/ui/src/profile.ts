@@ -140,7 +140,7 @@ export const widgetCatalog: Record<
   audiodevices: { name: msg("Audiogerät"), description: msg("Mit einem Tipp zwischen Headset und Lautsprechern wechseln."), minW: 3, minH: 2, w: 4, h: 3 },
   homecontrols: { name: msg("Home-Schalter"), description: msg("Lichter, Steckdosen und Szenen aus Home Assistant schalten."), minW: 3, minH: 2, w: 4, h: 3 },
   network: { name: msg("Netzwerk"), description: msg("Ping, Download, Upload und Paketverlust live."), minW: 2, minH: 2, w: 4, h: 2 },
-  timer: { name: msg("Timer"), description: msg("Pomodoro und Kurzzeitwecker, optional mit Nicht stören."), minW: 2, minH: 2, w: 4, h: 3 },
+  timer: { name: msg("Timer"), description: msg("Kurzzeitwecker (Countdown) mit Voreinstellungen, optional mit Nicht stören."), minW: 2, minH: 2, w: 4, h: 3 },
   calendar: { name: msg("Kalender"), description: msg("Nächste Termine aus Home Assistant."), minW: 3, minH: 2, w: 4, h: 3 },
   windows: { name: msg("Fenster"), description: msg("Offene Programme nach vorne holen oder verschieben."), minW: 3, minH: 2, w: 4, h: 3 },
   volume: { name: msg("Lautstärke"), description: msg("Aktuelle Lautstärke; ein Tipp öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },

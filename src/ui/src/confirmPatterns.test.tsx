@@ -14,6 +14,7 @@ vi.mock("./DeckContext", () => {
     useDeck: () => deck.value,
     useDeckActions: () => deck.value,
     useProfile: () => value().profile,
+    useInbox: () => deck.value as { notifications: Notification[]; requests: unknown[] },
     useDeckStatus: () => ({ ready: true, connected: true, version: "", app: { canUninstall: true }, loadError: "", initError: "" }),
     useSnapshot: <T,>(selector: (snapshot: Snapshot) => T) => selector(value().snapshot),
     useSnapshotOf: () => value().snapshot,

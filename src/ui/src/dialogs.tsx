@@ -42,7 +42,8 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useDeck, useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "./DeckContext";
+import { useDeckActions, useDeckStatus, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
+import { shallowEqual } from "./snapshotStore";
 import {
   defaultProfile,
   freePosition,
@@ -414,7 +415,7 @@ export function WidgetSettings({
 }) {
   const { update, toast, run } = useDeckActions();
   const profile = useProfile();
-  const { snapshot } = useDeck();
+  const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "oledActive", "sensors");
   const raster = useRaster();
   const { cols, rows, scale } = rasterSize(raster);
   const [armedRemove, setArmedRemove] = useState(false);
@@ -1650,10 +1651,10 @@ function GamingGames({ excluded, onChange }: { excluded: string[]; onChange: (ex
 function ModeSettings() {
   const { update } = useDeckActions();
   const profile = useProfile();
-  const { snapshot } = useDeck();
+  // Only the result of the rules: the data they look at (game, media, Discord, agents …) changes far more often.
+  const active = useSnapshot((s) => activeModes(s, profile.settings), shallowEqual);
+  const current = useSnapshot((s) => detectMode(s, profile.settings));
   const rules = modeRules(profile.settings);
-  const active = activeModes(snapshot, profile.settings);
-  const current = detectMode(snapshot, profile.settings);
   const set = (change: Partial<ModeRules>) => update((p) => { p.settings.modeRules = { ...modeRules(p.settings), ...change }; });
   const move = (mode: AutoMode, by: number) => {
     const order = [...rules.order]; const i = order.indexOf(mode); const j = i + by;

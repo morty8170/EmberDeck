@@ -27,7 +27,7 @@
 | Low | Standby's optional OLED protection relies on what Windows reports | It waits for media sessions, playing audio, detected games and Windows' full-screen/presentation/busy state. A borderless game that Windows does not report and EmberDeck does not detect could be blacked out after the idle time; any input ends it |
 | Low | The new Epic Games launcher is read from its own local files | Their format (`installations.jsonl`, `library-cache.json`, `last-played.json`) is not documented and may change; checked against the real files on the reference PC with Fortnite. The classic launcher's manifests are still read too |
 | Low | Spotify liked songs play on only within the loaded list | The library loads the latest 50 liked songs; a tapped song plays on to the end of that list (Spotify has no public way to start the whole liked-songs collection at a position) |
-| Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800; a community report showed a real 1080 × 1920 portrait panel | The automatic arrangement uses half or full width (the smallest widths on dense pages); fixed views (Gaming, Media …) keep their own responsive layout. The layout itself was measured without overflow at 17 sizes from 480 × 800 to 3840 × 2160 and 100-150 % scaling. The fix for a window larger than its panel (different scaling per monitor) was tried by distorting the window on a 100 % panel, not on a panel with another scaling |
+| Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800; a community report showed a real 1080 × 1920 portrait panel | The automatic arrangement uses half or full width (the smallest widths on dense pages); fixed views (Gaming, Media …) keep their own responsive layout, with a stacked Media and Discord Stream view in portrait (checked with demo data in a headless browser at 480 × 800 to 1080 × 1920 and on 1920 × 480 and 1280 × 400 bars, not on a real portrait panel). The layout itself was measured without overflow at 17 sizes from 480 × 800 to 3840 × 2160 and 100-150 % scaling. The fix for a window larger than its panel (different scaling per monitor) was tried by distorting the window on a 100 % panel, not on a panel with another scaling |
 | Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
 | Low | Only German and English; the English texts were translated without a native speaker's review | Feedback on wording is welcome; another language needs a catalog next to `src/ui/src/locales/en.ts` |
 | Low | No backup key for update signatures yet | The app accepts a second, offline reserve key and the tool to create it exists (`UpdateSigningKey.ps1 -NewReserve`), but no reserve key has been created and shipped yet. Until then losing or leaking the key means one manually installed version with a new key (docs/security/UPDATES.md) |
@@ -72,6 +72,16 @@
   Every Home Assistant state change sent all controllable entities to the dashboard at once.
 - Unreleased: Standby's OLED protection could stay off after a tap on the deck if Windows reported the deck itself as a
   busy full-screen app.
+- Unreleased: On portrait panels (600 × 1024, 480 × 800) the Media view pushed its controls past the edge and the
+  Discord Stream view cut its text channel card; on bar screens the Media and Discord Stream buttons and the reset
+  times of the Development view's limits were cut off.
+- Unreleased: A **Timer** widget only reported that it ran out while it was on screen; on another view or page the
+  notification came only after going back.
+- Unreleased: Narrow **Audio mixer** cards showed the microphone but not the output.
+- Unreleased: The minus button of sliders kept its German name in English, and a slider jumped back to the old value
+  for a moment after a change.
+- Unreleased: The Media view's timeline could keep showing the finger's position after an interrupted gesture, and Page
+  Up and Page Down did nothing.
 - Unreleased: **Mute mic** only muted the default microphone; a different communications microphone (used by Discord
   or Teams) stayed open while the tile showed muted.
 - Unreleased: The live frequency bars stayed flat after the default output changed, until they were hidden once.

@@ -383,6 +383,18 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The dashboard does less work for each update from Windows (every two seconds): only widgets and windows whose data
   changed are drawn again. Before, every update redrew every widget and an open settings window, even when only the
   clock time had changed. Sensor cards redraw only when one of their own values changes.
+- The media, mixer and audio parts, the Media, Gaming, Discord Stream, Development and Standby views, the AI Center and
+  the notifications follow only their own data as well: an update of the time or the sensors no longer redraws them,
+  and on the Gaming view only the stat cards follow the sensors. In a test with demo data one such update redrew 7
+  instead of 41 parts with the Media template and 58 instead of 199 on the Gaming view.
+- Clocks, track positions and timers wake only when what they show changes: a clock without seconds once a minute
+  instead of every second, positions and running timers once a second instead of two to four times. A small Media
+  card without a timeline no longer redraws while music plays.
+- Every player shows the total length of the track; a tap on it shows the time left in every player and is kept on
+  this PC. Before, the Media view showed the time left and the Media widget the length.
+- The **Timer** widget is described as what it is, a countdown with presets (5 to 45 minutes) and optional do not
+  disturb; it was listed as Pomodoro, which has no breaks or rounds.
+- The gear on the **Audio mixer** widget is a full 44-pixel touch target.
 - Calmer theme motion costs less: the drawn background under the cards moves in 8 steps per second (it moves a few
   pixels per second, so it looks the same), the interface no longer searches all animations 24 times a second, and
   nothing is stepped at all while the motion is paused. The motion now also pauses by itself on battery and after five
@@ -447,6 +459,19 @@ behaviour; a patch version (0.x.y) only fixes things.
   while calls still heard the other one. They now mute both and show muted only when both are.
 - The live frequency bars stayed flat after switching the default output (for example from speakers to a headset)
   until they were hidden once. They now follow the new device.
+- On portrait panels the Media view pushed its controls past the edge (600 × 1024, 480 × 800) and the Discord Stream
+  view cut its text channel card. Both now stack: the cover or the call on top, the rest below. On bar screens the
+  player's controls sit beside the title, the Discord Stream cards side by side, and the Development view's limit
+  rings leave room for their reset times.
+- A **Timer** widget only reported that it ran out while it was on screen; on another view or page, or left out in
+  portrait, the notification came only after going back. The alarm and the end of do not disturb now come on time
+  whatever is shown.
+- Narrow **Audio mixer** cards (for example on an 800 × 480 panel) showed the microphone but not the output. The
+  output now always stays, the microphone from three strips on.
+- Sliders: the minus button kept its German name in the English interface, and after a change the slider jumped back
+  to the old value for a moment before Windows or the player confirmed it.
+- The timeline of the Media view and the audio island could keep showing the finger's position after an interrupted
+  gesture. Page Up and Page Down now jump 30 seconds (the arrow keys 5).
 - A program that ended at the moment EmberDeck read the audio state made the whole audio display "not available" for
   one update; now only that program's entry is left out.
 - Choosing a default audio device reported success even if Windows did not apply it (EmberDeck has to use the

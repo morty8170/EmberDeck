@@ -32,7 +32,10 @@
 .np-artist { margin: 0; font-size: calc(clamp(17px, 1.9vw, 26px) * var(--font-scale)); font-weight: 600; color: #ffffffd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-artist span { font-weight: 400; color: #ffffff99; }
 .np-timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 0; margin-top: 8px; font-size: calc(13px * var(--font-scale)); color: #ffffffb0; font-variant-numeric: tabular-nums; }
-.np-timeline > span:last-child { text-align: right; }
+.np-timeline > span:last-child, .np-timeline > .time-toggle { text-align: right; justify-self: end; }
+/* Length or time left (playbackTime.tsx): reads as plain text; the tap area reaches beyond it without moving anything. */
+.time-toggle { position: relative; padding: 0; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.time-toggle::before { content: ""; position: absolute; inset: -4px -10px -14px; }
 .np-track { grid-column: 1 / -1; position: relative; height: 8px; border-radius: 4px; background: #ffffff33; touch-action: none; }
 .np-track::before { content: ""; position: absolute; inset: -14px 0; }
 .np-track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #fff; }
@@ -72,6 +75,30 @@
 .reduce-motion .np-backdrop img { animation: none; }
 @media (prefers-reduced-motion: reduce) { .np-backdrop img { animation: none; } }
 @media (max-width: 900px) { .np-strips { grid-template-columns: minmax(0, 1fr); } .np-output { display: none; } .np-play { width: 68px; height: 68px; } .np-skip { width: 52px; height: 52px; } }
+/* Portrait (the page taller than wide): the cover on top, title, timeline and controls below it, centred. Until 0.26
+   the side-by-side player pushed the controls past the right edge on 600 × 1024 and 480 × 800 panels. */
+.np-page { container: np-page / size; }
+@container np-page (orientation: portrait) {
+  .np-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-content: center;
+    gap: clamp(12px, 2.6cqh, 28px); padding: clamp(18px, 5cqw, 34px) clamp(14px, 4cqw, 34px) calc(clamp(10px, 2cqh, 20px) + 6cqh); }
+  .np-cover { height: min(100%, 88cqw, 440px); }
+  .np-info { width: 100%; align-items: center; text-align: center; }
+  .np-info > :is(.np-timeline, .np-sources) { align-self: stretch; }
+  .np-timeline { text-align: start; }
+  .np-sources, .np-controls, .np-spotify-row { justify-content: center; }
+  .np-artist { max-width: 100%; }
+  /* The live bars as a low strip below the controls instead of behind them. */
+  .np-spectrum { height: 7%; bottom: 8px; }
+}
+/* Flat player (bar screens, high scaling): the controls move beside the title and the timeline. */
+@container np-hero (max-height: 260px) {
+  .np-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: clamp(14px, 2.4cqw, 32px); row-gap: 4px; align-content: center; }
+  .np-info > * { grid-column: 1; }
+  .np-info > .np-controls { grid-column: 2; grid-row: 1 / span 6; margin-top: 0; }
+  .np-timeline { margin-top: 2px; }
+  .np-title { font-size: calc(clamp(18px, 13cqh, 30px) * var(--font-scale)); }
+  .np-artist { font-size: calc(clamp(14px, 8.5cqh, 20px) * var(--font-scale)); }
+}
 
 /* ---------- audio island ---------- */
 .media-island { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); z-index: 15; color: #fff; font-family: inherit; }
