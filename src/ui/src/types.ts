@@ -508,6 +508,8 @@ export interface DiscordVoiceMember {
   nick?: string;
   /** Muted locally by this user. */
   mute?: boolean;
+  /** Local volume of this member in this Discord client (0-200, 100 = normal). */
+  volume?: number;
   user: { id: string; username: string; global_name?: string | null; avatar?: string | null; avatarData?: string };
   voice_state?: { mute?: boolean; deaf?: boolean; self_mute?: boolean; self_deaf?: boolean; suppress?: boolean };
 }

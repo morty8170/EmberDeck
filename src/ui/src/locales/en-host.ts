@@ -336,4 +336,7 @@ export const enHost: Record<string, string> = {
   "Discord liefert für diesen Kanal keine neuen Nachrichten.": "Discord delivers no new messages for this channel.",
   "Der Schlüssel hat ein unerwartetes Format.": "The key has an unexpected format.",
   "Unbekannte Integration.": "Unknown integration.",
+  // Discord volumes
+  "Lautstärke muss zwischen 0 und {max} liegen.": "Volume must be between 0 and {max}.",
+  "Ungültiger Stumm-Wert.": "Invalid mute value.",
 };

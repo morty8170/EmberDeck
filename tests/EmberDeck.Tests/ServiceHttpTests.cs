@@ -497,4 +497,22 @@ public sealed class ServiceHttpTests
         Assert.Contains(LauncherService.KeySequence("Win+D"), k => k is { Key: 0x5B, Extended: true });
         Assert.Throws<InvalidDataException>(() => LauncherService.KeySequence("Ctrl+Alt+Shift+Win+A+B"));
     }
+
+    [Fact]
+    public void HotkeysKnowNavigationNumberPadAndMediaKeys()
+    {
+        // Arrows and the navigation block are extended keys; without the flag Windows reads them as number pad keys.
+        Assert.Equal(new (ushort, bool, bool)[] { (0xA4, false, false), (0x25, false, true), (0x25, true, true), (0xA4, true, false) }, LauncherService.KeySequence("Alt+Left"));
+        Assert.Contains(LauncherService.KeySequence("ctrl+delete"), k => k is { Key: 0x2E, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("Ctrl+PgDn"), k => k is { Key: 0x22, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("RCtrl+Num7"), k => k is { Key: 0x67, Extended: false });
+        Assert.Contains(LauncherService.KeySequence("RCtrl+Num7"), k => k is { Key: 0xA3, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("NumDivide"), k => k is { Key: 0x6F, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("PlayPause"), k => k is { Key: 0xB3, Extended: true });
+        Assert.Contains(LauncherService.KeySequence("Strg+Space"), k => k.Key == 0x20);
+        Assert.Contains(LauncherService.KeySequence("Shift+F24"), k => k.Key == 0x87);
+        // Unknown names, layout-dependent punctuation and odd number forms stay refused.
+        foreach (var bad in new[] { "Ctrl+Num10", "F25", "F+05x", "Ctrl+Comma", "Ctrl+ä", "Num", "" })
+            Assert.Throws<InvalidDataException>(() => LauncherService.KeySequence(bad));
+    }
 }

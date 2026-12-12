@@ -73,6 +73,7 @@ public sealed partial class DiscordConnection : IDisposable
 
     public async Task<object?> ActionAsync(JsonNode args)
     {
+        if (IsVoiceSetting(args["action"]?.GetValue<string>())) return await VoiceSettingAsync(args);
         await _gate.WaitAsync();
         try
         {

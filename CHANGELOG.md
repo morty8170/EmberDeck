@@ -11,6 +11,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Home Assistant: **Send test notification** now reports whether Home Assistant ran the test script. If the script
   `emberdeck_test` does not exist yet, the settings show it ready to copy (also in the guide).
 - **Markets** widget: shows today's used and allowed Twelve Data credits.
+- Key combination shortcuts know more keys: arrow keys, Home/End/Page Up/Page Down, Insert/Delete, Tab, Space,
+  Backspace, the number pad, the right-hand modifier keys and the media keys. The shortcut dialog lists them.
+- Discord (optional): **Discord on your deck** has **Volume** controls for your microphone and speakers and, in a call,
+  a volume slider and a mute button for each member (local to your Discord, as in Discord itself). No new Discord
+  permission is needed.
 
 ### Changed
 

@@ -106,7 +106,10 @@ EmberDeck makes no weather requests. Only the chosen place or its coordinates ar
 ## Discord
 
 **What you get:** the **Discord Stream** view and **Discord** widget show the voice channel you are in, who is talking,
-mute and deafen state, quick join for favourite channels and the call time.
+mute and deafen state, quick join for favourite channels and the call time. Tapping the widget opens **Discord on your
+deck**; under **Volume** you set your **Microphone (input)** and **Speakers (output)** and, in a call, the volume of
+each member or mute them for yourself. Member volume and mute are local to your Discord client, exactly like the
+right-click menu in Discord; nobody else hears a difference.
 
 Discord only lets applications that it has approved, or their own developers, use its local interface. That is why
 you create your own (free) Discord application once:
@@ -135,7 +138,9 @@ through Discord's local connection on your PC (it checks that it belongs to your
 **Limits:** without an application, EmberDeck can open Discord but shows no voice state. (If the game launcher
 *Console* is installed and has its own Discord application stored in Windows, EmberDeck uses that one until you enter
 yours.) Screen sharing ("Go Live")
-cannot be controlled through Discord's interface.
+cannot be controlled through Discord's interface. The volume controls use the voice permission EmberDeck already asks
+for (no new consent), but they are further writing use of an application Discord has not approved (see the note
+above).
 
 ### Streams on the panel
 

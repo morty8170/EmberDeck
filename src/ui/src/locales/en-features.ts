@@ -631,4 +631,12 @@ export const enFeatures: Record<string, string> = {
   "Hintergrund-Animationen laufen mit ruhiger Bildrate und Album-Cover werden nur einmal übertragen statt mit jeder Positionsänderung. EmberDeck braucht dadurch deutlich weniger Rechenleistung.": "Background animations run at a calm frame rate, and album covers are sent once instead of with every position change. EmberDeck needs much less computing power as a result.",
   "Später noch einmal": "Again later",
   "Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.": "You can start this tour of what's new again at any time under Help & info.",
+  // ---- Key combinations, Discord volumes ----
+  "Tasten mit + verbinden: Buchstaben, Ziffern, F1–F24, Ctrl/Alt/Shift/Win (auch RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.": "Join keys with +: letters, digits, F1–F24, Ctrl/Alt/Shift/Win (also RCtrl, RAlt, RShift), Up/Down/Left/Right, Home/End/PgUp/PgDn, Ins/Del, Tab, Space, Backspace, Num0–Num9, PlayPause, NextTrack, PrevTrack, VolumeUp, VolumeDown, Mute.",
+  "{percent} %": "{percent} %",
+  "Mikrofon (Eingang)": "Microphone (input)",
+  "Lautsprecher (Ausgang)": "Speakers (output)",
+  "{name}: Stummschaltung aufheben": "{name}: unmute",
+  "{name} für mich stumm schalten": "Mute {name} for me",
+  "Teilnehmer-Lautstärke und -Stumm gelten nur für dich, wie in Discord selbst.": "Member volume and mute apply only to you, as in Discord itself.",
 };

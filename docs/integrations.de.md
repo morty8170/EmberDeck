@@ -103,7 +103,11 @@ Zeitüberschreitung, Token ungültig). Siehe [Fehlerbehebung](troubleshooting.md
 ## Discord
 
 **Was du bekommst:** Die Ansicht **Discord Stream** und das Widget **Discord** zeigen deinen Sprachkanal, wer gerade
-spricht, ob Mikrofon oder Ton stumm sind, Schnellbeitritt zu Lieblingskanälen und die Gesprächsdauer.
+spricht, ob Mikrofon oder Ton stumm sind, Schnellbeitritt zu Lieblingskanälen und die Gesprächsdauer. Ein Tipp auf
+das Widget öffnet **Discord auf deinem Deck**; unter **Lautstärke** stellst du **Mikrofon (Eingang)** und
+**Lautsprecher (Ausgang)** ein und im Gespräch die Lautstärke jedes Teilnehmers oder schaltest ihn für dich stumm.
+Teilnehmer-Lautstärke und -Stumm gelten nur in deinem Discord, genau wie das Rechtsklick-Menü in Discord; die anderen
+hören keinen Unterschied.
 
 Discord lässt nur Anwendungen, die es freigegeben hat, oder deren eigene Entwickler an seine lokale Schnittstelle.
 Deshalb legst du einmal eine eigene, kostenlose Discord-Anwendung an. Das dauert etwa drei Minuten.
@@ -133,7 +137,9 @@ andere Dienste. **Entfernen** löscht die gespeicherte Anwendung; im Developer P
 
 **Grenzen:** Ohne Anwendung kann EmberDeck Discord öffnen, zeigt aber keinen Sprachkanal. (Ist der Spiele-Launcher
 *Console* installiert und hat er eine eigene Discord-Anwendung in Windows gespeichert, nutzt EmberDeck diese, bis du
-deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die Discord-Schnittstelle nicht steuern.
+deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die Discord-Schnittstelle nicht steuern. Die
+Lautstärkeregler nutzen die Sprachberechtigung, die EmberDeck ohnehin anfragt (keine neue Zustimmung), sind aber
+weitere schreibende Nutzung einer Anwendung, die Discord nicht freigegeben hat (siehe Hinweis oben).
 
 ### Streams aufs Panel
 
