@@ -37,8 +37,24 @@ behaviour; a patch version (0.x.y) only fixes things.
 - The dashboard does less work for each update from Windows (every two seconds): only widgets and windows whose data
   changed are drawn again. Before, every update redrew every widget and an open settings window, even when only the
   clock time had changed. Sensor cards redraw only when one of their own values changes.
+- Calmer theme motion costs less: the drawn background under the cards moves in 8 steps per second (it moves a few
+  pixels per second, so it looks the same), the interface no longer searches all animations 24 times a second, and
+  nothing is stepped at all while the motion is paused. The motion now also pauses by itself on battery and after five
+  minutes without input at the PC; **Settings → Themes** says so.
+- On a PC whose frame rate stays low with the glass cards, the cards switch to simple glass (a soft blur without the
+  light refraction) by themselves; **Settings → Themes** says so and offers **Use full glass**.
+- While a game runs, pulsing dots, the spinning cover and card decoration stand still, values that change every two
+  seconds jump instead of gliding, and the Gaming page redraws its graphs only when their values changed.
+- The light reflex that follows the mouse over a card is drawn at most once per frame and not at all with reduced
+  motion.
+- While the EmberDeck window is minimised or hidden, the ping and the readers for drives, batteries and power plans
+  pause and the theme motion stops; they resume at once when the window shows again.
 
 ### Fixed
+
+- A Wallpaper Engine web wallpaper kept running while a game ran, in Standby and with reduced motion; it now shows its
+  preview picture meanwhile and starts again afterwards. Animated GIF backgrounds stand still on their first frame, and
+  video backgrounds also pause while the window is hidden.
 
 - News: a feed entry with many unclosed `<script>` tags could keep EmberDeck busy for minutes, and the whole app froze
   meanwhile. Entry texts are now limited, cleaned with a time limit (an entry that takes too long simply has no

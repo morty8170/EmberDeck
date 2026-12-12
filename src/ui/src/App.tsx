@@ -27,7 +27,9 @@ import { setHotkeyStatus } from "./hotkeys";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
 import {Wallpaper, useImageColor} from "./Wallpaper";
-import {startDecorThrottle} from "./decorThrottle";
+import {startDecorThrottle, type DecorThrottle} from "./decorThrottle";
+import {useDecorAutoPause, usePageVisible} from "./featureHooks";
+import {measureGlassQuality} from "./glass";
 import {appearanceFor} from "./themes";
 import {paletteVars, resolveDecor} from "./themePacks";
 import {readableAccent} from "./color";
@@ -213,9 +215,29 @@ export default function App() {
   // Background motion is CSS animation stepped at 24 frames per second (decorThrottle.ts): at the display's rate every
   // frame repainted and re-blurred the whole dashboard behind the glass cards (measured with 0.23 on a 3440 × 1440
   // window: renderer ~75 % and GPU ~75 % of a core; stepped ~18 % each). Paused while gaming, in standby and with
-  // reduced motion; a hidden window does not render at all.
-  useEffect(() => startDecorThrottle(24), []);
-  const wallpaperPaused = mode === "gaming" || mode === "standby" || gameRunning || profile.settings.reducedMotion;
+  // reduced motion, and by itself on battery and after a few minutes without input at the PC (useDecorAutoPause); while
+  // paused or hidden the stepping stops completely.
+  const decorAutoPause = useDecorAutoPause();
+  const pageVisible = usePageVisible();
+  const wallpaperPaused = mode === "gaming" || mode === "standby" || gameRunning || profile.settings.reducedMotion || decorAutoPause;
+  const decorThrottle = useRef<DecorThrottle | null>(null);
+  const decorPaused = useRef(wallpaperPaused);
+  decorPaused.current = wallpaperPaused;
+  useEffect(() => {
+    const throttle = startDecorThrottle(24);
+    throttle.setPaused(decorPaused.current);
+    decorThrottle.current = throttle;
+    return () => { decorThrottle.current = null; throttle.stop(); };
+  }, []);
+  useEffect(() => { decorThrottle.current?.setPaused(wallpaperPaused); }, [wallpaperPaused]);
+  // Glass quality (glass.ts): a PC that keeps a low frame rate with the refraction gets simple glass, measured once
+  // a few seconds after the start (not with opaque cards, which have no glass to lower).
+  const opaqueCards = profile.settings.reducedTransparency;
+  useEffect(() => {
+    if (!ready || opaqueCards) return;
+    const timer = window.setTimeout(() => void measureGlassQuality(), 6000);
+    return () => window.clearTimeout(timer);
+  }, [ready, opaqueCards]);
   const pages = profile.layouts[mode];
   const safePageIndex = Math.min(pageIndex, pages.length - 1);
   const page = pages[safePageIndex];
@@ -599,7 +621,7 @@ export default function App() {
     </>);
   return (<>
     <div
-      className={`app ${editing ? "is-editing" : ""} ${profile.settings.reducedTransparency ? "reduce-transparency" : ""} ${profile.settings.reducedMotion ? "reduce-motion" : ""} ${backgroundPreview?.hideUi ? "previewing-background" : ""} ${wallpaperPaused ? "fx-paused" : ""}`}
+      className={`app ${editing ? "is-editing" : ""} ${profile.settings.reducedTransparency ? "reduce-transparency" : ""} ${profile.settings.reducedMotion ? "reduce-motion" : ""} ${backgroundPreview?.hideUi ? "previewing-background" : ""} ${wallpaperPaused ? "fx-paused" : ""} ${gameRunning ? "game-running" : ""}`}
       style={theme}
       data-cards={look.cardStyle ?? "glass"}
       data-card-color={own?.card ? "" : undefined}
@@ -630,7 +652,7 @@ export default function App() {
         if (start.from === "bottom" && dy < -60) setPanel("views");
       }}
     >
-      <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} cover={mediaCover} scheme={scheme}/></div>
+      <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible} cover={mediaCover} scheme={scheme}/></div>
       <div className={`workspace ${nightDim ? "night-dim" : ""}`} data-view={mode} style={standbyShift} inert={setupOpen || undefined}>
         <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />
         {!connected && (

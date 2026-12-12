@@ -23,27 +23,73 @@ function Slideshow({ seconds, paused }: { seconds: number; paused: boolean }) {
     <img key={url} className={`wall-media ${i === index ? "current" : "previous"}`} src={url} alt="" draggable={false} />)}</>;
 }
 
-function Media({ media, paused }: { media: BackgroundMedia; paused: boolean }) {
+/** An animated picture (GIF) keeps playing in an <img>; while the motion is paused its first frame stands still on a
+ * canvas instead (drawImage draws the first frame of an animation). */
+export const isAnimatedPicture = (url: string) => /\.gif($|[?#])/i.test(url);
+function StillPicture({ url, onError }: { url: string; onError: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let live = true;
+    const image = new Image();
+    image.onload = () => {
+      const c = canvas.current; const context = c?.getContext("2d");
+      if (!live || !c || !context) return;
+      c.width = image.naturalWidth; c.height = image.naturalHeight;
+      context.drawImage(image, 0, 0);
+    };
+    image.onerror = () => { if (live) onError(); };
+    image.src = url;
+    return () => { live = false; };
+  }, [url, onError]);
+  return <canvas ref={canvas} className="wall-media current" aria-hidden="true" />;
+}
+
+// Preview pictures of Wallpaper Engine items (from "wallpaper.list"), asked once per session.
+const previews = new Map<string, Promise<string | null>>();
+function useWallpaperPreview(id: string, active: boolean) {
+  const { run } = useDeckActions();
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    if (!previews.has(id)) previews.set(id, run<{ items?: { id: string; preview: string | null }[] }>("wallpaper.list")
+      .then((list) => list?.items?.find((item) => item.id === id)?.preview ?? null).catch(() => null));
+    void previews.get(id)!.then((url) => { if (live) setPreview(url); });
+    return () => { live = false; };
+  }, [id, active, run]);
+  return active ? preview : null;
+}
+
+function Media({ media, paused, hidden }: { media: BackgroundMedia; paused: boolean; hidden: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
+  const fail = useRef(() => setFailed(true)).current;
   useEffect(() => setFailed(false), [media]);
-  useEffect(() => { const v = video.current; if (!v) return; if (paused) v.pause(); else void v.play().catch(() => undefined); }, [paused, media]);
+  const still = paused || hidden;
+  useEffect(() => { const v = video.current; if (!v) return; if (still) v.pause(); else void v.play().catch(() => undefined); }, [still, media]);
+  const web = media.type === "wallpaper" && media.kind === "web";
+  const preview = useWallpaperPreview(media.type === "wallpaper" ? media.id : "", web && paused);
   if (failed) return null;
-  if (media.type === "folder") return <Slideshow seconds={media.seconds} paused={paused} />;
+  if (media.type === "folder") return <Slideshow seconds={media.seconds} paused={still} />;
   const isVideo = media.type === "video" || (media.type === "wallpaper" && media.kind === "video");
-  if (isVideo) return <video ref={video} className="wall-media current" src={media.url} autoPlay={!paused} muted loop playsInline onError={() => setFailed(true)} />;
-  // Wallpaper Engine web wallpapers run sandboxed: own origin, no access to EmberDeck or the host bridge.
-  if (media.type === "wallpaper" && media.kind === "web")
+  if (isVideo) return <video ref={video} className="wall-media current" src={media.url} autoPlay={!still} muted loop playsInline onError={() => setFailed(true)} />;
+  // Wallpaper Engine web wallpapers run sandboxed: own origin, no access to EmberDeck or the host bridge. Paused (a game,
+  // standby, less motion) the page is closed and its preview picture shown, so it costs nothing while a game runs;
+  // without a preview the drawn motif underneath shows. It starts again afterwards.
+  if (web) {
+    if (paused) return preview ? <img className="wall-media current" src={preview} alt="" draggable={false} /> : null;
     // allow-same-origin gives the wallpaper its own origin (wallpaper.emberdeck.local) for its storage; it stays cross-origin to EmberDeck.
     return <iframe className="wall-media current wall-frame" src={media.url} sandbox="allow-scripts allow-same-origin" tabIndex={-1} aria-hidden="true" title={t("Hintergrund")} />;
+  }
+  if (paused && isAnimatedPicture(media.url)) return <StillPicture url={media.url} onError={fail} />;
   return <img className="wall-media current" src={media.url} alt="" draggable={false} onError={() => setFailed(true)} />;
 }
 
-export function Wallpaper({ values, paused, cover, scheme }: { values: ThemeValues; paused: boolean; cover?: string | null; scheme: Scheme }) {
+export function Wallpaper({ values, paused, hidden = false, cover, scheme }: { values: ThemeValues; paused: boolean; hidden?: boolean; cover?: string | null; scheme: Scheme }) {
   return <>
     <BackgroundArt id={values.background} scheme={scheme} />
     {cover ? <img className="wall-media current wall-cover" src={cover} alt="" draggable={false} />
-      : values.backgroundMedia && <Media media={values.backgroundMedia} paused={paused} />}
+      : values.backgroundMedia && <Media media={values.backgroundMedia} paused={paused} hidden={hidden} />}
   </>;
 }
 

@@ -2865,7 +2865,9 @@ summary {
 /* Touch shell and shared optical glass material. Text is above the refracted backdrop. */
 :root { color: #f3f5fa; --surface: #142031; --muted: #b6c0d0; --line: #ffffff20; }
 .app { background: #0b111c; padding: 14px; gap: 12px; }
-.dashboard-wallpaper { position: absolute; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+.dashboard-wallpaper { position: absolute; inset: 0; z-index: -2; overflow: hidden; pointer-events: none;
+  /* Own compositor layer: a step of the background motion repaints only this layer, never the cards' layout or paint. */
+  contain: strict; will-change: transform; }
 .background-art { display: block; width: 100%; height: 100%; }
 .dashboard-wallpaper > svg { filter: brightness(var(--wall-brightness,.9)); }
 .dashboard-wallpaper::after { content: ""; position: absolute; inset: 0; background: rgb(from var(--wall-dim-color, #000) r g b / var(--wall-dim,.25)); }
@@ -3450,6 +3452,10 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .wall-motion .wl { transform-box: view-box; animation: var(--wall-anim) calc(var(--d, 60s) * var(--motion-slow, 1)) ease-in-out infinite alternate; }
 /* Animations are stepped from App.tsx at a low rate; see the wallpaper effect there. */
 .wall-motion.paused .wl { animation-play-state: paused; }
+/* A game is running: the deck must not take frame time from it. Ambient loops on the cards stand still, and values that
+   change every two seconds jump instead of gliding (each glide is an animation at the display's rate). */
+.app.game-running :is(.live-dot, .mi-cover, .surface-decor) { animation-play-state: paused !important; }
+.app.game-running :is(.workspace, .media-island) :is(*, *::before, *::after) { transition: none !important; }
 .wall-motion .wl-drift-a { --wall-anim: wall-drift-a; transform-origin: 800px 1000px; }
 .wall-motion .wl-drift-b { --wall-anim: wall-drift-b; transform-origin: 800px 1000px; }
 .wall-motion .wl-drift-c { --wall-anim: wall-drift-c; transform-origin: 800px 1000px; }

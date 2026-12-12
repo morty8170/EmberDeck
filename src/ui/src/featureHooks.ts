@@ -2,8 +2,44 @@
 // remembered choice (open note, open list) and host data that is only collected while it is shown.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { call, nativeAvailable } from "./bridge";
-import { useDeckActions } from "./DeckContext";
+import { useDeckActions, useSnapshot } from "./DeckContext";
+import { createLease, onPageVisibility, pageVisibleNow, type Lease } from "./lease";
 import type { Widget } from "./types";
+
+/** Whether the page is shown (false while the window is minimised or hidden, as the embedded browser reports it). */
+export function usePageVisible() {
+  const [visible, setVisible] = useState(() => !document.hidden);
+  useEffect(() => {
+    const update = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  return visible;
+}
+
+/** Running on battery (laptop unplugged); false where the browser cannot tell or the PC has no battery. */
+export function useOnBattery() {
+  const [battery, setBattery] = useState(false);
+  useEffect(() => {
+    type Manager = EventTarget & { charging: boolean };
+    const nav = navigator as Navigator & { getBattery?: () => Promise<Manager> };
+    let manager: Manager | null = null, live = true;
+    const update = () => { if (manager && live) setBattery(!manager.charging); };
+    nav.getBattery?.().then((m) => { if (!live) return; manager = m; update(); m.addEventListener("chargingchange", update); }).catch(() => undefined);
+    return () => { live = false; manager?.removeEventListener("chargingchange", update); };
+  }, []);
+  return battery;
+}
+
+/** Minutes without mouse or keyboard input at the PC after which the theme's motion pauses by itself. */
+export const DECOR_IDLE_MINUTES = 5;
+/** The theme's motion pauses by itself when nobody is looking or power is short: on battery and after a few minutes
+ * without input at the PC (Windows idle time). It comes back with the next input or the charger. */
+export function useDecorAutoPause() {
+  const idle = useSnapshot((s) => (s.activity?.idleSeconds ?? 0) >= DECOR_IDLE_MINUTES * 60);
+  const battery = useOnBattery();
+  return idle || battery;
+}
 
 /** Changes this widget's configuration in the profile (wherever it is: any view, any page; also its portrait copy). */
 export function useWidgetEdit(widgetId: string) {
@@ -87,34 +123,17 @@ export function useDebounced<T>(effect: (value: T) => void, delay: number) {
 /* ---------------- host data on demand ---------------- */
 // Drives, wireless batteries and power plans are only read by the host while something on screen shows them. Each
 // topic is renewed every 10 s; the host stops by itself 25 s after the last renewal, so a closed or reloaded interface
-// never leaves a reader running.
+// never leaves a reader running. While the window is hidden the readers are off and come back at once (lease.ts).
 export type DemandTopic = "storage" | "batteries" | "power";
-const users: Record<DemandTopic, number> = { storage: 0, batteries: 0, power: 0 };
-const timers: Partial<Record<DemandTopic, ReturnType<typeof setInterval>>> = {};
-const releases: Partial<Record<DemandTopic, ReturnType<typeof setTimeout>>> = {};
-const send = (topic: DemandTopic, enabled: boolean) => void call("demand.set", { topic, enabled }).catch(() => undefined);
-function acquire(topic: DemandTopic) {
-  users[topic]++;
-  if (releases[topic] !== undefined) { clearTimeout(releases[topic]); delete releases[topic]; }
-  if (timers[topic] !== undefined || !nativeAvailable()) return;
-  send(topic, true);
-  timers[topic] = setInterval(() => send(topic, true), 10_000);
-}
-function release(topic: DemandTopic) {
-  users[topic] = Math.max(0, users[topic] - 1);
-  if (users[topic] > 0 || timers[topic] === undefined) return;
-  releases[topic] = setTimeout(() => {
-    delete releases[topic];
-    if (users[topic] > 0 || timers[topic] === undefined) return;
-    clearInterval(timers[topic]); delete timers[topic];
-    send(topic, false);
-  }, 1500);
-}
+const demandLease = (topic: DemandTopic) =>
+  createLease((enabled) => void call("demand.set", { topic, enabled }).catch(() => undefined), 10_000, 1500, nativeAvailable, pageVisibleNow());
+const leases: Record<DemandTopic, Lease> = { storage: demandLease("storage"), batteries: demandLease("batteries"), power: demandLease("power") };
+onPageVisibility((visible) => { for (const lease of Object.values(leases)) lease.setVisible(visible); });
 /** Keeps the host reading `topic` while the calling component is shown and `active` is true. */
 export function useDemand(topic: DemandTopic, active = true) {
   useEffect(() => {
     if (!active) return;
-    acquire(topic);
-    return () => release(topic);
+    leases[topic].acquire();
+    return () => leases[topic].release();
   }, [topic, active]);
 }

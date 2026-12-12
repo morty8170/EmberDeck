@@ -1,7 +1,26 @@
-import {forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type CSSProperties, type HTMLAttributes} from "react";
+import {forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type PointerEvent} from "react";
 import {useProfile} from "./DeckContext";
 
-import {glassDisplacement} from "./glass";
+import {glassDisplacement, glassQuality, subscribeGlassQuality} from "./glass";
+
+// Light reflex under the pointer: at most one style write per frame for all cards (until 0.25 every pointer event
+// wrote two style properties and repainted the card with its filter), and none with less motion or paused decoration.
+let lightFrame = 0;
+let lightTarget: {element: HTMLElement; x: number; y: number} | null = null;
+function moveLight(event: PointerEvent<HTMLDivElement>) {
+  const element = event.currentTarget;
+  if (element.closest(".reduce-motion, .fx-paused")) return;
+  lightTarget = {element, x: event.clientX, y: event.clientY};
+  if (lightFrame) return;
+  lightFrame = requestAnimationFrame(() => {
+    lightFrame = 0;
+    const target = lightTarget; lightTarget = null;
+    if (!target?.element.isConnected) return;
+    const bounds = target.element.getBoundingClientRect();
+    target.element.style.setProperty("--light-x", `${(target.x - bounds.left) / bounds.width * 100}%`);
+    target.element.style.setProperty("--light-y", `${(target.y - bounds.top) / bounds.height * 100}%`);
+  });
+}
 
 // Lens textures depend only on size and radius. Building one costs up to 512 x 512 pixels plus a PNG
 // encode, so switching views (about ten cards at once) used to stall a frame. Textures are cached by
@@ -33,8 +52,10 @@ export const GlassSurface = forwardRef<HTMLDivElement,HTMLAttributes<HTMLDivElem
   const id="glass-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const [texture,setTexture]=useState("");
   const reduced=useProfile().settings.reducedTransparency;
+  // Simple glass (glass.ts): no refraction texture, the soft blur below stays.
+  const simple=useSyncExternalStore(subscribeGlassQuality,glassQuality)==="simple";
   useEffect(()=>{
-    const element=root.current;if(!element||reduced)return;
+    const element=root.current;if(!element||reduced||simple){setTexture("");return;}
     let frame=0,previous="",alive=true;
     const update=()=>{
       cancelAnimationFrame(frame);
@@ -51,11 +72,11 @@ export const GlassSurface = forwardRef<HTMLDivElement,HTMLAttributes<HTMLDivElem
     };
     const observer=new ResizeObserver(update);observer.observe(element);update();
     return()=>{alive=false;observer.disconnect();cancelAnimationFrame(frame);};
-  },[reduced]);
+  },[reduced,simple]);
   return <div {...props} ref={root} className={`glass-surface ${reduced?"glass-opaque":""} ${className}`} data-material={texture&&!reduced?"refractive-glass":"regular-glass"}
     style={{...style,"--glass-lens":texture&&!reduced?`url(#${id})`:"blur(1.25px) saturate(1.12)"} as CSSProperties}
-    onPointerMove={event=>{const bounds=event.currentTarget.getBoundingClientRect();event.currentTarget.style.setProperty("--light-x",`${(event.clientX-bounds.left)/bounds.width*100}%`);event.currentTarget.style.setProperty("--light-y",`${(event.clientY-bounds.top)/bounds.height*100}%`);onPointerMove?.(event);}}
-    onPointerLeave={event=>{event.currentTarget.style.removeProperty("--light-x");event.currentTarget.style.removeProperty("--light-y");onPointerLeave?.(event);}}>
+    onPointerMove={event=>{moveLight(event);onPointerMove?.(event);}}
+    onPointerLeave={event=>{if(lightTarget?.element===event.currentTarget)lightTarget=null;event.currentTarget.style.removeProperty("--light-x");event.currentTarget.style.removeProperty("--light-y");onPointerLeave?.(event);}}>
     {texture&&<svg className="glass-filter" width="0" height="0" aria-hidden="true"><defs><filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
       <feGaussianBlur in="SourceGraphic" stdDeviation="1.25" result="backdrop"/>
       <feImage href={texture} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lens"/>

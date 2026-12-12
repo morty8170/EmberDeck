@@ -1,5 +1,5 @@
 // Settings for themes, own backgrounds (picture, video, slideshow, Wallpaper Engine), fonts and card styles.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Download, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Moon, Palette, RotateCcw, Save, Sparkles, Sun, Trash2, Type, Upload, Wallpaper } from "lucide-react";
 import { BackgroundArt } from "./Backgrounds";
 import { useDeckActions, useProfile } from "./DeckContext";
@@ -11,6 +11,8 @@ import { applyScheme, applyStyle, applyTheme, cardStyleLabels, cardStyles, curre
 import { packById, resolveDecor, themePacks, type ThemePack } from "./themePacks";
 import { modeLabels, modes, particleIds, type BackgroundMedia, type Decor, type Scheme, type Theme, type ThemeValues } from "./types";
 import { labels, msg, t } from "./i18n";
+import { DECOR_IDLE_MINUTES } from "./featureHooks";
+import { chooseFullGlass, glassAutoSimple, subscribeGlassQuality } from "./glass";
 
 /** Colours of a theme preview: the style's base colours in its scheme, with the theme's accent. */
 function swatchStyle(v: ThemeValues): React.CSSProperties {
@@ -110,7 +112,19 @@ function StyleOptions() {
       <button className="secondary-button" onClick={() => update((p) => applyStyle(p.settings, d.pack.id, d.scheme))}><RotateCcw size={18} />{t("„{name}“ zurücksetzen", { name: d.pack.name })}</button>
     </div>
     {profile.settings.reducedMotion && <p className="info-box">{t("„Bewegung reduzieren“ ist an: Partikel, Feedback und Animationen bleiben aus.")}</p>}
+    {!profile.settings.reducedMotion && <p className="muted">{t("Die Bewegung pausiert von selbst im Akkubetrieb, nach {minutes} Minuten ohne Eingabe am PC, während ein Spiel läuft und solange das Fenster verborgen ist. „Bewegung reduzieren“ (Darstellung) spart dauerhaft: Mit Demodaten gemessen braucht die Oberfläche dann etwa {share} der Rechenzeit.", { minutes: DECOR_IDLE_MINUTES, share: t("ein Achtel") })}</p>}
+    <GlassQualityNote />
   </>;
+}
+
+/** Simple glass chosen automatically on a slow PC (glass.ts), with the way back to the full glass. */
+function GlassQualityNote() {
+  const simple = useSyncExternalStore(subscribeGlassQuality, glassAutoSimple);
+  if (!simple) return null;
+  return <div className="info-box">
+    <p>{t("Einfaches Glas: Auf diesem PC blieb die Bildrate mit der Lichtbrechung der Karten niedrig. Die Karten nutzen deshalb eine einfache Unschärfe.")}</p>
+    <button className="secondary-button" onClick={chooseFullGlass}>{t("Volles Glas verwenden")}</button>
+  </div>;
 }
 
 /** Theme editor: an own look on top of the chosen preset. Off = the preset's colours; every colour can be reset. */
