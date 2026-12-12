@@ -447,6 +447,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   switch are no longer cut off at their standard size.
 - Built widgets: a value with an action can now be reached and run with the keyboard and a screen reader.
 - The small sleep timer button told screen readers "on/off" although it only starts a 30-minute timer.
+- Guide pages (Discord, Home Assistant, SteamGridDB) now work like every other window: the keyboard focus moves into
+  them, Tab stays inside, Escape closes only the guide and the focus goes back to where it was. Before, Tab and Escape
+  went to the settings hidden behind the guide. Opened from the first-run setup, the guide lay hidden behind the setup.
+- Windows keep Tab inside also for links and expandable sections (for example the exact action in the approval
+  dialog), skip disabled lists, and screen readers read a window's subtitle as its description.
 - **Edit layout** on touch screens: when Windows cancels a touch (for example palm rejection), a card being moved
   returns to its place instead of being dropped where the finger last was.
 - Sleep timer: with slow media queries two of its half-second checks could run at once during the fade and remember

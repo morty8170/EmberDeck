@@ -14,7 +14,7 @@
   --line: #49414a;
   /* One scale for everything above the dashboard (lowest first). Notification banners and hint cards stay below
      dialogs; agent approvals lie above every other dialog; the waiting-approval pill and toasts above those; tour,
-     guide, setup and update screens on top. */
+     setup, guide (also opened from the setup) and update screens on top. */
   --z-overlay: 15;
   --z-banner: 30;
   --z-hint: 35;
@@ -23,8 +23,8 @@
   --z-pending: 60;
   --z-toast: 80;
   --z-tour: 1200;
-  --z-guide: 1300;
   --z-setup: 1500;
+  --z-guide: 1600;
   --z-system: 2000;
 }
 * {
@@ -4799,13 +4799,11 @@ button.cw-block small { color: #d9ccd4; }
 @container deck-widget (max-height: 260px) { .discord-connect { gap: 8px; } .discord-connect p { display: none; } .empty-state > span { display: none; } }
 @container deck-widget (max-width: 260px) { .setup-cta { padding: 0 10px; font-size: calc(13px * var(--font-scale)); } }
 
-/* Guide pages (Discord, Home Assistant, SteamGridDB). */
-.guide-page { position: fixed; inset: 0; z-index: var(--z-guide); display: grid; place-items: stretch; padding: clamp(10px, 2vw, 28px); background: #0b090dcc; backdrop-filter: blur(6px); }
-.guide-page-inner { width: min(860px, 100%); margin: 0 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: clamp(16px, 2.4vw, 28px); border-radius: 26px; background: #17141a; border: 1px solid #ffffff1f; box-shadow: 0 24px 60px #000a; color: #f3eff1; }
-.guide-page-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
-.guide-page-head h2 { margin: 0; font-size: calc(24px * var(--font-scale)); }
-.guide-page-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: color-mix(in srgb, var(--accent) 20%, #241f27); color: var(--accent); }
-.guide-status { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: #c9bfc6; font-size: calc(14px * var(--font-scale)); }
+/* Guide pages (Discord, Home Assistant, SteamGridDB): a Dialog on its own layer above the settings. */
+.dialog-backdrop.guide-backdrop { z-index: var(--z-guide); }
+.dialog.wide.guide-page { width: min(860px, 100%); }
+.guide-page .dialog-content { display: flex; flex-direction: column; gap: 14px; }
+.guide-status { display: flex; align-items: center; gap: 6px; margin: 0; color: #c9bfc6; font-size: calc(14px * var(--font-scale)); }
 .guide-status.ok { color: #7bd88f; }
 .guide-intro { margin: 0; color: #d6cdd3; font-size: calc(16px * var(--font-scale)); line-height: 1.5; }
 .guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -4832,7 +4830,7 @@ button.cw-block small { color: #d9ccd4; }
 /* Theme editor: own colours on top of the theme. Cards and windows keep their glass and transparency. */
 .app[data-card-color] .grid-stack-item-content.widget, .app[data-card-color] .mode-page .glass-surface:not(.dialog) {
   background: color-mix(in srgb, var(--user-card) calc(var(--glass-opacity, .8) * 100%), transparent) !important; }
-.app[data-window-color] .dialog.glass-surface, .app[data-window-color] ~ .guide-page .guide-page-inner, .app[data-window-color] .deck-dock {
+.app[data-window-color] .dialog.glass-surface, .app[data-window-color] .deck-dock {
   background: color-mix(in srgb, var(--user-window) 94%, transparent) !important; }
 .app[data-particle-color] .particles, .app[data-particle-color] .particles[class] { --p-color: var(--user-particles) !important; }
 /* Hardware widget: temperature and memory under the big numbers readable at a glance; the RAM line never wraps. */

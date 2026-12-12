@@ -98,6 +98,7 @@ import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } fr
 import { powerActions } from "./PowerWidget";
 import { openGuidePage } from "./GuidePage";
 import { searchItems } from "./search";
+import { isTopOverlay, registerOverlay, tabbable, topOverlay } from "./overlayStack";
 import { settingIndex } from "./settingsSearch";
 import { SecurityPanel } from "./SecurityPanel";
 import { securityHint } from "./security";
@@ -136,9 +137,12 @@ export function Dialog({
   className = "",
   backdropClassName = "",
   icon,
+  headerExtra,
 }: {
   /** Extra class on the backdrop, which carries the layer (e.g. "approval-backdrop": above every other dialog). */
   backdropClassName?: string;
+  /** Controls in the title bar, left of the close button (e.g. the search of the settings). */
+  headerExtra?: ReactNode;
   /** Symbol of the window (mixer, the playing app, the Discord server …); without it the EmberDeck mark. */
   icon?: ReactNode;
   title: string;
@@ -155,42 +159,32 @@ export function Dialog({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const opened = useRef(performance.now());
+  const titleId = useId(), subtitleId = useId();
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    root.current?.focus();
+    // Every modal layer registers (overlayStack.ts); only the one on top answers Escape and keeps Tab inside.
+    const unregister = root.current ? registerOverlay(root.current) : () => undefined;
+    if (isTopOverlay(root.current)) root.current?.focus();
     const key = (event: KeyboardEvent) => {
-      if (
-        Array.from(document.querySelectorAll(".dialog")).at(-1) !== root.current
-      )
-        return;
+      if (!root.current || !isTopOverlay(root.current)) return;
       if (event.key === "Escape") {
         event.stopImmediatePropagation();
         closeRef.current();
       }
-      if (event.key === "Tab" && root.current) {
-        const items = Array.from(
-          root.current.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]',
-          ),
-        ).filter((x) => x.offsetParent !== null);
+      if (event.key === "Tab") {
+        const items = tabbable(root.current);
         if (!items.length) {
           event.preventDefault();
           return;
         }
-        const first = items[0],
-          last = items.at(-1)!;
-        if (
-          event.shiftKey &&
-          (document.activeElement === first ||
-            document.activeElement === root.current)
-        ) {
+        const first = items[0], last = items.at(-1)!;
+        const active = document.activeElement;
+        // Focus outside this layer (e.g. left behind in the dialog below) comes back in with the next Tab.
+        const outside = active === root.current || !root.current.contains(active);
+        if (event.shiftKey && (active === first || outside)) {
           event.preventDefault();
           last.focus();
-        } else if (
-          !event.shiftKey &&
-          (document.activeElement === last ||
-            document.activeElement === root.current)
-        ) {
+        } else if (!event.shiftKey && (active === last || outside)) {
           event.preventDefault();
           first.focus();
         }
@@ -199,7 +193,10 @@ export function Dialog({
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
-      previous?.focus();
+      unregister();
+      // Back to what had the focus before; if that is gone, to the layer that is on top now.
+      if (previous?.isConnected) previous.focus();
+      else topOverlay()?.focus();
     };
   }, []);
   // Rendered into the app root: a dialog opened inside a card or another dialog would otherwise be
@@ -217,7 +214,8 @@ export function Dialog({
         className={`dialog ${wide ? "wide" : ""} ${className}`}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         ref={root}
       >
@@ -226,9 +224,10 @@ export function Dialog({
           {/* The window's own symbol in a tile that follows the theme; the EmberDeck mark where nothing fits better. */}
           {icon ? <span className="dialog-icon" aria-hidden="true">{icon}</span> : <BrandMark size={26} className="dialog-logo" />}
           <div className="dialog-title">
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
+            <h2 id={titleId}>{title}</h2>
+            {subtitle && <p id={subtitleId}>{subtitle}</p>}
           </div>
+          {headerExtra}
           <button
             className="icon-button"
             aria-label={t("Schließen")}
