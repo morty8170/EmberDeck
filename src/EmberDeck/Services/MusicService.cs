@@ -52,6 +52,8 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
 
     private static string? Key(JsonNode? media) => media == null ? null : $"{media["source"]}|{media["title"]}|{media["artist"]}";
 
+    /// <summary>How often "media-last.json" was written (for tests).</summary>
+    internal int Writes { get; private set; }
     /// <summary>Remembers a playing track; written to disk only when the track changes.</summary>
     public void Remember(JsonNode media)
     {
@@ -60,15 +62,17 @@ public sealed class MusicService(CoverStore? covers = null, string? lastPath = n
         var title = media["title"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(title)) return;
         var key = Key(media);
-        if (key == _lastKey && _last?["cover"] != null) return;
+        // Same track: only a cover that arrived since (none before, one now) is worth writing again. A track without any
+        // cover was rewritten on every update before (every 2 s).
+        if (key == _lastKey && (_last?["cover"] != null || media["cover"] == null)) return;
         var source = media["source"]?.GetValue<string>() ?? "";
         var app = Catalog.FirstOrDefault(a => source.Contains(a.SessionMatch, StringComparison.OrdinalIgnoreCase));
         _last = JsonOptions.Node(new { title, artist = media["artist"]?.GetValue<string>(), album = media["album"]?.GetValue<string>(), cover = media["cover"]?.GetValue<string>(), source, app = app?.Id, appName = app?.Name, at = DateTimeOffset.UtcNow });
         _lastKey = key;
         var saved = _last.DeepClone();
         saved["cover"] = _covers.DataUri(_last["cover"]?.GetValue<string>());
-        try { AtomicFile.WriteAllText(_lastPath, saved.ToJsonString()); }
-        catch (IOException ex) { Log.Error("media-last", ex); }
+        try { AtomicFile.WriteAllText(_lastPath, saved.ToJsonString()); Writes++; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("media-last", ex); }
     }
 
     private static bool Installed(MusicApp app, out string? exe)

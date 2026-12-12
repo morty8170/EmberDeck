@@ -177,15 +177,17 @@ public static class AtomicFile
 {
     /// <summary>Writes to "&lt;file&gt;.tmp" (straight to the disk) and then replaces the file, so a power cut or crash
     /// leaves either the old or the new content, never half a file.</summary>
-    public static void WriteAllBytes(string path, byte[] bytes)
+    /// <param name="backup">Optional: the previous content is kept there (File.Replace).</param>
+    public static void WriteAllBytes(string path, byte[] bytes, string? backup = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temp = path + ".tmp";
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             stream.Write(bytes);
-        File.Move(temp, path, true);
+        if (backup != null && File.Exists(path)) File.Replace(temp, path, backup);
+        else File.Move(temp, path, true);
     }
-    public static void WriteAllText(string path, string text) => WriteAllBytes(path, Encoding.UTF8.GetBytes(text));
+    public static void WriteAllText(string path, string text, string? backup = null) => WriteAllBytes(path, Encoding.UTF8.GetBytes(text), backup);
 
     /// <summary>A JSON object file, or null when it is missing. A damaged file (cut off, not an object, the literal null)
     /// is moved aside as "&lt;file&gt;.broken" and treated as missing, so the feature can be set up again in the

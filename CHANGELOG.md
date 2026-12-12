@@ -21,6 +21,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Markets** widget: shows today's used and allowed Twelve Data credits.
 - **Help & info:** **Copy report** puts the diagnostic report on the clipboard for a bug report, and **Open log** opens
   EmberDeck's error log.
+- After EmberDeck ended unexpectedly (crash, power cut, ended in the Task Manager), the next start says so once in the
+  notifications and points to **Settings → Help & info → Save diagnostic report** for a bug report.
 
 ### Changed
 
@@ -265,6 +267,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - A file or folder dialog (background, pictures, icons, profile import and export, diagnostic report, games folder) that
   stayed open longer than 90 seconds made the interface report a time-out although the dialog was still waiting. The
   interface now waits up to 10 minutes for these dialogs.
+- A failed action could show a raw technical message from Windows or .NET (in English, sometimes with a file path). Such
+  errors now appear as a short sentence in the interface language (for example "The file is locked right now or cannot
+  be read"), otherwise as a neutral sentence with the action and an error code.
+- The "last played" track was written to disk every two seconds while a track without a cover played; it is now only
+  written when the track changes or its cover arrives. The GitHub widget's local history is only written when the
+  numbers change, completely or not at all, with the previous file kept as a backup.
 
 ### Security
 

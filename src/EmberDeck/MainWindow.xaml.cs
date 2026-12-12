@@ -151,6 +151,9 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("startup-poll", ex); }
         ConnectAgentsAsync().Forget("agents-connect");
         StartHomeAssistant();
+        if (App.LastRunUnclean)
+            Try("unclean-exit", () => _notifications.Add("unclean-exit:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "EmberDeck", "EmberDeck wurde nicht normal beendet",
+                "Beim letzten Mal wurde EmberDeck unerwartet beendet (Absturz, Stromausfall oder hartes Beenden). Falls das öfter passiert: Einstellungen → Hilfe & Info → Diagnosebericht speichern und mit dem Fehlerbericht senden.", "normal"));
     }
     /// <summary>Connects Home Assistant from the saved configuration. A damaged file, a token that cannot be decrypted
     /// (another PC or account) or a missing token become the Home Assistant status and a log line, never a start error.</summary>
@@ -789,7 +792,7 @@ public partial class MainWindow : Window
             // A start Windows refused is remembered for "Sicherheit & Kompatibilität": programs from shortcut, game and
             // music tiles; anything else that fails this way is a library EmberDeck itself loads.
             AppControl.Record(method is "shortcut.run" or "games.launch" or "media.launch" or "media.resume" ? "programs" : "modules", ex);
-            Respond(id, null, AppControl.Describe(ex));
+            Respond(id, null, CommandErrors.Describe(ex, CommandName(method, ex)));
         }
     }
 

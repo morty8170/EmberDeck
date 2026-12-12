@@ -35,6 +35,9 @@ public partial class App : Application
         }
         // Session header: which version and installation the following lines (same "sid") belong to.
         Log.Info("start", StartLine());
+        // The last run of this data folder did not end normally: logged, and the window shows a hint once.
+        LastRunUnclean = RunMarker.Begin(); _marked = true;
+        if (LastRunUnclean) Log.Warn("unclean-exit", new InvalidOperationException());
         try
         {
             // Missing interface files, a data folder without write access or a missing WebView2 runtime: say so with
@@ -105,4 +108,7 @@ public partial class App : Application
         Log.Warn("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));
         return false;
     }
-    protected override void OnExit(ExitEventArgs e) { _instance?.Dispose(); base.OnExit(e); }}
+    protected override void OnExit(ExitEventArgs e) { if (_marked) RunMarker.End(); _instance?.Dispose(); base.OnExit(e); }
+    /// <summary>The previous run of this data folder ended without OnExit (crash, power cut, ended in the task manager).</summary>
+    public static bool LastRunUnclean { get; private set; }
+    private bool _marked;}

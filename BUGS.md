@@ -183,6 +183,9 @@
 - Unreleased: A push (media, audio, Discord) that arrived during the regular update could be overwritten with the older
   value.
 - Unreleased: File dialogs open longer than 90 seconds ended in a time-out message while the dialog was still open.
+- Unreleased: Raw English exception texts (sometimes with paths) reached the interface as error messages.
+- Unreleased: "Last played" was rewritten every two seconds for tracks without a cover; the GitHub history was written
+  directly on every refresh.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.

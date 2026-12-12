@@ -326,13 +326,19 @@ public sealed partial class GitHubService : IDisposable
     private JsonObject History()
     {
         if (_history != null) return _history;
-        try { _history = File.Exists(_historyPath) ? JsonNode.Parse(File.ReadAllText(_historyPath)) as JsonObject : null; }
-        catch (Exception ex) when (ex is IOException or JsonException) { Log.Error("github-history", ex); }
+        // A damaged file falls back to the copy kept at the last write.
+        foreach (var file in new[] { _historyPath, _historyPath + ".bak" })
+        {
+            try { _history = File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file)) as JsonObject : null; }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { Log.Error("github-history", ex); }
+            if (_history != null) break;
+        }
         return _history ??= [];
     }
     /// <summary>Today's numbers of a repository into the local history (one entry per day, at most three years).</summary>
     private readonly Lock _historyLock = new();
-    private object Record(string repo, long stars, long forks, long downloads)
+    internal int HistoryWrites { get; private set; }
+    internal object Record(string repo, long stars, long forks, long downloads)
     {
         lock (_historyLock)
         {
@@ -340,11 +346,15 @@ public sealed partial class GitHubService : IDisposable
             var key = repo.ToLowerInvariant();
             if (all[key] is not JsonObject entry) { entry = new JsonObject { ["since"] = DateTimeOffset.Now.ToString("yyyy-MM-dd"), ["days"] = new JsonObject() }; all[key] = entry; }
             var days = entry["days"] as JsonObject ?? [];
-            days[DateTimeOffset.Now.ToString("yyyy-MM-dd")] = new JsonObject { ["s"] = stars, ["f"] = forks, ["d"] = downloads };
-            foreach (var old in days.Select(d => d.Key).Order().SkipLast(1100).ToList()) days.Remove(old);
+            var today = new JsonObject { ["s"] = stars, ["f"] = forks, ["d"] = downloads };
+            var changed = days[DateTimeOffset.Now.ToString("yyyy-MM-dd")]?.ToJsonString() != today.ToJsonString();
+            days[DateTimeOffset.Now.ToString("yyyy-MM-dd")] = today;
+            foreach (var old in days.Select(d => d.Key).Order().SkipLast(1100).ToList()) { days.Remove(old); changed = true; }
             entry["days"] = days;
-            try { Directory.CreateDirectory(Path.GetDirectoryName(_historyPath)!); AtomicFile.WriteAllText(_historyPath, all.ToJsonString()); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("github-history", ex); }
+            // Written only when today's numbers changed, completely (temporary file) and with the previous file kept as .bak.
+            if (changed)
+                try { AtomicFile.WriteAllText(_historyPath, all.ToJsonString(), _historyPath + ".bak"); HistoryWrites++; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("github-history", ex); }
             return new { since = entry["since"]?.GetValue<string>(), points = days.Select(d => new { date = d.Key, stars = d.Value?["s"]?.GetValue<long>(), downloads = d.Value?["d"]?.GetValue<long>() }).ToArray() };
         }
     }
