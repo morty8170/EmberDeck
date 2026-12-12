@@ -1,9 +1,11 @@
 // Game covers and Gaming-page artwork, kept for the session (the host caches pictures on disk and remembers games
 // without artwork for a day). A miss is only kept for ten minutes here, so a short network outage does not leave the
-// covers empty until the next start; "Neu einlesen" in the library clears everything.
+// covers empty until the next start; "Neu einlesen" in the library clears everything. Covers arrive as short addresses
+// (https://games.emberdeck.local/…, the browser caches the picture), so the cache holds a few bytes per game.
 
 export class ArtworkCache {
   private readonly items = new Map<string, { value: string | null; at: number }>();
+  private readonly pending = new Map<string, Promise<string | null>>();
   /** Changes with every clear, so mounted covers can load again. */
   generation = 0;
   constructor(private readonly missKeptMs = 10 * 60_000, private readonly now: () => number = () => Date.now()) {}
@@ -16,7 +18,24 @@ export class ArtworkCache {
   }
   get(id: string): string | null | undefined { return this.has(id) ? this.items.get(id)!.value : undefined; }
   set(id: string, value: string | null) { this.items.set(id, { value, at: this.now() }); }
-  clear() { this.items.clear(); this.generation++; }
+  clear() { this.items.clear(); this.pending.clear(); this.generation++; }
+
+  /** The picture of `id`: from the cache, or asked for once, also when the widget and the library dialog want it at the
+   * same moment (both wait for the same answer). A failed request counts as a miss (kept ten minutes), never as a
+   * picture. An answer that arrives after a clear is not kept. */
+  load(id: string, fetch: () => Promise<string | null | undefined>): Promise<string | null> {
+    if (this.has(id)) return Promise.resolve(this.items.get(id)!.value);
+    const running = this.pending.get(id);
+    if (running) return running;
+    const generation = this.generation;
+    const request: Promise<string | null> = fetch().then((value) => value ?? null, () => null).then((value) => {
+      if (this.pending.get(id) === request) this.pending.delete(id);
+      if (this.generation === generation) this.set(id, value);
+      return value;
+    });
+    this.pending.set(id, request);
+    return request;
+  }
 }
 
 export const coverCache = new ArtworkCache();

@@ -67,7 +67,7 @@ import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, 
 import { openGuidePage as openGuide } from "./GuidePage";
 import { AnalogClock } from "./AnalogClock";
 import { zoneOffset } from "./featureConfig";
-import { useCardSize, useDemand } from "./featureHooks";
+import { useCardSize, useDemand, useMinuteTick } from "./featureHooks";
 import { forecastText, limitForecast, limitsFreshness } from "./agentLimits";
 import { ChecklistWidget, NotesWidget } from "./NotesWidgets";
 import { PhotoFrame } from "./PhotoFrame";
@@ -81,8 +81,8 @@ import { FriendsWidget } from "./SteamFriends";
 import { GamesLibraryDialog, useLaunch, useLibrary } from "./GamesLibrary";
 import { sortGames } from "./gameLibrary";
 
-import {processorTemperature,graphicsTemperature,defaultSensorIds,sameCardSensors} from "./hardware";
-import { forecastStart, weatherStaleNote } from './weather';
+import {processorTemperature,graphicsTemperature,defaultSensorIds,sameCardSensors,mainGpuLoad,thresholdUnit} from "./hardware";
+import { forecastStart, placeTime, usableWeather, weatherCondition, weatherExpired, weatherStaleNote } from './weather';
 import { fitVoiceGrid, type VoiceLayout } from "./voice";
 import { DiscordVolumes } from "./DiscordVolume";
 export const stepLabel = (step: string | undefined) =>
@@ -114,7 +114,7 @@ import { defaultControlTiles } from "./types";
 import { locale, t } from "./i18n";
 import { coverCache } from "./artworkCache";
 import { FitLabel } from "./FitLabel";
-import { hardwareLabels } from "./hardwareNames";
+import { gpuSensorLabels, hardwareLabels } from "./hardwareNames";
 
 const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   game: Gamepad2,
@@ -253,6 +253,7 @@ const playedAgo = (seconds: number) => {
   return days <= 0 ? t("Heute gespielt") : days === 1 ? t("Gestern gespielt") : days < 30 ? t("Vor {days} Tagen", { days: days }) : new Date(seconds * 1000).toLocaleDateString(locale(), { month: "short", year: "numeric" });
 };
 // Covers are loaded lazily per game and kept for the session (see artworkCache.ts; the backend caches them on disk).
+// The widget and the library dialog share one request per game; without a cover the tile shows the initials.
 export function GameCover({ game }: { game: LibraryGame }) {
   const { run } = useDeckActions();
   const [src, setSrc] = useState(coverCache.get(game.id));
@@ -260,13 +261,13 @@ export function GameCover({ game }: { game: LibraryGame }) {
   useEffect(() => {
     if (coverCache.has(game.id)) { setSrc(coverCache.get(game.id)); return; }
     let live = true;
-    void run<string | null>("games.cover", { id: game.id }).then((value) => {
-      coverCache.set(game.id, value ?? null);
-      if (live) setSrc(value ?? null);
+    void coverCache.load(game.id, () => run<string | null>("games.cover", { id: game.id }, { quiet: true })).then((value) => {
+      if (live) setSrc(value);
     });
     return () => { live = false; };
   }, [game.id, run, generation]);
-  const icon = src?.startsWith("data:image/png");
+  // A program icon instead of a cover (PNG, as address or data URI) is shown smaller.
+  const icon = !!src && /^data:image\/png|\.png(\?|$)/.test(src);
   return <span className={`game-cover ${icon ? "is-icon" : ""} ${src === undefined ? "loading" : ""}`}>
     {src ? <img src={src} alt="" draggable={false} /> : <span className="game-initials">{game.title.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>}
   </span>;
@@ -354,20 +355,15 @@ function DigitalClock({ widget }: { widget: Widget }) {
   );
 }
 export function weatherLabel(code: number) {
-  if (code === 0) return t("Klar");
-  if (code <= 3) return t("Bewölkt");
-  if (code <= 48) return t("Nebel");
-  if (code <= 67) return t("Regen");
-  if (code <= 77) return t("Schnee");
-  if (code <= 82) return t("Regenschauer");
-  if (code <= 86) return t("Schneeschauer");
-  return t("Gewitter");
+  return t(weatherCondition(code).label);
 }
 export function WeatherWidget() {
   const { run } = useDeckActions();
   const profile = useProfile();
   const [weather, setWeather] = useState<Weather>();
   const [error, setError] = useState(false);
+  // Time of the last answer (or failure): every refresh renders again, so kept weather is replaced once too old.
+  const [checked, setChecked] = useState(0);
   const config = profile.settings.weather;
   useEffect(() => {
     if (!config.enabled) {
@@ -376,12 +372,15 @@ export function WeatherWidget() {
     }
     let live = true;
     // A failed refresh keeps the last weather of this place and says how old it is (the host also delivers its last
-    // weather marked stale); only without any weather the widget shows the error.
+    // weather marked stale); only without any weather, or after three hours, the widget shows the error. Quiet: the
+    // card shows the failure itself, a message every quarter of an hour would only cover the dashboard.
     const load = async () => {
-      const result = await run<Weather>("weather.read", config);
+      const result = await run<Weather>("weather.read", config, { quiet: true });
       if (live) {
-        if (result) setWeather(result);
-        setError(!result);
+        const usable = usableWeather(result);
+        if (usable) setWeather(result);
+        setError(!usable);
+        setChecked(Date.now());
       }
     };
     setWeather(undefined);
@@ -400,25 +399,31 @@ export function WeatherWidget() {
         detail={t("Standort in den Einstellungen wählen.")}
       />
     );
-  if (!weather)
+  const source = t("Wetterdaten: Open-Meteo · CC BY 4.0");
+  // Only kept weather (a failed refresh) runs out; an answer that came through is current by definition.
+  const expired = !!weather && (error || !!weather.stale) && weatherExpired(weather.updatedAt, checked || Date.now());
+  if (!weather || expired)
     return (
       <Empty
-        icon={error ? CloudSun : LoaderCircle}
-        title={error ? t("Wetter nicht erreichbar") : t("Wetter wird geladen …")}
-        detail="Open-Meteo"
+        icon={error || expired ? CloudSun : LoaderCircle}
+        title={error || expired ? t("Wetter nicht erreichbar") : t("Wetter wird geladen …")}
+        detail={expired ? `${weatherStaleNote(weather!.updatedAt, true)} · Open-Meteo` : "Open-Meteo"}
       />
     );
   const data = weather.data;
-  const start = forecastStart(data.hourly.time,data.current.time);
+  const start = forecastStart(data.hourly.time, placeTime(data, checked || Date.now()));
   const staleNote = weatherStaleNote(weather.updatedAt, error || !!weather.stale);
+  const condition = weatherCondition(data.current.weather_code, data.current.is_day !== 0);
+  const ConditionIcon = condition.icon;
+  // The source stays named on every card size: as tooltip and for screen readers (small cards hide the line).
   return (
-    <div className="weather-content">
+    <div className="weather-content" title={source}>
       <div className="weather-now">
-        <CloudSun size={44} strokeWidth={1.2} />
+        <ConditionIcon size={44} strokeWidth={1.2} aria-hidden="true" />
         <div>
           <strong>{Math.round(data.current.temperature_2m)}°</strong>
           <span>
-            {t(config.name)} · {weatherLabel(data.current.weather_code)}
+            {t(config.name)} · {t(condition.label)}
           </span>
         </div>
       </div>
@@ -444,7 +449,8 @@ export function WeatherWidget() {
         ))}
       </div>
       {staleNote && <small className="weather-stale" role="status" title={weather.stale ? t(weather.stale) : undefined}>{staleNote}</small>}
-      <small className="attribution">{t("Open-Meteo · CC BY 4.0")}</small>
+      <small className="attribution" aria-hidden="true">{t("Open-Meteo · CC BY 4.0")}</small>
+      <p className="sr-only">{source}</p>
     </div>
   );
 }
@@ -483,6 +489,8 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
   const graph = widget.config.display === "graph";
   const snapshot = useSnapshot((s) => ({ sensors: s.sensors, hardwareNames: s.hardwareNames }),
     graph ? (a, b) => a.sensors === b.sensors && a.hardwareNames === b.hardwareNames : sameCardSensors(widget.config.sensorIds));
+  // Why the sensors fail (the host's reason, e.g. "Die Sensoren antworten nicht."), shown in the card itself.
+  const sensorError = useSnapshot((s) => s.sensorError);
   const [sensors, setSensors] = useState<Sensor[]>([]);
   const last = useRef(0);
   const samples = useRef<Record<string, number[]>>({});
@@ -525,8 +533,14 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
     <div
       className={`sensor-list ${widget.config.display === "graph" ? "graphs" : ""} ${!widget.config.sensorIds?.length ? "default-sensors" : ""}`}
     >
+      {/* The sensors' failure first (it replaces "Live"), so a long list that scrolls does not hide it. */}
+      {sensorError && (onOpen
+        ? <button className="sensor-issue sensor-error" onClick={onOpen}>{t(sensorError)} · {t("Details")}</button>
+        : <small className="sensor-source sensor-error" role="status">{t(sensorError)}</small>)}
       {sensors.map((sensor) => {
-        const category = sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : sensor.id.startsWith("/gpu-") || sensor.id === "unavailable/gpu/load" ? "GPU" : null;
+        // Model name, symbol and temperature only for the main load rows; another GPU sensor is named by itself.
+        const category = sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : mainGpuLoad(sensor) ? "GPU" : null;
+        const gpuSensor = !category && sensor.id.startsWith("/gpu-");
         const Icon = category === "CPU" ? CpuIcon : category === "RAM" ? RamIcon : category === "GPU" ? GpuIcon : Activity;
         const temperature = category === "CPU" ? processorTemperature(snapshot.sensors) : category === "GPU" ? graphicsTemperature(snapshot.sensors,sensor.group) : undefined;
         const ramUsed = snapshot.sensors.find(s => s.id === "windows/ram/used")?.value;
@@ -537,12 +551,14 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
           <div className="sensor-caption">
             {category
               ? <FitLabel options={hardwareLabels(category, sensor, snapshot, widget.config.hardwareNames ?? true)} title={`${category} · ${sensor.group} · ${t(sensor.name)}`} />
+              : gpuSensor ? <FitLabel options={gpuSensorLabels(sensor)} title={`${sensor.group} · ${t(sensor.name)}`} />
               : <span title={`${sensor.group} · ${t(sensor.name)}`}>{t(sensor.name)}</span>}
             <strong
               className={
                 sensor.value === null ? "unavailable" :
                 sensor.value !== null &&
                 widget.config.warning !== undefined &&
+                thresholdUnit(sensor.unit) &&
                 sensor.value >= widget.config.warning
                   ? "warning"
                   : ""
@@ -574,8 +590,7 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
           ) : null}
         </div>
       ); })}
-      <small className="sensor-source">
-        {t("Live · Windows / LibreHardwareMonitor")}</small>
+      {!sensorError && <small className="sensor-source">{t("Live · Windows / LibreHardwareMonitor")}</small>}
     </div>
   );
 }
@@ -953,6 +968,9 @@ function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => voi
   };
   return <><TileGrid count={tiles.length}>{tiles.map(render)}</TileGrid>{dialog}</>;
 }
+/** The window's reset time has passed: its old use no longer applies (Codex keeps its last numbers until it reports
+ * again, so "95 % · Reset 14:00" stayed after 14:00). Shown as reset instead of the old percentage. */
+const resetPassed = (window: RateWindow | undefined) => !!window?.resetsAt && window.resetsAt * 1000 <= Date.now();
 export function RateLimit({
   window,
   label,
@@ -963,12 +981,12 @@ export function RateLimit({
   /** When the host read the limits (for the pace forecast). */
   at?: string;
 }) {
-  if (!window)
+  if (!window || resetPassed(window))
     return (
       <div className="limit-block unavailable">
         <span className="limit-name">{label}</span>
         <strong className="limit-value">—</strong>
-        <small>{t("Noch keine Daten")}</small>
+        <small>{window ? t("Zurückgesetzt") : t("Noch keine Daten")}</small>
       </div>
     );
   const name =
@@ -1371,7 +1389,10 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
 /** Compact usage limits for both agents: 5 hours and week, with reset time. */
 const RING = 2 * Math.PI * 42;
 /** One limit window as a ring: used percent in the middle, window name and reset time next to or below it. */
-export function LimitGauge({ window, label, short, at }: { window: RateWindow | undefined; label: string; short: string; at?: string }) {
+export function LimitGauge({ window: reported, label, short, at }: { window: RateWindow | undefined; label: string; short: string; at?: string }) {
+  // A window whose reset has passed counts as no data ("Zurückgesetzt"), for both agents.
+  const expired = resetPassed(reported);
+  const window = expired ? undefined : reported;
   const used = window ? Math.max(0, Math.min(100, window.usedPercent)) : null;
   const level = used === null ? "empty" : used >= 90 ? "critical" : used >= 70 ? "high" : "";
   const reset = window?.resetsAt ? new Date(window.resetsAt * 1000) : null;
@@ -1383,7 +1404,7 @@ export function LimitGauge({ window, label, short, at }: { window: RateWindow | 
   const pace = forecastText(forecast);
   const mark = forecast && forecast.kind !== "full" && used !== null ? Math.max(used, Math.min(99, forecast.projected)) : null;
   return <div className={`limit-gauge ${level}${forecast ? " forecast-" + forecast.kind : ""}`} role="group"
-    aria-label={`${label}: ${used === null ? t("keine Daten") : t("{percent} % genutzt", { percent: Math.round(used) })}${when ? t(", Reset {when}", { when }) : ""}${pace ? " · " + pace : ""}`}>
+    aria-label={`${label}: ${used === null ? (expired ? t("zurückgesetzt") : t("keine Daten")) : t("{percent} % genutzt", { percent: Math.round(used) })}${when ? t(", Reset {when}", { when }) : ""}${pace ? " · " + pace : ""}`}>
     <div className="limit-ring" aria-hidden="true">
       <svg viewBox="0 0 100 100">
         <circle className="track" cx="50" cy="50" r="42" fill="none" strokeWidth="10" />
@@ -1394,7 +1415,7 @@ export function LimitGauge({ window, label, short, at }: { window: RateWindow | 
     </div>
     <div className="limit-text" aria-hidden="true">
       <span><span className="limit-label">{label}</span><span className="limit-label-short">{short}</span></span>
-      <small>{when ? <><RotateCcw size={12} strokeWidth={2.2} />{when}</> : t("Keine Daten")}</small>
+      <small>{when ? <><RotateCcw size={12} strokeWidth={2.2} />{when}</> : expired ? t("Zurückgesetzt") : t("Keine Daten")}</small>
       {pace && forecast!.kind !== "ok" && <small className={`limit-forecast ${forecast!.kind}`}>{pace}</small>}
     </div>
   </div>;
@@ -1402,7 +1423,9 @@ export function LimitGauge({ window, label, short, at }: { window: RateWindow | 
 export function LimitsWidget({ widget }: { widget: Widget }) {
   const snapshot = useSnapshotOf("codex", "claude");
   useDemand("agents");
-  const agents = ([["codex", "Codex"], ["claude", "Claude"]] as const).filter(([key]) => !widget.config.limitsAgent || widget.config.limitsAgent === key);
+  // A window that passes its reset shows "Zurückgesetzt" within a minute, even while the host reports nothing new.
+  useMinuteTick();
+  const agents =([["codex", "Codex"], ["claude", "Claude"]] as const).filter(([key]) => !widget.config.limitsAgent || widget.config.limitsAgent === key);
   // Flat cards: one row per agent (name | ring 5 h | ring week). Taller cards: agents side by side
   // (or stacked when narrow) with the text under larger rings. Sizes follow the card (container queries).
   return <div className={`limits-widget ${agents.length === 1 ? "single" : ""}`}>

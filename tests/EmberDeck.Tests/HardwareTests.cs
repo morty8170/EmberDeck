@@ -138,6 +138,25 @@ public sealed class HardwareTests : IDisposable
         Assert.Equal(2, notifications.Read().Length);
     }
     [Fact]
+    public void TheThresholdOnlyAppliesToPercentAndDegrees()
+    {
+        // A card with load, temperature, clock and fan at threshold 80: only the load (85 %) and the temperature (82 °C)
+        // may warn; 4500 MHz and 1200 RPM are not "above 80" in any meaningful way.
+        var notifications = new NotificationCenter(_directory);
+        var profile = JsonNode.Parse("""{"layouts":{"standard":[{"widgets":[{"kind":"sensors","config":{"sensorIds":["load","temp","clock","fan"],"warning":80}}]}]}}""");
+        SensorReading[] readings =
+        [
+            new("load", "GPU Core", "GPU", "Load", "%", 85),
+            new("temp", "GPU Core", "GPU", "Temperature", "°C", 82),
+            new("clock", "CPU Core #1", "CPU", "Clock", "MHz", 4500),
+            new("fan", "GPU Fan", "GPU", "Fan", "RPM", 1200),
+        ];
+        notifications.CheckSensors(readings, profile);
+        Assert.Equal(2, notifications.Read().Length);
+        Assert.True(NotificationCenter.ThresholdUnit("%") && NotificationCenter.ThresholdUnit("°C"));
+        Assert.False(NotificationCenter.ThresholdUnit("MHz") || NotificationCenter.ThresholdUnit("RPM") || NotificationCenter.ThresholdUnit("W") || NotificationCenter.ThresholdUnit(null));
+    }
+    [Fact]
     public void OldLayoutsOfFixedViewsDoNotWarn()
     {
         // Gaming, Media, … are fixed pages since 0.17; a threshold left in their old layout has no visible setting.

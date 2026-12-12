@@ -150,12 +150,20 @@ public sealed class ServiceHttpTests
     }
 
     /* ---------------- Weather ---------------- */
+    /// <summary>An invented Open-Meteo answer with every field the widget reads.</summary>
+    private static object WeatherAnswer(double temperature = 3.5) => new
+    {
+        current = new { time = "2026-12-12T12:00", temperature_2m = temperature, weather_code = 1, is_day = 1 },
+        hourly = new { time = new[] { "2026-12-12T12:00", "2026-12-12T13:00" }, temperature_2m = new[] { 3.5, 4.0 }, weather_code = new[] { 1, 2 } },
+        daily = new { time = new[] { "2026-12-12" }, weather_code = new[] { 2 }, temperature_2m_max = new[] { 6.0 }, temperature_2m_min = new[] { 1.0 } },
+    };
+
     [Fact]
     public async Task WeatherKeepsTheLastValuesWhenARefreshFails()
     {
         var online = true;
         using var scope = new FakeScope(new FakeHttp(_ => online
-            ? Answer(FakeHttp.Json(new { current = new { time = "2026-12-12T12:00", temperature_2m = 3.5, weather_code = 1, is_day = 1 } }))
+            ? Answer(FakeHttp.Json(WeatherAnswer()))
             : throw new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.", new SocketException((int)SocketError.HostNotFound))));
         var weather = new WeatherService { Fresh = TimeSpan.Zero };
         var place = new JsonObject { ["latitude"] = 52.5, ["longitude"] = 13.4 };
@@ -169,6 +177,27 @@ public sealed class ServiceHttpTests
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => weather.ReadAsync(new JsonObject { ["latitude"] = 48.1, ["longitude"] = 11.6 }));
         Assert.StartsWith("Open-Meteo: Adresse nicht gefunden", error.Message);
         Assert.StartsWith("Open-Meteo: Adresse nicht gefunden", (await Assert.ThrowsAsync<InvalidDataException>(() => weather.SearchAsync("Berlin"))).Message);
+    }
+
+    [Fact]
+    public async Task AnUnexpectedWeatherAnswerIsAFailedRefreshNotABrokenWidget()
+    {
+        // A provider answer without the hours (a changed format): a clear reason, and the last good weather stays.
+        object answer = WeatherAnswer();
+        using var scope = new FakeScope(new FakeHttp(_ => Answer(FakeHttp.Json(answer))));
+        var weather = new WeatherService { Fresh = TimeSpan.Zero };
+        var place = new JsonObject { ["latitude"] = 52.5, ["longitude"] = 13.4 };
+        await weather.ReadAsync(place);
+        answer = new { current = new { time = "2026-12-12T13:00", temperature_2m = 9.0, weather_code = 3 }, daily = new { time = new[] { "2026-12-12" } } };
+        var kept = await weather.ReadAsync(place);
+        Assert.Equal("Unerwartete Wetterantwort.", kept["stale"]!.GetValue<string>());
+        Assert.Equal(3.5, kept["data"]!["current"]!["temperature_2m"]!.GetValue<double>());
+        // Without earlier weather the same reason comes as the error.
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => weather.ReadAsync(new JsonObject { ["latitude"] = 48.1, ["longitude"] = 11.6 }));
+        Assert.Equal("Unerwartete Wetterantwort.", error.Message);
+        // A temperature that is not a number fails the same way.
+        Assert.Throws<InvalidDataException>(() => WeatherService.Checked(JsonNode.Parse("""{"current":{"time":"x","temperature_2m":"warm","weather_code":1},"hourly":{"time":["a"],"temperature_2m":[1]},"daily":{"time":["d"],"temperature_2m_max":[1],"temperature_2m_min":[0]}}""")!));
+        Assert.NotNull(WeatherService.Checked(JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(WeatherAnswer()))!));
     }
 
     /* ---------------- Steam ---------------- */

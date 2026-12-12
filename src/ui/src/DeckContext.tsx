@@ -75,7 +75,9 @@ export interface DeckActions {
   redo: () => void;
   /** Forgets the undo steps so far (entering edit mode); the profile itself stays. */
   restartHistory: () => void;
-  run: <T = unknown>(method: string, args?: unknown) => Promise<T | undefined>;
+  /** Calls the host; undefined when it failed. A failure shows a toast, except with `quiet` (regular background
+   * reloads such as weather or calendar): the widget then shows the failure itself, the host has logged it. */
+  run: <T = unknown>(method: string, args?: unknown, options?: RunOptions) => Promise<T | undefined>;
   /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
   toast: (text: string, action?: ToastAction) => void;
   setSnapshot: (s: Snapshot) => void;
@@ -85,6 +87,7 @@ export interface DeckActions {
   /** Closes one message of the toast stack (after its button was pressed). */
   dismissToast: (id: number) => void;
 }
+export interface RunOptions { quiet?: boolean }
 /** Start and connection state: changes a few times per session. */
 export interface DeckStatus {
   ready: boolean;
@@ -189,10 +192,13 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   }, []);
   const dismissToast = useCallback((id: number) => setToasts((queue) => queue.filter((item) => item.id !== id)), []);
   const run = useCallback(
-    async <T,>(method: string, args: unknown = {}): Promise<T | undefined> => {
+    async <T,>(method: string, args: unknown = {}, options?: RunOptions): Promise<T | undefined> => {
       try {
         return await call<T>(method, args);
       } catch (error) {
+        // A reload in the background must not put up a message every few seconds while a service is down (the widget
+        // keeps its last values and says how old they are); an action the person started always answers.
+        if (options?.quiet) return undefined;
         const text = error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
         // Windows refused a start: one tap leads to what is blocked and what can be done.
         toast(text, isAppControlMessage(text) ? { label: t("Details"), run: openSecuritySettings } : undefined);

@@ -69,7 +69,7 @@ portrait changes and arranges the pages automatically again.
 | --- | --- |
 | **Clock & date** | 12 or 24 hours, optional seconds; **Clock: Analog** shows a dial (classic, plain, ring or dots, with your choice of numbers and hands); any time zone with a place name, so several clocks make a world clock |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
-| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally) |
+| **Hardware** | Pick any sensor; numbers, bars or graph; **Warning threshold for % and °C** (clock, fan and other units never warn). Many sensors scroll inside the card; other GPU sensors are named by themselves, for example "GPU Core · Temperature"; when the sensors fail, the card says why. Values and temperatures grow with the size of each CPU, GPU and RAM card. CPU, GPU and RAM show the model, for example "Ryzen 7 7800X3D", "RTX 4070" or "32 GB DDR5-6000", shortened by whole words on smaller cards (**Show model names**, **Modellnamen zeigen**, on by default; read locally) |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen; its target is set under **Settings → Appearance → Formats → Ping target**) |
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
@@ -88,12 +88,12 @@ portrait changes and arranges the pages automatically again.
 | **Batteries** | Battery level of wireless mice, keyboards, headsets and controllers that report one ([which devices](integrations.md#hardware-sensors)); notice below a threshold |
 | **Power plan** | The Windows power plans; one tap switches. Small cards show the active plan and open the choice |
 | **News** | Your own RSS and Atom feeds as a list, cards or ticker; **Add feed** right on the card ([news feeds](integrations.md#news-feeds)) |
-| **Markets** | Cryptocurrencies and, with a free key, shares, ETFs and indices, with history and price alerts; **Choose markets** on the card searches while you type, with live prices ([market prices](integrations.md#market-prices)); for watching only |
+| **Markets** | Cryptocurrencies and, with a free key, shares, ETFs and indices, with history and price alerts (checked while the widget is shown); **Choose markets** on the card searches while you type, with live prices ([market prices](integrations.md#market-prices)); for watching only |
 | **GitHub** | Stars, downloads, issues, pull requests and builds of any repositories; starts with EmberDeck's repository, **+** adds more ([GitHub](integrations.md#github)) |
 | **Steam friends** | Who is online and what they play; needs a free Steam key ([Steam friends](integrations.md#steam-friends)) |
 | **OLED protection** | Blacks out another monitor |
 | **Notifications** | Recent notifications |
-| **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant) |
+| **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant). When not all chosen switches fit, **+N** opens a list of all of them; when the events cannot be fetched, the calendar keeps the last ones marked "not updated" |
 | **Discord** | Needs the [Discord integration](integrations.md#discord) |
 | **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) (optional); the limits show whether they last until the reset at the current pace. Approvals of Claude sessions in your own terminal can optionally be answered on the panel too |
 | **Custom widget** | See [the widget builder](#the-widget-builder) |

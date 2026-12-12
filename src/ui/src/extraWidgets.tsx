@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, Lightbulb, LoaderCircle, MonitorUp,
+  AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, Blinds, CalendarDays, Clapperboard, Fan, LayoutGrid, Lightbulb, LoaderCircle, MonitorUp,
   Pause, Play, Plus, RotateCcw, Router, Speaker, Thermometer, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
 } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "./DeckContext";
@@ -15,6 +15,8 @@ import { eventTime } from "./calendarTime";
 import { startPolling } from "./polling";
 import { HaFineControlSheet, useHold } from "./HaFineControl";
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
+import { Dialog } from "./dialogs";
+import { overflowSplit, useGridCapacity } from "./gridCapacity";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -61,6 +63,10 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const snapshot = useSnapshotOf("haControls", "haStatus");
   const [pending, setPending] = useState<Record<string, number>>({});
   const [open, setOpen] = useState<string | null>(null);
+  // As many tiles as fit (rows of at least 60 px); the rest behind "+N", which lists every chosen switch.
+  const [grid, setGrid] = useState<HTMLDivElement | null>(null);
+  const capacity = useGridCapacity(grid, 60);
+  const [all, setAll] = useState(false);
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
   if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.")} action={() => openGuidePage("ha")} />;
@@ -72,12 +78,21 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
     if (await run("ha.toggle", { entity: id })) window.setTimeout(done, 2500); else done();
   };
   const sheet = open ? controls.find((c) => c.id === open) : undefined;
-  return <div className="home-controls">
-    {selected.map((id) => {
-      const control = controls.find((c) => c.id === id);
-      if (!control) return <div key={id} className="home-control missing"><span>{id}</span><small>{t("Nicht gefunden")}</small></div>;
-      return <HomeControlTile key={id} control={control} pending={!!pending[id]} onToggle={() => void toggle(id)} onOpen={() => setOpen(id)} />;
-    })}
+  const tile = (id: string) => {
+    const control = controls.find((c) => c.id === id);
+    if (!control) return <div key={id} className="home-control missing"><span>{id}</span><small>{t("Nicht gefunden")}</small></div>;
+    return <HomeControlTile key={id} control={control} pending={!!pending[id]} onToggle={() => void toggle(id)} onOpen={() => setOpen(id)} />;
+  };
+  const { shown, more } = overflowSplit(selected, capacity);
+  return <div ref={setGrid} className="home-controls">
+    {shown.map(tile)}
+    {more > 0 && <button className="home-control home-more" onClick={() => setAll(true)} aria-haspopup="dialog"
+      aria-label={t("Alle {count} Schalter zeigen, {more} weitere", { count: selected.length, more })}>
+      <LayoutGrid size={24} /><span>+{more}</span><small>{t("Alle zeigen")}</small>
+    </button>}
+    {all && <Dialog icon={<Lightbulb size={24} />} title={t("Home-Schalter")} onClose={() => setAll(false)}>
+      <div className="home-controls home-controls-all">{selected.map(tile)}</div>
+    </Dialog>}
     {sheet && <HaFineControlSheet control={sheet} onClose={() => setOpen(null)} />}
   </div>;
 }
@@ -207,17 +222,27 @@ export function CalendarWidget() {
   const snapshot = useSnapshotOf("haControls", "haStatus");
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
+  // A refresh that failed keeps the last list (or, before any list, says the dates could not be fetched): a failure
+  // must never read as "Keine Termine". `loadedAt` is when the shown list came through.
+  const [stale, setStale] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(0);
   const [now, setNow] = useState(Date.now());
   const connected = snapshot.haStatus === "Verbunden";
   const calendars = (snapshot.haControls ?? []).filter((c) => c.domain === "calendar").length;
   useEffect(() => {
     if (!connected) return;
     let live = true;
-    const load = () => void run<CalendarResult | CalendarEvent[]>("ha.events", { days: 7 }).then((result) => {
+    // Quiet: the card shows the failure itself instead of a message every five minutes.
+    const load = () => void run<CalendarResult | CalendarEvent[]>("ha.events", { days: 7 }, { quiet: true }).then((result) => {
       if (!live) return;
       const list = Array.isArray(result) ? result : result?.events;
-      setEvents(Array.isArray(list) ? list : []);
-      setFailed(!Array.isArray(result) && Array.isArray(result?.failed) ? result.failed : []);
+      const names = !Array.isArray(result) && Array.isArray(result?.failed) ? result.failed : [];
+      setFailed(names);
+      // No answer, or no dates while calendars failed (all of them, or the only ones with dates): not "nothing on".
+      if (!Array.isArray(list) || (!list.length && names.length)) { setStale(true); return; }
+      setEvents(list);
+      setStale(false);
+      setLoadedAt(Date.now());
     });
     const stop = startPolling(() => { load(); setNow(Date.now()); }, 300_000);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
@@ -225,12 +250,15 @@ export function CalendarWidget() {
   }, [connected, calendars, run]);
   if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")} action={() => openGuidePage("ha")} />;
   if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
-  if (events === null) return <Empty icon={LoaderCircle} title={t("Termine werden geladen …")} />;
-  const missing = failed.length > 0 && <small className="calendar-failed" role="status">{t("Nicht geladen: {names}", { names: failed.join(", ") })}</small>;
+  const notLoaded = failed.length ? t("Nicht geladen: {names}", { names: failed.join(", ") }) : "";
+  if (events === null) return stale
+    ? <Empty icon={CalendarDays} title={t("Termine nicht abrufbar")} detail={notLoaded || t("Home Assistant hat keine Termine geliefert. Neuer Versuch in 5 Minuten.")} />
+    : <Empty icon={LoaderCircle} title={t("Termine werden geladen …")} />;
+  const staleNote = stale ? t("Stand {time} · nicht aktualisiert", { time: new Date(loadedAt).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : "";
+  const note = [staleNote, notLoaded].filter(Boolean).join(" · ");
+  const missing = note && <small className="calendar-failed" role="status">{note}</small>;
   const upcoming = events.filter((e) => eventTime(e.end, e.allDay) > now);
-  if (!upcoming.length) return failed.length && !events.length
-    ? <Empty icon={CalendarDays} title={t("Termine nicht geladen")} detail={t("Nicht geladen: {names}", { names: failed.join(", ") })} />
-    : <Empty icon={CalendarDays} title={t("Keine Termine")} detail={failed.length ? t("Nicht geladen: {names}", { names: failed.join(", ") }) : t("In den nächsten 7 Tagen steht nichts an.")} />;
+  if (!upcoming.length) return <Empty icon={CalendarDays} title={t("Keine Termine")} detail={note || t("In den nächsten 7 Tagen steht nichts an.")} />;
   const next = upcoming.find((e) => !e.allDay);
   const minutes = next ? Math.round((eventTime(next.start, false) - now) / 60_000) : null;
   const groups = new Map<string, CalendarEvent[]>();
@@ -258,15 +286,24 @@ export function WindowsWidget() {
   const { run, toast } = useDeckActions();
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
   const [windows, setWindows] = useState<WindowEntry[] | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    const load = () => void run<WindowEntry[]>("windows.list").then((list) => { if (live) setWindows(Array.isArray(list) ? list : []); });
+    // Every 4 seconds, quiet: a failure keeps the last list instead of a message every 4 seconds, and never reads as
+    // "Keine offenen Fenster".
+    const load = () => void run<WindowEntry[]>("windows.list", {}, { quiet: true }).then((list) => {
+      if (!live) return;
+      setFailed(!Array.isArray(list));
+      if (Array.isArray(list)) setWindows(list);
+    });
     const stop = startPolling(load, 4000);
     return () => { live = false; stop(); };
   }, [run]);
   const other = snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
-  if (windows === null) return <Empty icon={LoaderCircle} title={t("Fenster werden gesucht …")} />;
-  if (!windows.length) return <Empty icon={AppWindow} title={t("Keine offenen Fenster")} />;
+  if (windows === null) return failed
+    ? <Empty icon={AppWindow} title={t("Fensterliste nicht verfügbar")} detail={t("Windows hat die offenen Fenster nicht geliefert. Neuer Versuch läuft.")} />
+    : <Empty icon={LoaderCircle} title={t("Fenster werden gesucht …")} />;
+  if (!windows.length) return <Empty icon={AppWindow} title={failed ? t("Fensterliste nicht verfügbar") : t("Keine offenen Fenster")} />;
   return <div className="windows-widget">
     {windows.map((w) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
       <button className="window-focus" onClick={() => void run("windows.focus", { id: w.id })} aria-label={t("{title} nach vorne holen", { title: w.title })}>
@@ -276,5 +313,6 @@ export function WindowsWidget() {
       {other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
         onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}
     </div>)}
+    {failed && <small className="widget-stale-note" role="status">{t("Liste nicht aktualisiert")}</small>}
   </div>;
 }

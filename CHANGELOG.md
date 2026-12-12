@@ -320,6 +320,19 @@ behaviour; a patch version (0.x.y) only fixes things.
 - When the Windows part of EmberDeck does not answer at the start, the interface tries three times for 15 seconds each
   and then shows the start error with **Load again**; before, it waited 90 seconds without a word. The start animation no
   longer redraws while it waits.
+- Background refreshes of the weather, calendar, window switcher and markets no longer put up a message when they
+  fail. The widget shows it instead: the last values stay with their time ("As of 14:05 · not updated"), and without
+  any values it says what could not be fetched.
+- **Weather**: more precise conditions (mostly clear, partly cloudy, overcast, drizzle, freezing rain) with a matching
+  symbol for day and night. Kept weather after failed refreshes is shown for at most three hours. Every card size names
+  the source (Open-Meteo, CC BY 4.0) as tooltip and for screen readers; the weather settings name the licence too.
+- **Hardware**: a GPU sensor other than the graphics card's load (memory, temperature, clock, fan) is named by itself,
+  for example "GPU Core · Temperature", instead of repeating the card's name. The warning threshold is now **Warning
+  threshold for % and °C**. When the sensors fail, the card says why, with **Details**.
+- **Home switches**: when not all chosen switches fit, the last place shows **+N** and opens a list of all of them.
+- **Markets**: the settings say that price alerts only come while the widget is shown.
+- Game covers load as short addresses the browser caches, instead of each cover being sent as text and kept in
+  memory; the widget and the library dialog ask for a cover only once.
 
 ### Fixed
 
@@ -612,6 +625,15 @@ behaviour; a patch version (0.x.y) only fixes things.
   the answer is remembered per game and file.
 - Automatic views no longer receive the names of every program running on the PC; the host only reports which of
   your listed game processes run.
+- **Calendar**: a failed request showed "No events. Nothing coming up in the next 7 days.", also when every calendar
+  failed.
+  It now keeps the last events marked "not updated", or says the events could not be fetched.
+- The window switcher showed "No open windows" and **Markets** kept loading when their request failed.
+- **Hardware**: a clock (MHz) or fan (RPM) was always above the warning threshold and raised a high-priority
+  notification at once; many chosen sensors cut off the first rows at the top of the card (they now scroll).
+- **Usage limits**: after the reset time a Codex window kept showing its old use (for example "95 % · reset 14:00"
+  after 14:00); it now shows **Reset**.
+- **Weather**: an unexpected answer from the weather service could break the card; it now counts as a failed refresh.
 
 ## [0.25.2] - 2026-12-12
 

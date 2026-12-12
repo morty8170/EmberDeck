@@ -64,6 +64,8 @@ public sealed class NotificationCenter
     internal static readonly TimeSpan SensorCooldown = TimeSpan.FromMinutes(10);
     private const double SensorHysteresis = 0.05;
     private readonly Dictionary<string, DateTimeOffset> _lastSensorAlert = [];
+    /// <summary>Units the warning threshold of a hardware card applies to.</summary>
+    internal static bool ThresholdUnit(string? unit) => unit is "%" or "°C";
     public void CheckSensors(SensorReading[] readings, JsonNode? profile, DateTimeOffset? now = null)
     {
         var at = now ?? DateTimeOffset.UtcNow;
@@ -81,7 +83,9 @@ public sealed class NotificationCenter
                     if (widget is not JsonObject widgetObject || widgetObject["kind"]?.ToString() != "sensors" || widgetObject["config"] is not JsonObject config || config["warning"] is not JsonValue warning || !warning.TryGetValue<double>(out var limit) || !double.IsFinite(limit)) continue;
                     var ids = config["sensorIds"] is JsonArray selected ? selected.OfType<JsonValue>().Select(n => n.TryGetValue<string>(out var text) ? text : "").ToArray() : [];
                     if (ids.Length == 0) ids = ["windows/cpu/load", readings.FirstOrDefault(s => s.Id.StartsWith("/gpu-", StringComparison.Ordinal) && !s.Id.StartsWith("/gpu-intel", StringComparison.Ordinal) && s.Kind == "Load" && s.Name == "GPU Core")?.Id ?? "", "windows/ram/load"];
-                    foreach (var sensor in readings.Where(s => ids.Contains(s.Id, StringComparer.Ordinal) && s.Value is { } value && double.IsFinite(value)))
+                    // Only percent and degrees: a clock (about 4500 MHz) or a fan (about 1200 RPM) is always above a
+                    // threshold such as 80 and would raise a high-priority message at once (the card follows the same rule).
+                    foreach (var sensor in readings.Where(s => ids.Contains(s.Id, StringComparer.Ordinal) && ThresholdUnit(s.Unit) && s.Value is { } value && double.IsFinite(value)))
                         alerts[sensor.Id + ":" + limit.ToString("R", System.Globalization.CultureInfo.InvariantCulture)] = (sensor, limit);
                 }
             }

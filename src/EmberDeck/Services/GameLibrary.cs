@@ -149,16 +149,22 @@ public sealed partial class GameService
         _launchConfirmations.Remember(game.Id, target);
     }
 
-    /// <summary>Square cover as data URI (cached on disk, max 360 px), or null if nothing is available.</summary>
+    /// <summary>Where the dashboard loads a cached cover: an address of <see cref="GameArtStore"/> (set by the window), or,
+    /// without it (tests, no WebView), the picture as data URI.</summary>
+    public Func<string, string>? ArtAddress { get; set; }
+    private async Task<string> Art(string file, string type) => ArtAddress?.Invoke(file) ?? $"data:{type};base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
+
+    /// <summary>Square cover (cached on disk, max 360 px) as address or data URI (<see cref="ArtAddress"/>), or null if
+    /// nothing is available.</summary>
     public async Task<string?> CoverAsync(string id)
     {
         var game = Installed().FirstOrDefault(g => g.Id == id);
         if (game == null) return null;
         var file = CacheBase("cover:" + id) + ".jpg";
-        if (File.Exists(file)) return "data:image/jpeg;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
+        if (File.Exists(file)) return await Art(file, "image/jpeg");
         var icon = CacheBase("icon:" + id) + ".png";
         if (File.Exists(icon) && DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(icon) < TimeSpan.FromDays(1) && GridKey() == null)
-            return "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(icon));
+            return await Art(icon, "image/png");
         if (RecentlyMissing("cover:" + id)) return null;
         await _coverGate.WaitAsync();
         try
@@ -168,13 +174,13 @@ public sealed partial class GameService
             {
                 Directory.CreateDirectory(_cache);
                 await File.WriteAllBytesAsync(file, jpeg);
-                return "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
+                return ArtAddress?.Invoke(file) ?? "data:image/jpeg;base64," + Convert.ToBase64String(jpeg);
             }
             if (MainExecutable(game) is { } exe && ExeIcon(exe) is { } png)
             {
                 Directory.CreateDirectory(_cache);
                 await File.WriteAllBytesAsync(icon, png);
-                return "data:image/png;base64," + Convert.ToBase64String(png);
+                return ArtAddress?.Invoke(icon) ?? "data:image/png;base64," + Convert.ToBase64String(png);
             }
             MarkMissing("cover:" + id);
             return null;

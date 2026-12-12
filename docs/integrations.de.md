@@ -259,7 +259,8 @@ Treffer erscheinen schon beim Tippen, jeweils mit aktuellem Kurs und Veränderun
   Schlüssel (**Twelve-Data-Schlüssel**). Der kostenlose Plan gilt für die persönliche Nutzung und umfasst vor allem
   US-Börsen; Kurse können verzögert sein. Das Widget nennt Quelle und Zeitpunkt jedes Werts und kennzeichnet
   verzögerte Kurse und geschlossene Börsen.
-- Kurswarnungen werden nur geprüft, während das Widget aktualisiert; sie ersetzen keine Warnung deines Brokers.
+- Kurswarnungen werden nur geprüft, solange das Widget angezeigt wird (auf der aktuellen Seite und Ansicht) und
+  aktualisiert; sie ersetzen keine Warnung deines Brokers. Das steht auch in den Einstellungen.
 
 ## Steam-Freunde
 

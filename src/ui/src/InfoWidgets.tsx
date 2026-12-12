@@ -171,6 +171,8 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   const currency = c.marketCurrency ?? "EUR";
   const range = c.marketRange ?? "7d";
   const [data, setData] = useState<QuoteResult | null>(null);
+  // The last refresh failed (the host itself did not answer): the prices shown are the last ones, or there are none.
+  const [failed, setFailed] = useState(false);
   const [setup, setSetup] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const size = useElementSize(root);
@@ -178,7 +180,9 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   useEffect(() => {
     if (!symbols.length) return;
     let live = true;
-    const load = () => void run<QuoteResult>("markets.quotes", { symbols: symbols.map((s) => ({ kind: s.kind, symbol: s.symbol })), currency, range }).then((r) => { if (live && r) setData(r); });
+    // Every 5 minutes, quiet: the card shows a failure itself instead of a message each time.
+    const load = () => void run<QuoteResult>("markets.quotes", { symbols: symbols.map((s) => ({ kind: s.kind, symbol: s.symbol })), currency, range }, { quiet: true })
+      .then((r) => { if (!live) return; setFailed(!r); if (r) setData(r); });
     const stop = startPolling(load, 300_000);
     return () => { live = false; stop(); };
   }, [key, run]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -201,12 +205,14 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
   const setupDialog = setup && <MarketsSetup widget={widget} onClose={() => setSetup(false)} />;
   if (!symbols.length) return <div ref={root} className="markets-widget"><Empty icon={ChartCandlestick} title={t("Noch nichts beobachtet")} detail={t("Kryptowährungen ohne Schlüssel; Aktien, ETFs und Indizes mit kostenlosem Twelve-Data-Schlüssel.")}
     action={() => setSetup(true)} actionLabel={t("Kurse auswählen")} actionIcon={Plus} />{setupDialog}</div>;
-  if (!data) return <div ref={root} className="markets-widget"><Empty icon={LoaderCircle} title={t("Kurse werden geladen …")} />{setupDialog}</div>;
+  if (!data) return <div ref={root} className="markets-widget">{failed
+    ? <Empty icon={TriangleAlert} title={t("Kurse nicht abrufbar")} detail={t("Neuer Versuch in 5 Minuten.")} />
+    : <Empty icon={LoaderCircle} title={t("Kurse werden geladen …")} />}{setupDialog}</div>;
   const rows = symbols.map((s) => ({ s, q: data.quotes.find((x) => x.kind === s.kind && x.symbol === s.symbol) }));
   const sources = [...new Set(data.quotes.map((q) => q.source).filter(Boolean))];
   const newest = Math.max(0, ...data.quotes.map((q) => q.updated ?? 0));
   const closed = data.quotes.some((q) => q.kind === "stock" && q.marketOpen === false);
-  const footer = <small className="market-footer">{[newest ? t("Stand {time}", { time: clockTime(newest) }) : null, sources.join(", "), closed ? t("Börse geschlossen") : null,
+  const footer = <small className="market-footer">{[newest ? t("Stand {time}", { time: clockTime(newest) }) : null, failed ? t("Aktualisierung fehlgeschlagen") : null, sources.join(", "), closed ? t("Börse geschlossen") : null,
     data.stale ? t("Anbieter nicht erreichbar, Werte von {time}", { time: clockTime(data.stale) }) : null,
     data.usage ? t("Twelve Data heute: {used} von {limit}", { used: data.usage.used, limit: data.usage.limit }) : null].filter(Boolean).join(" · ")}</small>;
   // Wide, flat cards: the symbols side by side.

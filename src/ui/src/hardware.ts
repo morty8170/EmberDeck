@@ -9,6 +9,14 @@ export function graphicsTemperature(sensors: Sensor[],group: string) {
   const candidates=sensors.filter(s=>s.group===group&&s.kind==="Temperature"&&s.value!==null);
   return candidates.find(s=>/^gpu core$|gpu temperature/i.test(s.name)) ?? candidates.find(s=>/hot.?spot/i.test(s.name));
 }
+/** The graphics card's main load ("GPU Core", "GPU Total", "D3D 3D"): the only GPU row that carries the model name,
+ * the GPU symbol and the GPU temperature. Other GPU sensors (memory, temperature, clock, fan …) are named by
+ * themselves, otherwise three rows would all read "RTX 4070". */
+export const mainGpuLoad = (sensor: Sensor) => sensor.id === "unavailable/gpu/load"
+  || (sensor.id.startsWith("/gpu-") && sensor.kind === "Load" && /gpu core|gpu total|d3d 3d/i.test(sensor.name));
+/** The warning threshold of the hardware card compares only percent and degrees: a clock (about 4500 MHz) or a fan
+ * (about 1200 RPM) would always be above it. The host's sensor alarm follows the same rule. */
+export const thresholdUnit = (unit: string) => unit === "%" || unit === "°C";
 // "/gpu-amd/1/load/0" → "/gpu-amd/1/": one graphics adapter.
 const adapterOf = (id: string) => /^\/gpu-[^/]+\/[^/]+\//.exec(id)?.[0] ?? id;
 // Dedicated video memory of an adapter in MB (LibreHardwareMonitor: "GPU Memory Total", "D3D Dedicated Memory Total").

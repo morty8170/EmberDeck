@@ -119,7 +119,7 @@ describe("weather widget", () => {
     const run = vi.fn(async () => weather());
     setDeck({ profile: enabled(), run });
     await render(<WidgetContent widget={widget("weather")} />);
-    expect(run).toHaveBeenCalledWith("weather.read", expect.objectContaining({ enabled: true, latitude: 52.5 }));
+    expect(run).toHaveBeenCalledWith("weather.read", expect.objectContaining({ enabled: true, latitude: 52.5 }), { quiet: true });
     expect(text()).toContain("6°");
     expect(text()).toContain("Open-Meteo · CC BY 4.0");
   });
