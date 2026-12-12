@@ -168,6 +168,7 @@ export const enFeatures: Record<string, string> = {
   "frei": "free",
   "von {total}": "of {total}",
   "Lebensdauer {n} %": "Lifetime {n} %",
+  "Temperatur und Lebensdauer liest EmberDeck derzeit nur, wenn es als Administrator gestartet ist.": "EmberDeck currently reads temperature and remaining life only when it was started as administrator.",
   "Keine Laufwerke": "No drives",
   "Die gewählten Laufwerke sind nicht angeschlossen.": "The chosen drives are not connected.",
   "Maus": "Mouse",

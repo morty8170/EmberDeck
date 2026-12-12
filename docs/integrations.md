@@ -226,8 +226,9 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
 - **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
   PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics.
 - **Drives:** usage, type (NVMe, SSD, HDD, USB), model and health come from Windows (storage management and
-  performance counters), read and write speed from Windows' disk counters. Temperature and remaining life need the
-  sensor reader above (installation for all users) and are left empty otherwise. Drives are only read while a
+  performance counters), read and write speed from Windows' disk counters. Temperature and remaining life are
+  currently only available when EmberDeck itself was started as administrator; the service of the installation for all
+  users does not read drives. Otherwise both stay empty and the widget says so. Drives are only read while a
   **Drives** widget or a built widget with drive values is visible.
 - **Batteries of wireless devices:** EmberDeck shows a battery level only where the device really reports one:
   Bluetooth devices whose level Windows also shows in its Bluetooth settings, Xbox and other controllers that report

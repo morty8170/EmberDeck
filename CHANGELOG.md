@@ -6,6 +6,22 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- **Drives** widget: when no drive reports temperature or remaining life, the widget now says that both currently need
+  EmberDeck started as administrator. The documentation wrongly promised them for the installation for all users.
+
+### Fixed
+
+- Batteries widget: a chosen controller was lost after every restart because its id changed with each start. Two equal
+  controllers (or a "MX Master" next to a "MX Master 3") were shown as one, so the lower battery and its warning were
+  hidden. A device driver that hangs no longer holds the battery list, and EmberDeck checks a device's vendor before
+  it opens it.
+- Sensor warnings: a value that swings around its threshold no longer floods the notifications. An alarm ends only 5 %
+  below the threshold, and each sensor reports at most once every 10 minutes.
+- An unreachable network drive could stall the hardware sensor update.
+- AMD Ryzen: an in-process CPU temperature of 0 °C could hide the real value from the EmberDeck service.
+
 ## [0.25.2] - 2026-12-12
 
 ### Fixed

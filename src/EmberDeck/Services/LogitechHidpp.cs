@@ -24,7 +24,7 @@ public sealed class LogitechHidppProvider : IBatteryProvider, IDisposable
         foreach (var path in HidDevices.Paths())
         {
             token.ThrowIfCancellationRequested();
-            using var device = HidDevices.Open(path);
+            using var device = HidDevices.Open(path, Vendor);
             if (device == null || device.VendorId != Vendor || !device.IsHidppLong) continue;
             var answered = false;
             var indices = new List<byte> { 0xFF };
@@ -236,8 +236,16 @@ internal static class HidDevices
         return list;
     }
 
-    public static HidDevice? Open(string path)
+    /// <summary>Opens a HID collection for reading and writing. With <paramref name="vendor"/>, the vendor is checked first
+    /// on a handle without access rights, so devices of other vendors are never opened for I/O.</summary>
+    public static HidDevice? Open(string path, ushort? vendor = null)
     {
+        if (vendor != null)
+        {
+            using var probe = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); // no access: attributes only
+            var found = new Attributes { Size = Marshal.SizeOf<Attributes>() };
+            if (probe.IsInvalid || !HidD_GetAttributes(probe, ref found) || found.VendorID != vendor) return null;
+        }
         var handle = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // read/write, share read/write, open existing, overlapped
         if (handle.IsInvalid) { handle.Dispose(); return null; }
         try
