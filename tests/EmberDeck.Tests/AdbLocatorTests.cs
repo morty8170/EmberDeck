@@ -22,6 +22,9 @@ public class AdbLocatorTests
             protected override void Dispose(bool disposing) { if (disposing && CanRead) env.Open--; base.Dispose(disposing); }
         }
         public IEnumerable<KeyValuePair<string, string?>> Variables() => Vars.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value));
+        /// <summary>Subfolders by (folder, pattern).</summary>
+        public Dictionary<(string, string), string[]> Dirs = [];
+        public IEnumerable<string> Directories(string folder, string pattern) => Dirs.GetValueOrDefault((folder, pattern)) ?? [];
     }
 
     private const string Folder = @"C:\Tools\platform-tools";
@@ -134,19 +137,55 @@ public class AdbLocatorTests
     }
 
     [Fact]
-    public void Find_falls_back_to_path_then_sdk()
+    public void Search_order_is_choice_then_sdk_then_install_places_then_path()
+    {
+        // Ruling R37: the earlier choice or download, the Android SDK, known install places, PATH – and only drive paths.
+        const string Local = @"C:\Users\<user>\AppData\Local", Profile = @"C:\Users\<user>";
+        var env = new FakeEnv();
+        env.Vars["LOCALAPPDATA"] = Local;
+        env.Vars["USERPROFILE"] = Profile;
+        env.Vars["PATH"] = @"\\server\share;C:\Windows;C:\OnPath";
+        env.Files[@"C:\OnPath\adb.exe"] = "p";
+        Assert.Equal(AdbSource.Path, new AdbLocator(env).Find().Tool!.Source);
+
+        // scrcpy from winget (newest folder first) beats PATH; scoop's platform-tools too.
+        var winget = Local + @"\Microsoft\WinGet\Packages";
+        env.Dirs[(winget, "Genymobile.scrcpy_*")] = [winget + @"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe"];
+        env.Dirs[(winget + @"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe", "scrcpy-win64-*")] =
+            [winget + @"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe\scrcpy-win64-v2.0", winget + @"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe\scrcpy-win64-v3.1"];
+        env.Files[winget + @"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe\scrcpy-win64-v2.0\adb.exe"] = "s2";
+        env.Files[winget + @"\Genymobile.scrcpy_Microsoft.Winget.Source_8wekyb3d8bbwe\scrcpy-win64-v3.1\adb.exe"] = "s3";
+        var installed = new AdbLocator(env).Find().Tool!;
+        Assert.Equal(AdbSource.Installed, installed.Source);
+        Assert.EndsWith(@"scrcpy-win64-v3.1\adb.exe", installed.ExePath);
+
+        // ANDROID_HOME (the SDK) beats every install place …
+        env.Vars["ANDROID_HOME"] = @"D:\Android";
+        env.Files[@"D:\Android\platform-tools\adb.exe"] = "h";
+        Assert.Equal((AdbSource.AndroidSdk, @"D:\Android\platform-tools\adb.exe"), (new AdbLocator(env).Find().Tool!.Source, new AdbLocator(env).Find().Tool!.ExePath));
+        // … and Android Studio's own SDK folder comes first among them.
+        env.Files[Local + @"\Android\Sdk\platform-tools\adb.exe"] = "x";
+        Assert.Equal(Local + @"\Android\Sdk\platform-tools\adb.exe", new AdbLocator(env).Find().Tool!.ExePath);
+
+        // An earlier choice (here: EmberDeck's download folder) beats everything and says where it came from.
+        foreach (var f in AdbLocator.Files) env.Files[Path.Combine(Folder, f)] = "content-" + f;
+        var locator = new AdbLocator(env, Folder);
+        var choice = locator.Choose(Folder);
+        Assert.Equal(AdbSource.Downloaded, locator.Find(choice).Tool!.Source);
+        Assert.Equal(AdbSource.Chosen, new AdbLocator(env, @"C:\Elsewhere").Find(choice).Tool!.Source);
+        // A downloaded folder without its pin is never started.
+        Assert.Throws<InvalidOperationException>(() => locator.Start(locator.Find(choice).Tool!, ["devices"]));
+    }
+
+    [Fact]
+    public void Install_places_on_network_paths_are_ignored()
     {
         var env = new FakeEnv();
-        env.Vars["LOCALAPPDATA"] = @"C:\Users\<user>\AppData\Local";
-        var sdk = @"C:\Users\<user>\AppData\Local\Android\Sdk\platform-tools";
-        env.Files[Path.Combine(sdk, "adb.exe")] = "x";
-        Assert.Equal(AdbSource.AndroidSdk, new AdbLocator(env).Find().Tool!.Source);
-
-        env.Vars["PATH"] = @"\\server\share;C:\Windows;" + Folder;
-        env.Files[Path.Combine(Folder, "adb.exe")] = "y";
-        var found = new AdbLocator(env).Find().Tool!;
-        Assert.Equal(AdbSource.Path, found.Source);
-        Assert.Equal(Path.Combine(Folder, "adb.exe"), found.ExePath);
+        env.Vars["USERPROFILE"] = @"\\server\home\<user>";
+        env.Files[@"\\server\home\<user>\scoop\apps\adb\current\platform-tools\adb.exe"] = "n";
+        env.Vars["ANDROID_SDK_ROOT"] = @"\\?\C:\Android";
+        env.Files[@"\\?\C:\Android\platform-tools\adb.exe"] = "d";
+        Assert.Null(new AdbLocator(env).Find().Tool);
     }
 
     [Fact]

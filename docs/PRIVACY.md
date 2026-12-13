@@ -97,6 +97,7 @@ Only with your consent does EmberDeck write outside its folder:
 | `api.steampowered.com`, Steam's avatar servers | A **Steam friends** widget is shown, or the game library with a Steam key | Your Web API key and SteamID, to read your friends list and owned games |
 | `accounts.spotify.com`, `api.spotify.com`, Spotify's image servers | Spotify connected and the Spotify library open | Sign-in (PKCE), your access token and the requests for the library, queue, search or device you use. During sign-in only, EmberDeck listens on `127.0.0.1:43819` on your PC |
 | Discord desktop app (local pipe) | **Discord text channels** switched on and the card open | Requests for servers, channels and messages; nothing is sent to Discord's servers by EmberDeck except getting access as above |
+| `dl.google.com` (Google's Android SDK repository) | Only when you switch on **Allow the USB connection** (**USB-Verbindung erlauben**) under **Settings → Phone & tablet → Over USB (Android)** and no `adb` is found, or, while it is on, tap **Load the Android tool** (**Android-Werkzeug laden**) or **Update the tool** (**Werkzeug aktualisieren**); never by itself, never while the switch is off | Download of Google's repository list and the Android SDK Platform-Tools for Windows (about 8 MB; size, checksum and Google's signature checked). Like every connection it shows your IP address; nothing about you or your devices is sent |
 | **Incoming:** paired phones and tablets in your own network, to TCP port `47823` on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [above](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
 | `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
 | `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
@@ -135,12 +136,18 @@ for connections from your own home network. It is described in [Phone and tablet
   are not stored there. Nothing about this is sent to the internet.
 - **Problem report:** its section **Phone & tablet** holds only fixed words and counts, for example the usage, on or
   off, the kind of binding (none, home network, loopback), state and reason, firewall rule, network category, whether
-  the address changed, the USB and `adb` state, USB devices per state, devices per right, connected devices (secure and
-  insecure) and automatic and customised layouts; never addresses, ports, adapter or device names, serial numbers,
-  pairing codes or layout names.
+  the address changed, the USB and `adb` state, where `adb` was found (chosen folder, EmberDeck's download, Android
+  SDK, an installation or `PATH`, never the folder itself), whether the forwarding is active, USB devices per state,
+  devices per right, connected devices (secure and insecure) and automatic and customised layouts; never addresses,
+  ports, adapter or device names, serial numbers, pairing codes or layout names.
 - **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
-- **Uninstalling:** the firewall rule and the pairing data (`remote-devices.bin`) are always removed; layouts only if
-  you also choose to delete the data.
+- **Over USB (Android):** with **Allow the USB connection** (**USB-Verbindung erlauben**) on, EmberDeck runs `adb` (Google's tool) to forward the
+  phone's `localhost` to this PC over the cable; it opens the pairing page on the phone with a one-time code. If no
+  `adb` is found, switching it on loads Google's Platform-Tools into the data folder (`tools\platform-tools`), checked
+  and pinned by their checksums. Device serial numbers and models stay on this PC (they are shown in the settings,
+  never logged or sent anywhere).
+- **Uninstalling:** the firewall rule, the pairing data (`remote-devices.bin`) and the whole folder of the downloaded
+  Android tools (`tools`) are always removed; layouts only if you also choose to delete the data.
 
 ## Update check
 

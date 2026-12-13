@@ -37,6 +37,23 @@ behaviour; a patch version (0.x.y) only fixes things.
   preview; text size, orientation, automatic views, start page, dimming at night, a screensaver, pixel shift, rights
   and data areas. **Preview without a device** shows typical phones and tablets before one is paired. Everything is
   stored on the PC.
+- **Android over USB (optional, off by default):** **Settings → Phone & tablet → Over USB (Android)** (*Per USB
+  (Android)*) connects an Android phone or tablet through a USB cable (`adb reverse` to `localhost`) instead of the
+  Wi-Fi; over the cable the page keeps the screen awake by itself. Switching on **Allow the USB connection**
+  (*USB-Verbindung erlauben*) is the one click: a live assistant then finds `adb` (Android SDK, winget, scoop,
+  Chocolatey, `PATH`) or, with your consent given by that switch, loads Google's Platform-Tools from `dl.google.com`
+  (about 8 MB; size, checksum and Google's signature checked, pinned, removed with EmberDeck; never while the switch is
+  off), waits for the phone on the cable (vendor hints, a driver hint after 20 seconds), asks you to allow it on the
+  phone, opens the pairing page on the phone itself with a one-time code, and you confirm on the PC. The same assistant
+  is in **Pair device → Over a USB cable (Android)** (*Gerät koppeln → Per USB-Kabel (Android)*). **Choose adb folder**
+  (*adb-Ordner wählen*) moved under **Advanced** (*Erweitert*). Devices paired for wireless debugging are listed as
+  **USB cable only.** (*Nur per USB-Kabel.*) and never forwarded. Pairing works while only the cable is ready.
+- **Starting programs from a phone over USB:** the device centre shows how a device is connected (**over USB**,
+  *per USB*, or **Wi-Fi (unencrypted)**, *WLAN (unverschlüsselt)*) and has the level **Launch programs (USB only)**
+  (*Programme starten (nur per USB)*), off by default. With it, the shortcut tiles and the game library on a phone
+  connected by cable start saved entries that the PC starts without asking, never while Windows is locked, with a
+  notice on the PC; other tiles say **Only possible on the PC.** (*Nur am PC möglich.*). Not yet tried with a real
+  Android device. See [Android over USB](docs/phone-and-tablet.md#android-over-usb).
 - **Own layout per device, edited right in the preview:** **Customise** (*Anpassen*) copies what the device shows into
   pages of its own; then you move and resize widgets in the live preview and add widgets, change their settings and add
   or remove pages for that device only, with undo, redo and **Discard** (*Verwerfen*) as in the PC's layout editor.

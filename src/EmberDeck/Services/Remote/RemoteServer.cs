@@ -903,7 +903,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
         {
             var nonceS = _auth.TakeChallenge();
             if (nonceS == null) { await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false); return; }
-            var result = server.Pairing.TryVerify(nonceS, frame, DateTimeOffset.UtcNow, out var pending);
+            // The cable's one-time secret counts only on the loopback listener (the phone on the cable, through adb reverse).
+            var result = server.Pairing.TryVerify(nonceS, frame, DateTimeOffset.UtcNow, out var pending, binding.Loopback);
             if (result != PairResult.Ok || pending == null)
             {
                 await CloseAsync(result switch

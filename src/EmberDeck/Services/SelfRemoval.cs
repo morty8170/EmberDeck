@@ -73,6 +73,10 @@ public static class SelfRemoval
         /// <summary>The pairing secrets of the phone/tablet display (remote-devices.bin). Deleted whenever the program is gone,
         /// whether or not the data folder stays; the same condition removes a per-user firewall rule of this exe. Null: untouched.</summary>
         public string? RemoteDevicesFile { get; init; }
+        /// <summary>The folder of Google's Android tools EmberDeck loaded for the USB mode (data folder, tools – the whole
+        /// folder, so an interrupted download or an older copy set aside goes as well): deleted whenever the program is
+        /// gone, like the pairing secrets – they belong to EmberDeck, not to the person's data. Null: untouched.</summary>
+        public string? AdbToolsFolder { get; init; }
     }
 
     /// <summary>The display names of the firewall rule (installed copy, isolated test copy).</summary>
@@ -118,6 +122,8 @@ public static class SelfRemoval
                     $"Start-Process -FilePath {netsh} -ArgumentList {Quote($"advfirewall firewall delete rule name=\"{name}\" program=\"{c.ProgramFile}\"")} -Verb RunAs -WindowStyle Hidden -Wait }} }} catch {{ }}");
             }
         }
+        // EmberDeck's download of Google's platform-tools goes with the program (a link inside is removed, not followed).
+        if (c.AdbToolsFolder != null) lines.Add($"try {{ [IO.Directory]::Delete({Quote(c.AdbToolsFolder)}, $true) }} catch {{ }}");
         if (c.DeleteData)
         {
             var cmdkey = Quote(Path.Combine(Environment.SystemDirectory, "cmdkey.exe"));

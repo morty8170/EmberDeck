@@ -53,6 +53,41 @@ public sealed class RemotePairingTests : IDisposable
         pairing.TryVerify(nonceS, message, now, out _);
 
     [Fact]
+    public void The_cable_secret_works_once_only_over_the_cable_and_runs_out()
+    {
+        // Ruling R37: the USB assistant opens http://localhost:<port>/#pair=<cable secret> on the phone through adb.
+        var pairing = new RemotePairing();
+        Assert.Null(pairing.Start(T0).CableSecretB64);
+        var offer = pairing.Start(T0, cable: true, cableName: "Testmodell");
+        var cable = RemoteCrypto.FromB64Url(offer.CableSecretB64!);
+        Assert.Equal(16, cable.Length);
+        Assert.NotEqual(offer.QrSecretB64, offer.CableSecretB64);
+
+        // On the network listener it is a wrong proof (it counts), never a pairing.
+        var lan = NonceS();
+        Assert.Equal(PairResult.Wrong, pairing.TryVerify(lan, Pair(cable, lan), T0.AddSeconds(5), out var none, loopback: false));
+        Assert.Null(none);
+        // Over the cable it pairs, under the name adb gave the device, and uses the window up.
+        var wire = NonceS();
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(wire, Pair(cable, wire, "Android"), T0.AddSeconds(6), out var pending, loopback: true));
+        Assert.Equal(("cable", "Testmodell"), (pending!.Via, pending.Name));
+        var again = NonceS();
+        Assert.Equal(PairResult.Closed, pairing.TryVerify(again, Pair(cable, again), T0.AddSeconds(7), out _, loopback: true));
+
+        // It runs out with the QR secret (120 s), even though the manual code still holds the window open.
+        var late = new RemotePairing();
+        var lateOffer = late.Start(T0, cable: true);
+        var lateNonce = NonceS();
+        Assert.Equal(PairResult.Closed, late.TryVerify(lateNonce, Pair(RemoteCrypto.FromB64Url(lateOffer.CableSecretB64!), lateNonce), T0.AddSeconds(121), out _, loopback: true));
+        // The QR secret and the manual code still work on both listeners as before.
+        var both = new RemotePairing();
+        var bothOffer = both.Start(T0, cable: true);
+        var viaCode = NonceS();
+        Assert.Equal(PairResult.Ok, both.TryVerify(viaCode, Pair(Manual(bothOffer.ManualCode), viaCode), T0.AddSeconds(3), out var byCode, loopback: true));
+        Assert.Equal("code", byCode!.Via);
+    }
+
+    [Fact]
     public void Offer_has_a_128_bit_qr_secret_and_an_80_bit_manual_code()
     {
         var offer = new RemotePairing().Start(T0);

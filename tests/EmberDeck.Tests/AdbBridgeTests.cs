@@ -90,6 +90,8 @@ public sealed class AdbBridgeTests
         new(new AdbLocator(env ?? OnPath()), choice, Port, adb.Run, () => _now);
 
     private static string Reverse(string serial) => $"-s {serial} reverse tcp:{Port} tcp:{Port}";
+    /// <summary>A device as <see cref="List"/> lists it (adb's "model:Testgeraet").</summary>
+    private static UsbDevice D(string serial, string state) => new(serial, state, "Testgeraet");
     private static string Remove(string serial) => $"-s {serial} reverse --remove tcp:{Port}";
 
     /* ---------------- the brief's cases ---------------- */
@@ -105,7 +107,7 @@ public sealed class AdbBridgeTests
         Assert.Equal("ok", status.Adb);
         Assert.Equal("path", status.Source);
         Assert.True(status.Reverse);
-        Assert.Equal([new UsbDevice("TEST0001", "device")], status.Devices);
+        Assert.Equal([D("TEST0001", "device")], status.Devices);
 
         // Once per connection: the next rounds only look.
         await bridge.PollAsync();
@@ -146,7 +148,7 @@ public sealed class AdbBridgeTests
         for (var i = 0; i < 5; i++) await bridge.PollAsync();
         // Only the look at the list, nothing that would make the phone ask again and again.
         Assert.All(adb.Taken(), call => Assert.Equal("devices -l", call));
-        Assert.Equal(new UsbDevice("TEST0001", "unauthorized"), Assert.Single(bridge.Status.Devices));
+        Assert.Equal(D("TEST0001", "unauthorized"), Assert.Single(bridge.Status.Devices));
         Assert.False(bridge.Status.Reverse);
 
         // "Immer zulassen" on the phone: from then on it is a device like any other.
@@ -262,7 +264,7 @@ public sealed class AdbBridgeTests
         await bridge.PollAsync();
         await bridge.PollAsync();
         Assert.Equal(["devices -l", Reverse("TEST0001"), "devices -l"], adb.Taken());
-        Assert.Equal([new UsbDevice(Wifi, "wireless"), new UsbDevice(Mdns, "wireless"), new UsbDevice("TEST0001", "device")], bridge.Status.Devices);
+        Assert.Equal([D(Wifi, "wireless"), D(Mdns, "wireless"), D("TEST0001", "device")], bridge.Status.Devices);
         Assert.True(bridge.Status.Reverse);
 
         // Only the wireless device: listed, no rule, nothing reaches EmberDeck.
@@ -288,7 +290,7 @@ public sealed class AdbBridgeTests
         var bridge = Bridge(adb);
         await bridge.PollAsync();
         Assert.Equal(["devices -l", Reverse(Emulator)], adb.Taken());
-        Assert.Equal([new UsbDevice(Emulator, "device"), new UsbDevice(Wifi, "wireless"), new UsbDevice(Mdns, "wireless")], bridge.Status.Devices);
+        Assert.Equal([D(Emulator, "device"), D(Wifi, "wireless"), D(Mdns, "wireless")], bridge.Status.Devices);
         Assert.True(bridge.Status.Reverse);
         Assert.Equal([Emulator], adb.Rules);
         Assert.True(AdbBridge.OnCable(Emulator));
@@ -541,5 +543,66 @@ public sealed class AdbBridgeTests
         Assert.False(bridge.Running);
         Assert.Equal(1, adb.Count(Remove("TEST0001")));
         Assert.True(Volatile.Read(ref changes) > 0);
+    }
+
+    /* ---------------- USB assistant (R37) ---------------- */
+
+    [Fact]
+    public void The_model_becomes_a_readable_name_and_nothing_else()
+    {
+        var devices = AdbBridge.ParseDevices("List of devices attached\n" +
+            "TEST0001 device usb:1-1 product:x model:Pixel_7_Pro device:x transport_id:1\n" +
+            "TEST0002 device usb:1-2 model:<script>alert(1)</script>\n" +
+            "TEST0003 unauthorized usb:1-3 transport_id:3\n" +
+            "TEST0004 device model:" + new string('A', 60) + "\n");
+        Assert.Equal(new string?[] { "Pixel 7 Pro", "scriptalert1script", null, new string('A', 40) }, devices.Select(d => d.Model));
+    }
+
+    [Fact]
+    public async Task The_page_opens_on_the_phone_with_exactly_the_intent_and_the_own_address()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device"), ("TEST0002", "unauthorized")) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        const string Url = "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv";
+        Assert.True(await bridge.OpenAsync("TEST0001", Url));
+        // As a link tapped in a browser (category BROWSABLE): only apps that take web links may answer.
+        Assert.Equal($"-s TEST0001 shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d {Url}", adb.Taken()[^1]);
+
+        // Never anything else into the device's shell: another address, a shell word, an unready or unlisted device.
+        var before = adb.Taken().Count;
+        foreach (var (serial, url) in new[]
+        {
+            ("TEST0001", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv;reboot"),
+            // A line break at the end ("$" would let it through; adb would hand it to the device's shell).
+            ("TEST0001", Url + "\n"),
+            ("TEST0001\n", Url),
+            ("TEST0001", "http://localhost:47823/#pair=AbCd EfGhIjKlMnOpQrSt"),
+            ("TEST0001", "http://192.0.2.20:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"),
+            ("TEST0001", "https://example.com/"),
+            ("TEST0002", Url),
+            ("TEST9999", Url),
+            ("-d", Url),
+            ("192.0.2.20:5555", Url),
+        })
+            Assert.False(await bridge.OpenAsync(serial, url), serial + " " + url);
+        Assert.Equal(before, adb.Taken().Count);
+
+        // The phone answers that it could not (no browser): not opened.
+        adb.Fail = line => line.Contains(" am start ", StringComparison.Ordinal);
+        Assert.False(await bridge.OpenAsync("TEST0001", Url));
+    }
+
+    [Fact]
+    public void An_adb_found_outside_a_choice_is_pinned_and_a_change_is_refused()
+    {
+        var env = OnPath();
+        var locator = new AdbLocator(env);
+        var tool = locator.Find().Tool!;
+        Assert.Equal(AdbSource.Path, tool.Source);
+        var pin = locator.Choose(tool.Folder);
+        env.Files[Path.Combine(Folder, "adb.exe")] = "swapped";
+        // AdbLocator.Start checks the pinned hashes from the held files whatever the source: a swap is refused.
+        Assert.Throws<InvalidOperationException>(() => locator.Start(tool, ["devices"], pin));
     }
 }

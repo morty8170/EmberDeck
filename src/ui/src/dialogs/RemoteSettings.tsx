@@ -1,20 +1,21 @@
 // Phones and tablets as an EmberDeck screen in the settings (decisions A4): at the top of Einstellungen → Anzeige &
 // Geräte the switch "EmberDeck zeigen auf" (second screen, phone & tablet, or both; takes effect at once), and the area
 // Einstellungen → Handy & Tablet with the switch, the status and its reason, the address, pairing, the paired devices,
-// the firewall rule and port and network adapter under "Erweitert". The host keeps all of it (remote.json and
-// remote-devices.bin, never the profile); every remote.* command answers with the status after the change, and the
-// "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing and the device centre open through
-// their window events (devices/openDeviceCenter.ts).
+// the firewall rule, "Per USB (Android)" (RemoteUsb.tsx) and port and network adapter under "Erweitert". The host
+// keeps all of it (remote.json and remote-devices.bin, never the profile); every remote.* command answers with the
+// status after the change, and the "remote" event brings changes made elsewhere (devices/useRemoteStatus.ts). Pairing
+// and the device centre open through their window events (devices/openDeviceCenter.ts).
 import { useEffect, useId, useState } from "react";
 import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletSmartphone, Trash2, Wifi } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
-import { notListeningReason, remoteStatusLine } from "../devices/statusLine";
+import { canPair, notListeningReason, remoteStatusLine } from "../devices/statusLine";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { locale, msg, t } from "../i18n";
 import { ChoiceList, Toggle } from "./controls";
+import { RemoteUsb } from "./RemoteUsb";
 
 type Remote = ReturnType<typeof useRemoteStatus>;
 
@@ -79,7 +80,7 @@ function ReadFailed({ remote, label }: { remote: Remote; label?: string }) {
 /** Why pairing is not possible yet, next to the disabled button (null while it is possible). The reasons and the status
  * line come from devices/statusLine.ts (shared with the device centre). */
 function pairBlock(s: RemoteStatus): string | null {
-  if (s.listening) return null;
+  if (canPair(s)) return null;
   if (s.usage === "panel") return t("Erst „Handy & Tablet“ als Nutzungsart wählen.");
   if (!s.enabled || s.reason === "off") return t("Erst Handy & Tablet einschalten.");
   if (s.reason === "noFirewallRule") return t("Erst die Firewall freigeben.");
@@ -224,7 +225,7 @@ export function RemoteSettings() {
     <p className="info-box remote-plain" role="note"><strong>{t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")}</strong>{" "}
       <span>{t("Andere im selben Netz könnten mitlesen. Nicht in Gast-, Hotel- oder Firmennetzen einschalten.")}</span></p>
     <div className="help-actions">
-      <button className="primary-button" disabled={!status.listening} aria-describedby={blocked ? blockedId : undefined} onClick={openPairing}>
+      <button className="primary-button" disabled={!canPair(status)} aria-describedby={blocked ? blockedId : undefined} onClick={openPairing}>
         <QrCode size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>
       {blocked && <small id={blockedId} className="remote-pair-block muted">{blocked}</small>}
       <button className="secondary-button" onClick={openDeviceCenter}><LayoutGrid size={18} aria-hidden="true" />{t("Geräte & Layouts öffnen")}</button>
@@ -258,6 +259,7 @@ export function RemoteSettings() {
     {status.usage !== "panel" && <Toggle label={t("Unsichtbar im Infobereich starten")} checked={status.startHidden}
       onChange={(startHidden) => void actions.configure({ startHidden })}
       detail={t("Beim Start mit Windows ohne Panel öffnet sich kein Fenster: EmberDeck läuft im Infobereich, und Handy und Tablet verbinden sich trotzdem.")} />}
+    {status.usb && <><div className="section-divider" /><RemoteUsb status={status} take={remote.take} /></>}
     <Advanced status={status} actions={actions} />
 
     {removing === "all" && <ConfirmDialog title={t("Alle {n} Geräte entfernen?", { n: devices.length })} label={t("Alle entfernen")}

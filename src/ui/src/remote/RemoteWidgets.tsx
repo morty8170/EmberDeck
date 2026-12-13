@@ -10,7 +10,7 @@ import { VoiceGrid } from "../widgets/Discord";
 import { t } from "../i18n";
 import { widgetCatalog } from "../profile";
 import type { AgentState, Widget } from "../types";
-import { useRefusal, type Refusal } from "../widgetContext";
+import { DeviceLaunchContext, useRefusal, type Refusal } from "../widgetContext";
 import type { AgentCounts } from "./deviceData";
 import { widgetAvailability } from "./remoteSupport";
 import { useLinkState } from "./useLink";
@@ -28,17 +28,18 @@ export function RemotePlaceholder({ kind, widget }: { kind: Refusal; widget: Wid
   </div>;
 }
 
-/** The gate for every widget on the phone page. */
+/** The gate for every widget on the phone page. Shortcut and game tiles start only over USB with the tier Launch. */
 export function RemoteGate({ widget, children }: { widget: Widget; children: ReactNode }) {
   const link = useLinkState();
   const refusal = useRefusal(widget.id);
-  const shown = refusal ?? widgetAvailability(widget, link?.scopes ?? null);
+  const launch = link?.secure === true && link.tier === "launch";
+  const shown = refusal ?? widgetAvailability(widget, link?.scopes ?? null, launch);
   if (shown !== "live") return <RemotePlaceholder kind={shown} widget={widget} />;
   if (widget.kind === "agents") return <AgentStatus widget={widget} />;
   if (widget.kind === "discord") return <DiscordCall />;
   // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile).
   if (widget.kind === "notes" || widget.kind === "checklist") return <fieldset className="remote-readonly" disabled>{children}</fieldset>;
-  return children;
+  return <DeviceLaunchContext.Provider value={launch}>{children}</DeviceLaunchContext.Provider>;
 }
 
 /** Who is in the Discord call, read-only: muting, channels and servers stay on the PC. */

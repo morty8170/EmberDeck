@@ -18,7 +18,9 @@ public static class RemoteDiagnostics
     internal static readonly HashSet<string> FirewallStates = ["ok", "missing", "unknown"];
     internal static readonly HashSet<string> Categories = ["private", "public", "domain", "unknown"];
     internal static readonly HashSet<string> AdbStates = ["ok", "missing", "hashChanged", "versionMismatch", "failed", "unknown"];
-    internal static readonly HashSet<string> AdbSources = ["chosen", "path", "androidSdk"];
+    /// <summary>Where adb was found (AdbBridge.SourceText): a chosen folder, EmberDeck's own download, the Android SDK, an
+    /// installation (winget, scoop, Chocolatey) or PATH.</summary>
+    internal static readonly HashSet<string> AdbSources = ["chosen", "emberdeck", "androidSdk", "installed", "path"];
     internal static readonly string[] UsbDeviceStates = ["device", "unauthorized", "offline", "wireless"];
     internal static readonly string[] Tiers = ["view", "control", "launch"];
     /// <summary>The ways the server can be reachable (<c>bindKind</c>): the LAN listener, the USB mode's 127.0.0.1

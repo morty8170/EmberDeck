@@ -1,0 +1,234 @@
+// Einstellungen → Handy & Tablet → "Per USB (Android)" and the device centre's pairing ("Per USB-Kabel (Android)"): the
+// USB assistant (rulings R25, R30, R37). An Android phone on the cable reaches EmberDeck through adb reverse on its own
+// localhost, without the Wi-Fi (host: AdbBridge, the 127.0.0.1 listener). Switching "USB-Verbindung erlauben" on is the
+// person's one click: with no adb found the host loads Google's platform-tools (checked: manifest checksum, signature,
+// pinned; AdbDownloader). Everything after that runs by itself and the live checklist follows the host's status:
+// the tool, the phone on the cable (vendor hints, a driver hint after 20 s without a device), "zulassen" on the phone,
+// the page opened on the phone with a one-time pairing secret (remote.usb.open; the PC still confirms with the
+// comparison code), done – with the optional tier "Programme starten (nur per USB)". The status says what is true:
+// the listener (its reason from devices/statusLine.ts), adb, the devices adb lists (one paired over the network is listed
+// but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Circle, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
+import { useDeckActions } from "../DeckContext";
+import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbStatus } from "../commands";
+import { notListeningReason } from "../devices/statusLine";
+import { locale, msg, t } from "../i18n";
+import { useOpenLink } from "../InfoWidgets";
+import { Toggle } from "./controls";
+
+const LICENCE_URL = "https://developer.android.com/studio/terms";
+const DRIVERS = [
+  [msg("USB-Treiber von Samsung"), "https://developer.samsung.com/android-usb-driver"],
+  [msg("USB-Treiber anderer Hersteller"), "https://developer.android.com/studio/run/oem-usb"],
+] as const;
+/** How long the assistant waits for a phone on the cable before it shows the driver hint. */
+export const NO_DEVICE_HINT_MS = 20_000;
+
+const sourceTexts: Record<NonNullable<RemoteUsbStatus["source"]>, string> = {
+  chosen: msg("Gefunden im gewählten Ordner."), emberdeck: msg("Von Google geladen und geprüft."), androidSdk: msg("Gefunden im Android SDK."),
+  installed: msg("Gefunden in einer Installation (winget, scoop oder Chocolatey)."), path: msg("Gefunden über PATH."),
+};
+const adbTexts: Record<Exclude<RemoteUsbStatus["adb"], "ok">, string> = {
+  missing: msg("Fehlt noch."),
+  hashChanged: msg("Die Dateien im gewählten adb-Ordner haben sich geändert. Hast du sie selbst aktualisiert, den Ordner unter „Erweitert“ erneut wählen."),
+  versionMismatch: msg("Ein adb in anderer Version läuft schon (zum Beispiel von Android Studio). Dieses beenden oder seinen Ordner unter „Erweitert“ wählen."),
+  failed: msg("adb ließ sich nicht starten."),
+  unknown: msg("Wird gesucht …"),
+};
+const downloadErrors: Record<string, string> = {
+  offline: msg("Keine Verbindung zu Google. Internet prüfen und erneut versuchen."),
+  checksum: msg("Die Prüfsumme stimmt nicht mit Googles Angabe überein. Nichts wurde installiert."),
+  size: msg("Die Größe stimmt nicht mit Googles Angabe überein. Nichts wurde installiert."),
+  signature: msg("adb.exe trägt keine gültige Signatur von Google. Nichts wurde installiert."),
+  redirect: msg("Der Download wurde auf eine fremde Adresse umgeleitet und abgebrochen."),
+  manifest: msg("Googles Liste der Werkzeuge ließ sich nicht lesen."),
+  archive: msg("Das Archiv ist unvollständig oder enthält Unerwartetes. Nichts wurde installiert."),
+  disk: msg("Das Werkzeug ließ sich nicht speichern."),
+};
+const downloadFailed = msg("Das Android-Werkzeug ließ sich nicht laden.");
+const stateTexts: Record<RemoteUsbStatus["devices"][number]["state"], string> = {
+  device: msg("verbunden"), unauthorized: msg("Am Handy erlauben"), offline: msg("offline"), wireless: msg("Nur per USB-Kabel."),
+};
+const vendors = [
+  [msg("Samsung"), msg("Einstellungen → Telefoninfo → Softwareinformationen → siebenmal auf „Buildnummer“ tippen. Dann Einstellungen → Entwickleroptionen → „USB-Debugging“.")],
+  [msg("Google Pixel"), msg("Einstellungen → Über das Telefon → siebenmal auf „Build-Nummer“ tippen. Dann Einstellungen → System → Entwickleroptionen → „USB-Debugging“.")],
+  [msg("Xiaomi / Redmi"), msg("Einstellungen → Über das Telefon → siebenmal auf „OS-Version“ (älter: „MIUI-Version“) tippen. Dann Weitere Einstellungen → Entwickleroptionen → „USB-Debugging“.")],
+  [msg("Andere"), msg("Einstellungen → Über das Telefon → siebenmal auf „Build-Nummer“ tippen. Die Entwickleroptionen stehen danach meist unter „System“.")],
+] as const;
+
+/** Bytes as megabytes with one decimal, in the interface's language ("3,1" in German, "3.1" in English). */
+const megabytes = (bytes: number) => (bytes / 1e6).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** The USB line: what is true now (the switch shows the wish). "Bereit" only once adb is there as well. */
+function usbLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: string } {
+  const usb = s.usb;
+  if (!usb.enabled) return { tone: "off", text: t("Aus.") };
+  if (s.usage === "panel" || !s.enabled) return { tone: "off", text: t("Pausiert, solange Handy & Tablet aus ist.") };
+  if (usb.listening && usb.adb !== "ok") {
+    if (usb.download?.state === "running") return { tone: "off", text: t("Lädt das Android-Werkzeug …") };
+    if (usb.adb === "unknown") return { tone: "off", text: t("Startet …") };
+    return { tone: "warn", text: usb.adb === "missing" ? t("Eingeschaltet, aber das Android-Werkzeug fehlt noch.") : t("Eingeschaltet, aber das Android-Werkzeug ist nicht bereit.") };
+  }
+  if (usb.listening) return { tone: "ok", text: t("Bereit für ein Android-Gerät am USB-Kabel.") };
+  if (usb.reason === null) return { tone: "off", text: t("Startet …") };
+  const reason = notListeningReason({ ...s, reason: usb.reason });
+  return { tone: "warn", text: reason ? t("Eingeschaltet, aber noch nicht erreichbar: {reason}", { reason }) : t("Eingeschaltet, aber noch nicht erreichbar.") };
+}
+
+type StepState = "done" | "active" | "todo";
+function Step({ state, title, children }: { state: StepState; title: string; children?: ReactNode }) {
+  return <li className="usb-step" data-state={state} aria-current={state === "active" ? "step" : undefined}>
+    <span className="usb-step-mark" aria-hidden="true">{state === "done" ? <Check size={16} /> : <Circle size={12} />}</span>
+    <div><strong>{title}</strong>{state === "done" && <span className="sr-only">{t("erledigt")}</span>}{children}</div>
+  </li>;
+}
+
+export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (status: RemoteStatus | undefined) => unknown }) {
+  const { run } = useDeckActions();
+  const open = useOpenLink();
+  const id = useId();
+  const usb = status.usb;
+  const line = usbLine(status);
+  const running = usb.enabled && usb.listening;
+  const download = usb.download ?? null;
+  const toolReady = usb.adb === "ok";
+  const onCable = usb.devices.filter((d) => d.state !== "wireless");
+  const ready = onCable.find((d) => d.state === "device");
+  const asking = onCable.some((d) => d.state === "unauthorized");
+  const done = status.devices.find((d) => d.connected && d.secure);
+  // Step 4 by itself: once per phone that is ready and forwarded, while no phone is connected over USB yet.
+  const openFor = running && toolReady && usb.reverse && !done ? ready?.serial : undefined;
+  const tried = useRef(new Set<string>());
+  const [opening, setOpening] = useState(false);
+  // The pairing window the assistant opens (remote.usb.open) ends when the assistant goes away before the phone is
+  // paired, as the pairing dialog's does. Checked a moment later, so StrictMode's trial unmount ends nothing.
+  const windowState = useRef({ opened: false, paired: false });
+  useLayoutEffect(() => { windowState.current.paired = !!done; });
+  const mountedAs = useRef<object | null>(null);
+  useEffect(() => {
+    const token = {};
+    mountedAs.current = token;
+    return () => {
+      queueMicrotask(() => {
+        const state = windowState.current;
+        if (mountedAs.current !== token || !state.opened || state.paired) return;
+        state.opened = false;
+        void run("remote.pair.cancel", {}, { quiet: true });
+      });
+    };
+  }, [run]);
+  const openOnPhone = (serial: string) => {
+    setOpening(true);
+    windowState.current.opened = true;
+    void run("remote.usb.open", { serial }).then((next) => { setOpening(false); take(next); });
+  };
+  // "Programme starten" switched off again returns to the level the device had before (never quietly more rights): the
+  // last level below "launch" seen here, so a change made elsewhere (the device centre) counts too; once restored it is
+  // forgotten. Unknown (switched on elsewhere before this was open): "Nur ansehen".
+  const tierBefore = useRef(new Map<string, RemoteTierName>());
+  useLayoutEffect(() => { if (done && done.tier !== "launch") tierBefore.current.set(done.id, done.tier); });
+  const setLaunch = (device: RemoteDeviceInfo, on: boolean) => {
+    if (on && device.tier !== "launch") tierBefore.current.set(device.id, device.tier);
+    const tier: RemoteTierName = on ? "launch" : tierBefore.current.get(device.id) ?? "view";
+    if (!on) tierBefore.current.delete(device.id);
+    void run("remote.device.set", { id: device.id, tier }).then(take);
+  };
+  useEffect(() => {
+    if (!openFor || tried.current.has(openFor)) return;
+    tried.current.add(openFor);
+    openOnPhone(openFor);
+  });
+  // No phone on the cable for a while: the calm driver hint.
+  const waiting = running && toolReady && onCable.length === 0;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setSlow(true), NO_DEVICE_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+
+  const opened = usb.opened && usb.opened.serial === ready?.serial ? usb.opened : null;
+  const stepState = (isDone: boolean, isActive: boolean): StepState => isDone ? "done" : isActive ? "active" : "todo";
+  const toolStep = stepState(toolReady, true);
+  const cableStep = stepState(onCable.length > 0, toolReady);
+  const allowStep = stepState(!!ready, onCable.length > 0);
+  const openStep = stepState(!!done, !!ready);
+
+  return <section className="remote-usb" aria-labelledby={id}>
+    <h3 id={id}>{t("Per USB (Android)")}</h3>
+    <Toggle label={t("USB-Verbindung erlauben")} checked={usb.enabled} onChange={(enabled) => void run("remote.usb", { enabled }).then(take)}
+      detail={t("Ein Android-Gerät am Kabel verbindet sich ohne WLAN. Fehlt das Android-Werkzeug, lädt EmberDeck es von Google (ca. 8 MB).")} />
+    <p className="muted remote-usb-licence">{t("Mit dem Laden gelten die Lizenzbedingungen von Google für die Android SDK Platform-Tools.")}{" "}
+      <button className="text-button" onClick={() => open(LICENCE_URL)}>{t("Lizenzbedingungen")}</button></p>
+    <p className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
+
+    {usb.enabled && <ol className="usb-steps" aria-label={t("Einrichtung per USB")}>
+      <Step state={toolStep} title={t("Android-Werkzeug (adb)")}>
+        {toolReady ? <p className="muted">{t(sourceTexts[usb.source ?? "path"])}</p>
+          : download?.state === "running" ? <div className="usb-download">
+            <div className="usb-progress" role="progressbar" aria-label={t("Android-Werkzeug wird geladen")} aria-valuemin={0} aria-valuemax={100}
+              aria-valuenow={download.total ? Math.round((download.done / download.total) * 100) : 0}>
+              <span style={{ width: `${download.total ? (download.done / download.total) * 100 : 0}%` }} />
+            </div>
+            <p className="muted">{download.total
+              ? t("Wird von Google geladen … {done} von {total} MB", { done: megabytes(download.done), total: megabytes(download.total) })
+              : t("Verbinde mit Google …")}</p>
+            <button className="secondary-button" onClick={() => void run("remote.adb.cancel").then(take)}>{t("Abbrechen")}</button>
+          </div>
+          : download?.state === "failed" ? <div className="info-box" role="alert">
+            <p>{t(downloadErrors[download.error ?? ""] ?? downloadFailed)}</p>
+            <button className="secondary-button" onClick={() => void run("remote.adb.download").then(take)}><RefreshCw size={16} aria-hidden="true" />{t("Erneut versuchen")}</button>
+          </div>
+          : <>
+            <p className="muted">{t(adbTexts[usb.adb as Exclude<RemoteUsbStatus["adb"], "ok">])}</p>
+            {usb.adb === "missing" && <button className="primary-button" onClick={() => void run("remote.adb.download").then(take)}>{t("Android-Werkzeug laden (von Google, ca. 8 MB)")}</button>}
+            {usb.adb === "versionMismatch" && usb.source === "emberdeck" && <button className="secondary-button" onClick={() => void run("remote.adb.download").then(take)}>
+              <RefreshCw size={16} aria-hidden="true" />{t("Werkzeug aktualisieren")}</button>}
+          </>}
+      </Step>
+      <Step state={cableStep} title={t("Handy per USB-Kabel verbinden")}>
+        {cableStep !== "done" && <>
+          <p className="muted">{t("Am Handy Entwickleroptionen und USB-Debugging einschalten, dann mit einem Datenkabel verbinden (ein reines Ladekabel reicht nicht).")}</p>
+          {vendors.map(([name, how]) => <details key={name} className="mode-more usb-vendor"><summary>{t(name)}</summary><p>{t(how)}</p></details>)}
+        </>}
+        {slow && <div className="info-box" role="note">
+          <p>{t("Handy wird nicht erkannt? Datenkabel prüfen, USB-Debugging an? Manche Hersteller brauchen einen USB-Treiber (z. B. Samsung).")}</p>
+          <div className="help-actions">{DRIVERS.map(([label, url]) => <button key={url} className="text-button" onClick={() => open(url)}>{t(label)}</button>)}</div>
+        </div>}
+      </Step>
+      <Step state={allowStep} title={t("Am Handy zulassen")}>
+        {asking && !ready && <p className="usb-allow" role="note">{t("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).")}</p>}
+      </Step>
+      <Step state={openStep} title={t("Seite am Handy öffnen und koppeln")}>
+        {openStep === "active" && (opening ? <p className="muted"><LoaderCircle size={15} className="spin" aria-hidden="true" />{t("Öffnet die Seite am Handy …")}</p>
+          : opened?.ok ? <p className="muted">{t("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.")}</p>
+          : opened ? <div className="info-box" role="note">
+            <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
+            {status.pairing && <p className="device-pair-code">{status.pairing.code}</p>}
+          </div> : null)}
+        {openStep === "active" && ready && !opening && <button className="text-button" onClick={() => openOnPhone(ready.serial)}><RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}
+      </Step>
+      <Step state={done ? "done" : "todo"} title={t("Fertig")}>
+        {done && <>
+          <p className="muted">{t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
+          <Toggle label={t("Programme starten (nur per USB)")} checked={done.tier === "launch"}
+            detail={t("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.")}
+            onChange={(on) => setLaunch(done, on)} />
+        </>}
+      </Step>
+    </ol>}
+
+    {usb.enabled && usb.devices.length > 0 && <ul className="remote-usb-devices" aria-label={t("Geräte am Kabel")}>
+      {usb.devices.map((d) => <li key={d.serial}><code>{d.model ?? d.serial}</code>{" · "}{t(stateTexts[d.state])}</li>)}
+    </ul>}
+    {running && <p className="muted">{usb.reverse ? t("Weiterleitung aktiv.") : t("Keine Weiterleitung aktiv.")}</p>}
+    <p className="info-box" role="note">{t("USB-Debugging nach Gebrauch abschalten.")}{" "}{t("Manche Banking-Apps starten nicht, solange USB-Debugging an ist.")}</p>
+    <details className="mode-more">
+      <summary>{t("Erweitert: eigenes adb verwenden")}</summary>
+      <p className="muted">{t("Statt des geladenen Werkzeugs einen Ordner mit adb.exe wählen (zum Beispiel Googles „platform-tools“). EmberDeck merkt sich die Prüfsummen der Dateien.")}</p>
+      <button className="secondary-button" onClick={() => void run("remote.adb.choose").then(take)}><FolderOpen size={16} aria-hidden="true" />{t("adb-Ordner wählen")}</button>
+    </details>
+  </section>;
+}

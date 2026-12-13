@@ -1,0 +1,317 @@
+// Component tests (happy-dom, no host): Einstellungen → Handy & Tablet → "Per USB (Android)", the USB assistant (R37).
+// The switch is the one click (with no adb the host loads Google's tools; the text says so), then the live checklist
+// moves on by itself: tool, phone on the cable, "zulassen", the page opened on the phone (remote.usb.open, once), done
+// with the optional launch tier. Every adb, download and device state is said as it is (a device paired over the
+// network: "Nur per USB-Kabel."); "adb-Ordner wählen" waits under "Erweitert". The host is a stand-in keeping one status
+// (the contract in commands.ts); serial numbers, models and addresses are invented, nothing is downloaded.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const remoteEvents = vi.hoisted(() => ({ status: new Set<(status: unknown) => void>() }));
+vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
+vi.mock("./remote/remoteApi", async (original) => ({
+  ...(await original<object>()),
+  onRemoteStatus: (fn: (status: unknown) => void) => { remoteEvents.status.add(fn); return () => { remoteEvents.status.delete(fn); }; },
+  onRemoteOpen: () => () => undefined,
+}));
+
+import { fakeDeck } from "./test/fakeDeck";
+import { cleanup, click, getByRole, queryByRole, render, settle } from "./test/dom";
+import { emptySnapshot } from "./snapshotStore";
+import { SettingsDialog } from "./dialogs";
+import { NO_DEVICE_HINT_MS } from "./dialogs/RemoteUsb";
+import type { RemoteDeviceInfo, RemoteStatus, RemoteUsbStatus } from "./commands";
+import type { Monitor } from "./types";
+
+const monitor: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1280, height: 720 };
+const usbOf = (over: Partial<RemoteUsbStatus> = {}): RemoteUsbStatus =>
+  ({ enabled: true, listening: true, reason: null, adb: "ok", source: "path", devices: [], reverse: false, ...over });
+const status = (usb: Partial<RemoteUsbStatus> = {}, over: Partial<RemoteStatus> = {}): RemoteStatus => ({
+  usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
+  category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [], interfaceId: null,
+  addressChangedAt: null, usb: usbOf(usb), ...over,
+});
+const phone = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
+  id: "dev-usb-0001", name: "Testmodell", form: "phone", tier: "control", scopes: ["system"], haScripts: false, layoutId: null, viewport: null,
+  connected: true, secure: true, pairedAt: "2026-12-13T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
+});
+
+let current: RemoteStatus;
+const calls = (method: string) => fakeDeck.actions.run.mock.calls.filter(([m]) => m === method).map(([, args]) => args);
+async function hostSends(next: RemoteStatus) {
+  current = next;
+  await act(async () => { for (const listener of remoteEvents.status) listener(next); });
+  await settle();
+}
+
+beforeEach(() => {
+  (window as unknown as { happyDOM: { setViewport: (v: { width: number; height: number }) => void } }).happyDOM.setViewport({ width: 1280, height: 720 });
+  fakeDeck.reset({ snapshot: { ...emptySnapshot, monitors: [monitor] } });
+  current = status({ enabled: false, listening: false, adb: "unknown", source: null });
+  fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    if (method === "settings.read") return { autostartAvailable: true, autostartEnabled: false };
+    if (method === "remote.status") return current;
+    // Switched on with no adb: the host starts the download itself (the switch is the consent).
+    if (method === "remote.usb") { current = status(a.enabled ? { adb: "missing", source: null, download: { state: "running", done: 0, total: 0, error: null } } : { enabled: false, listening: false }); return current; }
+    if (method === "remote.adb.choose") { current = status({ adb: "ok", source: "chosen" }); return current; }
+    if (method === "remote.adb.download") { current = status({ adb: "missing", source: null, download: { state: "running", done: 0, total: 0, error: null } }); return current; }
+    if (method === "remote.adb.cancel") { current = status({ adb: "missing", source: null, download: null }); return current; }
+    if (method === "remote.usb.open") { current = { ...current, usb: { ...current.usb, opened: { serial: String(a.serial), ok: true } } }; return current; }
+    if (method === "remote.device.set") { current = { ...current, devices: current.devices.map((d) => d.id === a.id ? { ...d, ...a } as RemoteDeviceInfo : d) }; return current; }
+    return undefined;
+  });
+});
+afterEach(() => { cleanup(); remoteEvents.status.clear(); vi.useRealTimers(); });
+
+const section = () => getByRole("heading", "Per USB (Android)").closest("section")!;
+const line = () => section().querySelector<HTMLElement>('[role="status"]')!;
+const steps = () => [...section().querySelectorAll<HTMLElement>(".usb-step")];
+const states = () => steps().map((s) => s.dataset.state);
+const step = (title: string) => steps().find((s) => s.querySelector("strong")?.textContent === title)!;
+const open = () => render(<SettingsDialog mode="standard" initialTab="remote" onClose={vi.fn()} actions={null} />);
+
+describe("USB assistant", () => {
+  it("the switch is the one click: it says it loads the tool from Google, with the licence", async () => {
+    await open();
+    const usb = getByRole("switch", "USB-Verbindung erlauben", section()) as HTMLInputElement;
+    expect(usb.checked).toBe(false);
+    expect(section().textContent).toContain("Fehlt das Android-Werkzeug, lädt EmberDeck es von Google (ca. 8 MB).");
+    expect(section().textContent).toContain("Mit dem Laden gelten die Lizenzbedingungen von Google für die Android SDK Platform-Tools.");
+    await click(getByRole("button", "Lizenzbedingungen", section()));
+    expect(calls("shortcut.run")).toEqual([{ type: "url", target: "https://developer.android.com/studio/terms" }]);
+    // Off: no checklist, nothing loads.
+    expect(steps()).toHaveLength(0);
+    expect(calls("remote.adb.download")).toEqual([]);
+    await click(usb);
+    expect(calls("remote.usb")).toEqual([{ enabled: true }]);
+    // No second button to confirm: the download runs and can be cancelled.
+    expect(calls("remote.adb.download")).toEqual([]);
+    expect(getByRole("progressbar", "Android-Werkzeug wird geladen", section())).toBeTruthy();
+    // Not "ready" while the tool is still loading or missing, although the listener runs.
+    expect(line().textContent).toBe("Lädt das Android-Werkzeug …");
+    await click(getByRole("button", "Abbrechen", section()));
+    expect(calls("remote.adb.cancel")).toEqual([undefined]);
+    expect(line().textContent).toBe("Eingeschaltet, aber das Android-Werkzeug fehlt noch.");
+    expect(line().classList.contains("warn")).toBe(true);
+    // Cancelled: the way to load it again.
+    await click(getByRole("button", "Android-Werkzeug laden (von Google, ca. 8 MB)", section()));
+    expect(calls("remote.adb.download")).toEqual([undefined]);
+    await hostSends(status({ adb: "failed" }));
+    expect(line().textContent).toBe("Eingeschaltet, aber das Android-Werkzeug ist nicht bereit.");
+    await hostSends(status({ adb: "ok" }));
+    expect(line().textContent).toBe("Bereit für ein Android-Gerät am USB-Kabel.");
+  });
+
+  it("“Programme starten” switched off returns to the level before, never quietly to more rights", async () => {
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] }, { devices: [phone({ tier: "view" })] });
+    await open();
+    const launch = () => getByRole("switch", "Programme starten (nur per USB)", step("Fertig")) as HTMLInputElement;
+    await click(launch());
+    expect(launch().checked).toBe(true);
+    await click(launch());
+    expect(launch().checked).toBe(false);
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-usb-0001", tier: "launch" }, { id: "dev-usb-0001", tier: "view" }]);
+    // "Steuern" before: "Steuern" again.
+    await hostSends({ ...current, devices: [phone({ tier: "control" })] });
+    await click(launch());
+    await click(launch());
+    expect(calls("remote.device.set").slice(2)).toEqual([{ id: "dev-usb-0001", tier: "launch" }, { id: "dev-usb-0001", tier: "control" }]);
+    // Changed elsewhere afterwards (device centre: "Nur ansehen", then "Programme starten"): off returns to "Nur ansehen",
+    // never to the "Steuern" restored before.
+    await hostSends({ ...current, devices: [phone({ tier: "view" })] });
+    await hostSends({ ...current, devices: [phone({ tier: "launch" })] });
+    await click(launch());
+    expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-usb-0001", tier: "view" });
+    // Switched on elsewhere (the level before is not known here): "Nur ansehen".
+    await hostSends({ ...current, devices: [phone({ id: "dev-usb-0002", tier: "launch" })] });
+    await click(launch());
+    expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-usb-0002", tier: "view" });
+  });
+
+  it("ends the pairing window it opened when the assistant goes away before the phone is paired", async () => {
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] });
+    await open();
+    expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(calls("remote.pair.cancel")).toEqual([]);
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([{}]);
+
+    // Paired before leaving: nothing to end.
+    fakeDeck.actions.run.mockClear();
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL02", state: "device" }] });
+    await open();
+    expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL02" }]);
+    await hostSends({ ...current, devices: [phone()] });
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([]);
+
+    // Nothing opened (no phone): nothing to end either.
+    fakeDeck.actions.run.mockClear();
+    current = status({ adb: "ok" });
+    await open();
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([]);
+  });
+
+  it("moves on by itself: tool, cable, allow, opened on the phone (once), done with the launch tier", async () => {
+    current = status({ adb: "missing", source: null, download: { state: "running", done: 3_100_000, total: 8_188_601, error: null } });
+    await open();
+    expect(states()).toEqual(["active", "todo", "todo", "todo", "todo"]);
+    // Numbers in the interface's language: a decimal comma in German.
+    expect(step("Android-Werkzeug (adb)").textContent).toContain("Wird von Google geladen … 3,1 von 8,2 MB");
+    expect(getByRole("progressbar", "Android-Werkzeug wird geladen").getAttribute("aria-valuenow")).toBe("38");
+
+    await hostSends(status({ adb: "ok", source: "emberdeck", download: { state: "done", done: 0, total: 0, error: null } }));
+    expect(states()).toEqual(["done", "active", "todo", "todo", "todo"]);
+    expect(step("Android-Werkzeug (adb)").textContent).toContain("Von Google geladen und geprüft.");
+    // The vendor hints, without logos, and the data cable.
+    expect(step("Handy per USB-Kabel verbinden").textContent).toContain("Datenkabel");
+    expect([...step("Handy per USB-Kabel verbinden").querySelectorAll("summary")].map((s) => s.textContent)).toEqual(["Samsung", "Google Pixel", "Xiaomi / Redmi", "Andere"]);
+    expect(step("Handy per USB-Kabel verbinden").querySelector("img, svg[data-logo]")).toBeNull();
+
+    await hostSends(status({ adb: "ok", source: "emberdeck", devices: [{ serial: "TESTSERIAL01", state: "unauthorized" }] }));
+    expect(states()).toEqual(["done", "done", "active", "todo", "todo"]);
+    expect(step("Am Handy zulassen").querySelector(".usb-allow")?.textContent).toBe("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).");
+    expect(calls("remote.usb.open")).toEqual([]);
+
+    // Ready and forwarded: EmberDeck opens the page on the phone by itself, once.
+    await hostSends(status({ adb: "ok", source: "emberdeck", reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell" }] }));
+    expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(states()).toEqual(["done", "done", "done", "active", "todo"]);
+    expect(step("Seite am Handy öffnen und koppeln").textContent).toContain("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.");
+    await hostSends({ ...current });
+    expect(calls("remote.usb.open")).toHaveLength(1);
+
+    // Paired over the cable (a secure session): done, with the optional launch tier (off by default).
+    await hostSends({ ...current, devices: [phone()] });
+    expect(states()).toEqual(["done", "done", "done", "done", "done"]);
+    expect(step("Fertig").textContent).toContain("„Testmodell“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.");
+    const launch = getByRole("switch", "Programme starten (nur per USB)", step("Fertig")) as HTMLInputElement;
+    expect(launch.checked).toBe(false);
+    await click(launch);
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-usb-0001", tier: "launch" }]);
+  });
+
+  it("when the phone does not open the page it shows the address and the short code, never the QR", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
+      if (method === "remote.usb.open") {
+        current = { ...current, pairing: { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" },
+          usb: { ...current.usb, opened: { serial: String((args as { serial: string }).serial), ok: false } } };
+        return current;
+      }
+      return method === "remote.status" ? current : method === "settings.read" ? { autostartAvailable: true, autostartEnabled: false } : undefined;
+    });
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] });
+    await open();
+    const box = step("Seite am Handy öffnen und koppeln");
+    expect(box.textContent).toContain("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:47823 eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.");
+    expect(box.querySelector(".device-pair-code")?.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
+    expect(box.querySelector("svg.pairing-qr, canvas")).toBeNull();
+    await click(getByRole("button", "Erneut am Handy öffnen", box));
+    expect(calls("remote.usb.open")).toHaveLength(2);
+  });
+
+  it("names a phone that is not found after 20 s, with the vendors' driver pages as links only", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    current = status({ adb: "ok" });
+    await open();
+    expect(section().textContent).not.toContain("Handy wird nicht erkannt?");
+    await act(async () => { vi.advanceTimersByTime(NO_DEVICE_HINT_MS); });
+    expect(step("Handy per USB-Kabel verbinden").textContent).toContain("Handy wird nicht erkannt? Datenkabel prüfen, USB-Debugging an? Manche Hersteller brauchen einen USB-Treiber (z. B. Samsung).");
+    vi.useRealTimers();
+    await click(getByRole("button", "USB-Treiber von Samsung", section()));
+    expect(calls("shortcut.run")).toEqual([{ type: "url", target: "https://developer.samsung.com/android-usb-driver" }]);
+    // A phone comes: the hint goes.
+    await hostSends(status({ adb: "ok", devices: [{ serial: "TESTSERIAL01", state: "unauthorized" }] }));
+    expect(section().textContent).not.toContain("Handy wird nicht erkannt?");
+  });
+
+  it("says every tool and download state honestly, with the way where there is one", async () => {
+    await open();
+    for (const [adb, source, text] of [
+      ["ok", "chosen", "Gefunden im gewählten Ordner."],
+      ["ok", "androidSdk", "Gefunden im Android SDK."],
+      ["ok", "installed", "Gefunden in einer Installation (winget, scoop oder Chocolatey)."],
+      ["ok", "path", "Gefunden über PATH."],
+      ["hashChanged", "chosen", "Die Dateien im gewählten adb-Ordner haben sich geändert."],
+      ["versionMismatch", "path", "Ein adb in anderer Version läuft schon (zum Beispiel von Android Studio)."],
+      ["failed", "path", "adb ließ sich nicht starten."],
+      ["unknown", null, "Wird gesucht …"],
+    ] as const) {
+      await hostSends(status({ adb, source }));
+      expect(step("Android-Werkzeug (adb)").textContent, adb + " " + source).toContain(text);
+    }
+    expect(queryByRole("button", "Werkzeug aktualisieren")).toBeNull();
+    // EmberDeck's own copy in a version conflict: the same checked download again.
+    await hostSends(status({ adb: "versionMismatch", source: "emberdeck" }));
+    await click(getByRole("button", "Werkzeug aktualisieren", section()));
+    expect(calls("remote.adb.download")).toEqual([undefined]);
+    for (const [error, text] of [
+      ["offline", "Keine Verbindung zu Google."], ["checksum", "Die Prüfsumme stimmt nicht"], ["size", "Die Größe stimmt nicht"],
+      ["signature", "keine gültige Signatur von Google"], ["redirect", "fremde Adresse umgeleitet"], ["archive", "Das Archiv ist unvollständig"],
+      ["whatever", "Das Android-Werkzeug ließ sich nicht laden."],
+    ] as const) {
+      await hostSends(status({ adb: "missing", source: null, download: { state: "failed", done: 0, total: 0, error } }));
+      expect(step("Android-Werkzeug (adb)").querySelector('[role="alert"]')?.textContent, error).toContain(text);
+    }
+    await click(getByRole("button", "Erneut versuchen", section()));
+    expect(calls("remote.adb.download")).toHaveLength(2);
+  });
+
+  it("lists every device state, a network device as cable only, and whether the forwarding holds", async () => {
+    await open();
+    await hostSends(status({ reverse: false, devices: [
+      { serial: "TESTSERIAL01", state: "device", model: "Testmodell" }, { serial: "TESTSERIAL02", state: "unauthorized" },
+      { serial: "TESTSERIAL03", state: "offline" }, { serial: "192.0.2.30:5555", state: "wireless" },
+    ] }));
+    const list = section().querySelector<HTMLElement>("ul")!;
+    expect(list.getAttribute("aria-label")).toBe("Geräte am Kabel");
+    expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Testmodell · verbunden", "TESTSERIAL02 · Am Handy erlauben", "TESTSERIAL03 · offline", "192.0.2.30:5555 · Nur per USB-Kabel."]);
+    expect(section().textContent).toContain("Keine Weiterleitung aktiv.");
+    await hostSends(status({ listening: false, reason: "portInUse", devices: [] }));
+    expect(section().textContent).not.toContain("Weiterleitung");
+  });
+
+  it("names why the cable listener does not run, from the shared status line", async () => {
+    await open();
+    for (const [reason, text] of [
+      ["portInUse", "Eingeschaltet, aber noch nicht erreichbar: Port 47823 benutzt schon ein anderes Programm."],
+      ["portReserved", "Eingeschaltet, aber noch nicht erreichbar: Windows hat Port 47823 reserviert."],
+      ["notAvailable", "Eingeschaltet, aber noch nicht erreichbar: Der lokale Server ist nicht verfügbar."],
+    ] as const) {
+      await hostSends(status({ listening: false, reason }));
+      expect(line().textContent, reason).toBe(text);
+    }
+    await hostSends(status({ listening: false, reason: null }));
+    expect(line().textContent).toBe("Startet …");
+    await hostSends(status({ listening: false }, { enabled: false, listening: false, address: null, reason: "off" }));
+    expect(line().textContent).toBe("Pausiert, solange Handy & Tablet aus ist.");
+  });
+
+  it("keeps “adb-Ordner wählen” under “Erweitert” and the two warnings in view", async () => {
+    current = status({ adb: "missing", source: null });
+    await open();
+    const advanced = [...section().querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "Erweitert: eigenes adb verwenden")!;
+    expect(advanced.open).toBe(false);
+    await click(getByRole("button", "adb-Ordner wählen", advanced));
+    expect(calls("remote.adb.choose")).toEqual([undefined]);
+    expect(step("Android-Werkzeug (adb)").textContent).toContain("Gefunden im gewählten Ordner.");
+    const note = [...section().querySelectorAll('[role="note"]')].find((n) => n.textContent?.includes("USB-Debugging nach Gebrauch abschalten."))!;
+    expect(note.textContent).toContain("Manche Banking-Apps starten nicht, solange USB-Debugging an ist.");
+  });
+
+  it("lets pairing start over the cable alone (no Wi-Fi server)", async () => {
+    current = status({}, { listening: false, address: null, reason: "publicProfile", category: "public" });
+    await open();
+    const pair = getByRole("button", "Gerät koppeln") as HTMLButtonElement;
+    expect(pair.disabled).toBe(false);
+    expect(pair.hasAttribute("aria-describedby")).toBe(false);
+    await hostSends(status({ listening: false, reason: "portInUse" }, { listening: false, address: null, reason: "publicProfile", category: "public" }));
+    expect((getByRole("button", "Gerät koppeln") as HTMLButtonElement).disabled).toBe(true);
+  });
+});

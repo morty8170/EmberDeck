@@ -9,14 +9,15 @@ public sealed record AdbRun(int ExitCode, string Output, string Error);
 /// <summary>A device as "adb devices -l" lists it: its serial and "device", "unauthorized" (the phone has not allowed
 /// this PC yet), "offline", or "wireless" for every transport through the network (ip:port of "adb tcpip" or
 /// "Wireless debugging", an mDNS service name) – listed, never given a rule (Ruling R30). An emulator on this PC counts
-/// like the cable.</summary>
-public sealed record UsbDevice(string Serial, string State);
+/// like the cable. <paramref name="Model"/>: the device's model as adb names it ("model:Pixel_7" → "Pixel 7"), cleaned
+/// to letters, digits, spaces and . + - (at most 40), or null – the name the assistant suggests for the pairing.</summary>
+public sealed record UsbDevice(string Serial, string State, string? Model = null);
 
 /// <summary>The adb side of the USB mode as the status shows it (commands.ts: RemoteUsbStatus). <paramref name="Adb"/>:
 /// "ok", "missing", "hashChanged" (the chosen folder's files changed: choose it again), "versionMismatch" (another adb
 /// of another version runs its server), "failed" (adb did not start or answer) or "unknown" (not looked for yet);
-/// <paramref name="Source"/>: "chosen", "path", "androidSdk" or null; <paramref name="Reverse"/>: at least one device
-/// reaches the server.</summary>
+/// <paramref name="Source"/>: "chosen", "emberdeck" (EmberDeck's download), "androidSdk", "installed" (winget, scoop,
+/// Chocolatey), "path" or null; <paramref name="Reverse"/>: at least one device reaches the server.</summary>
 public sealed record UsbStatus(string Adb, string? Source, IReadOnlyList<UsbDevice> Devices, bool Reverse)
 {
     public static UsbStatus Unknown { get; } = new("unknown", null, [], false);
@@ -38,6 +39,9 @@ public interface IUsbBridge
     /// <summary>Ends the watch, removes EmberDeck's own rule from the devices that got it and ends the adb server when
     /// EmberDeck started it.</summary>
     Task StopAsync();
+    /// <summary>Opens <paramref name="url"/> (EmberDeck's own localhost pairing address) in the browser of the device on
+    /// the cable with this serial (adb's VIEW intent); false when the device is not there or did not open it.</summary>
+    Task<bool> OpenAsync(string serial, string url);
     /// <summary>The status changed (any thread).</summary>
     event Action? Changed;
 }
@@ -87,6 +91,9 @@ public sealed partial class AdbBridge : IUsbBridge
     private CancellationTokenSource? _loop;
     private Task? _loopTask;
     private AdbTool? _tool;
+    // The hashes every start of _tool is checked against: the chosen or downloaded folder's, or (adb found in the SDK, an
+    // install place or PATH) the ones it had when this bridge first found it – pinned for the session.
+    private AdbChoice? _pin;
     // _ownServer: the adb server that runs now was started by an adb call of EmberDeck; _startedNow: in this round.
     private bool _ownServer, _mismatch, _verify, _startedNow;
     private int _rounds;
@@ -105,7 +112,7 @@ public sealed partial class AdbBridge : IUsbBridge
         if (!RemoteConfig.ValidPort(port)) throw new ArgumentException("Invalid port.", nameof(port));
         _choice = choice;
         _port = port;
-        _run = run ?? ProcessRunner(locator, choice);
+        _run = run ?? ProcessRunner(locator, () => _pin);
         _now = now ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -166,6 +173,7 @@ public sealed partial class AdbBridge : IUsbBridge
                     Set(new UsbStatus(Verdict(lookup), null, [], false));
                     return;
                 }
+                if (!Pin(lookup.Tool)) return;
                 _tool = lookup.Tool;
             }
             var tool = _tool;
@@ -251,6 +259,47 @@ public sealed partial class AdbBridge : IUsbBridge
             if (!_startedNow) _ownServer = false;
         }
         return true;
+    }
+
+    /// <summary>The hashes the found adb is started with: the chosen or downloaded folder's, or – found elsewhere – the
+    /// ones it has now (a change later in this session refuses it: "hashChanged"). False when it cannot be read.</summary>
+    private bool Pin(AdbTool tool)
+    {
+        if (tool.Source is AdbSource.Chosen or AdbSource.Downloaded) { _pin = _choice; return true; }
+        try { _pin = _locator.Choose(tool.Folder); return true; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Log.Info(Area, "pin: " + ex.GetType().Name);
+            _nextTry = _now() + RetryAfter;
+            Set(new UsbStatus("failed", SourceText(tool.Source), [], false));
+            return false;
+        }
+    }
+
+    /// <summary>The localhost address of a pairing over the cable: exactly EmberDeck's own form, so nothing but these
+    /// characters ever reaches the device's shell (adb joins "shell" arguments into one command line there). "\z", not
+    /// "$": "$" also matches before a final line break.</summary>
+    [GeneratedRegex(@"^http://localhost:[0-9]{4,5}/#pair=[A-Za-z0-9_-]{22}\z")]
+    internal static partial Regex PairUrlPattern();
+
+    /// <summary>Opens the pairing address in the browser of a device on the cable that is ready ("device"): adb's VIEW
+    /// intent as a link tapped in a browser ("shell am start -a android.intent.action.VIEW -c
+    /// android.intent.category.BROWSABLE -d &lt;url&gt;", so only apps that take web links answer), the serial only as listed and checked, the
+    /// address only in EmberDeck's own form (<see cref="PairUrlPattern"/>). False when the device is not ready, the call
+    /// failed or the device said it could not (no browser: "Error: …"). Never logged with serial or address.</summary>
+    public async Task<bool> OpenAsync(string serial, string url)
+    {
+        if (!PairUrlPattern().IsMatch(url) || !SerialPattern().IsMatch(serial) || !OnCable(serial)) return false;
+        await _turn.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_tool is not { } tool || !_status.Devices.Any(d => d.Serial == serial && d.State == "device")) return false;
+            var run = await CallAsync(tool, ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url], CancellationToken.None).ConfigureAwait(false);
+            var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
+            Log.Info(Area, "open on device: " + (opened ? "ok" : "failed"));
+            return opened;
+        }
+        finally { _turn.Release(); }
     }
 
     /// <summary>A line of "reverse --list" ("&lt;transport&gt; tcp:&lt;port&gt; tcp:&lt;port&gt;") with exactly
@@ -356,7 +405,9 @@ public sealed partial class AdbBridge : IUsbBridge
     public static string SourceText(AdbSource source) => source switch
     {
         AdbSource.Chosen => "chosen",
+        AdbSource.Downloaded => "emberdeck",
         AdbSource.AndroidSdk => "androidSdk",
+        AdbSource.Installed => "installed",
         _ => "path",
     };
 
@@ -385,10 +436,21 @@ public sealed partial class AdbBridge : IUsbBridge
                 "unauthorized" or "authorizing" => "unauthorized",
                 _ => "offline",
             };
-            devices.Add(new UsbDevice(parts[0], state));
+            devices.Add(new UsbDevice(parts[0], state, parts.Length > 2 ? Model(parts[2]) : null));
             if (devices.Count == MaxDevices) break;
         }
         return devices;
+    }
+
+    /// <summary>The "model:" word of a device line, readable ("Pixel_7" → "Pixel 7"), only letters, digits, spaces and
+    /// . + -, at most 40 characters; null when there is none.</summary>
+    internal static string? Model(string rest)
+    {
+        var word = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(w => w.StartsWith("model:", StringComparison.Ordinal));
+        if (word == null) return null;
+        var text = new string(word["model:".Length..].Replace('_', ' ').Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '.' or '+' or '-').ToArray()).Trim();
+        if (text.Length > 40) text = text[..40].TrimEnd();
+        return text.Length > 0 ? text : null;
     }
 
     /// <summary>A device on the USB cable or local to this PC. adb names network transports by their address ("ip:port" of
@@ -401,9 +463,9 @@ public sealed partial class AdbBridge : IUsbBridge
 
     /// <summary>The real adb: started by <see cref="AdbLocator.Start"/>, both outputs read, ended after
     /// <see cref="CallTimeout"/> (only this process; a server it started runs on by itself).</summary>
-    private static Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>> ProcessRunner(AdbLocator locator, AdbChoice? choice) => async (tool, args, cancel) =>
+    private static Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>> ProcessRunner(AdbLocator locator, Func<AdbChoice?> pin) => async (tool, args, cancel) =>
     {
-        using var process = locator.Start(tool, args, choice) ?? throw new Win32Exception();
+        using var process = locator.Start(tool, args, pin()) ?? throw new Win32Exception();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(CallTimeout);
         var output = process.StandardOutput.ReadToEndAsync(limit.Token);
@@ -423,7 +485,8 @@ public sealed partial class AdbBridge : IUsbBridge
         return new AdbRun(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
     };
 
-    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}$")]
+    /// <summary>"\z", not "$": "$" also matches before a final line break.</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}\z")]
     private static partial Regex SerialPattern();
 
     [GeneratedRegex(@"server version.{0,40}doesn'?t match", RegexOptions.IgnoreCase)]

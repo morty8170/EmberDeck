@@ -33,7 +33,7 @@ function policyConfigKeys(source: string): Map<string, string | null> {
   return new Map([...block.matchAll(/\["([A-Za-z]+)"\]\s*=\s*RemoteScopes\.([A-Za-z]+)/g)].map((m) => [m[1], scope(m[2])]));
 }
 
-const live = remoteKinds().flatMap(([name, entry]) => (entry.support === "live" ? [{ name, ...entry }] : []));
+const live = remoteKinds(true).flatMap(([name, entry]) => (entry.support === "live" ? [{ name, ...entry }] : []));
 
 describe("phone page and the host's device rules", () => {
   it("has live widget kinds to compare", () => {

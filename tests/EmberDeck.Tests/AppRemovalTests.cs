@@ -106,6 +106,22 @@ public sealed class AppRemovalTests
         Assert.DoesNotContain("netsh", SelfRemoval.CleanupScript(cleanup with { RemoteDevicesFile = null }));
     }
 
+    /// <summary>The whole folder of Google's Android tools that EmberDeck loaded for the USB mode (tools, an interrupted
+    /// download included) goes with the program, after it is gone, also when the person keeps the data (ruling R37).</summary>
+    [Fact]
+    public void The_downloaded_android_tools_go_with_the_program_even_when_the_data_stays()
+    {
+        var cleanup = new SelfRemoval.Cleanup(4242, 5151, @"C:\Users\x\AppData\Local\Programs\EmberDeck\EmberDeck.exe", @"C:\Users\x\AppData\Local\EmberDeck", false,
+            null, null, []) { AdbToolsFolder = @"C:\Users\x\AppData\Local\EmberDeck\tools" };
+        var script = SelfRemoval.CleanupScript(cleanup);
+        var giveUp = script.IndexOf("exit 1", StringComparison.Ordinal);
+        var tools = script.IndexOf("[IO.Directory]::Delete('C:\\Users\\x\\AppData\\Local\\EmberDeck\\tools', $true)", StringComparison.Ordinal);
+        Assert.True(giveUp >= 0 && giveUp < tools, script);
+        // Only that folder: the data folder itself stays.
+        Assert.DoesNotContain("[IO.Directory]::Delete('C:\\Users\\x\\AppData\\Local\\EmberDeck',", script);
+        Assert.DoesNotContain("EmberDeck\\tools", SelfRemoval.CleanupScript(cleanup with { AdbToolsFolder = null }));
+    }
+
     /// <summary>The clean-up script itself, run with a stand-in for the uninstaller (no autostart, hooks or credentials
     /// involved): declined, the data folder stays; uninstalled, it goes only after the uninstaller removed the program.</summary>
     [Theory]

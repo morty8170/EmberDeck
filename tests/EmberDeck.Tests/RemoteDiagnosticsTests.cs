@@ -99,6 +99,21 @@ public sealed class RemoteDiagnosticsTests
     }
 
     [Fact]
+    public async Task Every_place_adb_can_come_from_is_a_known_word_never_other()
+    {
+        // The USB assistant's sources (EmberDeck's own download, an installation) are reported as they are.
+        foreach (var source in Enum.GetValues<AdbSource>())
+        {
+            var text = AdbBridge.SourceText(source);
+            var status = Status() with { Usb = Status().Usb! with { Source = text } };
+            var facts = RemoteDiagnostics.From(status, Profile());
+            Assert.Equal(text, facts["usb"]!["source"]!.GetValue<string>());
+            var report = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts));
+            Assert.Contains($"adb ok ({text})", report.Text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task Remote_report_lines_write_only_known_values()
     {
         // Values outside the allowlist that reached the facts some other way become "?" (text) or are counted (numbers).

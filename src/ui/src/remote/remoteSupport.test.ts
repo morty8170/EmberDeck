@@ -46,6 +46,23 @@ describe("remote support of widget kinds", () => {
     // Not known (yet): the widget shows what arrives, never invented data.
     expect(widgetAvailability(widget("weather"), null)).toBe("live");
   });
+
+  it("starts shortcut and game tiles only over a secure link with the tier Launch", () => {
+    // Without Launch (Wi-Fi, or the tier not granted): shortcuts stay on the PC, games are only looked at.
+    expect(widgetAvailability(widget("shortcuts"), defaultScopes, false)).toBe("pc-only");
+    expect(supportOf(widget("game"))).toMatchObject({ commands: ["games.library", "games.cover"] });
+    // With it: shortcut tiles start by id, game tiles start games; the data area still counts.
+    expect(widgetAvailability(widget("shortcuts"), defaultScopes, true)).toBe("live");
+    expect(supportOf(widget("shortcuts"), true)).toMatchObject({ commands: ["shortcut.start"] });
+    expect(supportOf(widget("game"), true)).toMatchObject({ commands: ["games.library", "games.cover", "games.launch"] });
+    expect(widgetAvailability(widget("game"), ["system"], true)).toBe("not-shared");
+    // Nothing else changes with Launch.
+    expect(widgetAvailability(widget("custom", {}), defaultScopes, true)).toBe("pc-only");
+    expect(widgetAvailability(widget("power"), defaultScopes, true)).toBe("pc-only");
+    // The checks see the Launch entries only when asked (the views' "no PC-only action" check stays strict).
+    expect(remoteKinds().map(([name]) => name)).not.toContain("shortcuts:launch");
+    expect(remoteKinds(true).map(([name]) => name)).toEqual(expect.arrayContaining(["shortcuts:launch", "game:launch"]));
+  });
 });
 
 describe("data areas", () => {

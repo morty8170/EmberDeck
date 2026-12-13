@@ -20,6 +20,7 @@ import { DeviceSheet } from "./DeviceSheet";
 import { IdentifyOverlay } from "./IdentifyOverlay";
 import { useWakeLock } from "./KeepAwakeHelp";
 import { PairScreen } from "./PairScreen";
+import { cablePage } from "./pairing";
 import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
@@ -39,7 +40,7 @@ export function RemoteApp({ link, pairSecret, device = currentDevice(), editing 
   const [qr, setQr] = useState(pairSecret);
   return <RemoteLinkContext.Provider value={link}>
     {state.role === "remote" && !state.paired
-      ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} />
+      ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} />
       : <DeckProvider><RemoteDashboard link={link} device={device} editing={editing} /></DeckProvider>}
   </RemoteLinkContext.Provider>;
 }
@@ -96,7 +97,8 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   const phone = state?.role === "remote";
   const layout = shownDeviceLayout(profile, viewportForm(window.innerWidth, window.innerHeight));
   const standby = useStandbySettings(ready, layout.standby);
-  const wake = useWakeLock();
+  // Over USB (a secure localhost link) the screen stays on by itself.
+  const wake = useWakeLock(phone && state?.secure === true);
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = useCallback(() => {

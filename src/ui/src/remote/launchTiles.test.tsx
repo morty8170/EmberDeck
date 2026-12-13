@@ -1,0 +1,181 @@
+// Starting from a phone or tablet: shortcut and game tiles are live only over a secure link (USB) with the tier
+// "Programme starten"; a tap sends the tile's id and nothing else, and the host's refusal "Nur am PC möglich." marks that
+// tile calmly instead of a message. The screen lock is held from the start on a secure link and asked for again when the
+// page comes back. The host is a stand-in socket; invented shortcuts and games.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
+import { fakeDeck } from "../test/fakeDeck";
+import { act } from "react";
+import type { RemoteTierName } from "../commands";
+import { defaultProfile } from "../profile";
+import { cleanup, click, getByRole, render } from "../test/dom";
+import { setTransport } from "../transport";
+import type { HostRequest } from "../transportTypes";
+import type { Widget, WidgetKind } from "../types";
+import { WidgetContent } from "../widgets";
+import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
+import { useWakeLock } from "./KeepAwakeHelp";
+import type { LinkState, RemoteLink } from "./remoteLink";
+import { RemoteGate } from "./RemoteWidgets";
+import { RemoteLinkContext } from "./useLink";
+
+const sent: HostRequest[] = [];
+let reply: (data: unknown) => void = () => undefined;
+function fakeLink(secure: boolean | null, tier: RemoteTierName | null): RemoteLink {
+  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+    scopes: ["system", "media", "games"], secure, tier, lastConnected: null, everOpen: true, attemptsFailed: 0, identify: null } as LinkState;
+  return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
+}
+const widget = (kind: WidgetKind): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config: {} });
+const onPhone = (kind: WidgetKind, secure: boolean | null, tier: RemoteTierName | null) => render(
+  <RemoteLinkContext.Provider value={fakeLink(secure, tier)}>
+    <WidgetGateContext.Provider value={RemoteGate}><WidgetFrame widget={widget(kind)}><WidgetContent widget={widget(kind)} /></WidgetFrame></WidgetGateContext.Provider>
+  </RemoteLinkContext.Provider>);
+const placeholder = () => document.querySelector<HTMLElement>(".remote-placeholder");
+/** The host answers the last request (an error text like RemoteRefused, or a result). */
+const answer = (message: { error?: string; result?: unknown }) => act(async () => { reply({ id: sent.at(-1)!.id, ...message }); });
+
+beforeEach(() => {
+  sent.length = 0;
+  const profile = defaultProfile();
+  profile.shortcuts = [
+    { id: "s1", label: "Testspiel", type: "url", target: "https://example.com/one" },
+    { id: "s2", label: "Testordner", type: "url", target: "https://example.com/two" },
+  ];
+  fakeDeck.reset({ profile });
+  fakeDeck.actions.run.mockImplementation(async (method: string) => method === "games.library"
+    ? [{ id: "steam:1", title: "Testspiel Eins", source: "Steam" }, { id: "manual:2", title: "Testspiel Zwei", source: "Manuell" }] : undefined);
+  clearRefused();
+  setTransport({ kind: "socket", send: (m) => { sent.push(m); }, onMessage: (fn) => { reply = fn; }, ready: () => true,
+    onState: (fn) => { fn("open"); return () => undefined; } }, "remote");
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("launch tiles on a device", () => {
+  it("shows shortcut tiles only over a secure link with the tier Launch, otherwise “Auf dem PC verfügbar”", async () => {
+    for (const [secure, tier] of [[false, "launch"], [true, "control"], [null, null]] as const) {
+      await onPhone("shortcuts", secure, tier);
+      expect(placeholder()?.dataset.kind, `${secure} ${tier}`).toBe("pc-only");
+      expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
+      cleanup();
+    }
+    await onPhone("shortcuts", true, "launch");
+    expect(placeholder()).toBeNull();
+    expect([...document.querySelectorAll(".shortcut-button")].map((b) => b.getAttribute("title"))).toEqual(["Testspiel", "Testordner"]);
+  });
+
+  it("a tap sends the id only; “Nur am PC möglich.” marks that tile calmly, no message", async () => {
+    await onPhone("shortcuts", true, "launch");
+    await click(getByRole("button", "Testspiel"));
+    expect(sent.map(({ method, args }) => ({ method, args }))).toEqual([{ method: "shortcut.start", args: { id: "s1" } }]);
+    await answer({ error: "Nur am PC möglich." });
+    const tile = getByRole("button", "Testspiel");
+    expect(tile.dataset.refused).toBe("true");
+    expect(tile.querySelector("small")?.textContent).toBe("Nur am PC möglich.");
+    // A screen reader hears it: the tile's description, and once as a live text.
+    expect(document.getElementById(tile.getAttribute("aria-describedby")!)?.textContent).toBe("Nur am PC möglich.");
+    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("Testspiel: Nur am PC möglich.");
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    // The widget stays: the other tile still starts, and says so.
+    expect(placeholder()).toBeNull();
+    await click(getByRole("button", "Testordner"));
+    expect(sent.at(-1)).toMatchObject({ method: "shortcut.start", args: { id: "s2" } });
+    await answer({ result: true });
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Testordner wird gestartet …");
+    expect(getByRole("button", "Testordner").dataset.refused).toBeUndefined();
+    // Any other answer (the PC is locked) is said, once per tap.
+    await click(getByRole("button", "Testordner"));
+    await answer({ error: "Der PC ist gesperrt." });
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Der PC ist gesperrt.");
+    // Never the PC's own start with a target.
+    expect(sent.map((m) => m.method)).not.toContain("shortcut.run");
+    // The refused tile starts after all (the shortcut changed on the PC): the mark goes away.
+    await click(getByRole("button", "Testspiel"));
+    await answer({ result: true });
+    expect(getByRole("button", "Testspiel").dataset.refused).toBeUndefined();
+    expect(getByRole("button", "Testspiel").hasAttribute("aria-describedby")).toBe(false);
+    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("");
+    // An area that is off for this device is said as such, not as "only on the PC".
+    const toasts = fakeDeck.actions.toast.mock.calls.length;
+    await click(getByRole("button", "Testspiel"));
+    await answer({ error: "Für dieses Gerät nicht freigegeben." });
+    expect(getByRole("button", "Testspiel").querySelector("small")?.textContent).toBe("Für dieses Gerät nicht freigegeben.");
+    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("Testspiel: Für dieses Gerät nicht freigegeben.");
+    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(toasts);
+  });
+
+  it("shows launch tiles in the preview like the device does, and never sends a start from there", async () => {
+    setTransport({ kind: "preview", send: (m) => { sent.push(m); }, onMessage: (fn) => { reply = fn; }, ready: () => true,
+      onState: (fn) => { fn("open"); return () => undefined; } }, "preview");
+    await onPhone("shortcuts", true, "launch");
+    expect(placeholder()).toBeNull();
+    await click(getByRole("button", "Testspiel"));
+    expect(sent).toEqual([]);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+  });
+
+  it("starts games from the library only with Launch over the cable", async () => {
+    await onPhone("game", false, "launch");
+    expect(document.querySelectorAll(".game-tile")).toHaveLength(2);
+    expect(document.querySelectorAll("button.game-tile")).toHaveLength(0);
+    cleanup();
+    await onPhone("game", true, "launch");
+    await click(getByRole("button", "Testspiel Zwei starten"));
+    expect(sent.at(-1)).toMatchObject({ method: "games.launch", args: { id: "manual:2" } });
+    await answer({ error: "Nur am PC möglich." });
+    expect(getByRole("button", "Testspiel Zwei starten").querySelector("small")?.textContent).toBe("Nur am PC möglich.");
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    // A device never records the start in the profile (it never edits it).
+    expect(fakeDeck.actions.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("screen lock over USB", () => {
+  type Listener = () => void;
+  function fakeWakeLock() {
+    const locks: { released: boolean; fire: () => void }[] = [];
+    const request = vi.fn(async () => {
+      const listeners: Listener[] = [];
+      const lock = { released: false, fire: () => { lock.released = true; listeners.forEach((fn) => fn()); },
+        release: async () => lock.fire(), addEventListener: (_name: string, fn: Listener) => { listeners.push(fn); } };
+      locks.push(lock);
+      return lock;
+    });
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
+    return { request, locks };
+  }
+  function Probe({ auto }: { auto: boolean }) { const wake = useWakeLock(auto); return <span data-held={wake.held} />; }
+  const visible = (state: "visible" | "hidden") => act(async () => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  afterEach(() => { delete (navigator as { wakeLock?: unknown }).wakeLock; Reflect.deleteProperty(document, "visibilityState"); });
+
+  it("asks for it at once on a secure link and again when the page comes back", async () => {
+    vi.stubGlobal("isSecureContext", true);
+    const wake = fakeWakeLock();
+    await render(<Probe auto />);
+    expect(wake.request).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("span")?.dataset.held).toBe("true");
+    // Hidden: the browser lets go of it; back in front: asked for again.
+    await visible("hidden");
+    await act(async () => { wake.locks[0].fire(); });
+    expect(document.querySelector("span")?.dataset.held).toBe("false");
+    await visible("visible");
+    expect(wake.request).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("span")?.dataset.held).toBe("true");
+  });
+
+  it("asks for nothing outside a secure context or without a secure link", async () => {
+    vi.stubGlobal("isSecureContext", false);
+    const wake = fakeWakeLock();
+    await render(<Probe auto />);
+    await visible("visible");
+    expect(wake.request).not.toHaveBeenCalled();
+    cleanup();
+    vi.stubGlobal("isSecureContext", true);
+    await render(<Probe auto={false} />);
+    await visible("visible");
+    expect(wake.request).not.toHaveBeenCalled();
+  });
+});

@@ -3,6 +3,9 @@
 import type { RemoteStatus } from "../commands";
 import { t } from "../i18n";
 
+/** A pairing window can open: the server listens in the home network or over the USB cable (its 127.0.0.1 listener). */
+export const canPair = (s: RemoteStatus) => s.listening || s.usb?.listening === true;
+
 /** Why the server does not listen although it is switched on (RemoteStatus.reason), as one clause; null when none is known. */
 export function notListeningReason(s: RemoteStatus): string | null {
   switch (s.reason) {

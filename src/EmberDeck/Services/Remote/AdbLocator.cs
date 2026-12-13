@@ -18,7 +18,10 @@ public sealed record AdbChoice(string Folder, IReadOnlyDictionary<string, string
 /// <summary>A usable adb: the full path of adb.exe and where it came from.</summary>
 public sealed record AdbTool(string ExePath, string Folder, AdbSource Source);
 
-public enum AdbSource { Chosen, Path, AndroidSdk }
+/// <summary>Where adb came from: a folder the person chose, EmberDeck's own download (data folder, tools\platform-tools,
+/// pinned like a chosen folder), the Android SDK, a known install place (winget, scoop, Chocolatey: platform-tools or
+/// scrcpy) or PATH.</summary>
+public enum AdbSource { Chosen, Path, AndroidSdk, Downloaded, Installed }
 
 /// <summary>Result of a lookup. <see cref="Tool"/> is null when nothing usable was found; <see cref="HashChanged"/> is true
 /// when the chosen folder still exists but its files differ from the remembered hashes (the user must confirm again).</summary>
@@ -34,12 +37,20 @@ public interface IAdbEnvironment
     /// <summary>Current process environment (name, value).</summary>
     IEnumerable<KeyValuePair<string, string?>> Variables();
     Process? Start(ProcessStartInfo info);
+    /// <summary>The folders directly in <paramref name="folder"/> whose names match <paramref name="pattern"/> (with * as
+    /// a wildcard); none when the folder is missing or cannot be read.</summary>
+    IEnumerable<string> Directories(string folder, string pattern) => [];
 }
 
 public sealed class SystemAdbEnvironment : IAdbEnvironment
 {
     public string? GetVariable(string name) => Environment.GetEnvironmentVariable(name);
     public bool FileExists(string path) => File.Exists(path);
+    public IEnumerable<string> Directories(string folder, string pattern)
+    {
+        try { return Directory.Exists(folder) ? Directory.GetDirectories(folder, pattern) : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return []; }
+    }
     public Stream OpenRead(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
     public Process? Start(ProcessStartInfo info) => Process.Start(info);
     public IEnumerable<KeyValuePair<string, string?>> Variables() =>
@@ -47,20 +58,38 @@ public sealed class SystemAdbEnvironment : IAdbEnvironment
             .Select(e => new KeyValuePair<string, string?>((string)e.Key, e.Value as string));
 }
 
-/// <summary>Finds a user-provided adb (Android platform-tools; never bundled, SDK licence) and secures its use: only
-/// drive-letter folders, SHA-256 of adb.exe and its two DLLs remembered when chosen and checked before every start,
-/// start by full path with a scrubbed environment and never with -a (which would expose the adb server to the network).</summary>
-public sealed class AdbLocator(IAdbEnvironment? env = null)
+/// <summary>Finds adb (Android platform-tools; never bundled, SDK licence: the person's own install or EmberDeck's
+/// download after the person's click, AdbDownloader) and secures its use: only drive-letter folders, SHA-256 of adb.exe and
+/// its two DLLs pinned (remembered when chosen or downloaded, for the session when found elsewhere) and checked from held
+/// handles before every start, start by full path with a scrubbed environment and never with -a (which would expose the
+/// adb server to the network).</summary>
+/// <param name="env">File and environment access (tests: a fake).</param>
+/// <param name="downloaded">The folder EmberDeck downloads into (data folder, tools\platform-tools): a choice of that
+/// folder counts as EmberDeck's download.</param>
+public sealed class AdbLocator(IAdbEnvironment? env = null, string? downloaded = null)
 {
     public const string ExeName = "adb.exe";
     /// <summary>The files whose hashes are remembered: the program and the two DLLs it loads from its own folder.</summary>
     public static readonly IReadOnlyList<string> Files = [ExeName, "AdbWinApi.dll", "AdbWinUsbApi.dll"];
 
-    private readonly IAdbEnvironment _env = env ?? new SystemAdbEnvironment();
+    /// <summary>Known install places below an environment folder (* matches one folder name): winget's and scoop's
+    /// platform-tools and scrcpy packages (scrcpy ships adb next to itself) and Chocolatey's adb package. Drive paths only.</summary>
+    internal static readonly IReadOnlyList<(string Variable, string Path)> KnownPlaces =
+    [
+        ("LOCALAPPDATA", @"Microsoft\WinGet\Packages\Google.PlatformTools_*\platform-tools"),
+        ("LOCALAPPDATA", @"Microsoft\WinGet\Packages\Genymobile.scrcpy_*\scrcpy-win64-*"),
+        ("USERPROFILE", @"scoop\apps\adb\current\platform-tools"),
+        ("USERPROFILE", @"scoop\apps\scrcpy\current"),
+        ("ProgramData", @"chocolatey\lib\adb\tools\platform-tools"),
+    ];
 
-    /// <summary>Order: the folder the user chose (hash must still match), then PATH, then the Android Studio SDK folder.
-    /// PATH and SDK finds are user-installed and not hash-pinned; the first time they are used the caller should offer
-    /// <see cref="Choose"/> to pin them.</summary>
+    private readonly IAdbEnvironment _env = env ?? new SystemAdbEnvironment();
+    private readonly string? _downloaded = downloaded is null ? null : Path.TrimEndingDirectorySeparator(downloaded);
+
+    /// <summary>Order (R37): the folder the person chose or EmberDeck downloaded (hashes must still match), the Android
+    /// Studio SDK (%LOCALAPPDATA%\Android\Sdk, ANDROID_HOME, ANDROID_SDK_ROOT), the known install places, then PATH. A
+    /// chosen folder that changed is reported (<see cref="AdbLookup.HashChanged"/>); finds outside a choice are pinned for
+    /// the session by the caller (<see cref="Choose"/> before the first start).</summary>
     public AdbLookup Find(AdbChoice? chosen = null)
     {
         var changed = false;
@@ -68,15 +97,42 @@ public sealed class AdbLocator(IAdbEnvironment? env = null)
         if (chosen is not null)
         {
             var verdict = Verify(chosen, out var file);
-            if (verdict == AdbVerdict.Ok) return new(new AdbTool(Path.Combine(chosen.Folder, ExeName), chosen.Folder, AdbSource.Chosen), false);
+            if (verdict == AdbVerdict.Ok)
+                return new(new AdbTool(Path.Combine(chosen.Folder, ExeName), chosen.Folder, IsDownloaded(chosen.Folder) ? AdbSource.Downloaded : AdbSource.Chosen), false);
             if (verdict == AdbVerdict.Changed) { changed = true; changedFile = file; }
         }
+        foreach (var sdk in SdkFolders())
+            if (TryTool(sdk, AdbSource.AndroidSdk) is { } fromSdk) return new(fromSdk, changed, changedFile);
+        foreach (var place in InstalledFolders())
+            if (TryTool(place, AdbSource.Installed) is { } installed) return new(installed, changed, changedFile);
         foreach (var dir in (_env.GetVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (TryTool(dir.Trim('"'), AdbSource.Path) is { } fromPath) return new(fromPath, changed, changedFile);
-        var local = _env.GetVariable("LOCALAPPDATA");
-        if (!string.IsNullOrWhiteSpace(local) && TryTool(Path.Combine(local, "Android", "Sdk", "platform-tools"), AdbSource.AndroidSdk) is { } sdk)
-            return new(sdk, changed, changedFile);
         return new(null, changed, changedFile);
+    }
+
+    /// <summary>A folder is EmberDeck's own download folder.</summary>
+    public bool IsDownloaded(string folder) => _downloaded != null && SamePath(folder, _downloaded);
+
+    private IEnumerable<string> SdkFolders()
+    {
+        if (_env.GetVariable("LOCALAPPDATA") is { Length: > 0 } local) yield return Path.Combine(local, "Android", "Sdk", "platform-tools");
+        foreach (var name in (string[])["ANDROID_HOME", "ANDROID_SDK_ROOT"])
+            if (_env.GetVariable(name) is { Length: > 0 } root) yield return Path.Combine(root.Trim('"'), "platform-tools");
+    }
+
+    /// <summary>The known install places that exist (a * folder expanded through the environment, newest name first).</summary>
+    private IEnumerable<string> InstalledFolders()
+    {
+        foreach (var (variable, relative) in KnownPlaces)
+        {
+            if (_env.GetVariable(variable) is not { Length: > 0 } root) continue;
+            IEnumerable<string> folders = [root];
+            foreach (var part in relative.Split('\\'))
+                folders = part.Contains('*')
+                    ? folders.SelectMany(f => _env.Directories(f, part).OrderDescending(StringComparer.OrdinalIgnoreCase)).ToList()
+                    : folders.Select(f => Path.Combine(f, part)).ToList();
+            foreach (var folder in folders) yield return folder;
+        }
     }
 
     private AdbTool? TryTool(string folder, AdbSource source)
@@ -132,17 +188,17 @@ public sealed class AdbLocator(IAdbEnvironment? env = null)
     }
 
     /// <summary>The only way to start adb. adb.exe and the DLLs next to it are opened with FileShare.Read (no write, rename
-    /// or delete by anyone else), a chosen adb is verified against the remembered hashes from those very handles, the
-    /// process is started, and the handles are released only afterwards. A swap between check and start is therefore not
-    /// possible for the same user either. Throws InvalidOperationException when a chosen adb changed or was not confirmed.</summary>
+    /// or delete by anyone else), an adb with pinned hashes (<paramref name="chosen"/> for its folder: chosen, downloaded or
+    /// pinned for the session) is verified against them from those very handles, the process is started, and the handles
+    /// are released only afterwards. A swap between check and start is therefore not possible for the same user either.
+    /// Throws InvalidOperationException when a pinned adb changed, or a chosen or downloaded one comes without its pin.</summary>
     public Process? Start(AdbTool tool, IEnumerable<string> arguments, AdbChoice? chosen = null)
     {
         var args = arguments.ToList();
         if (args.Any(IsListenAllFlag)) throw new InvalidDataException("adb darf nicht mit -a gestartet werden.");
         var changed = new InvalidOperationException("adb hat sich geändert und muss neu bestätigt werden.");
-        var isChosen = tool.Source == AdbSource.Chosen;
-        if (isChosen && (chosen is null || !SamePath(chosen.Folder, tool.Folder) || !SamePath(Path.Combine(chosen.Folder, ExeName), tool.ExePath)))
-            throw changed;
+        var isChosen = chosen is not null && SamePath(chosen.Folder, tool.Folder) && SamePath(Path.Combine(chosen.Folder, ExeName), tool.ExePath);
+        if ((tool.Source is AdbSource.Chosen or AdbSource.Downloaded) && !isChosen) throw changed;
         var info = BuildStartInfo(tool, args);
         var handles = new List<Stream>();
         try

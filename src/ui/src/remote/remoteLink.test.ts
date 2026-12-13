@@ -109,6 +109,21 @@ describe("socket link", () => {
     expect(link.get()).toMatchObject({ state: "open", attemptsFailed: 0 });
   });
 
+  it("takes the tier and the secure link (USB) from ready, nothing it does not know", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    expect(link.get().tier).toBeNull();
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "launch", scopes: "System", secure: true, layout: null, appVersion: "9.9.9" });
+    expect(link.get()).toMatchObject({ tier: "launch", secure: true });
+    last().serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "admin", scopes: "System", layout: null, appVersion: "9.9.9" });
+    expect(link.get()).toMatchObject({ tier: null, secure: null });
+  });
+
   it("runs over HTTP when Safari's socket hangs, with the same link state", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const host = httpHost();

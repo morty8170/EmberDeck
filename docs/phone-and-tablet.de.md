@@ -56,6 +56,7 @@ verbindet sich von selbst neu.
 | **Android** | Android 10 oder neuer mit Chrome **122** oder neuer. |
 | **Gleiches Netz** | Handy und PC im selben Heimnetz (gleiches Subnetz). Gast-WLAN, VPN oder mobile Daten funktionieren nicht (siehe [Fehlerbehebung](#fehlerbehebung)). |
 | **Firewall** | Eine Windows-Firewall-Regel **EmberDeck Remote Display** für TCP-Port `47823`, nur privates Netz und lokales Subnetz, nur für EmberDecks Programm. Der Installer legt sie an, wenn du für alle Benutzer installierst und Handy oder Tablet wählst; sonst legt **Freigeben** in EmberDeck sie nach einer Windows-Abfrage an. |
+| **USB (Android, freiwillig)** | Ein Datenkabel und USB-Debugging am Handy. Googles Platform-Tools (`adb`) werden am PC gefunden oder auf deinen Klick von Google geladen. Siehe [Android per USB](#android-per-usb). |
 
 Es braucht kein Konto, keinen Cloud-Dienst und keine App aus einem Store auf dem Handy.
 
@@ -199,9 +200,9 @@ EmberDeck hält das bewusst klein.
 
 - **Was das Gerät darf:** Ein neues Gerät bekommt **Nur ansehen**: Es zeigt das Dashboard und bedient nichts.
   **Bedienen**, je Gerät freigegeben, erlaubt zusätzlich Musik, Lautstärke und Smart-Home-Schalten.
-  **Home-Assistant-Skripte** ist ein eigener Schalter für Skripte und Szenen. **Programme starten** (Programme per
-  Kachel) wird nur einem per USB verbundenen Gerät angeboten; über WLAN gibt es das nicht (siehe [Android per
-  USB](#android-per-usb)).
+  **Home-Assistant-Skripte** ist ein eigener Schalter für Skripte und Szenen. **Programme starten (nur per USB)**
+  (Programme per Kachel, standardmäßig aus) wirkt nur, solange das Gerät per USB-Kabel verbunden ist, nie über WLAN
+  (siehe [Android per USB](#android-per-usb)).
 - **Nie vom Handy:** Einstellungen, Zugangsdaten, Freigaben der KI-Agenten, Updates, Dateien, Fenster.
 - **Home Assistant vom Handy:** nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer.
   Skripte und Szenen nur mit **Home-Assistant-Skripte** für dieses Gerät. Keine Schlösser, Alarmanlagen oder Kameras.
@@ -255,9 +256,10 @@ ihren Layouts.
 
 **Einstellungen → Handy & Tablet** hat: den Schalter **Handy & Tablet** mit Status und Grund, die **Adresse für den
 Browser des Geräts**, **Gerät koppeln**, **Geräte & Layouts öffnen**, die gekoppelten Geräte (Name, Art, verbunden oder
-zuletzt gesehen, Rechte, entfernen), die Firewall-Freigabe, **Unsichtbar im Infobereich starten** und **Erweitert: Port
-und Netzwerkadapter**. Das Menü des EmberDeck-Symbols neben der Uhr hat **Handy & Tablet** (mit Haken, wenn an),
-**Gerät koppeln…** und **Geräte & Layouts…**. **Einrichtung erneut starten** umfasst die Wahl.
+zuletzt gesehen, Rechte, entfernen), die Firewall-Freigabe, **Per USB (Android)** (siehe [Android per
+USB](#android-per-usb)), **Unsichtbar im Infobereich starten** und **Erweitert: Port und Netzwerkadapter**. Das Menü
+des EmberDeck-Symbols neben der Uhr hat **Handy & Tablet** (mit Haken, wenn an), **Gerät koppeln…** und **Geräte &
+Layouts…**. **Einrichtung erneut starten** umfasst die Wahl.
 
 ## Bildschirm wach halten
 
@@ -271,7 +273,7 @@ Hinweise für das Gerät.
 | **iPhone / iPad** | **Einstellungen → Anzeige & Helligkeit → Automatische Sperre → Nie**. **Geführter Zugriff** (**Einstellungen → Bedienungshilfen → Geführter Zugriff**; in EmberDeck dreimal die Seitentaste drücken) hält nur EmberDeck im Vordergrund: Stelle in den Optionen des Geführten Zugriffs die automatische Sperre ebenfalls auf **Nie**, sonst geht der Bildschirm trotzdem aus. |
 | **Android** | **Aktiv lassen** (beim Laden) in den Entwickleroptionen einschalten, oder den Bildschirm-Timeout in den Anzeigeeinstellungen auf den längsten Wert stellen. **App fixieren** (**Einstellungen → Sicherheit → App fixieren**; Namen je Hersteller verschieden) hält nur EmberDeck im Vordergrund, nicht den Bildschirm an. |
 
-Per USB (Android) kann EmberDeck den Bildschirm selbst wach halten, siehe [Android per USB](#android-per-usb).
+Per USB (Android) hält die Seite den Bildschirm von selbst wach, siehe [Android per USB](#android-per-usb).
 
 ## Kiosk-Betrieb
 
@@ -293,24 +295,63 @@ Vollbild-Funktion für Webseiten.
 
 ## Android per USB
 
-> [!NOTE]
-> Die USB-Verbindung ist für eine spätere Version als die WLAN-Anzeige geplant. Solange es den Eintrag **USB** unter
-> **Einstellungen → Handy & Tablet** nicht gibt, steht nur die WLAN-Anzeige zur Verfügung.
+**Einstellungen → Handy & Tablet → Per USB (Android)** verbindet ein Android-Handy oder -Tablet über ein USB-Kabel statt
+über das WLAN. Wie die ganze Handy- und Tablet-Anzeige ist das **freiwillig und standardmäßig aus**.
 
-Mit einem USB-Kabel kann EmberDeck einen privaten Weg vom Handy zum PC öffnen (`adb reverse`). Das Handy verbindet sich
-dann mit `localhost`, einem erlaubten sicheren Kontext: Die Seite kann den Bildschirm wach halten, und die Verbindung
-nutzt dein WLAN gar nicht. Programme lassen sich dann vom Handy starten (Kacheln), sobald diese Stufe für das Gerät
-freigegeben ist. **Das gilt nur für Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
+Mit dem Kabel öffnet EmberDeck einen privaten Weg vom Handy zum PC (`adb reverse`). Das Handy öffnet dann
+`http://localhost:47823`, was der Browser als sicheren Kontext behandelt: Die Seite hält den Bildschirm von selbst wach,
+die Verbindung nutzt dein WLAN gar nicht, und Programme lassen sich per Kachel starten, sobald du das für das Gerät
+erlaubst. **Das gilt nur für Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
 
-Einmalig nötig:
+**Der Assistent.** Schalte unter **Einstellungen → Handy & Tablet → Per USB (Android)** oder in der Gerätezentrale unter
+**Gerät koppeln → Per USB-Kabel (Android)** den Schalter **USB-Verbindung erlauben** ein. Das ist der eine Klick am PC;
+danach geht eine Live-Checkliste von selbst weiter:
 
-1. Öffne am Handy **Einstellungen → Über das Telefon**, tippe siebenmal auf **Build-Nummer**, um die
-   Entwickleroptionen einzuschalten, und schalte dort **USB-Debugging** ein.
-2. Installiere Googles **platform-tools** (`adb`) selbst. EmberDeck liefert sie **nicht** mit (Lizenz von Google); es
-   findet `adb` im `PATH`, im Android-SDK oder in einem Ordner, den du wählst (der Hash wird geprüft).
-3. Verbinde das Handy mit einem **Datenkabel** (manche Kabel laden nur) und bestätige am Handy **Immer zulassen** für
-   diesen Computer.
-4. Nutze in EmberDeck den USB-Eintrag unter **Einstellungen → Handy & Tablet**.
+1. **Android-Werkzeug (adb)**: EmberDeck sucht `adb` – einen früher gewählten Ordner oder den eigenen Download, das SDK
+   von Android Studio (auch `ANDROID_HOME`, `ANDROID_SDK_ROOT`), Installationen über winget, scoop oder Chocolatey
+   (platform-tools oder scrcpy), dann `PATH`. Findet es keins, ist das Einschalten deine Zustimmung, Googles Android SDK
+   Platform-Tools zu laden (ca. 8 MB, unter Googles [Lizenzbedingungen](https://developer.android.com/studio/terms), wie
+   es am Schalter steht). EmberDeck lädt sie nur von `dl.google.com`, vergleicht Größe und Prüfsumme mit Googles Liste,
+   prüft, dass `adb.exe` von Google signiert ist, behält nur `adb.exe`, die beiden DLLs und die Lizenzhinweise in seinem
+   Datenordner (`tools\platform-tools`) und merkt sich ihre Prüfsummen. Ein Fortschrittsbalken zeigt den Download,
+   **Abbrechen** stoppt ihn, ein Fehler sagt, warum (offline, Prüfsumme, Signatur …), mit **Erneut versuchen**; nichts
+   halb Geladenes bleibt liegen. EmberDeck lädt nie etwas ohne deinen Klick und liefert die Werkzeuge nicht mit.
+2. **Handy per USB-Kabel verbinden**: am Handy Entwickleroptionen und **USB-Debugging** einschalten (die Hinweise für
+   Samsung, Google Pixel, Xiaomi/Redmi und andere klappen darunter auf) und ein **Datenkabel** anschließen (ein reines
+   Ladekabel reicht nicht). Wird nach 20 Sekunden kein Handy erkannt, nennt der Schritt die üblichen Ursachen und
+   verlinkt die USB-Treiberseiten der Hersteller (zum Beispiel Samsungs); EmberDeck installiert keinen Treiber.
+3. **Am Handy zulassen**: Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll; tippe auf **Zulassen** (am
+   besten mit **Immer von diesem Computer zulassen**).
+4. **Seite am Handy öffnen und koppeln**: EmberDeck leitet `localhost` des Handys an den PC weiter und öffnet
+   `http://localhost:47823` selbst im Browser des Handys, mit einem Einmal-Code zum Koppeln (2 Minuten gültig, einmal,
+   nur über das Kabel). Das Handy koppelt ohne Eintippen; den Vergleichscode bestätigst du wie immer am PC. Öffnet das
+   Handy die Seite nicht, zeigt der Schritt Adresse und kurzen Code: am Handy öffnen und **auf der localhost-Seite mit
+   dem kurzen Code koppeln, nicht per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät
+   koppeln** geht auch, wenn nur das Kabel bereit ist.
+5. **Fertig**: die Seite am Handy auf den Startbildschirm legen (Chrome-Menü → **Zum Startbildschirm hinzufügen**). Der
+   Schalter **Programme starten (nur per USB)** (standardmäßig aus) lässt sich gleich dort einschalten.
+
+Die Seite auf `localhost` ist für das Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in der
+Gerätezentrale als eigenes Gerät. Der Abschnitt listet außerdem jedes Gerät, das `adb` sieht – **verbunden**, **Am Handy
+erlauben**, **offline**, **Nur per USB-Kabel.** (ein über das Netz gekoppeltes Gerät) – und ob die Weiterleitung aktiv
+ist. **Erweitert: eigenes adb verwenden** enthält **adb-Ordner wählen** für ein eigenes `adb`; seine Dateien werden per
+Prüfsumme geprüft, und ändern sie sich, sagt EmberDeck das und startet nichts, bis du den Ordner erneut wählst. Trifft
+EmberDecks eigene Kopie auf einen neueren `adb`-Server eines anderen Werkzeugs, lädt **Werkzeug aktualisieren** die
+aktuelle Version auf demselben Weg.
+
+**Programme vom Handy starten.** In der Gerätezentrale hat jedes Gerät die Stufe **Programme starten (nur per USB)**,
+standardmäßig aus. Mit ihr, und nur solange das Gerät per Kabel verbunden ist, starten die Shortcut-Kacheln und die
+Spielebibliothek am Handy etwas am PC:
+
+- Nur gespeicherte Kacheln, die der PC ohne Rückfrage startet: Programme, Ordner und Webseiten ohne Argumente und ohne
+  abweichenden Startordner. Importierte Einträge, Skripte, Tastenkürzel und Aktionsketten bleiben am PC; eine solche
+  Kachel zeigt **Nur am PC möglich.**, statt zu starten.
+- Das Handy schickt nur die Kennung der Kachel; Ziel und Startordner nimmt der PC aus seinem gespeicherten Profil.
+- Nie, solange Windows gesperrt ist (**Der PC ist gesperrt.**).
+- Am PC erscheint eine Windows-Mitteilung, was gestartet wurde und von welchem Gerät.
+
+Über WLAN lässt sich die Stufe einstellen, wirkt aber nicht; die Gerätezentrale sagt dann **Wirkt nur, wenn das Gerät
+per USB verbunden ist.** Für ein verbundenes Gerät zeigt sie **per USB** oder **WLAN (unverschlüsselt)**.
 
 Bitte beachten:
 
@@ -318,8 +359,22 @@ Bitte beachten:
   Mit eingeschaltetem USB-Debugging könnte eine Person am PC das Handy über das Kabel steuern.
 - Banking- und andere Apps verweigern manchmal den Dienst oder warnen, solange Entwickleroptionen oder USB-Debugging an
   sind.
-- **„Wireless Debugging“ wird nicht unterstützt.** Expertenhinweis: Geräte, die für drahtloses Debugging gekoppelt
-  sind, erscheinen in `adb devices` und bekommen dann auch die Weiterleitung, aber dafür gibt es keinen Support.
+- **„Wireless Debugging“ wird nicht unterstützt.** Für drahtloses Debugging gekoppelte (oder mit `adb connect`
+  verbundene) Geräte stehen als **Nur per USB-Kabel.** in der Liste und bekommen nie die Weiterleitung, also nie eine
+  sichere Verbindung. Ein Android-Emulator auf demselben PC zählt wie das Kabel.
+- Solange keine Weiterleitung steht (Kabel ab, USB-Modus aus), könnte eine andere App auf dem Handy unter
+  `http://localhost:47823` eine eigene Seite ausliefern, den dort im Browser gespeicherten Geräteschlüssel lesen und
+  sich später über das Kabel als dieses Gerät anmelden. Sie kann dann nur, was das Gerät darf: mit **Programme starten
+  (nur per USB)** nur gespeicherte Kacheln ohne Rückfrage, nur bei entsperrtem PC, immer mit Mitteilung am PC. Ein
+  Gerät, dem du nicht mehr traust, entfernst du am PC. Einzelheiten im [Bedrohungsmodell](security/THREAT_MODEL.md).
+- Öffnet EmberDeck die Seite am Handy, könnte dort eine App, die Weblinks annimmt, den Link mit dem Einmal-Code statt
+  des Browsers bekommen und sich an seiner Stelle koppeln; sie zeigte sogar den richtigen Vergleichscode, der PC kann
+  sie also nicht unterscheiden. Bestätige am PC nur, wenn das Handy EmberDecks Seite im Browser zeigt, und entferne ein
+  Gerät, das du nicht kennst.
+- Die Deinstallation von EmberDeck entfernt auch den ganzen Ordner `tools` im Datenordner (die geladenen Werkzeuge,
+  auch einen abgebrochenen Download).
+- USB-Verbindung, Assistent und Download sind mit automatischen Tests, nachgestellten `adb`-Ausgaben und einem
+  nachgestellten Download-Server geprüft, aber noch nicht mit einem echten Android-Handy und Googles echtem Download.
 
 ## Fehlerbehebung
 
@@ -337,6 +392,9 @@ Bitte beachten:
 | Das iPhone koppelt nicht | Nutze die Home-Bildschirm-App und den kurzen Code, nicht den Link aus dem Browser. Siehe [Gerät koppeln](#gerät-koppeln). |
 | Das Handy wird dunkel | Siehe [Bildschirm wach halten](#bildschirm-wach-halten). |
 | Der Port ist belegt oder reserviert | Ein anderes Programm nutzt `47823`, oder Windows hat ihn reserviert. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus; ändere den Port unter **Erweitert: Port und Netzwerkadapter** in **Einstellungen → Handy & Tablet** und koppele die Geräte danach neu. |
+| USB: **Am Handy erlauben** | Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll. Bestätige dort (**Immer zulassen**). Erscheint gar nichts: ein Datenkabel nutzen und prüfen, ob USB-Debugging an ist. |
+| USB: schon ein `adb` in anderer Version | Ein anderes Werkzeug (zum Beispiel Android Studio) betreibt einen eigenen `adb`-Server. Schließe es oder wähle mit **adb-Ordner wählen** dessen `adb`-Ordner; bei EmberDecks eigener Kopie lädt **Werkzeug aktualisieren** die aktuelle. |
+| USB: Handy wird nicht erkannt | Datenkabel nutzen, prüfen, ob USB-Debugging an ist, einen anderen USB-Anschluss versuchen. Manche Hersteller brauchen ihren USB-Treiber (der Assistent verlinkt die Treiberseiten nach 20 Sekunden). |
 
 Hilft das nicht: **Einstellungen → Problem melden** ([so funktioniert es](troubleshooting.md#reporting-a-problem)).
 
@@ -353,7 +411,8 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
-- Programme starten vom Handy geht nur per USB (Android) oder später mit HTTPS, nicht über einfaches WLAN.
+- Programme starten vom Handy geht nur per USB (Android, mit der Stufe **Programme starten (nur per USB)**, nur
+  gespeicherte Kacheln, die der PC ohne Rückfrage startet) oder später mit HTTPS, nicht über einfaches WLAN.
 - Discord lässt sich auf dem Handy nur anzeigen; Stummschalten und die anderen Discord-Knöpfe gehen nur am PC.
 - Home Assistant vom Handy: nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer; Skripte und
   Szenen nur mit deiner Freigabe; keine Schlösser, Alarmanlagen oder Kameras.
@@ -363,6 +422,7 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
   geteilte Netzwerkkarte liefert EmberDeck keine nutzbare Adresse.
 - Ein gekoppeltes Gerät zeigt die Vorschau immer in einem neutralen Rahmen (EmberDeck kennt seine Plattform nicht).
 - Braucht iOS bzw. iPadOS 17 (empfohlen 18.4) oder Chrome 122 unter Android 10.
-- `adb` ist nicht enthalten; „Wireless Debugging“ wird nicht unterstützt.
+- `adb` wird nicht mitgeliefert (EmberDeck findet deins oder lädt Googles auf deinen Klick); „Wireless Debugging“ wird
+  nicht unterstützt. USB ist noch nicht mit einem echten Android-Handy ausprobiert.
 - Bis zu 16 Verbindungen zugleich und bis zu 8 Geräte-Layouts. Ein Handy kann mit mehreren PCs gekoppelt sein (getrennt
   gespeichert je Adresse).

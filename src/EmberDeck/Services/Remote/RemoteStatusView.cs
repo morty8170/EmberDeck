@@ -16,9 +16,22 @@ public sealed record RemoteInterfaceInfo(string Id, string Name, string Address)
 /// "portReserved", "notAvailable"), and the adb side (<see cref="UsbStatus"/>: "unknown" until adb was looked for).</summary>
 public sealed record RemoteUsbInfo(bool Enabled, bool Listening, string? Reason, string Adb, string? Source, IReadOnlyList<UsbDevice> Devices, bool Reverse)
 {
-    public static RemoteUsbInfo Of(bool enabled, bool listening, string? reason, UsbStatus adb) =>
-        new(enabled, listening, reason, adb.Adb, adb.Source, adb.Devices, adb.Reverse);
+    /// <summary>The download of the Android tools (null: none since EmberDeck started).</summary>
+    public RemoteAdbDownload? Download { get; init; }
+    /// <summary>The last time EmberDeck opened the pairing page on a phone (null: not in this run).</summary>
+    public RemoteUsbOpened? Opened { get; init; }
+
+    public static RemoteUsbInfo Of(bool enabled, bool listening, string? reason, UsbStatus adb, RemoteAdbDownload? download = null, RemoteUsbOpened? opened = null) =>
+        new(enabled, listening, reason, adb.Adb, adb.Source, adb.Devices, adb.Reverse) { Download = download, Opened = opened };
 }
+
+/// <summary>The download of Google's platform-tools (AdbDownloader): "running" with bytes so far and in all, "failed"
+/// with the reason (<see cref="AdbDownloadException.Code"/>), or "done".</summary>
+public sealed record RemoteAdbDownload(string State, long Done, long Total, string? Error);
+
+/// <summary>EmberDeck opened the pairing page on the phone with this serial (<paramref name="Ok"/>) or the phone did not
+/// open it (no browser, intent refused: the assistant shows the address and the short code instead).</summary>
+public sealed record RemoteUsbOpened(string Serial, bool Ok);
 
 /// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).
 /// <paramref name="InterfaceId"/> is the adapter chosen in remote.json (null = automatically);

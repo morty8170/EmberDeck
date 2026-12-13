@@ -1,10 +1,13 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle".
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
+import { hostRole } from "../transport";
 import { Empty } from "./Basics";
+import { useDeviceStart } from "./deviceStart";
+import { startShortcut } from "./shortcutStart";
 
 export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?: boolean; onOpen?: () => void; group?: string }) {
   const { run } = useDeckActions();
@@ -28,22 +31,30 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
     return () => observer.disconnect();
   }, [expanded]);
+  // A phone or tablet (only shown there over USB with the tier Launch, remote/RemoteWidgets.tsx) starts a tile by its id;
+  // the PC reads the rest from the saved profile. It has no "Alle" dialog: the tiles scroll (remote.css).
+  const device = hostRole() !== "panel";
+  const { refused, notice, start } = useDeviceStart();
+  const noteId = useId();
   const all = group && !expanded ? profile.shortcuts.filter((s) => (s.group ?? "") === group) : profile.shortcuts;
   // The widget has no visible header, so when not everything fits, the last tile becomes "Alle".
-  const overflow = !expanded && all.length > capacity;
+  const overflow = !expanded && !device && all.length > capacity;
   const visible = expanded ? all : overflow ? all.slice(0, Math.max(0, capacity - 1)) : all;
   return (
     <div ref={box} className={expanded ? "shortcut-grid all-shortcuts" : "shortcut-grid quick-shortcuts fill"}>
-      {visible.map((shortcut) => (
+      {visible.map((shortcut, index) => (
         <button
           key={shortcut.id}
           className="shortcut-button"
           title={shortcut.label}
+          aria-label={shortcut.label}
+          aria-describedby={refused.has(shortcut.id) ? `${noteId}-${index}` : undefined}
+          data-refused={refused.has(shortcut.id) || undefined}
           onClick={() =>
-            void run(
+            void (device ? start(shortcut.id, shortcut.label, () => startShortcut(shortcut.id)) : run(
               shortcut.type === "system" ? "system.open" : "shortcut.run",
               shortcut.type === "system" ? { name: shortcut.target } : shortcut,
-            )
+            ))
           }
         >
           {shortcut.icon ? (
@@ -56,8 +67,10 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
             <Gamepad2 size={23} />
           )}
           <span>{shortcut.label}</span>
+          {refused.has(shortcut.id) && <small id={`${noteId}-${index}`}>{refused.get(shortcut.id)}</small>}
         </button>
       ))}
+      {device && <span className="sr-only" role="status">{notice}</span>}
       {overflow && <button className="shortcut-all" onClick={onOpen}><LayoutGrid size={18}/>{t("Alle")}{" "}{all.length}</button>}
       {profile.shortcuts.length === 0 && (
         <Empty
@@ -72,7 +85,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
           icon={LayoutGrid}
           title={t("Keine Shortcuts in der Gruppe {name}", { name: group ?? "" })}
           detail={t("Shortcuts einer Gruppe zuordnen oder in den Widget-Einstellungen eine andere Gruppe wählen.")}
-          action={() => openSettingsTab("shortcuts")}
+          action={device ? undefined : () => openSettingsTab("shortcuts")}
           actionLabel={t("Shortcuts bearbeiten")}
           actionIcon={Settings2}
         />

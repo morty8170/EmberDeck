@@ -39,6 +39,7 @@ and [RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit). Other sources
 | Inno Setup 7.1.1 | Installer engine (build tool; its setup runtime is part of the installer) | [Inno Setup License](https://jrsoftware.org/files/is/license.txt): free use, including commercial, provided the copyright notices stay. The authors ask commercial users to buy a licence; EmberDeck is a free, non-commercial project. |
 | PawnIO 2.2.0 | Driver for the CPU temperature (Intel, AMD Ryzen). **Not shipped with EmberDeck**: on such PCs without the driver, the setup "for all users" downloads the official, signed installer from [namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup) (pre-selected, can be unticked) and checks its checksum and signature. | GPL-2.0, installed as a separate program |
 | Microsoft Edge WebView2 Runtime | Required by the app. Not shipped; the setup can download Microsoft's installer. | Microsoft terms |
+| Android SDK Platform-Tools (`adb`) | Optional, only for **Per USB (Android)**. **Not shipped with EmberDeck**: EmberDeck uses an `adb` you installed, or, after you switch on **USB-Verbindung erlauben** with none found, downloads Google's package from `dl.google.com` into your data folder (size, checksum and Google's signature checked). The download is yours, under Google's terms. | [Android SDK License](https://developer.android.com/studio/terms) |
 
 ## Services and data used at run time
 

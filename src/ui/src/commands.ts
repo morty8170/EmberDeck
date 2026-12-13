@@ -121,10 +121,18 @@ export type Commands = {
   "remote.device.identify": { args: { id: string }; result: true };
   "remote.device.remove": { args: { id: string }; result: RemoteStatus };
   "remote.device.removeAll": { args: None; result: RemoteStatus };
-  /** "Per USB (Android)": the USB mode (127.0.0.1 listener and adb reverse) on or off. */
+  /** "Per USB (Android)": the USB mode (127.0.0.1 listener and adb reverse) on or off. Switching it on with no adb found
+   * starts the checked download of Google's platform-tools (the person's consent, R37); off cancels a running one. */
   "remote.usb": { args: { enabled: boolean }; result: RemoteStatus };
   /** "adb-Ordner wählen": the host's folder dialog, then the files' hashes; unchanged status when cancelled. */
   "remote.adb.choose": { args: None; result: RemoteStatus };
+  /** "Android-Werkzeug laden" (retry) / "Werkzeug aktualisieren": the checked download again (status `usb.download`). */
+  "remote.adb.download": { args: None; result: RemoteStatus };
+  /** Ends a running download (nothing stays behind). */
+  "remote.adb.cancel": { args: None; result: RemoteStatus };
+  /** The USB assistant: opens the pairing page with a one-time cable secret on the phone with this serial (adb intent);
+   * `usb.opened` says whether the phone opened it. */
+  "remote.usb.open": { args: { serial: string }; result: RemoteStatus };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
@@ -381,14 +389,20 @@ export interface RemoteUsbStatus {
   /** "unknown" until adb was looked for; "hashChanged": the chosen folder's files changed (choose it again);
    * "versionMismatch": an adb of another version runs its server (e.g. Android Studio's); "failed": adb did not start. */
   adb: "ok" | "missing" | "hashChanged" | "versionMismatch" | "failed" | "unknown";
-  /** Where adb was found: the chosen folder, PATH or the Android SDK. */
-  source: "chosen" | "path" | "androidSdk" | null;
+  /** Where adb was found: the chosen folder, EmberDeck's own download, the Android SDK, a known install place (winget,
+   * scoop, Chocolatey) or PATH. */
+  source: "chosen" | "emberdeck" | "androidSdk" | "installed" | "path" | null;
   /** Devices adb lists with their state (an emulator on this PC counts like the cable). "wireless": a transport through
    * the network (Wi-Fi debugging, an mDNS service) – listed, never forwarded, so it can never open a secure session
-   * ("Nur per USB-Kabel."). */
-  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless" }[];
+   * ("Nur per USB-Kabel."). `model`: adb's model name, cleaned (the name suggested for the pairing). */
+  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null }[];
   /** At least one device reaches EmberDeck (adb reverse holds). */
   reverse: boolean;
+  /** The download of Google's platform-tools: running (bytes so far / in all), failed with its reason ("offline",
+   * "manifest", "redirect", "size", "checksum", "archive", "signature", "disk", "failed") or done. Absent: none. */
+  download?: { state: "running" | "failed" | "done"; done: number; total: number; error: string | null } | null;
+  /** The last time EmberDeck opened the pairing page on a phone, and whether the phone opened it. */
+  opened?: { serial: string; ok: boolean } | null;
 }
 
 /** Host → interface events (MainWindow Emit, StatePublisher). */

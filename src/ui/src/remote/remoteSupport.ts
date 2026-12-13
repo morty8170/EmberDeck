@@ -57,7 +57,7 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   photos: live(["photos"], ["photos.list"], ["photoSource", "photoSeconds", "photoOrder", "photoTransition", "photoFit", "photoRound", "photoInfo"]),
   // The kitchen timer counts and rings on the PC; the sleep timer is a variant (timer:sleep below).
   timer: pcOnly("the kitchen timer runs, rings and notifies on the PC"),
-  shortcuts: pcOnly("starting programs from a device comes in phase 2 (USB) and phase 3 (HTTPS)"),
+  shortcuts: pcOnly("starting programs needs a secure link (USB) and the tier Launch: see remoteLaunch"),
   windows: pcOnly("the window switcher moves windows on the PC"),
   custom: pcOnly("built widgets carry addresses, shortcuts and programs; a device gets them with an empty configuration"),
   controls: pcOnly("monitor brightness, OLED protection and do-not-disturb belong to the PC"),
@@ -75,19 +75,29 @@ export const remoteVariants = {
   "timer:sleep": live(["media"], ["sleep.start", "sleep.extend", "sleep.pause", "sleep.resume", "sleep.cancel"], ["timerMode"]),
 } satisfies Record<string, KindSupport>;
 
-/** Every entry with its name (kinds and variants), for the checks. */
-export const remoteKinds = (): [string, KindSupport][] => [...Object.entries(remoteSupport), ...Object.entries(remoteVariants)];
+/** Over a secure link (USB) with the tier "Programme starten" (Launch): the shortcut tiles start saved entries by id, the
+ * game tiles start games (the host refuses whatever the PC would ask about first: "Nur am PC möglich."). */
+export const remoteLaunch = {
+  shortcuts: live([], ["shortcut.start"], ["shortcutGroup"]),
+  game: live(["games"], ["games.library", "games.cover", "games.launch"], []),
+} satisfies Partial<Record<WidgetKind, KindSupport>>;
 
-export function supportOf(widget: Widget): KindSupport {
+/** Every entry with its name (kinds and variants, with `launch` also the Launch entries), for the checks. */
+export const remoteKinds = (launch = false): [string, KindSupport][] => [...Object.entries(remoteSupport), ...Object.entries(remoteVariants),
+  ...(launch ? Object.entries(remoteLaunch).map(([kind, entry]): [string, KindSupport] => [`${kind}:launch`, entry]) : [])];
+
+/** `launch`: the link is secure and the device has the tier Launch. */
+export function supportOf(widget: Widget, launch = false): KindSupport {
   if (widget.kind === "timer" && widget.config.timerMode === "sleep") return remoteVariants["timer:sleep"];
+  if (launch && widget.kind in remoteLaunch) return remoteLaunch[widget.kind as keyof typeof remoteLaunch];
   return remoteSupport[widget.kind] ?? pcOnly("unknown kind");
 }
 
 export type WidgetAvailability = "live" | "pc-only" | "not-shared";
 
 /** What the device shows for a widget. `scopes` null: not known, the widget shows what arrives. */
-export function widgetAvailability(widget: Widget, scopes: readonly Scope[] | null): WidgetAvailability {
-  const entry = supportOf(widget);
+export function widgetAvailability(widget: Widget, scopes: readonly Scope[] | null, launch = false): WidgetAvailability {
+  const entry = supportOf(widget, launch);
   if (entry.support === "pc-only") return "pc-only";
   return scopes && !entry.scopes.every((scope) => scopes.includes(scope)) ? "not-shared" : "live";
 }
