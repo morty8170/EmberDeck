@@ -66,26 +66,26 @@
 
 ## Fixed
 
-- Unreleased: Home Assistant refused the live subscription of 0.26.0 (`id_reuse`: the entity subscription had a smaller
+- 0.27.0: Home Assistant refused the live subscription of 0.26.0 (`id_reuse`: the entity subscription had a smaller
   message number than the state list before it), so the connection started again about every half minute. Found with
   the new problem report; every message now takes the next number of one counter.
-- Unreleased: 0.26.0 had no tour of what's new, although the settings, the Mixer, automatic views, the profile export
+- 0.27.0: 0.26.0 had no tour of what's new, although the settings, the Mixer, automatic views, the profile export
   and **Help & info** changed visibly. The next update offers it, and **Help & info** repeats it.
-- Unreleased: The tour card covered a tall highlighted area (such as the settings' section list) instead of going
+- 0.27.0: The tour card covered a tall highlighted area (such as the settings' section list) instead of going
   beside it.
-- Unreleased: A view with its own panel brightness (for example Standby at 40 %) left the panel at that value; the
+- 0.27.0: A view with its own panel brightness (for example Standby at 40 %) left the panel at that value; the
   brightness from before now comes back when the view ends, also after quitting, a crash or the PC's sleep.
-- Unreleased: A CPU temperature the EmberDeck service reported as 0 °C (or another impossible value) was shown as a
+- 0.27.0: A CPU temperature the EmberDeck service reported as 0 °C (or another impossible value) was shown as a
   value; the first Ryzen X models showed Tctl, 10-27 °C above the die temperature.
-- Unreleased: Answering approvals of external Claude sessions, refreshing Claude limits automatically and reporting
+- 0.27.0: Answering approvals of external Claude sessions, refreshing Claude limits automatically and reporting
   every answer were only in the AI Center, and the settings search did not find them; they are now also under
   **Settings → AI agents**. The search also finds options of single cards and opens that card's settings.
-- Unreleased: Since 0.26.0 the Claude limits refresh by themselves only when switched on, and nothing said so; the
+- 0.27.0: Since 0.26.0 the Claude limits refresh by themselves only when switched on, and nothing said so; the
   limits widget and the AI Center now show "automatic refresh off" with a way to switch it on, and profiles from
   before get a one-time card.
-- Unreleased: **Help & info** showed Codex as not connected while EmberDeck had only paused it (the AI Center showed
+- 0.27.0: **Help & info** showed Codex as not connected while EmberDeck had only paused it (the AI Center showed
   it as ready).
-- Unreleased: Claude's multiple-choice questions (Claude Code, optional) showed no options on the panel, only that
+- 0.27.0: Claude's multiple-choice questions (Claude Code, optional) showed no options on the panel, only that
   Claude was waiting or **Use tool “AskUserQuestion”** with **Allow**, which would have let the question pass without
   an answer.
 - 0.26.0: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
