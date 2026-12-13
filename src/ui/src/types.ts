@@ -258,9 +258,33 @@ export interface Shortcut {
 /** One step of an action chain: a shortcut action without id and label, or "audio" with the id of a saved audio
  * profile (settings.audioProfiles) as target, applied by the host like "audio.profile". */
 export type ShortcutStep = Omit<Shortcut, "id" | "label" | "type"> & { type: Shortcut["type"] | "audio" };
+/** Layout of one phone or tablet layout slot (see deviceLayouts.ts). "auto" shows the start dashboard without the
+ * hidden widgets; "custom" shows its own pages. Devices are assigned to a slot on the PC (remote-devices.bin). */
+export interface DeviceLayout {
+  id: string;
+  name: string;
+  form: "phone" | "tablet";
+  mode: "auto" | "custom";
+  /** auto: hidden widget ids of the start dashboard. */
+  hidden: string[];
+  /** custom: own pages (same Page/Widget shapes as the panel). */
+  pages?: Page[];
+  /** custom: new panel widgets already offered ("Neu vom PC"). */
+  seenPanelWidgets?: string[];
+  /** 0.7–1.4; default phone 0.9, tablet 1.0. */
+  fontScale?: number;
+  orientation?: Orientation;
+  columns?: 6 | 12;
+  /** Automatic views (modes) on this device; default true. */
+  autoViews?: boolean;
+  startPage?: number;
+  standby?: { dimNight: boolean; saver: "off" | "clock" | "black"; saverMinutes: number; shift: boolean };
+}
 export interface Profile {
   version: 1;
   layouts: Record<Mode, Page[]>;
+  /** Phone and tablet layouts (at most 8); missing = none. */
+  deviceLayouts?: DeviceLayout[];
   shortcuts: Shortcut[];
   settings: {
     /** Interface language (missing = German: profiles from before 0.17 were German-only). */

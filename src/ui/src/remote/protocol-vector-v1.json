@@ -1,0 +1,23 @@
+{
+    "description":  "Remote display protocol v1 test vector. Parts are joined with a single LF and UTF-8 encoded; HMAC-SHA256; base64url without padding. compareCode = first 4 bytes of Hmac(S,cmp,nonceS,nonceC) as big-endian uint32 mod 1000000, 6 digits. manualCode = Crockford base32 (0-9A-Z without I L O U) of manualCodeBytes, groups of 4.",
+    "rfc4231Case2":  {
+                         "hmacHex":  "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+                         "key":  "Jefe",
+                         "data":  "what do ya want for nothing?"
+                     },
+    "secretS":  "ICEiIyQlJicoKSorLC0uLw",
+    "nonceS":  "AAECAwQFBgcICQoLDA0ODw",
+    "nonceC":  "EBESExQVFhcYGRobHB0eHw",
+    "name":  "Testgerät",
+    "pairProof":  "rj2jynazQbHsvPG2CtZEXUjBJZrwTx7Smwo1teQKjZA",
+    "deviceKey":  "feFetBRH0qc2VmU1g-GCseXdgrNwC1Ez0vMXv--Zbfk",
+    "authMac":  "DSUKmhUfebOdeGGODAKgFT5MJrDHFwscTMJQmDBYEh4",
+    "sessionKey":  "8xHZdTX_TwQ0CGjzLQkeV7Lvyy3aeKT_kDkXxUdY488",
+    "seq":  1,
+    "method":  "media.control",
+    "args":  "{\"action\":\"play\"}",
+    "commandMac":  "kSEOMNT6oAE48JeBJEQI0lAmTGpjwHTKOMB31l7k3gQ",
+    "compareCode":  "690690",
+    "manualCodeBytes":  "MDEyMzQ1Njc4OQ",
+    "manualCode":  "60RK-4CSM-6MV3-EE1S"
+}
