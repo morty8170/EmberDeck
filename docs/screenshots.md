@@ -91,8 +91,10 @@ generic drawn frame (no brand), not a photo of a real device.
 | Phone, portrait (automatic layout like the PC; PC-only widgets say **Available on the PC**) | Tablet, landscape |
 | ![Device centre with three demo devices, the live preview in the neutral frame of a paired device and the chosen device's name, layout and hidden widgets](media/device-center.webp) | ![Settings area Phone and tablet: ready, the address for the device's browser, Pair device and the paired devices](media/remote-settings.webp) |
 | The device centre (**Phone & tablet** alone: the PC window) | **Settings → Phone & tablet** |
-| ![Pairing dialog with QR code, time left, address and the short code for the iPhone's Home Screen app](media/remote-settings-pair.webp) | ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) |
-| **Pair device** (demo QR code and code) | The setup's first question |
+| ![Pairing dialog with QR code, time left, address, the short code for the iPhone's Home Screen app, the hint for pairing over a USB cable and its button](media/remote-settings-pair.webp) | ![Settings section Over USB (Android): the USB connection allowed, ready, and the checklist done with Demo-Pixel connected over USB](media/remote-settings-usb.webp) |
+| **Pair device** (demo QR code and code) | **Over USB (Android)**, the USB assistant finished (demo state) |
+| ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) | |
+| The setup's first question | |
 
 ## Clips
 

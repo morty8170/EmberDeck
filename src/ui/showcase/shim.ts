@@ -65,7 +65,9 @@ export function installShim(demo: DemoBundle) {
     const s = structuredClone(remote);
     const on = s.usage !== "panel" && s.enabled;
     s.listening = on; s.reason = on ? null : "off"; s.address = on ? s.address : null;
-    s.devices = s.devices.map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected }));
+    // The USB listener runs with the server and the switch; a device paired over the cable is connected only then.
+    s.usb.listening = on && s.usb.enabled; s.usb.reverse = s.usb.listening && s.usb.reverse;
+    s.devices = s.devices.map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected && (!d.secure || s.usb.listening) }));
     delete s.demoPairing;
     return s;
   };
@@ -229,6 +231,9 @@ export function installShim(demo: DemoBundle) {
       case "remote.device.remove": remote.devices = remote.devices.filter((d: any) => d.id !== args?.id); return remoteChanged();
       case "remote.device.removeAll": remote.devices = []; return remoteChanged();
       case "remote.usb": remote.usb.enabled = !!args?.enabled; return remoteChanged();
+      // Nothing is downloaded and no phone is asked to open a page: the demo tool is already there.
+      case "remote.adb.download": case "remote.adb.cancel": return remoteNow();
+      case "remote.usb.open": remote.usb.opened = { serial: String(args?.serial ?? ""), ok: true }; return remoteChanged();
       default: return true;
     }
   };

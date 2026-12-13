@@ -415,6 +415,15 @@ test("phone and tablet", async () => {
     await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
     await page.waitForTimeout(12_000);
   };
+  /** Scrolls only the nearest scrolling box (the settings' content pane) so that `selector` starts at its top, or just
+   *  below its child `below` (scrollIntoView would also move the dialog itself and cut off its title). */
+  const scrollPaneTo = (selector: string, below?: string) => page.locator(selector).first().evaluate((el, child) => {
+    let box = el.parentElement;
+    while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+    if (!box) return;
+    const from = child ? el.querySelector(child)?.getBoundingClientRect().bottom ?? el.getBoundingClientRect().top : el.getBoundingClientRect().top;
+    box.scrollTop += from - box.getBoundingClientRect().top;
+  }, below);
   await useProfile(demoProfile("balanced"));
   await page.waitForTimeout(5000);
   try {
@@ -424,9 +433,16 @@ test("phone and tablet", async () => {
       await openSettings("remote");
       await expect(page.locator(".remote-address")).toBeVisible({ timeout: 20_000 });
       // From the status line down, so the paired devices are in the picture too (the switch above stays one line away).
-      await page.locator(".remote-status-row").evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await scrollPaneTo(".remote-status-row");
       await page.waitForTimeout(900);
       await shot("remote-settings");
+      // "Per USB (Android)" further down, in its finished demo state (tool loaded, Demo-Pixel on the cable), from its
+      // switch on (the heading just above stays out of the picture).
+      await scrollPaneTo(".remote-usb", "h3");
+      await page.waitForTimeout(900);
+      await shot("remote-settings-usb");
+      await scrollPaneTo(".remote-status-row");
+      await page.waitForTimeout(600);
       // "Gerät koppeln": the QR code with its time, the address and the code for the iPhone's Home Screen app.
       await page.getByRole("button", { name: t("Gerät koppeln"), exact: true }).first().click();
       await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });

@@ -280,12 +280,19 @@ export const demoRemote = () => ({
       viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 12, seenMinutesAgo: 0 },
     { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], haScripts: false, layoutId: null as string | null,
       viewport: { w: 1180, h: 820, dpr: 2 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0 },
+    // Paired over the USB cable (its own localhost page): connected and secure, "Programme starten" off.
     { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, layoutId: null as string | null,
-      viewport: { w: 412, h: 915, dpr: 2.625 }, connected: false, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 26 * 60 },
+      viewport: { w: 412, h: 915, dpr: 2.625 }, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0 },
   ],
   interfaces: [{ id: "demo-adapter", name: "Wi-Fi", address: "192.0.2.10" }],
   addressChangedAt: null as string | null,
-  usb: { enabled: false, listening: false, reason: null as string | null, adb: "unknown", source: null as string | null, devices: [] as unknown[], reverse: false },
+  // "Per USB (Android)" in a calm, finished state: the tool loaded and checked earlier, no download running, one phone
+  // on the cable with the forwarding active (an invented serial; the list shows the model name).
+  usb: {
+    enabled: true, listening: false, reason: null as string | null, adb: "ok", source: "emberdeck" as string | null,
+    devices: [{ serial: "DEMO0PIXEL0001", state: "device", model: "Demo-Pixel" }] as { serial: string; state: string; model?: string | null }[],
+    reverse: true, download: null as null | { state: string; done: number; total: number; error: string | null }, opened: null as null | { serial: string; ok: boolean },
+  },
 });
 
 /** Everything the shim needs, as plain JSON (it runs inside the page). */

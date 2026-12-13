@@ -122,7 +122,7 @@ is always there.
 
 Pairing connects one phone or tablet to this PC. You do it once per device.
 
-<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Pairing dialog on the PC with a QR code, the time it stays valid, the address 192.0.2.10 port 47823 and a short code for the iPhone's Home Screen app (demo values)"></p>
+<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Pairing dialog on the PC with a QR code, the time it stays valid, the address 192.0.2.10 port 47823, a short code for the iPhone's Home Screen app, the hint for pairing over a USB cable on the localhost page and the button Over a USB cable (Android) (demo values)"></p>
 
 1. On the PC open **Settings → Phone & tablet** and choose **Pair device** (**Gerät koppeln**), or use **Pair a
    device…** in the menu of EmberDeck's icon next to the clock, or the same button in the device centre.
@@ -307,6 +307,8 @@ connection does not use your Wi-Fi at all, and programs can be started from tile
 **The assistant.** Under **Settings → Phone & tablet → Over USB (Android)**, or in the device centre under **Pair
 device → Over a USB cable (Android)** (**Gerät koppeln → Per USB-Kabel (Android)**), switch on **Allow the USB
 connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a live checklist then moves on by itself:
+
+<p align="center"><img src="media/remote-settings-usb.webp" width="80%" alt="Settings, section Over USB (Android): Allow the USB connection switched on, the note on Google's licence terms, the state Ready for an Android device on the USB cable and the checklist with every step ticked, the last one saying that Demo-Pixel is connected over USB (demo values)"></p>
 
 1. **Android tool (adb)** (**Android-Werkzeug (adb)**): EmberDeck looks for `adb` – a folder you chose earlier or its
    own download, Android Studio's SDK (also `ANDROID_HOME`, `ANDROID_SDK_ROOT`), installs from winget, scoop or Chocolatey
