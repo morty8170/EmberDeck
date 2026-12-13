@@ -79,6 +79,56 @@ describe("schema and saving version", () => {
     p.settings.weather = { ...p.settings.weather, enabled: true, latitude: 52.52, longitude: 13.4 };
     expect(loadSavedProfile(p).settings.weather.enabled).toBe(true);
   });
+  it("marks profiles from 0.26.0 and before for the one-time card about the Claude limits", () => {
+    // Discord 1581469578171646049: 0.26.0 made the automatic refresh opt-in without saying so.
+    const from = (savedBy: string | undefined, change: (p: Profile) => void = () => undefined) => {
+      const p: Profile = copy(defaultProfile());
+      delete p.settings.schema;
+      if (savedBy) p.settings.savedBy = savedBy; else delete p.settings.savedBy;
+      p.settings.onboarding = { setup: "done" };
+      change(p);
+      return loadSavedProfile(p).settings.onboarding?.claudeLimitsNotice;
+    };
+    expect(from("0.26.0")).toBe(true);
+    expect(from("0.25.2")).toBe(true);
+    expect(from(undefined)).toBe(true);
+    // A profile made by a later version, a choice already made, or a setup still running: no card.
+    expect(from("0.26.1")).toBeUndefined();
+    expect(from("0.26.0", (p) => { p.settings.claudeLimitsAuto = false; })).toBeUndefined();
+    expect(from("0.26.0", (p) => { p.settings.claudeLimitsAuto = true; })).toBeUndefined();
+    expect(from("0.26.0", (p) => { p.settings.onboarding = { step: "welcome" }; })).toBeUndefined();
+    // Users of 0.26.0 already have schema 2: the migration still runs once for them, and not again afterwards.
+    const current: Profile = copy(defaultProfile());
+    current.settings.schema = 2; current.settings.savedBy = "0.26.0";
+    const migrated = loadSavedProfile(current);
+    expect(migrated.settings.onboarding?.claudeLimitsNotice).toBe(true);
+    delete migrated.settings.onboarding!.claudeLimitsNotice;
+    expect(loadSavedProfile(copy(migrated)).settings.onboarding?.claudeLimitsNotice).toBeUndefined();
+    // A wrong value only drops the onboarding state, as for every other part of it.
+    expect(validateProfile(copy({ ...current, settings: { ...current.settings, onboarding: { claudeLimitsNotice: "yes" } as unknown as Profile["settings"]["onboarding"] } })).settings.onboarding).toBeUndefined();
+  });
+  it("runs reduced motion (3) and the Claude limits card (4) once each, in that order", () => {
+    // Both came after 0.26.0 (schema 2): a profile saved by 0.26.0 gets both, and keeps what is chosen afterwards.
+    const old: Profile = copy(defaultProfile());
+    old.settings.schema = 2; old.settings.savedBy = "0.26.0"; old.settings.reducedMotion = false;
+    old.settings.onboarding = { setup: "done" };
+    const migrated = loadSavedProfile(old);
+    expect(profileSchema).toBe(4);
+    expect(migrated.settings.schema).toBe(4);
+    expect(migrated.settings.reducedMotion).toBe(true);
+    expect(migrated.settings.onboarding?.claudeLimitsNotice).toBe(true);
+    migrated.settings.reducedMotion = false;
+    delete migrated.settings.onboarding!.claudeLimitsNotice;
+    const again = loadSavedProfile(copy(migrated));
+    expect(again.settings.reducedMotion).toBe(false);
+    expect(again.settings.onboarding?.claudeLimitsNotice).toBeUndefined();
+    // Schema 3 already had reduced motion switched on once: only the card follows.
+    const three: Profile = copy(old);
+    three.settings.schema = 3;
+    const fromThree = loadSavedProfile(three);
+    expect(fromThree.settings.reducedMotion).toBe(false);
+    expect(fromThree.settings.onboarding?.claudeLimitsNotice).toBe(true);
+  });
   it("does not migrate a profile from a newer schema backwards", () => {
     const p = copy(defaultProfile());
     p.settings.schema = profileSchema + 5;

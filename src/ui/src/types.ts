@@ -403,6 +403,9 @@ export interface Onboarding {
   seenVersion?: string;
   /** Invitation to the community server (see community.ts): times in ms since 1970. */
   community?: CommunityOffer;
+  /** Since 0.26.0 the Claude limits refresh by themselves only when switched on. A profile from before that never
+   *  chose gets a one-time card about it (migration 4 in profile.ts, shell/ClaudeLimitsNotice.tsx); answered = removed. */
+  claudeLimitsNotice?: boolean;
 }
 export interface CommunityOffer {
   /** First start with the invitation after the setup; it waits a few days from here. */

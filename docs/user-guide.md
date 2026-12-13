@@ -294,7 +294,8 @@ programs are flagged. Hotkeys can be turned off completely.
 
 ## Game library
 
-**Library** in the Gaming view or on the **Games** widget opens the **Game library** with every game EmberDeck knows:
+**Library** in the Gaming view or on the **Games** widget, or **Settings → Integrations → Open game library**, opens
+the **Game library** with every game EmberDeck knows:
 installed games from Steam, Epic Games, GOG, EA app, Ubisoft Connect, Battle.net and Rockstar Games, games from the
 Windows games list and games you added yourself.
 
@@ -342,6 +343,7 @@ little quieter) or "Speakers". Open the **Mixer** in the menu bar; below the dev
 (**Audioprofile**) lists your profiles. Tap one to apply it. **Create audio profile** (**Audioprofil anlegen**) or
 **Manage** (**Verwalten**) saves the current state under a name; choose what it contains: **Output device**,
 **Microphone**, **Device volumes** (output and microphone) and **App volumes** (the apps the mixer shows).
+**Settings → Automatic modes → Audio profiles** opens the same list, since a profile can come with a view.
 
 - A profile sets the output and the microphone as Windows default for everything, including calls, then the volumes.
 - **With view** (**Bei Ansicht**) applies a profile automatically when the dashboard switches to that view, for
@@ -491,7 +493,9 @@ after the setup, a small card offers it once by itself:
 
 The magnifier in the title bar of the settings opens the search. It finds any setting, also with typos, without umlauts
 and with other words ("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the
-setting; Escape closes the search. The quick actions (**Customise layout**, **Sensor status**, **Minimise**, **Quit
+setting; Escape closes the search. Options that every card has for itself (for example **Apps in the mixer** or the
+OLED **Emergency hotkey**) are found too: the hit names the card, opens the settings of such a card on your Start pages
+and says that the option applies to that card only. Without such a card, it says how to add one. The quick actions (**Customise layout**, **Sensor status**, **Minimise**, **Quit
 EmberDeck**) sit above the list of sections, on small panels on the overview.
 
 The sections are grouped under five headings:
@@ -507,8 +511,9 @@ The sections are grouped under five headings:
 | Dashboard | Shortcuts | Programs, folders, websites, scripts |
 | System | Windows & monitor | Screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | System | Hotkeys | Global key combinations |
-| System | Automatic modes | When which view appears |
-| Connections | Integrations | SteamGridDB key, Discord application |
+| System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
+| Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services |
+| Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |
 | Connections | Home Assistant | Address, token, entities, test |
 | Connections | Weather | Location and unit |
 | Connections | Notifications | Sources, pop-ups, sound, do not disturb |

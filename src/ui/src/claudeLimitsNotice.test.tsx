@@ -1,0 +1,116 @@
+// Component tests (happy-dom, no host): Discord 1581469578171646049, "Claude limits no longer refresh by themselves since
+// 0.26.0 (opt-in, no hint)". The refresh stays off by default (each probe costs tokens of the Claude plan); profiles from
+// before get a one-time card, and the limit widget and the KI-Center say "automatische Aktualisierung aus" with the way
+// to switch it on. Fixtures are invented.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("./test/fakeDeck")).fakeDeckHooks }));
+
+import { fakeDeck } from "./test/fakeDeck";
+import { cleanup, click, getByRole, queryByRole, render } from "./test/dom";
+import { emptySnapshot } from "./snapshotStore";
+import { defaultProfile, newWidget } from "./profile";
+import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
+import { LimitsWidget } from "./widgets/Agents";
+import { AgentCenter } from "./AgentDialogs";
+import { openSettingsEvent } from "./IntegrationGuide";
+import { useProfile } from "./DeckContext";
+import type { Profile, Snapshot } from "./types";
+
+const limitsAt = new Date(Date.now() - 45 * 60_000).toISOString();
+const snapshot = (claude: Partial<Snapshot["claude"]> = {}): Snapshot => ({ ...emptySnapshot,
+  claude: { status: "CLI angemeldet", sessions: [], installed: true, auth: { loggedIn: true, authMethod: "claude.ai" }, limitsAt, ...claude } });
+const profileWith = (change: (p: Profile) => void) => { const p = defaultProfile(); change(p); return p; };
+const marked = () => profileWith((p) => { p.settings.onboarding = { setup: "done", claudeLimitsNotice: true }; });
+
+function Notice({ free = true }: { free?: boolean }) {
+  const notice = useClaudeLimitsNotice(useProfile().settings, free);
+  return notice.notice ? <ClaudeLimitsCard onKeep={notice.keep} onEnable={notice.enable} /> : null;
+}
+const card = () => queryByRole("region", "Claude-Limits");
+
+beforeEach(() => fakeDeck.reset());
+afterEach(cleanup);
+
+describe("one-time card after the update", () => {
+  it("comes for a marked profile once Claude Code is signed in, and switches the refresh on", async () => {
+    fakeDeck.reset({ profile: marked(), snapshot: snapshot() });
+    await render(<Notice />);
+    expect(card()?.textContent).toContain("Claude-Limits aktualisieren sich nicht mehr von selbst");
+    await click(getByRole("button", "Automatisch aktualisieren"));
+    expect(fakeDeck.profile.settings.claudeLimitsAuto).toBe(true);
+    expect(fakeDeck.profile.settings.onboarding?.claudeLimitsNotice).toBeUndefined();
+    expect(card()).toBeNull();
+  });
+
+  it("goes for good with „Aus lassen“ and leaves the refresh off", async () => {
+    fakeDeck.reset({ profile: marked(), snapshot: snapshot() });
+    await render(<Notice />);
+    await click(getByRole("button", "Aus lassen"));
+    expect(fakeDeck.profile.settings.claudeLimitsAuto).toBeUndefined();
+    expect(fakeDeck.profile.settings.onboarding?.claudeLimitsNotice).toBeUndefined();
+    expect(fakeDeck.actions.toast).toHaveBeenCalledWith(expect.stringContaining("Einstellungen → KI-Agenten"));
+    expect(card()).toBeNull();
+  });
+
+  it("waits while Claude Code is not signed in or another card is shown, and never comes unmarked", async () => {
+    fakeDeck.reset({ profile: marked(), snapshot: snapshot({ auth: { loggedIn: false, authMethod: "none" } }) });
+    await render(<Notice />);
+    expect(card()).toBeNull();
+    cleanup();
+    fakeDeck.reset({ profile: marked(), snapshot: snapshot() });
+    await render(<Notice free={false} />);
+    expect(card()).toBeNull();
+    cleanup();
+    fakeDeck.reset({ snapshot: snapshot() });
+    await render(<Notice />);
+    expect(card()).toBeNull();
+  });
+
+  it("is dropped when the refresh was switched on elsewhere first", async () => {
+    fakeDeck.reset({ profile: profileWith((p) => { p.settings.onboarding = { setup: "done", claudeLimitsNotice: true }; p.settings.claudeLimitsAuto = true; }), snapshot: snapshot() });
+    await render(<Notice />);
+    expect(card()).toBeNull();
+    expect(fakeDeck.profile.settings.onboarding?.claudeLimitsNotice).toBeUndefined();
+  });
+});
+
+describe("where the limits are shown", () => {
+  const limitsWidget = newWidget("limits", 0, 0);
+  it("the limit widget says the refresh is off and leads to the switch in the settings", async () => {
+    fakeDeck.reset({ snapshot: snapshot() });
+    const asked: unknown[] = [];
+    const listener = (event: Event) => asked.push((event as CustomEvent).detail);
+    window.addEventListener(openSettingsEvent, listener);
+    try {
+      await render(<LimitsWidget widget={limitsWidget} />);
+      const note = document.querySelector<HTMLButtonElement>(".limits-auto-note")!;
+      expect(note.textContent).toMatch(/^Stand \d\d:\d\d · automatische Aktualisierung aus/);
+      expect(note.getAttribute("aria-label")).toMatch(/automatische Aktualisierung aus\. In den Einstellungen einschalten$/);
+      await click(note);
+      expect(asked).toEqual(["agents"]);
+    } finally {
+      window.removeEventListener(openSettingsEvent, listener);
+    }
+  });
+
+  it("the limit widget says nothing while the refresh is on or without Claude Code", async () => {
+    fakeDeck.reset({ profile: profileWith((p) => { p.settings.claudeLimitsAuto = true; }), snapshot: snapshot() });
+    await render(<LimitsWidget widget={limitsWidget} />);
+    expect(document.querySelector(".limits-auto-note")).toBeNull();
+    cleanup();
+    fakeDeck.reset({ snapshot: snapshot({ installed: false }) });
+    await render(<LimitsWidget widget={limitsWidget} />);
+    expect(document.querySelector(".limits-auto-note")).toBeNull();
+  });
+
+  it("the KI-Center shows the time with the refresh off right above its switch", async () => {
+    fakeDeck.reset({ snapshot: snapshot() });
+    await render(<AgentCenter initialProvider="claude" onClose={vi.fn()} />);
+    const status = document.querySelector(".claude-limits-status")!;
+    expect(status.textContent).toMatch(/^Stand \d\d:\d\d · automatische Aktualisierung aus$/);
+    expect(status.nextElementSibling?.querySelector('[role="switch"]')?.getAttribute("aria-label")).toBe("Claude-Limits automatisch aktualisieren");
+    await click(getByRole("switch", "Claude-Limits automatisch aktualisieren"));
+    expect(document.querySelector(".claude-limits-status")).toBeNull();
+  });
+});

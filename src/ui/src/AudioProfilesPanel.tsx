@@ -64,6 +64,19 @@ export function AudioProfilesSection() {
   </div>;
 }
 
+/** Settings → "Automatische Modi": the same list as in the large mixer, because a profile can come with a view. */
+export function AudioProfilesSettings() {
+  const count = useProfile().settings.audioProfiles?.length ?? 0;
+  const [open, setOpen] = useState(false);
+  return <section className="audio-profiles-settings">
+    <h3>{t("Audioprofile")}</h3>
+    <p className="muted">{t("Ausgabe, Mikrofon und Lautstärken mit einem Tipp; ein Profil kann beim Wechsel in eine Ansicht von selbst gelten. Dieselbe Liste hat der große Mixer.")}</p>
+    <button className="secondary-button" onClick={() => setOpen(true)}><SlidersHorizontal size={16} />
+      <span>{count ? t("Audioprofile verwalten ({n})", { n: count }) : t("Audioprofil anlegen")}</span></button>
+    {open && <AudioProfilesDialog onClose={() => setOpen(false)} />}
+  </section>;
+}
+
 const partLabels: [keyof CaptureParts, string][] = [["output", msg("Ausgabegerät")], ["input", msg("Mikrofon")], ["volumes", msg("Gerätelautstärken")], ["apps", msg("App-Lautstärken")]];
 const partsOf = (p: AudioProfile): CaptureParts => ({ output: !!p.output, input: !!p.input, volumes: !!p.devices?.length, apps: !!p.apps?.length });
 

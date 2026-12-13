@@ -2,7 +2,7 @@
 // and the sections written inline here. Sections that are their own components live in the files next to this one.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, Bell, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
+  ArrowDown, ArrowUp, Bell, Bot, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
   LoaderCircle, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, Upload,
   Workflow, Zap, type LucideIcon as LucideIconType,
 } from "lucide-react";
@@ -16,7 +16,9 @@ import { BackgroundSources, LookSettings, ThemeSettings } from "../ThemeSettings
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "../MoreSettings";
 import { searchItems } from "../search";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { settingIndex } from "../settingsSearch";
+import { cardFor, settingIndex, type SettingEntry } from "../settingsSearch";
+import { AgentSettings } from "../AgentSettings";
+import { AudioProfilesSettings } from "../AudioProfilesPanel";
 import { SecurityPanel } from "../SecurityPanel";
 import { securityHint } from "../security";
 import { BackgroundArt, backgroundCatalog, type BackgroundId } from "../Backgrounds";
@@ -34,6 +36,8 @@ import { DockSettings, ShortcutSettings } from "./DashboardSettings";
 import { ModeSettings } from "./ModeSettings";
 import { IntegrationSettings, WeatherLocation } from "./ConnectionSettings";
 import { HostDiagnostics } from "./HostDiagnostics";
+import { openWidgetSettings } from "./WidgetSettings";
+import { highlightLabel } from "./searchHit";
 
 /** Page name: typed into a local draft and saved once on leaving the field or Enter (one undo step, not one per key);
  *  an empty name becomes "Seite N" again. */
@@ -139,7 +143,7 @@ export function SettingsDialog({
     [t("Aussehen"), [["themes", t("Themes")], ["appearance", t("Darstellung")], ["background", t("Hintergründe")]]],
     [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
     [t("System"), [["display", t("Windows & Monitor")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
-    [t("Verbindungen"), [["integrations", t("Integrationen")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
+    [t("Verbindungen"), [["integrations", t("Integrationen")], ["agents", t("KI-Agenten")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
     [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["help", t("Hilfe & Info")]]],
   ];
   const tabs = groups.flatMap(([, sections]) => sections);
@@ -148,7 +152,7 @@ export function SettingsDialog({
     navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Monitor, Vollbild, Helligkeit")],
     layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
-    integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], ha: [House, t("Meldungen aus dem Haushalt")],
+    integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], agents: [Bot, t("Claude Code: Anbindung, Freigaben, Limits")], ha: [House, t("Meldungen aus dem Haushalt")],
     notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], security: [ShieldCheck, securityHint(snapshot.security)], help: [LifeBuoy, t("Tour, Einrichtung, Neuigkeiten, Diagnose")],
   };
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
@@ -171,15 +175,30 @@ export function SettingsDialog({
   useEffect(() => {
     if (!focusLabel) return;
     const timer = window.setTimeout(() => {
-      const root = document.querySelector(".settings-pane") ?? document.querySelector(".dialog");
-      const target = [...(root?.querySelectorAll("label, h3, h4, .field-label, .toggle-row, .choice-group, legend, strong, span") ?? [])]
-        .find((el) => el.textContent?.trim().startsWith(focusLabel));
-      const box = (target?.closest(".field, .toggle-row, .choice-group, section, label") ?? target) as HTMLElement | null;
-      if (box) { box.scrollIntoView({ block: "center", behavior: "smooth" }); box.classList.add("search-hit"); window.setTimeout(() => box.classList.remove("search-hit"), 2200); }
+      highlightLabel(document.querySelector(".settings-pane") ?? document.querySelector(".dialog"), focusLabel);
       setFocusLabel("");
     }, 120);
     return () => window.clearTimeout(timer);
   }, [focusLabel, tab]);
+  // A hit that belongs to a card (each card keeps its own options) opens that card's settings on the Start pages and
+  // says so; without such a card it says where the option would be.
+  const choose = (hit: SettingEntry) => {
+    closeSearch();
+    const label = t(hit.label);
+    if (hit.tab) { setTab(hit.tab); setFocusLabel(label); return; }
+    const kind = hit.widget ?? "card";
+    const card = cardFor(profile.layouts.standard, kind);
+    if (!card) {
+      toast(kind === "card" ? t("„{label}“ hat jede Karte für sich. Auf deinen Seiten gibt es noch keine; über „Layout anpassen“ fügst du eine hinzu.", { label })
+        : t("„{label}“ hat jede Karte „{name}“ für sich. Auf deinen Seiten gibt es noch keine; über „Layout anpassen“ fügst du eine hinzu.", { label, name: widgetCatalog[kind].name }));
+      return;
+    }
+    onClose();
+    toast(t("„{label}“ gilt nur für diese Karte. Später findest du es über „Layout anpassen“ und das Zahnrad an der Karte.", { label }));
+    openWidgetSettings(card, label);
+  };
+  const where = (hit: SettingEntry) => hit.tab ? tabs.find(([id]) => id === hit.tab)?.[1]
+    : hit.widget && hit.widget !== "card" ? t("Karte „{name}“", { name: widgetCatalog[hit.widget].name }) : t("Jede Karte");
   // The search sits in the title bar behind a magnifier, so it takes no height from the open section (1280 x 720: the
   // section had 381 of 720 px before). Escape in the field closes only the search.
   const [searchOpen, setSearchOpen] = useState(false);
@@ -195,8 +214,8 @@ export function SettingsDialog({
     {/* Hits are ordinary buttons in a list (they open a section, there is nothing to select); the count is announced. */}
     <p className="sr-only" role="status">{query.trim() ? (hits.length ? t("{n} Treffer", { n: hits.length }) : t("Nichts gefunden.")) : ""}</p>
     {searchOpen && query.trim() && <div className="settings-search-results">
-      {hits.length ? <ul aria-label={t("Treffer")}>{hits.map((hit) => <li key={hit.tab + hit.label}><button onClick={() => { setTab(hit.tab); closeSearch(); setFocusLabel(t(hit.label)); }}>
-        <strong>{t(hit.label)}</strong><small>{tabs.find(([id]) => id === hit.tab)?.[1]}</small><ChevronRight size={16} aria-hidden="true" /></button></li>)}</ul>
+      {hits.length ? <ul aria-label={t("Treffer")}>{hits.map((hit) => <li key={`${hit.tab ?? hit.widget}:${hit.label}`}><button onClick={() => choose(hit)}>
+        <strong>{t(hit.label)}</strong><small>{where(hit)}</small><ChevronRight size={16} aria-hidden="true" /></button></li>)}</ul>
         : <p className="muted">{t("Nichts gefunden. Ein anderes Wort probieren, etwa „Farbe“ statt „Theme“.")}</p>}
     </div>}
   </div>;
@@ -610,7 +629,8 @@ export function SettingsDialog({
           )}
           {current === "shortcuts" && <ShortcutSettings />}
           {current === "weather" && <WeatherLocation />}
-          {current === "automation" && <ModeSettings />}
+          {current === "automation" && <><ModeSettings /><div className="section-divider" /><AudioProfilesSettings /></>}
+          {current === "agents" && <AgentSettings />}
           {current === "ha" && (
             <>
               <h3>{t("Nur die Meldungen, die zählen")}</h3>

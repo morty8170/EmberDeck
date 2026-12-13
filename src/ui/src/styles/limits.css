@@ -5,8 +5,8 @@
 .app .limits-agent { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; border-radius: 16px; background: #ffffff07; border: 1px solid #ffffff10; }
 .app .limits-agent h4 { margin: 0; text-align: center; font-size: calc(clamp(13px, 3.6cqw, 20px) * var(--font-scale)); font-weight: 650; color: #f1e6e1; white-space: nowrap; }
 .app .limits-gauges { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; }
-.app .limit-gauge { --ring: clamp(44px, min(calc((100cqw - 44px) / 4 - 18px), calc(100cqh - 160px)), 120px); min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.app .limits-widget.single .limit-gauge { --ring: clamp(44px, min(calc((100cqw - 64px) / 2 - 8px), calc(100cqh - 160px)), 150px); }
+.app .limit-gauge { --ring: clamp(44px, min(calc((100cqw - 44px) / 4 - 18px), calc(100cqh - 160px - var(--limits-note, 0px))), 120px); min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.app .limits-widget.single .limit-gauge { --ring: clamp(44px, min(calc((100cqw - 64px) / 2 - 8px), calc(100cqh - 160px - var(--limits-note, 0px))), 150px); }
 .app .limit-ring { position: relative; width: var(--ring); height: var(--ring); flex-shrink: 0; }
 .app .limit-ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
 .app .limit-ring .track { stroke: #ffffff17; }
@@ -30,10 +30,37 @@
 .app .limits-agent.stale :is(.limit-ring strong, .limit-text > span), .development-limits.stale .limit-value, .agent-card-limits.stale :is(.limit-ring strong, .limit-text > span) { color: var(--muted); }
 .app .limits-age { position: absolute; top: 4px; right: 10px; line-height: 1.2; color: var(--muted); white-space: nowrap; pointer-events: none; }
 .development-limits .limits-age { top: 1px; right: 0; }
+/* Claude limits with the automatic refresh off: one line under the rings that leads to the switch in the settings
+   ("Stand 14:05 · automatische Aktualisierung aus"; narrow columns say "Automatik aus" and keep the time in the
+   corner). Every ring of the card leaves room for it, the gap above it and a little air (--limits-note), so both
+   agents keep the same size. */
+.app .limits-widget.limits-note { --limits-note: 52px; }
+/* A block (not the flex of .text-button), so a line that is still too long ends in "…" instead of being cut off. */
+.app .limits-auto-note { display: block; flex: 0 0 auto; align-self: stretch; min-height: 40px; padding: 0; line-height: 40px; text-align: center; font-size: max(12px, calc(12px * var(--font-scale))); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .limits-note-short { display: none; }
+@container deck-widget (max-width: 639px) {
+  .app .limits-widget:not(.single) .limits-note-long { display: none; }
+  .app .limits-widget:not(.single) .limits-note-short { display: inline; }
+}
+@container deck-widget (max-width: 339px) {
+  .app .limits-widget.single .limits-note-long { display: none; }
+  .app .limits-widget.single .limits-note-short { display: inline; }
+}
+/* The narrowest columns (3 cells, two agents): the short line in two rows instead of cutting "aus" off. */
+@container deck-widget (max-width: 320px) {
+  .app .limits-widget:not(.single) .limits-auto-note { display: grid; place-items: center; white-space: normal; line-height: 1.2; }
+}
+/* The long line names the time itself: no second time in the corner. */
+@container deck-widget (min-width: 640px) and (min-height: 230px) {
+  .app .limits-widget:not(.single) .limits-agent:has(> .limits-auto-note) > .limits-age { display: none; }
+}
+@container deck-widget (min-width: 340px) and (min-height: 230px) {
+  .app .limits-widget.single .limits-agent:has(> .limits-auto-note) > .limits-age { display: none; }
+}
 /* Tall and narrow: agents stacked. */
 @container deck-widget (max-aspect-ratio: 1/1) {
   .app .limits-widget { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); }
-  .app .limit-gauge { --ring: clamp(28px, min(calc((100cqw - 64px) / 2 - 8px), calc((100cqh - 66px) / 2 - 108px)), 120px); }
+  .app .limit-gauge { --ring: clamp(28px, min(calc((100cqw - 64px) / 2 - 8px), calc((100cqh - 66px) / 2 - 108px - var(--limits-note, 0px))), 120px); }
 }
 /* Flat cards: one row per agent, the text beside the ring. */
 @container deck-widget (max-height: 229px) {
@@ -41,6 +68,8 @@
   .app .limits-agent { flex-direction: row; align-items: center; gap: 12px; padding: 5px 12px; }
   .app .limits-agent h4 { flex: 0 0 auto; width: 3.4em; text-align: left; }
   .app .limits-agent .limits-age { display: none; }
+  /* No room under the rings: the note stays in the card's accessible name and tooltip. */
+  .app .limits-agent .limits-auto-note { display: none; }
   .app .limits-gauges { flex: 1 1 auto; height: 100%; grid-template-columns: repeat(2, minmax(0, 240px)); justify-content: start; column-gap: 24px; }
   .app .limit-gauge { --ring: clamp(28px, calc((100cqh - 64px) / 2 - 10px), 76px); flex-direction: row; justify-content: flex-start; gap: 10px; }
   .app .limits-widget.single .limit-gauge { --ring: clamp(28px, calc(100cqh - 84px), 96px); }
@@ -66,8 +95,11 @@
 /* Where room runs out: reset times go first, then the labels (agent and value always stay). */
 @container deck-widget (max-aspect-ratio: 1/1) and (max-height: 360px) {
   .app .limit-text small { display: none; }
+  /* Stacked and low: the note goes too (it stays in the accessible name and tooltip). */
+  .app .limits-agent .limits-auto-note { display: none; }
+  .app .limits-widget.limits-note { --limits-note: 0px; }
   .app .limits-agent { padding: 6px 8px; gap: 4px; }
-  .app .limit-gauge { --ring: clamp(28px, min(calc((100cqw - 64px) / 2 - 8px), calc((100cqh - 66px) / 2 - 72px)), 120px); gap: 4px; }
+  .app .limit-gauge { --ring: clamp(28px, min(calc((100cqw - 64px) / 2 - 8px), calc((100cqh - 66px) / 2 - 72px - var(--limits-note, 0px))), 120px); gap: 4px; }
 }
 @container deck-widget (max-height: 229px) and (max-width: 300px) {
   .app .limit-text small { display: none; }

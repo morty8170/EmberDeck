@@ -315,7 +315,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 3;
+export const profileSchema = 4;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -323,7 +323,19 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // Reduced motion became the default after 0.26.0: switched on once for every existing profile; switched off
   // afterwards, it stays off (the schema number is the marker).
   [3, (profile) => { profile.settings.reducedMotion = true; }],
+  // 0.26.0 made the automatic refresh of the Claude limits opt-in without saying so: a profile saved by 0.26.0 or
+  // earlier that never chose gets a one-time card about it (shown only once Claude Code is signed in).
+  [4, (profile) => { if (claudeLimitsNoticeDue(profile)) profile.settings.onboarding = { ...profile.settings.onboarding, claudeLimitsNotice: true }; }],
 ];
+/** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
+ * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
+ * profile made by a later version has a later stamp and never gets it. */
+export function claudeLimitsNoticeDue(profile: Profile): boolean {
+  const s = profile.settings;
+  const fromBefore = !s.savedBy || compareVersions(s.savedBy, "0.26.0") <= 0;
+  const setupRunning = s.onboarding?.step !== undefined && !s.onboarding.setup;
+  return fromBefore && !setupRunning && s.claudeLimitsAuto === undefined;
+}
 /** A weather place has been chosen (search or coordinates); 0/0 is the default of a profile that has none. */
 export const placeChosen = (w: { latitude: number; longitude: number }) => w.latitude !== 0 || w.longitude !== 0;
 function migrateSaved(profile: Profile): Profile {

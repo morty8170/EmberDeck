@@ -5,6 +5,7 @@ import { newWidget, uid } from "../profile";
 import { notCoarse } from "../layoutEdit";
 import { interests, type Interest, type Page, type Profile, type Snapshot, type Widget, type WidgetConfig, type WidgetKind } from "../types";
 import { labels, localize, msg, t } from "../i18n";
+import { codexConnected } from "../agentStatus";
 
 export { interests, type Interest };
 export const interestLabels: Record<Interest, { name: string; detail: string }> = {
@@ -140,7 +141,7 @@ export function capabilitiesFrom(snapshot: CapabilitySource, settings: Profile["
   const caps = new Set<Capability>();
   if (snapshot.haStatus === "Verbunden") caps.add("ha");
   if (settings.weather?.enabled) caps.add("weather");
-  if (snapshot.codex?.status === "Verbunden") caps.add("codex");
+  if (codexConnected(snapshot.codex?.status)) caps.add("codex");
   if (snapshot.claude?.installed) caps.add("claude");
   if (snapshot.discord?.ready) caps.add("discord");
   return caps;

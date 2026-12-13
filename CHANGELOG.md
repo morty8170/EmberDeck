@@ -19,6 +19,7 @@ behaviour; a patch version (0.x.y) only fixes things.
   Themes**, or pick a level under **Animations** in the setup. Switched off, it stays off.
 - With reduced motion, buttons light up while pressed instead of shrinking, and Standby still moves its content a few
   pixels every minute against burn-in (it jumps instead of gliding).
+- **Settings → Automatic modes** opens your **Audio profiles**, and **Settings → Integrations** the **Game library**.
 
 ### Fixed
 
@@ -31,6 +32,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   brightness you changed yourself in the meantime stays. The choice **Do not change** is now called **As before**.
 - **CPU temperature:** an impossible value (0 °C or below, above 125 °C), also from the EmberDeck service, now shows as
   missing with its reason instead of "0 °C"; the first Ryzen X models show the die temperature instead of Tctl.
+- Options only found in the AI Center are also under **Settings → AI agents** (optional Claude Code), found by search.
+- The settings search finds options of single cards and opens that card's settings; card style, fonts and menu bar
+  hits open the right section again.
+- Claude limits (optional Claude Code): the widget and the AI Center say when the automatic refresh is off, with a
+  way to switch it on; profiles from before 0.26.0 get a one-time card about it. It stays off by default.
+- **Help & info** and the setup showed a paused Codex (optional) as not connected while the AI Center showed it ready.
 
 ## [0.26.0] - 2026-12-12
 

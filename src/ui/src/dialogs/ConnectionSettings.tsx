@@ -1,7 +1,7 @@
 // Connections in the settings: SteamGridDB and the own Discord application (its fields are also a step of the first-run
 // setup), and the weather place (also in the setup).
 import { useEffect, useState } from "react";
-import { BookOpen, LoaderCircle } from "lucide-react";
+import { BookOpen, Gamepad2, LoaderCircle } from "lucide-react";
 import type { Place } from "../types";
 import type { CommandArgs, SettingsRead } from "../commands";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
@@ -11,6 +11,7 @@ import { useDemand } from "../featureHooks";
 import { t } from "../i18n";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { ConnectedBanner, SavedSecret, SecretField } from "../ServiceStatus";
+import { GamesLibraryDialog } from "../GamesLibrary";
 import { ChoiceChips, Toggle } from "./controls";
 
 type IntegrationStatus = SettingsRead["integrations"];
@@ -21,7 +22,9 @@ export function IntegrationSettings() {
   const snapshot = useSnapshotOf("discord");
   const [status, setStatus] = useState<IntegrationStatus>();
   const [busy, setBusy] = useState(false);
-  const discordUser = snapshot.discord?.ready ? (snapshot.discord.user as { global_name?: string; username?: string } | undefined) : undefined;
+  // The game library (favourites, hidden or renamed games, games added by hand) is the same one the Gaming view opens.
+  const [library, setLibrary] = useState(false);
+  const discordUser =snapshot.discord?.ready ? (snapshot.discord.user as { global_name?: string; username?: string } | undefined) : undefined;
   useEffect(() => {
     void run("settings.read").then(result => setStatus(result?.integrations));
   }, [run]);
@@ -46,6 +49,8 @@ export function IntegrationSettings() {
         onSave={(apiKey) => void save({ apiKey }, t("SteamGridDB-Schlüssel gespeichert."), games => setStatus(s => s && { ...s, games }))}
         onRemove={() => void save({ remove: true }, t("SteamGridDB-Schlüssel entfernt."), games => setStatus(s => s && { ...s, games }))} />
     </>}
+    <button className="secondary-button" onClick={() => setLibrary(true)}><Gamepad2 size={16} /><span>{t("Spielebibliothek öffnen")}</span></button>
+    {library && <GamesLibraryDialog onClose={() => setLibrary(false)} />}
     <div className="section-divider" />
     <h3>{t("Discord-Anwendung")}</h3>
     {snapshot.discord?.ready && <ConnectedBanner title={t("Discord ist verbunden")} detail={discordUser ? t("Angemeldet als {name}", { name: discordUser.global_name ?? discordUser.username ?? "" }) : undefined} />}

@@ -17,6 +17,7 @@ import { applyPreset, capabilitiesFrom, capabilityKeys, capabilityLabels, combin
 import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
 import { UpdateModeChoice } from "./Updates";
 import { touchMapping } from "../touchMapping";
+import { codexConnected } from "../agentStatus";
 import { useRadioGroup } from "../radioGroup";
 import { isTopOverlay, keepTabInside, registerOverlay } from "../overlayStack";
 import { languages, msg, t } from "../i18n";
@@ -369,7 +370,7 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
   const cards: ReactNode[] = [];
   if (wants("smarthome", "ha")) cards.push(<HomeAssistantCard key="ha" />);
   if (wants("ai", "codex", "claude")) cards.push(<StatusCard key="ai" icon={Bot} title={t("KI-Center")} lines={[
-    [snapshot.codex.status === "Verbunden", snapshot.codex.status === "Verbunden" ? t("Codex ist verbunden.") : t("Codex nicht gefunden: Codex CLI installieren und anmelden, EmberDeck verbindet sich dann selbst.")],
+    [codexConnected(snapshot.codex.status), codexConnected(snapshot.codex.status) ? t("Codex ist verbunden.") : t("Codex nicht gefunden: Codex CLI installieren und anmelden, EmberDeck verbindet sich dann selbst.")],
     [!!snapshot.claude.installed, snapshot.claude.installed ? t("Claude Code ist installiert.") : t("Claude Code nicht gefunden: nach der Installation erscheint es hier automatisch.")],
   ]} />);
   if (wants("communication", "discord")) cards.push(<DiscordCard key="discord" />);

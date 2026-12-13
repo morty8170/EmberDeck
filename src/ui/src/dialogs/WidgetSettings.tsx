@@ -26,6 +26,14 @@ import { FeatureSettings } from "../FeatureSettings";
 import { Dialog } from "./Dialog";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
 import { useRaster } from "./raster";
+import { highlightLabel } from "./searchHit";
+
+/** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
+ * each card keeps for itself). Detail: { id, focus }. */
+export const openWidgetSettingsEvent = "emberdeck:open-widget-settings";
+export function openWidgetSettings(id: string, focus: string) {
+  window.dispatchEvent(new CustomEvent<{ id: string; focus: string }>(openWidgetSettingsEvent, { detail: { id, focus } }));
+}
 
 /** Letters of the OLED emergency hotkey (Ctrl + Alt + Shift + letter). */
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
@@ -36,6 +44,7 @@ export function WidgetSettings({
   widget,
   onClose,
   onPage,
+  focus = "",
 }: {
   mode: Mode;
   pageId: string;
@@ -43,7 +52,14 @@ export function WidgetSettings({
   onClose: () => void;
   /** Shows the page with this index (after the widget was moved there). */
   onPage?: (index: number) => void;
+  /** Label of an option to scroll to and mark once (opened from the settings search). */
+  focus?: string;
 }) {
+  useEffect(() => {
+    if (!focus) return;
+    const timer = window.setTimeout(() => highlightLabel(document.querySelector(".widget-settings-dialog"), focus), 120);
+    return () => window.clearTimeout(timer);
+  }, [focus]);
   const { update, toast, run } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "oledActive", "sensors");
@@ -158,6 +174,7 @@ export function WidgetSettings({
       title={t("{name} einstellen", { name: spec.name })}
       subtitle={t("Diese Einstellungen gelten nur für diese Widget-Instanz.")}
       onClose={onClose}
+      className="widget-settings-dialog"
     >
       {widget.kind === "controls" && <div className="field">
         <span className="field-label">{t("Kacheln")}</span>

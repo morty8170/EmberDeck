@@ -1,7 +1,8 @@
 // Requests from anywhere in the interface that reach App as window events: slider and particle previews from the theme
-// settings, a settings section or a guide page to open.
+// settings, a settings section, a card's settings or a guide page to open.
 import { useEffect, useEffectEvent, useState } from "react";
 import { backgroundPreviewEvent, type BackgroundPreview } from "../dialogs";
+import { openWidgetSettingsEvent } from "../dialogs/WidgetSettings";
 import { openGuideEvent, type GuidePageTopic } from "../GuidePage";
 import { openSettingsEvent } from "../IntegrationGuide";
 import { particlePreviewEvent } from "../ThemeSettings";
@@ -45,4 +46,12 @@ export function useGuideRequest() {
 /** Widgets and dialogs ask for a settings section (e.g. the Home Assistant guide) through a window event. */
 export function useSettingsRequest(openSettings: (tab: string) => void) {
   useWindowEvent<unknown>(openSettingsEvent, (tab) => { if (typeof tab === "string") openSettings(tab); });
+}
+
+/** The settings search asks for the settings of one card (an option each card keeps for itself), with the label to mark. */
+export function useWidgetSettingsRequest(open: (id: string, focus: string) => void) {
+  useWindowEvent<unknown>(openWidgetSettingsEvent, (detail) => {
+    const { id, focus } = (detail ?? {}) as { id?: unknown; focus?: unknown };
+    if (typeof id === "string" && id) open(id, typeof focus === "string" ? focus : "");
+  });
 }

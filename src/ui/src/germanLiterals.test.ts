@@ -21,6 +21,7 @@ const allowed: [string, RegExp][] = [
   ["settingsSearch.ts", /./], // search words in both languages
   ["search.ts", /./], // synonyms of the forgiving search in both languages
   ["security.ts", /^(Windows hat den Programmstart|Update nicht installiert)/], // host texts compared as they are
+  ["agentStatus.ts", /^Bereit \(pausiert\)$/], // Codex status as the host sends it (compared, shown through t())
   ["tourChapters.ts", /aria-label=/], // tour targets select German aria-labels (the tour translates them)
 ];
 

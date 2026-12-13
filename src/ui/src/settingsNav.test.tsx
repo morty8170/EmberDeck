@@ -75,7 +75,7 @@ describe("settings sections", () => {
       "# Aussehen", "themes", "appearance", "background",
       "# Dashboard", "layouts", "pages", "navigation", "shortcuts",
       "# System", "display", "hotkeys", "automation",
-      "# Verbindungen", "integrations", "ha", "weather", "notifications",
+      "# Verbindungen", "integrations", "agents", "ha", "weather", "notifications",
       "# Hilfe & Sicherheit", "security", "help",
     ]);
   });
