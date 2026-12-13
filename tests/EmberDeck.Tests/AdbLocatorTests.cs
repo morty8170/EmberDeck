@@ -12,7 +12,15 @@ public class AdbLocatorTests
         public Dictionary<string, string> Files = new(StringComparer.OrdinalIgnoreCase);
         public string? GetVariable(string name) => Vars.GetValueOrDefault(name);
         public bool FileExists(string path) => Files.ContainsKey(path);
-        public Stream OpenRead(string path) => new MemoryStream(Encoding.UTF8.GetBytes(Files[path]));
+        public int Open;
+        public int OpenAtStart = -1;
+        public System.Diagnostics.ProcessStartInfo? Started;
+        public Stream OpenRead(string path) { Open++; return new Counting(Encoding.UTF8.GetBytes(Files[path]), this); }
+        public System.Diagnostics.Process? Start(System.Diagnostics.ProcessStartInfo info) { Started = info; OpenAtStart = Open; return null; }
+        private sealed class Counting(byte[] b, FakeEnv env) : MemoryStream(b)
+        {
+            protected override void Dispose(bool disposing) { if (disposing && CanRead) env.Open--; base.Dispose(disposing); }
+        }
         public IEnumerable<KeyValuePair<string, string?>> Variables() => Vars.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value));
     }
 
@@ -66,7 +74,63 @@ public class AdbLocatorTests
         Assert.Equal("AdbWinApi.dll", lookup.ChangedFile);
 
         var tool = new AdbTool(Path.Combine(Folder, "adb.exe"), Folder, AdbSource.Chosen);
-        Assert.Throws<InvalidOperationException>(() => locator.StartInfo(tool, ["devices"], choice));
+        Assert.Throws<InvalidOperationException>(() => locator.Start(tool, ["devices"], choice));
+        Assert.Null(env.Started);
+        Assert.Equal(0, env.Open);
+    }
+
+    [Fact]
+    public void Dll_appearing_after_choose_counts_as_changed()
+    {
+        var env = new FakeEnv();
+        env.Files[Path.Combine(Folder, "adb.exe")] = "a";
+        var locator = new AdbLocator(env);
+        var choice = locator.Choose(Folder);
+        Assert.Single(choice.Sha256);
+        env.Files[Path.Combine(Folder, "AdbWinApi.dll")] = "planted";
+        Assert.True(locator.Find(choice).HashChanged);
+        var tool = new AdbTool(Path.Combine(Folder, "adb.exe"), Folder, AdbSource.Chosen);
+        Assert.Throws<InvalidOperationException>(() => locator.Start(tool, ["devices"], choice));
+    }
+
+    [Fact]
+    public void Chosen_source_without_a_choice_or_with_another_folder_is_refused()
+    {
+        var env = WithAdb();
+        var locator = new AdbLocator(env);
+        var choice = locator.Choose(Folder);
+        var tool = new AdbTool(Path.Combine(Folder, "adb.exe"), Folder, AdbSource.Chosen);
+        Assert.Throws<InvalidOperationException>(() => locator.Start(tool, ["devices"]));
+        var other = new AdbTool(@"C:\Other\adb.exe", @"C:\Other", AdbSource.Chosen);
+        Assert.Throws<InvalidOperationException>(() => locator.Start(other, ["devices"], choice));
+        Assert.Null(env.Started);
+    }
+
+    [Fact]
+    public void Changed_hash_falls_back_to_path_and_reports_it()
+    {
+        var env = WithAdb();
+        var locator = new AdbLocator(env);
+        var choice = locator.Choose(Folder);
+        env.Files[Path.Combine(Folder, "adb.exe")] = "tampered";
+        env.Vars["PATH"] = @"C:\Other";
+        env.Files[@"C:\Other\adb.exe"] = "z";
+        var lookup = locator.Find(choice);
+        Assert.Equal(AdbSource.Path, lookup.Tool!.Source);
+        Assert.True(lookup.HashChanged);
+        Assert.Equal("adb.exe", lookup.ChangedFile);
+    }
+
+    [Fact]
+    public void Handles_are_held_while_the_process_starts_and_released_after()
+    {
+        var env = WithAdb();
+        var locator = new AdbLocator(env);
+        var choice = locator.Choose(Folder);
+        Assert.Equal(0, env.Open);
+        locator.Start(locator.Find(choice).Tool!, ["devices"], choice);
+        Assert.Equal(3, env.OpenAtStart);
+        Assert.Equal(0, env.Open);
     }
 
     [Fact]
@@ -96,7 +160,8 @@ public class AdbLocatorTests
         env.Vars["SystemRoot"] = @"C:\Windows";
         var locator = new AdbLocator(env);
         var choice = locator.Choose(Folder);
-        var info = locator.StartInfo(locator.Find(choice).Tool!, ["devices"], choice);
+        locator.Start(locator.Find(choice).Tool!, ["devices"], choice);
+        var info = env.Started!;
 
         Assert.Equal(Path.Combine(Folder, "adb.exe"), info.FileName);
         Assert.False(info.UseShellExecute);
@@ -112,7 +177,7 @@ public class AdbLocatorTests
     {
         var locator = new AdbLocator(WithAdb());
         var tool = new AdbTool(Path.Combine(Folder, "adb.exe"), Folder, AdbSource.Path);
-        Assert.Throws<InvalidDataException>(() => locator.StartInfo(tool, [flag, "start-server"]));
-        _ = locator.StartInfo(tool, ["-s", "abc", "devices"]);
+        Assert.Throws<InvalidDataException>(() => locator.Start(tool, [flag, "start-server"]));
+        locator.Start(tool, ["-s", "abc", "devices"]);
     }
 }

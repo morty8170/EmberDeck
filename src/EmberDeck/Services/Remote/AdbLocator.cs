@@ -25,6 +25,7 @@ public interface IAdbEnvironment
     Stream OpenRead(string path);
     /// <summary>Current process environment (name, value).</summary>
     IEnumerable<KeyValuePair<string, string?>> Variables();
+    Process? Start(ProcessStartInfo info);
 }
 
 public sealed class SystemAdbEnvironment : IAdbEnvironment
@@ -32,6 +33,7 @@ public sealed class SystemAdbEnvironment : IAdbEnvironment
     public string? GetVariable(string name) => Environment.GetEnvironmentVariable(name);
     public bool FileExists(string path) => File.Exists(path);
     public Stream OpenRead(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+    public Process? Start(ProcessStartInfo info) => Process.Start(info);
     public IEnumerable<KeyValuePair<string, string?>> Variables() =>
         Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
             .Select(e => new KeyValuePair<string, string?>((string)e.Key, e.Value as string));
@@ -121,17 +123,46 @@ public sealed class AdbLocator(IAdbEnvironment? env = null)
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
-    /// <summary>Start info for adb: full path, no shell, scrubbed environment, working directory = adb's folder. Arguments
-    /// "-a" (and combined short flags containing it) are refused. A chosen tool is re-verified right before the start.</summary>
-    public ProcessStartInfo StartInfo(AdbTool tool, IEnumerable<string> arguments, AdbChoice? chosen = null)
+    /// <summary>The only way to start adb. adb.exe and the DLLs next to it are opened with FileShare.Read (no write, rename
+    /// or delete by anyone else), a chosen adb is verified against the remembered hashes from those very handles, the
+    /// process is started, and the handles are released only afterwards. A swap between check and start is therefore not
+    /// possible for the same user either. Throws InvalidOperationException when a chosen adb changed or was not confirmed.</summary>
+    public Process? Start(AdbTool tool, IEnumerable<string> arguments, AdbChoice? chosen = null)
     {
         var args = arguments.ToList();
         if (args.Any(IsListenAllFlag)) throw new InvalidDataException("adb darf nicht mit -a gestartet werden.");
-        if (tool.Source == AdbSource.Chosen)
+        var changed = new InvalidOperationException("adb hat sich geändert und muss neu bestätigt werden.");
+        var isChosen = tool.Source == AdbSource.Chosen;
+        if (isChosen && (chosen is null || !SamePath(chosen.Folder, tool.Folder) || !SamePath(Path.Combine(chosen.Folder, ExeName), tool.ExePath)))
+            throw changed;
+        var info = BuildStartInfo(tool, args);
+        var handles = new List<Stream>();
+        try
         {
-            if (chosen is null || Verify(chosen, out _) != AdbVerdict.Ok)
-                throw new InvalidOperationException("adb hat sich geändert und muss neu bestätigt werden.");
+            foreach (var name in Files)
+            {
+                var path = Path.Combine(tool.Folder, name);
+                var exists = _env.FileExists(path);
+                if (isChosen && exists != chosen!.Sha256.ContainsKey(name)) throw changed;
+                if (!exists) continue;
+                Stream handle;
+                try { handle = _env.OpenRead(path); }
+                catch (IOException) { throw changed; }
+                handles.Add(handle);
+                if (isChosen && !string.Equals(Convert.ToHexStringLower(SHA256.HashData(handle)), chosen!.Sha256[name], StringComparison.OrdinalIgnoreCase))
+                    throw changed;
+            }
+            return _env.Start(info);
         }
+        finally { foreach (var h in handles) h.Dispose(); }
+    }
+
+    private static bool SamePath(string a, string b) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Start info for adb: full path, no shell, scrubbed environment, working directory = adb's folder.</summary>
+    private ProcessStartInfo BuildStartInfo(AdbTool tool, List<string> args)
+    {
         LauncherService.RequireDrivePath(tool.ExePath, "Programm");
         var info = new ProcessStartInfo(tool.ExePath)
         {

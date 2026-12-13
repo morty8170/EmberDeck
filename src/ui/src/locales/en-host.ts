@@ -269,6 +269,7 @@ export const enHost: Record<string, string> = {
   "{what}: nur vollständige Pfade auf einem Laufwerk sind erlaubt (keine Netzwerkadressen).": "{what}: only full paths on a drive are allowed (no network addresses).",
   "{what}: Laufwerk {root} ist nicht vorhanden.": "{what}: drive {root} does not exist.",
   "Aktion abgebrochen.": "Action cancelled.",
+  "In diesem Ordner liegt keine adb.exe.": "There is no adb.exe in this folder.",
   "adb darf nicht mit -a gestartet werden.": "adb must not be started with -a.",
   "adb hat sich geändert und muss neu bestätigt werden.": "adb has changed and must be confirmed again.",
   "Nur HTTP- und HTTPS-Webseiten sind erlaubt.": "Only HTTP and HTTPS web pages are allowed.",
