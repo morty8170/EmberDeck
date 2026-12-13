@@ -32,6 +32,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   padding: calc(var(--safe-top) + 18px) calc(var(--safe-right) + var(--device-shift-room-x))
     calc(var(--safe-bottom) + var(--device-shift-room-y)) calc(var(--safe-left) + var(--device-shift-room-x));
 }
+/* The burn-in shift: the workspace carries the cards, the page dots and the grid note with it. */
 .app[data-role="device"] .workspace { translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .3s; }
 .app[data-role="device"].reduce-motion .workspace { transition: none; }
 .app[data-role="device"] .page-dots { margin-bottom: 4px; }
@@ -80,15 +81,16 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .device-view-card .mode-card-body { flex: 1; min-height: 0; }
 
 /* Connection: a small dot top right, the chip for an unencrypted link, "Verbinde …" over old data, and a calm card
-   while the PC is away (it takes part in the burn-in shift). */
+   while the PC is away. Everything that stays on screen for long takes part in the burn-in shift. */
 .remote-status { position: fixed; top: calc(var(--safe-top) + 2px); right: calc(var(--safe-right) + 10px); z-index: var(--z-banner);
-  display: flex; align-items: center; gap: 6px; pointer-events: none; }
+  display: flex; align-items: center; gap: 6px; pointer-events: none;
+  translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
 .remote-dot { width: 8px; height: 8px; border-radius: 50%; background: #4fbf7a; box-shadow: 0 0 0 2px #0006; }
 .remote-status[data-state="connecting"] .remote-dot { background: #e3b341; }
 .remote-status[data-state="closed"] .remote-dot, .remote-status[data-state="unpaired"] .remote-dot { background: #8a8f9a; }
 .remote-status[data-state="outdated"] .remote-dot { background: var(--accent); }
 .remote-chip { padding: 0 7px; border-radius: 999px; background: #0008; color: #c9ced8; font-size: 10px; line-height: 14px; letter-spacing: .01em; }
-.remote-banner { position: fixed; top: calc(var(--safe-top) + 22px); left: 50%; translate: -50% 0; z-index: var(--z-system); margin: 0;
+.remote-banner { position: fixed; top: calc(var(--safe-top) + 22px); left: 50%; translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); z-index: var(--z-system); margin: 0;
   display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #1b1c22; border: 1px solid #ffffff1f;
   color: #e8eaef; font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 16px #0006; }
 .remote-overlay { position: fixed; inset: 0; z-index: var(--z-system); display: grid; place-items: center; padding: 24px; background: #101114; }
@@ -99,6 +101,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-card > svg { color: var(--accent); }
 .remote-card strong { font-size: calc(18px * var(--font-scale)); font-weight: 500; }
 .remote-card p { margin: 0; color: #a4a8b2; }
+.remote-card .remote-card-hint { color: #d8dce4; font-size: calc(14px * var(--font-scale)); }
 
 /* Pairing. */
 .remote-pair { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;

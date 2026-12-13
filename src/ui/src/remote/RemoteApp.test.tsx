@@ -16,7 +16,7 @@ import { RemoteApp } from "./RemoteApp";
 
 function fakeLink(patch: Partial<LinkState>): RemoteLink {
   const state = { role: "remote", state: "closed", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false,
-    lastConnected: null, everOpen: false, attemptsFailed: 1, identify: null, ...patch } as LinkState;
+    lastConnected: null, everOpen: false, attemptsFailed: 2, awaySince: null, identify: null, ...patch } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: vi.fn() };
 }
 const device = { platform: "iphone" as const, form: "phone" as const, standalone: true };
@@ -48,8 +48,13 @@ describe("phone page around the dashboard", () => {
     expect(rule(".remote-overlay")).toContain("z-index: var(--z-system)");
     expect(rule(".remote-dim")).toMatch(/z-index: calc\(var\(--z-system\) \+ 1\).*keep-color/);
     expect(rule(".remote-saver")).toMatch(/z-index: calc\(var\(--z-system\) \+ 2\).*keep-color/);
-    // The card moves with the burn-in shift.
+    // The card moves with the burn-in shift, and so do the dot, the chip and the banner (finding B-5; the page dots and
+    // the grid note sit inside the shifted workspace).
     expect(rule(".remote-card")).toContain("translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
+    expect(rule(".remote-status")).toContain("translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
+    expect(rule(".remote-banner")).toContain("translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px)");
+    // Under the card nothing of the dashboard can be reached (finding B-9).
+    expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(true);
     expect(document.querySelector<HTMLElement>(".remote-standby")!.style.getPropertyValue("--device-shift-x")).toMatch(/^-?\d+px$/);
   });
 
@@ -57,6 +62,8 @@ describe("phone page around the dashboard", () => {
     await render(<RemoteApp link={fakeLink({ state: "open", everOpen: true, attemptsFailed: 0 })} pairSecret={null} device={device} />);
     const opener = [...document.querySelectorAll("button")].find((b) => b.textContent === "Dieses Gerät");
     expect(opener).toBeDefined();
+    // Connected: nothing covers the dashboard.
+    expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(false);
     expect(rule(".remote-sheet-open:not(:focus-visible)")).toContain("clip-path: inset(50%)");
   });
 });

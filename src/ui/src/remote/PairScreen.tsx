@@ -44,12 +44,22 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable
     link.pair(qrSecret, name.trim().slice(0, NAME_MAX) || t("Mein Gerät"));
   }, [cable, qrSecret, link, name, onSecretUsed]);
   if (needsHomeScreen(device) && !guideDone) return <HomeScreenGuide onContinue={() => setGuideDone(true)} />;
-  if (state?.pairing) return <main className="remote-pair" aria-busy={!state.compare}>
+  // No endless spinner: the PC runs another version (reload first), or it did not answer an attempt (asleep, not reachable).
+  const stuck = state?.pairing && !state.compare
+    ? state.state === "outdated" ? "outdated" : state.state === "closed" && state.attemptsFailed > 0 ? "noAnswer" : null
+    : null;
+  if (state?.pairing) return <main className="remote-pair" aria-busy={!state.compare && !stuck}>
     <BrandMark size={44} />
     {state.compare ? <>
       <h1>{t("Vergleichscode")}</h1>
       <p className="remote-compare" aria-label={state.compare.split("").join(" ")}>{state.compare.slice(0, 3)} {state.compare.slice(3)}</p>
       <p>{t("Zeigt der PC dieselben Ziffern? Dann bestätige die Kopplung dort.")}</p>
+    </> : stuck === "outdated" ? <>
+      <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("EmberDeck auf dem PC wurde aktualisiert. Bitte diese Seite neu laden und dann koppeln.")}</p>
+      <button className="primary-button" onClick={() => location.reload()}>{t("Neu laden")}</button>
+    </> : stuck === "noAnswer" ? <>
+      <LoaderCircle size={28} className="spin" aria-hidden="true" />
+      <p className="remote-pair-problem" role="alert"><TriangleAlert size={17} aria-hidden="true" />{t("Der PC antwortet gerade nicht. Ist er wach, läuft EmberDeck dort und ist das Koppeln noch geöffnet?")}</p>
     </> : <>
       <LoaderCircle size={28} className="spin" aria-hidden="true" />
       <p>{t("Verbinde mit dem PC …")}</p>

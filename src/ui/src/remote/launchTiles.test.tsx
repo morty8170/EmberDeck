@@ -23,7 +23,7 @@ const sent: HostRequest[] = [];
 let reply: (data: unknown) => void = () => undefined;
 function fakeLink(secure: boolean | null, tier: RemoteTierName | null): RemoteLink {
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
-    scopes: ["system", "media", "games"], secure, tier, lastConnected: null, everOpen: true, attemptsFailed: 0, identify: null } as LinkState;
+    scopes: ["system", "media", "games"], secure, tier, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
 const widget = (kind: WidgetKind): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config: {} });

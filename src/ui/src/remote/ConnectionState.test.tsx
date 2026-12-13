@@ -4,14 +4,14 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "../test/dom";
-import { ConnectionState, RELOAD_SECONDS } from "./ConnectionState";
+import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS } from "./ConnectionState";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RELOAD_KEY } from "./reloadGuard";
 import { RemoteLinkContext } from "./useLink";
 
 function linkWith(patch: Partial<LinkState>): RemoteLink {
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false,
-    lastConnected: null, everOpen: true, attemptsFailed: 0, identify: null, ...patch } as LinkState;
+    lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null, ...patch } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
 const show = (patch: Partial<LinkState>, reload = vi.fn()) =>
@@ -40,17 +40,52 @@ describe("connection state on a phone", () => {
     }
   });
 
-  it("says calmly that the PC sleeps only after an attempt failed, with the time of the last connection", async () => {
-    await show({ state: "connecting", everOpen: true, attemptsFailed: 1, lastConnected: new Date(2026, 11, 13, 22, 14).getTime() });
+  it("says calmly that the PC sleeps only after two failed attempts or 10 s away, with the time of the last connection", async () => {
+    const lastConnected = new Date(2026, 11, 13, 22, 14).getTime();
+    // One failed attempt (the HTTP fallback may mend it at once): still only the banner (finding B-1).
+    await show({ state: "connecting", everOpen: true, attemptsFailed: 1, awaySince: Date.now(), lastConnected });
+    expect(overlayText()).toBeNull();
+    expect(document.querySelector(".remote-banner")?.textContent).toBe("Verbinde … · Daten von 22:14");
+    cleanup();
+    await show({ state: "connecting", everOpen: true, attemptsFailed: 2, awaySince: Date.now(), lastConnected });
     expect(overlayText()).toContain("PC schläft oder ist aus · zuletzt verbunden 22:14");
     expect(document.querySelector(".remote-banner")).toBeNull();
     cleanup();
-    // Never connected since the page loaded: Verbinde …, after a failed attempt the PC sleeps.
-    await show({ state: "connecting", everOpen: false });
+    // Away for 10 s without a counted attempt (the check after the lock screen and a hanging retry): now it sleeps.
+    await show({ state: "connecting", everOpen: true, attemptsFailed: 0, awaySince: Date.now(), lastConnected });
+    expect(overlayText()).toBeNull();
+    await later(ASLEEP_AFTER_MS + 100);
+    expect(overlayText()).toContain("PC schläft oder ist aus");
+    cleanup();
+    // Never connected since the page loaded: Verbinde …, after two failed attempts the PC sleeps.
+    await show({ state: "connecting", everOpen: false, awaySince: Date.now() });
     expect(overlayText()).toContain("Verbinde …");
     cleanup();
-    await show({ state: "closed", everOpen: false, attemptsFailed: 1 });
+    await show({ state: "closed", everOpen: false, attemptsFailed: 2, awaySince: Date.now() });
     expect(overlayText()).toContain("PC schläft oder ist aus");
+  });
+
+  it("asks after a while whether the PC has a new address and keeps the device sheet in reach", async () => {
+    // Finding B-2: a PC on a new address is never found again by this page; the card says what to do.
+    const hint = "Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).";
+    const onSheet = vi.fn();
+    const at = Date.now();
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "closed", everOpen: true, attemptsFailed: 2, awaySince: at })}><ConnectionState onSheet={onSheet} /></RemoteLinkContext.Provider>);
+    expect(overlayText()).toContain("PC schläft oder ist aus");
+    expect(overlayText()).not.toContain(hint);
+    await later(NEW_ADDRESS_AFTER_MS + 100);
+    expect(overlayText()).toContain(hint);
+    const sheet = [...document.querySelectorAll<HTMLButtonElement>(".remote-overlay button")].find((b) => b.textContent === "Dieses Gerät")!;
+    sheet.click();
+    expect(onSheet).toHaveBeenCalledTimes(1);
+    cleanup();
+    // After several failed attempts as well; while the sheet is open, no card covers it.
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "closed", everOpen: true, attemptsFailed: NEW_ADDRESS_ATTEMPTS, awaySince: Date.now() })}><ConnectionState onSheet={onSheet} /></RemoteLinkContext.Provider>);
+    expect(overlayText()).toContain(hint);
+    cleanup();
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "closed", everOpen: true, attemptsFailed: NEW_ADDRESS_ATTEMPTS, awaySince: Date.now() })}><ConnectionState onSheet={onSheet} sheetOpen /></RemoteLinkContext.Provider>);
+    expect(overlayText()).toBeNull();
+    expect(document.querySelector(".remote-dot")).not.toBeNull();
   });
 
   it("reloads after an update with a countdown, at most twice a minute", async () => {

@@ -5,7 +5,7 @@ import { authMac, commandMac, fromB64u, sessionKey } from "./protocol";
 import vector from "./protocol-vector-v1.json";
 import type { TransportState } from "../transportTypes";
 import type { SocketLike } from "./socketTransport";
-import { createDeviceTransport, httpBase, httpTransport, type ReaderLike, type ResponseLike } from "./httpTransport";
+import { createDeviceTransport, httpBase, httpTransport, MAX_QUEUED, SHORT_SESSION_MS, type ReaderLike, type ResponseLike } from "./httpTransport";
 
 const K = fromB64u(vector.deviceKey);
 const creds = { device: "dev-1", key: vector.deviceKey };
@@ -622,6 +622,46 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     expect(t.kind).toBe("socket");
     signInSocket(FakeSocket.all[2]);
     expect(host.seen).toHaveLength(0);
+    t.close();
+  });
+
+  it("tries HTTP beside a socket whose sessions end soon after they open, twice in a row", async () => {
+    // Finding B-3: the socket opens and drops again about a second later, again and again: each open used to reset the
+    // count, so HTTP was never tried. A session shorter than SHORT_SESSION_MS counts like a failed connect.
+    const host = new FakeHost();
+    const t = start(host);
+    await settle();
+    signInSocket(FakeSocket.all[0]);
+    vi.advanceTimersByTime(1000);
+    FakeSocket.all[0].serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    await settle();
+    expect(host.tries).toBe(0);
+    signInSocket(FakeSocket.all[1]);
+    vi.advanceTimersByTime(SHORT_SESSION_MS - 1);
+    FakeSocket.all[1].serverClose(1006);
+    await settle();
+    expect(t.kind).toBe("http");
+    expect(host.paths().slice(0, 3)).toEqual(["/api/session", "/api/auth", "/api/stream"]);
+    t.close();
+  });
+
+  it("drops what the bridge gave up on from the queue and never queues more than MAX_QUEUED calls", async () => {
+    // Finding B-4: calls made while no link is open wait, but not forever and not without end.
+    const host = new FakeHost();
+    host.reachable = false; // the socket stays in charge
+    const t = start(host);
+    await settle();
+    t.send({ id: "old", method: "media.state", args: {} });
+    vi.advanceTimersByTime(60_000); // the bridge gave up on it long ago (its timeout)
+    for (let i = 0; i < MAX_QUEUED + 6; i++) t.send({ id: `q${i}`, method: "media.state", args: {} });
+    signInSocket(FakeSocket.all.at(-1)!);
+    await settle();
+    const sent = FakeSocket.all.at(-1)!.sent.filter((f) => typeof f.method === "string").map((f) => f.id);
+    expect(sent).toHaveLength(MAX_QUEUED);
+    expect(sent).not.toContain("old");
+    expect(sent[0]).toBe("q6");
+    expect(sent.at(-1)).toBe(`q${MAX_QUEUED + 5}`);
     t.close();
   });
 

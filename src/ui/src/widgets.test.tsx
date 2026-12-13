@@ -25,6 +25,7 @@ vi.mock("./DeckContext", () => {
 });
 
 import { defaultProfile, newWidget } from "./profile";
+import { setTransport, webviewTransport } from "./transport";
 import { MediaWidget, WidgetContent } from "./widgets";
 import { AnalogClock } from "./AnalogClock";
 import { CustomWidgetView } from "./CustomWidget";
@@ -170,6 +171,23 @@ describe("media widget", () => {
     await render(<MediaWidget />);
     expect(text()).toContain("Keine Wiedergabe");
     expect(text()).toContain("Medienwiedergabe nicht verfügbar.");
+  });
+
+  it("offers the weather side only at the PC, never on a phone, tablet or in the preview", async () => {
+    // Finding B-7: the button changes the profile; a device shows the dashboard and never edits it.
+    const widget = newWidget("media");
+    setDeck({ snapshot: { ...emptySnapshot(), media: { available: false } } as Snapshot });
+    await render(<MediaWidget widget={widget} />);
+    expect(text()).toContain("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.");
+    for (const role of ["remote", "preview"] as const) {
+      setTransport(webviewTransport(), role);
+      try {
+        await render(<MediaWidget widget={{ ...widget }} />);
+        expect(text()).toContain("Keine Wiedergabe");
+        expect(text()).not.toContain("Wetter");
+        expect(container.querySelector(".media-weather-on")).toBeNull();
+      } finally { setTransport(webviewTransport(), "panel"); }
+    }
   });
 
   it("disables the controls the player does not offer", async () => {

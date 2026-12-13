@@ -1,9 +1,11 @@
 // The phone's link to the PC, said calmly: a small dot at the top (and the "Unverschlüsselt (WLAN)" chip over plain
 // HTTP); "Verbinde …" as a small banner as soon as a link that was there is being checked or rebuilt (back from the lock
 // screen, a dropped link; the dashboard marks its data as old meanwhile, RemoteApp.tsx); "PC schläft oder ist aus ·
-// zuletzt verbunden HH:MM" only after an attempt failed (the transport keeps trying, 5 s up to every 30 s, and at once
-// when the phone comes back to the front); after an EmberDeck update on the PC "EmberDeck wurde aktualisiert – lädt neu
-// in 5 s" (E23, at most two reloads a minute). A removed device is handled by the pairing screen.
+// zuletzt verbunden HH:MM" only after two failed attempts or ASLEEP_AFTER_MS without a link (the transport keeps trying,
+// 5 s up to every 30 s, and at once when the phone comes back to the front; one failed try that the HTTP fallback mends
+// at once says nothing); still away after NEW_ADDRESS_ATTEMPTS attempts or NEW_ADDRESS_AFTER_MS, the card asks whether
+// the PC has a new address and keeps the device sheet in reach; after an EmberDeck update on the PC "EmberDeck wurde
+// aktualisiert – lädt neu in 5 s" (E23, at most two reloads a minute). A removed device is handled by the pairing screen.
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { CloudOff, LoaderCircle, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
@@ -11,6 +13,23 @@ import { mayReload } from "./reloadGuard";
 import { useLinkState } from "./useLink";
 
 export const RELOAD_SECONDS = 5;
+/** Without a link for this long (or after two failed attempts), the PC counts as asleep or off. */
+export const ASLEEP_AFTER_MS = 10_000;
+/** Still away after this many failed attempts or this long: maybe the PC has a new address (pair again at the PC). */
+export const NEW_ADDRESS_ATTEMPTS = 4;
+export const NEW_ADDRESS_AFTER_MS = 180_000;
+const MARKS = [ASLEEP_AFTER_MS, NEW_ADDRESS_AFTER_MS];
+
+/** The time, renewed when the link has been away for each mark (so the cards appear without another change). */
+function useAwayClock(since: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since == null) return;
+    const timers = MARKS.map((mark) => since + mark - Date.now()).filter((ms) => ms > 0).map((ms) => window.setTimeout(() => setNow(Date.now()), ms + 20));
+    return () => { for (const timer of timers) window.clearTimeout(timer); };
+  }, [since]);
+  return now;
+}
 
 export const timeOf = (ms: number) => {
   const time = new Date(ms);
@@ -20,17 +39,35 @@ export const timeOf = (ms: number) => {
 function sessionStore(): Storage | undefined { try { return globalThis.sessionStorage; } catch { return undefined; } }
 const reloadPage = () => location.reload();
 
-export function ConnectionState({ reload = reloadPage }: { reload?: () => void }) {
+/** `onSheet`: opens the device sheet (kept in reach under a long-away card); `sheetOpen`: the sheet is open, so no card
+ * covers it; `onCover`: told whether a card covers the dashboard now (RemoteApp makes the dashboard inert meanwhile). */
+export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover }: {
+  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void;
+}) {
   const link = useLinkState();
-  if (!link || link.role !== "remote") return null;
-  const { state, everOpen, attemptsFailed, lastConnected } = link;
+  const away = link?.state === "connecting" || link?.state === "closed";
+  const now = useAwayClock(away ? link?.awaySince ?? null : null);
+  const remote = !!link && link.role === "remote";
+  const awaySince = link?.awaySince ?? null;
+  const attemptsFailed = link?.attemptsFailed ?? 0;
+  const awayFor = away && awaySince != null ? Math.max(0, now - awaySince) : 0;
+  const asleep = away && (attemptsFailed >= 2 || awayFor >= ASLEEP_AFTER_MS);
+  const newAddress = away && (attemptsFailed >= NEW_ADDRESS_ATTEMPTS || awayFor >= NEW_ADDRESS_AFTER_MS);
+  // A card (not the small banner) covers the dashboard: outdated, the PC away, or never connected yet.
+  const covers = remote && (link?.state === "outdated" || (!sheetOpen && (asleep || (away && !link?.everOpen))));
+  useEffect(() => { onCover?.(covers); }, [covers, onCover]);
+  if (!link || !remote) return null;
+  const { state, everOpen, lastConnected } = link;
   const label = state === "open" ? t("Mit dem PC verbunden") : state === "outdated" ? t("EmberDeck wurde aktualisiert") : t("Nicht mit dem PC verbunden");
-  const away = state === "connecting" || state === "closed";
   let notice: ReactNode = null;
   if (state === "outdated") notice = <Outdated reload={reload} />;
-  else if (away && attemptsFailed > 0) notice = <Card icon={<CloudOff size={34} strokeWidth={1.4} />} dim={everOpen}
+  else if (sheetOpen) notice = null;
+  else if (asleep) notice = <Card icon={<CloudOff size={34} strokeWidth={1.4} />} dim={everOpen}
     title={lastConnected ? t("PC schläft oder ist aus · zuletzt verbunden {time}", { time: timeOf(lastConnected) }) : t("PC schläft oder ist aus")}
-    detail={t("EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.")} />;
+    detail={t("EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.")}>
+    {newAddress && <p className="remote-card-hint">{t("Hat der PC eine neue Adresse? Dann am PC neu koppeln (Einstellungen → Handy & Tablet → Gerät koppeln).")}</p>}
+    {newAddress && onSheet && <button className="secondary-button" onClick={onSheet}>{t("Dieses Gerät")}</button>}
+  </Card>;
   else if (away && everOpen) notice = <p className="remote-banner" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />
     {lastConnected ? t("Verbinde … · Daten von {time}", { time: timeOf(lastConnected) }) : t("Verbinde …")}</p>;
   else if (away) notice = <Card icon={<LoaderCircle size={30} className="spin" />} title={t("Verbinde …")} />;
