@@ -56,6 +56,7 @@ import { useSetupRerun, useTour } from "./shell/useTour";
 import { usePages } from "./shell/usePages";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
 import { Dock } from "./shell/Dock";
+import { WindowGrip } from "./shell/WindowGrip";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -326,7 +327,8 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     >
       <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible} cover={mediaCover} scheme={scheme}/></div>
       <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}>
-        {!device && <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />}
+        {/* Only without the Windows title bar (borderless full screen on the panel, shell/WindowGrip.tsx). */}
+        {!device && <WindowGrip />}
         {/* A device says its connection state itself (remote/ConnectionState.tsx). */}
         {!connected && !device && (
           <div className="connection-banner" role="status">
