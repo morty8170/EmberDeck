@@ -62,3 +62,17 @@ public sealed record RemoteDevice(
 /// <summary>The address the local server listens on: a private LAN address, or 127.0.0.1 for the USB mode
 /// (<paramref name="Loopback"/>).</summary>
 public sealed record RemoteBinding(IPAddress Address, int Port, bool Loopback);
+
+/// <summary>The connected device a remote command comes from. RemoteSession implements it; RemoteCommands only reads
+/// it. Lease holder for this caller: <c>Holders.Remote(SessionId)</c>.</summary>
+public interface IRemoteCaller
+{
+    string SessionId { get; }
+    RemoteDevice Device { get; }
+    RemoteTier Tier { get; }
+    RemoteScopes Scopes { get; }
+    /// <summary>Opaque ids of this session (audio devices and sessions, Home Assistant entities, games …).</summary>
+    RemoteHandles Handles { get; }
+    /// <summary>True over loopback (USB mode) or, later, TLS; launching tiles needs it.</summary>
+    bool Secure { get; }
+}
