@@ -6,17 +6,22 @@
 #      minor version (src/ui/src/onboarding/newsTour.ts) or a reason with -NoTour
 #   3. runs the release security gate: secrets, privacy, history, dependencies, SAST, tests and the installer build
 #      with artifact checks and SBOM (scripts/security/Invoke-SecurityAudit.ps1 -Mode Release)
-#   4. checks docs (markdownlint, links) and media metadata
+#   4. checks docs (markdownlint, links), media metadata and the screen fit (reused when neither interface nor host
+#      changed since its last successful run, scripts/release/TestRecord.ps1 -Kind fit)
 #   5. writes the release notes to artifacts/release-notes/v<version>.md (from the changelog, the template and the
-#      checksums) and prints the next steps
+#      checksums) and prints the next steps and the time every step took
 # Usage:  powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0
 #         -NotesOnly   only (re)write the release notes for an existing build
 #         -RecordGate  only record that the gate passed for the current (committed or staged) content
 #         -SkipGate    skip step 3 (only for trying the script; a release must not be published without the gate)
 #         -NoTour "<reason>"   release without a what's-new tour although the interface changed visibly (step 2)
+#         -Fresh       reuse nothing: every test and the screen fit run again
+#         -DryRun      trial run without -Version: sets no version, moves no changelog, stages and commits nothing,
+#                      writes no gate record and no release notes; the gate builds into artifacts/dry-run/ (without
+#                      update signature) and the step times go to artifacts/dry-run/timing.txt
 # The gate blocks on purpose while the history contains private commit identities. See docs/RELEASE.md.
 param(
-    [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [ValidatePattern('^(\d+\.\d+\.\d+)?$')][string]$Version,
     [switch]$NotesOnly,
     [switch]$RecordGate,
     [switch]$SkipGate,
@@ -24,14 +29,32 @@ param(
     [switch]$SkipFit,
     # Why this release has no what's-new tour although its interface changed visibly; kept in
     # artifacts/release-notes/v<version>.no-tour.txt.
-    [string]$NoTour
+    [string]$NoTour,
+    [switch]$Fresh,
+    [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+if ($DryRun -and ($Version -or $NotesOnly -or $RecordGate)) { throw '-DryRun sets no version: use it without -Version, -NotesOnly and -RecordGate.' }
+if (-not $DryRun -and -not $Version) { throw 'Give the new version: -Version x.y.z (or -DryRun for a trial run).' }
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $utf8 = New-Object Text.UTF8Encoding($false)
 Set-Location $root
 . (Join-Path $PSScriptRoot 'ReleaseChecks.ps1')
-function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'security/GateScope.ps1')
+# Time of every step, printed at the end (and kept for a dry run).
+$timings = New-Object System.Collections.Generic.List[object]
+$stepWatch = [Diagnostics.Stopwatch]::StartNew(); $allWatch = [Diagnostics.Stopwatch]::StartNew(); $stepName = 'Pre-check (what''s-new tour)'
+function Step([string]$text) {
+    $timings.Add([pscustomobject]@{ step = $stepName; seconds = [Math]::Round($stepWatch.Elapsed.TotalSeconds, 1) })
+    $script:stepName = $text; $stepWatch.Restart()
+    Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan
+}
+function Write-Timings {
+    $timings.Add([pscustomobject]@{ step = $stepName; seconds = [Math]::Round($stepWatch.Elapsed.TotalSeconds, 1) })
+    $lines = @($timings | ForEach-Object { '{0,8:N1} s  {1}' -f $_.seconds, $_.step }) + ('{0,8:N1} s  total' -f $allWatch.Elapsed.TotalSeconds)
+    Write-Host ''; Write-Host 'Time per step:'; $lines | ForEach-Object { Write-Host $_ }
+    $lines
+}
 function Read-Text([string]$path) { [IO.File]::ReadAllText((Join-Path $root $path), $utf8) }
 function Write-Text([string]$path, [string]$text) { [IO.File]::WriteAllText((Join-Path $root $path), $text, $utf8) }
 
@@ -101,7 +124,8 @@ if ($RecordGate) { Write-GateRecord $Version; Write-Host "Gate record written fo
 # (-NoTour). A patch version may show its minor version's tour.
 $lastTag = git describe --tags --abbrev=0 --match 'v*' 2>$null
 $layoutChange = if ($lastTag) { Get-LayoutChange @(git diff --numstat $lastTag -- src/ui/src) } else { [pscustomobject]@{ files = 0; lines = 0; visible = $false } }
-$tour = Test-ReleaseTour $Version $layoutChange (Get-TourVersions (Read-Text 'src/ui/src/onboarding/newsTour.ts')) $NoTour $(if ($lastTag) { $lastTag } else { 'the start' })
+if ($DryRun) { $tour = [pscustomobject]@{ ok = $true; message = 'not checked in a dry run (no new version)' } }
+else { $tour = Test-ReleaseTour $Version $layoutChange (Get-TourVersions (Read-Text 'src/ui/src/onboarding/newsTour.ts')) $NoTour $(if ($lastTag) { $lastTag } else { 'the start' }) }
 if (-not $tour.ok) { throw $tour.message }
 if ($NoTour -and $tour.needed -and -not $tour.tour) {
     Write-Warning "Released without a what's-new tour: $NoTour"
@@ -109,6 +133,10 @@ if ($NoTour -and $tour.needed -and -not $tour.tour) {
     [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-tour.txt"), "version=$Version`nsince=$lastTag`nlayoutFiles=$($layoutChange.files)`nlayoutLines=$($layoutChange.lines)`nreason=$NoTour`n", $utf8)
 } elseif ($NoTour) { Write-Host "-NoTour is not needed: $($tour.message)" }
 
+if ($DryRun) {
+    $Version = ([regex]::Match((Read-Text 'src/EmberDeck/EmberDeck.csproj'), '<Version>([^<]+)</Version>')).Groups[1].Value
+    Step "1-2/5 Dry run with the current version ${Version}: no version set, no changelog moved, nothing staged"
+} else {
 Step "1/5 Version $Version"
 $csproj = Read-Text 'src/EmberDeck/EmberDeck.csproj'
 $current = [regex]::Match($csproj, '<Version>([^<]+)</Version>').Groups[1].Value
@@ -140,16 +168,21 @@ if ((Read-Text 'src/ui/src/onboarding/whatsNew.ts') -notmatch "release\(`"$([reg
 }
 Write-Host 'whatsNew.ts: entry present'
 Write-Host "newsTour.ts: $($tour.message)"
+}
 
 Step '3/5 Release security gate (tests, scans, installer build, artifact checks, SBOM)'
 if ($SkipGate) { Write-Warning 'Gate skipped (-SkipGate). Do not publish this build.' }
 else {
     if (git status --porcelain -- . ':!src/EmberDeck/EmberDeck.csproj' ':!src/ui/package.json' ':!src/ui/package-lock.json' ':!CHANGELOG.md') {
-        throw 'Commit your other changes first: the gate and the build must match one commit.'
+        if (-not $DryRun) { throw 'Commit your other changes first: the gate and the build must match one commit.' }
+        Write-Warning 'Dry run with uncommitted changes: the gate checks the working tree as it is.'
     }
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts/security/Invoke-SecurityAudit.ps1 -Mode Release
+    $gateArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/security/Invoke-SecurityAudit.ps1', '-Mode', 'Release')
+    if ($Fresh) { $gateArgs += '-Fresh' }
+    if ($DryRun) { $gateArgs += '-DryRun' }
+    powershell @gateArgs
     if ($LASTEXITCODE) { throw 'Release gate BLOCKED. Fix the failing checks (report in artifacts/security/) and run again.' }
-    Write-GateRecord $Version
+    if (-not $DryRun) { Write-GateRecord $Version }
 }
 
 Step '4/5 Documentation and media'
@@ -159,9 +192,16 @@ powershell @docArgs
 if ($LASTEXITCODE) { throw 'Documentation checks failed.' }
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/showcase/Optimize-Media.ps1 -Check
 if ($LASTEXITCODE) { throw 'Media metadata check failed.' }
+Step '4b/5 Screen fit'
 # Screen fit: every template and fixed view must stay inside the window on every screen size, orientation and scaling
 # (a community report showed a portrait panel cut off on the right). Real host, demo data, its own data folder.
+# Reused when git proves that nothing it depends on (interface, host, the check itself) changed since its last
+# successful run on this checkout (scripts/security/GateScope.ps1, kind "fit"; release bookkeeping does not count).
+$fitState = if ($SkipFit -or $Fresh -or $env:EMBERDECK_GATE_FRESH -eq '1') { $null } else { Test-GateRecord $root 'fit' (Get-GateWorkingTree $root) }
 if ($SkipFit) { Write-Warning 'Screen-fit check skipped (-SkipFit). Run scripts/showcase/Test-Fit.ps1 before the next release.' }
+elseif ($fitState -and $fitState.ok) {
+    Write-Host "Screen fit: passed on $("$($fitState.record.commit)".Substring(0, 10)) ($($fitState.record.time)); interface and host unchanged since then - result reused" -ForegroundColor Green
+}
 else {
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/showcase/Test-Fit.ps1 -Quick
     if ($LASTEXITCODE) { throw 'Screen fit failed: something sticks out of the window (artifacts/qa/fit-en/summary.txt).' }
@@ -180,6 +220,16 @@ if ($lastTag) {
     }
 }
 
+if ($DryRun) {
+    $timing = Write-Timings
+    $dir = Join-Path $root 'artifacts/dry-run'; New-Item -ItemType Directory -Force $dir | Out-Null
+    [IO.File]::WriteAllLines((Join-Path $dir 'timing.txt'), @("Dry run $(Get-Date -Format 'yyyy-MM-dd HH:mm') on $(git rev-parse --short HEAD) (version $Version)") + $timing, $utf8)
+    Write-Host ''
+    Write-Host "Dry run finished: nothing was staged or committed, no release notes, no gate record. Build: artifacts/dry-run/release/$Version" -ForegroundColor Green
+    if ($fitAdvice) { Write-Host "Note: $fitAdvice" -ForegroundColor Yellow }
+    exit 0
+}
+
 Step '5/5 Release notes'
 $notes = Write-ReleaseNotes $Version
 Write-Host "Release notes: $notes"
@@ -189,6 +239,8 @@ if ($fitAdvice) { Write-Host "RECOMMENDED before publishing: $fitAdvice" -Foregr
 foreach ($kind in 'ui', 'installer') {
     $record = & (Join-Path $PSScriptRoot 'TestRecord.ps1') -Kind $kind -Check
     if ($LASTEXITCODE) { Write-Host "NEEDED before publishing: $($record -join ' ')" -ForegroundColor Yellow }
+    else { Write-Host "Not needed again: $($record -join ' ')" }
 }
+$null = Write-Timings
 Write-Host 'Next: review the staged diff, the release notes and the files, commit them ("Release <version>"), then - only after the'
 Write-Host "maintainer's explicit approval - run: scripts/release/Publish-Release.ps1 -Version $Version -Approved"

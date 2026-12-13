@@ -85,9 +85,39 @@ async function openView(name: string) {
 type Finding = { target: string; screen: string; problem: string; detail: string };
 const findings: Finding[] = [];
 const shots = new Set<string>();
+/** Waits until the page has settled at the new size instead of a fixed pause: the window reports the requested size,
+ * two frames were drawn after the change, and the positions and sizes of the page, its first two levels, the cards and
+ * the menu bar stayed the same for 150 ms (the layout follows resize events and ResizeObservers, no timers). Faster
+ * than the old fixed pause when the page is quick, and still correct when the PC is busy: it waits up to 3 s, and never
+ * less than the old pause while no frame was drawn. */
+async function settle(width: number, height: number) {
+  const pause = quick ? 500 : 800;
+  await page.evaluate(() => {
+    const w = window as unknown as { __fitFrames: number };
+    w.__fitFrames = 0;
+    const tick = () => { if (++w.__fitFrames < 2) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  const start = Date.now();
+  let last = "", stableSince = start;
+  while (Date.now() - start < 3000) {
+    await page.waitForTimeout(40);
+    const now = await page.evaluate(() => {
+      const parts: number[] = [innerWidth, innerHeight, document.documentElement.scrollWidth, document.documentElement.scrollHeight];
+      for (const e of document.querySelectorAll(".app > *, .app > * > *, .grid-stack-item, .deck-dock")) {
+        const b = e.getBoundingClientRect();
+        parts.push(Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height));
+      }
+      return { shape: parts.join(","), frames: (window as unknown as { __fitFrames: number }).__fitFrames, width: innerWidth, height: innerHeight };
+    });
+    if (now.shape !== last) { last = now.shape; stableSince = Date.now(); continue; }
+    const sized = now.width === width && now.height === height;
+    if (sized && Date.now() - stableSince >= 150 && (now.frames >= 2 || Date.now() - start >= pause)) return;
+  }
+}
 async function check(target: string, screen: { name: string; width: number; height: number }) {
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: screen.width, height: screen.height, deviceScaleFactor: 1, mobile: false });
-  await page.waitForTimeout(quick ? 500 : 800);
+  await settle(screen.width, screen.height);
   const issues = await page.evaluate(() => {
     const vw = innerWidth, vh = innerHeight;
     const found: { problem: string; detail: string }[] = [];
@@ -162,11 +192,13 @@ async function check(target: string, screen: { name: string; width: number; heig
   const serious = issues.filter((i) => i.problem !== "content wider than card");
   // Squeezed text gets a picture too (it is a warning, but only a picture shows what it looks like).
   // EMBERDECK_FIT_SHOT=minimal-1@720x1280@200,view-media@1080x1920: pictures of chosen cases for a look by eye.
-  if (process.env.EMBERDECK_FIT_SHOT?.split(",").includes(`${target}@${screen.name}`))
-    await page.screenshot({ path: path.join(out, `look-${target}-${screen.name}.png`) });
+  // A picture that cannot be taken (the host's window is hidden; under load the capture can time out) never ends the
+  // run: the finding is in the report either way, and the other templates are still checked.
+  const shot = (file: string) => page.screenshot({ path: path.join(out, file), timeout: 10_000 }).catch((e: Error) => console.warn(`no picture ${file}: ${e.message.split("\n")[0]}`));
+  if (process.env.EMBERDECK_FIT_SHOT?.split(",").includes(`${target}@${screen.name}`)) await shot(`look-${target}-${screen.name}.png`);
   if (serious.length && target !== "self-check" && !shots.has(`${target}-${screen.name}`)) {
     shots.add(`${target}-${screen.name}`);
-    await page.screenshot({ path: path.join(out, `${target}-${screen.name}.png`) });
+    await shot(`${target}-${screen.name}.png`);
   }
 }
 
@@ -198,7 +230,22 @@ test.afterAll(async () => {
 });
 
 const only = process.env.EMBERDECK_FIT_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
-const wanted = (name: string) => !only || only.some((o) => name.startsWith(o));
+// EMBERDECK_FIT_SHARD=i/n (scripts/showcase/Test-Fit.ps1 -Shards n): this run checks its share of the templates and
+// the fixed views, balanced by their number of pages, on its own host; every share runs the self-check. Together the
+// shares check exactly what one run checks.
+const shardSpec = /^(\d+)\/(\d+)$/.exec(process.env.EMBERDECK_FIT_SHARD ?? "");
+const [shardIndex, shardCount] = shardSpec ? [Number(shardSpec[1]), Number(shardSpec[2])] : [1, 1];
+const shardOf = new Map<string, number>();
+{
+  const load = Array<number>(shardCount).fill(0);
+  const targets = [...presets.map((p) => ({ id: p.id, weight: p.pages.length })), { id: "views", weight: 5 }];
+  for (const target of targets.sort((a, b) => b.weight - a.weight || a.id.localeCompare(b.id))) {
+    const lightest = load.indexOf(Math.min(...load));
+    shardOf.set(target.id, lightest + 1);
+    load[lightest] += target.weight;
+  }
+}
+const wanted = (name: string) => (!only || only.some((o) => name.startsWith(o))) && shardOf.get(name) === shardIndex;
 
 /** The check must find what it looks for: an element pushed past the window edge has to be reported. */
 test("self-check", async () => {

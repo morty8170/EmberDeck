@@ -123,9 +123,10 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   # close that copy, then: Remove-Item -Recurse -Force $data
   ```
 
-- After a successful run, `Test-UI.ps1` and `Test-Installer.ps1` record which code they tested
-  (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than the
-  changelog, documentation, "what's new" and version numbers.
+- After a successful run, `Test-UI.ps1`, `Test-Installer.ps1` and a complete `Test-Fit.ps1` record which code they
+  tested (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than
+  the changelog, documentation, "what's new", version numbers and files that run provably does not test (listed per run
+  in `scripts/security/GateScope.ps1`, e.g. the .NET tests for the host UI run or the interface for the installer run).
 
 UI checks run against the real host and real Windows data, not a browser mock. Touch is tested on a real panel;
 multi-monitor and DPI behaviour still need more setups (see [BUGS.md](../BUGS.md)).
@@ -138,9 +139,13 @@ powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Quick     # 100, 150 
 powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Only gaming,views
 ```
 
-`Prepare-Release` runs the quick check. When much of the layout changed since the last release tag (stylesheets,
+`Prepare-Release` runs the quick check, or reuses the last complete run when neither the interface nor the host changed
+since (`artifacts/test-records/fit.json`). When much of the layout changed since the last release tag (stylesheets,
 components, dock or layout code: 100 changed lines or 8 files), it also prints a clear recommendation to run the full
-test with `-Language both` before publishing, because the quick check only covers English at 100/150/200 %.
+test with `-Language both` before publishing, because the quick check only covers English at 100/150/200 %. After each
+resize the check waits until the page has settled (the requested size, two drawn frames and an unchanged layout for
+150 ms, at most 3 s) instead of a fixed pause, and two hosts share the templates and views (`-Shards 2`, the default;
+`-Shards 1` runs one host).
 
 It starts the real Debug host with an empty data folder and demo data and checks 24 physical screens (small panels and
 bars, laptops, desktop and ultra-wide monitors, portrait screens up to 2160 × 3840) at each Windows scaling combined
@@ -199,7 +204,13 @@ The gate checks secrets (gitleaks, TruffleHog), personal data in files and commi
 dependencies (OSV), static analysis (Semgrep), workflow security (zizmor) and the build policy. A missing scanner is a
 failure. Reviewed TruffleHog false positives (artificial test addresses) are listed once, with their reason, in
 `scripts/security/trufflehog-exceptions.json`; the gate and CI both run TruffleHog through
-`scripts/security/Invoke-TruffleHog.ps1` and drop exactly those. Put your own identifiers (user name, e-mail, PC name, Home Assistant address) as regular expressions into
+`scripts/security/Invoke-TruffleHog.ps1` and drop exactly those.
+
+The scanners and the two test suites run at the same time; the report in `artifacts/security/` shows the time of every
+check. Vitest, the .NET tests and Semgrep reuse their last pass when git proves that nothing they depend on changed
+since (`scripts/security/GateScope.ps1`; the report names the state it holds for); secret scans, privacy, dependency
+advisories and the release build never reuse anything. `-Fresh` runs everything again. Which check runs for which kind
+of change, and the measurements behind it, are in [docs/RELEASE.md](RELEASE.md#release-gate-was-wann-läuft). Put your own identifiers (user name, e-mail, PC name, Home Assistant address) as regular expressions into
 `.security-local/private-patterns.txt` (template: `scripts/security/private-patterns.example.txt`); that file is never
 committed.
 

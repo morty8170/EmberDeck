@@ -92,6 +92,55 @@ public sealed class TestRecordTests : IDisposable
         Assert.Equal(1, Record("-Check", "ui").Code);
     }
 
+    [Fact]
+    public void The_host_UI_run_still_counts_after_changes_it_does_not_test()
+    {
+        Assert.Equal(0, Record("-Write").Code);
+        Write("tests/EmberDeck.Tests/NewTests.cs", "class NewTests { }\n");
+        Write("installer/EmberDeck.iss", "[Setup]\n");
+        Write("src/ui/src/logic.test.ts", "// unit test\n");
+        Commit("tests and installer");
+        var (code, output) = Record("-Check");
+        Assert.True(code == 0, output);
+        Assert.Contains("files it does not test", output);
+        // The e2e specs and the test script itself do count.
+        Write("src/ui/e2e/dashboard.spec.ts", "// changed spec\n");
+        Commit("spec");
+        Assert.Equal(1, Record("-Check").Code);
+    }
+
+    [Fact]
+    public void The_installer_run_ignores_interface_changes_but_not_host_changes()
+    {
+        Assert.Equal(0, Record("-Write", "installer").Code);
+        Write("src/ui/src/App.tsx", "export const App = () => null;\n");
+        Commit("interface");
+        Assert.Equal(0, Record("-Check", "installer").Code);
+        Assert.Equal(1, Record("-Check", "ui").Code);
+        Write("src/App.cs", "class App { int host; }\n");
+        Commit("host");
+        var (code, output) = Record("-Check", "installer");
+        Assert.Equal(1, code);
+        Assert.Contains("src/App.cs", output);
+    }
+
+    [Fact]
+    public void The_screen_fit_run_counts_until_the_interface_or_host_changes()
+    {
+        Assert.Equal(0, Record("-Write", "fit").Code);
+        Write("src/ui/e2e/onboarding.spec.ts", "// spec\n");
+        Write("tests/EmberDeck.Tests/More.cs", "class More { }\n");
+        Write("src/ui/src/onboarding/whatsNew.ts", "export const whatsNew = [1];\n");
+        Commit("not layout");
+        Assert.Equal(0, Record("-Check", "fit").Code);
+        Write("src/ui/src/styles.css", ".card { width: 1px }\n");
+        Commit("layout");
+        var (code, output) = Record("-Check", "fit");
+        Assert.Equal(1, code);
+        Assert.Contains("scripts/showcase/Test-Fit.ps1", output);
+        Assert.Contains("src/ui/src/styles.css", output);
+    }
+
     private void Write(string path, string content)
     {
         var full = Path.Combine(_repo, path);
