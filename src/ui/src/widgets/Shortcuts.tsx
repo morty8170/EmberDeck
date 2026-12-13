@@ -1,5 +1,5 @@
 // Shortcuts: programs, games, web pages and Windows settings as tiles; as many as fit, the rest behind "Alle".
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ExternalLink, Gamepad2, LayoutGrid, Monitor, Settings2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { t } from "../i18n";
@@ -34,18 +34,21 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
   // A phone or tablet (only shown there over USB with the tier Launch, remote/RemoteWidgets.tsx) starts a tile by its id;
   // the PC reads the rest from the saved profile. It has no "Alle" dialog: the tiles scroll (remote.css).
   const device = hostRole() !== "panel";
-  const { refused, start } = useDeviceStart();
+  const { refused, notice, start } = useDeviceStart();
+  const noteId = useId();
   const all = group && !expanded ? profile.shortcuts.filter((s) => (s.group ?? "") === group) : profile.shortcuts;
   // The widget has no visible header, so when not everything fits, the last tile becomes "Alle".
   const overflow = !expanded && !device && all.length > capacity;
   const visible = expanded ? all : overflow ? all.slice(0, Math.max(0, capacity - 1)) : all;
   return (
     <div ref={box} className={expanded ? "shortcut-grid all-shortcuts" : "shortcut-grid quick-shortcuts fill"}>
-      {visible.map((shortcut) => (
+      {visible.map((shortcut, index) => (
         <button
           key={shortcut.id}
           className="shortcut-button"
           title={shortcut.label}
+          aria-label={shortcut.label}
+          aria-describedby={refused.has(shortcut.id) ? `${noteId}-${index}` : undefined}
           data-refused={refused.has(shortcut.id) || undefined}
           onClick={() =>
             void (device ? start(shortcut.id, shortcut.label, () => startShortcut(shortcut.id)) : run(
@@ -64,9 +67,10 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
             <Gamepad2 size={23} />
           )}
           <span>{shortcut.label}</span>
-          {refused.has(shortcut.id) && <small>{t("Nur am PC möglich.")}</small>}
+          {refused.has(shortcut.id) && <small id={`${noteId}-${index}`}>{t("Nur am PC möglich.")}</small>}
         </button>
       ))}
+      {device && <span className="sr-only" role="status">{notice}</span>}
       {overflow && <button className="shortcut-all" onClick={onOpen}><LayoutGrid size={18}/>{t("Alle")}{" "}{all.length}</button>}
       {profile.shortcuts.length === 0 && (
         <Empty

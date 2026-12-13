@@ -257,15 +257,16 @@ Einmalig nötig:
    Entwickleroptionen einzuschalten, und schalte dort **USB-Debugging** ein.
 3. Verbinde das Handy mit einem **Datenkabel** (ein reines Ladekabel reicht nicht) und bestätige am Handy beim ersten
    Mal **Immer zulassen** für diesen Computer.
-4. Schalte **Per USB (Android)** ein. Der Abschnitt zeigt, was stimmt: ob `adb` gefunden wurde (oder fehlt, seine
+4. Schalte unter **Per USB (Android)** den Schalter **USB-Verbindung erlauben** ein. Der Abschnitt zeigt, was stimmt: ob `adb` gefunden wurde (oder fehlt, seine
    Dateien sich geändert haben, schon ein `adb` in anderer Version läuft oder es nicht startete), jedes Gerät, das
    `adb` meldet, mit seinem Zustand – **verbunden**, **Am Handy erlauben** (die Abfrage am Handy bestätigen),
    **offline**, **Nur per USB-Kabel.** (ein über das Netz gekoppeltes Gerät) – und ob die Weiterleitung aktiv ist.
    **Schritt für Schritt** wiederholt diese Schritte dort.
-5. Öffne am Handy in Chrome `http://localhost:47823` (bzw. den eingestellten Port), lege die Seite auf den
-   Startbildschirm und koppele sie wie unter [Gerät koppeln](#gerät-koppeln). Die Seite auf `localhost` ist für das
-   Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in der Gerätezentrale als eigenes Gerät. Vorerst
-   braucht **Gerät koppeln** am PC dafür auch den WLAN-Server im Zustand „Bereit“.
+5. Öffne am Handy in Chrome `http://localhost:47823` (bzw. den eingestellten Port) und lege die Seite auf den
+   Startbildschirm. Wähle am PC **Gerät koppeln** (geht auch, wenn nur das Kabel bereit ist) und koppele **auf der
+   localhost-Seite mit dem kurzen Code, nicht per QR**: Ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln. Die
+   Seite auf `localhost` ist für das Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in der
+   Gerätezentrale als eigenes Gerät.
 
 **Programme vom Handy starten.** In der Gerätezentrale hat jedes Gerät die Stufe **Programme starten (nur per USB)**,
 standardmäßig aus. Mit ihr, und nur solange das Gerät per Kabel verbunden ist, starten die Shortcut-Kacheln und die

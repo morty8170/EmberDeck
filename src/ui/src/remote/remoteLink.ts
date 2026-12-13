@@ -137,8 +137,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
 }
 
 /** The device center's preview: the panel window is the host; it tells the data areas of the shown device with a
- * `{t:"scopes"}` frame and the safe area of the device frame drawn around the page with `{t:"insets"}`
- * (preview/previewHost.ts). Never pairs, never forgets. */
+ * `{t:"scopes"}` frame (with `secure: true, tier: "launch"` for a device whose USB session may start tiles, so the preview
+ * shows them as that device does) and the safe area of the device frame drawn around the page with `{t:"insets"}`
+ * (preview/previewHost.ts). Never pairs, never forgets, never starts anything (widgets/deviceStart.ts). */
 export function createPreviewLink(page: Parameters<typeof createPreviewTransport>[0] & { document?: { documentElement: InsetsRoot } } = window): RemoteLink {
   const transport = createPreviewTransport(page);
   const open = transport.ready();
@@ -147,9 +148,12 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
     scopes: null, secure: null, tier: null, lastConnected: null, everOpen: open, attemptsFailed: 0, identify: null,
   });
   transport.onMessage((data) => {
-    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown } | null;
+    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; secure?: unknown; tier?: unknown } | null;
     if (!frame || typeof frame !== "object") return;
-    if (frame.t === "scopes") s.set({ scopes: parseScopes(frame.scopes) });
+    if (frame.t === "scopes") {
+      const launch = frame.secure === true && frame.tier === "launch";
+      s.set({ scopes: parseScopes(frame.scopes), secure: launch ? true : null, tier: launch ? "launch" : null });
+    }
     else if (frame.t === "insets") applyPreviewInsets(page.document?.documentElement, frame.insets);
   });
   return { transport, get: s.get, subscribe: s.subscribe, pair: () => undefined, forget: () => undefined };

@@ -389,7 +389,10 @@ export const enRemote: Record<string, string> = {
   "Am Handy die Entwickleroptionen einschalten: Einstellungen → Über das Telefon → siebenmal auf „Build-Nummer“ tippen.": "Turn on the developer options on the phone: Settings → About phone → tap “Build number” seven times.",
   "In den Entwickleroptionen „USB-Debugging“ einschalten.": "Turn on “USB debugging” in the developer options.",
   "Mit einem Datenkabel verbinden (ein reines Ladekabel reicht nicht) und beim ersten Verbinden „Immer zulassen“ wählen.": "Connect with a data cable (a charge-only cable is not enough) and choose “Always allow” the first time.",
-  "Am Handy http://localhost:{port} öffnen, als App installieren und koppeln.": "On the phone open http://localhost:{port}, install it as an app and pair.",
+  "Am Handy http://localhost:{port} öffnen, auf den Startbildschirm legen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "On the phone open http://localhost:{port}, add it to the home screen and pair on the localhost page with the short code, not with the QR code.",
+  "Per USB-Kabel (Android): am Handy http://localhost:{port} öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "Over a USB cable (Android): open http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
+  "Per USB koppelt sich das Gerät als eigenes Gerät; dort freigeben.": "Over USB the device pairs as a device of its own; allow it there.",
+  "{name}: Nur am PC möglich.": "{name}: Only possible on the PC.",
   "USB-Debugging nach Gebrauch abschalten.": "Turn USB debugging off after use.",
   "Manche Banking-Apps starten nicht, solange USB-Debugging an ist.": "Some banking apps do not start while USB debugging is on.",
   // Keeping the screen on (remote/KeepAwakeHelp.tsx, onboarding/KeepAwakeStep.tsx)

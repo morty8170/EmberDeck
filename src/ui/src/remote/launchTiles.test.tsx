@@ -69,9 +69,12 @@ describe("launch tiles on a device", () => {
     await click(getByRole("button", "Testspiel"));
     expect(sent.map(({ method, args }) => ({ method, args }))).toEqual([{ method: "shortcut.start", args: { id: "s1" } }]);
     await answer({ error: "Nur am PC möglich." });
-    const tile = getByRole("button", /^Testspiel/);
+    const tile = getByRole("button", "Testspiel");
     expect(tile.dataset.refused).toBe("true");
     expect(tile.querySelector("small")?.textContent).toBe("Nur am PC möglich.");
+    // A screen reader hears it: the tile's description, and once as a live text.
+    expect(document.getElementById(tile.getAttribute("aria-describedby")!)?.textContent).toBe("Nur am PC möglich.");
+    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("Testspiel: Nur am PC möglich.");
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
     // The widget stays: the other tile still starts, and says so.
     expect(placeholder()).toBeNull();
@@ -86,6 +89,22 @@ describe("launch tiles on a device", () => {
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Der PC ist gesperrt.");
     // Never the PC's own start with a target.
     expect(sent.map((m) => m.method)).not.toContain("shortcut.run");
+    // The refused tile starts after all (the shortcut changed on the PC): the mark goes away.
+    await click(getByRole("button", "Testspiel"));
+    await answer({ result: true });
+    expect(getByRole("button", "Testspiel").dataset.refused).toBeUndefined();
+    expect(getByRole("button", "Testspiel").hasAttribute("aria-describedby")).toBe(false);
+    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("");
+  });
+
+  it("shows launch tiles in the preview like the device does, and never sends a start from there", async () => {
+    setTransport({ kind: "preview", send: (m) => { sent.push(m); }, onMessage: (fn) => { reply = fn; }, ready: () => true,
+      onState: (fn) => { fn("open"); return () => undefined; } }, "preview");
+    await onPhone("shortcuts", true, "launch");
+    expect(placeholder()).toBeNull();
+    await click(getByRole("button", "Testspiel"));
+    expect(sent).toEqual([]);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 
   it("starts games from the library only with Launch over the cable", async () => {

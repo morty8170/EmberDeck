@@ -4,7 +4,7 @@
 // status. The status says what is true: the listener (its reason from devices/statusLine.ts), adb, the devices adb lists
 // (one paired over the network is listed but never forwarded: "Nur per USB-Kabel.") and the forwarding. EmberDeck
 // downloads nothing: without adb it names Google's platform-tools as text.
-import { useId } from "react";
+import { useId, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteStatus, RemoteUsbStatus } from "../commands";
@@ -27,7 +27,7 @@ const steps = [
   msg("Am Handy die Entwickleroptionen einschalten: Einstellungen → Über das Telefon → siebenmal auf „Build-Nummer“ tippen."),
   msg("In den Entwickleroptionen „USB-Debugging“ einschalten."),
   msg("Mit einem Datenkabel verbinden (ein reines Ladekabel reicht nicht) und beim ersten Verbinden „Immer zulassen“ wählen."),
-  msg("Am Handy http://localhost:{port} öffnen, als App installieren und koppeln."),
+  msg("Am Handy http://localhost:{port} öffnen, auf den Startbildschirm legen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR."),
 ];
 
 /** The USB line: what is true now (the switch shows the wish). */
@@ -46,6 +46,8 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   const id = useId();
   const usb = status.usb;
   const line = usbLine(status);
+  // Open while no device is forwarded when the section appears; afterwards only the person opens or closes it.
+  const [stepsOpen, setStepsOpen] = useState(() => !usb.reverse);
   return <section className="remote-usb" aria-labelledby={id}>
     <h3 id={id}>{t("Per USB (Android)")}</h3>
     <Toggle label={t("USB-Verbindung erlauben")} checked={usb.enabled} onChange={(enabled) => void run("remote.usb", { enabled }).then(take)}
@@ -57,7 +59,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     </ul>}
     {usb.enabled && usb.listening && <p className="muted">{usb.reverse ? t("Weiterleitung aktiv.") : t("Keine Weiterleitung aktiv.")}</p>}
     <button className="secondary-button" onClick={() => void run("remote.adb.choose").then(take)}><FolderOpen size={16} aria-hidden="true" />{t("adb-Ordner wählen")}</button>
-    <details className="mode-more" open={!usb.reverse}>
+    <details className="mode-more" open={stepsOpen} onToggle={(event) => setStepsOpen(event.currentTarget.open)}>
       <summary>{t("Schritt für Schritt")}</summary>
       <ol>{steps.map((step) => <li key={step}>{t(step, { port: status.port })}</li>)}</ol>
     </details>

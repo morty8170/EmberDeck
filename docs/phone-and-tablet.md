@@ -206,8 +206,8 @@ Nothing is lost when you switch back to **Second screen**: paired devices stay (
 
 **Settings → Phone & tablet** has: on/off with the state and its reason, the device list (name, connected, rights,
 remove), **Gerät koppeln**, **Geräte & Layouts öffnen**, the firewall rule and **Per USB (Android)** (*Over USB*).
-The menu of EmberDeck's icon next to the clock has **Handy & Tablet** (ticked when on), **Gerät koppeln…** and **Geräte & Layouts…**. **Run setup
-again** includes the new choice.
+The menu of EmberDeck's icon next to the clock has **Handy & Tablet** (ticked when on), **Gerät koppeln…** and
+**Geräte & Layouts…**. **Run setup again** includes the new choice.
 
 ## Keeping the screen awake
 
@@ -257,15 +257,17 @@ What you need to do once:
    options, then switch on **USB debugging** there.
 3. Connect the phone with a **data cable** (a charge-only cable is not enough) and confirm **Always allow from this
    computer** (**Immer zulassen**) on the phone the first time.
-4. Switch on **Per USB (Android)**. The section shows what is true: whether `adb` was found (or is missing, its files
+4. Under **Per USB (Android)** switch on **USB-Verbindung erlauben** (*Allow the USB connection*). The section shows
+   what is true: whether `adb` was found (or is missing, its files
    changed, an `adb` of another version already runs, or it did not start), every device `adb` lists with its state –
    **verbunden** (*connected*), **Am Handy erlauben** (*Allow on the phone*: confirm the prompt there), **offline**,
    **Nur per USB-Kabel.** (*USB cable only.*: a device paired over the network) – and whether the forwarding is active.
    **Schritt für Schritt** (*Step by step*) repeats these steps there.
-5. On the phone open `http://localhost:47823` in Chrome (or the port you set), add it to the home screen, and pair it
-   as in [Pairing a device](#pairing-a-device). The page on `localhost` is a new address for the phone, so it pairs
-   once more and appears as a device of its own in the device centre. For now **Gerät koppeln** on the PC needs the
-   Wi-Fi server to be ready as well.
+5. On the phone open `http://localhost:47823` in Chrome (or the port you set) and add it to the home screen. On the PC
+   choose **Gerät koppeln** (also possible while only the cable is ready) and pair **on the localhost page with the
+   short code, not with the QR code**: a QR code of the Wi-Fi address would pair the Wi-Fi page instead. The page on
+   `localhost` is a new address for the phone, so it pairs once more and appears as a device of its own in the device
+   centre.
 
 **Starting programs from the phone.** In the device centre every device has the level **Programme starten (nur per
 USB)** (*Launch programs, USB only*), off by default. With it, and only while the device is connected by cable, the

@@ -1,5 +1,5 @@
 // Games: the game card (what you play, otherwise your library) and the cover it shares with the library dialog.
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 import { Gamepad2, LayoutGrid, LoaderCircle, Plus, Star } from "lucide-react";
 import { call } from "../bridge";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
@@ -51,7 +51,8 @@ export function GameLibrary() {
   // USB with the tier Launch (the gate says so through DeviceLaunchContext; the host checks it again).
   const device = hostRole() !== "panel";
   const startable = useContext(DeviceLaunchContext) || !device;
-  const { refused, start } = useDeviceStart();
+  const { refused, notice, start } = useDeviceStart();
+  const noteId = useId();
   const launch = async (game: LibraryGame) => {
     setStarting(game.id);
     if (device) await start(game.id, game.title, () => call("games.launch", { id: game.id })); else await launchGame(game);
@@ -61,20 +62,22 @@ export function GameLibrary() {
   if (games === null) return <Empty icon={LoaderCircle} title={t("Spiele werden gesucht …")} />;
   if (!games.length) return <><Empty icon={Gamepad2} title={t("Keine Spiele gefunden")} detail={t("Steam, Epic, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar und von Windows erkannte Spiele werden automatisch gelesen.")} />
     {!device && <button className="text-button library-open-empty" onClick={() => setOpen(true)}><Plus size={15} />{t("Spiel selbst hinzufügen")}</button>}{dialog}</>;
-  const tile = (game: LibraryGame) => <>
+  const tile = (game: LibraryGame, index: number) => <>
     <GameCover game={game} />
     <span className="game-tile-title">{favorites.includes(game.id) && <Star size={12} fill="currentColor" />}{game.title}</span>
-    <small>{refused.has(game.id) ? t("Nur am PC möglich.") : starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
+    <small id={`${noteId}-${index}`}>{refused.has(game.id) ? t("Nur am PC möglich.") : starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
   </>;
   return <div className="game-library">
     <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small>
       {!device && <button className="text-button game-library-all" onClick={() => setOpen(true)}><LayoutGrid size={15} />{t("Bibliothek")}</button>}</div>
     <div className="game-grid">
-      {games.map((game) => !startable
-        ? <div key={game.id} className={`game-tile ${favorites.includes(game.id) ? "favorite" : ""}`}>{tile(game)}</div>
-        : <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""} ${favorites.includes(game.id) ? "favorite" : ""}`} onClick={() => void launch(game)} aria-label={t("{title} starten", { title: game.title })}>
-          {tile(game)}</button>)}
+      {games.map((game, index) => !startable
+        ? <div key={game.id} className={`game-tile ${favorites.includes(game.id) ? "favorite" : ""}`}>{tile(game, index)}</div>
+        : <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""} ${favorites.includes(game.id) ? "favorite" : ""}`} onClick={() => void launch(game)} aria-label={t("{title} starten", { title: game.title })}
+          aria-describedby={refused.has(game.id) ? `${noteId}-${index}` : undefined}>
+          {tile(game, index)}</button>)}
     </div>
+    {device && <span className="sr-only" role="status">{notice}</span>}
     {dialog}
   </div>;
 }

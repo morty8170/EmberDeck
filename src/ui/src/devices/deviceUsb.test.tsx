@@ -7,14 +7,19 @@ import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 vi.mock("../remote/remoteApi", async (original) => ({ ...(await original<object>()), onRemoteStatus: () => () => undefined }));
+const preview = vi.hoisted(() => ({ configs: [] as { launch?: boolean }[] }));
 vi.mock("../preview/previewHost", async (original) => ({
   ...(await original<object>()),
-  createPreviewHost: () => ({ configure: () => undefined, dispose: () => undefined }),
+  createPreviewHost: (_deps: unknown, initial: { launch?: boolean }) => {
+    preview.configs.push(initial);
+    return { configure: (config: { launch?: boolean }) => { preview.configs.push(config); }, dispose: () => undefined };
+  },
 }));
 
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, nameOf, render, settle } from "../test/dom";
 import { DeviceCenter } from "./DeviceCenter";
+import { PairDialog } from "./PairDialog";
 
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
   id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "control", scopes: ["system", "media"], haScripts: false, layoutId: null,
@@ -76,12 +81,42 @@ describe("device centre: USB", () => {
     expect(fakeDeck.profile).toBe(before);
     // Over Wi-Fi it stays selectable and says where it acts.
     expect(getByRole("radio", /^Programme starten/, shown).getAttribute("aria-checked")).toBe("true");
-    expect(shown.querySelector('[role="note"]')?.textContent).toBe("Wirkt nur, wenn das Gerät per USB verbunden ist.");
+    // Over Wi-Fi the device entry never gets a secure session: the cable pairs as an entry of its own.
+    expect(shown.querySelector('[role="note"]')?.textContent).toBe(
+      "Wirkt nur, wenn das Gerät per USB verbunden ist. Per USB koppelt sich das Gerät als eigenes Gerät; dort freigeben.");
+    // The preview shows the device as it is now: over Wi-Fi its launch tiles stay "Auf dem PC verfügbar".
+    expect(preview.configs.at(-1)?.launch).toBe(false);
   });
 
-  it("needs no note over the cable", async () => {
+  it("needs no note over the cable, and the preview shows the launch tiles live", async () => {
     const shown = await renderCenter([device({ secure: true, tier: "launch" })]);
     expect(headLine(shown)).toBe("Handy · verbunden · per USB · Programme starten");
     expect(shown.textContent).not.toContain("Wirkt nur, wenn das Gerät per USB verbunden ist.");
+    expect(preview.configs.at(-1)?.launch).toBe(true);
+    cleanup();
+    await renderCenter([device({ secure: true, tier: "control" })]);
+    expect(preview.configs.at(-1)?.launch).toBe(false);
+  });
+});
+
+describe("pairing over the cable", () => {
+  it("starts a pairing window with only the cable ready and says how to pair on the localhost page", async () => {
+    fakeDeck.reset();
+    status = { ...statusOf([]), listening: false, address: null, reason: "publicProfile", category: "public" };
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "remote.status") return status;
+      if (method === "remote.pair.start") {
+        status = { ...status, pairing: { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS",
+          expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() } };
+        return status;
+      }
+      return undefined;
+    });
+    await render(<PairDialog onClose={vi.fn()} onSetUp={vi.fn()} />);
+    await settle();
+    expect(calls("remote.pair.start")).toHaveLength(1);
+    expect(document.body.textContent).toContain(
+      "Per USB-Kabel (Android): am Handy http://localhost:47823 öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.");
+    expect(document.body.textContent).not.toContain("Koppeln geht erst, wenn Handy & Tablet bereit ist.");
   });
 });

@@ -11,6 +11,7 @@ import { locale, t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { PairingQr } from "../remote/PairingQr";
 import { formLabel } from "./labels";
+import { canPair } from "./statusLine";
 import { useRemoteStatus } from "./useRemoteStatus";
 import "./devices.css";
 
@@ -39,7 +40,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
   };
   // Starts once the status is known and the server listens (once, also in StrictMode's second effect run).
   useEffect(() => {
-    if (!status?.listening || started.current) return;
+    if (!status || !canPair(status) || started.current) return;
     started.current = true;
     start();
   });
@@ -95,7 +96,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
       ? <div className="info-box" role="note"><p>{t("Der Stand von Handy & Tablet ließ sich nicht lesen.")}</p>
         <button className="secondary-button" onClick={() => void remote.read()}>{t("Erneut lesen")}</button></div>
       : <p className="muted">{t("Der Stand von Handy & Tablet wird gelesen …")}</p>;
-  } else if (!status.listening) {
+  } else if (!canPair(status)) {
     body = <div className="info-box" role="note">
       <p>{t("Koppeln geht erst, wenn Handy & Tablet bereit ist. Den Grund zeigt der Bereich „Handy & Tablet“ in den Einstellungen.")}</p>
       <button className="secondary-button" onClick={() => { openSettingsTab("remote"); onClose(); }}>{t("Handy & Tablet öffnen")}</button>
@@ -126,6 +127,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
         <small>{codeLeft > 0 && !Number.isNaN(until.getTime())
           ? t("Der Code gilt bis {time}.", { time: until.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
           : t("Der Code ist abgelaufen.")}</small>
+        {status.usb?.listening && <p className="muted">{t("Per USB-Kabel (Android): am Handy http://localhost:{port} öffnen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>}
         <p className="device-pair-wait" role="status">{t("Warte auf das Gerät … Zeigt es einen Vergleichscode, bestätige ihn am PC.")}</p>
       </div>
     </div>;

@@ -69,6 +69,9 @@ export interface PreviewConfig {
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
   layoutId: string | null;
   scopes: readonly PreviewScope[];
+  /** Shown like the device's own link: a paired device with the tier "Programme starten" whose session is secure (USB)
+   * sees its launch tiles live ({t:"scopes"} carries both; the preview itself never sends a start). None: as over Wi-Fi. */
+  launch?: boolean;
   version: string;
   app: AppInfo | null;
   /** The safe area of the frame drawn around the page (bezel.ts): the page keeps its content clear of the drawn camera
@@ -114,6 +117,7 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
   const post = (data: unknown) => deps.target()?.postMessage(data, PREVIEW_ORIGIN);
   const reply = (id: string, result: unknown, error?: string) => post(error === undefined ? { id, result } : { id, error });
   const cut = () => previewSnapshot(deps.store.get(), config.scopes) as Record<string, unknown>;
+  const scopesFrame = () => (config.launch ? { t: "scopes", scopes: config.scopes, secure: true, tier: "launch" } : { t: "scopes", scopes: config.scopes });
 
   const remember = (method: string, args: Record<string, unknown>) => {
     const on = args.enabled === true;
@@ -139,7 +143,7 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       };
       reply(id, result);
       // The page says "Für dieses Gerät nicht freigegeben" for widgets of areas that are off (remote/remoteLink.ts).
-      post({ t: "scopes", scopes: config.scopes });
+      post(scopesFrame());
       deps.onStarted?.();
       return;
     }
@@ -176,7 +180,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       if (!started || disposed) return;
       // Same shape as the host sends a device (RemoteSession: the projected profile and the id of its layout).
       if (next.profile !== before.profile || next.layoutId !== before.layoutId) post({ event: "profile", data: { profile: previewProfile(next.profile, next.layoutId), layout: next.layoutId } });
-      if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post({ t: "scopes", scopes: next.scopes }); }
+      if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post(scopesFrame()); }
+      else if (!next.launch !== !before.launch) post(scopesFrame());
       if (!sameInsets(next.insets, before.insets)) post({ t: "insets", insets: next.insets ?? noInsets });
     },
     dispose() {

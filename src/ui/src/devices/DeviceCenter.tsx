@@ -160,7 +160,8 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
     <div className="device-center-body">
       <div className="device-preview">
         <div ref={stage} className="device-preview-stage">
-          <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes} />
+          <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes}
+            launch={!!device && device.tier === "launch" && device.secure} />
           {pickable && <div className="device-preview-pick" aria-hidden="true" title={t("Widget antippen, um es auf diesem Gerät auszublenden")} onClick={onPick} />}
           {picked && pickedWidget && <PickMenu name={widgetName(pickedWidget)} at={picked} onHide={() => hide(picked.id)} onClose={() => setPicked(null)} />}
         </div>

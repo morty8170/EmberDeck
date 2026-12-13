@@ -133,6 +133,25 @@ describe("Per USB (Android)", () => {
     expect(section().textContent).toContain("adb gefunden.");
   });
 
+  it("lets pairing start over the cable alone (no Wi-Fi server)", async () => {
+    current = status({}, { listening: false, address: null, reason: "publicProfile", category: "public" });
+    await open();
+    const pair = getByRole("button", "Gerät koppeln") as HTMLButtonElement;
+    expect(pair.disabled).toBe(false);
+    expect(pair.hasAttribute("aria-describedby")).toBe(false);
+    // Neither server: blocked with the reason, as before.
+    await hostSends(status({ listening: false, reason: "portInUse" }, { listening: false, address: null, reason: "publicProfile", category: "public" }));
+    expect((getByRole("button", "Gerät koppeln") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps the steps open as the person left them while a device comes", async () => {
+    current = status({ reverse: false });
+    await open();
+    expect(section().querySelector("details")!.open).toBe(true);
+    await hostSends(status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] }));
+    expect(section().querySelector("details")!.open).toBe(true);
+  });
+
   it("shows the steps with the address on the phone and the two warnings", async () => {
     await open();
     const steps = [...section().querySelectorAll("ol li")].map((li) => li.textContent);
@@ -141,7 +160,7 @@ describe("Per USB (Android)", () => {
     expect(steps[1]).toContain("„USB-Debugging“");
     expect(steps[2]).toContain("„Immer zulassen“");
     expect(steps[2]).toContain("Datenkabel");
-    expect(steps[3]).toBe("Am Handy http://localhost:47823 öffnen, als App installieren und koppeln.");
+    expect(steps[3]).toBe("Am Handy http://localhost:47823 öffnen, auf den Startbildschirm legen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.");
     const note = section().querySelector('[role="note"]')!;
     expect(note.textContent).toContain("USB-Debugging nach Gebrauch abschalten.");
     expect(note.textContent).toContain("Manche Banking-Apps starten nicht, solange USB-Debugging an ist.");

@@ -26,6 +26,8 @@ export interface PreviewFrameProps {
   orientation: PreviewOrientation;
   /** The device's data areas: the preview gets the state cut like the device's. */
   scopes: readonly PreviewScope[];
+  /** A paired device with the tier "Programme starten" on a secure (USB) session: its launch tiles show live. */
+  launch?: boolean;
   /** Editing in the preview: only then does it take taps and keys. */
   editable?: boolean;
   /** The profile to show instead of the saved one: the setup previews the Start dashboard it will create at the end. */
@@ -37,7 +39,7 @@ const hostCall = call as unknown as (method: Command, args: unknown) => Promise<
 /** Room on each side of the drawing for its shadow (CSS pixels of the panel; bezel.css keeps the shadow within it). */
 const SHADOW_ROOM = 8;
 
-export function PreviewFrame({ layoutId, size, orientation, scopes, editable = false, profile: override }: PreviewFrameProps) {
+export function PreviewFrame({ layoutId, size, orientation, scopes, launch = false, editable = false, profile: override }: PreviewFrameProps) {
   const saved = useProfile();
   const profile = override ?? saved;
   const store = useSnapshotStore();
@@ -47,10 +49,10 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
   const host = useRef<PreviewHost | null>(null);
   const bezel = bezelGeometry(size, orientation);
   const insets = bezel.insets;
-  const latest = useRef<PreviewConfig>({ profile, layoutId, scopes, version, app, insets });
+  const latest = useRef<PreviewConfig>({ profile, layoutId, scopes, launch, version, app, insets });
   // Until the page has started and had a moment to draw, a calm surface stands in for the black screen.
   const [ready, setReady] = useState(false);
-  useLayoutEffect(() => { latest.current = { profile, layoutId, scopes, version, app, insets }; });
+  useLayoutEffect(() => { latest.current = { profile, layoutId, scopes, launch, version, app, insets }; });
   useEffect(() => {
     let paint = 0;
     setReady(false);
@@ -67,7 +69,7 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
   }, [store]);
   const scopeKey = scopes.join(",");
   const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
-  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, version, app, insetsKey]);
+  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, launch, version, app, insetsKey]);
 
   const box = useElementSize(space);
   const shown = oriented(size, orientation);

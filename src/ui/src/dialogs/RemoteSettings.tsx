@@ -10,7 +10,7 @@ import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletS
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
-import { notListeningReason, remoteStatusLine } from "../devices/statusLine";
+import { canPair, notListeningReason, remoteStatusLine } from "../devices/statusLine";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { locale, msg, t } from "../i18n";
@@ -80,7 +80,7 @@ function ReadFailed({ remote, label }: { remote: Remote; label?: string }) {
 /** Why pairing is not possible yet, next to the disabled button (null while it is possible). The reasons and the status
  * line come from devices/statusLine.ts (shared with the device centre). */
 function pairBlock(s: RemoteStatus): string | null {
-  if (s.listening) return null;
+  if (canPair(s)) return null;
   if (s.usage === "panel") return t("Erst „Handy & Tablet“ als Nutzungsart wählen.");
   if (!s.enabled || s.reason === "off") return t("Erst Handy & Tablet einschalten.");
   if (s.reason === "noFirewallRule") return t("Erst die Firewall freigeben.");
@@ -225,7 +225,7 @@ export function RemoteSettings() {
     <p className="info-box remote-plain" role="note"><strong>{t("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen")}</strong>{" "}
       <span>{t("Andere im selben Netz könnten mitlesen. Nicht in Gast-, Hotel- oder Firmennetzen einschalten.")}</span></p>
     <div className="help-actions">
-      <button className="primary-button" disabled={!status.listening} aria-describedby={blocked ? blockedId : undefined} onClick={openPairing}>
+      <button className="primary-button" disabled={!canPair(status)} aria-describedby={blocked ? blockedId : undefined} onClick={openPairing}>
         <QrCode size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>
       {blocked && <small id={blockedId} className="remote-pair-block muted">{blocked}</small>}
       <button className="secondary-button" onClick={openDeviceCenter}><LayoutGrid size={18} aria-hidden="true" />{t("Geräte & Layouts öffnen")}</button>
