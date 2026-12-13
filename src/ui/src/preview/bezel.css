@@ -8,11 +8,13 @@
 .preview-bezel { position: absolute; top: 0; left: 0; transform-origin: 0 0; --bezel-hair: 1px; }
 .preview-bezel > * { position: absolute; }
 
-/* The body: a narrow light metal band (the light edge on top of it) with the black glass inside. */
+/* The body: a narrow light metal band (the light edge on top of it) with the black glass inside. The shadow reaches at
+   most 8 px below the body (3 px offset + 8 px blur - 3 px spread), at a scale of 1 or less never more than the 8 px of
+   room PreviewFrame keeps around the drawing (SHADOW_ROOM), so .preview-frame never cuts it off. */
 .bezel-body {
   background: linear-gradient(155deg, #4a4d56 0%, #2c2e34 16%, #1d1e23 52%, #25272c 80%, #3a3d44 100%);
   box-shadow: inset 0 0 0 var(--bezel-hair) #ffffff3d, inset 0 calc(var(--bezel-hair) * 2) 0 -1px #ffffff1f,
-    0 0 0 var(--bezel-hair) #000000a6, 0 6px 14px -4px #000000a6, 0 1px 3px #00000080;
+    0 0 0 var(--bezel-hair) #000000a6, 0 3px 8px -3px #000000b3, 0 1px 2px #00000080;
 }
 .bezel-glass {
   position: absolute;

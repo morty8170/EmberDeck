@@ -34,7 +34,7 @@ export interface PreviewFrameProps {
 
 // The typed overloads of call check each caller; the preview forwards commands it checked itself (previewReads).
 const hostCall = call as unknown as (method: Command, args: unknown) => Promise<unknown>;
-/** Room on each side of the drawing for its shadow (CSS pixels of the panel). */
+/** Room on each side of the drawing for its shadow (CSS pixels of the panel; bezel.css keeps the shadow within it). */
 const SHADOW_ROOM = 8;
 
 export function PreviewFrame({ layoutId, size, orientation, scopes, editable = false, profile: override }: PreviewFrameProps) {

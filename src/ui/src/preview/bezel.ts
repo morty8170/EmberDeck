@@ -12,7 +12,7 @@
 // buttons stand out of it, and the whole drawing is fitted into the free space. The frame turns with the device: in
 // landscape it is turned a quarter to the left (the cut-out is on the left, the side buttons on top and bottom), while
 // the bar, drawn by the system, stays at the bottom of the screen. The safe area (insets) keeps the page's content clear
-// of the cut-out and the bar as on a device (previewHost.ts sends it, remote.css takes it for --safe-*).
+// of the drawn cut-out and bar (previewHost.ts sends it, remote.css takes it for --safe-*); the values are below.
 import type { Insets } from "../shell/useSwipes";
 import { oriented, type DeviceForm, type DeviceLook, type DeviceSize, type PreviewOrientation } from "./deviceSizes";
 
@@ -73,6 +73,8 @@ const tabletButtons: readonly Segment[] = [{ edge: "top", at: .8, length: .07 },
 // Insets: iOS keeps 59 px for the status bar with the cut-out and 34 px for the home bar (21 px in landscape, where the
 // cut-out side and its mirror keep 59 px); Android 32 px above (status bar and camera hole) and 24 px for the gesture bar;
 // tablets 24 px for the status bar and 20 px for the bar. Each is larger than the part drawn there (bezel.test.ts).
+// Android in landscape (32 px on the camera side, 24 px below, nothing above or on the other side) is an assumption from
+// the portrait values, not measured on a device.
 const specs: Readonly<Record<DeviceForm, Readonly<Record<BezelLook, Spec>>>> = {
   phone: {
     ios: {
