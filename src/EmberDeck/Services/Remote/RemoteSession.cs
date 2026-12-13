@@ -271,6 +271,8 @@ public sealed class RemoteSession : IRemoteCaller
         {
             while (true)
             {
+                // Closing and nothing left to send (the bye went out): close now, not only when the grace runs out.
+                lock (_gate) { if (_closeCode != null && _queue.Count == 0) break; }
                 await _signal.WaitAsync(_cancel.Token).ConfigureAwait(false);
                 string frame;
                 lock (_gate)

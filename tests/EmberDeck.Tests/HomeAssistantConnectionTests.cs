@@ -264,9 +264,15 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         using var reserved = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         reserved.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         var port = ((IPEndPoint)reserved.LocalEndPoint!).Port;
-        var (ha, _, _) = Start(new Uri($"http://127.0.0.1:{port}"));
-        await FakeScope.Until(() => ha.Status.StartsWith("Home Assistant:", StringComparison.Ordinal), 15000);
-        Assert.Equal("Home Assistant: Verbindung verweigert. Läuft der Dienst, und stimmt der Port?", ha.Status);
+        // The reason shows only between two attempts (here 30 ms before "Verbinde …" again; a refused connection to this
+        // PC takes Windows about 2 s). Polling the status could miss that window on a busy machine, so the status is
+        // taken at each change, from the first attempt on.
+        var ha = new HomeAssistantService(new NotificationCenter(_directory)) { RetryWait = _ => TimeSpan.FromMilliseconds(30) };
+        _services.Add(ha);
+        var reason = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ha.Changed += () => { if (ha.Status is { } status && status.StartsWith("Home Assistant:", StringComparison.Ordinal)) reason.TrySetResult(status); };
+        ha.Connect(HomeAssistantService.ValidateUrl($"http://127.0.0.1:{port}/"), "test-token", [], []);
+        Assert.Equal("Home Assistant: Verbindung verweigert. Läuft der Dienst, und stimmt der Port?", await reason.Task.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
     [Fact]

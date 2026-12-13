@@ -391,17 +391,40 @@ public sealed class RemoteHubTests : IDisposable
         _ha.Set(holder, ["light.kitchen"]);
         _demand.Set(holder, "batteries", true);
 
+        // The moment the session itself ends (OnEnded runs in its pump), not when this test's thread gets to run again:
+        // on a busy machine (parallel test classes, a second suite beside) that resume can come much later.
+        var ended = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watch = Stopwatch.StartNew();
+        session.OnEnded(_ => ended.TrySetResult(watch.Elapsed));
         _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
-        // The peer never answers the close handshake: the session ends anyway.
-        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(1)));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"ended after {watch.Elapsed}");
+        // The peer never answers the close handshake: the session ends anyway, within about a second (the bye went out
+        // at once, so only the socket's own wait remains).
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
+        var after = await ended.Task;
+        Assert.True(after < TimeSpan.FromSeconds(1), $"ended after {after}");
         Assert.Equal("close:4403", link.Log[^1]);
         Assert.Equal(0, _hub.Count);
         Assert.Empty(_hub.Sessions);
         Assert.False(_hub.TryFindByCap(session.ImageCap, out _));
         Assert.Null(_ha.Union());
         Assert.False(_demand.Active("batteries"));
+    }
+
+    [Fact]
+    public async Task A_bye_that_went_out_closes_the_socket_without_waiting_for_the_grace()
+    {
+        // The socket's close comes right after the bye, while the grace (RemoteSession.CloseGrace) still runs: the send's
+        // token is not cancelled yet when the close is called. Before, the pump waited the whole grace with an empty queue.
+        CancellationToken sendToken = default;
+        bool? graceOver = null;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new RemoteSession("sessionG", Device(), (_, cancel) => { sendToken = cancel; return Task.CompletedTask; },
+            _ => { graceOver = sendToken.IsCancellationRequested; closed.TrySetResult(); return Task.CompletedTask; });
+        _hub.Add(session);
+        _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(graceOver);
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
     [Fact]
