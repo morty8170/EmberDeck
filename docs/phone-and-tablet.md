@@ -268,7 +268,7 @@ erlauben** (*Allow the USB connection*). That is the one click on the PC; a live
 1. **Android-Werkzeug (adb)** (*Android tool*): EmberDeck looks for `adb` – a folder you chose earlier or its own
    download, Android Studio's SDK (also `ANDROID_HOME`, `ANDROID_SDK_ROOT`), installs from winget, scoop or Chocolatey
    (platform-tools or scrcpy), then `PATH`. If none is found, switching on is your consent to load Google's Android SDK
-   Platform-Tools (about 7 MB, under Google's [licence terms](https://developer.android.com/studio/terms), as the
+   Platform-Tools (about 8 MB, under Google's [licence terms](https://developer.android.com/studio/terms), as the
    switch says). EmberDeck downloads them only from `dl.google.com`, compares size and checksum with Google's list,
    checks that `adb.exe` is signed by Google, keeps only `adb.exe`, its two DLLs and the notice file in its data folder
    (`tools\platform-tools`) and remembers their checksums. A progress bar shows the download, **Abbrechen** (*Cancel*)
@@ -276,7 +276,7 @@ erlauben** (*Allow the USB connection*). That is the one click on the PC; a live
    half-loaded stays behind. EmberDeck never loads anything without your click and does not ship the tools.
 2. **Handy per USB-Kabel verbinden** (*Connect the phone with a USB cable*): turn on the developer options and **USB
    debugging** on the phone (the hints for Samsung, Google Pixel, Xiaomi/Redmi and others open below) and connect a
-   **data cable** (a charge-only cable is not enough). Is no phone found after 20 seconds, the step names the usual
+   **data cable** (a charge-only cable is not enough). If no phone is found after 20 seconds, the step names the usual
    causes and links to the makers' USB driver pages (for example Samsung's); EmberDeck installs no driver.
 3. **Am Handy zulassen** (*Allow on the phone*): the phone asks whether to allow USB debugging from this PC; tap
    **Allow** (best with **Always allow from this computer**).
@@ -325,7 +325,12 @@ Please note:
   as that device. What it could do is limited to that device's rights: with **Programme starten (nur per USB)** only
   saved tiles without a question, only while the PC is unlocked, always with a notice on the PC. Remove a device you
   no longer trust on the PC. Details in the [threat model](security/THREAT_MODEL.md) (German).
-- Uninstalling EmberDeck removes the downloaded tools (`tools\platform-tools`) as well.
+- When EmberDeck opens the page on the phone, an app there that takes web links could receive the link with the
+  one-time code instead of the browser and pair in its place; it would even show the right comparison code, so the PC
+  cannot tell it apart. Confirm on the PC only when the phone shows EmberDeck's page in its browser, and remove a device
+  you do not recognise.
+- Uninstalling EmberDeck removes the whole `tools` folder in its data folder (the downloaded tools, an interrupted
+  download included) as well.
 - The USB connection, the assistant and the download are checked with automated tests, simulated `adb` output and a
   simulated download server; they have not been tried with a real Android phone or Google's real download yet.
 

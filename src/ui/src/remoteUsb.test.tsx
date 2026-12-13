@@ -76,7 +76,7 @@ describe("USB assistant", () => {
     await open();
     const usb = getByRole("switch", "USB-Verbindung erlauben", section()) as HTMLInputElement;
     expect(usb.checked).toBe(false);
-    expect(section().textContent).toContain("Fehlt das Android-Werkzeug, lädt EmberDeck es von Google (ca. 7 MB).");
+    expect(section().textContent).toContain("Fehlt das Android-Werkzeug, lädt EmberDeck es von Google (ca. 8 MB).");
     expect(section().textContent).toContain("Mit dem Laden gelten die Lizenzbedingungen von Google für die Android SDK Platform-Tools.");
     await click(getByRole("button", "Lizenzbedingungen", section()));
     expect(calls("shortcut.run")).toEqual([{ type: "url", target: "https://developer.android.com/studio/terms" }]);
@@ -88,11 +88,67 @@ describe("USB assistant", () => {
     // No second button to confirm: the download runs and can be cancelled.
     expect(calls("remote.adb.download")).toEqual([]);
     expect(getByRole("progressbar", "Android-Werkzeug wird geladen", section())).toBeTruthy();
+    // Not "ready" while the tool is still loading or missing, although the listener runs.
+    expect(line().textContent).toBe("Lädt das Android-Werkzeug …");
     await click(getByRole("button", "Abbrechen", section()));
     expect(calls("remote.adb.cancel")).toEqual([undefined]);
+    expect(line().textContent).toBe("Eingeschaltet, aber das Android-Werkzeug fehlt noch.");
+    expect(line().classList.contains("warn")).toBe(true);
     // Cancelled: the way to load it again.
-    await click(getByRole("button", "Android-Werkzeug laden (von Google, ca. 7 MB)", section()));
+    await click(getByRole("button", "Android-Werkzeug laden (von Google, ca. 8 MB)", section()));
     expect(calls("remote.adb.download")).toEqual([undefined]);
+    await hostSends(status({ adb: "failed" }));
+    expect(line().textContent).toBe("Eingeschaltet, aber das Android-Werkzeug ist nicht bereit.");
+    await hostSends(status({ adb: "ok" }));
+    expect(line().textContent).toBe("Bereit für ein Android-Gerät am USB-Kabel.");
+  });
+
+  it("“Programme starten” switched off returns to the level before, never quietly to more rights", async () => {
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] }, { devices: [phone({ tier: "view" })] });
+    await open();
+    const launch = () => getByRole("switch", "Programme starten (nur per USB)", step("Fertig")) as HTMLInputElement;
+    await click(launch());
+    expect(launch().checked).toBe(true);
+    await click(launch());
+    expect(launch().checked).toBe(false);
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-usb-0001", tier: "launch" }, { id: "dev-usb-0001", tier: "view" }]);
+    // "Steuern" before: "Steuern" again.
+    await hostSends({ ...current, devices: [phone({ tier: "control" })] });
+    await click(launch());
+    await click(launch());
+    expect(calls("remote.device.set").slice(2)).toEqual([{ id: "dev-usb-0001", tier: "launch" }, { id: "dev-usb-0001", tier: "control" }]);
+    // Switched on elsewhere (the level before is not known here): "Nur ansehen".
+    await hostSends({ ...current, devices: [phone({ id: "dev-usb-0002", tier: "launch" })] });
+    await click(launch());
+    expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-usb-0002", tier: "view" });
+  });
+
+  it("ends the pairing window it opened when the assistant goes away before the phone is paired", async () => {
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] });
+    await open();
+    expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL01" }]);
+    expect(calls("remote.pair.cancel")).toEqual([]);
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([{}]);
+
+    // Paired before leaving: nothing to end.
+    fakeDeck.actions.run.mockClear();
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL02", state: "device" }] });
+    await open();
+    expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL02" }]);
+    await hostSends({ ...current, devices: [phone()] });
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([]);
+
+    // Nothing opened (no phone): nothing to end either.
+    fakeDeck.actions.run.mockClear();
+    current = status({ adb: "ok" });
+    await open();
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([]);
   });
 
   it("moves on by itself: tool, cable, allow, opened on the phone (once), done with the launch tier", async () => {

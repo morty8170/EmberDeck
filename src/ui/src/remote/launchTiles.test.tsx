@@ -95,6 +95,13 @@ describe("launch tiles on a device", () => {
     expect(getByRole("button", "Testspiel").dataset.refused).toBeUndefined();
     expect(getByRole("button", "Testspiel").hasAttribute("aria-describedby")).toBe(false);
     expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("");
+    // An area that is off for this device is said as such, not as "only on the PC".
+    const toasts = fakeDeck.actions.toast.mock.calls.length;
+    await click(getByRole("button", "Testspiel"));
+    await answer({ error: "Für dieses Gerät nicht freigegeben." });
+    expect(getByRole("button", "Testspiel").querySelector("small")?.textContent).toBe("Für dieses Gerät nicht freigegeben.");
+    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("Testspiel: Für dieses Gerät nicht freigegeben.");
+    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(toasts);
   });
 
   it("shows launch tiles in the preview like the device does, and never sends a start from there", async () => {

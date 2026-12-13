@@ -67,7 +67,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
             <Gamepad2 size={23} />
           )}
           <span>{shortcut.label}</span>
-          {refused.has(shortcut.id) && <small id={`${noteId}-${index}`}>{t("Nur am PC möglich.")}</small>}
+          {refused.has(shortcut.id) && <small id={`${noteId}-${index}`}>{refused.get(shortcut.id)}</small>}
         </button>
       ))}
       {device && <span className="sr-only" role="status">{notice}</span>}

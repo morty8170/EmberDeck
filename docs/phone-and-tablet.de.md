@@ -267,7 +267,7 @@ danach geht eine Live-Checkliste von selbst weiter:
 1. **Android-Werkzeug (adb)**: EmberDeck sucht `adb` – einen früher gewählten Ordner oder den eigenen Download, das SDK
    von Android Studio (auch `ANDROID_HOME`, `ANDROID_SDK_ROOT`), Installationen über winget, scoop oder Chocolatey
    (platform-tools oder scrcpy), dann `PATH`. Findet es keins, ist das Einschalten deine Zustimmung, Googles Android SDK
-   Platform-Tools zu laden (ca. 7 MB, unter Googles [Lizenzbedingungen](https://developer.android.com/studio/terms), wie
+   Platform-Tools zu laden (ca. 8 MB, unter Googles [Lizenzbedingungen](https://developer.android.com/studio/terms), wie
    es am Schalter steht). EmberDeck lädt sie nur von `dl.google.com`, vergleicht Größe und Prüfsumme mit Googles Liste,
    prüft, dass `adb.exe` von Google signiert ist, behält nur `adb.exe`, die beiden DLLs und die Lizenzhinweise in seinem
    Datenordner (`tools\platform-tools`) und merkt sich ihre Prüfsummen. Ein Fortschrittsbalken zeigt den Download,
@@ -324,7 +324,12 @@ Bitte beachten:
   sich später über das Kabel als dieses Gerät anmelden. Sie kann dann nur, was das Gerät darf: mit **Programme starten
   (nur per USB)** nur gespeicherte Kacheln ohne Rückfrage, nur bei entsperrtem PC, immer mit Mitteilung am PC. Ein
   Gerät, dem du nicht mehr traust, entfernst du am PC. Einzelheiten im [Bedrohungsmodell](security/THREAT_MODEL.md).
-- Die Deinstallation von EmberDeck entfernt auch die geladenen Werkzeuge (`tools\platform-tools`).
+- Öffnet EmberDeck die Seite am Handy, könnte dort eine App, die Weblinks annimmt, den Link mit dem Einmal-Code statt
+  des Browsers bekommen und sich an seiner Stelle koppeln; sie zeigte sogar den richtigen Vergleichscode, der PC kann
+  sie also nicht unterscheiden. Bestätige am PC nur, wenn das Handy EmberDecks Seite im Browser zeigt, und entferne ein
+  Gerät, das du nicht kennst.
+- Die Deinstallation von EmberDeck entfernt auch den ganzen Ordner `tools` im Datenordner (die geladenen Werkzeuge,
+  auch einen abgebrochenen Download).
 - USB-Verbindung, Assistent und Download sind mit automatischen Tests, nachgestellten `adb`-Ausgaben und einem
   nachgestellten Download-Server geprüft, aber noch nicht mit einem echten Android-Handy und Googles echtem Download.
 

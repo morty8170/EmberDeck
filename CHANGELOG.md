@@ -32,10 +32,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   (Android)*) connects an Android phone or tablet through a USB cable (`adb reverse` to `localhost`) instead of the
   Wi-Fi; over the cable the page keeps the screen awake by itself. Switching on **USB-Verbindung erlauben** (*Allow the
   USB connection*) is the one click: a live assistant then finds `adb` (Android SDK, winget, scoop, Chocolatey, `PATH`)
-  or, with your consent given by that switch, loads Google's Platform-Tools from `dl.google.com` (about 7 MB; size,
-  checksum and Google's signature checked, pinned, removed with EmberDeck), waits for the phone on the cable (vendor
-  hints, a driver hint after 20 seconds), asks you to allow it on the phone, opens the pairing page on the phone itself
-  with a one-time code, and you confirm on the PC. The same assistant is in **Gerät koppeln → Per USB-Kabel (Android)**.
+  or, with your consent given by that switch, loads Google's Platform-Tools from `dl.google.com` (about 8 MB; size,
+  checksum and Google's signature checked, pinned, removed with EmberDeck; never while the switch is off), waits for
+  the phone on the cable (vendor hints, a driver hint after 20 seconds), asks you to allow it on the phone, opens the
+  pairing page on the phone itself with a one-time code, and you confirm on the PC. The same assistant is in **Gerät
+  koppeln → Per USB-Kabel (Android)**.
   **adb-Ordner wählen** (*Choose adb folder*) moved under **Erweitert**. Devices paired for wireless debugging are
   listed as **Nur per USB-Kabel.** (*USB cable only.*) and never forwarded. Pairing works while only the cable is ready.
 - **Starting programs from a phone over USB:** the device centre shows how a device is connected (**per USB** or

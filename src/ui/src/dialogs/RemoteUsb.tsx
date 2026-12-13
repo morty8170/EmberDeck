@@ -8,10 +8,10 @@
 // comparison code), done – with the optional tier "Programme starten (nur per USB)". The status says what is true:
 // the listener (its reason from devices/statusLine.ts), adb, the devices adb lists (one paired over the network is listed
 // but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Circle, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
-import type { RemoteStatus, RemoteUsbStatus } from "../commands";
+import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbStatus } from "../commands";
 import { notListeningReason } from "../devices/statusLine";
 import { msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
@@ -57,11 +57,16 @@ const vendors = [
   [msg("Andere"), msg("Einstellungen → Über das Telefon → siebenmal auf „Build-Nummer“ tippen. Die Entwickleroptionen stehen danach meist unter „System“.")],
 ] as const;
 
-/** The USB line: what is true now (the switch shows the wish). */
+/** The USB line: what is true now (the switch shows the wish). "Bereit" only once adb is there as well. */
 function usbLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: string } {
   const usb = s.usb;
   if (!usb.enabled) return { tone: "off", text: t("Aus.") };
   if (s.usage === "panel" || !s.enabled) return { tone: "off", text: t("Pausiert, solange Handy & Tablet aus ist.") };
+  if (usb.listening && usb.adb !== "ok") {
+    if (usb.download?.state === "running") return { tone: "off", text: t("Lädt das Android-Werkzeug …") };
+    if (usb.adb === "unknown") return { tone: "off", text: t("Startet …") };
+    return { tone: "warn", text: usb.adb === "missing" ? t("Eingeschaltet, aber das Android-Werkzeug fehlt noch.") : t("Eingeschaltet, aber das Android-Werkzeug ist nicht bereit.") };
+  }
   if (usb.listening) return { tone: "ok", text: t("Bereit für ein Android-Gerät am USB-Kabel.") };
   if (usb.reason === null) return { tone: "off", text: t("Startet …") };
   const reason = notListeningReason({ ...s, reason: usb.reason });
@@ -93,9 +98,35 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   const openFor = running && toolReady && usb.reverse && !done ? ready?.serial : undefined;
   const tried = useRef(new Set<string>());
   const [opening, setOpening] = useState(false);
+  // The pairing window the assistant opens (remote.usb.open) ends when the assistant goes away before the phone is
+  // paired, as the pairing dialog's does. Checked a moment later, so StrictMode's trial unmount ends nothing.
+  const windowState = useRef({ opened: false, paired: false });
+  useLayoutEffect(() => { windowState.current.paired = !!done; });
+  const mountedAs = useRef<object | null>(null);
+  useEffect(() => {
+    const token = {};
+    mountedAs.current = token;
+    return () => {
+      queueMicrotask(() => {
+        const state = windowState.current;
+        if (mountedAs.current !== token || !state.opened || state.paired) return;
+        state.opened = false;
+        void run("remote.pair.cancel", {}, { quiet: true });
+      });
+    };
+  }, [run]);
   const openOnPhone = (serial: string) => {
     setOpening(true);
+    windowState.current.opened = true;
     void run("remote.usb.open", { serial }).then((next) => { setOpening(false); take(next); });
+  };
+  // "Programme starten" switched off again returns to the level the device had before (never quietly more rights);
+  // unknown (switched on elsewhere): "Nur ansehen".
+  const tierBefore = useRef(new Map<string, RemoteTierName>());
+  const setLaunch = (device: RemoteDeviceInfo, on: boolean) => {
+    if (on && device.tier !== "launch") tierBefore.current.set(device.id, device.tier);
+    const tier: RemoteTierName = on ? "launch" : tierBefore.current.get(device.id) ?? "view";
+    void run("remote.device.set", { id: device.id, tier }).then(take);
   };
   useEffect(() => {
     if (!openFor || tried.current.has(openFor)) return;
@@ -122,7 +153,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   return <section className="remote-usb" aria-labelledby={id}>
     <h3 id={id}>{t("Per USB (Android)")}</h3>
     <Toggle label={t("USB-Verbindung erlauben")} checked={usb.enabled} onChange={(enabled) => void run("remote.usb", { enabled }).then(take)}
-      detail={t("Ein Android-Gerät am Kabel verbindet sich ohne WLAN. Fehlt das Android-Werkzeug, lädt EmberDeck es von Google (ca. 7 MB).")} />
+      detail={t("Ein Android-Gerät am Kabel verbindet sich ohne WLAN. Fehlt das Android-Werkzeug, lädt EmberDeck es von Google (ca. 8 MB).")} />
     <p className="muted remote-usb-licence">{t("Mit dem Laden gelten die Lizenzbedingungen von Google für die Android SDK Platform-Tools.")}{" "}
       <button className="text-button" onClick={() => open(LICENCE_URL)}>{t("Lizenzbedingungen")}</button></p>
     <p className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
@@ -146,7 +177,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
           </div>
           : <>
             <p className="muted">{t(adbTexts[usb.adb as Exclude<RemoteUsbStatus["adb"], "ok">])}</p>
-            {usb.adb === "missing" && <button className="primary-button" onClick={() => void run("remote.adb.download").then(take)}>{t("Android-Werkzeug laden (von Google, ca. 7 MB)")}</button>}
+            {usb.adb === "missing" && <button className="primary-button" onClick={() => void run("remote.adb.download").then(take)}>{t("Android-Werkzeug laden (von Google, ca. 8 MB)")}</button>}
             {usb.adb === "versionMismatch" && usb.source === "emberdeck" && <button className="secondary-button" onClick={() => void run("remote.adb.download").then(take)}>
               <RefreshCw size={16} aria-hidden="true" />{t("Werkzeug aktualisieren")}</button>}
           </>}
@@ -178,7 +209,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
           <p className="muted">{t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
           <Toggle label={t("Programme starten (nur per USB)")} checked={done.tier === "launch"}
             detail={t("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.")}
-            onChange={(on) => void run("remote.device.set", { id: done.id, tier: on ? "launch" : "control" }).then(take)} />
+            onChange={(on) => setLaunch(done, on)} />
         </>}
       </Step>
     </ol>}

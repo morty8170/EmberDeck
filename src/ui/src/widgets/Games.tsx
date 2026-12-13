@@ -65,7 +65,7 @@ export function GameLibrary() {
   const tile = (game: LibraryGame, index: number) => <>
     <GameCover game={game} />
     <span className="game-tile-title">{favorites.includes(game.id) && <Star size={12} fill="currentColor" />}{game.title}</span>
-    <small id={`${noteId}-${index}`}>{refused.has(game.id) ? t("Nur am PC möglich.") : starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
+    <small id={`${noteId}-${index}`}>{refused.get(game.id) ?? (starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source)}</small>
   </>;
   return <div className="game-library">
     <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small>

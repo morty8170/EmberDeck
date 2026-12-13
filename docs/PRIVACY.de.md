@@ -102,7 +102,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | `api.steampowered.com`, Steams Avatar-Server | ein Widget **Steam-Freunde** ist sichtbar oder die Spielebibliothek mit Steam-Schlüssel | Web-API-Schlüssel und SteamID, um Freundesliste und eigene Spiele zu lesen |
 | `accounts.spotify.com`, `api.spotify.com`, Spotifys Bildserver | Spotify verbunden und die Spotify-Bibliothek offen | Anmeldung (PKCE), Zugangstoken und die Abfragen für Bibliothek, Warteschlange, Suche oder Gerät, die du nutzt. Nur während der Anmeldung wartet EmberDeck auf deinem PC unter `127.0.0.1:43819` |
 | Discord Desktop (lokale Pipe) | **Discord-Textkanäle** eingeschaltet und die Karte offen | Abfragen von Servern, Kanälen und Nachrichten; an Discords Server sendet EmberDeck dafür nichts außer dem Zugangsabruf wie oben |
-| `dl.google.com` (Googles Android-SDK-Repository) | nur, wenn du unter **Einstellungen → Handy & Tablet → Per USB (Android)** **USB-Verbindung erlauben** einschaltest und kein `adb` gefunden wird, oder auf **Android-Werkzeug laden** bzw. **Werkzeug aktualisieren** tippst; nie von selbst | Download von Googles Repository-Liste und der Android SDK Platform-Tools für Windows (ca. 7 MB; Größe, Prüfsumme und Googles Signatur geprüft). Wie jede Verbindung zeigt sie deine IP-Adresse; über dich oder deine Geräte wird nichts gesendet |
+| `dl.google.com` (Googles Android-SDK-Repository) | nur, wenn du unter **Einstellungen → Handy & Tablet → Per USB (Android)** **USB-Verbindung erlauben** einschaltest und kein `adb` gefunden wird, oder, solange er an ist, auf **Android-Werkzeug laden** bzw. **Werkzeug aktualisieren** tippst; nie von selbst, nie bei ausgeschaltetem Schalter | Download von Googles Repository-Liste und der Android SDK Platform-Tools für Windows (ca. 8 MB; Größe, Prüfsumme und Googles Signatur geprüft). Wie jede Verbindung zeigt sie deine IP-Adresse; über dich oder deine Geräte wird nichts gesendet |
 | **Eingehend:** gekoppelte Handys und Tablets im eigenen Netz, an TCP-Port `47823` dieses PCs | nur mit eingeschalteter freiwilliger Handy- und Tablet-Anzeige, solange das Netzwerk Privat ist | die Daten, die das Gerät zeigen darf, und die Befehle, die es geben darf, wie [unten](#handy-und-tablet-freiwilliger-lokaler-server) beschrieben; unverschlüsselt (HTTP). Nichts geht ins Internet |
 | `go.microsoft.com` | nur im Setup, wenn WebView2 fehlt und du „Jetzt installieren“ wählst | Download des Microsoft-Installers |
 | `github.com` (Release von `namazso/PawnIO.Setup`) | nur im Setup „Für alle Benutzer“ auf PCs mit Intel- oder AMD-Ryzen-Prozessor, wenn der Treiber für die CPU-Temperatur fehlt (vorausgewählt, abwählbar unter „Optionen“) | Download des offiziellen PawnIO-Installers (Version 2.2.0, Prüfsumme und Signatur geprüft) |
@@ -142,8 +142,8 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   Einmal-Code. Wird kein `adb` gefunden, lädt das Einschalten Googles Platform-Tools in den Datenordner
   (`tools\platform-tools`), geprüft und mit ihren Prüfsummen festgehalten. Seriennummern und Modelle der Geräte
   bleiben auf diesem PC (in den Einstellungen sichtbar, nie protokolliert oder gesendet).
-- **Deinstallation:** Firewall-Regel, Kopplungsdaten (`remote-devices.bin`) und die geladenen Android-Werkzeuge
-  (`tools\platform-tools`) werden immer entfernt; Layouts nur, wenn du auch die Daten löschen lässt.
+- **Deinstallation:** Firewall-Regel, Kopplungsdaten (`remote-devices.bin`) und der ganze Ordner der geladenen
+  Android-Werkzeuge (`tools`) werden immer entfernt; Layouts nur, wenn du auch die Daten löschen lässt.
 
 ## Update-Prüfung
 
