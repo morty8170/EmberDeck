@@ -120,7 +120,7 @@ Interesse** blendet sie dauerhaft aus. **Einstellungen → Handy & Tablet** gibt
 
 Beim Koppeln verbindest du ein Handy oder Tablet mit diesem PC. Das machst du einmal je Gerät.
 
-<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Kopplungsdialog am PC mit QR-Code, Restlaufzeit, Adresse 192.0.2.10 Port 47823 und kurzem Code für die Home-Bildschirm-App des iPhones (Demowerte, englische Oberfläche)"></p>
+<p align="center"><img src="media/remote-settings-pair.webp" width="80%" alt="Kopplungsdialog am PC mit QR-Code, Restlaufzeit, Adresse 192.0.2.10 Port 47823, kurzem Code für die Home-Bildschirm-App des iPhones, dem Hinweis zum Koppeln per USB-Kabel auf der localhost-Seite und dem Knopf Per USB-Kabel (Android) (Demowerte, englische Oberfläche)"></p>
 
 1. Öffne am PC **Einstellungen → Handy & Tablet** und wähle **Gerät koppeln**, oder nimm **Gerät koppeln…** im Menü des
    EmberDeck-Symbols neben der Uhr oder denselben Knopf in der Gerätezentrale.
@@ -306,6 +306,8 @@ erlaubst. **Das gilt nur für Android: Ein iPhone lässt sich nicht per Kabel an
 **Der Assistent.** Schalte unter **Einstellungen → Handy & Tablet → Per USB (Android)** oder in der Gerätezentrale unter
 **Gerät koppeln → Per USB-Kabel (Android)** den Schalter **USB-Verbindung erlauben** ein. Das ist der eine Klick am PC;
 danach geht eine Live-Checkliste von selbst weiter:
+
+<p align="center"><img src="media/remote-settings-usb.webp" width="80%" alt="Einstellungen, Abschnitt Per USB (Android): USB-Verbindung erlauben eingeschaltet, Hinweis auf Googles Lizenzbedingungen, Zustand „Bereit für ein Android-Gerät am USB-Kabel“ und die Checkliste mit allen Schritten abgehakt, im letzten die Meldung, dass Demo-Pixel per USB verbunden ist (Demowerte, englische Oberfläche)"></p>
 
 1. **Android-Werkzeug (adb)**: EmberDeck sucht `adb` – einen früher gewählten Ordner oder den eigenen Download, das SDK
    von Android Studio (auch `ANDROID_HOME`, `ANDROID_SDK_ROOT`), Installationen über winget, scoop oder Chocolatey
