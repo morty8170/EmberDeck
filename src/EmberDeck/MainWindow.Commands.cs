@@ -63,19 +63,18 @@ public partial class MainWindow
         return JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 8 });
     }
     private object TouchEnded() { _cursorGuard.TouchEnded(); return true; }
-    /// <summary>Saves the troubleshooting report (states and counts only, see DiagnosticReport) where the person picks.</summary>
-    private object ExportDiagnostics()
+    /// <summary>"Diagnosebericht speichern": the quick report of "Problem melden" (no area, no texts; redacted, see
+    /// ReportText) straight into the Downloads folder, shown selected in Explorer. Answers { saved: file name or null }.</summary>
+    private async Task<object?> ExportDiagnostics()
     {
-        var report = DiagnosticReport.Build(_publisher.Snapshot,_profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true));
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Loc.T("EmberDeck-Diagnose", "EmberDeck diagnostics") + "|*.json", FileName = $"EmberDeck-{Loc.T("Diagnose", "Diagnostics")}-{DateTime.Now:yyyy-MM-dd-HHmm}.json" };
-        if (dialog.ShowDialog(this) != true) return new { saved = (string?)null };
-        File.WriteAllText(dialog.FileName, report.ToJsonString(JsonOptions.Pretty));
-        return new { saved = Path.GetFileName(dialog.FileName) };
+        var report = await BuildReportAsync(Services.Report.ReportRequest.Quick);
+        return new { saved = SaveAndReveal(report, out _) };
     }
-    /// <summary>The same report on the clipboard, for pasting into a support thread (nothing is sent anywhere).</summary>
-    private bool CopyDiagnostics()
+    /// <summary>The same quick report on the clipboard as text, for pasting into a support thread (nothing is sent anywhere).</summary>
+    private async Task<object?> CopyDiagnostics()
     {
-        System.Windows.Clipboard.SetText(DiagnosticReport.Build(_publisher.Snapshot,_profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true)).ToJsonString(JsonOptions.Pretty));
+        var report = await BuildReportAsync(Services.Report.ReportRequest.Quick);
+        System.Windows.Clipboard.SetText(report.Text);
         return true;
     }
     private object? ExportProfile(JsonNode node)
