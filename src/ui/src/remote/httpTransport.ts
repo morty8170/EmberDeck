@@ -456,10 +456,10 @@ function answerId(data: unknown): string | null {
  *   dropped, and no further attempt follows until the next return to the front.
  * Calls made while the link is not open wait here and go out over whichever link opens next (a switch while CONNECTING
  * loses none); calls the bridge has given up on meanwhile do not go out late. A replaced link still delivers the answers
- * to the calls it carried, then ends; an HTTP session that is left is ended on the PC at once (bye). A switch is a new
- * session on the PC: the page hears it through `onSession` (the bridge asks init again – new picture addresses and
- * handles – and the page renews its Home Assistant interest) without seeing the link drop. Same arguments and API as
- * socketTransport.
+ * to the calls it carried, then ends; an HTTP session that is left is ended on the PC at once (bye). Every new session
+ * on the PC that the page would not notice by a drop (a switch, or a new sign-in on the same link) reaches it through
+ * `onSession` (the bridge asks init again – new picture addresses and handles – and the page renews its Home Assistant
+ * interest). Same arguments and API as socketTransport.
  */
 export function createDeviceTransport(url: string, initial: SocketCredentials, options: DeviceTransportOptions = {}): SocketTransport {
   const env = globalThis as unknown as Env;
@@ -473,8 +473,9 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   let state: TransportState | undefined;
   const stateListeners = new Set<(s: TransportState) => void>();
   const sessionListeners = new Set<() => void>();
-  /** The page saw the link open, and no drop since: a switch now is a new session it would not notice. */
-  let everOpen = false, downSinceOpen = false;
+  /** A session was ready for the page before, and since then the page has seen no drop: a new session now (a switch, or
+   * a new sign-in on the same transport) is one the page would not notice by itself. */
+  let hadSession = false, dropSeen = false;
   let messageHandler: (data: unknown) => void = () => undefined;
   /** Failed socket connects in a row; HTTP tries that found no PC either (each waits longer for the next). */
   let failures = 0, misses = 0;
@@ -490,10 +491,20 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   const setState = (s: TransportState) => {
     if (state === s) return;
     state = s;
-    if (s === "open") { everOpen = true; downSinceOpen = false; } else if (down(s)) downSinceOpen = true;
+    if (down(s)) dropSeen = true;
     for (const fn of [...stateListeners]) fn(s);
   };
   const paired = (c: SocketCredentials): c is Credentials => !!c && "key" in c;
+
+  /** The transport in charge has a new session on the PC (each ready frame is one; attaching a stream again is not):
+   * told to the page once (onSession) unless it saw the link drop since the last session – then the bridge asks init
+   * again by itself. Both transports report "open" before ready, so a promoted candidate is in charge here. */
+  function sessionReady() {
+    const unnoticed = hadSession && !dropSeen;
+    hadSession = true;
+    dropSeen = false;
+    if (unnoticed) for (const fn of [...sessionListeners]) fn();
+  }
 
   /** Calls the bridge has given up on (its timeout) wait for no answer any more. */
   function pruneExpired(slot: Slot) {
@@ -516,14 +527,14 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
         onPairWait: (compare) => { if (mine()) options.onPairWait?.(compare); },
         // The close 4000 after a pairing is no failed connect.
         onPaired: (c) => { credentials = c; failures = 0; connecting = false; options.onPaired?.(c); },
-        onReady: (info) => { if (mine()) options.onReady?.(info); },
+        onReady: (info) => { if (mine()) { options.onReady?.(info); sessionReady(); } },
         onControl: (frame) => { if (mine()) options.onControl?.(frame); },
         onUnpaired: () => { if (mine()) options.onUnpaired?.(); },
       });
     } else {
       const h = httpTransport(httpBase(url), credentials as Credentials, {
         pageVersion: options.pageVersion, form: options.form, fetchImpl: options.fetchImpl, backoff: options.backoff, watchVisibility: false,
-        onReady: (info) => { if (mine()) options.onReady?.(info); },
+        onReady: (info) => { if (mine()) { options.onReady?.(info); sessionReady(); } },
         onControl: (frame) => { if (mine()) options.onControl?.(frame); },
         onUnpaired: () => { if (mine()) options.onUnpaired?.(); },
         // Refused by the PC (seq, rate): no answer will come for it.
@@ -675,11 +686,10 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     socketTried = true;
   }
 
-  /** The candidate is open: it takes over, the waiting calls go out over it, the old link drains and ends. When the page
-   * had the link open without a drop since, it hears of the new session (onSession) instead of a drop. */
+  /** The candidate is open: it takes over, the waiting calls go out over it, the old link drains and ends. Its ready
+   * follows right after (sessionReady: the page hears of the new session instead of a drop). */
   function promote(slot: Slot) {
     const old = primary;
-    const unnoticed = everOpen && !downSinceOpen;
     candidate = null;
     clearTimeout(candidateTimer); clearTimeout(connectTimer); clearTimeout(probeTimer);
     primary = slot;
@@ -689,7 +699,6 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     setState("open");
     flush();
     if (slot.kind === "http") scheduleSocketTry();
-    if (unnoticed) for (const fn of [...sessionListeners]) fn();
   }
 
   /** Registered before the inner transports' own listeners. HTTP never watches the page itself; back in front on HTTP

@@ -65,6 +65,8 @@ class FakeHost {
   sessions = 0;
   /** false: the PC cannot be reached over HTTP either (fetch fails like on a dead network). */
   reachable = true;
+  /** Sessions the PC has ended: their stream and command requests get 401. */
+  endedSessions = new Set<string>();
 
   ready() { this.sessions++; return { t: "ready", tier: "view", scopes: [], cap: "c", secure: false, layout: null, appVersion: this.appVersion, session: "S" + this.sessions }; }
   paths() { return this.seen.map((s) => s.path); }
@@ -95,6 +97,7 @@ class FakeHost {
         return Promise.resolve(json(a.status, a.body));
       }
       case "/api/stream": {
+        if (this.endedSessions.has(headers["X-ED-Session"])) return Promise.resolve(empty(401));
         if (this.streamStatus !== 200) return Promise.resolve(empty(this.streamStatus));
         const stream = new FakeStream();
         this.streams.push(stream);
@@ -102,6 +105,7 @@ class FakeHost {
         return Promise.resolve({ status: 200, text: async () => "", body: stream });
       }
       case "/api/cmd":
+        if (this.endedSessions.has(headers["X-ED-Session"])) return Promise.resolve(empty(401));
         if (body.t === "ping") this.streams.at(-1)?.push(frame({ t: "pong" }));
         if (this.holdCommands) return new Promise((resolve) => this.held.push((status) => resolve(empty(status))));
         return Promise.resolve(empty("t" in body ? 202 : this.commandStatus(body)));
@@ -708,6 +712,84 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     await settle();
     expect(inits).toEqual([{ profile: { settings: { backgroundMedia: media } } }]);
     expect(ready).toBe(2); // the Home Assistant interest is renewed on the new session
+    t.close();
+  });
+
+  /** The device transport behind the real bridge, as on the phone page. */
+  async function withBridge(host: FakeHost) {
+    vi.resetModules();
+    const transportModule = await import("../transport");
+    const bridge = await import("../bridge");
+    const fresh = await import("./httpTransport");
+    const t = fresh.createDeviceTransport(WS, creds, { WebSocketImpl: FakeSocket, fetchImpl: host.fetch, pageVersion: "9.9.9", backoff: fixed });
+    transportModule.setTransport(t, "remote");
+    const inits: unknown[] = [];
+    const seen = { ready: 0 };
+    bridge.onReconnectInit((init) => inits.push(init));
+    bridge.onLinkReady(() => { seen.ready++; });
+    return { t, bridge, inits, seen };
+  }
+  const initsOver = (host: FakeHost) => host.commands().filter((c) => c.body.method === "init");
+
+  it("401 → new sign-in on the same slot → init asked again, once", async () => {
+    const host = new FakeHost();
+    const { t, bridge, inits, seen } = await withBridge(host);
+    await settle();
+    vi.advanceTimersByTime(4000); // HTTP opens with S1
+    await settle();
+    expect(seen.ready).toBe(1);
+    host.endedSessions.add("S1"); // the PC ended S1 meanwhile (grace, restart of the server)
+    const pending = bridge.call("ha.events", { days: 1 }).catch((e: Error) => e.message);
+    await settle();
+    expect(await pending).toBe("Verbindung zum PC getrennt.");
+    vi.advanceTimersByTime(1000); // the same HTTP transport signs in again
+    await settle();
+    expect(t.kind).toBe("http");
+    expect(host.signIns()).toBe(2);
+    const asked = initsOver(host);
+    expect(asked.map((c) => c.headers["X-ED-Session"])).toEqual(["S2"]); // once, on the new session
+    host.lastStream().push(frame({ id: asked[0].body.id, result: { cap: "S2" } }));
+    await settle();
+    expect(inits).toEqual([{ cap: "S2" }]);
+    expect(seen.ready).toBe(2);
+    t.close();
+  });
+
+  it("a stream attached again to an ended session signs in anew and asks init again, once", async () => {
+    const host = new FakeHost();
+    const { t, inits } = await withBridge(host);
+    await settle();
+    vi.advanceTimersByTime(4000);
+    await settle();
+    host.endedSessions.add("S1");
+    host.lastStream().end(); // the link breaks; attaching again finds S1 ended (401)
+    await settle();
+    vi.advanceTimersByTime(1000);
+    await settle();
+    expect(host.seen.filter((s) => s.path === "/api/stream").map((s) => s.headers["X-ED-Session"])).toEqual(["S1", "S1", "S2"]);
+    const asked = initsOver(host);
+    expect(asked.map((c) => c.headers["X-ED-Session"])).toEqual(["S2"]);
+    host.lastStream().push(frame({ id: asked[0].body.id, result: { cap: "S2" } }));
+    await settle();
+    expect(inits).toEqual([{ cap: "S2" }]);
+    t.close();
+  });
+
+  it("any new session on an open link asks init again once, whatever made it", async () => {
+    const host = new FakeHost();
+    const { t, inits, seen } = await withBridge(host);
+    await settle();
+    const socket = FakeSocket.all[0];
+    signInSocket(socket); // first session: the page's own start asks for everything
+    expect(socket.sent.some((f) => f.method === "init")).toBe(false);
+    signInSocket(socket); // a new session on the very same link, no drop in between
+    const asked = socket.sent.filter((f) => f.method === "init");
+    expect(asked).toHaveLength(1);
+    socket.serverSend({ id: asked[0].id, result: { cap: "second" } });
+    await settle();
+    expect(inits).toEqual([{ cap: "second" }]);
+    expect(seen.ready).toBe(2);
+    expect(t.kind).toBe("socket");
     t.close();
   });
 
