@@ -4,6 +4,7 @@
 # first 4 characters); TruffleHog's raw output contains the secret and is never printed or stored.
 #   -Since <commit> -Branch <commit>   only the commits after -Since up to -Branch (CI: the pushed commits); without
 #                                      them every branch and its whole history
+#   -Log <file>                        keep TruffleHog's own log (stderr: progress and errors, no secret values)
 #   -PassThru                          return the result as an object (the gate) instead of printing it and setting the
 #                                      exit code (CI: 1 on a finding or when TruffleHog itself fails)
 # Runs under Windows PowerShell 5.1 and PowerShell 7 (Linux runners).
@@ -12,6 +13,7 @@ param(
     [string]$Repository,
     [string]$Since,
     [string]$Branch,
+    [string]$Log,
     [switch]$PassThru
 )
 $ErrorActionPreference = 'Stop'
@@ -36,7 +38,11 @@ function Test-TruffleHogException($finding, $exceptions) {
     return $false
 }
 
-$arguments = @('git', ('file://' + $Repository.Replace('\', '/')), '--no-verification', '--json', '--no-update')
+# --trust-local-git-config: scan the repository in place. Without it TruffleHog first copies the whole repository with
+# "git clone file://..." into the temp folder (10-25 s here) and deletes it again; that clone was the step that failed
+# now and then in the pre-push hook ("Code 1" without a finding, fine on the next try). The repository's own git
+# configuration is trusted anyway: the hooks and every git command of this gate run with it.
+$arguments = @('git', ('file://' + $Repository.Replace('\', '/')), '--no-verification', '--json', '--no-update', '--trust-local-git-config')
 if ($Since) { $arguments += @('--since-commit', $Since) }
 if ($Branch) { $arguments += @('--branch', $Branch) }
 # A process with redirected streams: stdout (one JSON object per finding) stays in memory, stderr is TruffleHog's log.
@@ -50,7 +56,9 @@ $process = [Diagnostics.Process]::Start($start)
 $errors = $process.StandardError.ReadToEndAsync()
 $output = $process.StandardOutput.ReadToEnd()
 $process.WaitForExit()
-$log = $errors.Result
+$stderr = $errors.Result
+# TruffleHog's own log (progress and errors, no secret values) for a failure that needs a closer look.
+if ($Log) { [IO.File]::WriteAllText($Log, $stderr, (New-Object Text.UTF8Encoding($false))) }
 
 $exceptions = Get-TruffleHogExceptions
 $findings = @(); $excepted = 0
@@ -66,7 +74,7 @@ foreach ($line in ($output -split "`r?`n")) {
 }
 # The last error TruffleHog logged (message and error text only), for a failure without a finding.
 $problem = ''
-foreach ($entry in ($log -split "`r?`n")) {
+foreach ($entry in ($stderr -split "`r?`n")) {
     if (-not $entry.StartsWith('{')) { continue }
     try { $j = $entry | ConvertFrom-Json } catch { continue }
     if ("$($j.level)" -eq 'error' -or ($process.ExitCode -and $j.error)) { $problem = (("$($j.msg)", "$($j.error)") | Where-Object { $_ }) -join ': ' }

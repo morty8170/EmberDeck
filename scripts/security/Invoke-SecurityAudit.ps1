@@ -72,9 +72,10 @@ if ($level -ge 1) {
     if ($th) {
         # Reviewed false positives (artificial test addresses) are listed once in trufflehog-exceptions.json; CI
         # (security.yml) uses the same list through the same script.
-        $r = & (Join-Path $PSScriptRoot 'Invoke-TruffleHog.ps1') -Executable $th -Repository $root -PassThru
+        # In place (no temporary clone); TruffleHog's own log stays in artifacts/security/gate-trufflehog.log.
+        $r = & (Join-Path $PSScriptRoot 'Invoke-TruffleHog.ps1') -Executable $th -Repository $root -Log (Join-Path $reportDir 'gate-trufflehog.log') -PassThru
         $found = @($r.findings)
-        Add-Result 'Secrets in der Git-Historie (TruffleHog, ohne Verifikation)' ($r.exitCode -eq 0 -and -not $found.Count) $(if ($found.Count) { ($found | ForEach-Object { "$($_.detector) in $($_.file)" } | Select-Object -Unique) -join ', ' } elseif ($r.exitCode) { "Code $($r.exitCode)$(if ($r.problem) { ": $($r.problem)" })" })
+        Add-Result 'Secrets in der Git-Historie (TruffleHog, ohne Verifikation)' ($r.exitCode -eq 0 -and -not $found.Count) $(if ($found.Count) { ($found | ForEach-Object { "$($_.detector) in $($_.file)" } | Select-Object -Unique) -join ', ' } elseif ($r.exitCode) { "Code $($r.exitCode)$(if ($r.problem) { ": $($r.problem)" }) (Log: artifacts/security/gate-trufflehog.log)" })
     }
     # Privacy: every tracked file, and the identities in commit metadata.
     $found = @(& (Join-Path $PSScriptRoot 'Test-TrackedFiles.ps1') -Paths $tracked)
