@@ -31,8 +31,10 @@ deines Heimnetzes auf einem Port (Standard `47823`, änderbar) und nur, solange 
 einstuft. Du öffnest auf dem Handy eine Seite, koppelst es einmal, und danach zeigt das Handy dein Dashboard und
 verbindet sich von selbst neu.
 
-- Alles wird **am PC** gespeichert, nicht im Browser des Handys: Kopplung, Rechte, Layouts je Gerät.
-- Das Handy zeigt eine Kopie der Daten, die der PC ohnehin liest. Vom Handy wird nichts gelesen.
+- Kopplungseintrag, Rechte und Layouts je Gerät werden **am PC** gespeichert; das Handy behält nur seinen eigenen
+  Geräteschlüssel.
+- Das Handy zeigt eine Kopie der Daten, die der PC ohnehin liest. EmberDeck liest keine Kontakte, Fotos oder Dateien vom
+  Handy.
 - Ist der PC aus oder schläft, sagt das Handy es ruhig („PC schläft oder ist aus · zuletzt verbunden 22:14“) und
   versucht es weiter; ist der PC zurück, geht es ohne Zutun weiter.
 - Nach einem EmberDeck-Update lädt das Handy selbst neu („EmberDeck wurde aktualisiert – lädt neu in 5 s“).
@@ -88,8 +90,10 @@ Beim Koppeln verbindest du ein Handy oder Tablet mit diesem PC. Das machst du ei
 
 1. Öffne am PC **Einstellungen → Handy & Tablet** und tippe **Gerät koppeln**, oder nimm denselben Eintrag im Menü des
    EmberDeck-Symbols neben der Uhr.
-2. **Android oder Browser auf iPhone/iPad:** scanne den QR-Code mit der Handy-Kamera und öffne den Link. Der QR-Code
-   trägt ein einmaliges Geheimnis; er gilt **120 Sekunden** und funktioniert einmal.
+2. **Android (und andere Browser):** scanne den QR-Code mit der Handy-Kamera und öffne den Link. Der QR-Code
+   trägt ein einmaliges Geheimnis; er gilt **120 Sekunden** und funktioniert einmal. Auf iPhone und iPad koppelst du
+   nicht in Safari: Eine dort gemachte Kopplung übernimmt die Home-Bildschirm-App nicht. Gehe stattdessen nach Schritt 3
+   vor.
 3. **iPhone und iPad:** füge die Seite zuerst dem Home-Bildschirm hinzu. In Safari: **Teilen → Zum Home-Bildschirm**,
    dann EmberDeck von dort öffnen. Gekoppelt wird in dieser Home-Bildschirm-App mit dem **kurzen Code**, den der PC
    zeigt; er gilt **10 Minuten**. (Die Home-Bildschirm-App teilt keine Daten mit dem Browser, deshalb funktioniert der
@@ -150,8 +154,12 @@ EmberDeck hält das bewusst klein.
   Wachhalten, **Gerät vergessen**. Alles Weitere richtest du am PC ein.
 
 Was gespeichert und gesendet wird, steht in [Datenschutz](PRIVACY.de.md#handy-und-tablet-freiwilliger-lokaler-server).
-Kurz: die Servereinstellungen in `remote.json`, die Kopplungsdaten in `remote-devices.bin` (Windows DPAPI), nichts in
-Profil, Export, Sicherung oder Diagnosebericht, und nichts verlässt dein Heimnetz.
+Kurz: Die Servereinstellungen in `remote.json` und die Kopplungsdaten in `remote-devices.bin` (Windows DPAPI) sind nie Teil
+von Profil, Export, Sicherung oder Bericht; Geräte-Layouts (ohne Geheimnisse) gehören zum Profil und können exportiert
+werden. Nichts verlässt dein Heimnetz.
+
+**Leite den Port nie im Router weiter.** EmberDeck öffnet selbst nie Ports am Router (kein UPnP), und die Anzeige ist nur
+für dein Heimnetz gedacht.
 
 **Sicherheitshinweise.** Die Verbindung ist einfaches HTTP: Wer deinen WLAN-Verkehr mitlesen kann, sieht, was das Handy
 zeigt. Der Geräteschlüssel wird aus dem Kopplungsgeheimnis und öffentlichen Werten abgeleitet: Wer QR-Code bzw. Code
@@ -253,7 +261,7 @@ Bitte beachten:
 | Die Adresse des PCs hat sich geändert | Der Server ist an eine Adresse gebunden und stoppt binnen 5 Sekunden, wenn sie sich ändert. Ein mit der alten Adresse gekoppeltes Handy muss **neu gekoppelt** werden (auch die Home-Bildschirm-App eines iPhones). Eine feste Adresse für den PC im Router vermeidet das. |
 | Das iPhone koppelt nicht | Nutze die Home-Bildschirm-App und den kurzen Code, nicht den Link aus dem Browser. Siehe [Gerät koppeln](#gerät-koppeln). |
 | Das Handy wird dunkel | Siehe [Bildschirm wach halten](#bildschirm-wach-halten). |
-| Der Port ist belegt | Ein anderes Programm nutzt `47823`. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus; ändere den Port unter **Einstellungen → Handy & Tablet** (danach neu koppeln). |
+| Der Port ist belegt | Ein anderes Programm nutzt `47823`. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus; ändere den Port unter **Einstellungen → Handy & Tablet**. Kann sich das Handy danach nicht neu verbinden, koppele es erneut. |
 
 Hilft das nicht: **Einstellungen → Problem melden** ([so funktioniert es](troubleshooting.md#reporting-a-problem)).
 

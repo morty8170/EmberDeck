@@ -135,6 +135,7 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   gehören zu `profile.json` und können in einem Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner
   eigenen Kopplung, um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen, bis du das Gerät am PC
   entfernst); die Einstellungen deines PCs liegen dort nicht. Nichts davon geht ins Internet.
+- **Router:** Leite den Port nie im Router weiter. EmberDeck öffnet selbst nie Ports am Router (kein UPnP).
 - **Deinstallation:** Firewall-Regel und Kopplungsdaten (`remote-devices.bin`) werden immer entfernt; Layouts nur, wenn
   du auch die Daten löschen lässt.
 

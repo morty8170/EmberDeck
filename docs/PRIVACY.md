@@ -126,6 +126,7 @@ for connections from your own home network. It is described in [Phone and tablet
   are part of `profile.json` and may appear in a profile export. The phone itself keeps the key of its own
   pairing so that it can reconnect (anyone who uses that phone can use the pairing until you remove the device on the
   PC); your PC's settings are not stored there. Nothing about this is sent to the internet.
+- **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
 - **Uninstalling:** the firewall rule and the pairing data (`remote-devices.bin`) are always removed; layouts only if
   you also choose to delete the data.
 

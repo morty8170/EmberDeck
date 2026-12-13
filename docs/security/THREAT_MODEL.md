@@ -1,6 +1,6 @@
 # EmberDeck – Threat Model
 
-Stand 0.15.0, ergänzt um die optionalen Online-Dienste und Widgets nach 0.22.1. Grundlage für Audit, Härtung und Release-Gate (`scripts/security/Invoke-SecurityAudit.ps1`). Öffentlich, ohne vertrauliche Details.
+Stand 0.15.0, ergänzt um die optionalen Online-Dienste und Widgets nach 0.22.1 und um die optionale Fernanzeige (Handy & Tablet, B10/B11, T20–T28). Grundlage für Audit, Härtung und Release-Gate (`scripts/security/Invoke-SecurityAudit.ps1`). Öffentlich, ohne vertrauliche Details.
 
 ## System und Vertrauensgrenzen
 

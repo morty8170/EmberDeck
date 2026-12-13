@@ -30,8 +30,9 @@ When you turn it on, EmberDeck starts a small web server on your PC. It listens 
 home network and on one port (default `47823`, changeable), and only while Windows calls that network **Private**.
 You open a page on the phone, pair it once, and from then on the phone shows your dashboard and reconnects by itself.
 
-- Everything is stored **on the PC**, not in the phone's browser: pairing, rights, layouts per device.
-- The phone shows a read-only copy of the data that the PC already reads. It does not read anything from the phone.
+- The pairing record, rights and layouts per device are stored **on the PC**; the phone only keeps its own device key.
+- The phone shows a read-only copy of the data that the PC already reads. EmberDeck does not read your contacts, photos
+  or files from the phone.
 - If the PC is off or asleep, the phone says so calmly (for example "PC is asleep or off · last connected 22:14") and
   keeps trying; when the PC is back it continues without you doing anything.
 - After an EmberDeck update, the phone reloads itself ("EmberDeck was updated – reloading in 5 s").
@@ -90,8 +91,9 @@ Pairing connects one phone or tablet to this PC. You do it once per device.
 
 1. On the PC open **Settings → Phone & tablet** and tap **Gerät koppeln** (*Pair a device*), or use the same entry in
    the menu of EmberDeck's icon next to the clock.
-2. **Android or an iPhone/iPad browser:** scan the QR code with the phone's camera and open the link. The QR code
-   carries a one-time secret; it is valid for **120 seconds** and works once.
+2. **Android (and other browsers):** scan the QR code with the phone's camera and open the link. The QR code
+   carries a one-time secret; it is valid for **120 seconds** and works once. On an iPhone or iPad do not pair in
+   Safari: a pairing made there is not kept by the Home Screen app. Follow step 3 instead.
 3. **iPhone and iPad:** first add the page to the Home Screen. In Safari choose **Share → Zum Home-Bildschirm**
    (*Add to Home Screen*) and open EmberDeck from there. Then pair inside that Home Screen app with the **short code**
    that the PC shows; it is valid for **10 minutes**. (The Home Screen app does not share the browser's data, so it
@@ -153,8 +155,12 @@ EmberDeck keeps this deliberately small.
   the screen awake, or **Gerät vergessen** (*Forget device*). Everything else is set up on the PC.
 
 What is stored and sent is listed in [Privacy](PRIVACY.md#phone-and-tablet-optional-local-server). In short: the server
-settings in `remote.json`, the pairing data in `remote-devices.bin` (Windows DPAPI), nothing in your profile, export,
-backup or diagnostic report, and nothing leaves your home network.
+settings in `remote.json` and the pairing data in `remote-devices.bin` (Windows DPAPI) are never part of the profile,
+exports, backups or reports; device layouts (no secrets) are part of the profile and can be exported. Nothing leaves
+your home network.
+
+**Never forward the port in your router.** EmberDeck never opens router ports itself (no UPnP), and the display is
+meant for your home network only.
 
 **Security notes.** The connection is plain HTTP, so someone who can read your Wi-Fi traffic can see what the phone
 shows. The device key is derived from the pairing secret and public values: anyone who sees the QR code or the code
@@ -253,7 +259,7 @@ Please note:
 | The PC's address changed | The server is bound to one address and stops within 5 seconds when that address changes. A phone paired with the old address must be **paired again** (the Home Screen app of an iPhone too). Giving the PC a fixed address in your router avoids this. |
 | The iPhone does not pair | Use the Home Screen app and the short code, not the browser link. See [Pairing a device](#pairing-a-device). |
 | The phone goes dark | See [Keeping the screen awake](#keeping-the-screen-awake). |
-| The port is in use | Another program uses `47823`. EmberDeck names this and does not move to another port by itself; change the port under **Settings → Phone & tablet** (then pair again). |
+| The port is in use | Another program uses `47823`. EmberDeck names this and does not move to another port by itself; change the port under **Settings → Phone & tablet**. If the phone cannot reconnect afterwards, pair it again. |
 
 Still stuck: **Settings → Report a problem** ([how it works](troubleshooting.md#reporting-a-problem)).
 

@@ -29,8 +29,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   **EmberDeck zeigen auf** (*Show EmberDeck on*): second screen, phone and tablet, or both. The new area **Phone &
   tablet** manages the server and paired devices.
 - **Privacy:** the statement "There is no EmberDeck server" now reads "no EmberDeck server on the internet; an
-  optional local server in your own network, off by default". Nothing about it is stored in the profile, exports,
-  backups or reports.
+  optional local server in your own network, off by default". The server settings and the pairing data are
+  never part of the profile, exports, backups or reports; device layouts (no secrets) are, and can be exported.
 
 ### Fixed
 
