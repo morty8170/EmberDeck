@@ -85,7 +85,7 @@ public sealed class RemoteHubTests : IDisposable
         {
           "version": 1,
           "layouts": { "standard": [ { "id": "p1", "name": "Start", "widgets": [
-            { "id": "w1", "kind": "notes", "x": 0, "y": 0, "w": 4, "h": 3, "config": { "notes": "NOTE-CANARY", "title": "Notizen" } },
+            { "id": "w1", "kind": "notes", "x": 0, "y": 0, "w": 4, "h": 3, "config": { "notes": [ { "id": "n1", "title": "Notiz", "text": "NOTE-CANARY", "updated": "2026-12-13" } ], "title": "Notizen" } },
             { "id": "w2", "kind": "clock", "x": 4, "y": 0, "w": 4, "h": 3, "config": { "showSeconds": true } } ] } ] },
           "deviceLayouts": [
             { "id": "a", "name": "Handy", "form": "phone", "mode": "auto", "hidden": ["w1"] },
