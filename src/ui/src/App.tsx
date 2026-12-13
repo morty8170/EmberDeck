@@ -49,8 +49,8 @@ import { useNotificationPopup, useRemoteOpen, useRequestQueue } from "./shell/us
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
-import { useCommunityOffer, useUpdateOffer } from "./shell/useOffers";
-import { CommunityCard, NewsCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
+import { useCommunityOffer, useRemoteOffer, useUpdateOffer } from "./shell/useOffers";
+import { CommunityCard, NewsCard, RemoteOfferCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
 import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { usePages } from "./shell/usePages";
@@ -232,8 +232,14 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
   const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && calm && !updates.autoUpdate && !updates.updateNotice);
+  // After the update that brought phone and tablet, until answered (shell/useOffers.ts): after what's new and the cards
+  // above, not in standby or with OLED protection on. "Einrichten" runs the phone and tablet part of the setup as a re-run.
+  const remoteOffer = useRemoteOffer(profile, { active: ready && !blocked && !device,
+    free: calm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive,
+    start: (usage) => { Setup.preload(); return rerun.start({ usage }); } });
   const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing,
-    busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice, free: calm && !updates.autoUpdate && !updates.updateNotice });
+    busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice || remoteOffer.notice,
+    free: calm && !updates.autoUpdate && !updates.updateNotice && !remoteOffer.notice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
   // The notification area's "Handy & Tablet" entries: pairing, device centre or the settings area (shell/useHostEvents.ts).
@@ -486,6 +492,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
       </div>}
       {updates.updateNotice && <UpdateNoticeCard state={updates.updateState!} mode={updates.updateMode} game={gameRunning}
         onSkip={updates.skip} onDetails={() => openSettings("help")} />}
+      {remoteOffer.notice && <RemoteOfferCard windowUse={remoteOffer.windowUse} onLater={remoteOffer.later} onDecline={remoteOffer.decline} onSetUp={remoteOffer.setUp} />}
       {community.notice && <CommunityCard lastChance={community.lastChance} onLater={community.later} onMember={community.member} onJoin={community.join} />}
       {limitsNotice.notice && <ClaudeLimitsCard onKeep={limitsNotice.keep} onEnable={limitsNotice.enable} />}
       {tour.tourRun && <Tour run={tour.tourRun} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}

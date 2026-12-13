@@ -38,6 +38,9 @@
 .bezel-screen { overflow: hidden; background: #000; }
 .bezel-screen > iframe { position: absolute; top: 0; left: 0; border: 0; background: transparent; }
 .bezel-screen > span { position: absolute; pointer-events: none; }
+/* The loading surface (styles/preview.css) fills the screen; its text and symbol keep the panel's size at any scale. */
+.bezel-screen > .preview-loading { gap: calc(var(--bezel-hair) * 10); padding: calc(var(--bezel-hair) * 12); font-size: calc(var(--bezel-hair) * 14); }
+.bezel-screen > .preview-loading svg { width: calc(var(--bezel-hair) * 22); height: calc(var(--bezel-hair) * 22); }
 
 /* The pill-shaped cut-out with its lens at one end (at the top once turned), the round camera hole. */
 .cutout-pill { border-radius: 999px; background: #000; }

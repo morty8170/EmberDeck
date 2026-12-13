@@ -91,18 +91,25 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   const { run, toast } = useDeckActions();
   const status = remote.status;
   const devices = status?.devices ?? null;
+  // The choice, and whether the centre made it itself (no click): a typical size it fell back to without devices gives
+  // way to the first device that appears (the first pairing), a size someone picked stays.
   const [chosen, setChosen] = useState<CenterChoice | null>(null);
+  const [byCentre, setByCentre] = useState(false);
+  const choose = (next: CenterChoice) => { setChosen(next); setByCentre(false); };
   const [wanted, setWanted] = useState<string | null>(prefer);
   const root = useRef<HTMLElement>(null);
   useEffect(() => { setWanted(prefer); if (openCount) root.current?.focus(); }, [prefer, openCount]);
   useEffect(() => {
-    if (wanted && devices?.some((d) => d.id === wanted)) { setChosen({ kind: "device", id: wanted }); setWanted(null); }
+    if (wanted && devices?.some((d) => d.id === wanted)) { setChosen({ kind: "device", id: wanted }); setByCentre(false); setWanted(null); }
   }, [wanted, devices]);
   const valid = !!chosen && (chosen.kind === "size" || !!devices?.some((d) => d.id === chosen.id));
   const choice: CenterChoice = valid ? chosen! : firstChoice(devices ?? []);
   // The first choice is kept once the devices are known: a device that connects or locks later never moves the preview
   // and the settings away. A chosen device that was removed gives way to the first one, which is then kept as well.
-  useEffect(() => { if (devices && !valid) setChosen(firstChoice(devices)); }, [devices, valid]);
+  const sizeFromEmpty = byCentre && chosen?.kind === "size" && !!devices?.length;
+  useEffect(() => {
+    if (devices && (!valid || sizeFromEmpty)) { setChosen(firstChoice(devices)); setByCentre(true); }
+  }, [devices, valid, sizeFromEmpty]);
   const device = choice.kind === "device" ? devices?.find((d) => d.id === choice.id) : undefined;
   // One set of changes for the whole centre: it knows the assignments still on their way to the host.
   const edit = useDeviceEdit(device ?? null, devices ?? [], remote.take);
@@ -148,7 +155,7 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   const paused = !!status && (status.usage === "panel" || !status.enabled);
   const shown = oriented(size, current.orientation);
   return <section ref={root} className="device-center" aria-label={t("Geräte & Layouts")} tabIndex={-1}>
-    <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={setChosen} paused={paused} note={note}
+    <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={choose} paused={paused} note={note}
       hint={status && <CenterHints status={status} />} />
     <div className="device-center-body">
       <div className="device-preview">

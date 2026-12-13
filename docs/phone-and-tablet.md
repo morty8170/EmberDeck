@@ -57,10 +57,10 @@ A new installation shows the page **Wie möchtest du EmberDeck nutzen?** (*How d
 three cards:
 
 - **Zweiter Bildschirm** (*Second screen*): a small monitor or touch panel next to the PC.
-- **Handy oder Tablet** (*Phone or tablet*): iPhone, iPad or Android in the same Wi-Fi. No second monitor needed.
+- **Handy & Tablet** (*Phone & tablet*): iPhone, iPad or Android in the same Wi-Fi. No second monitor needed.
 - **Beides** (*Both*).
 
-It is preselected as **Zweiter Bildschirm** if Windows reports more than one monitor, otherwise as **Handy oder
+It is preselected as **Zweiter Bildschirm** if Windows reports more than one monitor, otherwise as **Handy &
 Tablet**. You can change it any time under **Settings → Display & devices** (**Einstellungen → Anzeige & Geräte**).
 With **For all users** and a phone or tablet choice, the installer also creates the firewall rule (it has
 administrator rights anyway). With **Just for me**, EmberDeck asks later through a Windows prompt, once. Updates do not
@@ -69,7 +69,7 @@ ask again. The silent installer takes `/REMOTE=1` for the same effect.
 ### First start
 
 The first-run setup takes over the choice (you can change it in its first step, also with only one monitor). For
-**Handy oder Tablet** it adds these steps:
+**Handy & Tablet** it adds these steps:
 
 1. **Wie nutzen?** (*How to use it?*): the choice from the installer.
 2. **Netzwerk prüfen** (*Check network*): green ticks, or clear help: the network is **Öffentlich** (*Public*) with a
@@ -84,6 +84,18 @@ The first-run setup takes over the choice (you can change it in its first step, 
    Infobereich)** (*Start with Windows (hidden in the notification area)*) lets it start with Windows.
 
 With **Beides**, the known screen step comes first, then steps 2 to 5.
+
+### After an update
+
+If you already use EmberDeck on a second screen, nothing changes by itself: the usage stays and the server stays off.
+After the update, a small card top right says **Neu: EmberDeck auf Handy oder Tablet** (*New: EmberDeck on a phone or
+tablet*) until you answer it, after the release notes and never during the tour, the setup, the layout editor, Standby
+or OLED protection. **Einrichten** (*Set up*) runs only steps 1 to 6 above, with **Beides** preselected if EmberDeck
+runs full screen on a panel, otherwise **Handy oder Tablet**. Your profile is saved first, and **Abbrechen** (*Cancel*)
+restores everything. Your PC dashboard stays as it is: a template picked in step 4 becomes a layout of its own for the
+device paired in step 3 (without one, EmberDeck offers it when a device pairs). **Später** (*Later*) shows the card once
+more after 7 days, and **Später** on that card ends it; **Kein Interesse** (*Not interested*) hides it for good.
+**Settings → Phone & tablet** (**Einstellungen → Handy & Tablet**) is always there.
 
 ## Pairing a device
 

@@ -11,6 +11,7 @@ import { deviceFontScale, maxFontScale, minFontScale, resolveDeviceLayout, shown
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "../dialogs/controls";
 import { msg, t } from "../i18n";
 import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/deviceSizes";
+import { useRadioGroup } from "../radioGroup";
 import { defaultStandby } from "../remote/Standby";
 import { scopeNames } from "../remote/scopes";
 import type { DeviceLayout, Orientation } from "../types";
@@ -55,19 +56,46 @@ function NameField({ name, onSave }: { name: string; onSave: (name: string) => v
   </label>;
 }
 
-/** "Layout": automatic or customised, shared with other devices ("gilt für 2 Geräte") with the way to an own one, and
- * which layout the device uses. */
-function LayoutPart({ device, devices, layout, onOwnCopy, onAssign }: {
-  device: RemoteDeviceInfo; devices: readonly RemoteDeviceInfo[]; layout: DeviceLayout | null;
-  onOwnCopy: () => void; onAssign: (layoutId: string | null) => void;
+interface LayoutOption { value: string; label: string; detail: string; deletable: boolean }
+
+/** "Layout verwenden": one row per layout of the device's form (and none); a layout no device uses has "Layout löschen"
+ * beside it (outside the radio button, so it is its own control). Same look and keys as ChoiceList (dialogs/controls). */
+function LayoutChoice({ options, value, onChange, onDelete }: {
+  options: readonly LayoutOption[]; value: string; onChange: (value: string) => void; onDelete: (option: LayoutOption) => void;
+}) {
+  const radios = useRadioGroup(options.map((option) => option.value), value);
+  return <div className="field">
+    <span className="field-label">{t("Layout verwenden")}</span>
+    {/* The arrow keys move between the radios only while one of them has the focus; on a delete button they do nothing. */}
+    <div className="device-layout-list" role="radiogroup" aria-label={t("Layout verwenden")}
+      onKeyDown={(event) => { if ((event.target as HTMLElement).getAttribute("role") === "radio") radios.onKeyDown(event); }}>
+      {options.map((option, index) => <div key={option.value} className="device-layout-row">
+        <button role="radio" aria-checked={option.value === value} tabIndex={radios.tabIndex(index)} className={option.value === value ? "active" : ""}
+          onClick={() => onChange(option.value)}>
+          <span className="choice-dot" aria-hidden="true" />
+          <span><strong>{option.label}</strong><small>{option.detail}</small></span>
+        </button>
+        {option.deletable && <button className="icon-button device-layout-delete" aria-label={t("Layout „{name}“ löschen", { name: option.label })}
+          title={t("Layout löschen")} onClick={() => onDelete(option)}><Trash2 size={18} aria-hidden="true" /></button>}
+      </div>)}
+    </div>
+  </div>;
+}
+
+/** "Layout": automatic or customised, shared with other devices ("gilt für 2 Geräte") with the way to an own one, which
+ * layout the device uses, and deleting a layout no device uses (asked first, then "Rückgängig"). */
+function LayoutPart({ device, devices, layout, edit }: {
+  device: RemoteDeviceInfo; devices: readonly RemoteDeviceInfo[]; layout: DeviceLayout | null; edit: DeviceEdit;
 }) {
   const profile = useProfile();
+  const [deleting, setDeleting] = useState<LayoutOption | null>(null);
   const shared = layout ? devicesUsing(devices, layout.id) : 0;
   const usedBy = (id: string) => { const n = devicesUsing(devices, id); return n === 0 ? t("keinem Gerät zugeordnet") : n === 1 ? t("gilt für 1 Gerät") : t("gilt für {n} Geräte", { n }); };
   const others = (profile.deviceLayouts ?? []).filter((l) => l.form === device.form);
-  const options = [
-    { value: "", label: t("Ohne eigenes Layout"), detail: t("Start-Dashboard mit den Standardwerten") },
-    ...others.map((l) => ({ value: l.id, label: l.name, detail: `${l.mode === "custom" ? t("Angepasst") : t("Automatisch")} · ${usedBy(l.id)}` })),
+  const options: LayoutOption[] = [
+    { value: "", label: t("Ohne eigenes Layout"), detail: t("Start-Dashboard mit den Standardwerten"), deletable: false },
+    ...others.map((l) => ({ value: l.id, label: l.name, detail: `${l.mode === "custom" ? t("Angepasst") : t("Automatisch")} · ${usedBy(l.id)}`,
+      deletable: !edit.inUse(l.id) })),
   ];
   return <Section title={t("Layout")}>
     <p className="device-layout-mode">
@@ -76,11 +104,14 @@ function LayoutPart({ device, devices, layout, onOwnCopy, onAssign }: {
     </p>
     {shared >= 2 && <div className="device-shared">
       <span className="device-shared-chip">{t("gilt für {n} Geräte", { n: shared })}</span>
-      <button className="secondary-button" onClick={onOwnCopy}>{t("Eigenes Layout für dieses Gerät")}</button>
+      <button className="secondary-button" onClick={edit.ownCopy}>{t("Eigenes Layout für dieses Gerät")}</button>
     </div>}
     {/* Another layout to choose, or the device's own to give up again ("Ohne eigenes Layout"). */}
-    {(layout || others.length > 0) && <ChoiceList label={t("Layout verwenden")} value={layout?.id ?? ""} options={options}
-      onChange={(id) => onAssign(id || null)} />}
+    {(layout || others.length > 0) && <LayoutChoice options={options} value={layout?.id ?? ""}
+      onChange={(id) => void edit.chooseLayout(id || null)} onDelete={setDeleting} />}
+    {deleting && <ConfirmDialog title={t("Layout „{name}“ löschen?", { name: deleting.label })} label={t("Löschen")}
+      detail={t("Kein Gerät nutzt dieses Layout. Gleich danach lässt es sich noch zurückholen.")}
+      onCancel={() => setDeleting(null)} onConfirm={() => { const id = deleting.value; setDeleting(null); edit.deleteLayout(id); }} />}
   </Section>;
 }
 
@@ -94,7 +125,7 @@ export function DevicePanel({ device, status, take, edit }: {
 }) {
   const profile = useProfile();
   const { run } = useDeckActions();
-  const { layout, setDevice, changeLayout, ownCopy, chooseLayout } = edit;
+  const { layout, setDevice, changeLayout } = edit;
   const [removing, setRemoving] = useState(false);
   // A device without a layout shows the defaults of its form; its first change creates its layout.
   const shown = layout ?? shownDeviceLayout({ ...profile, deviceLayouts: [] }, device.form);
@@ -116,7 +147,7 @@ export function DevicePanel({ device, status, take, edit }: {
     </header>
     <NameField name={device.name} onSave={(name) => void setDevice({ name })} />
 
-    <LayoutPart device={device} devices={status.devices} layout={layout} onOwnCopy={ownCopy} onAssign={(layoutId) => void chooseLayout(layoutId)} />
+    <LayoutPart device={device} devices={status.devices} layout={layout} edit={edit} />
     {shown.mode === "auto"
       ? <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes}
         onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />

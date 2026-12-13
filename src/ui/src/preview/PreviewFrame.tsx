@@ -4,7 +4,8 @@
 // drawing scaled into the free space with a CSS transform. The panel feeds it (previewHost.ts) and tells it the safe area
 // of the drawn frame. It is inert while nothing is edited in it: a tap or a key never operates the widgets shown.
 // Render one PreviewFrame at a time: all previews share the host's lease holder "preview" (see previewHost.ts).
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 import { call, subscribe } from "../bridge";
 import type { Command } from "../commands";
 import { useDeckStatus, useProfile, useSnapshotStore } from "../DeckContext";
@@ -47,17 +48,22 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
   const bezel = bezelGeometry(size, orientation);
   const insets = bezel.insets;
   const latest = useRef<PreviewConfig>({ profile, layoutId, scopes, version, app, insets });
+  // Until the page has started and had a moment to draw, a calm surface stands in for the black screen.
+  const [ready, setReady] = useState(false);
   useLayoutEffect(() => { latest.current = { profile, layoutId, scopes, version, app, insets }; });
   useEffect(() => {
+    let paint = 0;
+    setReady(false);
     const created = createPreviewHost({
       target: () => frame.current?.contentWindow ?? null,
       events: window,
       store,
       call: hostCall,
       onSpectrum: (listener) => subscribe("spectrum", listener),
+      onStarted: () => { paint = window.requestAnimationFrame(() => setReady(true)); },
     }, latest.current);
     host.current = created;
-    return () => { created.dispose(); host.current = null; };
+    return () => { window.cancelAnimationFrame(paint); created.dispose(); host.current = null; };
   }, [store]);
   const scopeKey = scopes.join(",");
   const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
@@ -69,7 +75,7 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
   const label = t("Live-Vorschau ({width} × {height})", { width: shown.width, height: shown.height });
   return (
     <div ref={space} className="preview-frame">
-      <div className="preview-device" style={{ width: bezel.width * scale, height: bezel.height * scale }}
+      <div className="preview-device" data-loading={ready ? undefined : ""} style={{ width: bezel.width * scale, height: bezel.height * scale }}
         {...(editable ? {} : { role: "img", "aria-label": label })}>
         <DeviceBezel geometry={bezel} scale={scale}>
           {/* Same origin as the panel (its data comes by postMessage); the sandbox still keeps it from navigating the
@@ -78,6 +84,8 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
           <iframe ref={frame} src={PREVIEW_SRC} title={label} sandbox="allow-scripts allow-same-origin" {...{ [PREVIEW_MARKER]: "" }}
             inert={!editable} tabIndex={editable ? undefined : -1}
             style={{ width: shown.width, height: shown.height }} />
+          {/* In the drawn screen, at the panel's own text size (bezel.css). */}
+          {!ready && <div className="preview-loading" role="status"><LoaderCircle className="spin" size={22} aria-hidden="true" />{t("Vorschau wird geladen …")}</div>}
         </DeviceBezel>
       </div>
     </div>

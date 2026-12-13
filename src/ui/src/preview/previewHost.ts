@@ -86,6 +86,8 @@ export interface PreviewHostDeps {
   call(method: Command, args: unknown): Promise<unknown>;
   /** The audio bands the host sends the panel ("spectrum"). */
   onSpectrum(listener: (bands: number[]) => void): () => void;
+  /** The page asked for its start ("init") and got it: it is there and about to draw (the frame shows a calm surface until then). */
+  onStarted?(): void;
 }
 export interface PreviewHost {
   /** Another layout, other data areas or a changed profile: the frame gets the new profile and, for other areas, the
@@ -138,6 +140,7 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       reply(id, result);
       // The page says "Für dieses Gerät nicht freigegeben" for widgets of areas that are off (remote/remoteLink.ts).
       post({ t: "scopes", scopes: config.scopes });
+      deps.onStarted?.();
       return;
     }
     if (!previewReads.has(method)) { reply(id, undefined, msg("In der Vorschau nicht verfügbar.")); return; }

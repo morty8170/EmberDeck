@@ -27,7 +27,7 @@ const pick = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock("./previewPick", async (original) => ({ ...(await original<object>()), widgetAtPoint: () => pick.id }));
 
 import { fakeDeck } from "../test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
+import { allByRole, cleanup, click, focus, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
 import { defaultProfile, newWidget } from "../profile";
 import { previewProfile } from "../preview/previewHost";
 import type { DeviceLayout, Profile } from "../types";
@@ -220,6 +220,18 @@ describe("device center", () => {
     expect(calls("remote.device.remove")).toEqual([{ id: "dev-phone-0001" }]);
   });
 
+  it("moves from the size shown without devices to the first device paired, but keeps a size someone picked", async () => {
+    const shown = await renderCenter(statusOf([]));
+    expect(getByRole("radio", "iPhone, 390 × 844", shown).getAttribute("aria-checked")).toBe("true");
+    await emitStatus(statusOf([device()]));
+    expect(getByRole("radio", /^Testgerät/, shown).getAttribute("aria-checked")).toBe("true");
+    expect(getByRole("heading", "Testgerät", shown)).toBeTruthy();
+    // A size picked by hand stays when another device is paired.
+    await click(getByRole("radio", "iPad, 820 × 1180", shown));
+    await emitStatus(statusOf([device(), tablet()]));
+    expect(getByRole("radio", "iPad, 820 × 1180", shown).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("an open remove question closes when another device is chosen", async () => {
     const shown = await renderCenter(statusOf([device(), tablet()]));
     await click(getByRole("button", "Gerät entfernen", shown));
@@ -333,20 +345,144 @@ describe("hiding widgets per device", () => {
     await settle();
     expect(shown.querySelector(".device-shared-chip")).toBeNull();
     expect(status.devices.find((d) => d.id === "dev-phone-0002")!.layoutId).toBe("dl-shared");
-    // Back to the shared layout: the own copy is used by no device and goes.
+    // Back to the shared layout: the copy this centre made for the device is used by no device and goes, with undo.
     await click(getByRole("radio", /^Gemeinsam/, getByRole("radiogroup", "Layout verwenden", shown)));
     await settle();
     expect(layouts().map((l) => l.id)).toEqual(["dl-shared"]);
     expect(status.devices[0].layoutId).toBe("dl-shared");
+    expect(fakeDeck.actions.toast.mock.calls.at(-1)![0]).toBe("Layout „Testgerät“ entfernt.");
   });
+});
 
-  it("switching to no own layout removes the layout no device uses any more", async () => {
-    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout({ hidden: ["w-clock"] })]));
-    await click(getByRole("radio", /^Ohne eigenes Layout/, getByRole("radiogroup", "Layout verwenden", shown)));
+describe("leaving and deleting layouts (ruling R31)", () => {
+  const custom = layout({ id: "dl-custom", name: "Eigene Seiten", mode: "custom", hidden: [],
+    pages: [{ id: "page-own", name: "Eigene", widgets: [{ ...newWidget("clock"), id: "w-own-clock" }] }] });
+  const useLayout = (shown: HTMLElement, name: RegExp) => click(getByRole("radio", name, getByRole("radiogroup", "Layout verwenden", shown)));
+
+  it("leaving a layout the centre did not make keeps it, also a custom one with its own pages", async () => {
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom, layout()]));
+    await useLayout(shown, /^Ohne eigenes Layout/);
     await settle();
     expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", layoutId: null }]);
-    expect(layouts()).toEqual([]);
+    expect(layouts().map((l) => l.id)).toEqual(["dl-custom", "dl-phone"]);
+    expect(layouts()[0].pages![0].widgets.map((w) => w.id)).toEqual(["w-own-clock"]);
+    expect(fakeDeck.actions.toast.mock.calls.map(([text]) => text)).not.toContain("Layout „Eigene Seiten“ entfernt.");
     expect(lastPreview().layoutId).toBeNull();
+  });
+
+  it("the layout the centre just made goes when its device leaves it, and undo brings layout and assignment back", async () => {
+    const shown = await renderCenter(statusOf([device()]));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    const [made] = layouts();
+    await useLayout(shown, /^Ohne eigenes Layout/);
+    await settle();
+    expect(layouts()).toEqual([]);
+    expect(status.devices[0].layoutId).toBeNull();
+    const [text, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    expect(text).toBe("Layout „Testgerät“ entfernt.");
+    expect(action!.label).toBe("Rückgängig");
+    await act(async () => { action!.run(); });
+    await settle();
+    expect(layouts()).toEqual([made]);
+    expect(status.devices[0].layoutId).toBe(made.id);
+    expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-phone-0001", layoutId: made.id });
+    expect(lastPreview().layoutId).toBe(made.id);
+  });
+
+  it("A leaves the layout made for it while B uses it: the layout stays", async () => {
+    const shown = await renderCenter(statusOf([device(), device({ id: "dev-phone-0002", name: "Zweites Handy", connected: false })]));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    const [made] = layouts();
+    // B takes the same layout.
+    await click(getByRole("radio", /^Zweites Handy/, shown));
+    await useLayout(shown, /^Testgerät/);
+    await settle();
+    expect(status.devices[1].layoutId).toBe(made.id);
+    // A leaves it.
+    await click(getByRole("radio", /^Testgerät/, getByRole("radiogroup", "Geräte", shown)));
+    await useLayout(shown, /^Ohne eigenes Layout/);
+    await settle();
+    expect(status.devices[0].layoutId).toBeNull();
+    expect(layouts().map((l) => l.id)).toEqual([made.id]);
+  });
+
+  it("deletes a layout no device uses after asking, with undo; a layout in use offers no delete", async () => {
+    const old = layout({ id: "dl-old", name: "Altes Handy", hidden: ["w-clock"] });
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout(), old]));
+    const list = getByRole("radiogroup", "Layout verwenden", shown);
+    expect(queryByRole("button", "Layout „Handy“ löschen", list)).toBeNull();
+    await click(getByRole("button", "Layout „Altes Handy“ löschen", list));
+    const ask = getByRole("dialog", "Layout „Altes Handy“ löschen?");
+    expect(layouts()).toHaveLength(2);
+    await new Promise((resolve) => setTimeout(resolve, 950));
+    await click(getByRole("button", "Löschen", ask));
+    expect(layouts().map((l) => l.id)).toEqual(["dl-phone"]);
+    const [text, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    expect(text).toBe("Layout „Altes Handy“ entfernt.");
+    await act(async () => { action!.run(); });
+    expect(layouts()).toEqual([layout(), old]);
+    // Deleting assigns nothing, and undo assigns nothing either.
+    expect(calls("remote.device.set")).toEqual([]);
+  });
+
+  it("arrow keys on a delete button leave the chosen layout alone; on a radio they move it", async () => {
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout(), layout({ id: "dl-old", name: "Altes Handy" })]));
+    const list = getByRole("radiogroup", "Layout verwenden", shown);
+    const remove = getByRole("button", "Layout „Altes Handy“ löschen", list);
+    await focus(remove);
+    await key(remove, "ArrowDown");
+    await key(remove, "ArrowUp");
+    await settle();
+    expect(calls("remote.device.set")).toEqual([]);
+    expect(getByRole("radio", /^Handy/, list).getAttribute("aria-checked")).toBe("true");
+    // On a radio the same key chooses another layout. (The centre renders outside the document here, so the focus does
+    // not count and the group starts from its first radio; which one it reaches is radioGroup.ts's own business.)
+    const chosen = getByRole("radio", /^Handy/, list);
+    await key(chosen, "ArrowDown");
+    await settle();
+    expect(calls("remote.device.set")).toHaveLength(1);
+  });
+
+  it("undo gives the layout back to its device only while the device has not moved on", async () => {
+    const other = layout({ id: "dl-other", name: "Anderes Layout" });
+    const shown = await renderCenter(statusOf([device()]), profileWith([other]));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    const made = layouts().find((l) => l.id !== "dl-other")!;
+    await useLayout(shown, /^Ohne eigenes Layout/);
+    await settle();
+    const [, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    // Meanwhile the device takes another layout: undo brings the layout back but leaves the device where it is.
+    await useLayout(shown, /^Anderes Layout/);
+    await settle();
+    const before = calls("remote.device.set").length;
+    await act(async () => { action!.run(); });
+    await settle();
+    expect(layouts().map((l) => l.id).sort()).toEqual(["dl-other", made.id].sort());
+    expect(calls("remote.device.set")).toHaveLength(before);
+    expect(status.devices[0].layoutId).toBe("dl-other");
+  });
+
+  it("undo refuses at the limit of 8 layouts", async () => {
+    const tablets = Array.from({ length: 7 }, (_, i) => layout({ id: `dl-tablet-${i}`, name: `Tablet ${i + 1}`, form: "tablet" }));
+    const shown = await renderCenter(statusOf([device(), device({ id: "dev-phone-0002", name: "Zweites Handy", connected: false })]), profileWith(tablets));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    expect(layouts()).toHaveLength(8);
+    await useLayout(shown, /^Ohne eigenes Layout/);
+    await settle();
+    expect(layouts()).toHaveLength(7);
+    const [, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    // The second phone's first change takes the free place.
+    await click(getByRole("radio", /^Zweites Handy/, shown));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    expect(layouts()).toHaveLength(8);
+    await act(async () => { action!.run(); });
+    expect(layouts()).toHaveLength(8);
+    expect(fakeDeck.actions.toast.mock.calls.at(-1)![0]).toBe("Höchstens 8 Geräte-Layouts sind möglich.");
   });
 });
 
@@ -354,7 +490,8 @@ describe("why the devices cannot connect", () => {
   it("names the reason of a stopped server with the way to the settings", async () => {
     const shown = await renderCenter(statusOf([device({ connected: false })], { listening: false, reason: "publicProfile", category: "public" }));
     const hint = getByRole("status", undefined, shown.querySelector(".device-hints")!);
-    expect(hint.textContent).toContain("Aus. Das Netzwerk ist in Windows „Öffentlich“.");
+    // The settings' wording (devices/statusLine.ts): switched on, not reachable, and why.
+    expect(hint.textContent).toContain("Eingeschaltet, aber noch nicht erreichbar: Das Netzwerk ist in Windows „Öffentlich“.");
     const asked = vi.fn();
     window.addEventListener("emberdeck:open-settings", asked);
     await click(getByRole("button", "Handy & Tablet öffnen", hint));
@@ -377,6 +514,12 @@ describe("why the devices cannot connect", () => {
     // The host clears it with the next pairing.
     await emitStatus(statusOf([device()]));
     expect(shown.querySelector(".device-hints")).toBeNull();
+  });
+
+  it("says that paused devices stay paired while EmberDeck shows on the second screen only", async () => {
+    const shown = await renderCenter(statusOf([device({ connected: false })], { usage: "panel", listening: false, reason: "off" }));
+    const hint = getByRole("status", undefined, shown.querySelector(".device-hints")!);
+    expect(hint.textContent).toContain("Aus. EmberDeck zeigt nur auf dem zweiten Bildschirm. Gekoppelte Geräte sind pausiert und bleiben gekoppelt.");
   });
 });
 

@@ -41,7 +41,7 @@ export function KeepAwakeStep({ device }: { device: RemoteDeviceInfo | null }) {
     {device && <p className="setup-note">{t("Für „{name}“:", { name: device.name })}</p>}
     <div className="integration-grid">
       {shown.flatMap((p) => keepAwakeGuides[p].map((guide, index) => <div key={`${p}-${guide.title}`} className="integration-card">
-        <h3>{index === 0 ? <Sun size={20} /> : <Lock size={20} />}{t(guide.title)}{both && <small className="muted"> · {p === "ios" ? "iPhone & iPad" : "Android"}</small>}</h3>
+        <h3>{index === 0 ? <Sun size={20} /> : <Lock size={20} />}{t(guide.title)}{both && <span className="platform-chip">{p === "ios" ? "iPhone & iPad" : "Android"}</span>}</h3>
         {guide.steps.map((step) => <p key={step}>{t(step)}</p>)}
       </div>))}
       <div className="integration-card">

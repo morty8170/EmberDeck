@@ -32,18 +32,22 @@ afterEach(() => cleanup());
 describe("widgets on a device", () => {
   it("pc-only widget shows calm placeholder", async () => {
     await onPhone(widget("shortcuts"), ["system", "media"]);
-    expect(placeholder()?.textContent).toBe("Auf dem PC verfügbar");
+    // It names the widget that is missing here, and its accessible name says both.
+    expect(placeholder()?.textContent).toBe("ShortcutsAuf dem PC verfügbar");
+    expect(placeholder()?.querySelector("strong")?.textContent).toBe("Shortcuts");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("Shortcuts – Auf dem PC verfügbar");
     expect(placeholder()?.dataset.kind).toBe("pc-only");
     // Nothing of the widget itself (no shortcut buttons, no empty state that invites to add some).
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
     await onPhone(widget("custom", {}), null);
-    expect(placeholder()?.textContent).toBe("Auf dem PC verfügbar");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbar");
   });
 
   it("scope off shows not-shared placeholder", async () => {
     await onPhone(widget("weather"), ["system", "media"]);
-    expect(placeholder()?.textContent).toBe("Für dieses Gerät nicht freigegeben");
+    expect(placeholder()?.textContent).toBe("WetterFür dieses Gerät nicht freigegeben");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben");
     expect(placeholder()?.dataset.kind).toBe("not-shared");
     cleanup();
     await onPhone(widget("notes", { notes: [] }), ["system", "media", "weather"]);

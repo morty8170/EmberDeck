@@ -5,23 +5,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
-// The panel's side of the preview, recorded: which safe area the page is given.
+// The panel's side of the preview, recorded on the way through: which safe area the page is given.
 const configs = vi.hoisted(() => [] as { insets?: unknown }[]);
-vi.mock("./previewHost", async (original) => ({
-  ...(await original<object>()),
-  createPreviewHost: (_deps: unknown, initial: { insets?: unknown }) => {
-    configs.push(initial);
-    return { configure: (next: { insets?: unknown }) => { configs.push(next); }, dispose: () => undefined };
-  },
-}));
+vi.mock("./previewHost", async (original) => {
+  const real = await original<typeof import("./previewHost")>();
+  return {
+    ...real,
+    createPreviewHost: (deps: Parameters<typeof real.createPreviewHost>[0], initial: Parameters<typeof real.createPreviewHost>[1]) => {
+      configs.push(initial);
+      const host = real.createPreviewHost(deps, initial);
+      return { configure: (next: typeof initial) => { configs.push(next); host.configure(next); }, dispose: () => host.dispose() };
+    },
+  };
+});
 
+import { act } from "react";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render } from "../test/dom";
 import { widgetAtPoint } from "../devices/previewPick";
 import { PreviewFrame } from "./PreviewFrame";
 import { bezelGeometry } from "./bezel";
 import { deviceSizes, fromDevice } from "./deviceSizes";
-import { defaultPreviewScopes } from "./previewHost";
+import { defaultPreviewScopes, PREVIEW_ORIGIN } from "./previewHost";
 
 // happy-dom has no layout: the free space of the preview. The iPhone's drawing is 420 × 874 CSS pixels (390 × 844 and
 // the frame); with 8 pixels of room on each side for its shadow it fits at half its size into 226 × 600.
@@ -104,6 +109,25 @@ describe("live preview frame", () => {
     await render(<PreviewFrame layoutId={null} size={fromDevice({ w: 393, h: 852 })!} orientation="portrait" scopes={[]} />, { detached: true });
     expect(shown.querySelector(".preview-bezel")!.classList.contains("bezel-neutral")).toBe(true);
     expect(shown.querySelector(".cutout-pill, .cutout-hole, .bezel-bar")).toBeNull();
+  });
+
+  it("shows a calm loading surface in the drawn screen instead of a black one until the page has started", async () => {
+    const shown = await render(<PreviewFrame layoutId="dl-1" size={deviceSizes.iphone} orientation="portrait" scopes={defaultPreviewScopes} />, { detached: true });
+    const device = shown.querySelector<HTMLElement>(".preview-device")!;
+    expect(device.hasAttribute("data-loading")).toBe(true);
+    expect(shown.querySelector(".preview-loading")?.textContent).toBe("Vorschau wird geladen …");
+    // Inside the screen of the drawn phone, so the frame is there at once.
+    expect(shown.querySelector(".preview-loading")!.parentElement!.classList.contains("bezel-screen")).toBe(true);
+    // The page asks for its start ("init"), the panel answers: from then on the frame itself is shown.
+    const page = { postMessage: vi.fn() };
+    Object.defineProperty(shown.querySelector("iframe")!, "contentWindow", { value: page, configurable: true });
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { id: "1", method: "init" }, origin: PREVIEW_ORIGIN, source: page as unknown as Window }));
+      await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(page.postMessage).toHaveBeenCalled();
+    expect(shown.querySelector(".preview-loading")).toBeNull();
+    expect(device.hasAttribute("data-loading")).toBe(false);
   });
 
   it("turns with the orientation and takes input only while editing", async () => {
