@@ -42,7 +42,8 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   homecontrols: live(["homeAssistant"], ["ha.watch", "ha.toggle", "ha.call"], ["haEntities"]),
   // Calendars come from Home Assistant: both areas are needed.
   calendar: live(["homeAssistant", "calendar"], ["ha.events"], []),
-  game: live(["games"], ["games.cover"], []),
+  // The running game, otherwise the library to look at (starting games stays on the PC).
+  game: live(["games"], ["games.library", "games.cover"], []),
   // Status and counts only: the host sends no titles, prompts, folders or output to a device.
   agents: live(["agents"], ["demand.set"], ["agent"]),
   // Who is in the call, read-only: muting, channels and servers stay on the PC (remote/RemoteWidgets.tsx).

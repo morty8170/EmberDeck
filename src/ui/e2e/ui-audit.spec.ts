@@ -122,7 +122,7 @@ test("full ui audit", async () => {
       await click("Einstellungen");
       const compact = await page.locator(".settings-tiles").count() > 0;
       if (compact) await audit(`${v}-set-00-uebersicht`);
-      for (const tab of ["Darstellung", "Hintergründe", "Menüleiste", "Windows & Monitor", "Seiten & Profile", "Shortcuts", "Wetter", "Automatische Modi", "Integrationen", "Home Assistant", "Mitteilungen", "Hilfe & Info"]) {
+      for (const tab of ["Darstellung", "Hintergründe", "Menüleiste", "Anzeige & Geräte", "Handy & Tablet", "Seiten & Profile", "Shortcuts", "Wetter", "Automatische Modi", "Integrationen", "Home Assistant", "Mitteilungen", "Hilfe & Info"]) {
         if (compact) await page.locator(".settings-tile", { hasText: tab }).first().click(); else await page.locator(".settings-tabs button", { hasText: tab }).first().click();
         await page.waitForTimeout(250);
         const key = tab.replace(/[^A-Za-zÄÖÜäöü]/g, "");

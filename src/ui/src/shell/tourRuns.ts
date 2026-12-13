@@ -28,6 +28,6 @@ export const isNewsRun = (run: TourRun | null) => !!run?.chapters.length && run.
 /** The profile as it is before the setup runs again, as a finished setup (for the profile slot and for "Abbrechen"). */
 export function setupBackup(profile: Profile): Profile {
   const backup = structuredClone(profile);
-  if (backup.settings.onboarding) backup.settings.onboarding = { ...backup.settings.onboarding, step: undefined, rerun: undefined, apply: undefined, setup: backup.settings.onboarding.setup ?? "done" };
+  if (backup.settings.onboarding) backup.settings.onboarding = { ...backup.settings.onboarding, step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, setup: backup.settings.onboarding.setup ?? "done" };
   return backup;
 }

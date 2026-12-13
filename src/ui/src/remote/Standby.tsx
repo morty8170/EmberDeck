@@ -4,16 +4,21 @@
 // it lands on the saver, never on the widget underneath. The PC's own brightness and OLED protection are not touched.
 import { useEffect, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { locale, t } from "../i18n";
+import { nightDim, standbyShift } from "../shell/display";
 import type { DeviceLayout } from "../types";
 
-type StandbySettings = NonNullable<DeviceLayout["standby"]>;
+export type StandbySettings = NonNullable<DeviceLayout["standby"]>;
 /** A layout without its own choice: dim at night and shift, no screen saver. */
 export const defaultStandby: StandbySettings = { dimNight: true, saver: "off", saverMinutes: 10, shift: true };
 const activity = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 
-const isNight = (time: Date) => time.getHours() >= 22 || time.getHours() < 7;
-/** A new place every minute, at most a few pixels from the middle (as the panel's Standby view, shell/display.ts). */
-const shiftOf = (time: Date) => ({ x: ((time.getMinutes() * 7) % 13) - 6, y: ((time.getMinutes() * 5) % 9) - 4 });
+// The panel's Standby rules (shell/display.ts), applied to every view of a device.
+const isNight = (time: Date) => nightDim(time, "standby");
+/** A new place every minute, at most a few pixels from the middle. */
+function shiftOf(time: Date) {
+  const vars = standbyShift(time, "standby") as Record<string, string>;
+  return { x: parseFloat(vars["--shift-x"]) || 0, y: parseFloat(vars["--shift-y"]) || 0 };
+}
 
 export function Standby({ settings, enabled = true, children }: { settings?: StandbySettings; enabled?: boolean; children: ReactNode }) {
   const s = settings ?? defaultStandby;

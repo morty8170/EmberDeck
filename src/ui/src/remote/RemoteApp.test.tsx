@@ -1,0 +1,62 @@
+// The phone page around the dashboard: standby runs from the start, also while the PC is away, and its screen saver and
+// night dimming cover the connection card (an OLED phone at night must not keep a bright card on screen); the card takes
+// part in the burn-in shift. The device sheet can be reached without a long press (keyboard, screen reader). Invented data.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../decorThrottle", () => ({ startDecorThrottle: () => ({ setPaused: () => undefined, stop: () => undefined }) }));
+// happy-dom's inline style cannot be iterated (App clears old theme variables that way).
+const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterator]?: () => Iterator<string> };
+styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
+import { setTransport } from "../transport";
+import { cleanup, render } from "../test/dom";
+import type { LinkState, RemoteLink } from "./remoteLink";
+import { RemoteApp } from "./RemoteApp";
+
+function fakeLink(patch: Partial<LinkState>): RemoteLink {
+  const state = { role: "remote", state: "closed", paired: true, pairing: false, compare: null, problem: null, scopes: null, secure: false,
+    lastConnected: null, everOpen: false, attemptsFailed: 1, identify: null, ...patch } as LinkState;
+  return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: vi.fn() };
+}
+const device = { platform: "iphone" as const, form: "phone" as const, standalone: true };
+const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+const css = readFileSync(join(__dirname, "remote.css"), "utf8");
+const rule = (selector: string) => new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 13, 23, 30));
+  localStorage.clear();
+  // Language before the profile is there: the one this device used last.
+  localStorage.setItem("emberdeck-language", "de");
+  // The PC never answers: the dashboard is not ready.
+  setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: () => () => undefined }, "remote");
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe("phone page around the dashboard", () => {
+  it("covers the PC-is-away card with standby at night, before the PC ever answered", async () => {
+    // The layout's standby settings from an earlier visit.
+    localStorage.setItem(`emberdeck.remote.standby.${location.origin}`, JSON.stringify({ dimNight: true, saver: "black", saverMinutes: 1, shift: true }));
+    await render(<RemoteApp link={fakeLink({})} pairSecret={null} device={device} />);
+    expect(document.querySelector(".remote-overlay")?.textContent).toContain("PC schläft oder ist aus");
+    expect(document.querySelector(".remote-dim")).not.toBeNull();
+    await later(60_000);
+    expect(document.querySelector(".remote-saver")?.getAttribute("data-saver")).toBe("black");
+    // Above the card, the dimming between them, both pure black in every theme.
+    expect(rule(".remote-overlay")).toContain("z-index: var(--z-system)");
+    expect(rule(".remote-dim")).toMatch(/z-index: calc\(var\(--z-system\) \+ 1\).*keep-color/);
+    expect(rule(".remote-saver")).toMatch(/z-index: calc\(var\(--z-system\) \+ 2\).*keep-color/);
+    // The card moves with the burn-in shift.
+    expect(rule(".remote-card")).toContain("translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
+    expect(document.querySelector<HTMLElement>(".remote-standby")!.style.getPropertyValue("--device-shift-x")).toMatch(/^-?\d+px$/);
+  });
+
+  it("offers the device sheet to keyboard and screen reader users", async () => {
+    await render(<RemoteApp link={fakeLink({ state: "open", everOpen: true, attemptsFailed: 0 })} pairSecret={null} device={device} />);
+    const opener = [...document.querySelectorAll("button")].find((b) => b.textContent === "Dieses Gerät");
+    expect(opener).toBeDefined();
+    expect(rule(".remote-sheet-open:not(:focus-visible)")).toContain("clip-path: inset(50%)");
+  });
+});

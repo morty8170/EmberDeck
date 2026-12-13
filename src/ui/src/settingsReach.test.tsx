@@ -25,6 +25,8 @@ const snapshot = (claude: Partial<Snapshot["claude"]> = {}): Snapshot => ({ ...e
   claude: { status: "CLI angemeldet", sessions: [], installed: true, ...claude } });
 const answers: Record<string, unknown> = {
   "settings.read": { autostartAvailable: true, autostartEnabled: false, integrations: { games: { steamGridDb: false }, discord: { configured: false, consoleFallback: false } } },
+  "remote.status": { usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
+    category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [] },
   "integrations.status": { github: { authenticated: false }, markets: { coingecko: false, twelvedata: false }, steam: { key: false },
     spotify: { connected: false, redirectUri: "http://127.0.0.1/callback", signingIn: false }, discordText: { enabled: false } },
 };
@@ -42,8 +44,12 @@ const open = (tab: string, onClose = vi.fn()) => render(<SettingsDialog mode="st
 const pane = () => document.querySelector(".settings-pane");
 const switchOf = (label: string) => getByRole("switch", label) as HTMLInputElement;
 
+/** Options the host keeps instead of the profile (Claude's settings, Windows, Home Assistant, remote.json). */
+const hostOptions = ["Lokales Claude anbinden", "Freigaben externer Claude-Sitzungen am Panel beantworten", "EmberDeck mit Windows starten", "Home Assistant verbinden",
+  "EmberDeck zeigen auf", "Handy & Tablet", "Gekoppelte Geräte", "Firewall-Freigabe", "Unsichtbar im Infobereich starten", "Port"];
+
 describe("global options in the settings", () => {
-  const options = settingIndex.filter((e) => e.tab && (e.keys?.length || ["Lokales Claude anbinden", "Freigaben externer Claude-Sitzungen am Panel beantworten", "EmberDeck mit Windows starten", "Home Assistant verbinden"].includes(e.label)));
+  const options = settingIndex.filter((e) => e.tab && (e.keys?.length || hostOptions.includes(e.label)));
   it.each(options.map((e) => [e.tab!, e.label] as const))("%s shows „%s“ where the search scrolls to", async (tab, label) => {
     await open(tab);
     expect(findLabel(pane(), t(label)), `${tab}: ${label}`).not.toBeNull();
@@ -68,6 +74,31 @@ describe("global options in the settings", () => {
     expect(switchOf("Claude-Limits automatisch aktualisieren").checked).toBe(true);
     await click(switchOf("Claude-Limits automatisch aktualisieren"));
     expect(fakeDeck.profile.settings.claudeLimitsAuto).toBe(false);
+  });
+
+  it("area reachable via search", async () => {
+    await open("themes");
+    await click(document.querySelector(".settings-search-toggle")!);
+    await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, "iPhone");
+    const hit = [...document.querySelectorAll(".settings-search-results button")].find((b) => b.textContent?.startsWith("Handy & Tablet"))!;
+    expect(hit.querySelector("small")?.textContent).toBe("Handy & Tablet");
+    await click(hit);
+    expect(document.querySelector('nav [data-tour="settings-tab-remote"]')?.getAttribute("aria-current")).toBe("page");
+    expect(findLabel(pane(), "Gekoppelte Geräte")).not.toBeNull();
+    // The switch of "Anzeige & Geräte" is found by what people call it.
+    await click(document.querySelector(".settings-search-toggle")!);
+    await type(document.querySelector<HTMLInputElement>('input[type="search"]')!, "zweiter Bildschirm");
+    const usage = [...document.querySelectorAll(".settings-search-results button")].find((b) => b.textContent?.startsWith("EmberDeck zeigen auf"))!;
+    expect(usage.querySelector("small")?.textContent).toBe("Anzeige & Geräte");
+  });
+
+  it("shows both areas as tiles on small panels, each with its short text", async () => {
+    (window as unknown as { happyDOM: { setViewport: (v: { width: number; height: number }) => void } }).happyDOM.setViewport({ width: 800, height: 480 });
+    await open("");
+    expect(getByRole("button", "Anzeige & Geräte").textContent).toContain("Panel, Handy & Tablet, Helligkeit");
+    expect(getByRole("button", "Handy & Tablet").textContent).toContain("Koppeln, Geräte, Status, Firewall");
+    await click(getByRole("button", "Handy & Tablet"));
+    expect(findLabel(pane(), "Gekoppelte Geräte")).not.toBeNull();
   });
 
   it("finds the Claude options by search and opens their section", async () => {

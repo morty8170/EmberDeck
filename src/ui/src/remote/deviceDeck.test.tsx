@@ -109,6 +109,9 @@ describe("DeckContext on a device", () => {
     await settle();
     await emit("profile", { layouts: "broken" });
     expect(seen.page).toBe("Vom PC");
+    // The host's event carries the profile with the id of its layout (RemoteSession, the preview).
+    await emit("profile", { profile: projected("Mit Layout-Kennung"), layout: null });
+    expect(seen.page).toBe("Mit Layout-Kennung");
     await act(async () => { for (const l of host.reinit) l(initResult(projected("Nach dem Aufwachen"))); });
     expect(seen.page).toBe("Nach dem Aufwachen");
   });

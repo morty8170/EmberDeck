@@ -14,7 +14,7 @@ import {
 import { flushSync } from "react-dom";
 import { call, nativeAvailable, onReconnectInit, subscribe } from "./bridge";
 import type { Command, CommandArgs, CommandResult, Exact, InitResult, OptionalArgsCommand, ResultOf } from "./commands";
-import { hostRole } from "./transport";
+import { getTransport, hostRole } from "./transport";
 import { deviceProfile, deviceSnapshot } from "./remote/deviceData";
 import { clearRefused, markRefused, refusalOf } from "./widgetContext";
 import { flushEvent } from "./exitFlush";
@@ -36,7 +36,7 @@ import {
 import { autosaveAllowed, INIT_ATTEMPTS, INIT_TIMEOUT_MS, withRetries } from "./loadState";
 import { profileTooLarge } from "./sizeLimits";
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
-import { firstRunProfile } from "./onboarding/state";
+import { firstRunProfile, needsSetup, withInstallerChoice } from "./onboarding/state";
 import { applyQuietly, startOver } from "./profileHistory";
 import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, setLanguage, t, type Language } from "./i18n";
 import { isAppControlMessage, openSecuritySettings } from "./security";
@@ -57,6 +57,8 @@ function rememberLanguage(value: Language) { try { localStorage.setItem(LANGUAGE
 /** What the host reports about this copy (init.app); empty in the browser preview. Missing values come as null. */
 export interface AppInfo { version: string; firstRun: boolean; portable: boolean; isolated: boolean; dataDir: string; perUser: boolean; cpuSensorService: boolean; touch: boolean; /** Language chosen in the setup or the Windows display language (first-run default). */ language?: string | null;
   /** Update mode chosen in the installer, handed over once after an installation. */ updates?: string | null;
+  /** How EmberDeck is used ("panel", "devices", "both"), chosen in the installer and handed over once after a new
+   *  installation (AppInfo.TakeInstallerUsage); null otherwise and in copies with their own data folder. */ installerUsage?: string | null;
   /** Installed by Setup: "EmberDeck vollständig entfernen" (host command "app.uninstall") is offered. */ canUninstall?: boolean;
   /** EmberDeck's GitHub repository ("owner/name"), see appRepository.ts. */ repository?: string }
 
@@ -64,12 +66,6 @@ export interface AppInfo { version: string; firstRun: boolean; portable: boolean
  * (otherwise every following autosave would fail). */
 function checkedSize(profile: Profile): Profile {
   if (profileTooLarge(profile)) throw new Error(msg("Das Profil wäre größer als 2 MB und könnte nicht gespeichert werden. Große Shortcut-Icons, Bilder im Widget-Baukasten oder lange Notizen verkleinern."));
-  return profile;
-}
-
-/** The installer's update choice ("auto" or "manual") wins over the profile once, right after an installation. */
-function withInstallerChoice(profile: Profile, updates?: string | null): Profile {
-  if (updates === "auto" || updates === "manual") { profile.settings.updateMode = updates; delete profile.settings.updateCheck; }
   return profile;
 }
 
@@ -291,10 +287,18 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     };
     // Until the PC answers: asked again and again (the link may be down, the PC asleep); the screens around the
     // dashboard say what is going on (remote/ConnectionState.tsx). After a reconnect the bridge asks by itself.
+    // A pause between attempts ends early when the link opens, so the first init follows the connection at once.
+    const pause = (ms: number) => new Promise<void>((resolve) => {
+      let armed = false, off = () => undefined as void;
+      const done = () => { clearTimeout(timer); off(); resolve(); };
+      const timer = setTimeout(done, ms);
+      off = getTransport().onState((s) => { if (armed && s === "open") done(); }) as () => void;
+      armed = true;
+    });
     const loadDevice = async () => {
       for (let attempt = 0; active; attempt++) {
         try { applyDeviceInit(await call("init")); return; }
-        catch { await new Promise((resolve) => setTimeout(resolve, attempt < 3 ? 2000 : 10_000)); }
+        catch { await pause(attempt < 3 ? 2000 : 10_000); }
       }
     };
     if (device) {
@@ -334,8 +338,15 @@ export function DeckProvider({ children }: { children: ReactNode }) {
               if (result.profileRecovered) notices.push(t("Profil aus der Vorversion vom {value} geladen; die nicht lesbare Datei liegt als „profile.unreadable-…json“ im Datenordner.", { value: new Date(result.profileRecovered).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }));
               const newer = savedByNewer(loaded, result.version);
               if (newer) notices.push(t("Dieses Profil wurde mit der neueren Version {version} gespeichert. Einstellungen, die diese Version nicht kennt, können verloren gehen.", { version: newer }));
-              const present = withInstallerChoice(loaded, result.app?.updates);
+              const present = withInstallerChoice(loaded, result.app?.updates, result.app?.installerUsage);
               setHistory({ past: [], present, future: [] });
+              // A new installation over a kept data folder opens no setup: the usage chosen in the installer then takes
+              // effect directly (the PC keeps it in remote.json).
+              const usage = result.app?.installerUsage;
+              if (!needsSetup(present) && (usage === "panel" || usage === "devices" || usage === "both"))
+                void call("remote.usage", { usage }).then(() => usage === "panel" ? undefined : call("remote.configure", { enabled: true }))
+                  // A failure changes nothing and the host logs it; the usage stays changeable in the settings.
+                  .catch(() => undefined);
               // State of deleted widgets and old alert marks; a blocked storage must not count as an unreadable profile.
               try { pruneWidgetStorage(present, localStorage); } catch { /* storage unavailable */ }
             } catch (error) {
@@ -346,7 +357,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
             // First run: the setup starts in the language chosen in the installer or used by Windows.
             const first = detectLanguage(result.app?.language);
             setLanguage(first);
-            setHistory({ past: [], present: withInstallerChoice(firstRunProfile(first), result.app?.updates), future: [] });
+            setHistory({ past: [], present: withInstallerChoice(firstRunProfile(first), result.app?.updates, result.app?.installerUsage), future: [] });
           }
           store.set(normalizeSnapshot(result.snapshot));
           setRequests(result.requests);

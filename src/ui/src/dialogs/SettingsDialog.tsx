@@ -3,8 +3,8 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, Bell, Bot, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
-  LoaderCircle, MessageSquareWarning, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2,
-  Upload, Workflow, Zap, type LucideIcon as LucideIconType,
+  LoaderCircle, MessageSquareWarning, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TabletSmartphone,
+  Trash2, Upload, Workflow, Zap, type LucideIcon as LucideIconType,
 } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { defaultProfile, loadRepairedProfile, markImportedActions, uid, widgetCatalog } from "../profile";
@@ -40,6 +40,8 @@ import { highlightLabel } from "./searchHit";
 import { ProblemReportPanel } from "../report/ProblemReportPanel";
 import { reportStartEvent } from "../report/launch";
 import { addBreadcrumb } from "../report/breadcrumbs";
+import { useRemoteStatus } from "../devices/useRemoteStatus";
+import { RemoteSettings, RemoteUsageSettings } from "./RemoteSettings";
 
 /** Page name: typed into a local draft and saved once on leaving the field or Enter (one undo step, not one per key);
  *  an empty name becomes "Seite N" again. */
@@ -145,14 +147,15 @@ export function SettingsDialog({
   const groups: [string, [string, string][]][] = [
     [t("Aussehen"), [["themes", t("Themes")], ["appearance", t("Darstellung")], ["background", t("Hintergründe")]]],
     [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
-    [t("System"), [["display", t("Windows & Monitor")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
+    [t("System"), [["display", t("Anzeige & Geräte")], ["remote", t("Handy & Tablet")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
     [t("Verbindungen"), [["integrations", t("Integrationen")], ["agents", t("KI-Agenten")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
     [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["report", t("Problem melden")], ["help", t("Hilfe & Info")]]],
   ];
   const tabs = groups.flatMap(([, sections]) => sections);
   const tabInfo: Record<string, [LucideIconType, string]> = {
     themes: [Sparkles, t("Vorlagen, eigene, je Ansicht")], appearance: [Palette, t("Farbe, Schrift, Kartenstil")], background: [ImageIcon, t("Motiv, Bild, Video, Wallpaper Engine")],
-    navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Monitor, Vollbild, Helligkeit")],
+    navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Panel, Handy & Tablet, Helligkeit")],
+    remote: [TabletSmartphone, t("Koppeln, Geräte, Status, Firewall")],
     layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
     integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], agents: [Bot, t("Claude Code: Anbindung, Freigaben, Limits")], ha: [House, t("Meldungen aus dem Haushalt")],
@@ -162,6 +165,9 @@ export function SettingsDialog({
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
   const compact = useCompactScreen();
   const current = compact ? tab : tab || "themes";
+  // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
+  const remote = useRemoteStatus(current === "display");
+  const panelUsage = !remote.status || remote.status.usage === "panel";
   // "Problem melden" keeps the last steps in the interface; the section's own id only (report/breadcrumbs.ts).
   useEffect(() => { addBreadcrumb("settings", "section", current || "overview"); }, [current]);
   // "Bericht erstellen" on an error message while the settings are open on another section (report/launch.ts).
@@ -373,7 +379,11 @@ export function SettingsDialog({
           </>}
           {current === "display" && (
             <>
+              <RemoteUsageSettings remote={remote} onOpenRemote={() => setTab("remote")} />
+              <div className="section-divider" />
               <h3>{t("Auf dem richtigen Bildschirm")}</h3>
+              {remote.status?.usage === "devices" && <p className="info-box">
+                {t("Bei „Handy & Tablet“ ist das PC-Fenster ein normales Fenster. Die Panel-Einstellungen hier wirken erst wieder mit einem Panel („Zweiter Bildschirm“ oder „Beides“).")}</p>}
               {snapshot.monitors.length ? <ChoiceList label={t("Dashboard-Monitor")} value={displayId}
                 options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.deviceName === snapshot.dashboardDeviceName ? t(" · EmberDeck läuft hier") : ""}` }))}
                 onChange={(id) => { setDisplayId(id); setBrightness(null); }} />
@@ -446,7 +456,9 @@ export function SettingsDialog({
                     if (result) setAutostart(enabled);
                   }}
                   label={t("EmberDeck mit Windows starten")}
-                  detail={t("Nur für das aktuelle Windows-Konto. Startet nur, wenn der eingestellte Dashboard-Monitor angeschlossen ist; sonst bleibt EmberDeck zu.")}
+                  detail={panelUsage
+                    ? t("Nur für das aktuelle Windows-Konto. Startet nur, wenn der eingestellte Dashboard-Monitor angeschlossen ist; sonst bleibt EmberDeck zu.")
+                    : t("Nur für das aktuelle Windows-Konto. Ohne Panel startet EmberDeck trotzdem, damit sich Handy und Tablet verbinden können.")}
                 />
               )}
               <p className="info-box">
@@ -649,6 +661,7 @@ export function SettingsDialog({
               )}
             </>
           )}
+          {current === "remote" && <RemoteSettings />}
           {current === "shortcuts" && <ShortcutSettings />}
           {current === "weather" && <WeatherLocation />}
           {current === "automation" && <><ModeSettings /><div className="section-divider" /><AudioProfilesSettings /></>}

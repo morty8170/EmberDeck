@@ -7,6 +7,7 @@ import { useEditSession } from "./editSession";
 import { panelTarget, type LayoutTarget } from "./layoutTarget";
 import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
+import { DeviceModePage } from "./remote/DeviceViews";
 import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
 import { useDeviceCenter } from "./devices/useDeviceCenter";
 import { hostRole } from "./transport";
@@ -44,7 +45,7 @@ import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyShift } from "./shell/display";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
-import { useNotificationPopup, useRequestQueue } from "./shell/useHostEvents";
+import { useNotificationPopup, useRemoteOpen, useRequestQueue } from "./shell/useHostEvents";
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
@@ -154,10 +155,11 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     : panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
   // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
   const session = useEditSession(editing, startTarget);
-  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
+  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts). A device
+  // does both itself for every view (remote/Standby.tsx), so not twice here.
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
-  const shift = standbyShift(standbyTick, mode);
-  const dimmed = nightDim(standbyTick, mode);
+  const shift = device ? undefined : standbyShift(standbyTick, mode);
+  const dimmed = !device && nightDim(standbyTick, mode);
   // Background motion stepped at 24 frames per second, paused while gaming, in standby, with reduced motion, on
   // battery and without input (shell/useWallpaperPause.ts).
   const wallpaperPaused = useWallpaperPause(mode, gameRunning, profile.settings.reducedMotion);
@@ -222,6 +224,8 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice, free: calm && !updates.autoUpdate && !updates.updateNotice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
+  // The notification area's "Handy & Tablet" entries: pairing, device centre or the settings area (shell/useHostEvents.ts).
+  useRemoteOpen(openSettings);
   // An option of one card chosen in the settings search: that card's settings on the Start pages. Its page comes into
   // view when Start is shown; from another view EmberDeck switches to Start first.
   useWidgetSettingsRequest((id, focus) => {
@@ -242,6 +246,8 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     if (action === "settings-integrations") { setEditing(false); openSettings("integrations"); }
     if (action === "settings-automation") { setEditing(false); openSettings("automation"); }
     if (action === "settings-layouts") { setEditing(false); openSettings("layouts"); }
+    if (action === "settings-display") { setEditing(false); openSettings("display"); }
+    if (action === "settings-remote") { setEditing(false); openSettings("remote"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
     if (action === "views") setPanel("views");
     if (action === "mixer") { setEditing(false); setSettingsTab(""); setAudioFrom(null); setPanel("audio"); }
@@ -321,9 +327,10 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
           onClickCapture={pageSwipeHandlers.onClickCapture}
         >
           {/* With the usage "devices" the window is the device centre, whatever view the automatic change chose; the
-              layout editor still edits the Start pages here (they are what the devices show automatically). */}
+              layout editor still edits the Start pages here (they are what the devices show automatically). A device
+              shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
           {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} /></WidgetBoundary>
-          : mode !== "standard" && !editing ? <WidgetBoundary key={mode}><StableModePage mode={mode} onOpen={onOpenPanel} /></WidgetBoundary> : <>
+          : mode !== "standard" && !editing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.

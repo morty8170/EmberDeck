@@ -10,6 +10,7 @@ import { useDeckStatus, useProfile, useSnapshotStore } from "../DeckContext";
 import { useElementSize } from "../featureHooks";
 import { t } from "../i18n";
 import { PREVIEW_MARKER } from "../remote/pageRole";
+import type { Profile } from "../types";
 import { fitScale, oriented, type DeviceSize, type PreviewOrientation } from "./deviceSizes";
 import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewHost, type PreviewScope } from "./previewHost";
 
@@ -23,13 +24,16 @@ export interface PreviewFrameProps {
   scopes: readonly PreviewScope[];
   /** Editing in the preview: only then does it take taps and keys. */
   editable?: boolean;
+  /** The profile to show instead of the saved one: the setup previews the Start dashboard it will create at the end. */
+  profile?: Profile;
 }
 
 // The typed overloads of call check each caller; the preview forwards commands it checked itself (previewReads).
 const hostCall = call as unknown as (method: Command, args: unknown) => Promise<unknown>;
 
-export function PreviewFrame({ layoutId, size, orientation, scopes, editable = false }: PreviewFrameProps) {
-  const profile = useProfile();
+export function PreviewFrame({ layoutId, size, orientation, scopes, editable = false, profile: override }: PreviewFrameProps) {
+  const saved = useProfile();
+  const profile = override ?? saved;
   const store = useSnapshotStore();
   const { version, app } = useDeckStatus();
   const space = useRef<HTMLDivElement>(null);

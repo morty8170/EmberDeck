@@ -80,8 +80,8 @@
 .pair-done { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .pair-done-icon { position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 22px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .pair-done-icon > svg + svg { position: absolute; right: -4px; bottom: -4px; color: #83bf9a; }
-.pairing-qr { display: grid; place-items: center; margin: 0; padding: 14px; box-sizing: border-box; border-radius: 16px; background: #ffffff08; border: 1px solid var(--line); }
-.pairing-qr-text { font-size: 13px; text-align: center; overflow-wrap: anywhere; user-select: text; }
+/* The QR code itself (remote/PairingQr.tsx; setup.css makes it as wide as its box): here at its own size. */
+.pair-qr .pairing-qr { width: 220px; height: 220px; border-radius: 12px; }
 @media (max-width: 700px) {
   .pair-body { grid-template-columns: minmax(0, 1fr); }
 }

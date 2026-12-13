@@ -48,6 +48,7 @@ export const settingIndex: SettingEntry[] = [
   { tab: "background", label: msg("Albumcover als Hintergrund"), words: "Cover Musik", keys: ["dynamicBackground"] },
   { tab: "background", label: msg("Abendprofil"), words: "Abend Nacht dunkler", keys: ["evening"] },
   { tab: "navigation", label: msg("Deine Menüleiste"), words: "Menüleiste Leiste unten dock Knöpfe Herunterfahren Neustart Sperren Power", keys: ["dockItems"] },
+  { tab: "display", label: msg("EmberDeck zeigen auf"), words: "Nutzung Nutzungsart zweiter Bildschirm Panel Handy Tablet Beides umschalten usage" },
   { tab: "display", label: msg("Dashboard-Monitor"), words: "Bildschirm Monitor Panel", keys: ["displayId"] },
   { tab: "display", label: msg("Vollbild ohne Titelleiste"), words: "Vollbild Fenster fullscreen", keys: ["fullscreen"] },
   { tab: "display", label: msg("Monitorhelligkeit"), words: "Helligkeit brightness DDC" },
@@ -55,6 +56,13 @@ export const settingIndex: SettingEntry[] = [
   { tab: "display", label: msg("Keine Windows-Taskleiste auf dem Panel"), words: "Taskleiste taskbar", keys: ["hideTaskbar"] },
   { tab: "display", label: msg("Auch in der Taskleiste anzeigen"), words: "Taskleiste taskbar Infobereich tray hintergrund minimiert symbol notification area", keys: ["taskbarButton"] },
   { tab: "display", label: msg("EmberDeck mit Windows starten"), words: "Autostart starten boot" },
+  // "Handy & Tablet": phones and tablets as a screen. The host keeps these (remote.json, remote-devices.bin), never the
+  // profile, so they name no profile setting.
+  { tab: "remote", label: msg("Handy & Tablet"), words: "Handy Tablet iPhone iPad Android Smartphone Fernanzeige Fernzugriff WLAN Server Status Adresse unverschlüsselt Heimnetz phone" },
+  { tab: "remote", label: msg("Gekoppelte Geräte"), words: "Gerät koppeln QR Code verbinden entfernen vergessen Rechte Gerätezentrale Layouts pairing" },
+  { tab: "remote", label: msg("Firewall-Freigabe"), words: "Firewall Windows Freigabe Regel freigeben entfernen Netzwerk öffentlich privat" },
+  { tab: "remote", label: msg("Unsichtbar im Infobereich starten"), words: "Autostart Infobereich Tray versteckt unsichtbar ohne Fenster" },
+  { tab: "remote", label: msg("Port"), words: "Port Netzwerkadapter Schnittstelle Erweitert 47823 Adapter" },
   { tab: "layouts", label: msg("Raster"), words: "Spalten grid 12 6", keys: ["columns"] },
   { tab: "layouts", label: msg("Ausrichtung"), words: "Hochformat Querformat portrait landscape drehen", keys: ["orientation"] },
   { tab: "layouts", label: msg("Hochformat neu anordnen"), words: "Hochformat zurücksetzen" },

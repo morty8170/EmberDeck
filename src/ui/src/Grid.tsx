@@ -305,6 +305,9 @@ export function WidgetGrid({
       {invalid.length > 0 && <p className="grid-portrait-note invalid" role="alert">
         {t("Dort ist kein Platz: Das Widget würde über den Rand oder unter seine Mindestgröße geschoben. Erst ein anderes Widget verkleinern oder verschieben.")}
       </p>}
+      {/* A phone or tablet never hides a widget silently: what does not fit its raster is arranged on the PC. */}
+      {device && !editing && hidden.length > 0 && <p className="grid-device-note" role="status">
+        {hidden.length === 1 ? t("Ein Widget passt auf diesem Gerät nicht – am PC anordnen.") : t("{count} Widgets passen auf diesem Gerät nicht – am PC anordnen.", { count: hidden.length })}</p>}
       {editing && hidden.length > 0 && <div className="grid-portrait-note" role="status">
         <p>{t("Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden.length })}</p>
         {/* The hidden widgets have no card here: their settings (remove, move to another page) stay reachable. */}

@@ -30,6 +30,8 @@ export function RemoteGate({ widget, children }: { widget: Widget; children: Rea
   if (shown !== "live") return <RemotePlaceholder kind={shown} />;
   if (widget.kind === "agents") return <AgentStatus widget={widget} />;
   if (widget.kind === "discord") return <DiscordCall />;
+  // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile).
+  if (widget.kind === "notes" || widget.kind === "checklist") return <fieldset className="remote-readonly" disabled>{children}</fieldset>;
   return children;
 }
 

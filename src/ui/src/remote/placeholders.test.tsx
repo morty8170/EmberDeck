@@ -50,6 +50,16 @@ describe("widgets on a device", () => {
     expect(placeholder()?.dataset.kind).toBe("not-shared");
   });
 
+  it("shows notes read-only once the device may see them", async () => {
+    await onPhone(widget("notes", { notes: [{ id: "n1", text: "Einkaufen", color: "yellow" }] as never }), ["notes"]);
+    const fieldset = document.querySelector<HTMLFieldSetElement>("fieldset.remote-readonly");
+    expect(fieldset?.disabled).toBe(true);
+    // Every control of the widget sits inside it (and is disabled with it).
+    const controls = [...document.querySelectorAll("button, textarea, input")];
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.every((control) => fieldset!.contains(control))).toBe(true);
+  });
+
   it("gives way when the host refuses the widget's data, and shows live widgets otherwise", async () => {
     await onPhone(widget("clock"), ["system"]);
     expect(placeholder()).toBeNull();

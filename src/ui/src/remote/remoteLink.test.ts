@@ -76,9 +76,18 @@ describe("socket link", () => {
     last().serverSend({ t: "identify", name: "Testgerät" });
     expect(link.get().identify).toEqual({ name: "Testgerät", at: 1_000 });
     last().serverClose(1006);
-    expect(link.get().state).toBe("closed");
+    expect(link.get()).toMatchObject({ state: "closed", attemptsFailed: 0 });
     // Remembered for the next visit ("zuletzt verbunden").
     expect(localStorage.getItem("emberdeck.remote.seen.http://192.0.2.10:47823")).toBe("1000");
+    // The first attempt after the loss fails: now it counts (the page then says the PC sleeps).
+    vi.advanceTimersByTime(1000);
+    expect(link.get().state).toBe("connecting");
+    last().serverClose(1006);
+    expect(link.get()).toMatchObject({ state: "closed", attemptsFailed: 1 });
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(link.get()).toMatchObject({ state: "open", attemptsFailed: 0 });
   });
 
   it("forgets the PC on request", () => {
