@@ -3,6 +3,7 @@
 // into document.body through a portal, so queries look at the whole document unless a scope is given.
 import { act, StrictMode, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { partsLoading } from "../lazyPart";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -29,8 +30,11 @@ export function cleanup() {
   host = null;
   document.body.replaceChildren();
 }
-/** Lets resolved promises (host answers) reach React. */
-export async function settle() { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); }
+/** Lets parts that load when first needed arrive (lazyPart.tsx), then resolved promises (host answers) reach React. */
+export async function settle() {
+  for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+}
 
 const implicit: Record<string, string> = {
   button: "button",
