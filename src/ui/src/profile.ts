@@ -5,6 +5,7 @@ import {
   defaultDock,
   dockLabels,
   type Mode,
+  type Page,
   type Profile,
   type Shortcut,
   type Theme,
@@ -26,6 +27,7 @@ import {validModeTriggers} from "./modeTriggers";
 import {isLanguage, localize, msg, t} from "./i18n";
 import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import {appRepository} from "./appRepository";
+import {allPages, invalidDeviceLayoutFields, maxDeviceLayouts, validDeviceLayoutHead} from "./deviceLayouts";
 import {validGameSettings} from "./gameLibrary";
 import {compareVersions} from "./onboarding/newsTour";
 
@@ -281,13 +283,16 @@ export function withMinimumSizes(value: unknown): unknown {
   const small = (w: Widget) => !!w && typeof w === "object" && Object.hasOwn(widgetCatalog, w.kind) && [w.x, w.y, w.w, w.h].every(Number.isInteger)
     && w.x >= 0 && w.y >= 0 && w.w >= 1 && w.h >= 1 && w.x + w.w <= 12 && w.y + w.h <= 6
     && (w.w < widgetCatalog[w.kind].minW || w.h < widgetCatalog[w.kind].minH);
-  const pagesOf = (p: Profile, mode: Mode) => Array.isArray(p?.layouts?.[mode]) ? p.layouts[mode] : [];
-  const affected = (p: Profile) => modes.some((mode) => pagesOf(p, mode).some((page) => Array.isArray(page?.widgets) && page.widgets.some(small)));
+  // Every list of pages: the panel's views and the own pages of device layouts (a new minimum size reaches both).
+  const lists = (p: Profile): Page[][] => [
+    ...modes.map((mode) => Array.isArray(p?.layouts?.[mode]) ? p.layouts[mode] : []),
+    ...(Array.isArray(p?.deviceLayouts) ? p.deviceLayouts.filter((l) => l && typeof l === "object" && Array.isArray(l.pages)).map((l) => l.pages!) : []),
+  ];
+  const affected = (p: Profile) => lists(p).some((pages) => pages.some((page) => Array.isArray(page?.widgets) && page.widgets.some(small)));
   if (!value || typeof value !== "object" || !affected(value as Profile)) return value;
   const p = structuredClone(value) as Profile;
   const step = p.settings?.columns === 6 ? 2 : 1;
-  for (const mode of modes) {
-    const pages = pagesOf(p, mode);
+  for (const pages of lists(p)) {
     for (const page of [...pages]) {
       if (!Array.isArray(page?.widgets)) continue;
       for (const w of page.widgets.filter(small)) {
@@ -605,7 +610,7 @@ const invalidSteps = (shortcut: Shortcut) => shortcut.steps !== undefined && (!A
 export type Repairs = string[];
 
 /** Where a strict check failed: view, page, widget, shortcut, setting or field – names and numbers only, no content. */
-export interface ProfilePath { mode?: Mode; page?: number; widget?: string; shortcut?: number; setting?: string; field?: string }
+export interface ProfilePath { mode?: Mode; layout?: number; page?: number; widget?: string; shortcut?: number; setting?: string; field?: string }
 /** A failed strict check. The message stays the catalog text (so it is translated as before); the path says where. */
 export class ProfileError extends Error {
   constructor(message: string, readonly path: ProfilePath = {}) { super(message); this.name = "ProfileError"; }
@@ -614,6 +619,7 @@ export class ProfileError extends Error {
 export function profilePathText(path: ProfilePath): string {
   const parts: string[] = [];
   if (path.mode) parts.push(t("Ansicht {name}", { name: path.mode === "standard" ? t("Start") : modeLabels[path.mode] }));
+  if (path.layout !== undefined) parts.push(t("Geräte-Layout {v}", { v: path.layout + 1 }));
   if (path.page !== undefined) parts.push(t("Seite {v}", { v: path.page + 1 }));
   if (path.widget) parts.push(t("Widget {name}", { name: Object.hasOwn(widgetCatalog, path.widget) ? widgetCatalog[path.widget as WidgetKind].name : path.widget }));
   if (path.shortcut !== undefined) parts.push(t("Shortcut {v}", { v: path.shortcut + 1 }));
@@ -650,18 +656,13 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   let fallback: Profile | undefined;
   const defaults = () => (fallback ??= defaultProfile());
   if (!Array.isArray(p.shortcuts)) fix(msg("Ungültiges Profilformat."), "shortcuts", () => { p.shortcuts = []; });
+  // Page and widget ids are unique across the whole profile: the panel's views and the own pages of device layouts.
   const ids = new Set<string>();
-  for (const mode of modes) {
-    where = { mode };
-    const given = p.layouts[mode];
-    if (!Array.isArray(given) || given.length < 1 || given.length > 12)
-      fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => {
-        p.layouts[mode] = Array.isArray(given) && given.length > 12 ? given.slice(0, 12) : defaults().layouts[mode];
-      });
-    const pages = p.layouts[mode];
+  // The checks of one list of pages (a view of the panel or the own pages of a device layout); `scope` says where.
+  const checkPages = (pages: Page[], scope: ProfilePath) => {
     for (let pi = 0; pi < pages.length; pi++) {
       const page = pages[pi];
-      where = { mode, page: pi };
+      where = { ...scope, page: pi };
       if (broken(page)) { fix(msg("Ungültige Seite."), "page", () => { pages.splice(pi--, 1); }); continue; }
       if (typeof page.id !== "string" || ids.has(page.id)) fix(msg("Ungültige Seite."), "page", () => { page.id = uid(); });
       if (typeof page.name !== "string" || page.name.length > 80)
@@ -672,7 +673,7 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
       for (let wi = 0; wi < page.widgets.length; wi++) {
         const w = page.widgets[wi];
         const kind = broken(w) ? "?" : String(w.kind).slice(0, 40);
-        where = { mode, page: pi, widget: kind };
+        where = { ...scope, page: pi, widget: kind };
         // A repeated id (e.g. a widget copied by hand) gets a new one instead of losing the widget.
         if (repairs && !broken(w) && (typeof w.id !== "string" || ids.has(w.id))) { w.id = uid(); repairs.push(`widget:${kind}`); }
         // A widget kind this version does not know (a profile from a newer version) has its own message.
@@ -690,7 +691,7 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
       }
       for (let i = 0; i < page.widgets.length; i++)
         for (let j = i + 1; j < page.widgets.length; j++)
-          if (overlaps(page.widgets[i], page.widgets[j]) && (where = { mode, page: pi, widget: page.widgets[j].kind }))
+          if (overlaps(page.widgets[i], page.widgets[j]) && (where = { ...scope, page: pi, widget: page.widgets[j].kind }))
             fix(msg("Widgets im Profil überschneiden sich."), `widget:${page.widgets[j].kind}`, () => {
               // Loading: the later widget moves to free room on its page, else onto a new page; lost only when
               // the view already has 12 pages.
@@ -705,9 +706,56 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
               }
             });
     }
+  };
+  for (const mode of modes) {
+    where = { mode };
+    const given = p.layouts[mode];
+    if (!Array.isArray(given) || given.length < 1 || given.length > 12)
+      fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => {
+        p.layouts[mode] = Array.isArray(given) && given.length > 12 ? given.slice(0, 12) : defaults().layouts[mode];
+      });
+    const pages = p.layouts[mode];
+    checkPages(pages, { mode });
     where = { mode };
     if (!pages.length) fix(msg("Jeder Modus benötigt 1 bis 12 Seiten."), `layout:${mode}`, () => { p.layouts[mode] = defaults().layouts[mode]; });
   }
+  // Device layouts (phone and tablet): optional, at most 8. An invalid one is left out on load; the own pages of a
+  // layout are checked like the panel's.
+  if (p.deviceLayouts !== undefined) {
+    where = {};
+    const layouts = p.deviceLayouts;
+    if (!Array.isArray(layouts)) fix(msg("Ungültige Geräte-Layouts."), "deviceLayouts", () => { delete p.deviceLayouts; });
+    else {
+      if (layouts.length > maxDeviceLayouts) fix(msg("Höchstens 8 Geräte-Layouts sind möglich."), "deviceLayouts", () => { layouts.splice(maxDeviceLayouts); });
+      const layoutIds = new Set<string>();
+      for (let li = 0; li < layouts.length; li++) {
+        const layout = layouts[li];
+        where = { layout: li };
+        if (!validDeviceLayoutHead(layout)) { fix(msg("Ungültiges Geräte-Layout."), "deviceLayout", () => { layouts.splice(li--, 1); }); continue; }
+        if (layoutIds.has(layout.id)) fix(msg("Ungültiges Geräte-Layout."), "deviceLayout", () => { layout.id = uid(); });
+        layoutIds.add(layout.id);
+        for (const field of invalidDeviceLayoutFields(layout))
+          fix(msg("Ungültige Einstellung eines Geräte-Layouts."), "deviceLayout", () => { if (field === "hidden") layout.hidden = []; else delete layout[field]; });
+        const custom = layout.mode === "custom";
+        // Own pages: 1 to 12 for a custom layout; an automatic one keeps pages it may have from an earlier custom use.
+        const pagesOk = () => custom ? Array.isArray(layout.pages) && layout.pages.length >= 1 && layout.pages.length <= 12
+          : layout.pages === undefined || (Array.isArray(layout.pages) && layout.pages.length <= 12);
+        const repairPages = () => {
+          const given = layout.pages;
+          if (Array.isArray(given) && given.length > 12) layout.pages = given.slice(0, 12);
+          else if (custom) layout.pages = [{ id: uid(), name: t("Seite {v}", { v: 1 }), widgets: [] }];
+          else delete layout.pages;
+        };
+        if (!pagesOk()) fix(msg("Ein eigenes Geräte-Layout benötigt 1 bis 12 Seiten."), "deviceLayout:pages", repairPages);
+        if (layout.pages !== undefined) {
+          checkPages(layout.pages, { layout: li });
+          where = { layout: li };
+          if (!pagesOk()) fix(msg("Ein eigenes Geräte-Layout benötigt 1 bis 12 Seiten."), "deviceLayout:pages", repairPages);
+        }
+      }
+    }
+  }
+  where = {};
   const s = p.settings;
   // Onboarding state is a convenience: unknown values (e.g. from a newer version after a downgrade) are dropped
   // instead of rejecting the whole profile; without it the setup simply does not open by itself.
@@ -782,13 +830,13 @@ export function repairProfile(value: unknown): { profile: Profile; repairs: Repa
 export function markImportedActions(profile: Profile): Profile {
   for (const shortcut of profile.shortcuts) if (shortcut.type !== "system") shortcut.confirm = true;
   for (const game of profile.settings.games?.manual ?? []) game.confirm = true;
-  for (const mode of modes)
-    for (const page of profile.layouts[mode])
-      for (const w of page.widgets) {
-        if (w.config.custom) markImportedCustom(w.config.custom);
-        markImportedAction(w.config.longPress);
-        if (w.config.newsFeeds) markImportedFeeds(w.config.newsFeeds);
-      }
+  // Also the own pages of device layouts: their actions came with the file too.
+  for (const page of allPages(profile))
+    for (const w of page.widgets) {
+      if (w.config.custom) markImportedCustom(w.config.custom);
+      markImportedAction(w.config.longPress);
+      if (w.config.newsFeeds) markImportedFeeds(w.config.newsFeeds);
+    }
   for (const t of profile.settings.widgetTemplates ?? []) markImportedCustom(t.custom);
   return profile;
 }

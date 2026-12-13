@@ -4,6 +4,7 @@
 // - Home Assistant: the host sends only the entities widgets show (home switches, built widgets with a Home Assistant
 //   value) plus every calendar, instead of every controllable entity of the installation with each change ("ha.watch").
 import type { DataSource } from "./custom";
+import { allPages } from "./deviceLayouts";
 import { modeRules } from "./modes";
 import type { Profile } from "./types";
 
@@ -23,11 +24,10 @@ export function haEntitiesInUse(profile: Profile): string[] {
     if (source.kind === "ha" && source.entity) ids.add(source.entity);
     if (source.kind === "formula") Object.values(source.vars ?? {}).forEach(visit);
   };
-  for (const pages of Object.values(profile.layouts))
-    for (const page of pages)
-      for (const widget of page.widgets) {
-        for (const id of widget.config.haEntities ?? []) ids.add(id);
-        for (const block of widget.config.custom?.blocks ?? []) visit(block.source);
-      }
+  for (const page of allPages(profile))
+    for (const widget of page.widgets) {
+      for (const id of widget.config.haEntities ?? []) ids.add(id);
+      for (const block of widget.config.custom?.blocks ?? []) visit(block.source);
+    }
   return [...ids].sort();
 }

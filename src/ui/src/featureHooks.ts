@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { call, nativeAvailable } from "./bridge";
 import { useDeckActions, useSnapshot } from "./DeckContext";
-import { createLease, onPageVisibility, pageVisibleNow, type Lease } from "./lease";
+import { allPages } from "./deviceLayouts";
+import { createLease,onPageVisibility, pageVisibleNow, type Lease } from "./lease";
 import { useFlushOnExit } from "./exitFlush";
 import type { Widget } from "./types";
 
@@ -47,7 +48,7 @@ export function useDecorAutoPause() {
 export function useWidgetEdit(widgetId: string) {
   const { update } = useDeckActions();
   return useCallback((change: (config: Widget["config"]) => void) => update((p) => {
-    for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widgetId) change(w.config);
+    for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widgetId) change(w.config);
   }), [update, widgetId]);
 }
 

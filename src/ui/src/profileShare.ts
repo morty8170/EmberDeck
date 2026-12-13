@@ -1,6 +1,7 @@
 // What a profile carries that belongs to this PC or to the person, not to the layout. One list for both directions:
 // an import keeps this PC's device settings, and an export "for sharing" leaves them out together with personal content.
-import { modes, type Profile, type ShortcutStep } from "./types";
+import type { Profile, ShortcutStep } from "./types";
+import { allPages } from "./deviceLayouts";
 import type { Action, CustomWidget, DataSource } from "./custom";
 import { msg } from "./i18n";
 import { shareableUrl } from "./widgetShare";
@@ -96,16 +97,16 @@ export function shareableProfile(profile: Profile): Profile {
     clearTarget(shortcut);
     shortcut.steps?.forEach(clearTarget);
   }
-  for (const mode of modes)
-    for (const page of p.layouts[mode])
-      for (const w of page.widgets) {
-        const c = w.config;
-        delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
-        delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession;
-        clearCustom(c.custom);
-        const long = shareableAction(c.longPress);
-        if (long) c.longPress = long; else delete c.longPress;
-      }
+  // Device layouts (phone, tablet) travel along; the widgets on their own pages are cleaned like the panel's.
+  for (const page of allPages(p))
+    for (const w of page.widgets) {
+      const c = w.config;
+      delete c.notes; delete c.lists; delete c.photoSource; delete c.newsFeeds; delete c.githubRepos;
+      delete c.friendFavorites; delete c.haEntities; delete c.monitorId; delete c.pinnedSession;
+      clearCustom(c.custom);
+      const long = shareableAction(c.longPress);
+      if (long) c.longPress = long; else delete c.longPress;
+    }
   for (const template of s.widgetTemplates ?? []) clearCustom(template.custom);
   return p;
 }
