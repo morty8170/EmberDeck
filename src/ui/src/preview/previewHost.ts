@@ -1,0 +1,174 @@
+// The panel's side of the device center's live preview (PreviewFrame.tsx): the real phone page (remote.html#preview) runs
+// in a frame and gets everything from the panel window, never from the host (the host ignores that frame,
+// BridgeDispatcher.Admit). This answers "init" with the panel's own profile, holding only the chosen device layout, and
+// the state cut to the device's data areas; it forwards the panel's live data (only changed keys) and answers the read
+// commands a device that may only look gets ("View"), with the leases under the holder "preview". Anything else is
+// refused with a preview text. Messages are accepted only from that frame and this origin, and sent only to it.
+import type { AppInfo } from "../DeckContext";
+import type { Command, InitResult } from "../commands";
+import { msg } from "../i18n";
+import type { SnapshotStore } from "../snapshotStore";
+import type { Profile, Snapshot } from "../types";
+
+/** The dashboard's origin: the preview page is one of its pages (UiSecurity.PreviewPage in the host). */
+export const PREVIEW_ORIGIN = "https://emberdeck.local";
+export const PREVIEW_SRC = `${PREVIEW_ORIGIN}/remote.html#preview`;
+
+/** Data areas of a device (RemoteScopes in the host, in camelCase). */
+export type PreviewScope = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice";
+/** What a newly paired device sees (RemoteScopes.Default). */
+export const defaultPreviewScopes: readonly PreviewScope[] = ["system", "media", "weather", "games", "homeAssistant", "agents"];
+
+/** The state's keys per data area. Everything else stays on the PC (window titles and idle time, security, updates,
+ * monitors, the OLED cover, the panel's device name, Home Assistant's check lines); only the clock is always there. */
+const scopeKeys: Record<PreviewScope, readonly (keyof Snapshot)[]> = {
+  system: ["sensors", "sensorError", "sensorsAt", "sensorsStale", "cpuTemperatureIssue", "hardwareNames", "network", "resources", "storage", "batteries", "powerPlan"],
+  media: ["media", "mediaError", "mediaLast", "audio", "audioError", "sleepTimer"],
+  games: ["game", "fps"],
+  homeAssistant: ["haStatus", "haControls"],
+  agents: ["codex", "claude"],
+  discordVoice: ["discord", "discordSpeaking"],
+  weather: [], calendar: [], notes: [], photos: [], notifications: [],
+};
+const alwaysKeys: readonly (keyof Snapshot)[] = ["time"];
+
+/** Commands a device that may only look gets (the "View" tier); the panel forwards them to the host. */
+export const previewReads: ReadonlySet<string> = new Set<Command>([
+  "demand.set", "audio.spectrum", "network.ping", "ha.watch",
+  "games.library", "games.cover", "media.apps", "weather.read", "feeds.read", "markets.quotes",
+  "github.repos", "github.details", "github.stars", "spotify.read", "photos.list",
+]);
+/** Leases: forwarded with the preview's own holder, so they never replace the panel's. */
+const leaseCommands: ReadonlySet<string> = new Set<Command>(["demand.set", "audio.spectrum", "network.ping", "ha.watch"]);
+const HOLDER = "preview";
+
+/** The state as the device would see it: only the keys of its data areas. */
+export function previewSnapshot(snapshot: Snapshot, scopes: readonly PreviewScope[]): Partial<Snapshot> {
+  const out: Record<string, unknown> = {};
+  const all = snapshot as unknown as Record<string, unknown>;
+  for (const key of [...alwaysKeys, ...scopes.flatMap((scope) => scopeKeys[scope] ?? [])])
+    if (all[key] !== undefined) out[key] = all[key];
+  return out as Partial<Snapshot>;
+}
+
+/** The panel's profile with only the chosen device layout (none when it is missing). */
+export function previewProfile(profile: Profile, layoutId: string | null): Profile {
+  const layout = layoutId ? profile.deviceLayouts?.find((l) => l.id === layoutId) : undefined;
+  return { ...profile, deviceLayouts: layout ? [layout] : [] };
+}
+
+export interface PreviewConfig {
+  profile: Profile;
+  /** The device layout to show (profile.deviceLayouts); null: none chosen. */
+  layoutId: string | null;
+  scopes: readonly PreviewScope[];
+  version: string;
+  app: AppInfo | null;
+}
+export interface PreviewHostDeps {
+  /** The preview frame's window, null while it is not there. */
+  target(): Window | null;
+  /** The panel window, where the frame's messages arrive. */
+  events: Pick<Window, "addEventListener" | "removeEventListener">;
+  /** The panel's live data (DeckContext). */
+  store: SnapshotStore;
+  /** The panel's own way to the host (bridge.ts call). */
+  call(method: Command, args: unknown): Promise<unknown>;
+  /** The audio bands the host sends the panel ("spectrum"). */
+  onSpectrum(listener: (bands: number[]) => void): () => void;
+}
+export interface PreviewHost {
+  /** Another layout, other data areas or a changed profile: the frame gets the new profile and, for other areas, the
+   * whole state again. */
+  configure(config: PreviewConfig): void;
+  /** The frame is gone: stops listening and gives back the preview's leases. */
+  dispose(): void;
+}
+
+type Request = { id: string; method: string; args: unknown };
+const isRequest = (data: unknown): data is Request =>
+  !!data && typeof data === "object" && typeof (data as Request).id === "string" && typeof (data as Request).method === "string";
+const sameScopes = (a: readonly PreviewScope[], b: readonly PreviewScope[]) => a.length === b.length && a.every((scope) => b.includes(scope));
+
+export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig): PreviewHost {
+  let config = initial;
+  let started = false, disposed = false;
+  let sent: Record<string, unknown> = {};
+  // The preview's leases, to give back when it closes.
+  const held = { topics: new Set<string>(), spectrum: false, ping: false, ha: false };
+
+  const post = (data: unknown) => deps.target()?.postMessage(data, PREVIEW_ORIGIN);
+  const reply = (id: string, result: unknown, error?: string) => post(error === undefined ? { id, result } : { id, error });
+  const cut = () => previewSnapshot(deps.store.get(), config.scopes) as Record<string, unknown>;
+
+  const remember = (method: string, args: Record<string, unknown>) => {
+    const on = args.enabled === true;
+    if (method === "demand.set" && typeof args.topic === "string") { if (on) held.topics.add(args.topic); else held.topics.delete(args.topic); }
+    else if (method === "audio.spectrum") held.spectrum = on;
+    else if (method === "network.ping") held.ping = on;
+    else if (method === "ha.watch") held.ha = Array.isArray(args.entities) && args.entities.length > 0;
+  };
+
+  const onMessage = (event: MessageEvent) => {
+    const frame = deps.target();
+    if (disposed || !frame || event.source !== frame || event.origin !== PREVIEW_ORIGIN || !isRequest(event.data)) return;
+    const { id, method } = event.data;
+    if (method === "init") {
+      sent = cut();
+      started = true;
+      const result: InitResult & { layoutId: string | null } = {
+        profile: previewProfile(config.profile, config.layoutId) as unknown as InitResult["profile"],
+        snapshot: sent as unknown as Snapshot, requests: [], notifications: [], version: config.version,
+        app: config.app as AppInfo, profileError: null, profileRecovered: null, layoutId: config.layoutId,
+      };
+      reply(id, result);
+      return;
+    }
+    if (!previewReads.has(method)) { reply(id, undefined, msg("In der Vorschau nicht verfügbar.")); return; }
+    const given = event.data.args && typeof event.data.args === "object" && !Array.isArray(event.data.args) ? event.data.args as Record<string, unknown> : {};
+    const args = leaseCommands.has(method) ? { ...given, holder: HOLDER } : given;
+    if (leaseCommands.has(method)) remember(method, given);
+    deps.call(method as Command, args).then(
+      (result) => reply(id, result),
+      (error: unknown) => reply(id, undefined, error instanceof Error ? error.message : String(error)),
+    );
+  };
+
+  const unsubscribeStore = deps.store.subscribe(() => {
+    if (!started || disposed) return;
+    const next = cut();
+    const delta: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(next)) if (sent[key] !== value) delta[key] = value;
+    for (const key of Object.keys(sent)) if (!(key in next)) delta[key] = null;
+    sent = next;
+    if (Object.keys(delta).length) post({ event: "delta", data: delta });
+  });
+  const unsubscribeSpectrum = deps.onSpectrum((bands) => {
+    if (started && !disposed && held.spectrum && config.scopes.includes("media")) post({ event: "spectrum", data: bands });
+  });
+  deps.events.addEventListener("message", onMessage);
+
+  return {
+    configure(next) {
+      const before = config;
+      config = next;
+      if (!started || disposed) return;
+      if (next.profile !== before.profile || next.layoutId !== before.layoutId) post({ event: "profile", data: previewProfile(next.profile, next.layoutId) });
+      if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      deps.events.removeEventListener("message", onMessage);
+      unsubscribeStore();
+      unsubscribeSpectrum();
+      // A failed release needs no handling: demand, spectrum and ping leases end by themselves (25, 10, 15 s), a kept
+      // Home Assistant set only sends a few more entities, and the host logs a failed command itself.
+      const release = (method: Command, args: Record<string, unknown>) => void deps.call(method, { ...args, holder: HOLDER }).catch(() => undefined);
+      for (const topic of held.topics) release("demand.set", { topic, enabled: false });
+      if (held.spectrum) release("audio.spectrum", { enabled: false });
+      if (held.ping) release("network.ping", { enabled: false });
+      if (held.ha) release("ha.watch", { entities: [] });
+    },
+  };
+}

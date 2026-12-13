@@ -1,5 +1,5 @@
-// English for the phone and tablet display (device layouts, the remote interface). Part of the catalog in en.ts; the same
-// rules apply (src/i18n.test.ts).
+// English for the phone and tablet display (device layouts, the remote interface, the device center and its live
+// preview). Part of the catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enRemote: Record<string, string> = {
   // ---- Device layouts in the profile ----
   "Geräte-Layout {v}": "Device layout {v}",
@@ -13,4 +13,11 @@ export const enRemote: Record<string, string> = {
   "Die Layouts für Handy und Tablet bleiben erhalten.": "The layouts for phone and tablet are kept.",
   // ---- Connection to the PC ----
   "Verbindung zum PC getrennt.": "The connection to the PC was lost.",
+  // ---- Live preview (preview/) ----
+  "In der Vorschau nicht verfügbar.": "Not available in the preview.",
+  "Live-Vorschau ({width} × {height})": "Live preview ({width} × {height})",
+  "Großes iPhone": "Large iPhone",
+  "Kleines Android": "Small Android",
+  "Großes iPad": "Large iPad",
+  "Android-Tablet": "Android tablet",
 };

@@ -205,7 +205,8 @@ public partial class MainWindow
         var topic = Arg.Str(args, "topic", "");
         var enabled = Arg.Flag(args, "enabled");
         var first = enabled && !_demand.Active(topic);
-        _demand.Set(Holders.Panel, topic, enabled);
+        // The panel's lease, or the device center's preview frame's (forwarded by the panel, "holder":"preview").
+        _demand.Set(Holders.FromInterface(Arg.OptStr(args, "holder")), topic, enabled);
         // Drive sensors follow the 2-second update only while drive values are shown (the lease ends by itself).
         if (topic == "storage") _hardware.StorageShown = () => _demand.Active("storage");
         // The first request does not wait for the next 2-second poll. Opening the KI-Center or showing an agent widget

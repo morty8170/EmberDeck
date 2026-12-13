@@ -1,7 +1,10 @@
 // Automatic glass quality: the refraction (an SVG displacement filter behind every card) is the most expensive layer
 // of the interface. A PC whose frame rate stays low with it gets simple glass (soft blur, no refraction), decided from
 // two short frame measurements after the start and kept on this PC until the person chooses full glass again
-// (Einstellungen → Themes). Strong PCs never notice.
+// (Einstellungen → Themes). Strong PCs never notice. The device center's preview (it shares the panel's storage) keeps
+// the panel's choice: it neither measures nor stores one.
+import { localWritesAllowed } from "./localWrites";
+
 export type GlassQuality = "full" | "simple";
 const GLASS_KEY = "emberdeck-glass";
 type GlassChoice = "auto-simple" | "full-forced" | null;
@@ -17,7 +20,7 @@ export function subscribeGlassQuality(listener: () => void) { listeners.add(list
 function setChoice(next: GlassChoice) {
   if (choice === next) return;
   choice = next;
-  try { if (next) localStorage.setItem(GLASS_KEY, next); else localStorage.removeItem(GLASS_KEY); } catch { /* storage unavailable */ }
+  if (localWritesAllowed()) try { if (next) localStorage.setItem(GLASS_KEY, next); else localStorage.removeItem(GLASS_KEY); } catch { /* storage unavailable */ }
   for (const listener of [...listeners]) listener();
 }
 /** The person wants the full glass on this PC; the automatic measurement no longer lowers it. */
@@ -53,7 +56,7 @@ let measuring = false;
 /** Two measurements some seconds apart; only when both are slow does the glass become simple (no flicker from one
  * busy moment, e.g. while the start loads). Runs once per session and never after the person chose full glass. */
 export async function measureGlassQuality(pause = (ms: number) => new Promise((r) => setTimeout(r, ms))) {
-  if (measuring || choice !== null) return;
+  if (measuring || choice !== null || !localWritesAllowed()) return;
   measuring = true;
   const first = glassQualityFor((await sampleFrames(3000)) ?? []);
   if (first !== "simple") return;

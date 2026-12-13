@@ -50,10 +50,12 @@ public sealed partial class BridgeDispatcher(BridgeCommands commands, Action<str
     public enum Admission { Read, Ignore, TooLarge }
 
     /// <summary>The check before a message is read. Only the dashboard's own page may send commands (not a frame such as a
-    /// web wallpaper, not another origin): anything else is ignored without an answer, whatever its size. A message over
-    /// the size limit is not parsed.</summary>
+    /// web wallpaper, not another origin): anything else is ignored without an answer, whatever its size. The device
+    /// center's preview page is of the dashboard's own origin but gets its data from the panel window, never from the
+    /// host, so it is ignored first. A message over the size limit is not parsed.</summary>
     public static Admission Admit(string? source, string raw) =>
-        !UiSecurity.IsTrustedSource(source) ? Admission.Ignore
+        UiSecurity.IsPreviewFrame(source) ? Admission.Ignore
+        : !UiSecurity.IsTrustedSource(source) ? Admission.Ignore
         : raw.Length > WebMessageLimit.MaxLength ? Admission.TooLarge
         : Admission.Read;
 
