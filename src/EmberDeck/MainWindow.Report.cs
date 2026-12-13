@@ -93,7 +93,7 @@ public partial class MainWindow
     private static string? SaveAndReveal(ReportDocument report, out string? path)
     {
         path = null;
-        try { path = ReportFiles.Write(ReportFiles.Folder(), report); }
+        try { path = ReportFiles.Write(report); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or NotSupportedException)
         {
             Log.Error("report-save", ex);

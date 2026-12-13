@@ -26,11 +26,16 @@ internal static class ReportFiles
         return Directory.Exists(profile) ? profile : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     }
 
-    /// <summary>Writes exactly the report's text into <paramref name="folder"/> and returns the full path. The name
-    /// comes from the report's id only (checked), so it can never point elsewhere.</summary>
-    public static string Write(string folder, ReportDocument report)
+    /// <summary>Where reports go: always <see cref="Folder"/>; tests point it at their own folder. No caller hands in a
+    /// folder, so nothing from the interface can choose where a file is written.</summary>
+    internal static Func<string> Target { get; set; } = Folder;
+
+    /// <summary>Writes exactly the report's text into the Downloads folder (<see cref="Target"/>) and returns the full
+    /// path. The name comes from the report's id only (checked), so it can never point elsewhere.</summary>
+    public static string Write(ReportDocument report)
     {
         if (!ReportId.Valid(report.Id)) throw new InvalidDataException("Ungültige Bericht-ID.");
+        var folder = Path.GetFullPath(Target());
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, Path.GetFileName(report.FileName));
         File.WriteAllBytes(path, Utf8.GetBytes(report.Text));

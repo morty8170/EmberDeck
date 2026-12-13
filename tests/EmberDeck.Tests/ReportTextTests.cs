@@ -183,7 +183,10 @@ public sealed class ReportTextTests
     {
         var report = await ReportCanaries.BuildAsync(ReportCanaries.Request(what: "Umlaute äöü – ok"), ReportCanaries.Redactor());
         var folder = Path.Combine(TestDataFolder.Root, "report-save-" + Guid.NewGuid().ToString("N"));
-        var path = ReportFiles.Write(folder, report);
+        var target = ReportFiles.Target;
+        string path;
+        try { ReportFiles.Target = () => folder; path = ReportFiles.Write(report); }
+        finally { ReportFiles.Target = target; }
         Assert.Equal(Path.Combine(folder, "EmberDeck-Bericht-" + ReportCanaries.Id + ".txt"), path);
         var written = File.ReadAllBytes(path);
         Assert.Equal(new UTF8Encoding(false).GetBytes(report.Text), written);
@@ -204,7 +207,13 @@ public sealed class ReportTextTests
     public void A_bad_id_never_becomes_a_file_name()
     {
         var bad = new ReportDocument(@"..\..\x", "text", "text", [], 0, [], @"..\..\x.txt");
-        Assert.Throws<InvalidDataException>(() => ReportFiles.Write(TestDataFolder.Root, bad));
+        var target = ReportFiles.Target;
+        try
+        {
+            ReportFiles.Target = () => TestDataFolder.Root;
+            Assert.Throws<InvalidDataException>(() => ReportFiles.Write(bad));
+        }
+        finally { ReportFiles.Target = target; }
     }
 
     [Fact]
