@@ -22,8 +22,8 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | Datei / Ordner | Inhalt | Schutz |
 | --- | --- | --- |
 | `profile.json`, `backups\`, `profiles\` | Layouts, Darstellung, Shortcuts (Pfade, Argumente), Widget-Einstellungen, Sicherungen | Benutzerprofil (NTFS-Rechte des Kontos) |
-| `remote.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: wie du EmberDeck nutzt (zweiter Bildschirm, Handy und Tablet, beides), ob der Server an ist, sein Port und die verwendete Netzwerkadresse. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
-| `remote-devices.bin` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die gekoppelten Geräte mit Name, Schlüssel, Rechten, Datenbereichen und Layout-Zuordnung | Windows DPAPI (nur dieses Konto auf diesem PC) |
+| `remote.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: wie du EmberDeck nutzt (zweiter Bildschirm, Handy und Tablet, beides), ob der Server an ist, sein Port, der gewählte Netzwerkadapter (seine Windows-Kennung, nur wenn du einen gewählt hast), ob es unsichtbar startet, ob die USB-Verbindung erlaubt ist und, falls du einen Ordner für `adb` gewählt hast, dieser Ordner mit den Prüfsummen seiner Dateien. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
+| `remote-devices.bin` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die gekoppelten Geräte mit Name, Art (Handy oder Tablet), Schlüssel, Rechten, Datenbereichen, dem Schalter für Home-Assistant-Skripte, Layout-Zuordnung, der zuletzt gemeldeten Bildschirmgröße und wann sie gekoppelt und zuletzt gesehen wurden | Windows DPAPI (nur dieses Konto auf diesem PC) |
 | `home-assistant.json` | Adresse, gewählte Entitäten, Zustandsregeln und, falls du eines bestätigt hast, der SHA-256-Fingerabdruck des Zertifikats deines Home Assistant mit dessen Adresse | Benutzerprofil |
 | `ha-token.bin` | Home-Assistant-Token, an die Adresse gebunden | Windows DPAPI (nur dieses Konto auf diesem PC) |
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/discord-id`, `discord-secret`, `discord-rpc-token`, `steamgriddb-key` | Discord-Anwendung und -Zugang, SteamGridDB-Schlüssel | Windows Credential Manager |
@@ -112,29 +112,38 @@ Das ist standardmäßig aus. Wenn du es einschaltest (in der Einrichtung oder un
 nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es in
 [Handy und Tablet als Anzeige](phone-and-tablet.de.md).
 
-- **Wo es lauscht:** an einer privaten Adresse deines Netzes und einem Port (Standard `47823`), nur solange Windows das
-  Netzwerk als **Privat** führt; sonst stoppt es binnen 5 Sekunden. Eine Windows-Firewall-Regel **EmberDeck Remote
-  Display** erlaubt TCP-Port `47823` nur für das private Profil und das lokale Subnetz, nur für EmberDecks Programm.
-  EmberDeck legt sie nach deiner Bestätigung an (oder der Installer bei „für alle Benutzer“, wenn du „Handy & Tablet“
-  gewählt hast).
-- **Keine Verschlüsselung:** Die Verbindung ist einfaches HTTP im Heimnetz. Kopplung und jeder Befehl sind signiert, aber
-  den Inhalt, den das Handy zeigt, kann mitlesen, wer deinen WLAN-Verkehr lesen kann.
+- **Wo es lauscht:** an einer privaten Adresse eines echten Netzwerkadapters (nie eines VPN- oder virtuellen Adapters)
+  und einem Port (Standard `47823`), nur solange Windows das Netzwerk als **Privat** führt; sonst stoppt es binnen
+  5 Sekunden. Bekommt der PC eine neue Adresse, zieht der Server dorthin um, und die Einstellungen sagen, dass
+  gekoppelte Geräte neu gekoppelt werden müssen. Eine Windows-Firewall-Regel **EmberDeck Remote Display** erlaubt
+  TCP-Port `47823` nur für das private Profil und das lokale Subnetz, nur für EmberDecks Programm. EmberDeck legt sie
+  nach deiner Bestätigung an (oder der Installer bei „für alle Benutzer“, wenn du „Handy & Tablet“ gewählt hast).
+- **Keine Verschlüsselung:** Die Verbindung ist einfaches HTTP im Heimnetz, auch wenn ein Handy statt der
+  Live-Verbindung die langsamere HTTP-Verbindung nutzt (Safari). Kopplung und jeder Befehl sind signiert, aber den
+  Inhalt, den das Handy zeigt, kann mitlesen, wer deinen WLAN-Verkehr lesen kann.
 - **Was ans Gerät geht:** Ein Gerät bekommt nur, was es zeigt, als feste Liste erlaubter Daten (eine Allowlist, keine
-  Kopie von EmberDecks Zustand), zugeschnitten auf die **Datenbereiche**, die du für dieses Gerät erlaubst.
-  Einstellungen, Zugangsdaten, Tokens, KI-Agenten-Sitzungen und -Freigaben, Dateipfade und das Profil werden nie
-  gesendet. Bilder wie Album-Cover und Spielgrafiken kommen über Adressen, die nur diese Sitzung nutzen kann.
-  **Kalender, Notizen, Fotos und Mitteilungen sind je Gerät standardmäßig aus.** Videos und Web-Wallpaper werden nicht
-  gesendet.
-- **Was ein Gerät darf:** Ein neues Gerät darf nur ansehen. Mit **Bedienen**, je Gerät freigegeben, kann es Musik und
-  Lautstärke steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und
-  Mediaplayer schalten (Skripte und Szenen nur mit zusätzlicher Freigabe). Nie Einstellungen, Zugangsdaten,
-  Freigaben, Updates, Dateien, Fenster oder Schlösser, Alarmanlagen und Kameras. Discord lässt sich nur am PC
-  stummschalten.
+  Kopie von EmberDecks Zustand), zugeschnitten auf die **Datenbereiche**, die du für dieses Gerät erlaubst (System,
+  Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal).
+  Einstellungen, Zugangsdaten, Tokens, Freigaben der KI-Agenten, Dateipfade und das Profil selbst werden nie gesendet;
+  KI-Agenten erscheinen nur mit ihrem Zustand und der Zahl ihrer Sitzungen. Bilder wie Album-Cover und Spielgrafiken
+  kommen über Adressen, die nur diese Sitzung nutzen kann. **Kalender, Notizen, Fotos, Mitteilungen und der
+  Discord-Sprachkanal sind je Gerät standardmäßig aus.** Videos und Web-Wallpaper werden nicht gesendet.
+- **Was ein Gerät darf:** Ein neues Gerät darf nur ansehen (**Nur ansehen**). Mit **Bedienen**, je Gerät freigegeben,
+  kann es Musik und Lautstärke steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren,
+  Abdeckungen und Mediaplayer schalten (Skripte und Szenen nur mit dem zusätzlichen Schalter
+  **Home-Assistant-Skripte**). Nie Einstellungen, Zugangsdaten, Freigaben, Updates, Dateien, Fenster oder Schlösser,
+  Alarmanlagen und Kameras. Discord zeigt ein Gerät nur an; Stummschalten und die anderen Knöpfe gehen nur am PC.
 - **Was wo liegt:** die Servereinstellungen in `remote.json` und die gekoppelten Geräte in `remote-devices.bin` (Windows
-  DPAPI); beides nur in deinem Datenordner. Layouts je Gerät (ausgeblendete Widgets, Anordnung; keine Geheimnisse)
-  gehören zu `profile.json` und können in einem Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner
-  eigenen Kopplung, um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen, bis du das Gerät am PC
-  entfernst); die Einstellungen deines PCs liegen dort nicht. Nichts davon geht ins Internet.
+  DPAPI, siehe Tabelle oben); beides nur in deinem Datenordner. Layouts je Gerät (ausgeblendete Widgets, Anordnung,
+  eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem
+  Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner eigenen Kopplung im Browserspeicher dieser Seite,
+  um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen, bis du das Gerät am PC entfernst); die
+  Einstellungen deines PCs liegen dort nicht. Nichts davon geht ins Internet.
+- **Problembericht:** Sein Abschnitt **Handy & Tablet** enthält nur feste Wörter und Zahlen, zum Beispiel Nutzungsart,
+  an oder aus, die Art der Bindung (keine, Heimnetz, Loopback), Zustand und Grund, Firewall-Regel, Netzwerkkategorie, ob
+  die Adresse gewechselt hat, den Zustand von USB und `adb`, USB-Geräte je Zustand, Geräte je Recht, verbundene Geräte
+  (sicher und unsicher) und automatische und angepasste Layouts; nie Adressen, Ports, Adapter- oder Gerätenamen,
+  Seriennummern, Kopplungscodes oder Layoutnamen.
 - **Router:** Leite den Port nie im Router weiter. EmberDeck öffnet selbst nie Ports am Router (kein UPnP).
 - **Deinstallation:** Firewall-Regel und Kopplungsdaten (`remote-devices.bin`) werden immer entfernt; Layouts nur, wenn
   du auch die Daten löschen lässt.

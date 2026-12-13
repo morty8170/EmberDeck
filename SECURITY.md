@@ -22,14 +22,17 @@ Security fixes are made for the latest published version only. Please update bef
 
 In scope: the Windows host (`src/EmberDeck`), the interface (`src/ui`), the EmberDeck service
 (`src/EmberDeck.CpuSensor`), the installer and setup (`installer/`, `src/EmberDeck.Setup`) and the scripts in this
-repository. This includes the optional local web interface for phones and tablets (the server on the home network,
-its pairing, sign-in and rights, and the page it serves) and its Windows Firewall rule.
+repository. This includes the optional local web interface for phones and tablets (the server on the home network
+with its WebSocket and HTTP fallback, its pairing, sign-in, rights and data areas, the page it serves, and the device
+centre's live preview on the PC) and its Windows Firewall rule.
 
-Out of scope: vulnerabilities in Home Assistant, Discord, Claude Code, Codex, Wallpaper Engine, PawnIO or Windows
-itself (please report those to their projects), vulnerabilities in the operating systems or browsers of phones and
-tablets (iOS, iPadOS, Android, Safari, Chrome), and attacks that already require administrator rights or control of
-the signed-in Windows account. Also known and documented, not a vulnerability: the phone display's connection over
-Wi-Fi is unencrypted HTTP in your own network ([limits](docs/phone-and-tablet.md#limits)).
+Out of scope: vulnerabilities in Home Assistant, Discord, Claude Code, Codex, Wallpaper Engine, PawnIO, Google's `adb`
+or Windows itself (please report those to their projects), vulnerabilities in the operating systems or browsers of
+phones and tablets (iOS, iPadOS, Android, Safari, Chrome), and attacks that already require administrator rights or
+control of the signed-in Windows account. Also known and documented, not a vulnerability: the phone display's
+connection over Wi-Fi is unencrypted HTTP in your own network, so someone who can read that traffic sees what the phone
+shows and the session id of a phone on the HTTP fallback, and someone who sees the pairing code and records the pairing
+can work out that device's key ([limits](docs/phone-and-tablet.md#limits), threat model T20, T22 and T29).
 
 ## How the project checks security
 
