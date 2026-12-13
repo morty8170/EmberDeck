@@ -17,7 +17,7 @@ public sealed class RemoteCommandsTests
       "layouts": {
         "standard": [
           { "id": "p1", "name": "Start", "widgets": [
-            { "id": "w-home", "kind": "homecontrols", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "haEntities": ["light.hall", "script.night", "scene.movie"] } },
+            { "id": "w-home", "kind": "homecontrols", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "haEntities": ["light.hall", "script.night", "scene.movie", "climate.living", "lock.x", "alarm_control_panel.x", "camera.x"] } },
             { "id": "w-news", "kind": "news", "x": 3, "y": 0, "w": 3, "h": 2, "config": { "newsFeeds": [{ "id": "f1", "url": "https://news.example.com/feed.xml", "title": "News" }], "newsRefresh": 15, "newsImages": false } },
             { "id": "w-markets", "kind": "markets", "x": 6, "y": 0, "w": 3, "h": 2, "config": { "marketSymbols": [{ "id": "s1", "kind": "crypto", "symbol": "bitcoin", "above": 1 }], "marketCurrency": "USD", "marketRange": "30d" } },
             { "id": "w-github", "kind": "github", "x": 9, "y": 0, "w": 3, "h": 2, "config": { "githubRepos": ["octo/Demo"], "githubRefresh": 30 } },
@@ -25,7 +25,8 @@ public sealed class RemoteCommandsTests
             { "id": "w-hidden", "kind": "homecontrols", "x": 3, "y": 2, "w": 3, "h": 2, "config": { "haEntities": ["switch.hidden"] } }
           ] },
           { "id": "p2", "name": "Mehr", "widgets": [
-            { "id": "w-imported", "kind": "news", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "newsFeeds": [{ "id": "f2", "url": "https://news.example.com/b.xml" }, { "id": "f3", "url": "http://nas.local/feed", "confirm": true }] } }
+            { "id": "w-imported", "kind": "news", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "newsFeeds": [{ "id": "f2", "url": "https://news.example.com/b.xml" }, { "id": "f3", "url": "http://nas.local/feed", "confirm": true }] } },
+            { "id": "w-calendar", "kind": "calendar", "x": 3, "y": 0, "w": 3, "h": 2, "config": {} }
           ] }
         ],
         "gaming": [ { "id": "g1", "name": "Gaming", "widgets": [ { "id": "w-gaming", "kind": "homecontrols", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "haEntities": ["light.gaming"] } } ] } ]
@@ -119,7 +120,7 @@ public sealed class RemoteCommandsTests
         var host = new Host();
         var table = host.Table();
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "media.control", """{"action":"toggle"}""")).Message);
-        foreach (var control in new[] { "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call", "sleep.start", "sleep.cancel", "power.action", "discord.action" })
+        foreach (var control in new[] { "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call", "sleep.start", "sleep.cancel", "power.action" })
             await Refused(table, new Caller(RemoteTier.View), control, """{"action":"lock","entity":"light.hall"}""");
         Assert.Empty(host.Calls);
 
@@ -221,6 +222,50 @@ public sealed class RemoteCommandsTests
         await table.RunAsync(new Caller(RemoteTier.Control, haScripts: true), "ha.toggle", A("""{"entity":"script.night"}"""));
         await table.RunAsync(new Caller(RemoteTier.Control, haScripts: true), "ha.toggle", A("""{"entity":"scene.movie"}"""));
         Assert.Equal(2, host.Calls.Count(c => c.Name == "ha.toggle"));
+        // Scripts and scenes have no finer controls, granted or not.
+        Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Control, haScripts: true), "ha.call", """{"entity":"script.night","action":"playPause"}""")).Message);
+        Assert.DoesNotContain(host.Calls, c => c.Name == "ha.call");
+    }
+
+    [Fact]
+    public async Task Ha_controls_only_allowlisted_domains_and_actions()
+    {
+        var host = new Host();
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.Control, haScripts: true);
+        // On the device's dashboard, and still never from a device: whatever the host itself would allow.
+        foreach (var entity in new[] { "lock.x", "alarm_control_panel.x", "camera.x", "climate.living" })
+            Assert.Equal(PcOnly, (await Refused(table, phone, "ha.toggle", $$"""{"entity":"{{entity}}"}""")).Message);
+        foreach (var (entity, action) in new[] { ("lock.x", "open"), ("alarm_control_panel.x", "off"), ("camera.x", "playPause"), ("light.hall", "unlock"), ("light.hall", "percentage"), ("climate.living", "off") })
+            Assert.Equal(PcOnly, (await Refused(table, phone, "ha.call", $$"""{"entity":"{{entity}}","action":"{{action}}","value":1}""")).Message);
+        Assert.Empty(host.Calls);
+
+        await table.RunAsync(phone, "ha.call", A("""{"entity":"climate.living","action":"temperature","value":21.5}"""));
+        await table.RunAsync(phone, "ha.call", A("""{"entity":"light.hall","action":"off"}"""));
+        Assert.Equal(2, host.Calls.Count(c => c.Name == "ha.call"));
+    }
+
+    [Fact]
+    public void Ha_call_actions_mirror_the_hosts_finer_controls()
+    {
+        var source = Repository.Read("src/EmberDeck/Services/HomeAssistantControls.cs");
+        var host = Regex.Matches(source, @"case \(""([a-z_]+)"", ""([A-Za-z]+)""\)").Select(m => $"{m.Groups[1].Value}.{m.Groups[2].Value}").Order(StringComparer.Ordinal).ToArray();
+        Assert.True(host.Length > 10, "ControlCall cases not found.");
+        var remote = RemoteCommandTable.HaActions.SelectMany(p => p.Value.Select(action => $"{p.Key}.{action}")).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(host, remote);
+    }
+
+    [Fact]
+    public async Task Discord_mute_and_deafen_stay_on_the_pc()
+    {
+        // The host's mute and deafen switch over: a device could turn the PC's microphone on.
+        var host = new Host();
+        var table = host.Table();
+        foreach (var caller in new[] { new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.DiscordVoice), new Caller(RemoteTier.Launch, RemoteScopes.Default | RemoteScopes.DiscordVoice, secure: true) })
+            foreach (var action in new[] { "mute", "deafen", "join", "leave", "servers", "messages", "userVolume" })
+                Assert.Equal(PcOnly, (await Refused(table, caller, "discord.action", $$"""{"action":"{{action}}","id":"1"}""")).Message);
+        Assert.Empty(host.Calls);
+        Assert.DoesNotContain("discord.action", RemoteCommandTable.Names);
     }
 
     [Fact]
@@ -255,15 +300,44 @@ public sealed class RemoteCommandsTests
     /* ---------------- tiers, data areas, never-remote ---------------- */
 
     [Fact]
-    public void The_allowlist_is_exactly_view_and_control()
+    public void The_allowlist_is_pinned_with_tier_and_data_area()
     {
-        string[] view = ["init", "demand.set", "audio.spectrum", "network.ping", "ha.watch", "games.library", "games.cover", "media.apps", "weather.read", "feeds.read",
-            "markets.quotes", "github.repos", "github.details", "github.stars", "spotify.read", "photos.list"];
-        string[] control = ["media.control", "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call", "sleep.start", "sleep.pause",
-            "sleep.resume", "sleep.extend", "sleep.cancel", "power.action", "discord.action"];
-        Assert.Equal(view.Concat(control).Order(StringComparer.Ordinal), RemoteCommandTable.Names.Order(StringComparer.Ordinal));
-        Assert.All(view, name => Assert.Equal(RemoteTier.View, RemoteCommandTable.TierOf(name)));
-        Assert.All(control, name => Assert.Equal(RemoteTier.Control, RemoteCommandTable.TierOf(name)));
+        var expected = new Dictionary<string, (RemoteTier Tier, RemoteScopes Scopes)>
+        {
+            ["init"] = (RemoteTier.View, RemoteScopes.None),
+            ["demand.set"] = (RemoteTier.View, RemoteScopes.None), // the topic's own area on top (DemandScopes)
+            ["audio.spectrum"] = (RemoteTier.View, RemoteScopes.Media),
+            ["network.ping"] = (RemoteTier.View, RemoteScopes.System),
+            ["ha.watch"] = (RemoteTier.View, RemoteScopes.HomeAssistant),
+            ["ha.events"] = (RemoteTier.View, RemoteScopes.HomeAssistant | RemoteScopes.Calendar),
+            ["games.library"] = (RemoteTier.View, RemoteScopes.Games),
+            ["games.cover"] = (RemoteTier.View, RemoteScopes.Games),
+            ["media.apps"] = (RemoteTier.View, RemoteScopes.Media),
+            ["weather.read"] = (RemoteTier.View, RemoteScopes.Weather),
+            ["feeds.read"] = (RemoteTier.View, RemoteScopes.None),
+            ["feeds.images"] = (RemoteTier.View, RemoteScopes.None),
+            ["markets.quotes"] = (RemoteTier.View, RemoteScopes.None),
+            ["github.repos"] = (RemoteTier.View, RemoteScopes.None),
+            ["github.details"] = (RemoteTier.View, RemoteScopes.None),
+            ["github.stars"] = (RemoteTier.View, RemoteScopes.None),
+            ["spotify.read"] = (RemoteTier.View, RemoteScopes.Media),
+            ["photos.list"] = (RemoteTier.View, RemoteScopes.Photos),
+            ["media.control"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["media.source"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["spotify.act"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["audio.set"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["audio.default"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["ha.toggle"] = (RemoteTier.Control, RemoteScopes.HomeAssistant),
+            ["ha.call"] = (RemoteTier.Control, RemoteScopes.HomeAssistant),
+            ["sleep.start"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["sleep.pause"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["sleep.resume"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["sleep.extend"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["sleep.cancel"] = (RemoteTier.Control, RemoteScopes.Media),
+            ["power.action"] = (RemoteTier.Control, RemoteScopes.System),
+        };
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.Names.Order(StringComparer.Ordinal));
+        Assert.All(expected, entry => Assert.Equal(entry.Value, (RemoteCommandTable.TierOf(entry.Key), RemoteCommandTable.ScopesOf(entry.Key))));
     }
 
     [Theory]
@@ -275,13 +349,14 @@ public sealed class RemoteCommandsTests
     [InlineData("games.library", "{}", RemoteScopes.Games)]
     [InlineData("weather.read", "{}", RemoteScopes.Weather)]
     [InlineData("photos.list", """{"id":"0123456789abcdef"}""", RemoteScopes.Photos)]
-    [InlineData("discord.action", """{"action":"mute"}""", RemoteScopes.DiscordVoice)]
     [InlineData("ha.watch", """{"entities":[]}""", RemoteScopes.HomeAssistant)]
+    [InlineData("ha.events", """{"widget":"w-calendar"}""", RemoteScopes.Calendar)]
+    [InlineData("ha.events", """{"widget":"w-calendar"}""", RemoteScopes.HomeAssistant)]
     public async Task A_command_needs_its_data_area(string method, string args, RemoteScopes area)
     {
         var host = new Host();
         var table = host.Table();
-        var all = RemoteScopes.Default | RemoteScopes.Photos | RemoteScopes.DiscordVoice;
+        var all = RemoteScopes.Default | RemoteScopes.Photos | RemoteScopes.DiscordVoice | RemoteScopes.Calendar;
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Control, all & ~area), method, args)).Message);
         Assert.Empty(host.Calls);
         Assert.Empty(host.Leases);
@@ -376,6 +451,56 @@ public sealed class RemoteCommandsTests
         var data = answer!["data"]!.AsObject();
         Assert.Equal(["current", "current_units", "daily", "hourly", "utc_offset_seconds"], data.Select(p => p.Key).Order(StringComparer.Ordinal));
         Assert.Equal("Open-Meteo", answer["provider"]!.GetValue<string>());
+
+        // Weather switched off on the PC (or never switched on): no request for a device either.
+        foreach (var enabled in new JsonNode?[] { false, null })
+        {
+            host.Profile!["settings"]!["weather"]!["enabled"] = enabled?.DeepClone();
+            Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "weather.read")).Message);
+        }
+        host.Profile!["settings"]!["weather"]!.AsObject().Remove("enabled");
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "weather.read")).Message);
+        Assert.Single(host.Calls);
+    }
+
+    [Fact]
+    public async Task Feeds_images_only_for_feeds_on_the_dashboard()
+    {
+        var host = new Host();
+        host.Answers["feeds.images"] = args => new JsonObject(args["ids"]!.AsArray().Select(id => KeyValuePair.Create(id!.GetValue<string>(), (JsonNode?)"data:image/jpeg;base64,AAAA")));
+        var table = host.Table();
+        var phone = new Caller(RemoteTier.View);
+        var many = Enumerable.Range(0, 60).Select(i => $"\"f1:{i:X16}\"");
+        var asked = $$"""{"ids":["f1:0123456789ABCDEF","f2:0123456789ABCDEF","zz:0123456789ABCDEF","f1:../../x","f1",5,{{string.Join(",", many)}}]}""";
+        var answer = await table.RunAsync(phone, "feeds.images", A(asked));
+        var ids = host.Only("feeds.images").Args["ids"]!.AsArray().Select(id => id!.GetValue<string>()).ToList();
+        // Only the feed of this device's news widget ("f2" waits for the person's permission, "zz" is no feed of it),
+        // only item ids, at most 50.
+        Assert.Equal(50, ids.Count);
+        Assert.All(ids, id => Assert.StartsWith("f1:", id));
+        Assert.Equal("f1:0123456789ABCDEF", ids[0]);
+        Assert.Equal(50, answer!.AsObject().Count);
+
+        // A device without a news widget on its dashboard: nothing to ask the host for.
+        Assert.Equal("{}", (await table.RunAsync(new Caller(RemoteTier.View, layoutId: "custom-1"), "feeds.images", A("""{"ids":["f1:0123456789ABCDEF"]}""")))!.ToJsonString());
+        Assert.Single(host.Calls);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "feeds.images", A("""{"ids":"f1:0123456789ABCDEF"}""")));
+    }
+
+    [Fact]
+    public async Task Ha_events_only_for_a_calendar_widget_with_the_calendar_area()
+    {
+        var host = new Host();
+        var table = host.Table();
+        var calendars = RemoteScopes.Default | RemoteScopes.Calendar;
+        await table.RunAsync(new Caller(RemoteTier.View, calendars), "ha.events", A("""{"widget":"w-calendar","days":14}"""));
+        Assert.Equal("""{"days":7}""", host.Only("ha.events").Args.ToJsonString());
+        // Calendars are off for a new device; another widget, no widget or a widget of another device's layout: no.
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "ha.events", """{"widget":"w-calendar"}""")).Message);
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, calendars), "ha.events", """{"widget":"w-news"}""")).Message);
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View, calendars, layoutId: "custom-1"), "ha.events", """{"widget":"w-calendar"}""")).Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(new Caller(RemoteTier.View, calendars), "ha.events", A("{}")));
+        Assert.Single(host.Calls);
     }
 
     [Fact]
@@ -425,15 +550,11 @@ public sealed class RemoteCommandsTests
         host.Answers["games.cover"] = _ => "https://games.emberdeck.local/cover-steam-730.jpg?v=2";
         host.Answers["games.library"] = _ => new[] { new { id = "steam:730", title = "Spiel", source = "Steam", lastPlayed = 5L, manual = false, path = @"C:\Games\x.exe" } };
         host.Answers["media.apps"] = _ => new[] { new { id = "spotify", name = "Spotify", icon = "data:image/png;base64,AAAA", running = true, exe = @"C:\Apps\spotify.exe" } };
-        host.Answers["discord.action"] = _ => JsonNode.Parse("""{"mute":true,"deaf":false,"input":{"device_id":"{0.0.1.0}","available_devices":[{"id":"x","name":"Headset"}]}}""");
         var table = host.Table();
-        var phone = new Caller(RemoteTier.Control, RemoteScopes.Default | RemoteScopes.DiscordVoice);
+        var phone = new Caller(RemoteTier.Control);
         Assert.Equal("/m/CAP/games/cover-steam-730.jpg?v=2", (await table.RunAsync(phone, "games.cover", A("""{"id":"steam:730"}""")))!.GetValue<string>());
         Assert.Equal("""[{"id":"steam:730","title":"Spiel","source":"Steam","lastPlayed":5,"manual":false}]""", (await table.RunAsync(phone, "games.library", A("{}")))!.ToJsonString());
         Assert.Equal("""[{"id":"spotify","name":"Spotify","icon":"data:image/png;base64,AAAA","running":true}]""", (await table.RunAsync(phone, "media.apps", A("{}")))!.ToJsonString());
-        Assert.Equal("""{"mute":true,"deaf":false}""", (await table.RunAsync(phone, "discord.action", A("""{"action":"mute"}""")))!.ToJsonString());
-        foreach (var action in new[] { "join", "leave", "servers", "messages", "watch", "userVolume", "inputVolume" })
-            Assert.Equal(PcOnly, (await Refused(table, phone, "discord.action", $$"""{"action":"{{action}}","id":"1"}""")).Message);
         await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(phone, "games.cover", A("""{"id":"C:\\Games\\x.exe"}""")));
     }
 
@@ -512,10 +633,10 @@ public sealed class RemoteCommandsTests
     }
 
     [Theory]
-    [InlineData("auto-1", "w-home,w-news,w-markets,w-github,w-photos,w-imported")]
+    [InlineData("auto-1", "w-home,w-news,w-markets,w-github,w-photos,w-imported,w-calendar")]
     [InlineData("custom-1", "w-kitchen")]
-    [InlineData(null, "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported")]
-    [InlineData("gone", "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported")]
+    [InlineData(null, "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported,w-calendar")]
+    [InlineData("gone", "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported,w-calendar")]
     public void The_dashboard_comes_from_the_saved_profile(string? layoutId, string widgets)
     {
         var profile = JsonNode.Parse(ProfileJson);
@@ -528,7 +649,7 @@ public sealed class RemoteCommandsTests
     public void Home_assistant_entities_of_the_dashboard()
     {
         var profile = JsonNode.Parse(ProfileJson);
-        Assert.Equal(["light.hall", "scene.movie", "script.night"], RemoteDashboard.HaEntities(profile, "auto-1").Order(StringComparer.Ordinal));
+        Assert.Equal(["alarm_control_panel.x", "camera.x", "climate.living", "light.hall", "lock.x", "scene.movie", "script.night"], RemoteDashboard.HaEntities(profile, "auto-1").Order(StringComparer.Ordinal));
         Assert.Equal(["light.kitchen"], RemoteDashboard.HaEntities(profile, "custom-1").ToArray());
         Assert.Contains("switch.hidden", RemoteDashboard.HaEntities(profile, null));
         // Only valid entity ids; anything else in the list is no entity.
