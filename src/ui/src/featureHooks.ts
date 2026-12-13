@@ -1,9 +1,10 @@
 // Small hooks the newer widgets share: changing their own configuration from the card, the card's size, a per-PC
 // remembered choice (open note, open list) and host data that is only collected while it is shown.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { call, nativeAvailable } from "./bridge";
 import { useDeckActions, useSnapshot } from "./DeckContext";
 import { allPages } from "./deviceLayouts";
+import { LayoutTargetContext, withWidgetConfig } from "./layoutTarget";
 import { createLease,onPageVisibility, pageVisibleNow, type Lease } from "./lease";
 import { useFlushOnExit } from "./exitFlush";
 import type { Widget } from "./types";
@@ -44,12 +45,15 @@ export function useDecorAutoPause() {
   return idle || battery;
 }
 
-/** Changes this widget's configuration in the profile (wherever it is: any view, any page; also its portrait copy). */
+/** Changes this widget's configuration: through the layout target the widgets are given (LayoutTargetContext, e.g. a
+ * device's own pages), else in the profile wherever it is (any view, any page; also its portrait copy). */
 export function useWidgetEdit(widgetId: string) {
   const { update } = useDeckActions();
-  return useCallback((change: (config: Widget["config"]) => void) => update((p) => {
-    for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widgetId) change(w.config);
-  }), [update, widgetId]);
+  const target = useContext(LayoutTargetContext);
+  return useCallback((change: (config: Widget["config"]) => void) => {
+    if (target) return target.write((pages) => withWidgetConfig(pages, widgetId, change));
+    update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widgetId) change(w.config); });
+  }, [update, widgetId, target]);
 }
 
 /** Width and height of an element in CSS pixels (follows resizing). */

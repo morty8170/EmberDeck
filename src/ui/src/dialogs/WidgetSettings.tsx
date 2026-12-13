@@ -1,11 +1,13 @@
 // Settings of one widget instance: the options of its kind, look, long press, position and size, moving it to another
-// page, duplicating and removing.
+// page, duplicating and removing. The widget lives on a page of a layout target (layoutTarget.ts): the panel's pages
+// of `mode` unless another target is given.
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Blocks, Check, ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
 import { controlTiles, type CardStyle, type ControlTile, type Mode, type Widget } from "../types";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { freePosition, uid, widgetCatalog } from "../profile";
-import { cellsOf, hasOwnContent, minCells, placeWidget, rasterSize } from "../layoutEdit";
+import { cellsOf, hasOwnContent, minCells, placeWidget, rasterSize, rasterStep } from "../layoutEdit";
+import { changePage, type LayoutTarget } from "../layoutTarget";
 import type { Placement } from "../portrait";
 import { confirmWindowMs, removalStep } from "../twoStep";
 import { deferredWriter, type DeferredWriter } from "../deferredWrite";
@@ -25,7 +27,7 @@ import { IntegrationGuide } from "../IntegrationGuide";
 import { FeatureSettings } from "../FeatureSettings";
 import { Dialog } from "./Dialog";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
-import { useRaster } from "./raster";
+import { usePanelTarget } from "./raster";
 import { highlightLabel } from "./searchHit";
 import { addBreadcrumb } from "../report/breadcrumbs";
 
@@ -40,14 +42,18 @@ export function openWidgetSettings(id: string, focus: string) {
 const hotkeyLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren"), powerplan: msg("Energieplan") });
 export function WidgetSettings({
-  mode,
+  mode = "standard",
+  target: given,
   pageId,
   widget,
   onClose,
   onPage,
   focus = "",
 }: {
-  mode: Mode;
+  /** The panel view the widget is on when no target is given. */
+  mode?: Mode;
+  /** The layout the widget is on (a device's own pages); default the panel's pages of `mode`. */
+  target?: LayoutTarget;
   pageId: string;
   widget: Widget;
   onClose: () => void;
@@ -63,10 +69,16 @@ export function WidgetSettings({
   }, [focus]);
   // "Problem melden" remembers the kind of card whose settings were opened (never its title).
   useEffect(() => { addBreadcrumb("widget", "settings", widget.kind); }, [widget.kind]);
-  const { update, toast, run } = useDeckActions();
+  const { toast, run } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "oledActive", "sensors");
-  const raster = useRaster();
+  const panel = usePanelTarget(mode);
+  const target = given ?? panel;
+  // The delayed config writer is made once; it writes through the target of the latest render.
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const { raster } = target;
+  const step = rasterStep(raster);
   const { cols, rows, scale } = rasterSize(raster);
   const [armedRemove, setArmedRemove] = useState(false);
   /** A short note when free room made a copy or a moved widget smaller than the original (in cells shown). */
@@ -77,10 +89,9 @@ export function WidgetSettings({
   // Changes take effect right away (written shortly after the last change and on close), like every other setting;
   // closing with Escape, the X or a tap beside the dialog keeps them. Undo in edit mode takes them back.
   const writer = useRef<DeferredWriter<Widget["config"]> | null>(null);
-  writer.current ??= deferredWriter<Widget["config"]>((config) => update((p) => {
-    const target = p.layouts[mode].find((x) => x.id === pageId)?.widgets.find((w) => w.id === widget.id);
-    if (target) target.config = structuredClone(config);
-  }));
+  writer.current ??= deferredWriter<Widget["config"]>((config) => targetRef.current.write(changePage(pageId, (pg) => ({
+    ...pg, widgets: pg.widgets.map((w) => w.id === widget.id ? { ...w, config: structuredClone(config) } : w),
+  }))));
   useEffect(() => () => writer.current?.flush(), []);
   useFlushOnExit(() => writer.current?.flush());
   const setDraft = (next: Widget["config"]) => { setDraftState(next); writer.current?.set(next); };
@@ -101,26 +112,23 @@ export function WidgetSettings({
   };
   const duplicate = () => {
     writer.current?.flush();
-    const page = profile.layouts[mode].find((p) => p.id === pageId)!;
-    const position = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
+    const page = target.pages.find((p) => p.id === pageId)!;
+    const position = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, step);
     if (!position) {
       toast(t("Keine freie Fläche für eine Kopie."));
       return;
     }
-    update((p) =>
-      p.layouts[mode]
-        .find((x) => x.id === pageId)!
-        .widgets.push({ ...structuredClone(widget), config: structuredClone(draft), id: uid(), ...position }),
-    );
+    const copy = { ...structuredClone(widget), config: structuredClone(draft), id: uid(), ...position };
+    target.write(changePage(pageId, (pg) => ({ ...pg, widgets: [...pg.widgets, copy] })));
     smaller(position, msg("Die Kopie ist {w} × {h} groß: Mehr Platz war auf dieser Seite nicht frei."));
     onClose();
   };
   const move = () => {
     writer.current?.flush();
-    const index = profile.layouts[mode].findIndex((p) => p.id === targetPage);
-    const page = profile.layouts[mode][index];
+    const index = target.pages.findIndex((p) => p.id === targetPage);
+    const page = target.pages[index];
     if (!page) return;
-    const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
+    const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, step);
     if (!pos) {
       toast(t("Zielseite hat keinen freien Platz."));
       return;
@@ -128,14 +136,9 @@ export function WidgetSettings({
     // The portrait place belonged to the old page; on the new one the widget is arranged in portrait again.
     const moved = { ...widget };
     delete moved.portrait;
-    update((p) => {
-      p.layouts[mode].find((x) => x.id === pageId)!.widgets = p.layouts[mode]
-        .find((x) => x.id === pageId)!
-        .widgets.filter((w) => w.id !== widget.id);
-      p.layouts[mode]
-        .find((x) => x.id === targetPage)!
-        .widgets.push({ ...moved, ...pos, config: draft });
-    });
+    const takeOut = changePage(pageId, (pg) => ({ ...pg, widgets: pg.widgets.filter((w) => w.id !== widget.id) }));
+    const putIn = changePage(targetPage, (pg) => ({ ...pg, widgets: [...pg.widgets, { ...moved, ...pos, config: draft }] }));
+    target.write((pages) => putIn(takeOut(pages)));
     // The result is shown: the target page comes into view, and a smaller size is named.
     onPage?.(index);
     smaller(pos, msg("Auf der Zielseite war Platz für {w} × {h}: Das Widget wurde so weit verkleinert."));
@@ -151,14 +154,11 @@ export function WidgetSettings({
     }
     // Removing the card that switched OLED protection on must not leave a screen black with no way back.
     if (snapshot.oledActive && (widget.kind === "oled" || widget.kind === "controls")) { void run("oled.toggle", {}); toast(t("OLED-Schutz beendet.")); }
-    update((p) => {
-      const page = p.layouts[mode].find((x) => x.id === pageId)!;
-      page.widgets = page.widgets.filter((w) => w.id !== widget.id);
-    });
+    target.write(changePage(pageId, (pg) => ({ ...pg, widgets: pg.widgets.filter((w) => w.id !== widget.id) })));
     onClose();
   };
   // Position and size with the keyboard or by tapping (instead of dragging), in cells of the raster shown.
-  const page = profile.layouts[mode].find((p) => p.id === pageId);
+  const page = target.pages.find((p) => p.id === pageId);
   const cells = page ? cellsOf(page.widgets, widget.id, raster) : null;
   const min = minCells(widget, raster);
   const place = (change: Partial<Placement>) => {
@@ -169,7 +169,7 @@ export function WidgetSettings({
         : result.error === "min" ? t("Kleiner geht dieses Widget nicht.") : t("Dort ist der Rand des Rasters."));
       return;
     }
-    update((p) => { p.layouts[mode].find((x) => x.id === pageId)!.widgets = result.widgets; });
+    target.write(changePage(pageId, (pg) => ({ ...pg, widgets: result.widgets })));
   };
   return (
     <Dialog
@@ -341,9 +341,9 @@ export function WidgetSettings({
           <Stepper label={t("Höhe")} value={cells.h} min={min.h} max={rows} onChange={(v) => v !== undefined && place({ h: v })} />
         </div>
       </div> : <p className="muted">{t("Im Hochformat ist dieses Widget gerade ausgeblendet, weil es nicht auf die Seite passt. Entfernen oder auf eine andere Seite verschieben.")}</p>}
-      {profile.layouts[mode].length > 1 ? <div className="form-row">
+      {target.pages.length > 1 ? <div className="form-row">
         <ChoiceChips label={t("Auf andere Seite verschieben")} value={targetPage}
-          options={profile.layouts[mode].map((page) => [page.id, page.name] as const)} onChange={setTargetPage} />
+          options={target.pages.map((page) => [page.id, page.name] as const)} onChange={setTargetPage} />
         <button
           className="secondary-button align-bottom"
           disabled={targetPage === pageId}

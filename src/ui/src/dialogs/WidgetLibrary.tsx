@@ -1,24 +1,30 @@
-// The widget library: search, the templates from the widget builder, and what still fits on the page.
+// The widget library: search, the templates from the widget builder, and what still fits on the page. It adds to a
+// page of its layout target (layoutTarget.ts): the panel's pages of `mode` unless another target is given.
 import { useEffect, useRef, useState } from "react";
 import { FilePlus2, Plus, Trash2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { freePosition, newWidget, uid, widgetCatalog } from "../profile";
-import { addToPage, fitsOnPage, largestFree, rasterSize } from "../layoutEdit";
-import type { Mode, Profile, Widget, WidgetKind } from "../types";
+import { addToPage, fitsOnPage, largestFree, rasterSize, rasterStep } from "../layoutEdit";
+import { changePage, type LayoutTarget } from "../layoutTarget";
+import type { Mode, Page, Profile, Widget, WidgetKind } from "../types";
 import { WidgetIcon } from "../widgets";
 import { searchItems } from "../search";
 import { lastInputWasTouch } from "../inputKind";
 import { locale, t } from "../i18n";
 import { Dialog } from "./Dialog";
-import { useRaster } from "./raster";
+import { usePanelTarget } from "./raster";
 
 export function WidgetLibrary({
-  mode,
+  mode = "standard",
+  target: given,
   pageId,
   onClose,
   onPage,
 }: {
-  mode: Mode;
+  /** The panel view whose pages the library adds to when no target is given. */
+  mode?: Mode;
+  /** The layout the library adds to (a device's own pages); default the panel's pages of `mode`. */
+  target?: LayoutTarget;
   pageId: string;
   onClose: () => void;
   /** Shows the page with this index (after a widget was put on a new page). */
@@ -26,30 +32,38 @@ export function WidgetLibrary({
 }) {
   const { update, toast } = useDeckActions();
   const profile = useProfile();
-  const step = profile.settings.columns === 6 ? 2 : 1;
-  const pageCount = profile.layouts[mode].length;
+  const panel = usePanelTarget(mode);
+  const target = given ?? panel;
+  const { raster } = target;
+  const step = rasterStep(raster);
+  const pageCount = target.pages.length;
   const canAddPage = pageCount < 12;
+  /** A new page right after this one (named by its number when it is written). */
+  const insertPage = (at: number, widgets: Widget[]) => target.write((pages) => {
+    const next: Page[] = [...pages];
+    next.splice(at, 0, { id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets });
+    return next;
+  });
   /** Full page: the widget goes onto a new page right after this one, which is then shown. */
   const addOnNewPage = (kind: WidgetKind, config?: Widget["config"]) => {
     if (!canAddPage) { toast(t("Höchstens 12 Seiten. Ein Widget verkleinern oder entfernen.")); return; }
     const widget = newWidget(kind);
     if (config) widget.config = structuredClone(config);
     const spec = widgetCatalog[kind];
-    Object.assign(widget, freePosition([], widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1) ?? { x: 0, y: 0 });
-    const at = profile.layouts[mode].findIndex((p) => p.id === pageId) + 1;
-    update((p) => { p.layouts[mode].splice(at, 0, { id: uid(), name: t("Seite {v}", { v: p.layouts[mode].length + 1 }), widgets: [widget] }); });
+    Object.assign(widget, freePosition([], widget.w, widget.h, spec.minW, spec.minH, step) ?? { x: 0, y: 0 });
+    const at = target.pages.findIndex((p) => p.id === pageId) + 1;
+    insertPage(at, [widget]);
     onPage?.(at);
     toast(t("Neue Seite {v} mit „{name}“ angelegt. Wische zwischen den Seiten.", { v: at + 1, name: spec.name }));
     onClose();
   };
   const newEmptyPage = () => {
     if (!canAddPage) return;
-    const at = profile.layouts[mode].findIndex((p) => p.id === pageId) + 1;
-    update((p) => { p.layouts[mode].splice(at, 0, { id: uid(), name: t("Seite {v}", { v: p.layouts[mode].length + 1 }), widgets: [] }); });
+    const at = target.pages.findIndex((p) => p.id === pageId) + 1;
+    insertPage(at, []);
     onPage?.(at);
     onClose();
   };
-  const raster = useRaster();
   type Template = NonNullable<Profile["settings"]["widgetTemplates"]>[number];
   // A template can be taken back: it goes at once, and the message offers Undo (DESIGN_SYSTEM.md, "Bestätigungen").
   const removeTemplate = (template: Template) => {
@@ -64,18 +78,18 @@ export function WidgetLibrary({
     }) });
   };
   const add = (kind: WidgetKind, config?: Widget["config"]) => {
-    const page = profile.layouts[mode].find((p) => p.id === pageId)!;
+    const page = target.pages.find((p) => p.id === pageId)!;
     const widget = newWidget(kind);
     if (config) widget.config = structuredClone(config);
     // In portrait a widget that would be hidden there goes onto a new page as well, so it is seen right away.
     const widgets = addToPage(page.widgets, widget, raster, step);
     if (!widgets) { addOnNewPage(kind, config); return; }
-    update((p) => { p.layouts[mode].find((page) => page.id === pageId)!.widgets = widgets; });
+    target.write(changePage(pageId, (pg) => ({ ...pg, widgets })));
     onClose();
   };
   // Show up front what fits: the largest free area of the page, and per widget whether it fits there
   // (each widget is placed at the largest size that fits, down to its minimum).
-  const current = profile.layouts[mode].find((p) => p.id === pageId)!;
+  const current = target.pages.find((p) => p.id === pageId)!;
   // In cells of the raster shown (coarse: two profile columns are one; portrait: the computed portrait places).
   const largest = largestFree(current.widgets, raster);
   const fits = (kind: WidgetKind) => fitsOnPage(current.widgets, newWidget(kind), raster, step);

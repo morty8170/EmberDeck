@@ -9,6 +9,7 @@ import {
   addToPage, cellsOf, discardSession, fitsCoarse, hasOwnContent, invalidNodes, largestFree, notCoarse, placeWidget,
   sessionChanged, straightenForCoarse,
 } from "./layoutEdit";
+import { panelTarget } from "./layoutTarget";
 import { portraitLayout } from "./portrait";
 import { pushNeighbours, type PushEngine } from "./gridPush";
 import type { Profile, Widget, WidgetKind } from "./types";
@@ -232,7 +233,9 @@ describe("one editing session", () => {
     now.layouts.standard[0].widgets.pop();
     now.settings.accent = "#123456";
     expect(sessionChanged(start.layouts.standard, now.layouts.standard)).toBe(true);
-    const back = discardSession(now, start.layouts.standard);
+    // Through the panel's layout target (layoutTarget.ts), as the editing session does it.
+    let back = now;
+    discardSession(panelTarget(now, (change) => { back = copy(back); change(back); }, { portrait: false, columns: 12 }, 8), start.layouts.standard);
     expect(back.layouts.standard).toEqual(start.layouts.standard);
     expect(back.settings.accent).toBe("#123456");
     expect(sessionChanged(start.layouts.standard, back.layouts.standard)).toBe(false);

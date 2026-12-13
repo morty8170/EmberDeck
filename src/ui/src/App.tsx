@@ -4,6 +4,7 @@ import { useDeckActions, useDeckStatus, useInbox, useProfile, useSnapshot } from
 import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
+import { panelTarget } from "./layoutTarget";
 import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
 import {usePageVisible} from "./featureHooks";
@@ -58,7 +59,7 @@ const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
 export default function App() {
-  const { run, toast, setEditing: setEditingHistory } = useDeckActions();
+  const { run, toast, update, setEditing: setEditingHistory } = useDeckActions();
   const profile = useProfile();
   const { requests, notifications } = useInbox();
   const { ready, connected, version, loadError, initError } = useDeckStatus();
@@ -98,8 +99,13 @@ export default function App() {
   // The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the first one).
   const [audioFrom, setAudioFrom] = useState<string | null>(null);
   const wallpaper = useRef<HTMLDivElement>(null);
+  // The layout editor works on a layout target (layoutTarget.ts): here the panel, in the raster the grid shows. The
+  // pages and dialogs use the view shown; the editing session and the settings search mean the Start pages.
+  const gridRaster = { portrait: orientation === "portrait", columns: profile.settings.columns };
+  const startTarget = panelTarget(profile, update, gridRaster, profile.settings.gap);
+  const target = panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
   // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
-  const session = useEditSession(editing);
+  const session = useEditSession(editing, startTarget);
   // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
   const shift = standbyShift(standbyTick, mode);
@@ -111,7 +117,7 @@ export default function App() {
   // Glass quality: measured once a few seconds after the start (shell/useDisplay.ts).
   useGlassQuality(ready, profile.settings.reducedTransparency);
   // The pages of the view shown, page changes and the editor's page buttons (shell/usePages.ts).
-  const { pages, page, pageIndex: safePageIndex, pageSwipe, onLayout, goToPage, addPage, removePage, askRemovePage, confirmRemove } = usePages(profile, mode);
+  const { pages, page, pageIndex: safePageIndex, pageSwipe, onLayout, goToPage, addPage, removePage, askRemovePage, confirmRemove } = usePages(profile, mode, target);
   // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
   const pageSwipeHandlers = usePageSwipe(!editing && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
   const edgeSwipe = useEdgeSwipe(editing || !!panel, setPanel);
@@ -164,7 +170,7 @@ export default function App() {
   // An option of one card chosen in the settings search: that card's settings on the Start pages. Its page comes into
   // view when Start is shown; from another view EmberDeck switches to Start first.
   useWidgetSettingsRequest((id, focus) => {
-    const index = profile.layouts.standard.findIndex((pg) => pg.widgets.some((w) => w.id === id));
+    const index = startTarget.pages.findIndex((pg) => pg.widgets.some((w) => w.id === id));
     if (index < 0) return;
     if (mode !== "standard") selectMode("standard"); else goToPage(index);
     setWidgetFocus(focus);
@@ -312,7 +318,7 @@ export default function App() {
       <StreamReturnButton />
       {widget && widgetPage && (
         <WidgetSettings
-          mode={mode}
+          target={target}
           pageId={widgetPage.id}
           widget={widget}
           onClose={() => { setWidgetId(""); setWidgetFocus(""); }}

@@ -1,18 +1,17 @@
 // Layout rules of the editor without React, GridStack or the host bridge, so every edge case can be tested on its own:
 // which raster a set of pages needs, straightening a page for the coarse raster, the check of a layout GridStack
 // reports, moving a widget with the keyboard (position and size fields), and the free area shown in the library.
-import type { Page, Profile, Widget } from "./types";
+import type { Page, Widget } from "./types";
+import type { LayoutTarget } from "./layoutTarget";
 import { freePosition, overlaps, widgetCatalog } from "./profile";
 import { PORTRAIT_COLUMNS, PORTRAIT_ROWS, portraitLayout, withPortrait, type Placement } from "./portrait";
 
-/** Editing session (editSession.ts): the Start pages differ from the ones at the start of the session. */
+/** Editing session (editSession.ts): the target's pages differ from the ones at the start of the session. */
 export const sessionChanged = (start: Page[] | null, current: Page[]) => !!start && JSON.stringify(start) !== JSON.stringify(current);
 
-/** The profile with the Start pages of the session start again (everything else stays as it is now). */
-export function discardSession(profile: Profile, start: Page[]): Profile {
-  const next = structuredClone(profile);
-  next.layouts.standard = structuredClone(start);
-  return next;
+/** "Verwerfen": the target gets its pages of the session start again (everything else stays as it is now). */
+export function discardSession(target: Pick<LayoutTarget, "write">, start: Page[]) {
+  target.write(() => structuredClone(start));
 }
 
 /** The coarse 6-column raster shows two profile columns as one: positions and widths must be even. */
@@ -81,6 +80,8 @@ export type Raster = { portrait: boolean; columns: 6 | 12 };
 export const rasterSize = ({ portrait, columns }: Raster) => portrait
   ? { cols: PORTRAIT_COLUMNS, rows: PORTRAIT_ROWS, scale: 1 }
   : { cols: columns, rows: 6, scale: 12 / columns };
+/** Step of free places in profile columns: the coarse raster puts widgets on even columns only. */
+export const rasterStep = ({ columns }: Raster): 1 | 2 => columns === 6 ? 2 : 1;
 
 /** Smallest size of a widget in raster cells of the raster shown. */
 export function minCells(widget: Widget, raster: Raster) {
@@ -142,9 +143,9 @@ export function largestFree(widgets: Widget[], raster: Raster): { w: number; h: 
 /**
  * The page with a new widget added at the largest free size, or null when it does not fit (the library then puts it
  * on a new page). In portrait it must also fit the portrait raster: the widgets shown keep their places there and the
- * new one takes free room, so adding never moves another widget.
+ * new one takes free room, so adding never moves another widget. The step follows the raster unless given.
  */
-export function addToPage(widgets: Widget[], widget: Widget, raster: Raster, step: 1 | 2): Widget[] | null {
+export function addToPage(widgets: Widget[], widget: Widget, raster: Raster, step: 1 | 2 = rasterStep(raster)): Widget[] | null {
   const spec = widgetCatalog[widget.kind];
   const pos = freePosition(widgets, widget.w, widget.h, spec.minW, spec.minH, step);
   if (!pos) return null;
@@ -158,4 +159,4 @@ export function addToPage(widgets: Widget[], widget: Widget, raster: Raster, ste
 }
 
 /** Whether a widget kind still fits on the page in the raster shown (portrait: after the automatic arrangement). */
-export const fitsOnPage = (widgets: Widget[], probe: Widget, raster: Raster, step: 1 | 2) => !!addToPage(widgets, probe, raster, step);
+export const fitsOnPage = (widgets: Widget[], probe: Widget, raster: Raster, step: 1 | 2 = rasterStep(raster)) => !!addToPage(widgets, probe, raster, step);
