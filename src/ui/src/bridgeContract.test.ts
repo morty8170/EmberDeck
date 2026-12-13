@@ -78,6 +78,10 @@ const hostOnly: Record<string, string> = {
   // goes when the host drops the command.
   "diagnostics.copy": "replaced in the interface by report.copySummary (Problem melden); still in the host's table",
 };
+/** Host events nothing in the interface listens to, each with its reason. */
+const eventsWithoutListener: Record<string, string> = {
+  monitors: "the next regular update carries the displays as well (commands.ts: Events)",
+};
 
 describe("bridge commands between interface and host", () => {
   it("finds the host's commands", () => {
@@ -119,6 +123,18 @@ describe("bridge commands between interface and host", () => {
     const map = mapEntries(commandsFile, "Events");
     expect(map.strays).toEqual([]);
     expect(compareLists(sent, map.names)).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
+  });
+
+  it("listens to every event the host sends, or says why not", () => {
+    // subscribe("name", …) anywhere in the interface; remote/remoteApi.ts subscribes on behalf of its callers, so its
+    // event wrappers count only where something calls them (the notification area's remote.open reaches App this way).
+    const subscribed = new Set(texts.flatMap(({ src }) => [...src.matchAll(/\bsubscribe\(\s*["'`]([A-Za-z][\w.]*)["'`]/g)].map((m) => m[1])));
+    const wrappers: Record<string, string> = { remote: "onRemoteStatus", "remote.open": "onRemoteOpen" };
+    const called = (wrapper: string) => texts.some(({ file, src }) => file !== "remote/remoteApi.ts" && new RegExp(`\\b${wrapper}\\(`).test(src));
+    const heard = (name: string) => subscribed.has(name) && (!(name in wrappers) || called(wrappers[name]));
+    const unheard = mapEntries(commandsFile, "Events").names.filter((name) => !heard(name) && !(name in eventsWithoutListener));
+    expect(unheard).toEqual([]);
+    expect(Object.keys(eventsWithoutListener).filter(heard)).toEqual([]);
   });
 
   it("notices a missing, an extra and a doubled entry (the comparison itself)", () => {

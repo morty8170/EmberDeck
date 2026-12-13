@@ -67,6 +67,14 @@ describe("every global option is in the settings and found by the search", () =>
     ];
     for (const [label, tab] of hostOptions) expect(settingIndex.some((e) => e.label === label && e.tab === tab), label).toBe(true);
   });
+  it("finds where EmberDeck shows and the phone and tablet options, which the host keeps instead of the profile", () => {
+    expect(settingIndex.find((e) => e.label === "EmberDeck zeigen auf")?.tab).toBe("display");
+    for (const label of ["Handy & Tablet", "Gekoppelte Geräte", "Firewall-Freigabe", "Unsichtbar im Infobereich starten", "Port"])
+      expect(settingIndex.some((e) => e.label === label && e.tab === "remote"), label).toBe(true);
+    // remote.json and remote-devices.bin, never profile.json: a profile switch or import must not switch them on.
+    expect(settingIndex.filter((e) => (e.tab === "remote" || e.label === "EmberDeck zeigen auf") && e.keys?.length)).toEqual([]);
+    expect(Object.values(settingHomes)).not.toContain("remote");
+  });
   it("gives the global lists made elsewhere a place too (audio profiles, game library)", () => {
     expect(indexed("audioProfiles").map((e) => e.tab)).toEqual(["automation"]);
     expect(indexed("games").map((e) => e.tab)).toEqual(["integrations"]);

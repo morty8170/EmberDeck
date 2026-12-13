@@ -68,14 +68,14 @@ message opens the overview.
 ## The second screen is not used or not found
 
 - In Windows **Settings → System → Display**, the panel must be set to **Extend these displays**, not *Duplicate*.
-- In EmberDeck open **Settings → Windows & monitor** and choose the screen. In the first-run setup, select the
+- In EmberDeck open **Settings → Display & devices** and choose the screen. In the first-run setup, select the
   screen on the map and press **Next**.
 - If the panel is unplugged while EmberDeck runs, EmberDeck minimises and returns when the panel is back. Started by
   hand without its panel, EmberDeck waits in the notification area and says so once in a Windows notification
   (**Panel not found**); click it to show the deck on the current screen and choose another one.
 - After moving the panel to another port or graphics card, EmberDeck recognises it by its model and shows the deck
   there again (notice **Panel found again**). With two identical panels it cannot tell them apart; choose the screen
-  again in **Settings → Windows & monitor**.
+  again in **Settings → Display & devices**.
 - **The deck is cut off at the edge** (seen on a portrait 1080 × 1920 panel with a different Windows scaling than the
   main monitor): update to the latest version. EmberDeck now checks that it covers exactly its panel right after a
   change of scaling, resolution or orientation (and every two seconds as a safety net) and puts itself back.
@@ -177,7 +177,7 @@ combination. Choose another letter under **Emergency hotkey** (**Notfall-Hotkey*
 ## The taskbar disappeared from the panel
 
 That is intended: while the panel is a secondary screen, EmberDeck hides the Windows taskbar on it. Turn it off in
-**Settings → Windows & monitor**. Turning it off, closing EmberDeck and uninstalling EmberDeck restore your previous
+**Settings → Display & devices**. Turning it off, closing EmberDeck and uninstalling EmberDeck restore your previous
 Windows setting (EmberDeck applies it again when it starts).
 
 - **Panel is your only second screen:** EmberDeck also turns off the Windows setting **Show my taskbar on all
@@ -191,7 +191,7 @@ Windows setting (EmberDeck applies it again when it starts).
 Since 0.21.0 EmberDeck runs from the notification area next to the clock instead of the taskbar. Windows may put new
 icons under **Show hidden icons** (the small arrow); drag the EmberDeck icon next to the clock to keep it visible.
 Click it to show or hide the deck. For a taskbar button as before, turn on **Also show in the taskbar**
-(**Auch in der Taskleiste anzeigen**) under **Settings → Windows & monitor**.
+(**Auch in der Taskleiste anzeigen**) under **Settings → Display & devices** (**Anzeige & Geräte**).
 
 ## Updating does not work
 

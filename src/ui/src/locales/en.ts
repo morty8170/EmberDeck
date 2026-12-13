@@ -981,7 +981,6 @@ export const en: Record<string, string> = {
   "Mixer": "Mixer",
   "Mixer öffnen": "Open mixer",
   "Modell": "Model",
-  "Monitor, Vollbild, Helligkeit": "Monitor, fullscreen, brightness",
   "Monitor(e). Touch auf einem getrennten Display kann den Fokus eines exklusiven Vollbildspiels verändern.": "monitor(s). Touch on a separate display can change the focus of an exclusive fullscreen game.",
   "Monitore": "Monitors",
   "Monitorhelligkeit:": "Monitor brightness:",
@@ -1626,7 +1625,6 @@ export const en: Record<string, string> = {
   "Will ein Agent einen Befehl ausführen oder Dateien ändern, erscheint eine Freigabe. Geschlossene Freigaben bleiben als Pille oben erreichbar.": "When an agent wants to run a command or change files, an approval appears. Closed approvals stay reachable as a pill at the top.",
   "Willkommen bei EmberDeck": "Welcome to EmberDeck",
   "Windows": "Windows",
-  "Windows & Monitor": "Windows & monitor",
   // "FPS freischalten" (FpsPermit.tsx): explanation before the Windows prompt and the result afterwards
   "Windows-Gruppe „Leistungsprotokollbenutzer“": "Windows group “Performance Log Users”",
   "EmberDeck fügt dein Windows-Konto der Gruppe „Leistungsprotokollbenutzer“ hinzu. Windows fragt dafür nach Administratorrechten.": "EmberDeck adds your Windows account to the group “Performance Log Users”. Windows asks for administrator rights for this.",

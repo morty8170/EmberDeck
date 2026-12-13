@@ -266,7 +266,8 @@ public static class LauncherService
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + folder + "\"") { UseShellExecute = true });
             return;
         }
-        var target = WebTarget(name) ?? name switch { "audio" => "ms-settings:sound", "display" => "ms-settings:display", "discord" => "discord://-/", _ => throw new InvalidOperationException("Unbekanntes Windows-Ziel.") };
+        // "network": Windows' network page, where the network profile is set to "Private" (Einstellungen → Handy & Tablet).
+        var target = WebTarget(name) ?? name switch { "audio" => "ms-settings:sound", "display" => "ms-settings:display", "network" => "ms-settings:network-status", "discord" => "discord://-/", _ => throw new InvalidOperationException("Unbekanntes Windows-Ziel.") };
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
     /// <summary>Fixed web pages the interface may open in the default browser: the setup guides for the optional

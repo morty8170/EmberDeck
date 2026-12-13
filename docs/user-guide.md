@@ -367,8 +367,11 @@ opens them.
 
 ## Screens, touch and OLED protection
 
-**Settings → Windows & monitor** chooses the screen, full screen, autostart, the hardware brightness of the panel
-(DDC/CI, also per view) and whether the Windows taskbar is hidden on the panel.
+**Settings → Display & devices** (**Anzeige & Geräte**) chooses the screen, full screen, autostart, the hardware
+brightness of the panel (DDC/CI, also per view) and whether the Windows taskbar is hidden on the panel. At its top,
+**Show EmberDeck on** (**EmberDeck zeigen auf**) picks **Second screen**, **Phone & tablet** or **Both**; the change
+takes effect at once and says what happens. Phones and tablets are optional and off by default; their switch, status,
+pairing, paired devices and firewall rule are under **Settings → Phone & tablet** (**Handy & Tablet**).
 
 - **Panel brightness per view:** **Settings → Fixed pages → Panel brightness per view** (**Feste Seiten →
   Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such
@@ -509,7 +512,8 @@ The sections are grouped under five headings:
 | Dashboard | Fixed pages | What the Gaming, Media, Discord and Standby views show |
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
 | Dashboard | Shortcuts | Programs, folders, websites, scripts |
-| System | Windows & monitor | Screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
+| System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
+| System | Phone & tablet | Optional, off by default: on/off, status with its reason, address, pairing, paired devices, firewall rule, start hidden, port and network adapter (under **Advanced**) |
 | System | Hotkeys | Global key combinations |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services |
