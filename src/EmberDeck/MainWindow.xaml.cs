@@ -126,7 +126,7 @@ public partial class MainWindow : Window
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
-        _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => Close());
+        _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close());
         // Installers and Windows Update close apps through the Restart Manager (WM_QUERYENDSESSION /
         // WM_ENDSESSION with ENDSESSION_CLOSEAPP). WPF does not exit on that by itself.
         SourceInitialized += (_, _) =>

@@ -1,10 +1,11 @@
 namespace EmberDeck.Services;
 
 /// <summary>
-/// Report for troubleshooting that a person can save and pass on. It holds states and counts only: no
+/// The allowlisted facts behind "Problem melden" (ProblemReport adds the crash, hang and performance context, the
+/// area's checks and the person's choices; ReportText writes the .txt from them). It holds states and counts only: no
 /// tokens, addresses, locations, shortcut targets, prompts, track titles, names of people or file contents.
 /// </summary>
-public static class DiagnosticReport
+public static partial class DiagnosticReport
 {
     /// <summary>Menu bar entries the interface knows (dockLabels in src/ui/src/types.ts); anything else counts as "other".</summary>
     internal static readonly HashSet<string> DockItems = ["views", "audio", "agents", "notifications", "media", "discord", "hardware", "shortcuts", "settings", "lock", "sleep", "restart", "shutdown"];
@@ -20,7 +21,8 @@ public static class DiagnosticReport
     ];
 
     /// <param name="system">Windows and hardware facts (see <see cref="SystemFacts"/>); read from this PC when null.</param>
-    public static JsonObject Build(JsonNode? snapshot, JsonNode? profile, IEnumerable<string> logLines, object app, JsonObject? system = null)
+    /// <param name="logSince">Summarise only log lines from this time on ("Problem melden" looks at the last 24 hours).</param>
+    public static JsonObject Build(JsonNode? snapshot, JsonNode? profile, IEnumerable<string> logLines, object app, JsonObject? system = null, DateTimeOffset? logSince = null)
     {
         static string? Text(JsonNode? node) { try { return node?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
         static bool Flag(JsonNode? node) { try { return node?.GetValue<bool>() == true; } catch (InvalidOperationException) { return false; } }
@@ -100,7 +102,7 @@ public static class DiagnosticReport
             // The log holds area, exception type and code only (see Log.Error).
             // The log as a summary: per problem (area, type, code) how often and when first and last, plus the last 20
             // different lines (area, type and code only, see Log.Error).
-            ["log"] = SummarizeLog(logLines),
+            ["log"] = SummarizeLog(logLines, logSince),
         };
     }
 
@@ -150,14 +152,30 @@ public static class DiagnosticReport
         : text.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) ? "Microsoft"
         : "other";
 
-    /// <summary>Both log files (the rotated one first), oldest line first.</summary>
-    public static IEnumerable<string> ReadLog()
+    /// <summary>Most of a log file that is read: its end. With the detailed log a file can grow to about 10 MB; the
+    /// report only needs the recent lines.</summary>
+    internal const int LogTailBytes = 2_000_000;
+
+    /// <summary>Both log files (the rotated one first), oldest line first; of each file only the last
+    /// <see cref="LogTailBytes"/> (the first, cut line of that part is dropped).</summary>
+    public static IEnumerable<string> ReadLog() => ReadLog(Path.Combine(AppPaths.Root, "emberdeck.log"));
+
+    internal static List<string> ReadLog(string path, int tailBytes = LogTailBytes)
     {
-        var path = Path.Combine(AppPaths.Root, "emberdeck.log");
         var lines = new List<string>();
         foreach (var file in new[] { path + ".1", path })
         {
-            try { if (File.Exists(file)) lines.AddRange(File.ReadLines(file)); }
+            try
+            {
+                if (!File.Exists(file)) continue;
+                // Shared with the logger, which may append while this reads.
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var cut = stream.Length > tailBytes;
+                if (cut) stream.Seek(-tailBytes, SeekOrigin.End);
+                using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: !cut);
+                if (cut) reader.ReadLine();
+                while (reader.ReadLine() is { } line) lines.Add(line);
+            }
             // That file's lines are missing from the summary; writing the failure into the log that failed would not help.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* see above */ }
         }
@@ -165,11 +183,14 @@ public static class DiagnosticReport
     }
 
     /// <summary>Groups log lines by (area, type, code): count (including repeats the logger only counted), first and
-    /// last time; and the last 20 different lines. Lines that are not JSON are skipped.</summary>
-    internal static JsonObject SummarizeLog(IEnumerable<string> lines)
+    /// last time, the most severe level and the last origin ("Type.Method" frames, see Log.Origin); and the last 20
+    /// different lines. "levels" counts the entries per level, "problemKinds" the groups at level E or W. Lines that are
+    /// not JSON, and with <paramref name="since"/> lines older than that or without a readable time, are skipped.</summary>
+    internal static JsonObject SummarizeLog(IEnumerable<string> lines, DateTimeOffset? since = null)
     {
-        var groups = new Dictionary<string, (string Area, string? Type, int? Code, int Count, string? First, string? Last)>();
+        var groups = new Dictionary<string, (string Area, string? Type, int? Code, int Count, string? First, string? Last, string Level, string? At)>();
         var recent = new List<string>();
+        var levels = new Dictionary<string, int> { ["E"] = 0, ["W"] = 0, ["D"] = 0, ["I"] = 0, ["V"] = 0 };
         foreach (var line in lines)
         {
             JsonNode? node;
@@ -177,25 +198,43 @@ public static class DiagnosticReport
             if (node is not JsonObject entry) continue;
             string? Str(string key) { try { return entry[key]?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
             int? Num(string key) { try { return entry[key]?.GetValue<int>(); } catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return null; } }
+            var time = entry["time"]?.ToString();
+            if (since != null && !(DateTimeOffset.TryParse(time, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) && at >= since)) continue;
             var area = Str("area") ?? "?";
             var type = Str("type");
             var code = Num("code");
-            var time = entry["time"]?.ToString();
+            // Lines from before the levels (0.2x) were errors; V is the detailed log ("Problem melden").
+            var level = Str("lvl") is "E" or "W" or "D" or "I" or "V" ? Str("lvl")! : "E";
+            // Origins are frames such as "MainWindow.PollAsync < PollGuard.BoundedAsync"; anything else is left out.
+            var origin = Str("at") is { Length: <= 200 } o && OriginPattern().IsMatch(o) ? o : null;
             var key = $"{area}|{type}|{code}";
             var count = 1 + (Num("repeated") ?? 0);
-            groups[key] = groups.TryGetValue(key, out var g) ? g with { Count = g.Count + count, Last = time } : (area, type, code, count, time, time);
+            levels[level] += count;
+            groups[key] = groups.TryGetValue(key, out var g)
+                ? g with { Count = g.Count + count, Last = time, Level = Severity(level) > Severity(g.Level) ? level : g.Level, At = origin ?? g.At }
+                : (area, type, code, count, time, time, level, origin);
             recent.Remove(key); recent.Add(key);
         }
         var summary = new JsonArray(groups.Values.OrderByDescending(g => g.Count).Take(100).Select(g => (JsonNode)new JsonObject
         {
-            ["area"] = g.Area, ["type"] = g.Type, ["code"] = g.Code, ["count"] = g.Count, ["first"] = g.First, ["last"] = g.Last,
+            ["area"] = g.Area, ["type"] = g.Type, ["code"] = g.Code, ["count"] = g.Count, ["first"] = g.First, ["last"] = g.Last, ["level"] = g.Level, ["at"] = g.At,
         }).ToArray());
         var last = new JsonArray(recent.TakeLast(20).Select(k => groups[k]).Select(g => (JsonNode)new JsonObject
         {
             ["area"] = g.Area, ["type"] = g.Type, ["code"] = g.Code, ["last"] = g.Last,
         }).ToArray());
-        return new JsonObject { ["groups"] = summary, ["recent"] = last };
+        return new JsonObject
+        {
+            ["groups"] = summary, ["recent"] = last, ["levels"] = JsonOptions.Node(levels),
+            ["problemKinds"] = groups.Values.Count(g => g.Level is "E" or "W"),
+        };
     }
+
+    private static int Severity(string level) => level switch { "E" => 4, "W" => 3, "D" => 2, "I" => 1, _ => 0 };
+
+    /// <summary>Stack frames as Log.Origin writes them: type and method names joined by " &lt; ".</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z0-9_.`<>\[\], ]{1,200}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex OriginPattern();
 
     private static string? SafeWebViewVersion()
     {
