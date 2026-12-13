@@ -6,6 +6,7 @@ import { GamesLibraryDialog, useLaunch, useLibrary } from "../GamesLibrary";
 import { sortGames } from "../gameLibrary";
 import { coverCache } from "../artworkCache";
 import { locale, t } from "../i18n";
+import { hostRole } from "../transport";
 import { Empty } from "./Basics";
 
 export type LibraryGame = { id: string; title: string; source: string; lastPlayed?: number | null };
@@ -48,19 +49,25 @@ export function GameLibrary() {
     await launchGame(game);
     window.setTimeout(() => setStarting((current) => (current === game.id ? "" : current)), 5000);
   };
-  const dialog = open && <GamesLibraryDialog onClose={() => setOpen(false)} />;
+  // A phone or the preview only shows the library: starting games and editing the library stay on the PC.
+  const device = hostRole() !== "panel";
+  const dialog = open && !device && <GamesLibraryDialog onClose={() => setOpen(false)} />;
   if (games === null) return <Empty icon={LoaderCircle} title={t("Spiele werden gesucht …")} />;
   if (!games.length) return <><Empty icon={Gamepad2} title={t("Keine Spiele gefunden")} detail={t("Steam, Epic, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar und von Windows erkannte Spiele werden automatisch gelesen.")} />
-    <button className="text-button library-open-empty" onClick={() => setOpen(true)}><Plus size={15} />{t("Spiel selbst hinzufügen")}</button>{dialog}</>;
+    {!device && <button className="text-button library-open-empty" onClick={() => setOpen(true)}><Plus size={15} />{t("Spiel selbst hinzufügen")}</button>}{dialog}</>;
+  const tile = (game: LibraryGame) => <>
+    <GameCover game={game} />
+    <span className="game-tile-title">{favorites.includes(game.id) && <Star size={12} fill="currentColor" />}{game.title}</span>
+    <small>{starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
+  </>;
   return <div className="game-library">
     <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small>
-      <button className="text-button game-library-all" onClick={() => setOpen(true)}><LayoutGrid size={15} />{t("Bibliothek")}</button></div>
+      {!device && <button className="text-button game-library-all" onClick={() => setOpen(true)}><LayoutGrid size={15} />{t("Bibliothek")}</button>}</div>
     <div className="game-grid">
-      {games.map((game) => <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""} ${favorites.includes(game.id) ? "favorite" : ""}`} onClick={() => void launch(game)} aria-label={t("{title} starten", { title: game.title })}>
-        <GameCover game={game} />
-        <span className="game-tile-title">{favorites.includes(game.id) && <Star size={12} fill="currentColor" />}{game.title}</span>
-        <small>{starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
-      </button>)}
+      {games.map((game) => device
+        ? <div key={game.id} className={`game-tile ${favorites.includes(game.id) ? "favorite" : ""}`}>{tile(game)}</div>
+        : <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""} ${favorites.includes(game.id) ? "favorite" : ""}`} onClick={() => void launch(game)} aria-label={t("{title} starten", { title: game.title })}>
+          {tile(game)}</button>)}
     </div>
     {dialog}
   </div>;

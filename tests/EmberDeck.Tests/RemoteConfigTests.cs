@@ -173,6 +173,18 @@ public sealed class RemoteConfigTests : IDisposable
     }
 
     [Fact]
+    public void Init_hands_the_installer_usage_to_the_setup()
+    {
+        // "init" carries it in app.installerUsage with the words of remote.json; the diagnosis (no argument) gets null.
+        var app = AppInfo.Describe(false, installerUsage: "devices");
+        Assert.Equal("devices", app.GetType().GetProperty("installerUsage")!.GetValue(app));
+        var plain = AppInfo.Describe(false, redactPaths: true);
+        Assert.Null(plain.GetType().GetProperty("installerUsage")!.GetValue(plain));
+        var init = Repository.ReadMainWindow();
+        Assert.Contains("installerUsage: AppInfo.TakeInstallerUsage() is { } usage ? RemoteConfig.UsageText(usage) : null", init);
+    }
+
+    [Fact]
     public void Isolated_copy_ignores_installer_usage()
     {
         using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.UsageValue, "both");

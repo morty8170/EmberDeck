@@ -66,6 +66,7 @@ regexes = ['''(?i)Users[\\/]{1,2}(?:<user>|%USERNAME%|Public|Default|runneradmin
 targetRules = ["emberdeck-windows-user-path"]
 
 [[allowlists]]
-description = "Build outputs: assembly versions (10.0.0.0) in deps.json and numbers in the minified UI bundle look like private addresses. Real addresses are caught in the source files these outputs are built from."
-paths = ['''\.deps\.json$''', '''wwwroot/assets/index-[A-Za-z0-9_-]+\.js$''']
+description = "Build outputs: assembly versions (10.0.0.0) in deps.json and numbers in the minified UI bundle look like private addresses. Since the phone page (remote.html) is a second entry and rarely used parts load when first needed (lazyPart.tsx), the same minified vendor and icon code is split into index-, remote- and shared- chunks (vite.config.ts names them). Real addresses are caught in the source files these outputs are built from."
+# Exactly Vite's names (8-character hash) directly in wwwroot/assets.
+paths = ['''\.deps\.json$''', '''wwwroot/assets/(index|remote|shared)-[A-Za-z0-9_-]{8}\.js$''']
 targetRules = ["emberdeck-private-network-address"]

@@ -8,6 +8,13 @@ data collection.
 No. EmberDeck is designed for small touch panels but works with mouse and keyboard on any monitor, including your
 main screen if you just want to try it.
 
+**Can I use EmberDeck without a second monitor?**
+Yes, optionally: an iPhone, iPad or Android phone or tablet in the same home network can show the dashboard (set up
+under **Settings → Display & devices** and **Phone & tablet**, or in the setup). It is off by default. The Wi-Fi
+connection is not encrypted, the screen cannot be kept awake automatically over Wi-Fi, and programs cannot be started
+from the phone over Wi-Fi. A new device may only look; operating is granted per device. See
+[Phone and tablet display](phone-and-tablet.md). You can also run EmberDeck as a window on your main screen.
+
 **Which screens work best?**
 Small secondary panels from 7 to 10 inches, for example 1024 × 600, 1280 × 720, 1280 × 800 or 1920 × 1200, in landscape.
 Wide bar displays work too. Portrait panels get their own 6 × 12 arrangement of the Home pages (see

@@ -32,21 +32,25 @@ public interface IRemoteServer
 public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
 {
     private readonly object _gate = new();
-    private RemoteServer? _server;
+    private volatile RemoteServer? _server;
 
-    /// <summary>The server, if it was built already.</summary>
-    internal RemoteServer? Built { get { lock (_gate) return _server; } }
+    /// <summary>The server, if it was built already. Never waits: the UI thread asks (status) while the first start
+    /// builds it.</summary>
+    internal RemoteServer? Built => _server;
 
+    /// <summary>Built once: the lock only guards the building; a built server is read without it.</summary>
     private RemoteServer Server
     {
         get
         {
+            if (_server is { } built) return built;
             lock (_gate)
             {
-                if (_server != null) return _server;
+                if (_server is { } other) return other;
                 var server = create();
                 server.SessionOpened += name => SessionOpened?.Invoke(name);
-                return _server = server;
+                _server = server;
+                return server;
             }
         }
     }

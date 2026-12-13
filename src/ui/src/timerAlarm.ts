@@ -7,6 +7,7 @@ import { useDeckActions, useProfile } from "./DeckContext";
 import { allPages } from "./deviceLayouts";
 import { t } from "./i18n";
 import { localWritesAllowed } from "./localWrites";
+import { hostRole } from "./transport";
 import type { Profile } from "./types";
 
 export type TimerState = { duration: number; end: number | null; remaining: number; dndSet: boolean };
@@ -63,7 +64,8 @@ export function useTimerAlarms() {
   const ids = timerIds(profile).join("\n");
   useEffect(() => {
     const list = ids ? ids.split("\n") : [];
-    if (!list.length) return;
+    // The kitchen timer rings on the PC (a phone shows it as pc-only, remote/remoteSupport.ts).
+    if (!list.length || hostRole() !== "panel") return;
     let timer = 0, checking = false;
     const check = () => {
       if (checking) return;

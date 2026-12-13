@@ -86,13 +86,14 @@ describe("Spotify heart and visualizer", () => {
   it("asks for the player quietly (no error toast every 30 s)", () => {
     const spotify = source("Spotify.tsx");
     const heart = spotify.slice(spotify.indexOf("export function SpotifyHeart"), spotify.indexOf("export function SpotifyNext"));
-    expect(heart).toMatch(/call(<[^>]*>)?\("spotify\.read", \{ part: "player" \}\)/);
+    // On a phone the arguments name the widget (spotifyArgs, widgetContext.ts); still `call`, never `run`.
+    expect(heart).toMatch(/call(<[^>]*>)?\("spotify\.read", (spotifyArgs\(deviceArgs, )?\{ part: "player" \}\)?\)/);
     expect(heart).not.toMatch(/run(<[^>]*>)?\("spotify\.read"/);
   });
   it("reloads the library's player every 15 s quietly (no error toast while Spotify is down)", () => {
     const spotify = source("Spotify.tsx");
     const library = spotify.slice(spotify.indexOf("export function SpotifyLibrary"));
-    const reads = [...library.matchAll(/run(<[^>]*>)?\("spotify\.read",[^)]*\)/g)].map((m) => m[0]);
+    const reads = [...library.matchAll(/run(<[^>]*>)?\("spotify\.read",[^\n]*/g)].map((m) => m[0]);
     expect(reads.length).toBeGreaterThan(0);
     for (const read of reads) expect(read).toContain("{ quiet: true }");
   });

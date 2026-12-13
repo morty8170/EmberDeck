@@ -62,11 +62,12 @@ public static class RemotePairPrompt
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    /// <summary>The layout choices: first a new automatic layout (Id null), then "like" each existing layout.</summary>
+    /// <summary>The layout choices: first a new automatic layout (Id null), then each existing layout by name. Choosing one
+    /// shares it: the device uses that very layout, and changes to it show on every device it is assigned to.</summary>
     public static IReadOnlyList<(string? Id, string Label)> LayoutChoices(IReadOnlyList<LayoutOption>? layouts) =>
     [
         (null, Loc.T("Neues automatisches Layout", "New automatic layout")),
-        .. (layouts ?? []).Select(l => ((string?)l.Id, Loc.T($"wie „{Safe(l.Name)}“", $"like “{Safe(l.Name)}”"))),
+        .. (layouts ?? []).Select(l => ((string?)l.Id, Loc.T($"Layout „{Safe(l.Name)}“", $"Layout “{Safe(l.Name)}”"))),
     ];
 
     /// <summary>The answer: null unless "Zulassen" (Allow) was chosen; "Bedienen" (Control) only when ticked; a layout id

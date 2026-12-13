@@ -7,8 +7,9 @@ legal privacy policy.
 
 ## Principles
 
-- EmberDeck runs locally on Windows. There is no EmberDeck server, no account, no telemetry, no crash reports to third
-  parties and no advertising.
+- EmberDeck runs locally on Windows. There is no EmberDeck server on the internet, no account, no telemetry, no crash
+  reports to third parties and no advertising. The only server is an optional local one in your own network for the
+  [phone and tablet display](#phone-and-tablet-optional-local-server), off by default.
 - Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
   Code, Codex, Steam covers), for the network latency check and for the update check, which you can switch off
   (table below).
@@ -22,6 +23,8 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | File or folder | Contents | Protection |
 | --- | --- | --- |
 | `profile.json`, `backups\`, `profiles\` | Layouts, appearance, shortcuts (paths, arguments), widget settings, backups | Your Windows user profile |
+| `remote.json` | Only with the optional phone and tablet display: how you use EmberDeck (second screen, phone and tablet, both), whether the server is on, its port and the network address it uses. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
+| `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, key, rights, data areas and layout assignment | Windows DPAPI (only this account on this PC) |
 | `home-assistant.json` | Address, chosen entities, state rules and, if you confirmed one, the SHA-256 fingerprint of your Home Assistant's certificate with its address | Your Windows user profile |
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
@@ -94,8 +97,38 @@ Only with your consent does EmberDeck write outside its folder:
 | `api.steampowered.com`, Steam's avatar servers | A **Steam friends** widget is shown, or the game library with a Steam key | Your Web API key and SteamID, to read your friends list and owned games |
 | `accounts.spotify.com`, `api.spotify.com`, Spotify's image servers | Spotify connected and the Spotify library open | Sign-in (PKCE), your access token and the requests for the library, queue, search or device you use. During sign-in only, EmberDeck listens on `127.0.0.1:43819` on your PC |
 | Discord desktop app (local pipe) | **Discord text channels** switched on and the card open | Requests for servers, channels and messages; nothing is sent to Discord's servers by EmberDeck except getting access as above |
+| **Incoming:** paired phones and tablets in your own network, to TCP port `47823` on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [above](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
 | `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
 | `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
+
+## Phone and tablet (optional local server)
+
+This is off by default. When you turn it on (in the setup or under **Settings → Phone & tablet**), EmberDeck listens
+for connections from your own home network. It is described in [Phone and tablet display](phone-and-tablet.md).
+
+- **Where it listens:** on one private address of your network and one port (default `47823`), only while Windows
+  calls that network **Private**; it stops within 5 seconds otherwise. A Windows Firewall rule named **EmberDeck Remote
+  Display** allows TCP port `47823` for the private profile and the local subnet only, for EmberDeck's program.
+  EmberDeck creates it after you confirm (or the installer, for all users, if you chose a phone or tablet).
+- **No encryption:** the connection is plain HTTP in your home network. Pairing and every command are signed, but the
+  content that the phone shows can be read by anyone who can read your Wi-Fi traffic.
+- **What goes to a device:** a device gets only what it is shown, as a fixed list of allowed data (an allowlist, not a
+  copy of EmberDeck's state), cut by the **data areas** you allow for that device. Settings, credentials, tokens,
+  AI agent sessions and approvals, file paths and the profile are never sent. Pictures such as album covers and
+  game art are served through addresses that only that session can use. **Calendar, notes, photos and notifications
+  are off for each device by default.** Videos and web wallpapers are not sent.
+- **What a device may do:** a new device may only look. With **Bedienen** (*Operate*), granted per device, it can
+  control music and volume and switch lights, switches, input switches, fans, covers and media players in Home
+  Assistant (scripts and scenes only with extra permission). Never settings, credentials, approvals, updates, files,
+  windows or locks, alarms and cameras. Discord can only be muted on the PC.
+- **What is stored where:** the server's settings in `remote.json` and the paired devices in `remote-devices.bin`
+  (Windows DPAPI); both are only in your data folder. Layouts per device (hidden widgets, arrangement; no secrets)
+  are part of `profile.json` and may appear in a profile export. The phone itself keeps the key of its own
+  pairing so that it can reconnect (anyone who uses that phone can use the pairing until you remove the device on the
+  PC); your PC's settings are not stored there. Nothing about this is sent to the internet.
+- **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
+- **Uninstalling:** the firewall rule and the pairing data (`remote-devices.bin`) are always removed; layouts only if
+  you also choose to delete the data.
 
 ## Update check
 

@@ -219,8 +219,8 @@ internal static class ProblemRuleSet
             new("Gewählter Bildschirm nicht gefunden", "Chosen screen not found"),
             new("Der in den Einstellungen gewählte Bildschirm ist gerade nicht angeschlossen oder nicht erweitert. EmberDeck wartet dann im Infobereich neben der Uhr.",
                 "The screen chosen in the settings is not connected right now or not extended. EmberDeck then waits in the notification area next to the clock."),
-            new("Das Panel anschließen und in Windows unter Einstellungen → System → Anzeige „Diese Anzeigen erweitern“ wählen, oder unter Einstellungen → Windows & Monitor einen anderen Bildschirm wählen.",
-                "Connect the panel and choose “Extend these displays” in Windows Settings → System → Display, or choose another screen under Settings → Windows & monitor."),
+            new("Das Panel anschließen und in Windows unter Einstellungen → System → Anzeige „Diese Anzeigen erweitern“ wählen, oder unter Einstellungen → Anzeige & Geräte einen anderen Bildschirm wählen.",
+                "Connect the panel and choose “Extend these displays” in Windows Settings → System → Display, or choose another screen under Settings → Display & devices."),
             Settings("display"), DocsScreen),
 
         new("TOUCH-MAP", [Display], false, Certainty.Likely,

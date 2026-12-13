@@ -981,7 +981,6 @@ export const en: Record<string, string> = {
   "Mixer": "Mixer",
   "Mixer öffnen": "Open mixer",
   "Modell": "Model",
-  "Monitor, Vollbild, Helligkeit": "Monitor, fullscreen, brightness",
   "Monitor(e). Touch auf einem getrennten Display kann den Fokus eines exklusiven Vollbildspiels verändern.": "monitor(s). Touch on a separate display can change the focus of an exclusive fullscreen game.",
   "Monitore": "Monitors",
   "Monitorhelligkeit:": "Monitor brightness:",
@@ -1348,6 +1347,7 @@ export const en: Record<string, string> = {
   "Die Oberfläche hat einen Fehler": "The interface ran into an error",
   "Deine Einstellungen sind gespeichert. Neu laden holt alles vom Windows-Teil zurück.": "Your settings are saved. Loading again brings everything back from the Windows part.",
   "Neu laden": "Load again",
+  "Dieser Teil von EmberDeck konnte nicht geladen werden. Starte EmberDeck neu; hilft das nicht, installiere es erneut.": "This part of EmberDeck could not be loaded. Restart EmberDeck; if that does not help, install it again.",
   "Bilder nicht lesbar": "Pictures cannot be read",
   "Neu einlesen": "Read again",
   "„{name}“ ist gerade nicht erreichbar, etwa ein getrenntes Laufwerk, oder die Bilder sind beschädigt. Neuer Versuch in 5 Minuten.": "\"{name}\" cannot be reached right now, for example a disconnected drive, or the pictures are damaged. Trying again in 5 minutes.",
@@ -1626,7 +1626,6 @@ export const en: Record<string, string> = {
   "Will ein Agent einen Befehl ausführen oder Dateien ändern, erscheint eine Freigabe. Geschlossene Freigaben bleiben als Pille oben erreichbar.": "When an agent wants to run a command or change files, an approval appears. Closed approvals stay reachable as a pill at the top.",
   "Willkommen bei EmberDeck": "Welcome to EmberDeck",
   "Windows": "Windows",
-  "Windows & Monitor": "Windows & monitor",
   // "FPS freischalten" (FpsPermit.tsx): explanation before the Windows prompt and the result afterwards
   "Windows-Gruppe „Leistungsprotokollbenutzer“": "Windows group “Performance Log Users”",
   "EmberDeck fügt dein Windows-Konto der Gruppe „Leistungsprotokollbenutzer“ hinzu. Windows fragt dafür nach Administratorrechten.": "EmberDeck adds your Windows account to the group “Performance Log Users”. Windows asks for administrator rights for this.",

@@ -96,4 +96,17 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
         watch.Watch(false);
         Assert.Equal(0, Volatile.Read(ref raised));
     }
+
+    [Fact]
+    public void Starting_to_watch_reads_the_addresses_anew()
+    {
+        // A list kept while not watching may be from before a network change (up to 10 s): switching the watch on (the
+        // server is wanted) must not start on it.
+        using var watch = new NetworkWatch();
+        var kept = watch.LanAddresses();
+        Assert.Same(kept, watch.LanAddresses());
+        watch.Watch(true);
+        Assert.NotSame(kept, watch.LanAddresses());
+        watch.Watch(false);
+    }
 }

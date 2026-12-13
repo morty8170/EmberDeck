@@ -544,11 +544,38 @@ public sealed class RemoteController : IDisposable
         return Status();
     }
 
-    /// <summary>The person allowed a pairing (RemotePairPrompt): a hint about a new address is answered.</summary>
+    /// <summary>How long after an allowed pairing the status waits for the server to store the device.</summary>
+    internal static readonly TimeSpan StoreWait = TimeSpan.FromSeconds(3);
+
+    /// <summary>The person allowed a pairing (RemotePairPrompt): a hint about a new address is answered. The server stores
+    /// the device only after this answer, so the status goes out again once the device list has it (or after
+    /// <see cref="StoreWait"/>, when the server did not store it).</summary>
     public void PairingConfirmed()
     {
         lock (_gate) _addressChangedAt = null;
+        var known = DeviceIds();
         Raise();
+        RaiseWhenStoredAsync(known).Forget("remote-paired");
+    }
+
+    private async Task RaiseWhenStoredAsync(HashSet<string> known)
+    {
+        var waited = TimeSpan.Zero;
+        var step = TimeSpan.FromMilliseconds(100);
+        while (waited < StoreWait)
+        {
+            await Task.Delay(step).ConfigureAwait(false);
+            waited += step;
+            if (DeviceIds().Any(id => !known.Contains(id))) break;
+        }
+        Raise();
+    }
+
+    /// <summary>The ids of the paired devices; none while the list cannot be read.</summary>
+    private HashSet<string> DeviceIds()
+    {
+        try { return _devices.All.Select(d => d.Id).ToHashSet(StringComparer.Ordinal); }
+        catch (InvalidOperationException) { return []; }
     }
 
     /// <summary>Ends the pairing window ("remote.pair.cancel").</summary>

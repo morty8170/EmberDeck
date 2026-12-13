@@ -35,6 +35,20 @@ describe("dependency versions", () => {
     expect(readFileSync(join(ui, "src/themableColors.ts"), "utf8")).toContain('from "./color.ts"');
     expect(config).toMatch(/chunkSizeWarningLimit: \d+/);
   });
+  it("builds the panel and the phone page as two pages, each with its own start budget", () => {
+    const config = readFileSync(join(ui, "vite.config.ts"), "utf8");
+    expect(config).toMatch(/input: \{ index: "index\.html", remote: "remote\.html" \}/);
+    expect(config).toContain('chunkFileNames: "assets/shared-[hash].js", assetFileNames: "assets/shared-[hash][extname]"');
+    const budget = readFileSync(join(ui, "src/bundleBudget.ts"), "utf8");
+    expect(budget).toMatch(/index: startBudget/);
+    expect(budget).toMatch(/remote: \{ \.\.\.remoteBudget/);
+    // The phone page: its own entry, never the panel's main.tsx, and a manifest for the home screen.
+    const remote = readFileSync(join(ui, "remote.html"), "utf8");
+    expect(remote).toContain('src="/src/remoteMain.tsx"');
+    expect(remote).toContain("viewport-fit=cover");
+    expect(remote).toContain('rel="manifest"');
+    expect(existsSync(join(ui, "public/manifest.webmanifest"))).toBe(true);
+  });
   it("has a lock file that matches package.json", () => {
     expect(lock.packages[""].dependencies).toEqual(pkg.dependencies);
     expect(lock.packages[""].devDependencies).toEqual(pkg.devDependencies);
@@ -63,7 +77,7 @@ describe("hook linter", () => {
 describe("shipped interface packages", () => {
   // scripts/Build.ps1 copies the LICENSE of every runtime dependency into the program folder.
   const notices = readFileSync(join(ui, "../../THIRD_PARTY_NOTICES.md"), "utf8");
-  const shipped: Record<string, string> = { react: "React", "react-dom": "React DOM", gridstack: "GridStack", "lucide-react": "Lucide React", "@noble/hashes": "@noble/hashes" };
+  const shipped: Record<string, string> = { react: "React", "react-dom": "React DOM", gridstack: "GridStack", "lucide-react": "Lucide React", "@noble/hashes": "@noble/hashes", qr: "qr (QR code" };
   it("are all named in THIRD_PARTY_NOTICES.md with the locked version", () => {
     expect(Object.keys(pkg.dependencies).sort()).toEqual(Object.keys(shipped).sort());
     for (const [name, label] of Object.entries(shipped)) {

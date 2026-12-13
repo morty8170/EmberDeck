@@ -275,6 +275,9 @@ test("first-run setup", async () => {
   await page.waitForTimeout(1200);
   await shot("setup-welcome");
   await page.getByRole("button", { name: exact("Selbst einrichten") }).click();
+  // The panel's way: the usage step comes first (with one monitor it preselects phones and tablets).
+  await page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) }).click();
+  await page.locator(".setup-next").click();
   if (await page.locator(".display-step").count()) { await page.waitForTimeout(800); await shot("setup-display"); await page.locator(".setup-next").click(); }
   for (const name of ["Gaming", "Musik & Medien", "Systemüberwachung", "Smart Home", "Kommunikation"]) await page.getByRole("button", { name: exact(name) }).click();
   await page.waitForTimeout(500);
@@ -486,6 +489,9 @@ test("clips", async () => {
       await page.waitForTimeout(1500);
       await page.getByRole("button", { name: new RegExp(`${t("Selbst einrichten")}|${t("Neu zusammenstellen")}`) }).click();
       await page.waitForTimeout(1300);
+      await page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) }).click();
+      await page.locator(".setup-next").click();
+      await page.waitForTimeout(900);
       if (await page.locator(".display-step").count()) { await page.locator(".setup-next").click(); await page.waitForTimeout(900); }
       for (const name of ["Gaming", "Musik & Medien"]) { await page.getByRole("button", { name: exact(name) }).click(); await page.waitForTimeout(350); }
       await page.waitForTimeout(500);

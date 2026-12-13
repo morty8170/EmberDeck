@@ -3,10 +3,29 @@
 import { useRef, type MouseEvent, type TouchEvent } from "react";
 
 type Edge = { from: "top" | "bottom"; y: number };
+/** The screen's safe area (notch, rounded corners, home indicator) in CSS pixels; zero on the PC. */
+export type Insets = { top: number; right: number; bottom: number; left: number };
+const noInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-/** Where an edge swipe starts: in the top 56 pixels or the bottom 110 (the dock); elsewhere no edge swipe. */
-export function edgeStart(y: number, height: number): Edge | null {
-  return y <= 56 ? { from: "top", y } : y >= height - 110 ? { from: "bottom", y } : null;
+/** The safe-area insets of this page: remote.css copies env(safe-area-inset-*) into --safe-top … --safe-left (the PC's
+ * page does not set them, so they read as zero). */
+export function safeAreaInsets(root: Element | null = typeof document === "undefined" ? null : document.documentElement): Insets {
+  if (!root || typeof getComputedStyle === "undefined") return noInsets;
+  const style = getComputedStyle(root);
+  const read = (name: string) => { const v = parseFloat(style.getPropertyValue(name)); return Number.isFinite(v) ? v : 0; };
+  return { top: read("--safe-top"), right: read("--safe-right"), bottom: read("--safe-bottom"), left: read("--safe-left") };
+}
+
+/** Where an edge swipe starts: in the top 56 pixels or the bottom 110 (the dock), counted from the safe area (a phone's
+ * notch and home indicator are no edge); elsewhere no edge swipe. */
+export function edgeStart(y: number, height: number, inset: Pick<Insets, "top" | "bottom"> = noInsets): Edge | null {
+  return y <= inset.top + 56 ? { from: "top", y } : y >= height - inset.bottom - 110 ? { from: "bottom", y } : null;
+}
+
+/** A touch on the rim of the screen (`size` pixels inside the safe area on every side): a long press there opens the
+ * device sheet on a phone or tablet (remote/RemoteApp.tsx). */
+export function onRim(x: number, y: number, width: number, height: number, inset: Insets = noInsets, size = 28): boolean {
+  return x <= inset.left + size || x >= width - inset.right - size || y <= inset.top + size || y >= height - inset.bottom - size;
 }
 /** What an edge swipe opens once the finger has moved 60 pixels away from its edge. */
 export function edgeTarget(start: Edge, endY: number): "notifications" | "views" | null {
@@ -30,7 +49,7 @@ export function useEdgeSwipe(blocked: boolean, onOpen: (panel: "notifications" |
   const edge = useRef<Edge | null>(null);
   return {
     onTouchStart: (event: TouchEvent) => {
-      edge.current = blocked || event.touches.length > 1 ? null : edgeStart(event.touches[0].clientY, window.innerHeight);
+      edge.current = blocked || event.touches.length > 1 ? null : edgeStart(event.touches[0].clientY, window.innerHeight, safeAreaInsets());
     },
     onTouchEnd: (event: TouchEvent) => {
       const start = edge.current; edge.current = null;

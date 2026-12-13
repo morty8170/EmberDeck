@@ -18,6 +18,8 @@ import { loadTimer, saveTimer, subscribeTimers, type TimerState } from "./timerA
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
 import { overflowSplit, useGridCapacity } from "./gridCapacity";
+import { hostRole } from "./transport";
+import { useWidgetArgs } from "./widgetContext";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget(_props: { widget: Widget }) {
@@ -31,6 +33,8 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
 }
 
 /* ---------- Home Assistant switches and scenes ---------- */
+/** What a phone or tablet may switch (RemoteCommands in the host; scenes and scripts only with the device's grant). */
+const remoteHaDomains = new Set(["light", "switch", "input_boolean", "fan", "cover", "media_player", "scene", "script"]);
 const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow, cover: Blinds, climate: Thermometer, media_player: Speaker };
 /** State line of a tile: covers, thermostats and players say what they do; switches say on or off. */
 function controlState(c: HaControl): string {
@@ -48,11 +52,14 @@ function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaCo
   const Icon = domainIcons[control.domain] ?? ToggleRight;
   const action = control.domain === "scene" || control.domain === "script";
   const on = control.state === "on" || control.state === "open" || control.state === "playing" || (control.domain === "climate" && control.state !== "off");
-  const fine = !!fineControls(control) || opensOnTap(control.domain);
+  // A phone switches only lights, switches, fans, covers and players (scenes and scripts with the device's grant, the
+  // host decides); everything else it shows read-only.
+  const readOnly = hostRole() === "remote" && !remoteHaDomains.has(control.domain);
+  const fine = !readOnly && (!!fineControls(control) || opensOnTap(control.domain));
   const hold = useHold(() => { if (fine) onOpen(); });
   return <button className={`home-control ${on ? "on" : ""} ${pending ? "pending" : ""}`} aria-pressed={action || opensOnTap(control.domain) ? undefined : control.state === "on"}
     aria-haspopup={fine ? "dialog" : undefined} aria-description={fine && !opensOnTap(control.domain) ? t("Lange drücken für Feinsteuerung") : undefined}
-    disabled={control.state === "unavailable"} {...(fine ? hold.handlers : {})}
+    disabled={control.state === "unavailable" || readOnly} {...(fine ? hold.handlers : {})}
     onClick={() => { if (hold.fired.current) { hold.fired.current = false; return; } if (opensOnTap(control.domain)) onOpen(); else onToggle(); }}>
     <Icon size={24} />
     <span>{control.name}</span>
@@ -70,7 +77,8 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const [all, setAll] = useState(false);
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
-  if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.")} action={() => openGuidePage("ha")} />;
+  if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.")}
+    action={hostRole() === "panel" ? () => openGuidePage("ha") : undefined} />;
   if (!selected.length) return <Empty icon={Lightbulb} title={t("Noch keine Schalter")} detail={t("Im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen wählen.")} />;
   const toggle = async (id: string) => {
     setPending((p) => ({ ...p, [id]: Date.now() }));
@@ -214,6 +222,8 @@ const dayLabel = (date: Date) => {
 };
 export function CalendarWidget() {
   const { run } = useDeckActions();
+  // On a phone the host fixes the days itself and only for a calendar on the device's dashboard.
+  const deviceArgs = useWidgetArgs();
   const snapshot = useSnapshotOf("haControls", "haStatus");
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
@@ -228,7 +238,7 @@ export function CalendarWidget() {
     if (!connected) return;
     let live = true;
     // Quiet: the card shows the failure itself instead of a message every five minutes.
-    const load = () => void run("ha.events", { days: 7 }, { quiet: true }).then((result) => {
+    const load = () => void run("ha.events", deviceArgs({ days: 7 }), { quiet: true }).then((result) => {
       if (!live) return;
       const list = Array.isArray(result) ? result : result?.events;
       const names = !Array.isArray(result) && Array.isArray(result?.failed) ? result.failed : [];
@@ -242,8 +252,9 @@ export function CalendarWidget() {
     const stop = startPolling(() => { load(); setNow(Date.now()); }, 300_000);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => { live = false; stop(); clearInterval(tick); };
-  }, [connected, calendars, run]);
-  if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")} action={() => openGuidePage("ha")} />;
+  }, [connected, calendars, run, deviceArgs]);
+  if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")}
+    action={hostRole() === "panel" ? () => openGuidePage("ha") : undefined} />;
   if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
   const notLoaded = failed.length ? t("Nicht geladen: {names}", { names: failed.join(", ") }) : "";
   if (events === null) return stale

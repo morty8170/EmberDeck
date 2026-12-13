@@ -26,8 +26,8 @@ describe("remote api", () => {
     expect(last()).toEqual({ method: "remote.status", args: {} });
     void api.setRemoteUsage("both");
     expect(last()).toEqual({ method: "remote.usage", args: { usage: "both" } });
-    void api.configureRemote({ port: 47900, interfaceId: null, startHidden: false });
-    expect(last()).toEqual({ method: "remote.configure", args: { port: 47900, interfaceId: null, startHidden: false } });
+    void api.configureRemote({ port: 47900, interfaceId: null, startHidden: false, enabled: true });
+    expect(last()).toEqual({ method: "remote.configure", args: { port: 47900, interfaceId: null, startHidden: false, enabled: true } });
     void api.remoteFirewall("add");
     expect(last()).toEqual({ method: "remote.firewall", args: { action: "add" } });
     void api.startPairing();

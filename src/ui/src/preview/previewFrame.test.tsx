@@ -25,6 +25,8 @@ describe("live preview frame", () => {
     const frame = shown.querySelector("iframe")!;
     expect(frame.getAttribute("src")).toBe("https://emberdeck.local/remote.html#preview");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-same-origin");
+    // The page acts as the preview only in a frame with this marker (remote/pageRole.ts).
+    expect(frame.hasAttribute("data-emberdeck-preview")).toBe(true);
     expect(frame.hasAttribute("inert")).toBe(true);
     expect(frame.getAttribute("title")).toBe("Live-Vorschau (390 × 844)");
     expect(frame.style.width).toBe("390px");

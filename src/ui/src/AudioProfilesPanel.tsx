@@ -8,6 +8,7 @@ import { Dialog } from "./dialogs";
 import { uid } from "./profile";
 import { msg, t } from "./i18n";
 import { modeLabels, modes, type Mode } from "./types";
+import { hostRole } from "./transport";
 import {
   assignMode, audioProfileForMode, audioProfileHasParts, audioProfileLimits, audioProfileMessage, audioProfilePayload, captureAudioProfile,
   type AudioProfile, type CaptureParts,
@@ -33,7 +34,8 @@ export function useAudioProfileForMode(mode: Mode) {
   useEffect(() => {
     const previous = last.current;
     last.current = mode;
-    if (previous === null || previous === mode || !target) return;
+    // The PC's sound devices follow the panel's view only, never a phone's or the preview's.
+    if (previous === null || previous === mode || !target || hostRole() !== "panel") return;
     void apply(target);
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps -- only a view change applies a profile
 }

@@ -196,6 +196,8 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
             if (on)
             {
                 _seen = null;
+                // A list kept while not watching (up to 10 s old) may be from before a change: the next ask reads anew.
+                _addresses = null;
                 NetworkChange.NetworkAddressChanged += OnAddressChanged;
                 _settle = new Timer(_ => Fire(), null, Timeout.Infinite, Timeout.Infinite);
                 _check = new Timer(_ => Compare(), null, TimeSpan.Zero, Check);
