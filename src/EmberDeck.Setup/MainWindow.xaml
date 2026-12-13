@@ -94,8 +94,8 @@
           <RadioButton x:Name="UsagePanel" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Zweiter Bildschirm">
             <StackPanel><TextBlock x:Name="UsagePanelTitle" Text="Zweiter Bildschirm" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsagePanelText" Style="{StaticResource Body}" FontSize="13" Text="EmberDeck läuft auf einem zweiten oder kleinen Bildschirm an diesem PC."/></StackPanel>
           </RadioButton>
-          <RadioButton x:Name="UsageDevices" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Handy oder Tablet">
-            <StackPanel><TextBlock x:Name="UsageDevicesTitle" Text="Handy oder Tablet" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageDevicesText" Style="{StaticResource Body}" FontSize="13" Text="Ein Handy oder Tablet im Heimnetz zeigt dein Dashboard."/></StackPanel>
+          <RadioButton x:Name="UsageDevices" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Handy &amp; Tablet">
+            <StackPanel><TextBlock x:Name="UsageDevicesTitle" Text="Handy &amp; Tablet" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageDevicesText" Style="{StaticResource Body}" FontSize="13" Text="Ein Handy oder Tablet im Heimnetz zeigt dein Dashboard."/></StackPanel>
           </RadioButton>
           <RadioButton x:Name="UsageBoth" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Beides">
             <StackPanel><TextBlock x:Name="UsageBothTitle" Text="Beides" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageBothText" Style="{StaticResource Body}" FontSize="13" Text="Ein Bildschirm am PC und zusätzlich Handy oder Tablet."/></StackPanel>

@@ -22,4 +22,6 @@ export type Panel =
   | "audio"
   | "discord"
   | "discord-stream"
+  /** The device centre as a dialog (usage "panel" or "both"; with "devices" it is the main view). */
+  | "devices"
   | null;

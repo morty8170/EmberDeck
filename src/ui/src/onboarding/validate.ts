@@ -3,11 +3,12 @@ import { interests, setupSteps, usages, type Onboarding } from "../types";
 
 const chapterIds = /^[a-z]{2,20}$/;
 const time = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
-function validCommunity(value: unknown) {
+/** An offer's state (community invitation, phone and tablet card): the given times and `done`. */
+function validOffer(value: unknown, times: readonly string[]) {
   if (value === undefined) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const c = value as Record<string, unknown>;
-  return time(c.since) && time(c.later) && (c.done === undefined || typeof c.done === "boolean");
+  return times.every((key) => time(c[key])) && (c.done === undefined || typeof c.done === "boolean");
 }
 /** Shape check used by validateProfile. */
 export function validOnboarding(value: unknown): value is Onboarding | undefined {
@@ -16,10 +17,10 @@ export function validOnboarding(value: unknown): value is Onboarding | undefined
   const o = value as Record<string, unknown>;
   const tour = o.tour as Record<string, unknown> | undefined;
   const resume = tour?.resume as Record<string, unknown> | undefined;
-  return validCommunity(o.community)
+  return validOffer(o.community, ["since", "later"]) && validOffer(o.remoteOffer, ["later"])
     && (o.setup === undefined || o.setup === "done" || o.setup === "skipped")
     && (o.step === undefined || (setupSteps as readonly unknown[]).includes(o.step))
-    && (o.path === undefined || o.path === "quick" || o.path === "custom")
+    && (o.path === undefined || o.path === "quick" || o.path === "custom" || o.path === "remote")
     && (o.usage === undefined || (usages as readonly unknown[]).includes(o.usage))
     && (o.devicePreset === undefined || (typeof o.devicePreset === "string" && o.devicePreset.length <= 40))
     && (o.rerun === undefined || typeof o.rerun === "boolean")

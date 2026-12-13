@@ -6,6 +6,7 @@ import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-rea
 import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
+import { LazyDeviceCenterDialog } from "../devices/lazy";
 import { Dialog, SettingsDialog, WidgetLibrary } from "../dialogs";
 import { t } from "../i18n";
 import { mixerSelection } from "../mixer";
@@ -19,7 +20,7 @@ import { modeIcons, type Panel } from "./panels";
 
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onRerunSetup,
-  onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest,
+  onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest, centerPrefer = null, centerOpenCount = 0,
 }: {
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -43,6 +44,9 @@ export function PanelDialogs({
   onAudioClosed: () => void;
   /** An approval chosen in the notification centre. */
   onRequest: (key: string) => void;
+  /** The device centre's dialog: the device to choose (after pairing) and a counter of "Geräte & Layouts öffnen". */
+  centerPrefer?: string | null;
+  centerOpenCount?: number;
 }) {
   const { run } = useDeckActions();
   const profile = useProfile();
@@ -79,5 +83,6 @@ export function PanelDialogs({
     {panel === "discord" && <DiscordDialog onClose={close} />}
     {panel === "discord-stream" && <DiscordDialog stream onClose={close} />}
     {panel === "notifications" && <NotificationCenterDialog onClose={close} onRequest={onRequest} />}
+    {panel === "devices" && <LazyDeviceCenterDialog onClose={close} prefer={centerPrefer} openCount={centerOpenCount} />}
   </>;
 }
