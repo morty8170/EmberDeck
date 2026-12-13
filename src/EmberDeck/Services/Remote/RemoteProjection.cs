@@ -13,7 +13,7 @@ namespace EmberDeck.Services.Remote;
 /// </summary>
 public static partial class RemoteProjection
 {
-    private sealed record Ctx(RemoteScopes Scopes, RemoteHandles Handles, string ImageBase)
+    private sealed record Ctx(RemoteScopes Scopes, RemoteHandles Handles, string ImageBase, IReadOnlySet<string>? HaEntities)
     {
         public bool Has(RemoteScopes needed) => RemoteFieldPolicy.Granted(Scopes, needed);
         public string Handle(string kind, string id) => Handles.Handle(kind, id);
@@ -21,36 +21,45 @@ public static partial class RemoteProjection
 
     /// <summary>The state a device may see: a full update (MainWindow.Poll).</summary>
     /// <param name="imageBase">The session's picture path, e.g. "/m/&lt;cap&gt;" (no trailing slash).</param>
-    public static JsonObject Snapshot(JsonObject state, RemoteScopes scopes, RemoteHandles handles, string imageBase) =>
-        State(state, Context(scopes, handles, imageBase));
+    /// <param name="haEntities">The Home Assistant entities on the device's dashboard: haControls keeps only these.
+    /// Null = every entity the host sends (no filter).</param>
+    public static JsonObject Snapshot(JsonObject state, RemoteScopes scopes, RemoteHandles handles, string imageBase, IReadOnlySet<string>? haEntities = null) =>
+        State(state, Context(scopes, handles, imageBase, haEntities));
 
     /// <summary>A push between two updates ("patch", only changed keys): the same rules; a key sent as null (cleared)
     /// stays null when the device may have it. Nothing left = an empty object (send nothing).</summary>
-    public static JsonObject Patch(JsonObject patch, RemoteScopes scopes, RemoteHandles handles, string imageBase) =>
-        State(patch, Context(scopes, handles, imageBase));
+    public static JsonObject Patch(JsonObject patch, RemoteScopes scopes, RemoteHandles handles, string imageBase, IReadOnlySet<string>? haEntities = null) =>
+        State(patch, Context(scopes, handles, imageBase, haEntities));
 
     /// <summary>The saved profile as a device may see it. Of profile.deviceLayouts only the layout whose id is
-    /// <paramref name="layoutId"/> (none when null or gone); widgets of every view and of that layout's pages with the same
-    /// field allowlist.</summary>
+    /// <paramref name="layoutId"/> (none when null or gone); widgets of the views and of that layout's pages with the same
+    /// field allowlist. The views: all of them without an assigned layout or while its automatic views are on (the
+    /// default); with automatic views off only the start dashboard for an automatic layout and none for an own layout
+    /// (it has its own pages).</summary>
     public static JsonObject Profile(JsonNode profile, RemoteScopes scopes, RemoteHandles handles, string imageBase, string? layoutId)
     {
-        var ctx = Context(scopes, handles, imageBase);
+        var ctx = Context(scopes, handles, imageBase, null);
         var source = profile as JsonObject ?? throw new ArgumentException("The profile is not an object.", nameof(profile));
-        var output = new JsonObject { ["version"] = Scalar(source["version"]) ?? 1, ["layouts"] = Layouts(source["layouts"], ctx) };
-        if (layoutId != null && source["deviceLayouts"] is JsonArray layouts
-            && layouts.OfType<JsonObject>().FirstOrDefault(l => Str(l["id"]) == layoutId) is { } layout)
-            output["deviceLayouts"] = new JsonArray(DeviceLayout(layout, ctx));
+        var assigned = layoutId != null && source["deviceLayouts"] is JsonArray layouts
+            ? layouts.OfType<JsonObject>().FirstOrDefault(l => Str(l["id"]) == layoutId) : null;
+        var autoViews = !(assigned?["autoViews"] is JsonValue flag && flag.GetValueKind() == JsonValueKind.False);
+        var views = assigned == null || autoViews ? RemoteFieldPolicy.Modes
+            : Str(assigned["mode"]) == "custom" ? FrozenSet<string>.Empty : StartOnly;
+        var output = new JsonObject { ["version"] = Scalar(source["version"]) ?? 1, ["layouts"] = Layouts(source["layouts"], views, ctx) };
+        if (assigned != null) output["deviceLayouts"] = new JsonArray(DeviceLayout(assigned, ctx));
         output["shortcuts"] = Each(source["shortcuts"], s => Shortcut(s, ctx)) ?? [];
         output["settings"] = Settings(source["settings"], ctx);
         Scrub(output, ctx);
         return output;
     }
 
-    private static Ctx Context(RemoteScopes scopes, RemoteHandles handles, string imageBase)
+    private static readonly FrozenSet<string> StartOnly = new[] { "standard" }.ToFrozenSet(StringComparer.Ordinal);
+
+    private static Ctx Context(RemoteScopes scopes, RemoteHandles handles, string imageBase, IReadOnlySet<string>? haEntities)
     {
         ArgumentNullException.ThrowIfNull(handles);
         if (imageBase is null || !ImageBasePattern().IsMatch(imageBase)) throw new ArgumentException("Invalid picture path.", nameof(imageBase));
-        return new Ctx(scopes, handles, imageBase);
+        return new Ctx(scopes, handles, imageBase, haEntities);
     }
 
     /* ---------------- state ---------------- */
@@ -147,10 +156,10 @@ public static partial class RemoteProjection
     private static JsonNode? Media(JsonNode node, Ctx ctx)
     {
         if (Pick(node, "available", "appName", "title", "artist", "album", "playing", "position", "positionAt", "duration", "shuffle", "repeat", "chosen") is not { } media) return null;
-        if (node["source"] is { } source) media["source"] = AppId(source);
+        if (node["source"] is { } source) media["source"] = MediaId(source, ctx);
         if (node["cover"] is { } cover) media["cover"] = Image(Str(cover), ctx);
         if (node["controls"] is { } controls) media["controls"] = Pick(controls, "play", "next", "previous", "seek", "shuffle", "repeat");
-        if (node["sessions"] is { } sessions) media["sessions"] = Strings(sessions, id => AppId(id));
+        if (node["sessions"] is { } sessions) media["sessions"] = Strings(sessions, id => MediaId(id, ctx));
         return media;
     }
 
@@ -158,10 +167,15 @@ public static partial class RemoteProjection
     {
         if (Pick(node, "title", "artist", "album", "appName", "at") is not { } last) return null;
         if (node["cover"] is { } cover) last["cover"] = Image(Str(cover), ctx);
-        if (node["source"] is { } source) last["source"] = AppId(source);
-        if (node["app"] is { } app) last["app"] = AppId(app);
+        if (node["source"] is { } source) last["source"] = MediaId(source, ctx);
+        if (node["app"] is { } app) last["app"] = MediaId(app, ctx);
         return last;
     }
+
+    /// <summary>A player's id as it is (the interface recognises players by it, e.g. Spotify), or a handle when it names
+    /// a place on the disk (Win32 players report "{known folder}\path\player.exe"); media.source resolves the handle.</summary>
+    private static string? MediaId(JsonNode? node, Ctx ctx) =>
+        Str(node) is not { } id ? null : RemoteFieldPolicy.LocalPath(id) ? ctx.Handle(RemoteHandles.MediaSource, id) : id;
 
     private static JsonNode? Game(JsonNode node, Ctx ctx)
     {
@@ -175,7 +189,7 @@ public static partial class RemoteProjection
     private static JsonNode? Fps(JsonNode node)
     {
         if (Pick(node, "value", "low1", "low01", "frameTime", "source", "needsPermission") is not { } fps) return null;
-        if (node["frames"] is { } frames) fps["frames"] = Each(frames, f => f is JsonValue ? f.DeepClone() : null);
+        if (node["frames"] is { } frames) fps["frames"] = Each(frames, Scalar);
         if (node["status"] is { } status) fps["status"] = Text(status);
         return fps;
     }
@@ -183,6 +197,7 @@ public static partial class RemoteProjection
     private static JsonNode? HaControls(JsonNode node, Ctx ctx) => Each(node, control =>
     {
         if (control is not JsonObject c || Str(c["id"]) is not { } id || !EntityPattern().IsMatch(id)) return null;
+        if (ctx.HaEntities != null && !ctx.HaEntities.Contains(id)) return null;
         var domain = Str(c["domain"]);
         if ((id.StartsWith("calendar.", StringComparison.Ordinal) || domain == "calendar") && !ctx.Has(RemoteScopes.Calendar)) return null;
         var kept = new JsonObject { ["id"] = id, ["domain"] = domain, ["state"] = Str(c["state"]), ["name"] = Str(c["name"]) };
@@ -190,8 +205,7 @@ public static partial class RemoteProjection
         {
             var allowed = new JsonObject();
             foreach (var (key, value) in attributes)
-                if (RemoteFieldPolicy.HaAttributeKeys.Contains(key) && (value is JsonValue || value is JsonArray array && array.All(v => v is JsonValue)))
-                    allowed[key] = value?.DeepClone();
+                if (RemoteFieldPolicy.HaAttributeKeys.Contains(key) && Plain(value) is { } plain) allowed[key] = plain;
             kept["attributes"] = allowed;
         }
         return kept;
@@ -260,12 +274,12 @@ public static partial class RemoteProjection
 
     /* ---------------- profile ---------------- */
 
-    private static JsonObject Layouts(JsonNode? node, Ctx ctx)
+    private static JsonObject Layouts(JsonNode? node, IReadOnlySet<string> views, Ctx ctx)
     {
         var layouts = new JsonObject();
         if (node is not JsonObject o) return layouts;
         foreach (var (mode, pages) in o)
-            if (RemoteFieldPolicy.Modes.Contains(mode)) layouts[mode] = Each(pages, p => Page(p, ctx)) ?? [];
+            if (RemoteFieldPolicy.Modes.Contains(mode) && views.Contains(mode)) layouts[mode] = Each(pages, p => Page(p, ctx)) ?? [];
         return layouts;
     }
 
@@ -287,18 +301,32 @@ public static partial class RemoteProjection
         foreach (var (key, value) in o)
         {
             if (!RemoteFieldPolicy.WidgetConfigKeys.TryGetValue(key, out var needed) || !ctx.Has(needed)) continue;
-            config[key] = key switch
-            {
-                "sensorIds" => Ids(value, RemoteHandles.Sensor, ctx),
-                "batteryDevices" => Ids(value, RemoteHandles.Battery, ctx),
-                "powerPlans" => Ids(value, RemoteHandles.PowerPlan, ctx),
-                // feeds.read takes the addresses from the saved profile: a feed's address (perhaps with a token) stays here.
-                "newsFeeds" => Each(value, f => f is JsonObject ? Pick(f, "id", "title", "category") : null),
-                _ => value?.DeepClone(),
-            };
+            if (value is null) config[key] = null;
+            else if (ConfigField(key, value, ctx) is { } kept) config[key] = kept;
         }
         return config;
     }
+
+    /// <summary>A widget field: the object-valued ones with their known fields (featureConfig.ts), ids as handles, every
+    /// other one only as a plain value or a list of plain values; anything else is left out.</summary>
+    private static JsonNode? ConfigField(string key, JsonNode value, Ctx ctx) => key switch
+    {
+        "sensorIds" => Ids(value, RemoteHandles.Sensor, ctx),
+        "batteryDevices" => Ids(value, RemoteHandles.Battery, ctx),
+        "powerPlans" => Ids(value, RemoteHandles.PowerPlan, ctx),
+        // feeds.read takes the addresses from the saved profile: a feed's address (perhaps with a token) stays here.
+        "newsFeeds" => Each(value, f => Pick(f, "id", "title", "category")),
+        "notes" => Each(value, n => Pick(n, "id", "title", "text", "updated")),
+        "lists" => Each(value, l =>
+        {
+            if (Pick(l, "id", "title") is not { } list) return null;
+            Put(list, (JsonObject)l, "items", items => Each(items, i => Pick(i, "id", "text", "done")));
+            return list;
+        }),
+        "photoSource" => Pick(value, "id", "name", "kind"),
+        "marketSymbols" => Each(value, m => Pick(m, "id", "kind", "symbol", "name", "above", "below")),
+        _ => Plain(value),
+    };
 
     private static JsonObject DeviceLayout(JsonObject layout, Ctx ctx)
     {
@@ -306,13 +334,15 @@ public static partial class RemoteProjection
         foreach (var (key, value) in layout)
         {
             if (!RemoteFieldPolicy.DeviceLayoutKeys.Contains(key)) continue;
-            kept[key] = key switch
+            if (value is null) { kept[key] = null; continue; }
+            var projected = key switch
             {
                 "pages" => Each(value, p => Page(p, ctx)),
                 "hidden" => Strings(value),
                 "standby" => Pick(value, "dimNight", "saver", "saverMinutes", "shift"),
                 _ => Scalar(value),
             };
+            if (projected != null) kept[key] = projected;
         }
         return kept;
     }
@@ -336,7 +366,10 @@ public static partial class RemoteProjection
             if (!RemoteFieldPolicy.SettingsKeys.TryGetValue(key, out var rule)) continue;
             switch (rule)
             {
-                case RemoteSetting.Keep: settings[key] = value?.DeepClone(); break;
+                case RemoteSetting.Keep:
+                    if (value is null) settings[key] = null;
+                    else if (KeptSetting(key, value) is { } kept) settings[key] = kept;
+                    break;
                 case RemoteSetting.Neutral: settings[key] = NeutralValue(key); break;
                 case RemoteSetting.Reduced:
                     if (key == "games" && !ctx.Has(RemoteScopes.Games)) break;
@@ -345,6 +378,31 @@ public static partial class RemoteProjection
             }
         }
         return settings;
+    }
+
+    /// <summary>A <see cref="RemoteSetting.Keep"/> setting: the object-valued ones with their known fields (types.ts),
+    /// lists of names as strings, every other one only as a plain value; anything else is left out.</summary>
+    private static JsonNode? KeptSetting(string key, JsonNode value) => key switch
+    {
+        "colors" => Colors(value),
+        "decor" => Decor(value),
+        "evening" => Pick(value, "enabled", "from", "to", "brightness"),
+        "pages" => PageOptions(value),
+        // Theme id per view, only for the known views.
+        "modeThemes" => value is JsonObject map ? StringMap(map, RemoteFieldPolicy.Modes) : null,
+        "dockItems" or "notificationSources" => Strings(value),
+        _ => Scalar(value),
+    };
+
+    private static JsonObject? Colors(JsonNode value) => Pick(value, "enabled", "card", "window", "particles", "hue", "chroma");
+
+    private static JsonObject? Decor(JsonNode value) => Pick(value, "scheme", "particles", "amount", "mascot", "cardDecor", "feedback", "motion", "logo");
+
+    private static JsonObject? PageOptions(JsonNode value)
+    {
+        if (Pick(value, "gamingLibrary", "gamingQuick", "mediaOutput", "discordTiles", "standbyWeather", "standbyCalendar", "standbyStatus", "standbySeconds") is not { } options) return null;
+        Put(options, (JsonObject)value, "gamingStats", stats => Strings(stats));
+        return options;
     }
 
     /// <summary>The value sent for a <see cref="RemoteSetting.Neutral"/> setting.</summary>
@@ -417,8 +475,19 @@ public static partial class RemoteProjection
         var values = new JsonObject();
         if (node is not JsonObject o) return values;
         foreach (var (key, value) in o)
-            if (RemoteFieldPolicy.ThemeValueKeys.Contains(key))
-                values[key] = key == "backgroundMedia" ? Background(value, ctx) : value?.DeepClone();
+        {
+            if (!RemoteFieldPolicy.ThemeValueKeys.Contains(key)) continue;
+            if (value is null) { values[key] = null; continue; }
+            var kept = key switch
+            {
+                "backgroundMedia" => Background(value, ctx),
+                "colors" => Colors(value),
+                "decor" => Decor(value),
+                _ => Scalar(value),
+            };
+            // A background that stays on the PC is sent as null (drawn motif); anything else unknown is left out.
+            if (kept != null || key == "backgroundMedia") values[key] = kept;
+        }
         return values;
     }
 
@@ -446,9 +515,10 @@ public static partial class RemoteProjection
     private static string? DataImage(string? value, int max) =>
         value != null && value.Length <= max && DataImagePattern().IsMatch(value) ? value : null;
 
-    /// <summary>Last line after the field allowlist: an address of one of the dashboard's own hosts that is still in the
-    /// output (a field the projection copies as a whole, a user's note) is rewritten or removed; file addresses are
-    /// removed.</summary>
+    /// <summary>Last line after the field allowlist, over every string left in the output (all of them plain values of
+    /// allowed fields by now, e.g. a title or a note the user typed): one that is an address of the dashboard's own hosts
+    /// (http(s)://emberdeck.local or *.emberdeck.local) is rewritten to the capability path or, when not allowed, removed;
+    /// a file: address is removed. Other text is left as it is.</summary>
     private static void Scrub(JsonNode? node, Ctx ctx)
     {
         switch (node)
@@ -484,7 +554,15 @@ public static partial class RemoteProjection
 
     /* ---------------- helpers ---------------- */
 
-    private static JsonNode? Scalar(JsonNode? node) => node is JsonValue value ? value.DeepClone() : null;
+    /// <summary>A JSON string, number, true, false or null; never a value that wraps an object or a list.</summary>
+    private static bool IsPlain(JsonNode? node) =>
+        node is JsonValue value && value.GetValueKind() is JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null;
+
+    /// <summary>A copy of a plain value (<see cref="IsPlain"/>), else null.</summary>
+    private static JsonNode? Scalar(JsonNode? node) => IsPlain(node) ? node!.DeepClone() : null;
+
+    /// <summary>A plain value, or a list with only its plain values; objects and anything nested are left out.</summary>
+    private static JsonNode? Plain(JsonNode? node) => node is JsonArray ? Each(node, Scalar) : Scalar(node);
 
     private static string? Str(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
@@ -500,7 +578,7 @@ public static partial class RemoteProjection
         if (node is not JsonObject source) return null;
         var picked = new JsonObject();
         foreach (var key in keys)
-            if (source.TryGetPropertyValue(key, out var value) && (value is null || value is JsonValue)) picked[key] = value?.DeepClone();
+            if (source.TryGetPropertyValue(key, out var value) && (value is null || IsPlain(value))) picked[key] = value?.DeepClone();
         return picked;
     }
 
@@ -532,10 +610,11 @@ public static partial class RemoteProjection
 
     private static JsonArray? Ids(JsonNode? node, string kind, Ctx ctx) => Strings(node, item => Str(item) is { } id ? ctx.Handle(kind, id) : null);
 
-    private static JsonObject StringMap(JsonObject map)
+    /// <summary>The string entries of a map, only those under <paramref name="keys"/> when given.</summary>
+    private static JsonObject StringMap(JsonObject map, IReadOnlySet<string>? keys = null)
     {
         var output = new JsonObject();
-        foreach (var (key, value) in map) if (Str(value) is { } text) output[key] = text;
+        foreach (var (key, value) in map) if ((keys == null || keys.Contains(key)) && Str(value) is { } text) output[key] = text;
         return output;
     }
 
@@ -545,7 +624,8 @@ public static partial class RemoteProjection
     [GeneratedRegex(@"^[A-Za-z0-9._~%-]+(?:/[A-Za-z0-9._~%-]+)*(?:\?[A-Za-z0-9._~%=&-]*)?$")]
     private static partial Regex ImageTailPattern();
 
-    [GeneratedRegex(@"%(?:2[eEfF]|5[cC]|00)")]
+    // Encoded dot, slash, backslash, a second encoding (%25…) and control characters.
+    [GeneratedRegex(@"%(?:[01][0-9A-Fa-f]|2[5EeFf]|5[Cc]|7[Ff])")]
     private static partial Regex EncodedSeparatorPattern();
 
     [GeneratedRegex(@"^data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$")]

@@ -15,7 +15,7 @@ public sealed class RemoteHandles
 {
     /// <summary>Kinds of ids. A handle only resolves for the kind it was made for (a device handle is no session).</summary>
     public const string AudioDevice = "audio.device", AudioSession = "audio.session", Sensor = "sensor", Battery = "battery",
-        PowerPlan = "powerplan", DiscordUser = "discord.user", DiscordChannel = "discord.channel";
+        PowerPlan = "powerplan", DiscordUser = "discord.user", DiscordChannel = "discord.channel", MediaSource = "media.source";
 
     /// <summary>At most this many ids are remembered; beyond it the least recently used quarter is forgotten (audio
     /// sessions get a new id with every program start, so the table would otherwise grow for as long as a session lives).

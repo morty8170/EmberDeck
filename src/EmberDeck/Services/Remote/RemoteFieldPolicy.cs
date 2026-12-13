@@ -267,17 +267,19 @@ public static partial class RemoteFieldPolicy
     /// <summary>Whether <paramref name="scopes"/> holds every area of <paramref name="needed"/>.</summary>
     public static bool Granted(RemoteScopes scopes, RemoteScopes needed) => (scopes & needed) == needed;
 
-    /// <summary>A host text (status, error) as a device may see it, or null: texts with a local path, an address, an
-    /// environment variable or something that looks like a token stay on the PC. Host texts are written without such
-    /// details; this is the second line for one that carries an exception message.</summary>
+    /// <summary>A host text (status, error) as a device may see it, or null: texts with a path (any backslash), an
+    /// address (URL, e-mail, IPv4, host:port), an environment variable or something that looks like a token stay on the
+    /// PC. Host texts are written without such details; this is the second line for one that carries an exception
+    /// message.</summary>
     public static string? SafeText(string? text) => text is null || text.Length > 500 || UnsafeText().IsMatch(text) ? null : text;
 
-    /// <summary>Whether an id names a place on the disk (a drive or network path, an environment variable, a file URL).</summary>
+    /// <summary>Whether an id names a place on the disk: any backslash (drive, network and "{known folder}\…" paths), a
+    /// drive with a forward slash, a known-folder GUID prefix, an environment variable or a file URL.</summary>
     public static bool LocalPath(string id) => LocalPathPattern().IsMatch(id);
 
-    [GeneratedRegex(@"[A-Za-z]:[\\/]|\\\\|%[A-Za-z_]+%|://|eyJ[A-Za-z0-9_-]{8,}|[A-Za-z0-9_+/=-]{40,}")]
+    [GeneratedRegex(@"\\|[A-Za-z]:/|%[A-Za-z_]+%|://|eyJ[A-Za-z0-9_-]{8,}|[A-Za-z0-9_+/=-]{40,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?=[A-Za-z0-9.-]*[A-Za-z])[A-Za-z0-9.-]+:\d{2,5}\b")]
     private static partial Regex UnsafeText();
 
-    [GeneratedRegex(@"[A-Za-z]:[\\/]|\\\\|%[A-Za-z_]+%|^file:", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\\|[A-Za-z]:/|^\{[0-9A-Fa-f-]{36}\}|%[A-Za-z_]+%|^file:", RegexOptions.IgnoreCase)]
     private static partial Regex LocalPathPattern();
 }

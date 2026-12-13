@@ -132,7 +132,14 @@ public sealed class RemoteProjectionTests
         Assert.Equal("/m/CAP/cover/old", snapshot["mediaLast"]?["cover"]?.GetValue<string>());
         Assert.Equal("/m/CAP/games/k.jpg?v=5", snapshot["game"]?["artwork"]?.GetValue<string>());
         // Not a picture host of the allowlist, another site, a path out of the folder, another port: nothing.
-        foreach (var bad in new[] { "https://wallpaper.emberdeck.local/1/index.html", "https://example.com/a.jpg", "https://cover.emberdeck.local/../x", "https://cover.emberdeck.local:8443/x", "http://cover.emberdeck.local/x", "https://cover.emberdeck.local/a%2F..%2Fb", @"C:\cover.jpg" })
+        foreach (var bad in new[]
+        {
+            "https://wallpaper.emberdeck.local/1/index.html", "https://example.com/a.jpg", "https://cover.emberdeck.local/../x", "https://cover.emberdeck.local:8443/x",
+            // User info before the picture host, and the picture host as user info of another host.
+            "http://cover.emberdeck.local/x", "https://cover.emberdeck.local/a%2F..%2Fb", @"C:\cover.jpg", "https://x!@cover.emberdeck.local/abc", "https://cover.emberdeck.local@example.com/abc",
+            "https://COVER.emberdeck.local/abc", "https://cover.EMBERDECK.LOCAL/abc", @"https://cover.emberdeck.local/a\b", @"https://cover.emberdeck.local\abc",
+            "https://cover.emberdeck.local//abc", "https://cover.emberdeck.local/a//b", "https://cover.emberdeck.local/%252e%252e/x",
+        })
         {
             var projected = RemoteProjection.Snapshot(new JsonObject { ["media"] = new JsonObject { ["title"] = "Song", ["cover"] = bad } }, All, new RemoteHandles(), Base);
             Assert.Null(projected["media"]?["cover"]);
@@ -214,7 +221,10 @@ public sealed class RemoteProjectionTests
         var profile = Profile(
             Widget("w1", "shortcuts", $$$"""{"title":"Start","shortcutGroup":"Arbeit","custom":{"blocks":[{"type":"button","action":{"kind":"url","url":"https://example.com/?t={{{JwtCanary}}}"}}]},"longPress":{"kind":"url","url":"https://example.com/?t={{{JwtCanary}}}"}}"""),
             Widget("w2", "agents", """{"agent":"codex","pinnedSession":"PROMPT-CANARY","monitorId":"WINDOW-CANARY"}"""),
-            Widget("w3", "news", $$"""{"newsFeeds":[{"id":"f1","url":"https://example.com/feed?token={{JwtCanary}}","title":"Nachrichten"}]}"""));
+            Widget("w3", "news", $$"""{"newsFeeds":[{"id":"f1","url":"https://example.com/feed?token={{JwtCanary}}","title":"Nachrichten"}]}"""),
+            // Unknown fields below allowed ones (nested canaries).
+            Widget("w4", "photos", $$$"""{"photoSource":{"id":"p1","name":"Urlaub","kind":"folder","path":{{{JsonSerializer.Serialize(PathCanary)}}}}}"""),
+            Widget("w5", "notes", $$"""{"notes":[{"id":"n1","title":"Liste","text":"Milch","secret":"{{JwtCanary}}"}]}"""));
         profile["deviceLayouts"] = new JsonArray(
             new JsonObject { ["id"] = "a", ["name"] = "Tablet", ["form"] = "tablet", ["mode"] = "custom", ["hidden"] = new JsonArray(),
                 ["pages"] = new JsonArray(new JsonObject { ["id"] = "dp", ["name"] = "Seite", ["widgets"] = new JsonArray(Widget("dw", "custom", $$$"""{"custom":{"blocks":[],"note":{{{JsonSerializer.Serialize(PathCanary)}}}}}""")) }) },
@@ -238,9 +248,14 @@ public sealed class RemoteProjectionTests
         settings["themes"] = new JsonArray(new JsonObject
         {
             ["id"] = "t1", ["name"] = "Thema",
-            ["values"] = new JsonObject { ["accent"] = "#ffffff", ["background"] = "dusk", ["backgroundMedia"] = new JsonObject { ["type"] = "video", ["url"] = "https://media.emberdeck.local/v.mp4", ["name"] = WindowCanary }, ["secret"] = JwtCanary },
+            ["values"] = new JsonObject
+            {
+                ["accent"] = "#ffffff", ["background"] = "dusk", ["backgroundMedia"] = new JsonObject { ["type"] = "video", ["url"] = "https://media.emberdeck.local/v.mp4", ["name"] = WindowCanary }, ["secret"] = JwtCanary,
+                ["colors"] = new JsonObject { ["enabled"] = true, ["secret"] = WindowCanary },
+            },
         });
         settings["brandNewSetting"] = JwtCanary;
+        settings["decor"] = new JsonObject { ["logo"] = "deck", ["secret"] = PathCanary };
         return profile;
     }
 
@@ -387,6 +402,184 @@ public sealed class RemoteProjectionTests
         Assert.False(handles.TryResolve(RemoteHandles.AudioSession, first, out _));
         Assert.True(handles.TryResolve(RemoteHandles.AudioSession, handles.Handle(RemoteHandles.AudioSession, "s" + RemoteHandles.Capacity), out var recent));
         Assert.Equal("s" + RemoteHandles.Capacity, recent);
+    }
+
+    private const string Nested = "NESTED-CANARY";
+
+    /// <summary>Unknown content in the three shapes that could slip through below an allowed key: an object, a list of
+    /// objects and lists, and a plain-looking value that wraps an object.</summary>
+    private static JsonNode[] Hidden() =>
+    [
+        new JsonObject { ["secret"] = Nested, ["inner"] = new JsonObject { ["secret"] = Nested } },
+        new JsonArray(new JsonObject { ["secret"] = Nested }, new JsonArray(Nested)),
+        JsonValue.Create(new Dictionary<string, string> { ["secret"] = Nested })!,
+    ];
+
+    [Fact]
+    public void Nested_unknown_fields_never_leave()
+    {
+        for (var shape = 0; shape < 3; shape++)
+        {
+            JsonNode Bad() => Hidden()[shape];
+            // Every setting, widget field, theme value and device layout field (and the widget, page and shortcut
+            // fields) holds unknown content; nothing of it may arrive, whatever the device's data areas.
+            var config = new JsonObject();
+            foreach (var key in RemoteFieldPolicy.WidgetConfigKeys.Keys.Concat(RemoteFieldPolicy.NeverWidgetConfigKeys)) config[key] = Bad();
+            var widget = new JsonObject { ["id"] = "w1", ["kind"] = "clock", ["x"] = Bad(), ["y"] = 0, ["w"] = 3, ["h"] = 3, ["portrait"] = Bad(), ["config"] = config };
+            var profile = Profile(widget);
+            profile["layouts"]!["standard"]!.AsArray().Add(new JsonObject { ["id"] = "p2", ["name"] = Bad(), ["widgets"] = new JsonArray() });
+            var settings = new JsonObject();
+            foreach (var key in RemoteFieldPolicy.SettingsKeys.Keys) settings[key] = Bad();
+            var values = new JsonObject();
+            foreach (var key in RemoteFieldPolicy.ThemeValueKeys) values[key] = Bad();
+            settings["themes"] = new JsonArray(new JsonObject { ["id"] = "t1", ["name"] = Bad(), ["values"] = values, ["secret"] = Bad() });
+            profile["settings"] = settings;
+            var layout = new JsonObject { ["id"] = "a" };
+            foreach (var key in RemoteFieldPolicy.DeviceLayoutKeys.Where(k => k != "id")) layout[key] = Bad();
+            profile["deviceLayouts"] = new JsonArray(layout);
+            profile["shortcuts"] = new JsonArray(new JsonObject { ["id"] = "s1", ["label"] = Bad(), ["icon"] = Bad(), ["group"] = Bad() });
+            var projected = RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "a").ToJsonString();
+            Assert.DoesNotContain(Nested, projected, StringComparison.Ordinal);
+            // State fields picked one by one, and Home Assistant attributes, take plain values only.
+            var state = new JsonObject
+            {
+                ["media"] = new JsonObject { ["title"] = Bad(), ["artist"] = "Band", ["controls"] = new JsonObject { ["play"] = Bad() } },
+                ["sensors"] = new JsonArray(new JsonObject { ["id"] = "s", ["name"] = "CPU", ["value"] = Bad() }),
+                ["haControls"] = new JsonArray(new JsonObject { ["id"] = "light.hall", ["domain"] = "light", ["state"] = "on", ["name"] = "Flur", ["attributes"] = new JsonObject { ["brightness"] = Bad(), ["hvac_modes"] = new JsonArray("heat", Bad()) } }),
+            };
+            Assert.DoesNotContain(Nested, RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base).ToJsonString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Allowed_nested_fields_keep_their_known_parts()
+    {
+        var profile = Profile(Widget("w1", "notes", """
+            {"notes":[{"id":"n1","title":"Liste","text":"Milch","updated":5,"x":1}],"lists":[{"id":"l1","title":"Einkauf","items":[{"id":"i1","text":"Brot","done":true,"x":1}],"x":1}],
+             "photoSource":{"id":"p1","name":"Urlaub","kind":"folder","x":1},"marketSymbols":[{"id":"m1","kind":"stock","symbol":"ABC","name":"Abc","above":5,"below":1,"x":1}],
+             "controlTiles":["volume","mic"],"storageDetails":["temp"]}
+            """));
+        var settings = profile["settings"]!.AsObject();
+        settings["colors"] = O("""{"enabled":true,"card":"#111111","window":"#222222","particles":"#333333","hue":10,"chroma":0.1,"x":1}""");
+        settings["decor"] = O("""{"scheme":"dark","particles":"embers","amount":2,"mascot":true,"cardDecor":false,"feedback":"ripple","motion":1,"logo":"deck","x":1}""");
+        settings["evening"] = O("""{"enabled":true,"from":20,"to":6,"brightness":0.6,"x":1}""");
+        settings["pages"] = O("""{"gamingStats":["fps","cpu"],"gamingLibrary":true,"standbySeconds":false,"x":1}""");
+        settings["modeThemes"] = O("""{"gaming":"t1","elsewhere":"t2","media":{"x":1}}""");
+        settings["dockItems"] = JsonNode.Parse("""["views","audio"]""");
+        settings["notificationSources"] = JsonNode.Parse("""["Hardware",{"x":1}]""");
+        var all = RemoteScopes.Default | RemoteScopes.Notes | RemoteScopes.Photos;
+        var projected = RemoteProjection.Profile(profile, all, new RemoteHandles(), Base, null);
+        var config = FirstWidget(projected)["config"]!;
+        Same("""{"id":"n1","title":"Liste","text":"Milch","updated":5}""", config["notes"]![0]);
+        Same("""{"id":"l1","title":"Einkauf","items":[{"id":"i1","text":"Brot","done":true}]}""", config["lists"]![0]);
+        Same("""{"id":"p1","name":"Urlaub","kind":"folder"}""", config["photoSource"]);
+        Same("""{"id":"m1","kind":"stock","symbol":"ABC","name":"Abc","above":5,"below":1}""", config["marketSymbols"]![0]);
+        Same("""["volume","mic"]""", config["controlTiles"]);
+        var s = projected["settings"]!;
+        Same("""{"enabled":true,"card":"#111111","window":"#222222","particles":"#333333","hue":10,"chroma":0.1}""", s["colors"]);
+        Same("""{"scheme":"dark","particles":"embers","amount":2,"mascot":true,"cardDecor":false,"feedback":"ripple","motion":1,"logo":"deck"}""", s["decor"]);
+        Same("""{"enabled":true,"from":20,"to":6,"brightness":0.6}""", s["evening"]);
+        Same("""{"gamingStats":["fps","cpu"],"gamingLibrary":true,"standbySeconds":false}""", s["pages"]);
+        Same("""{"gaming":"t1"}""", s["modeThemes"]);
+        Same("""["views","audio"]""", s["dockItems"]);
+        Same("""["Hardware"]""", s["notificationSources"]);
+    }
+
+    private static void Same(string expected, JsonNode? actual) =>
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), actual), $"expected {expected}, got {actual?.ToJsonString()}");
+
+    [Fact]
+    public void Media_source_paths_become_handles()
+    {
+        // Win32 players report "{known folder}\path\player.exe"; the device gets a handle it can send back with media.source.
+        const string vlc = @"{6D809377-6AF0-444B-8957-A3773F02200E}\VideoLAN\VLC\vlc.exe";
+        var handles = new RemoteHandles();
+        var state = new JsonObject
+        {
+            ["media"] = new JsonObject { ["available"] = true, ["title"] = "Film", ["source"] = vlc, ["sessions"] = new JsonArray(vlc, "Spotify.exe") },
+            ["mediaLast"] = new JsonObject { ["title"] = "Alt", ["source"] = vlc, ["app"] = vlc },
+        };
+        var snapshot = RemoteProjection.Snapshot(state, All, handles, Base);
+        Assert.DoesNotContain("VideoLAN", snapshot.ToJsonString(), StringComparison.Ordinal);
+        var source = snapshot["media"]!["source"]!.GetValue<string>();
+        Assert.True(handles.TryResolve(RemoteHandles.MediaSource, source, out var real));
+        Assert.Equal(vlc, real);
+        // Plain player ids stay as they are: the interface recognises players by them (Spotify).
+        Assert.Equal([source, "Spotify.exe"], snapshot["media"]!["sessions"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal(source, snapshot["mediaLast"]!["app"]!.GetValue<string>());
+        Assert.Equal(source, snapshot["mediaLast"]!["source"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Host_texts_with_addresses_are_dropped()
+    {
+        foreach (var bad in new[] { "Fehler bei someone@example.com", "Keine Antwort von 192.0.2.7", "homeassistant.local:8123 antwortet nicht", @"Ordner Daten\Profil fehlt", @"\\server\share fehlt" })
+            Assert.Null(RemoteProjection.Snapshot(new JsonObject { ["sensorError"] = bad }, All, new RemoteHandles(), Base)["sensorError"]);
+        foreach (var good in new[] { "Verbinde …", "Die Sensoren antworten nicht.", "Zuletzt verbunden 22:14", "Zeitüberschreitung: Home Assistant antwortet nicht." })
+            Assert.Equal(good, RemoteProjection.Snapshot(new JsonObject { ["sensorError"] = good }, All, new RemoteHandles(), Base)["sensorError"]?.GetValue<string>());
+    }
+
+    [Fact]
+    public void View_layouts_follow_auto_views()
+    {
+        var profile = Profile(Widget("w1", "clock", "{}"));
+        profile["layouts"]!["gaming"] = new JsonArray(new JsonObject { ["id"] = "g1", ["name"] = "Gaming", ["widgets"] = new JsonArray() });
+        profile["deviceLayouts"] = new JsonArray(
+            new JsonObject { ["id"] = "auto", ["name"] = "Handy", ["form"] = "phone", ["mode"] = "auto", ["hidden"] = new JsonArray() },
+            new JsonObject { ["id"] = "auto-off", ["name"] = "Handy", ["form"] = "phone", ["mode"] = "auto", ["hidden"] = new JsonArray(), ["autoViews"] = false },
+            new JsonObject
+            {
+                ["id"] = "custom-off", ["name"] = "Tablet", ["form"] = "tablet", ["mode"] = "custom", ["hidden"] = new JsonArray(), ["autoViews"] = false,
+                ["pages"] = new JsonArray(new JsonObject { ["id"] = "dp", ["name"] = "Seite", ["widgets"] = new JsonArray() }),
+            });
+        string[] Views(string? layout) => RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, layout)["layouts"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal).ToArray();
+        // No layout assigned, or automatic views on (the default): every view.
+        Assert.Equal(["gaming", "standard"], Views(null));
+        Assert.Equal(["gaming", "standard"], Views("auto"));
+        // Automatic views off: an automatic layout only needs the start dashboard, an own layout only its own pages.
+        Assert.Equal(["standard"], Views("auto-off"));
+        Assert.Empty(Views("custom-off"));
+        Assert.Single(RemoteProjection.Profile(profile, All, new RemoteHandles(), Base, "custom-off")["deviceLayouts"]![0]!["pages"]!.AsArray());
+    }
+
+    [Fact]
+    public void Ha_controls_limited_to_device_entities()
+    {
+        var state = O("""
+            {"haControls":[{"id":"light.hall","domain":"light","state":"on","name":"Flur"},{"id":"switch.desk","domain":"switch","state":"off","name":"Schreibtisch"},
+              {"id":"calendar.family","domain":"calendar","state":"off","name":"Familie"}]}
+            """);
+        IReadOnlySet<string> onDevice = new HashSet<string>(["light.hall", "calendar.family"]);
+        string[] Ids(JsonObject output) => output["haControls"]!.AsArray().Select(c => c!["id"]!.GetValue<string>()).ToArray();
+        Assert.Equal(["light.hall", "calendar.family"], Ids(RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base, onDevice)));
+        Assert.Equal(["light.hall", "calendar.family"], Ids(RemoteProjection.Patch(state, All, new RemoteHandles(), Base, onDevice)));
+        // The data area still applies on top, and without a list nothing is filtered.
+        Assert.Equal(["light.hall"], Ids(RemoteProjection.Snapshot(state, RemoteScopes.Default, new RemoteHandles(), Base, onDevice)));
+        Assert.Equal(3, Ids(RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base)).Length);
+    }
+
+    [Fact]
+    public void Photos_off_drops_photo_sources_and_pictures()
+    {
+        var state = O("""{"media":{"title":"Song","cover":"https://photos.emberdeck.local/p1/a.jpg"},"mediaLast":{"title":"Alt","cover":"https://slides.emberdeck.local/b.jpg"}}""");
+        var profile = Profile(Widget("w1", "photos", """{"photoSource":{"id":"p1","name":"Urlaub","kind":"folder"},"photoSeconds":10}"""));
+        profile["settings"]!["backgroundMedia"] = O("""{"type":"image","url":"https://slides.emberdeck.local/c.jpg","name":"c"}""");
+        var off = RemoteScopes.Default;
+        var snapshot = RemoteProjection.Snapshot(state, off, new RemoteHandles(), Base);
+        Assert.Null(snapshot["media"]!["cover"]);
+        Assert.Null(snapshot["mediaLast"]!["cover"]);
+        var projected = RemoteProjection.Profile(profile, off, new RemoteHandles(), Base, null);
+        Assert.False(FirstWidget(projected)["config"]!.AsObject().ContainsKey("photoSource"));
+        Assert.Equal(10, FirstWidget(projected)["config"]!["photoSeconds"]!.GetValue<int>());
+        Assert.Null(projected["settings"]!["backgroundMedia"]);
+        // With the data area Photos.
+        var on = off | RemoteScopes.Photos;
+        snapshot = RemoteProjection.Snapshot(state, on, new RemoteHandles(), Base);
+        Assert.Equal("/m/CAP/photos/p1/a.jpg", snapshot["media"]!["cover"]!.GetValue<string>());
+        Assert.Equal("/m/CAP/slides/b.jpg", snapshot["mediaLast"]!["cover"]!.GetValue<string>());
+        projected = RemoteProjection.Profile(profile, on, new RemoteHandles(), Base, null);
+        Assert.Equal("p1", FirstWidget(projected)["config"]!["photoSource"]!["id"]!.GetValue<string>());
+        Assert.Equal("/m/CAP/slides/c.jpg", projected["settings"]!["backgroundMedia"]!["url"]!.GetValue<string>());
     }
 
     /// <summary>Top-level keys of the first <paramref name="block"/> (an opening brace at its end) after
