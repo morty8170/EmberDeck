@@ -60,6 +60,16 @@
 .device-layout-mode { display: grid; gap: 2px; margin: 0; }
 .device-layout-mode small { color: var(--muted); }
 .device-shared { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* "Layout verwenden": rows like ChoiceList (panels.css), with "Layout löschen" beside an unused layout. */
+.device-layout-list { display: flex; flex-direction: column; gap: 8px; }
+.device-layout-row { display: flex; align-items: stretch; gap: 8px; }
+.device-layout-row > [role="radio"] { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 60px; padding: 8px 14px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; font-size: calc(15px * var(--font-scale)); text-align: left; }
+.device-layout-row > [role="radio"].active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, #2a252b); color: #fff; }
+.device-layout-row > [role="radio"].active .choice-dot { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 45%, transparent 50%); }
+.device-layout-row > [role="radio"] > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.device-layout-row strong { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-layout-row small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.device-layout-row > .device-layout-delete { flex: none; width: 52px; height: auto; border-radius: 14px; }
 .device-shared-chip { padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: max(12px, calc(13px * var(--font-scale))); }
 /* "Ausgeblendet: …" opens the list; a chevron says that it opens. */
 .device-hidden > summary { justify-content: space-between; gap: 10px; padding: 0 14px; border-radius: 14px; background: #ffffff08; border: 1px solid #ffffff14; }

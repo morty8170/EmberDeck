@@ -4,10 +4,12 @@
 // A device without a layout of its own shows the Start dashboard with its form's defaults; its first change creates a
 // layout for it and assigns it. The phone never writes either: the host sends it the new profile or assignment.
 //
-// No layout is left behind: until the host confirms an assignment, the new layout counts as the device's (a second
-// change goes into it instead of creating another one); a refused assignment takes the new layout out of the profile
-// again; a layout that no device uses any more after a reassignment is removed. One instance per device center (it
-// holds the assignments on their way), handed to the parts that change a device.
+// No layout is left behind, and none is lost silently (ruling R31): until the host confirms an assignment, the new
+// layout counts as the device's (a second change goes into it instead of creating another one); a refused assignment
+// takes the new layout out of the profile again; a layout this centre made for a device goes when that device leaves it
+// and no other uses it; any other layout stays until it is deleted on purpose ("Layout löschen", only unused ones).
+// Every removal says so with "Rückgängig". One instance per device center (it holds the assignments on their way and
+// the layouts it made), handed to the parts that change a device.
 import { useCallback, useLayoutEffect, useReducer, useRef } from "react";
 import type { CommandArgs, RemoteDeviceInfo, RemoteStatus } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";
@@ -56,10 +58,16 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
   const latest = useRef({ profile, devices });
   useLayoutEffect(() => { latest.current = { profile, devices }; });
 
+  // Layouts this centre made for a device in this session (layout id → device id): only such a layout may go by itself
+  // when its device leaves it (ruling R31); any other is kept until it is deleted on purpose.
+  const madeHere = useRef(new Map<string, string>());
+
   /** The layout id the device uses or is about to use. */
   const layoutIdOf = (d: RemoteDeviceInfo) => (pending.current.has(d.id) ? pending.current.get(d.id)! : d.layoutId);
   const layoutId = device ? layoutIdOf(device) : null;
   const layout = layoutId ? profile.deviceLayouts?.find((l) => l.id === layoutId) ?? null : null;
+  /** Whether some device uses the layout or is about to (as shown now). */
+  const inUse = (id: string) => devices.some((d) => layoutIdOf(d) === id);
 
   const removeLayout = useCallback((id: string) => {
     update((p) => { if (p.deviceLayouts) p.deviceLayouts = p.deviceLayouts.filter((l) => l.id !== id); });
@@ -73,10 +81,32 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     pending.current.delete(deviceId);
     const ok = isStatus(answer);
     if (ok) take(answer);
-    else if (created) removeLayout(created);
+    else if (created) { removeLayout(created); madeHere.current.delete(created); }
     rendered();
     return ok;
   }, [removeLayout, run, take]);
+
+  /** Takes a layout out of the profile with "Rückgängig", which puts it back in its place and, with `back`, gives it
+   * to that device again. */
+  const removeWithUndo = (id: string, back?: string) => {
+    const list = latest.current.profile.deviceLayouts ?? [];
+    const index = list.findIndex((l) => l.id === id);
+    if (index < 0) return;
+    const removed = structuredClone(list[index]);
+    removeLayout(id);
+    madeHere.current.delete(id);
+    toast(t("Layout „{name}“ entfernt.", { name: removed.name }), {
+      label: t("Rückgängig"),
+      run: () => {
+        update((p) => {
+          const now = [...(p.deviceLayouts ?? [])];
+          if (!now.some((l) => l.id === removed.id)) now.splice(Math.min(index, now.length), 0, removed);
+          p.deviceLayouts = now;
+        });
+        if (back) void assign(back, removed.id);
+      },
+    });
+  };
 
   /** A device value on the PC (name, rights, data areas). */
   const setDevice = useCallback(async (change: DeviceChange) => {
@@ -89,6 +119,7 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     if ((latest.current.profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts) { toast(t("Höchstens 8 Geräte-Layouts sind möglich.")); return null; }
     // The profile first: the host then assigns a layout the next profile it sends already holds.
     update((p) => { p.deviceLayouts = [...(p.deviceLayouts ?? []), created]; });
+    madeHere.current.set(created.id, target.id);
     void assign(target.id, created.id, created.id);
     return created.id;
   };
@@ -119,15 +150,22 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     addAndAssign(device, newDeviceLayout(device.form, layoutName(device, latest.current.profile), layout));
   };
 
-  /** "Layout verwenden": another layout, or none. The one it had is removed when no other device uses it. */
+  /** "Layout verwenden": another layout, or none. The one it had stays, unless this centre made it for this device and no
+   * other device uses it (then it goes, with "Rückgängig"). */
   const chooseLayout = async (next: string | null) => {
     if (!device) return;
     const before = layoutIdOf(device);
     if (before === next) return;
     if (!await assign(device.id, next)) return;
     const others = latest.current.devices.filter((d) => d.id !== device.id);
-    if (before && !others.some((d) => layoutIdOf(d) === before)) removeLayout(before);
+    if (before && madeHere.current.get(before) === device.id && !others.some((d) => layoutIdOf(d) === before)) removeWithUndo(before, device.id);
   };
 
-  return { layout, setDevice, changeLayout, editLayout, ownCopy, chooseLayout };
+  /** "Layout löschen": a layout no device uses (layouts of removed devices stay, decision A9), with "Rückgängig". */
+  const deleteLayout = (id: string) => {
+    if (latest.current.devices.some((d) => layoutIdOf(d) === id)) return;
+    removeWithUndo(id);
+  };
+
+  return { layout, inUse, setDevice, changeLayout, editLayout, ownCopy, chooseLayout, deleteLayout };
 }
