@@ -398,7 +398,10 @@ public sealed class RemoteServerTests : IAsyncDisposable
         // Nothing outside the fixed list, however it is spelled (Kestrel itself refuses some request targets with 400).
         foreach (var path in new[] { "/assets/..%2f..%2fprofile.json", "/profile.json", "/ha-token.bin", "/index.html", "/remote.html", "/assets/index-Uv12Wx34.js",
                      "/assets/%2e%2e/remote-Ab12Cd34.js", "/ASSETS/remote-Ab12Cd34.js", "/assets\\remote-Ab12Cd34.js", "/icons/Evil%20Name.png",
-                     "//assets/remote-Ab12Cd34.js", "/m/../remote.html", "/assets/remote-Ab12Cd34.js%00" })
+                     "//assets/remote-Ab12Cd34.js", "/m/../remote.html", "/assets/remote-Ab12Cd34.js%00",
+                     // NTFS stream and short (8.3) names of files that are served, and of files that never are.
+                     "/assets/remote-Ab12Cd34.js::$DATA", "/assets/remote-Ab12Cd34.js:$DATA", "/assets/REMOTE~1.JS", "/REMOTE~1.HTM", "/PROFIL~1.JSO", "/HA-TOK~1.BIN",
+                     "/manifest.webmanifest::$DATA", "/icons/ICON-1~1.PNG" })
         {
             var response = await Get(server, path);
             Assert.True(response.Status is 404 or 400, $"{path}: {response.Status}");
@@ -539,7 +542,57 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(200, (await Get(server, $"/m/{cap}/media/Urlaub%202024.png")).Status);
         Assert.Equal(404, (await Get(server, $"/m/{cap}/media/..%2Fsecret.png")).Status);
         Assert.Equal(404, (await Get(server, $"/m/{cap}/media/../../secret.png")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/media/URLAUB~1.PNG")).Status);
         Assert.Equal(404, (await Get(server, $"/m/{cap}/slides/Urlaub%202024.png")).Status);
+    }
+
+    /// <summary>A junction (no administrator rights needed), made with cmd's mklink.</summary>
+    private static void Junction(string link, string target)
+    {
+        using var mklink = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /J \"{link}\" \"{target}\"")
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        })!;
+        mklink.WaitForExit(10_000);
+        Assert.True(Directory.Exists(link) && File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint), "junction not created");
+    }
+
+    [Fact]
+    public async Task Photo_keys_reach_only_listed_pictures()
+    {
+        const string Id = "0123456789abcdef";
+        var folder = Path.Combine(_dir, "frame");
+        var outside = Path.Combine(_dir, "outside");
+        Directory.CreateDirectory(Path.Combine(folder, "Sommer 2024"));
+        Directory.CreateDirectory(Path.Combine(folder, "a", "b", "c"));
+        Directory.CreateDirectory(outside);
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        File.WriteAllBytes(Path.Combine(folder, "Strand.png"), png);
+        File.WriteAllBytes(Path.Combine(folder, "Sommer 2024", "Berg.png"), png);
+        // Three folders deep: the frame does not list it (two levels of sub-folders at most).
+        File.WriteAllBytes(Path.Combine(folder, "a", "b", "c", "tief.png"), png);
+        File.WriteAllBytes(Path.Combine(outside, "geheim.png"), png);
+        Junction(Path.Combine(folder, "link"), outside);
+        var registry = Path.Combine(_dir, "photos.json");
+        File.WriteAllText(registry, System.Text.Json.JsonSerializer.Serialize(
+            new Dictionary<string, PhotoService.Source> { [Id] = new(folder, null, "frame", DateTimeOffset.UtcNow) }, JsonOptions.Default));
+        var photos = new PhotoService(registry);
+        var pictures = new RemotePictures(new RemotePictures.Sources { PhotoList = photos.Handed });
+
+        Assert.Equal("image/png", pictures.TryRead("photos", Id + "/Strand.png")?.ContentType);
+        Assert.NotNull(pictures.TryRead("photos", Id + "/Sommer%202024/Berg.png"));
+        foreach (var key in new[] { "/link/geheim.png", "/a/b/c/tief.png", "/Sommer%202024/../Strand.png", "/SOMMER~1/Berg.png", "/strand.png",
+                     "/Strand.png::$DATA", "/Strand.png%3A%3A%24DATA", "/Sommer 2024/Berg.png", "/Sommer%2B2024/Berg.png", "/..%2F..%2Foutside%2Fgeheim.png" })
+            Assert.Null(pictures.TryRead("photos", Id + key));
+        Assert.Null(pictures.TryRead("photos", "ffffffffffffffff/Strand.png"));
+
+        // Through the server, for a device with the Photos data area.
+        Assert.True(_devices.Update(Device(scopes: RemoteScopes.Default | RemoteScopes.Photos)));
+        var server = await Start(pictures: pictures);
+        var cap = (await SignIn(server)).Ready["cap"]!.GetValue<string>();
+        Assert.Equal(200, (await Get(server, $"/m/{cap}/photos/{Id}/Strand.png")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/photos/{Id}/link/geheim.png")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/photos/{Id}/a/b/c/tief.png")).Status);
     }
 
     /* ---------------- WebSocket limits ---------------- */
@@ -572,27 +625,56 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(1009, (int)signedIn.Client.CloseStatus!);
     }
 
-    [Fact]
-    public async Task Seventeenth_connection_is_refused()
+    private Task<int> Refused(RemoteServer server)
     {
-        var server = await Start(signIn: TimeSpan.FromSeconds(30));
-        var clients = new List<Client>();
-        for (var i = 0; i < RemoteServer.MaxConnections; i++) clients.Add((await Challenge(Connect(server))).Client);
+        var socket = new ClientWebSocket();
+        _disposables.Add(socket);
+        socket.Options.CollectHttpResponseDetails = true;
+        socket.Options.SetRequestHeader("Origin", "http://" + HostOf(server));
+        return RefusedStatus(() => socket.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), socket);
+    }
 
-        var seventeenth = new ClientWebSocket();
-        _disposables.Add(seventeenth);
-        seventeenth.Options.CollectHttpResponseDetails = true;
-        seventeenth.Options.SetRequestHeader("Origin", "http://" + HostOf(server));
-        Assert.Equal(503, await RefusedStatus(() => seventeenth.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), seventeenth));
-
-        // A place that becomes free can be used again.
-        await clients[0].Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+    private async Task Eventually(Func<Task> attempt)
+    {
         var watch = Stopwatch.StartNew();
         while (true)
         {
-            try { await Challenge(Connect(server)); break; }
+            try { await attempt(); return; }
             catch (WebSocketException) when (watch.Elapsed < Patience) { await Task.Delay(50); }
         }
+    }
+
+    [Fact]
+    public async Task Seventeenth_connection_is_refused()
+    {
+        // 16 signed-in sessions: eight devices with two each.
+        var ids = Enumerable.Range(0, 8).Select(i => $"dev-{(char)('B' + i)}AAAAAAAAAAAAAAAAAAA").ToList();
+        foreach (var id in ids) _devices.Add(Device() with { Id = id });
+        var server = await Start();
+        var sessions = new List<SignedIn>();
+        foreach (var id in ids) { sessions.Add(await SignIn(server, device: id)); sessions.Add(await SignIn(server, device: id)); }
+        Assert.Equal(RemoteServer.MaxConnections, _hub.Count);
+
+        Assert.Equal(503, await Refused(server));
+
+        // A place that becomes free can be used again.
+        await sessions[0].Client.Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await Eventually(() => Challenge(Connect(server)));
+    }
+
+    [Fact]
+    public async Task Ninth_connection_not_signed_in_is_refused()
+    {
+        var server = await Start(signIn: TimeSpan.FromSeconds(30));
+        var waiting = new List<Client>();
+        for (var i = 0; i < RemoteServer.MaxUnsignedConnections; i++) waiting.Add((await Challenge(Connect(server))).Client);
+        Assert.Equal(503, await Refused(server));
+
+        // A device that signs in gives its place back: strangers cannot keep the paired devices out.
+        await waiting[0].Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await Eventually(async () => await SignIn(server));
+        await Eventually(() => Challenge(Connect(server)));
+        Assert.Equal(503, await Refused(server));
     }
 
     [Fact]
@@ -615,6 +697,50 @@ public sealed class RemoteServerTests : IAsyncDisposable
         for (var i = 0; i < RemoteServer.FrameBurst + 20; i++) await signedIn.Client.Send(new JsonObject { ["t"] = "ping" });
         await signedIn.Client.UntilClosed();
         Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)signedIn.Client.CloseStatus!);
+    }
+
+    [Fact]
+    public async Task Commands_over_the_rate_are_dropped_then_4429()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        // A page start's burst runs completely.
+        for (var i = 0; i < RemoteServer.CommandBurst; i++) await signedIn.Command("b" + i, "media.apps");
+        for (var i = 0; i < RemoteServer.CommandBurst; i++) Assert.Null((await signedIn.Client.Next())!["error"]);
+        var watch = Stopwatch.StartNew();
+        // Then, within the frame limit but far over 20 commands per second, the rest is dropped and lasting load closes.
+        for (var i = 0; i < RemoteServer.DropsToClose + 10; i++) await signedIn.Command("c" + i, "media.apps");
+        await signedIn.Client.UntilClosed();
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)signedIn.Client.CloseStatus!);
+        // At most what the rate refilled meanwhile ran in addition.
+        var refilled = (int)Math.Ceiling(watch.Elapsed.TotalSeconds * RemoteServer.CommandsPerSecond) + 15;
+        Assert.InRange(HostCalls("media.apps"), RemoteServer.CommandBurst, RemoteServer.CommandBurst + refilled);
+    }
+
+    [Fact]
+    public async Task Unreadable_device_list_during_a_command_closes_1011()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        // RemoteDeviceStore throws this while its file cannot be read (another program holds it).
+        server.FindDevice = _ => throw new InvalidOperationException("Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.");
+        await signedIn.Command("c1", "media.apps");
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.InternalServerError, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+        Assert.Single(_devices.All);
+    }
+
+    [Fact]
+    public async Task Failing_request_is_500_with_security_headers()
+    {
+        var pictures = new RemotePictures(new RemotePictures.Sources { Cover = _ => throw new InvalidOperationException("broken store") });
+        var server = await Start(pictures: pictures);
+        var cap = (await SignIn(server)).Ready["cap"]!.GetValue<string>();
+        var response = await Get(server, $"/m/{cap}/cover/{CoverKey}");
+        Assert.Equal(500, response.Status);
+        AssertSecurityHeaders(response, HostOf(server));
+        Assert.DoesNotContain("broken", response.Body);
     }
 
     /* ---------------- sign-in and commands ---------------- */
