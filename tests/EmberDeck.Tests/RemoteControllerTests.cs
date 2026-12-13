@@ -520,20 +520,73 @@ public sealed class RemoteControllerTests : IDisposable
     }
 
     [Fact]
-    public void Ending_EmberDeck_removes_every_session_with_its_leases_at_once()
+    public async Task Ending_EmberDeck_removes_every_session_with_its_leases_at_once()
     {
-        // EmberDeck closes: the server's stop is under way (sessions closing), and the window removes every session with
-        // its leases before its services go, so no later removal reaches a disposed service.
-        var first = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA"), new Link());
-        var second = Connect(Pair("dev-BBBBBBBBBBBBBBBBBBBB"), new Link());
+        // EmberDeck closes: the server's stop may be under way (one session closing already) or skipped (Windows signing
+        // out, the uninstaller). The window removes every session with its leases before its services go, so no later
+        // removal reaches a disposed service – and every device still gets bye "stopped" and 4503, not a plain 1000.
+        var firstLink = new Link();
+        var secondLink = new Link();
+        var first = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA"), firstLink);
+        var second = Connect(Pair("dev-BBBBBBBBBBBBBBBBBBBB"), secondLink);
         _demand.Set(Holders.Remote(first.SessionId), "sensors", true);
         _demand.Set(Holders.Remote(second.SessionId), "storage", true);
-        first.End(new JsonObject { ["t"] = "bye", ["reason"] = "stopped" }, RemoteCloseCodes.Shutdown);
+        first.End(new JsonObject { ["t"] = "bye", ["reason"] = "update" }, RemoteCloseCodes.Shutdown);
         _hub.RemoveAll();
         Assert.True(first.IsClosed && second.IsClosed);
         Assert.Empty(_hub.Sessions);
         Assert.False(_demand.Active("sensors") || _demand.Active("storage"));
         Assert.False(_hub.Remove(second)); // a removal that arrives later finds nothing
+        Assert.Equal(RemoteCloseCodes.Shutdown, await first.Closed.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(RemoteCloseCodes.Shutdown, await second.Closed.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Contains(secondLink.Log, l => l.Contains("\"bye\"", StringComparison.Ordinal) && l.Contains("\"stopped\"", StringComparison.Ordinal));
+        // The first close counts: the session that was told "update" keeps that.
+        Assert.Contains(firstLink.Log, l => l.Contains("\"update\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(firstLink.Log, l => l.Contains("\"stopped\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task After_an_allowed_pairing_the_status_goes_out_again_once_the_device_is_stored()
+    {
+        // The server stores the device only after the PC's answer: the status follows once the list has it.
+        var controller = Controller();
+        var seen = new List<int>();
+        controller.Changed += () => { lock (seen) seen.Add(_devices.All.Count); };
+        controller.PairingConfirmed();
+        await Task.Delay(150);
+        Pair("dev-NEWDEVICEAAAAAAAAAAAA");
+        await Eventually(() => { lock (seen) return seen.Contains(1); }, "status with the stored device");
+        lock (seen) Assert.Equal(0, seen[0]); // the first one went out before (the hint about a new address is answered)
+    }
+
+    [Fact]
+    public async Task The_lazy_server_never_holds_up_the_status_while_it_is_built()
+    {
+        // Building the server (phone page read and compressed) happens on the first start; the status on the UI thread
+        // reads Listening/Binding meanwhile and must not wait for it.
+        using var building = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var host = new BridgeCommands();
+        foreach (var name in RemoteCommandTable.Names) host.Add(name, _ => true);
+        var lazy = new LazyRemoteServer(() =>
+        {
+            building.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return new RemoteServer(_hub, RemoteCommandTable.Build(host, () => _profile, new RemoteHostHooks
+            {
+                Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase,
+                Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
+            }), _devices, step => step(), RemoteStatic.Empty, new RemotePictures(new RemotePictures.Sources()));
+        });
+        var start = Task.Run(() => lazy.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.True(building.Wait(TimeSpan.FromSeconds(5)));
+        var watch = Stopwatch.StartNew();
+        Assert.False(lazy.Listening);
+        Assert.Null(lazy.Binding);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), "the status waited for the build");
+        release.Set();
+        try { Assert.Equal(RemoteStartResult.Ok, await start); }
+        finally { await lazy.StopAsync("stopped"); }
     }
 
     [Fact]

@@ -131,11 +131,20 @@ public partial class MainWindow
     private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }
     /// <summary>Setting "Auch in der Taskleiste anzeigen" (default off): EmberDeck lives in the notification area.</summary>
     private bool TaskbarButton => _profile?["settings"]?["taskbarButton"]?.GetValue<bool>() == true;
-    private bool DeckHidden => !IsVisible || WindowState == WindowState.Minimized;
+    /// <summary>Not to be seen: hidden, minimised, or still in a hidden start (shown, but outside every screen).</summary>
+    private bool DeckHidden => !IsVisible || WindowState == WindowState.Minimized || _hiddenStart.Active;
     /// <summary>Without a taskbar button a minimised window would shrink to a small bar above the taskbar, so it is
     /// hidden instead; the notification-area icon, the hotkey or starting EmberDeck again bring it back.</summary>
     private void HideDeck() { if (TaskbarButton) WindowState = WindowState.Minimized; else Hide(); }
-    private void Reveal() { if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; }
+    /// <summary>Shows the deck. During a hidden start (window outside every screen) that ends the hidden start: the window
+    /// takes its normal place and its taskbar button (RestoreDisplay then puts it onto its panel), and the hide planned for
+    /// when the browser runs is off.</summary>
+    private void Reveal()
+    {
+        if (_hiddenStart.EndByShow()) TakeNormalPlace();
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+    }
     private bool _started, _displayOff, _deckWasHidden, _pacedHidden;
     private IntPtr _displayPower;
     /// <summary>Hidden deck (notification area, minimised) or screens Windows turned off: the update runs every 10 s and
@@ -183,14 +192,14 @@ public partial class MainWindow
         ShowActivated = activate; Reveal(); RestoreDisplay();
         if (activate) Activate();
     }
-    private bool _startHidden;
+    private readonly HiddenStart _hiddenStart = new();
     /// <summary>Autostart for phones and tablets ("Mit Windows starten (unsichtbar im Infobereich)"): the window is created
     /// and loaded like any other (interface, updates, server) without appearing – outside every screen, without
-    /// activation or taskbar button – and hides as soon as its embedded browser runs. The notification-area icon, the
-    /// hotkey or starting EmberDeck again show it.</summary>
+    /// activation or taskbar button – and hides as soon as its embedded browser runs, unless it was shown in between
+    /// (<see cref="Reveal"/>). The notification-area icon, the hotkey or starting EmberDeck again show it.</summary>
     public void ShowHidden()
     {
-        _startHidden = true;
+        _hiddenStart.Begin();
         // "both" without its panel: no notice at every sign-in, and the panel counts as missing, so the first
         // RestoreDisplay that finds it (at once or after a display change) takes the way back and shows the deck there.
         _missingPanelNoticed = true;
@@ -201,12 +210,17 @@ public partial class MainWindow
         Show();
     }
     /// <summary>After <see cref="ShowHidden"/>, once the embedded browser runs (InitializeAsync): hide, then take the
-    /// normal place in the middle of the main screen for when it is shown.</summary>
+    /// normal place for when it is shown. Nothing when the deck was shown in between (the hidden start is over).</summary>
     private void HideAfterHiddenStart()
     {
-        if (!_startHidden) return;
-        _startHidden = false;
+        if (!_hiddenStart.EndByBrowser()) return;
         Hide();
+        TakeNormalPlace();
+    }
+    /// <summary>The end of a hidden start: the taskbar button as set, the window in the middle of the main screen (a panel
+    /// deck is then placed full screen by RestoreDisplay).</summary>
+    private void TakeNormalPlace()
+    {
         ShowInTaskbar = TaskbarButton;
         var area = SystemParameters.WorkArea;
         Left = area.Left + Math.Max(0, (area.Width - Width) / 2); Top = area.Top + Math.Max(0, (area.Height - Height) / 2);

@@ -123,13 +123,19 @@ public sealed class RemoteHub
         return true;
     }
 
-    /// <summary>EmberDeck ends (UI thread, before its services are disposed): every session, closing ones included, is
-    /// closed and forgotten with its leases now, so a removal that arrives later finds nothing to release.</summary>
+    /// <summary>EmberDeck ends (UI thread, before its services are disposed): every session gets <c>bye</c> "stopped" and
+    /// the close 4503 (unless it is closing already – the first close counts), and is forgotten with its leases now, so a
+    /// removal that arrives later finds nothing to release. So also on the ways out that skip the server's own stop
+    /// (Windows signing out, the uninstaller, no interface) a device learns that EmberDeck stopped.</summary>
     public void RemoveAll()
     {
         RemoteSession[] all;
         lock (_gate) all = [.. _sessions];
-        foreach (var session in all) Remove(session);
+        foreach (var session in all)
+        {
+            session.End(Bye("stopped"), RemoteCloseCodes.Shutdown);
+            Remove(session);
+        }
     }
 
     /// <summary>Ends every lease of the session (demand topics, audio spectrum, ping, Home Assistant interest) at once; the

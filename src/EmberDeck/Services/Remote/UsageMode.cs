@@ -62,3 +62,36 @@ public static class UsageMode
         _ => startHidden ? StartMode.Hidden : StartMode.Window,
     };
 }
+
+/// <summary>
+/// The hidden autostart (MainWindow.ShowHidden): the window loads outside every screen and hides once its embedded browser
+/// runs – unless the deck was shown in between (notification-area icon, hotkey, a second start, its panel found after a
+/// display change). Then the hidden start is over at once: the window stays shown, takes its normal place (RestoreDisplay
+/// puts it onto its panel) and the later "browser runs" hides nothing. Each of the two ends only once.
+/// </summary>
+public sealed class HiddenStart
+{
+    private bool _active;
+
+    /// <summary>The hidden start is still on (the window is outside every screen, without taskbar button).</summary>
+    public bool Active => _active;
+
+    public void Begin() => _active = true;
+
+    /// <summary>The deck is shown explicitly: true when that ends a hidden start (the window then takes its normal place
+    /// and gets its taskbar button back).</summary>
+    public bool EndByShow()
+    {
+        var was = _active;
+        _active = false;
+        return was;
+    }
+
+    /// <summary>The embedded browser runs: true when the window must hide now (the deck was not shown in between).</summary>
+    public bool EndByBrowser()
+    {
+        var was = _active;
+        _active = false;
+        return was;
+    }
+}

@@ -176,6 +176,105 @@ public sealed class UsageModeTests
         Assert.True(UsageMode.PanelFullscreen(RemoteUsage.Both, fullscreenSetting: true));
     }
 
+    /// <summary>The deck window through a hidden start, step for step as MainWindow does it (ShowHidden, Reveal,
+    /// RestoreDisplay's way back, DeckHidden/ToggleWindow, HideAfterHiddenStart), with the shared HiddenStart decisions.</summary>
+    private sealed class DeckModel(bool panelFullscreen)
+    {
+        private readonly HiddenStart _hidden = new();
+        private bool _panelMissing;
+        public bool Visible { get; private set; }
+        public bool OffScreen { get; private set; }
+        public bool OnPanel { get; private set; }
+        public bool TaskbarButton { get; private set; } = true;
+        public int Hides { get; private set; }
+
+        public void ShowHidden() { _hidden.Begin(); _panelMissing = panelFullscreen; TaskbarButton = false; OffScreen = true; Visible = true; }
+        private bool DeckHidden => !Visible || _hidden.Active;
+        private void Reveal() { if (_hidden.EndByShow()) { TaskbarButton = true; OffScreen = false; } Visible = true; }
+        private void Hide() { Visible = false; Hides++; }
+        /// <summary>RestoreDisplay with the panel there or not.</summary>
+        public void RestoreDisplay(bool panelThere)
+        {
+            if (!panelFullscreen) return;
+            if (!panelThere) { if (!_panelMissing) { _panelMissing = true; Hide(); } return; }
+            if (_panelMissing) { _panelMissing = false; Reveal(); }
+            OnPanel = true; OffScreen = false;
+        }
+        public void ShowDeck() { Reveal(); RestoreDisplay(panelThere: OnPanel || panelFullscreen); }
+        public void ToggleWindow() { if (DeckHidden) ShowDeck(); else Hide(); }
+        public void BrowserRuns() { if (_hidden.EndByBrowser()) { Hide(); OffScreen = false; TaskbarButton = true; } }
+    }
+
+    [Fact]
+    public void Hidden_start_ends_when_the_panel_appears_while_the_browser_is_set_up()
+    {
+        // "both", started hidden: the panel appears during the WebView set-up (DisplayChanged → RestoreDisplay). The deck
+        // goes onto it and stays there – the later "browser runs" hides nothing (before, it hid the deck again).
+        var deck = new DeckModel(panelFullscreen: true);
+        deck.ShowHidden();
+        deck.RestoreDisplay(panelThere: false);   // the App's check came too early; still nothing
+        Assert.True(deck.OffScreen);
+        deck.RestoreDisplay(panelThere: true);    // DisplayChanged: the panel is there
+        deck.BrowserRuns();
+        deck.RestoreDisplay(panelThere: true);    // InitializeAsync
+        Assert.True(deck.Visible && deck.OnPanel && deck.TaskbarButton);
+        Assert.Equal(0, deck.Hides);
+
+        // Without a panel in between, the hidden start hides once the browser runs, and a later panel shows the deck.
+        var late = new DeckModel(panelFullscreen: true);
+        late.ShowHidden();
+        late.BrowserRuns();
+        late.RestoreDisplay(panelThere: false);
+        Assert.False(late.Visible);
+        late.RestoreDisplay(panelThere: true);
+        Assert.True(late.Visible && late.OnPanel);
+    }
+
+    [Fact]
+    public void Hidden_start_ends_when_the_deck_is_shown_while_the_browser_is_set_up()
+    {
+        // "devices", started hidden: a click on the notification-area icon (ToggleWindow), the hotkey or a second start
+        // (ShowDeck) during the WebView set-up shows the deck on screen, and it stays shown.
+        foreach (var show in new Action<DeckModel>[] { d => d.ToggleWindow(), d => d.ShowDeck() })
+        {
+            var deck = new DeckModel(panelFullscreen: false);
+            deck.ShowHidden();
+            show(deck);
+            Assert.True(deck.Visible && !deck.OffScreen && deck.TaskbarButton);
+            deck.BrowserRuns();
+            Assert.True(deck.Visible);
+            Assert.Equal(0, deck.Hides);
+        }
+        // Not shown in between: hidden once the browser runs.
+        var quiet = new DeckModel(panelFullscreen: false);
+        quiet.ShowHidden();
+        quiet.BrowserRuns();
+        Assert.False(quiet.Visible);
+        Assert.Equal(1, quiet.Hides);
+
+        // MainWindow uses exactly these decisions.
+        var window = Repository.Read("src/EmberDeck/MainWindow.Window.cs").Replace("\r\n", "\n");
+        var reveal = window[window.IndexOf("private void Reveal()", StringComparison.Ordinal)..];
+        reveal = reveal[..reveal.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("if (_hiddenStart.EndByShow()) TakeNormalPlace();", reveal, StringComparison.Ordinal);
+        Assert.Contains("private bool DeckHidden => !IsVisible || WindowState == WindowState.Minimized || _hiddenStart.Active;", window, StringComparison.Ordinal);
+        var hide = window[window.IndexOf("private void HideAfterHiddenStart()", StringComparison.Ordinal)..];
+        hide = hide[..hide.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("if (!_hiddenStart.EndByBrowser()) return;", hide, StringComparison.Ordinal);
+        Assert.Contains("_hiddenStart.Begin();", window, StringComparison.Ordinal);
+        Assert.Contains("public void ShowDeck(bool activate)\n    {\n        ShowActivated = activate; Reveal(); RestoreDisplay();", window, StringComparison.Ordinal);
+        Assert.Contains("private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }", window, StringComparison.Ordinal);
+
+        // The shared decision itself: each end only once.
+        var start = new HiddenStart();
+        Assert.False(start.EndByShow());
+        start.Begin();
+        Assert.True(start.Active);
+        Assert.True(start.EndByShow());
+        Assert.False(start.EndByBrowser());
+        Assert.False(start.Active);
+    }
+
     [Fact]
     public void Tray_has_remote_entries()
     {
@@ -247,7 +346,7 @@ public sealed class UsageModeTests
         // session with its leases before the services go, and never blocks.
         Assert.Contains("BeginRemoteStop(); // the devices get their bye while the interface saves", main, StringComparison.Ordinal);
         Assert.Contains("private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); if (!_closed) Close(); }", main, StringComparison.Ordinal);
-        Assert.Contains("EndRemote(); // every device gets bye \"stopped\" before the services below go", main, StringComparison.Ordinal);
+        Assert.Contains("EndRemote(); // every session gets bye \"stopped\" and is removed with its leases before the services below go", main, StringComparison.Ordinal);
         var end = main[main.IndexOf("private void EndRemote()", StringComparison.Ordinal)..];
         end = end[..end.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("_remoteHub.RemoveAll();", end, StringComparison.Ordinal);
