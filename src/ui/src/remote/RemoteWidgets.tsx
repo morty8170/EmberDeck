@@ -1,0 +1,76 @@
+// What a phone or tablet draws in place of a widget (WidgetGateContext in widgetContext.ts): the widget itself when it
+// is live on devices and its data area is shared, otherwise a calm surface that says why, never an empty or invented
+// widget. The agents' widget shows status and counts only, which is all a device gets.
+import type { ReactNode } from "react";
+import { Bot, LockKeyhole, Monitor } from "lucide-react";
+import { useSnapshot, useSnapshotOf } from "../DeckContext";
+import { DiscordLogo } from "../DeckIcons";
+import { useDemand } from "../featureHooks";
+import { VoiceGrid } from "../widgets/Discord";
+import { t } from "../i18n";
+import type { AgentState, Widget } from "../types";
+import { useRefusal, type Refusal } from "../widgetContext";
+import type { AgentCounts } from "./deviceData";
+import { widgetAvailability } from "./remoteSupport";
+import { useLinkState } from "./useLink";
+
+export function RemotePlaceholder({ kind }: { kind: Refusal }) {
+  const Icon = kind === "pc-only" ? Monitor : LockKeyhole;
+  return <div className="remote-placeholder" data-kind={kind} role="note">
+    <Icon size={26} strokeWidth={1.4} aria-hidden="true" />
+    <span>{kind === "pc-only" ? t("Auf dem PC verfügbar") : t("Für dieses Gerät nicht freigegeben")}</span>
+  </div>;
+}
+
+/** The gate for every widget on the phone page. */
+export function RemoteGate({ widget, children }: { widget: Widget; children: ReactNode }) {
+  const link = useLinkState();
+  const refusal = useRefusal(widget.id);
+  const shown = refusal ?? widgetAvailability(widget, link?.scopes ?? null);
+  if (shown !== "live") return <RemotePlaceholder kind={shown} />;
+  if (widget.kind === "agents") return <AgentStatus widget={widget} />;
+  if (widget.kind === "discord") return <DiscordCall />;
+  return children;
+}
+
+/** Who is in the Discord call, read-only: muting, channels and servers stay on the PC. */
+function DiscordCall() {
+  useDemand("discord");
+  const { discord, discordSpeaking } = useSnapshotOf("discord", "discordSpeaking");
+  const members = discord?.voice?.voice_states ?? [];
+  const inCall = !!discord?.ready && !!discord.voice?.id;
+  return <div className="remote-discord discord-panel compact">
+    <div className="discord-profile"><div className="discord-avatar"><DiscordLogo size={26} /></div>
+      <div><strong>{inCall ? discord.voice!.name : t("Kein Gespräch aktiv")}</strong>
+        {inCall && <span>{t("{length} im Sprachkanal", { length: members.length })}</span>}</div></div>
+    {inCall && <div className="discord-room"><VoiceGrid members={members} speaking={discordSpeaking ?? []} self={discord.user?.id} fit /></div>}
+  </div>;
+}
+
+const activeStates = new Set(["starting", "running", "waiting"]);
+/** Counts of an agent: from the device's reduced state, or (in the preview) from the sessions the panel has. */
+export function agentCounts(state: AgentState & Partial<AgentCounts>) {
+  const sessions = state.sessions ?? [];
+  return {
+    sessions: state.sessionCount ?? sessions.length,
+    active: state.activeCount ?? sessions.filter((s) => activeStates.has(s.status)).length,
+    waiting: state.waitingCount ?? sessions.filter((s) => s.status === "waiting").length,
+  };
+}
+
+function AgentStatus({ widget }: { widget: Widget }) {
+  useDemand("agents");
+  const provider = widget.config.agent ?? "codex";
+  const state = useSnapshot((s) => s[provider]) as AgentState & Partial<AgentCounts>;
+  const counts = agentCounts(state);
+  return <div className="remote-agent" data-waiting={counts.waiting > 0 || undefined}>
+    <Bot size={30} strokeWidth={1.4} aria-hidden="true" />
+    <strong>{provider === "claude" ? "Claude Code" : "Codex"}</strong>
+    <span>{t(state.status)}</span>
+    <dl>
+      <div><dt>{t("Sitzungen")}</dt><dd>{counts.sessions}</dd></div>
+      <div><dt>{t("Aktiv")}</dt><dd>{counts.active}</dd></div>
+      <div><dt>{t("Warten auf dich")}</dt><dd>{counts.waiting}</dd></div>
+    </dl>
+  </div>;
+}

@@ -11,6 +11,7 @@ import { DiscordVolumes } from "../DiscordVolume";
 import type { DiscordVoiceMember } from "../types";
 import type { DiscordVoiceAction } from "../commands";
 import { t } from "../i18n";
+import { hostRole } from "../transport";
 
 export type RecentChannel = { id: string; name: string; guildId: string; guildName: string };
 const recentKey = "emberdeck-discord-recent";
@@ -100,7 +101,8 @@ export function DiscordServerIcon({ size = 24 }: { size?: number }) {
   const [icon, setIcon] = useState<string | null>(null);
   useEffect(() => {
     setIcon(null);
-    if (!guild) return;
+    // Server logos come from the PC's Discord connection; a phone or the preview shows the Discord logo.
+    if (!guild || hostRole() !== "panel") return;
     let live = true;
     void run("discord.action", { action: "servers" })
       .then((data) => { if (live) setIcon(data?.guilds?.find((g) => g.id === guild)?.icon ?? null); });

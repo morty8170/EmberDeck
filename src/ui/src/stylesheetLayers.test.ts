@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest";
 import { cssRules, deadDeclarations } from "./test/cssRules";
 import { readStyle, styleFiles } from "./test/styles";
 
-/** !important declarations at the last consolidation; a new one needs a reason (and this number raised with it). */
-const IMPORTANT_LIMIT = 68;
+/** !important declarations at the last consolidation; a new one needs a reason (and this number raised with it).
+ * 68 → 71: the -webkit-backdrop-filter twins of the reduced-transparency and forced-colours overrides (glass.css), which
+ * Safari before 18 on iPhone and iPad reads instead of backdrop-filter. */
+const IMPORTANT_LIMIT = 71;
 const files = styleFiles();
 const rules = files.flatMap((file) => cssRules(readStyle(file), file));
 

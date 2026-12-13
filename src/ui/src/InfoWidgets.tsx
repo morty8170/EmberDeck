@@ -11,6 +11,8 @@ import { localWritesAllowed } from "./localWrites";
 import { useElementSize, useMinuteTick, useStoredState, useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
+import { hostRole } from "./transport";
+import { useWidgetArgs } from "./widgetContext";
 
 /* ===================================== News ===================================== */
 type NewsItem = { id: string; feedId: string; title: string; link?: string | null; summary?: string | null; image?: string | null; imagePending?: boolean; published: number };
@@ -33,6 +35,7 @@ export function useOpenLink() {
 
 export function NewsWidget({ widget }: { widget: Widget }) {
   const { run } = useDeckActions();
+  const deviceArgs = useWidgetArgs();
   useMinuteTick();
   const open = useOpenLink();
   const c = widget.config;
@@ -55,12 +58,13 @@ export function NewsWidget({ widget }: { widget: Widget }) {
     setLoading(true);
     let result: NewsResult | undefined;
     try {
-      result = await run("feeds.read", { feeds: feeds.map((f) => ({ id: f.id, url: f.url })), refresh, images, force });
+      result = await run("feeds.read", deviceArgs({ feeds: feeds.map((f) => ({ id: f.id, url: f.url })), refresh, images, force }));
       if (result) setData(result);
     } finally { setLoading(false); }
-    // Headlines show at once; pictures the host does not know yet follow in a second step.
-    const pending = (result?.items ?? []).filter((i) => i.imagePending).slice(0, 60).map((i) => i.id);
-    if (pending.length) {
+    // Headlines show at once; pictures the host does not know yet follow in a second step (a phone asks for at most 50;
+    // the preview shows the pictures the host already has).
+    const pending = (result?.items ?? []).filter((i) => i.imagePending).slice(0, hostRole() === "remote" ? 50 : 60).map((i) => i.id);
+    if (pending.length && hostRole() !== "preview") {
       const pictures = await run("feeds.images", { ids: pending });
       if (pictures) setData((current) => current ? { ...current, items: withImages(current.items, pictures) } : current);
     }
@@ -167,6 +171,7 @@ function Spark({ points, up }: { points: number[]; up: boolean }) {
 
 export function MarketsWidget({ widget }: { widget: Widget }) {
   const { run } = useDeckActions();
+  const deviceArgs = useWidgetArgs();
   const c = widget.config;
   const symbols = c.marketSymbols ?? [];
   const currency = c.marketCurrency ?? "EUR";
@@ -182,7 +187,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
     if (!symbols.length) return;
     let live = true;
     // Every 5 minutes, quiet: the card shows a failure itself instead of a message each time.
-    const load = () => void run("markets.quotes", { symbols: symbols.map((s) => ({ kind: s.kind, symbol: s.symbol })), currency, range }, { quiet: true })
+    const load = () => void run("markets.quotes", deviceArgs({ symbols: symbols.map((s) => ({ kind: s.kind, symbol: s.symbol })), currency, range }), { quiet: true })
       .then((r) => { if (!live) return; setFailed(!r); if (r) setData(r); });
     const stop = startPolling(load, 300_000);
     return () => { live = false; stop(); };
@@ -196,7 +201,8 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
       const q = data.quotes.find((x) => x.kind === s.kind && x.symbol === s.symbol);
       if (q?.price == null) continue;
       const hit = s.above != null && q.price >= s.above ? "above" : s.below != null && q.price <= s.below ? "below" : null;
-      if (!hit) continue;
+      // The notice is the PC's (notification centre); a phone or the preview only shows the prices.
+      if (!hit || hostRole() !== "panel") continue;
       const id = `market-${s.kind}-${s.symbol}-${hit}-${day}`;
       if (!claimMarketAlert(id)) continue;
       void run("notification.add", { id, source: "Kurse", title: t("Kurswarnung: {name}", { name: s.name ?? s.symbol }),

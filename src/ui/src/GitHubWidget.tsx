@@ -10,7 +10,7 @@ import { useDeckActions, useDeckStatus } from "./DeckContext";
 import { ConfirmActions, Dialog } from "./dialogs";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
-import type { GitHubDetailPart, ResultOf } from "./commands";
+import type { CommandArgs, GitHubDetailPart, ResultOf } from "./commands";
 import { defaultGithubParts } from "./FeatureSettings";
 import { sparkline, type GithubPart } from "./featureConfig";
 import { useElementSize, useMinuteTick } from "./featureHooks";
@@ -19,6 +19,8 @@ import { ReposSetup } from "./WidgetSetup";
 import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
 import { appRepository } from "./appRepository";
+import { hostRole } from "./transport";
+import { useWidgetArgs } from "./widgetContext";
 
 type Run = { name?: string; status?: string; conclusion?: string | null; branch?: string; at?: number; url?: string };
 export type RepoSummary = {
@@ -46,6 +48,7 @@ const runLabel = (run?: Run | null) => !run ? "" : run.status !== "completed" ? 
 
 function useRepos(widget: Widget) {
   const { run } = useDeckActions();
+  const deviceArgs = useWidgetArgs();
   useMinuteTick();
   const repos = widget.config.githubRepos ?? [];
   const refresh = widget.config.githubRefresh ?? 15;
@@ -54,7 +57,7 @@ function useRepos(widget: Widget) {
   const load = async (force = false) => {
     if (!repos.length) return;
     setLoading(true);
-    try { const r = await run("github.repos", { repos, refresh, force }); if (r) setData(r); }
+    try { const r = await run("github.repos", deviceArgs({ repos, refresh, force })); if (r) setData(r); }
     finally { setLoading(false); }
   };
   const key = repos.join(",");
@@ -158,22 +161,25 @@ export type ReleaseRow = { tag?: string; name?: string; date?: number; prereleas
 type DetailAnswer<P extends GitHubDetailPart> = ResultOf<"github.details", { repo: string; part: P }>;
 function useDetail<P extends GitHubDetailPart>(repo: string, part: P, active: boolean) {
   const { run } = useDeckActions();
+  const deviceArgs = useWidgetArgs();
   useMinuteTick();
   const [data, setData] = useState<DetailAnswer<P> | null>(null);
   useEffect(() => {
     if (!active || data) return;
     let live = true;
     // `part` is one value here, the map's answer for it (TypeScript cannot narrow the generic answer by itself).
-    void run("github.details", { repo, part }).then((r) => { if (live) setData((r ?? { items: [], error: t("GitHub ist nicht erreichbar.") }) as DetailAnswer<P>); });
+    void run("github.details", deviceArgs({ repo, part } as CommandArgs<"github.details">, ["repo", "part"])).then((r) => { if (live) setData((r ?? { items: [], error: t("GitHub ist nicht erreichbar.") }) as DetailAnswer<P>); });
     return () => { live = false; };
-  }, [active, repo, part, run, data]);
+  }, [active, repo, part, run, data, deviceArgs]);
   return data;
 }
 
 function RepoDetail({ summary, authenticated, onClose }: { summary: RepoSummary; authenticated: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("overview");
   const open = useOpenLink();
-  const tabs: [Tab, string][] = [["overview", t("Übersicht")], ["issues", t("Issues")], ["pulls", t("Pull Requests")], ["runs", t("Builds")], ["releases", t("Releases")], ["new", t("Neu melden")]];
+  const all: [Tab, string][] = [["overview", t("Übersicht")], ["issues", t("Issues")], ["pulls", t("Pull Requests")], ["runs", t("Builds")], ["releases", t("Releases")], ["new", t("Neu melden")]];
+  // Writing an issue stays on the PC: a phone only reads.
+  const tabs = hostRole() === "remote" ? all.filter(([id]) => id !== "new") : all;
   return <Dialog wide title={summary.name ?? summary.repo} subtitle={summary.repo} icon={summary.avatar ? <img src={summary.avatar} alt="" className="gh-dialog-avatar" /> : <GitBranch size={22} />} onClose={onClose}>
     <div className="settings-strip" role="tablist" aria-label={t("Bereiche")}>
       {tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}
@@ -190,6 +196,7 @@ function RepoDetail({ summary, authenticated, onClose }: { summary: RepoSummary;
 
 function Overview({ summary }: { summary: RepoSummary }) {
   const { run } = useDeckActions();
+  const deviceArgs = useWidgetArgs();
   const [stars, setStars] = useState<{ complete: boolean; reason?: string; points?: { date: string; stars: number }[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const local = summary.history?.points ?? [];
@@ -210,7 +217,7 @@ function Overview({ summary }: { summary: RepoSummary }) {
     <h3>{t("Sterne im Verlauf")}</h3>
     {starPoints.filter((p) => Number.isFinite(p.stars)).length > 1 ? <HistoryChart points={starPoints} /> : <p className="muted">{t("Noch zu wenige Messpunkte.")}</p>}
     <p className="muted">{stars?.complete ? t("Vollständiger Verlauf aus den Daten von GitHub.") : t("Erfasst von EmberDeck seit {date}. Ältere Werte liefert GitHub für Downloads nicht.", { date: summary.history?.since ?? "—" })}</p>
-    {!stars && <button className="secondary-button" disabled={busy} onClick={async () => { setBusy(true); try { setStars(await run("github.stars", { repo: summary.repo }) ?? null); } finally { setBusy(false); } }}>
+    {!stars && <button className="secondary-button" disabled={busy} onClick={async () => { setBusy(true); try { setStars(await run("github.stars", deviceArgs({ repo: summary.repo }, ["repo"])) ?? null); } finally { setBusy(false); } }}>
       {busy ? <LoaderCircle className="spin" size={16} /> : <Star size={16} />}{t("Vollständigen Sterne-Verlauf laden")}</button>}
     {stars && !stars.complete && stars.reason && <p className="info-box">{t(stars.reason)}</p>}
     <h3>{t("Downloads im Verlauf")}</h3>

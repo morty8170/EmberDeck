@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, FolderOpen, ImagePlus, Images, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeckActions, useProfile } from "./DeckContext";
 import type { Widget } from "./types";
+import { hostRole } from "./transport";
+import { useWidgetArgs } from "./widgetContext";
 import { orderPictures, photoFailureLimit, pictureRetryMs, type Picture, type PhotoSource } from "./featureConfig";
 import { useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
@@ -27,6 +29,7 @@ export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: 
 
 export function PhotoFrame({ widget }: { widget: Widget }) {
   const { run } = useDeckActions();
+  const deviceArgs = useWidgetArgs();
   const profile = useProfile();
   const edit = useWidgetEdit(widget.id);
   const c = widget.config;
@@ -42,7 +45,7 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
   useEffect(() => {
     if (!source) { setListing(null); return; }
     let live = true;
-    const load = () => void run("photos.list", { id: source.id }).then((result) => { if (live) setListing(result ?? { found: false, missing: 0, items: [] }); });
+    const load = () => void run("photos.list", deviceArgs({ id: source.id }, ["id"])).then((result) => { if (live) setListing(result ?? { found: false, missing: 0, items: [] }); });
     load();
     // New pictures in the folder show up without a restart.
     const timer = window.setInterval(load, 600_000);
@@ -79,7 +82,8 @@ export function PhotoFrame({ widget }: { widget: Widget }) {
     next.src = pictures[(index + 1) % pictures.length].url;
   }, [index, pictures, failures]);
   useEffect(() => {
-    if (!c.photoInfo || !current || failures > 0) { setInfo(null); return; }
+    // Date and name of a picture are read on the PC only (a phone and the preview show the picture alone).
+    if (!c.photoInfo || !current || failures > 0 || hostRole() !== "panel") { setInfo(null); return; }
     let live = true;
     void run("photos.info", { url: current.url }).then((result) => { if (live) setInfo(result ?? null); });
     return () => { live = false; };

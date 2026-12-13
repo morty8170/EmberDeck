@@ -344,3 +344,6 @@ export type Events = {
   "discordText": { evt: string; message: DiscordMessage };
 };
 export type EventName = keyof Events;
+
+/** Host → device events: sent only to phones and tablets (RemoteHub) and by the panel to its preview, never by Emit. */
+export interface RemoteEvents { profile: Profile }

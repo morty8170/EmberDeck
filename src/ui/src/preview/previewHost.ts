@@ -122,6 +122,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
         app: config.app as AppInfo, profileError: null, profileRecovered: null, layoutId: config.layoutId,
       };
       reply(id, result);
+      // The page says "Für dieses Gerät nicht freigegeben" for widgets of areas that are off (remote/remoteLink.ts).
+      post({ t: "scopes", scopes: config.scopes });
       return;
     }
     if (!previewReads.has(method)) { reply(id, undefined, msg("In der Vorschau nicht verfügbar.")); return; }
@@ -154,7 +156,7 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       config = next;
       if (!started || disposed) return;
       if (next.profile !== before.profile || next.layoutId !== before.layoutId) post({ event: "profile", data: previewProfile(next.profile, next.layoutId) });
-      if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); }
+      if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post({ t: "scopes", scopes: next.scopes }); }
     },
     dispose() {
       if (disposed) return;

@@ -10,6 +10,8 @@ import { openSettings } from "./SteamFriends";
 import { locale, t } from "./i18n";
 import { filterTracks, playlistNote, playlistPlayArgs, type PlaylistItems } from "./spotifyPlaylist";
 import type { CommandArgs, ResultOf } from "./commands";
+import { hostRole } from "./transport";
+import { useWidgetArgs } from "./widgetContext";
 
 export type Track = { uri?: string; name?: string; artists?: string; album?: string; cover?: string | null; duration?: number };
 export type Playlist = { uri?: string; name?: string; owner?: string; count?: number; cover?: string | null };
@@ -24,20 +26,30 @@ export function setSpotifyStatus(status: SpotifyStatus | null) { known = status;
 /** True when a Spotify account is connected (read once from the host, updated by the integration settings). */
 export function useSpotifyConnected() {
   const { run } = useDeckActions();
+  const deviceArgs = useWidgetArgs();
   const [status, setStatus] = useState(known);
   useEffect(() => {
     listeners.add(setStatus);
-    if (!known) void run("integrations.status").then((r) => { if (r?.spotify) setSpotifyStatus(r.spotify); });
+    // The integrations are the PC's settings: a phone or the preview asks Spotify's player itself (quietly; no answer
+    // just leaves the Spotify extras away).
+    if (!known && hostRole() === "panel") void run("integrations.status").then((r) => { if (r?.spotify) setSpotifyStatus(r.spotify); });
+    else if (!known) void call("spotify.read", deviceArgs({ part: "player" }, ["part"]))
+      // No answer (no Spotify, no media area for this device): the Spotify extras simply stay away.
+      .then((r) => { if (r) setSpotifyStatus({ connected: r.connected !== false, redirectUri: "", signingIn: false }); }).catch(() => undefined);
     return () => { listeners.delete(setStatus); };
-  }, [run]);
+  }, [run, deviceArgs]);
   return !!status?.connected;
 }
+/** spotify.read's arguments: on a phone with the widget's id (widgetContext.ts), part and query kept. */
+const spotifyArgs = <A extends CommandArgs<"spotify.read">>(deviceArgs: ReturnType<typeof useWidgetArgs>, args: A): A =>
+  deviceArgs(args, ["part", "query"] as (keyof A)[]);
 
 /** Heart for the track Spotify is playing right now (add to / remove from liked songs). Shown only with a connected
  * Spotify account while Spotify is the playing app; it checks that Spotify's track is the one on screen. */
 export function SpotifyHeart({ title, className = "", size = 22 }: { title?: string; className?: string; size?: number }) {
   const { run, toast } = useDeckActions();
   const connected = useSpotifyConnected();
+  const deviceArgs = useWidgetArgs();
   const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean | null } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -45,12 +57,12 @@ export function SpotifyHeart({ title, className = "", size = 22 }: { title?: str
     let live = true;
     // Quiet like SpotifyNext: when Spotify does not answer (offline, a pause Spotify asked for), the heart simply goes
     // away instead of a toast every 30 s; errors are shown only for a tap on it. liked: null = Spotify did not say.
-    const load = () => void call("spotify.read", { part: "player" })
+    const load = () => void call("spotify.read", spotifyArgs(deviceArgs, { part: "player" }))
       .then((r) => { if (live) setPlayer(r ?? null); })
       .catch(() => { if (live) setPlayer(null); });
     const stop = startPolling(load, 30_000);
     return () => { live = false; stop(); };
-  }, [connected, title]);
+  }, [connected, title, deviceArgs]);
   const track = player?.track;
   if (!connected || !player || !track?.uri || (title && track.name && track.name.toLowerCase() !== title.toLowerCase())) return null;
   const liked = player.liked;
@@ -73,14 +85,15 @@ export function SpotifyHeart({ title, className = "", size = 22 }: { title?: str
  * away (no error toast every minute); the Spotify library shows the reason. */
 export function SpotifyNext({ title, count = 3 }: { title?: string; count?: number }) {
   const [items, setItems] = useState<Track[] | null>(null);
+  const deviceArgs = useWidgetArgs();
   useEffect(() => {
     let live = true;
-    const load = () => void call("spotify.read", { part: "queue" })
+    const load = () => void call("spotify.read", spotifyArgs(deviceArgs, { part: "queue" }))
       .then((r) => { if (live) setItems(r?.items?.slice(0, count) ?? null); })
       .catch(() => { if (live) setItems(null); });
     const stop = startPolling(load, 60_000);
     return () => { live = false; stop(); };
-  }, [title, count]);
+  }, [title, count, deviceArgs]);
   if (!items?.length) return null;
   return <div className="sp-next" role="group" aria-label={t("Als Nächstes")}>
     <small>{t("Als Nächstes")}</small>
@@ -120,20 +133,21 @@ type PartAnswer<P extends Part> = ResultOf<"spotify.read", { part: P }> & Stale;
 function usePart<P extends Part>(part: P, active: boolean, query = "", stamp = 0) {
   const [data, setData] = useState<PartAnswer<P> | null>(null);
   const [error, setError] = useState("");
+  const deviceArgs = useWidgetArgs();
   useEffect(() => {
     if (!active) return;
     if (part === "search" && !query.trim()) { setData(null); return; }
     let live = true;
     setError("");
     // The real reason (for example Spotify asking for a pause until a certain time) instead of a general text.
-    const timer = window.setTimeout(() => void call("spotify.read", { part, query })
+    const timer = window.setTimeout(() => void call("spotify.read", spotifyArgs(deviceArgs, { part, query }))
       // `part` is one value here, the map's answer for it (TypeScript cannot narrow the generic answer by itself). No
       // connected account comes as a normal empty answer and is shown as the reason, as before.
       .then((r) => { if (!live) return; if (r?.connected === false) { setData(null); setError(t("Spotify ist nicht verbunden.")); } else setData((r as PartAnswer<P> | undefined) ?? null); })
       .catch((e: unknown) => { if (!live) return; setData(null); setError(e instanceof Error && e.message ? t(e.message) : t("Spotify ist gerade nicht erreichbar.")); }),
       part === "search" ? 400 : 0);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [part, active, query, stamp]);
+  }, [part, active, query, stamp, deviceArgs]);
   return { data, error };
 }
 
@@ -156,14 +170,15 @@ function PlaylistView({ playlist, onBack, act, onQueue }: { playlist: Playlist; 
   const [data, setData] = useState<PlaylistItems<Track> | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
+  const deviceArgs = useWidgetArgs();
   useEffect(() => {
     let live = true;
     setData(null); setError(""); setFilter("");
-    void call("spotify.read", { part: "playlist", query: playlist.uri })
+    void call("spotify.read", spotifyArgs(deviceArgs, { part: "playlist", query: playlist.uri }))
       .then((r) => { if (!live) return; if (r?.connected === false) setError(t("Spotify ist nicht verbunden.")); else setData(r ?? null); })
       .catch((e: unknown) => { if (live) setError(e instanceof Error && e.message ? t(e.message) : t("Spotify ist gerade nicht erreichbar.")); });
     return () => { live = false; };
-  }, [playlist.uri]);
+  }, [playlist.uri, deviceArgs]);
   const uri = playlist.uri ?? "";
   const note = playlistNote(data);
   const shown = filterTracks(data?.items ?? [], filter);
@@ -193,14 +208,15 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [stamp, setStamp] = useState(0);
   const [player, setPlayer] = useState<{ track?: Track | null; liked: boolean | null; active: boolean } | null>(null);
+  const deviceArgs = useWidgetArgs();
   useEffect(() => {
     let live = true;
     // Quiet: while Spotify does not answer, the tabs already say why; a message every 15 s would only repeat it.
     // Actions (play, heart) still report their errors.
-    const load = () => void run("spotify.read", { part: "player" }, { quiet: true }).then((r) => { if (live) setPlayer(r ?? null); });
+    const load = () => void run("spotify.read", spotifyArgs(deviceArgs, { part: "player" }), { quiet: true }).then((r) => { if (live) setPlayer(r ?? null); });
     const stop = startPolling(load, 15_000);
     return () => { live = false; stop(); };
-  }, [run, stamp]);
+  }, [run, stamp, deviceArgs]);
   const act = async (args: CommandArgs<"spotify.act">, done?: string) => {
     const result = await run("spotify.act", args);
     if (result !== undefined) { if (done) toast(done); window.setTimeout(() => setStamp((n) => n + 1), 600); }

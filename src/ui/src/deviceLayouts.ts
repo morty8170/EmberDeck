@@ -4,6 +4,8 @@
 // shapes and checked like the panel's pages (profile.ts). The portrait arrangement stays portraitLayout (portrait.ts):
 // it happens where the grid is drawn; this file only returns pages.
 import { modes, type DeviceLayout, type Page, type Profile, type Widget } from "./types";
+// Ids without crypto.randomUUID (it is missing on a phone's page over plain HTTP).
+import { newId } from "./ids";
 
 export const maxDeviceLayouts = 8;
 export const maxDeviceLayoutPages = 12;
@@ -12,7 +14,6 @@ export const minFontScale = 0.7, maxFontScale = 1.4;
 /** Default text scale per form (missing fontScale). */
 export const defaultFontScale = { phone: 0.9, tablet: 1 } as const;
 
-const newId = () => crypto.randomUUID();
 
 /** A new, automatic layout with the defaults; with `from` it starts as a copy of that layout (own pages and widgets get
  * new ids, since ids are unique across the whole profile). */
@@ -41,6 +42,15 @@ export function resolveDeviceLayout(profile: Profile, layout: DeviceLayout): Pag
   const pages = profile.layouts.standard.map((page) => ({ ...page, widgets: page.widgets.filter((w) => !hidden.has(w.id)) }));
   const shown = pages.filter((page) => page.widgets.length);
   return shown.length ? shown : pages.slice(0, 1);
+}
+
+/**
+ * The layout a phone, tablet or preview shows: the host sends only the device's assigned layout (or none, then the
+ * Start dashboard automatically, with the form's defaults). No random id here: the phone's page may run without
+ * crypto.randomUUID (plain HTTP).
+ */
+export function shownDeviceLayout(profile: Profile, form: DeviceLayout["form"]): DeviceLayout {
+  return profile.deviceLayouts?.[0] ?? { id: "", name: "", form, mode: "auto", hidden: [], fontScale: defaultFontScale[form], autoViews: true };
 }
 
 /** Every page of the profile: the panel's pages of every view and the own pages of custom device layouts. For

@@ -3,6 +3,9 @@
 // key stands for a variable part ("Fehler: {0}" matches "Fehler: HTTP 401"); a variable part that is itself a
 // known text is translated as well. New host messages need an entry here (src/i18n.test.ts lists the rules).
 export const enHost: Record<string, string> = {
+  // Phone and tablet display (Services/Remote)
+  "Nur am PC möglich.": "Only possible on the PC.",
+  "Für dieses Gerät nicht freigegeben.": "Not allowed for this device.",
   // Connection states
   "Nicht eingerichtet": "Not set up",
   "Nicht verbunden": "Not connected",
