@@ -5,6 +5,7 @@
 import type { HostTransport, TransportState } from "../transportTypes";
 import { clearCredentials, loadCredentials, saveCredentials } from "./credentials";
 import { createDeviceTransport, type FetchLike } from "./httpTransport";
+import { applyPreviewInsets, type InsetsRoot } from "./previewInsets";
 import { createPreviewTransport } from "./previewTransport";
 import { parseScopes, type Scope } from "./scopes";
 import type { SocketLike } from "./socketTransport";
@@ -132,8 +133,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
 }
 
 /** The device center's preview: the panel window is the host; it tells the data areas of the shown device with a
- * `{t:"scopes"}` frame (preview/previewHost.ts). Never pairs, never forgets. */
-export function createPreviewLink(page: Parameters<typeof createPreviewTransport>[0] = window): RemoteLink {
+ * `{t:"scopes"}` frame and the safe area of the device frame drawn around the page with `{t:"insets"}`
+ * (preview/previewHost.ts). Never pairs, never forgets. */
+export function createPreviewLink(page: Parameters<typeof createPreviewTransport>[0] & { document?: { documentElement: InsetsRoot } } = window): RemoteLink {
   const transport = createPreviewTransport(page);
   const open = transport.ready();
   const s = store({
@@ -141,8 +143,10 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
     scopes: null, secure: null, lastConnected: null, everOpen: open, attemptsFailed: 0, identify: null,
   });
   transport.onMessage((data) => {
-    const frame = data as { t?: unknown; scopes?: unknown } | null;
-    if (frame && typeof frame === "object" && frame.t === "scopes") s.set({ scopes: parseScopes(frame.scopes) });
+    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown } | null;
+    if (!frame || typeof frame !== "object") return;
+    if (frame.t === "scopes") s.set({ scopes: parseScopes(frame.scopes) });
+    else if (frame.t === "insets") applyPreviewInsets(page.document?.documentElement, frame.insets);
   });
   return { transport, get: s.get, subscribe: s.subscribe, pair: () => undefined, forget: () => undefined };
 }
