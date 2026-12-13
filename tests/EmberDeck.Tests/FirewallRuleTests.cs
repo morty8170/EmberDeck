@@ -12,7 +12,7 @@ public sealed class FirewallRuleTests
     private const string CopyExe = @"D:\EmberDeck-dev\EmberDeck.exe";
 
     private static FirewallRule.Rule Ours(string? name = FirewallRule.RuleName, string? app = Exe, string? ports = "47823", int protocol = 6, int direction = 1,
-        bool enabled = true, int profiles = 2, int action = 1) => new(name, app, ports, protocol, direction, enabled, profiles, action);
+        bool enabled = true, int profiles = 2, int action = 1, string? remote = "LocalSubnet") => new(name, app, ports, protocol, direction, enabled, profiles, action, remote);
 
     [Fact]
     public void Netsh_arguments_are_fixed_private_localsubnet()
@@ -101,6 +101,22 @@ public sealed class FirewallRuleTests
         Assert.False(FirewallRule.Matches([Ours(profiles: 4)], 47823, Exe));              // public only
         Assert.False(FirewallRule.Matches([Ours(app: null)], 47823, Exe));                // any program
         Assert.False(FirewallRule.Matches([Ours(ports: null)], 47823, Exe));
+    }
+
+    [Fact]
+    public void A_rule_of_our_name_that_lets_any_address_in_is_not_ours()
+    {
+        // remoteip=localsubnet is part of the rule (R11): one of the same name with remoteip=any (or a list beside the
+        // subnet) must not count as "ok" – the status says "missing" and "Freigeben" adds the right one.
+        Assert.True(FirewallRule.Matches([Ours(remote: "LocalSubnet")], 47823, Exe));
+        Assert.True(FirewallRule.Matches([Ours(remote: "localsubnet")], 47823, Exe));
+        Assert.False(FirewallRule.Matches([Ours(remote: "*")], 47823, Exe));
+        Assert.False(FirewallRule.Matches([Ours(remote: "LocalSubnet,192.0.2.0/24")], 47823, Exe));
+        Assert.False(FirewallRule.Matches([Ours(remote: "198.51.100.0/24")], 47823, Exe));
+        Assert.False(FirewallRule.Matches([Ours(remote: "")], 47823, Exe));
+        Assert.False(FirewallRule.Matches([Ours(remote: null)], 47823, Exe));
+        // Beside a wrong one, a right one still counts.
+        Assert.True(FirewallRule.Matches([Ours(remote: "*"), Ours()], 47823, Exe));
     }
 
     [Fact]

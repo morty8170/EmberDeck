@@ -478,7 +478,7 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal((true, true, null, "ok", "chosen", true), (usb.Enabled, usb.Listening, usb.Reason, usb.Adb, usb.Source, usb.Reverse));
         Assert.Equal(["TEST0001 device", "TEST0002 unauthorized"], usb.Devices.Select(d => d.Serial + " " + d.State));
         var json = System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default);
-        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null}", json, StringComparison.Ordinal);
+        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null,\"reversed\":false}", json, StringComparison.Ordinal);
         Assert.Contains("\"download\":null,\"opened\":null", json, StringComparison.Ordinal);
 
         // What adb reports reaches the interface.
@@ -539,8 +539,9 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.False(RemoteConfig.Load(ConfigPath).UsbEnabled);
         Assert.Null(_server.LoopbackBinding);
         Assert.False(LastBridge.Running);
-        // The devices get bye over the cable first, then the rule goes.
-        Assert.Equal(["loopback-stop", "bridge-stop"], Order());
+        // The devices get bye over the cable first, then the rule goes, and only then the port is released (finding A1-3:
+        // never a rule that points at a free port).
+        Assert.Equal(["loopback-bye", "bridge-stop", "loopback-stop"], Order());
         Assert.True(_server.Listening);
 
         await controller.SetUsb(true);
@@ -600,8 +601,11 @@ public sealed class RemoteControllerTests : IDisposable
     {
         var controller = Controller(usbEnabled: true);
         await controller.Start();
+        _order.Clear();
         await controller.StopAsync("update");
         Assert.Equal(["update"], _server.LoopbackStops);
+        // Closing: the USB mode first (adb's rules are gone before the slower LAN stop), in the same order as above.
+        Assert.Equal(["loopback-bye", "bridge-stop", "loopback-stop", "lan-stop"], Order());
         Assert.False(LastBridge.Running);
         Assert.False(controller.Status().Usb!.Listening);
         await controller.Restart();
@@ -730,9 +734,12 @@ public sealed class RemoteControllerTests : IDisposable
         var controller = Controller(usbEnabled: true);
         await controller.Start();
         var bridge = LastBridge;
-        bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell"), new UsbDevice("TEST0002", "unauthorized")], true);
-        // Only a device that is ready.
+        bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true), new UsbDevice("TEST0002", "unauthorized"),
+            new UsbDevice("TEST0003", "device", "Ohne Regel")], true);
+        // Only a device that is ready and has EmberDeck's own rule (finding A1-4).
         await Assert.ThrowsAsync<InvalidOperationException>(() => controller.OpenOnPhone("TEST0002"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.OpenOnPhone("TEST0003"));
+        Assert.Empty(bridge.Opened);
         var status = await controller.OpenOnPhone("TEST0001");
         var (serial, url) = Assert.Single(bridge.Opened);
         Assert.Equal("TEST0001", serial);
@@ -1099,6 +1106,14 @@ public sealed class RemoteControllerTests : IDisposable
             return Task.FromResult(NextLoopback);
         }
 
+        public Task ByeLoopbackAsync(string reason)
+        {
+            Assert.True(RemoteHub.StopReasons.Contains(reason), reason);
+            if (LoopbackBinding == null) return Task.CompletedTask;
+            lock (order) order.Add("loopback-bye");
+            return Task.CompletedTask;
+        }
+
         public Task StopLoopbackAsync(string reason)
         {
             Assert.True(RemoteHub.StopReasons.Contains(reason), reason);
@@ -1126,6 +1141,7 @@ public sealed class RemoteControllerTests : IDisposable
             Assert.True(RemoteHub.StopReasons.Contains(reason), reason);
             await StopHeld;
             lock (_gate) { _stops.Add(reason); Listening = false; Binding = null; }
+            lock (order) order.Add("lan-stop");
         }
 
         public void Open(string name) => SessionOpened?.Invoke(name);

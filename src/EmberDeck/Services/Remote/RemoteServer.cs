@@ -330,6 +330,20 @@ public sealed partial class RemoteServer : IAsyncDisposable
         finally { _lifecycle.Release(); }
     }
 
+    /// <summary>The USB mode's devices get <c>{"t":"bye","reason":…}</c> and are closed with 4503 while the loopback listener
+    /// keeps its port: adb's rules are removed next, and only then <see cref="StopLoopbackAsync"/> releases the port (no
+    /// rule ever points at a port another program could take). Safe to call when stopped.</summary>
+    public async Task ByeLoopbackAsync(string reason)
+    {
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_loopback is not { } running) return;
+            await _hub.StopAll(reason == "update" ? "update" : "stopped", running.Sessions.ContainsKey).ConfigureAwait(false);
+        }
+        finally { _lifecycle.Release(); }
+    }
+
     /// <summary>Stops the USB mode's loopback listener like <see cref="StopAsync"/> stops the LAN listener (which runs on).</summary>
     public async Task StopLoopbackAsync(string reason)
     {

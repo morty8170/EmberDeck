@@ -37,8 +37,10 @@ public sealed class FirewallRule : IFirewallRule
     // INetFwRule values (icftypes.h).
     private const int Inbound = 1, Allow = 1, Tcp = 6, PrivateProfile = 2;
 
-    /// <summary>A firewall rule as far as it matters here (pure input of <see cref="Matches"/>).</summary>
-    internal sealed record Rule(string? Name, string? Application, string? LocalPorts, int Protocol, int Direction, bool Enabled, int Profiles, int Action);
+    /// <summary>A firewall rule as far as it matters here (pure input of <see cref="Matches"/>). <paramref name="RemoteAddresses"/>:
+    /// the rule's remote addresses as the firewall names them ("LocalSubnet" for <c>remoteip=localsubnet</c>, "*" for any).</summary>
+    internal sealed record Rule(string? Name, string? Application, string? LocalPorts, int Protocol, int Direction, bool Enabled, int Profiles, int Action,
+        string? RemoteAddresses);
 
     private readonly Func<ProcessStartInfo, Task<int>> _start;
     private readonly Func<IReadOnlyList<Rule>> _rules;
@@ -65,10 +67,17 @@ public sealed class FirewallRule : IFirewallRule
     }
 
     /// <summary>One of our rules (either name) lets TCP on <paramref name="port"/> in for exactly <paramref name="exe"/>,
-    /// enabled, on private networks.</summary>
+    /// enabled, on private networks, from the local subnet only. A rule of the same name that lets any address in
+    /// (<c>remoteip=any</c>, a list beside the subnet) is not ours: the status says "missing" and "Freigeben" adds the
+    /// right one.</summary>
     internal static bool Matches(IEnumerable<Rule> rules, int port, string exe) => rules.Any(r =>
         r.Name is RuleName or TestCopyRuleName && r.Enabled && r.Direction == Inbound && r.Action == Allow && r.Protocol == Tcp
-        && (r.Profiles & PrivateProfile) != 0 && SameProgram(r.Application, exe) && PortListed(r.LocalPorts, port));
+        && (r.Profiles & PrivateProfile) != 0 && SameProgram(r.Application, exe) && PortListed(r.LocalPorts, port) && LocalSubnetOnly(r.RemoteAddresses));
+
+    /// <summary>"LocalSubnet" (any case), nothing else beside it.</summary>
+    internal static bool LocalSubnetOnly(string? remote) =>
+        remote?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } parts
+        && parts.All(p => string.Equals(p, "LocalSubnet", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>"47823", "47820-47830", "80,47823" or "*".</summary>
     internal static bool PortListed(string? ports, int port)
@@ -110,7 +119,7 @@ public sealed class FirewallRule : IFirewallRule
                     string? name = rule.Name;
                     if (name is not (RuleName or TestCopyRuleName)) continue;
                     found.Add(new Rule(name, (string?)rule.ApplicationName, (string?)rule.LocalPorts, (int)rule.Protocol, (int)rule.Direction,
-                        (bool)rule.Enabled, (int)rule.Profiles, (int)rule.Action));
+                        (bool)rule.Enabled, (int)rule.Profiles, (int)rule.Action, (string?)rule.RemoteAddresses));
                 }
                 finally { Marshal.ReleaseComObject(rule); }
             }

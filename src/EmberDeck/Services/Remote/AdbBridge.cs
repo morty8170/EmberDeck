@@ -10,8 +10,10 @@ public sealed record AdbRun(int ExitCode, string Output, string Error);
 /// this PC yet), "offline", or "wireless" for every transport through the network (ip:port of "adb tcpip" or
 /// "Wireless debugging", an mDNS service name) – listed, never given a rule (Ruling R30). An emulator on this PC counts
 /// like the cable. <paramref name="Model"/>: the device's model as adb names it ("model:Pixel_7" → "Pixel 7"), cleaned
-/// to letters, digits, spaces and . + - (at most 40), or null – the name the assistant suggests for the pairing.</summary>
-public sealed record UsbDevice(string Serial, string State, string? Model = null);
+/// to letters, digits, spaces and . + - (at most 40), or null – the name the assistant suggests for the pairing.
+/// <paramref name="Reversed"/>: EmberDeck's adb reverse rule stands for exactly this device (only then does the assistant
+/// open the pairing page on it).</summary>
+public sealed record UsbDevice(string Serial, string State, string? Model = null, bool Reversed = false);
 
 /// <summary>The adb side of the USB mode as the status shows it (commands.ts: RemoteUsbStatus). <paramref name="Adb"/>:
 /// "ok", "missing", "hashChanged" (the chosen folder's files changed: choose it again), "versionMismatch" (another adb
@@ -92,8 +94,14 @@ public sealed partial class AdbBridge : IUsbBridge
     private Task? _loopTask;
     private AdbTool? _tool;
     // The hashes every start of _tool is checked against: the chosen or downloaded folder's, or (adb found in the SDK, an
-    // install place or PATH) the ones it had when this bridge first found it – pinned for the session.
+    // install place or PATH) the ones it had when this bridge first found it – pinned until the USB mode starts again,
+    // across adb errors (after one, only this very adb is used again, and only while its files still match the pin).
     private AdbChoice? _pin;
+    private AdbTool? _pinned;
+    // The pinned adb changed (or is gone): "hashChanged", no adb call at all until the USB mode starts again (Start).
+    private bool _changed;
+    // Start was called: the next round forgets the pin and looks for adb afresh.
+    private volatile bool _fresh;
     // _ownServer: the adb server that runs now was started by an adb call of EmberDeck; _startedNow: in this round.
     private bool _ownServer, _mismatch, _verify, _startedNow;
     private int _rounds;
@@ -129,13 +137,15 @@ public sealed partial class AdbBridge : IUsbBridge
         Set(new UsbStatus(Verdict(lookup), lookup.Tool is { } tool ? SourceText(tool.Source) : null, [], false));
     }
 
-    /// <summary>Starts the device watch (a version conflict or a failure from before is looked at again).</summary>
+    /// <summary>Starts the device watch (a version conflict, a failure or a changed adb from before is looked at again, and
+    /// adb is looked for and pinned afresh).</summary>
     public void Start()
     {
         lock (_gate)
         {
             if (_loop != null) return;
             _mismatch = false;
+            _fresh = true;
             _nextTry = default;
             _loop = new CancellationTokenSource();
             var token = _loop.Token;
@@ -161,20 +171,35 @@ public sealed partial class AdbBridge : IUsbBridge
         await _turn.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
-            // A version conflict waits for the person (the USB mode off and on, or another adb folder).
-            if (_mismatch || _now() < _nextTry) return;
+            if (_fresh)
+            {
+                _fresh = false;
+                (_changed, _pin, _pinned, _tool) = (false, null, null, null);
+            }
+            // A version conflict or a changed adb waits for the person (the USB mode off and on, or another adb folder).
+            if (_mismatch || _changed || _now() < _nextTry) return;
             _startedNow = false;
             if (_tool == null)
             {
-                var lookup = _locator.Find(_choice);
-                // A chosen folder that changed is never replaced by another adb behind the person's back.
-                if (lookup.Tool == null || lookup.HashChanged)
+                if (_pinned is { } pinned)
                 {
-                    Set(new UsbStatus(Verdict(lookup), null, [], false));
-                    return;
+                    // After an adb error: only the adb of this session, from the same folder and unchanged – never another
+                    // one that turned up meanwhile, never the same one with other files.
+                    if (!PinHolds()) return;
+                    _tool = pinned;
                 }
-                if (!Pin(lookup.Tool)) return;
-                _tool = lookup.Tool;
+                else
+                {
+                    var lookup = _locator.Find(_choice);
+                    // A chosen folder that changed is never replaced by another adb behind the person's back.
+                    if (lookup.Tool == null || lookup.HashChanged)
+                    {
+                        Set(new UsbStatus(Verdict(lookup), null, [], false));
+                        return;
+                    }
+                    if (!Pin(lookup.Tool)) return;
+                    _tool = _pinned = lookup.Tool;
+                }
             }
             var tool = _tool;
             var source = SourceText(tool.Source);
@@ -233,7 +258,7 @@ public sealed partial class AdbBridge : IUsbBridge
                     Log.Info(Area, "reverse failed: " + reversed.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
             }
-            Set(new UsbStatus("ok", source, devices, _reversed.Count > 0));
+            Set(new UsbStatus("ok", source, [.. devices.Select(d => _reversed.Contains(d.Serial) ? d with { Reversed = true } : d)], _reversed.Count > 0));
         }
         finally { _turn.Release(); }
     }
@@ -276,6 +301,24 @@ public sealed partial class AdbBridge : IUsbBridge
         }
     }
 
+    /// <summary>The pinned adb's files still match its pin (same folder, same hashes); otherwise "hashChanged" until the
+    /// USB mode starts again. Inside a turn.</summary>
+    private bool PinHolds()
+    {
+        if (_pin != null && _locator.Verify(_pin, out _) == AdbLocator.AdbVerdict.Ok) return true;
+        Log.Info(Area, "adb changed");
+        MarkChanged();
+        return false;
+    }
+
+    /// <summary>The pinned adb changed: nothing runs it again until the USB mode starts again.</summary>
+    private void MarkChanged()
+    {
+        _changed = true;
+        _tool = null;
+        Set(new UsbStatus("hashChanged", null, [], false));
+    }
+
     /// <summary>The localhost address of a pairing over the cable: exactly EmberDeck's own form, so nothing but these
     /// characters ever reaches the device's shell (adb joins "shell" arguments into one command line there). "\z", not
     /// "$": "$" also matches before a final line break.</summary>
@@ -293,7 +336,8 @@ public sealed partial class AdbBridge : IUsbBridge
         await _turn.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_tool is not { } tool || !_status.Devices.Any(d => d.Serial == serial && d.State == "device")) return false;
+            // Only a device whose own rule stands: the page it opens is EmberDeck's, not another program's on its localhost.
+            if (_tool is not { } tool || !_reversed.Contains(serial) || !_status.Devices.Any(d => d.Serial == serial && d.State == "device")) return false;
             var run = await CallAsync(tool, ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url], CancellationToken.None).ConfigureAwait(false);
             var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
             Log.Info(Area, "open on device: " + (opened ? "ok" : "failed"));
@@ -343,9 +387,11 @@ public sealed partial class AdbBridge : IUsbBridge
         await _turn.WaitAsync().ConfigureAwait(false);
         try
         {
-            // After an adb error the tool is looked up again: the rules EmberDeck knows of are still removed.
+            // After an adb error only the pinned adb removes the rules EmberDeck knows of – from the same folder and while
+            // its files still match; a changed adb never runs (its rules go with the cable).
             var tool = _tool;
-            if (tool == null && (_reversed.Count > 0 || _ownServer) && _locator.Find(_choice) is { Tool: { } found, HashChanged: false }) tool = found;
+            if (tool == null && !_changed && _pinned is { } pinned && (_reversed.Count > 0 || _ownServer)
+                && _pin != null && _locator.Verify(_pin, out _) == AdbLocator.AdbVerdict.Ok) tool = pinned;
             if (tool != null)
             {
                 foreach (var serial in _reversed.Order(StringComparer.Ordinal).ToList())
@@ -365,19 +411,24 @@ public sealed partial class AdbBridge : IUsbBridge
 
     private static string Tcp(int port) => "tcp:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>One adb call; null when it could not run. A chosen adb that changed (AdbLocator.Start refuses it) is
-    /// "hashChanged" from then on; a program that would not start or answer is looked up again after
-    /// <see cref="RetryAfter"/>, and the rules are read back then. What EmberDeck knows about its rules stays (the stop
-    /// removes them).</summary>
+    /// <summary>One adb call; null when it could not run. An adb that changed (AdbLocator.Start refuses it) is
+    /// "hashChanged" until the USB mode starts again; a program that would not start or answer is tried again after
+    /// <see cref="RetryAfter"/> (the same pinned adb only), and the rules are read back then. An argument adb must never
+    /// get is refused without counting as an adb failure. What EmberDeck knows about its rules stays (the stop removes
+    /// them).</summary>
     private async Task<AdbRun?> CallAsync(AdbTool tool, IReadOnlyList<string> args, CancellationToken cancel)
     {
         try { return await _run(tool, args, cancel).ConfigureAwait(false); }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+        catch (AdbArgumentException)
+        {
+            Log.Info(Area, "adb argument refused");
+            return null;
+        }
         catch (InvalidOperationException)
         {
             Log.Info(Area, "adb changed");
-            _tool = null;
-            Set(new UsbStatus("hashChanged", null, [], false));
+            MarkChanged();
             return null;
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or InvalidDataException or TimeoutException or OperationCanceledException or UnauthorizedAccessException)

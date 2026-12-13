@@ -214,9 +214,53 @@ public class AdbLocatorTests
     [InlineData("-aP")]
     public void Listen_on_all_interfaces_is_never_allowed(string flag)
     {
-        var locator = new AdbLocator(WithAdb());
+        var env = WithAdb();
+        var locator = new AdbLocator(env);
         var tool = new AdbTool(Path.Combine(Folder, "adb.exe"), Folder, AdbSource.Path);
-        Assert.Throws<InvalidDataException>(() => locator.Start(tool, [flag, "start-server"]));
-        locator.Start(tool, ["-s", "abc", "devices"]);
+        var pin = locator.Choose(Folder);
+        Assert.Throws<AdbArgumentException>(() => locator.Start(tool, [flag, "start-server"], pin));
+        Assert.Throws<AdbArgumentException>(() => locator.Start(tool, ["-s", "abc", flag, "devices"], pin));
+        Assert.Null(env.Started);
+        locator.Start(tool, ["-s", "abc", "devices"], pin);
+        Assert.NotNull(env.Started);
+    }
+
+    [Theory]
+    // adb's global options come before the sub-command; there -a, -L and the server modes are never allowed.
+    [InlineData(false, "-a", "devices")]
+    [InlineData(false, "-s", "TEST0001", "-a", "reverse", "tcp:47823", "tcp:47823")]
+    [InlineData(false, "-d", "-ae", "devices")]
+    [InlineData(false, "-L", "tcp:0.0.0.0:5037", "start-server")]
+    [InlineData(false, "-Ltcp:5037", "start-server")]
+    [InlineData(false, "nodaemon", "server", "-a")]
+    [InlineData(false, "server")]
+    [InlineData(false, "fork-server", "server")]
+    [InlineData(false, "--reply-fd", "3")]
+    [InlineData(false, "-s", "-a", "devices")]          // a value that reads as an option: refused (fail-closed)
+    [InlineData(false, "-s")]                           // no value at all
+    [InlineData(true, "devices", "-l")]
+    [InlineData(true, "-s", "TEST0001", "reverse", "tcp:47823", "tcp:47823")]
+    [InlineData(true, "-sTEST0001", "reverse", "--list")] // the serial attached ("-sa" would be the serial "a")
+    [InlineData(true, "-t", "3", "-H", "localhost", "-P", "5037", "devices")]
+    [InlineData(true, "kill-server")]
+    // After the sub-command, -a is the sub-command's: the VIEW intent of "Seite am Handy öffnen" (finding A1-1).
+    [InlineData(true, "-s", "TEST0001", "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv")]
+    public void Only_adbs_own_options_before_the_sub_command_are_checked(bool allowed, params string[] args)
+    {
+        if (allowed) AdbLocator.CheckArguments(args);
+        else Assert.Throws<AdbArgumentException>(() => AdbLocator.CheckArguments(args));
+    }
+
+    [Fact]
+    public void An_adb_without_its_pin_never_starts_whatever_its_source()
+    {
+        // Finding A1-2: also an adb found in the SDK, an install place or PATH is only started with the hashes pinned for
+        // it (AdbBridge pins them before the first start).
+        var env = WithAdb();
+        var locator = new AdbLocator(env);
+        foreach (var source in new[] { AdbSource.Path, AdbSource.AndroidSdk, AdbSource.Installed })
+            Assert.Throws<InvalidOperationException>(() => locator.Start(new AdbTool(Path.Combine(Folder, "adb.exe"), Folder, source), ["devices"]));
+        Assert.Null(env.Started);
+        Assert.Equal(0, env.Open);
     }
 }

@@ -1084,6 +1084,27 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Bye_over_the_cable_keeps_the_port_until_the_listener_stops()
+    {
+        // Finding A1-3: the USB mode's devices get bye while the listener still holds the port; adb's rules go next, and
+        // only then the port is released – no other program can take it while a rule still points there.
+        var server = Unstarted();
+        await server.ByeLoopbackAsync("stopped"); // safe when stopped
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var port = server.LoopbackBinding!.Port;
+        var usb = await SignIn(server, host: "127.0.0.1:" + port);
+        var frames = usb.Client.UntilClosed();
+        await server.ByeLoopbackAsync("update");
+        Assert.Equal("update", Assert.Single(await frames)["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, (int)usb.Client.CloseStatus!);
+        Assert.NotNull(server.LoopbackBinding);
+        using (var other = new TcpListener(IPAddress.Loopback, port))
+            Assert.Throws<SocketException>(() => other.Start());
+        await server.StopLoopbackAsync("update");
+        Assert.Null(server.LoopbackBinding);
+    }
+
+    [Fact]
     public async Task Loopback_listener_starts_once_and_reports_a_busy_port()
     {
         var server = Unstarted();

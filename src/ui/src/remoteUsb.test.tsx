@@ -104,7 +104,7 @@ describe("USB assistant", () => {
   });
 
   it("“Programme starten” switched off returns to the level before, never quietly to more rights", async () => {
-    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] }, { devices: [phone({ tier: "view" })] });
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] }, { devices: [phone({ tier: "view" })] });
     await open();
     const launch = () => getByRole("switch", "Programme starten (nur per USB)", step("Fertig")) as HTMLInputElement;
     await click(launch());
@@ -130,7 +130,7 @@ describe("USB assistant", () => {
   });
 
   it("ends the pairing window it opened when the assistant goes away before the phone is paired", async () => {
-    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] });
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] });
     await open();
     expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL01" }]);
     expect(calls("remote.pair.cancel")).toEqual([]);
@@ -140,7 +140,7 @@ describe("USB assistant", () => {
 
     // Paired before leaving: nothing to end.
     fakeDeck.actions.run.mockClear();
-    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL02", state: "device" }] });
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL02", state: "device", reversed: true }] });
     await open();
     expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL02" }]);
     await hostSends({ ...current, devices: [phone()] });
@@ -178,8 +178,14 @@ describe("USB assistant", () => {
     expect(step("Am Handy zulassen").querySelector(".usb-allow")?.textContent).toBe("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).");
     expect(calls("remote.usb.open")).toEqual([]);
 
+    // Ready, but EmberDeck's rule does not stand for it yet (finding A1-4): nothing opens, no button to try.
+    await hostSends(status({ adb: "ok", source: "emberdeck", reverse: false, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell" }] }));
+    expect(calls("remote.usb.open")).toEqual([]);
+    expect(queryByRole("button", "Erneut am Handy öffnen")).toBeNull();
+    expect(step("Seite am Handy öffnen und koppeln").textContent).toContain("Wartet auf die Weiterleitung zum Handy …");
+
     // Ready and forwarded: EmberDeck opens the page on the phone by itself, once.
-    await hostSends(status({ adb: "ok", source: "emberdeck", reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell" }] }));
+    await hostSends(status({ adb: "ok", source: "emberdeck", reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", model: "Testmodell", reversed: true }] }));
     expect(calls("remote.usb.open")).toEqual([{ serial: "TESTSERIAL01" }]);
     expect(states()).toEqual(["done", "done", "done", "active", "todo"]);
     expect(step("Seite am Handy öffnen und koppeln").textContent).toContain("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.");
@@ -205,7 +211,7 @@ describe("USB assistant", () => {
       }
       return method === "remote.status" ? current : method === "settings.read" ? { autostartAvailable: true, autostartEnabled: false } : undefined;
     });
-    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" }] });
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] });
     await open();
     const box = step("Seite am Handy öffnen und koppeln");
     expect(box.textContent).toContain("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:47823 eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.");

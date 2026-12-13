@@ -95,10 +95,12 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   const toolReady = usb.adb === "ok";
   const onCable = usb.devices.filter((d) => d.state !== "wireless");
   const ready = onCable.find((d) => d.state === "device");
+  // Ready and forwarded: EmberDeck's own rule stands for exactly this phone (else its localhost may be another app's).
+  const forwarded = onCable.find((d) => d.state === "device" && d.reversed);
   const asking = onCable.some((d) => d.state === "unauthorized");
   const done = status.devices.find((d) => d.connected && d.secure);
   // Step 4 by itself: once per phone that is ready and forwarded, while no phone is connected over USB yet.
-  const openFor = running && toolReady && usb.reverse && !done ? ready?.serial : undefined;
+  const openFor = running && toolReady && !done ? forwarded?.serial : undefined;
   const tried = useRef(new Set<string>());
   const [opening, setOpening] = useState(false);
   // The pairing window the assistant opens (remote.usb.open) ends when the assistant goes away before the phone is
@@ -149,7 +151,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     return () => window.clearTimeout(timer);
   }, [waiting]);
 
-  const opened = usb.opened && usb.opened.serial === ready?.serial ? usb.opened : null;
+  const opened = usb.opened && usb.opened.serial === forwarded?.serial ? usb.opened : null;
   const stepState = (isDone: boolean, isActive: boolean): StepState => isDone ? "done" : isActive ? "active" : "todo";
   const toolStep = stepState(toolReady, true);
   const cableStep = stepState(onCable.length > 0, toolReady);
@@ -208,7 +210,8 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
             <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
             {status.pairing && <p className="device-pair-code">{status.pairing.code}</p>}
           </div> : null)}
-        {openStep === "active" && ready && !opening && <button className="text-button" onClick={() => openOnPhone(ready.serial)}><RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}
+        {openStep === "active" && !forwarded && !opening && <p className="muted">{t("Wartet auf die Weiterleitung zum Handy …")}</p>}
+        {openStep === "active" && forwarded && !opening && <button className="text-button" onClick={() => openOnPhone(forwarded.serial)}><RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}
       </Step>
       <Step state={done ? "done" : "todo"} title={t("Fertig")}>
         {done && <>

@@ -448,6 +448,7 @@ export const enRemote: Record<string, string> = {
   "Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.": "Opened on the phone. Confirm the pairing here on the PC with the comparison code.",
   "Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "The phone did not open the page. Type http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
   "Erneut am Handy öffnen": "Open on the phone again",
+  "Wartet auf die Weiterleitung zum Handy …": "Waiting for the forwarding to the phone …",
   "„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.": "“{name}” is connected over USB. Tip: add the page to the phone's home screen.",
   "Erweitert: eigenes adb verwenden": "Advanced: use your own adb",
   "Statt des geladenen Werkzeugs einen Ordner mit adb.exe wählen (zum Beispiel Googles „platform-tools“). EmberDeck merkt sich die Prüfsummen der Dateien.": "Instead of the loaded tool, choose a folder with adb.exe (for example Google's “platform-tools”). EmberDeck remembers the files' checksums.",
