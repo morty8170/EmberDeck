@@ -4,6 +4,7 @@
 // widget ids the loaded profile does not have only after the host has confirmed that no other saved profile, backup or
 // kept unreadable profile has them either (switching back to another profile keeps its chosen note and running timer).
 import { call } from "./bridge";
+import { allPages } from "./deviceLayouts";
 import type { Profile } from "./types";
 
 const perWidget = /^emberdeck-(timer|note|list|news-read)-(.+)$/;
@@ -17,7 +18,7 @@ const askHost: AskUnused = (ids) => call("profiles.unusedIds", { ids });
 /** Removes stale keys and resolves to them (for tests). Never rejects: storage or host errors, or an answer that is not
  * a list of ids, leave the keys as they are. */
 export async function pruneWidgetStorage(profile: Profile, store: Store, today = new Date().toISOString().slice(0, 10), ask: AskUnused = askHost): Promise<string[]> {
-  const ids = new Set(Object.values(profile.layouts).flatMap((pages) => pages.flatMap((page) => page.widgets.map((w) => w.id))));
+  const ids = new Set(allPages(profile).flatMap((page) => page.widgets.map((w) => w.id)));
   const removed: string[] = [];
   const candidates = new Map<string, string[]>();
   try {

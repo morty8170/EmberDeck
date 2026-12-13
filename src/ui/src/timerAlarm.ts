@@ -4,6 +4,7 @@
 // widget only shows the state. Kept in localStorage per widget (pruned with deleted widgets, widgetStorage.ts).
 import { useEffect } from "react";
 import { useDeckActions, useProfile } from "./DeckContext";
+import { allPages } from "./deviceLayouts";
 import { t } from "./i18n";
 import type { Profile } from "./types";
 
@@ -29,7 +30,7 @@ export function subscribeTimers(listener: (id: string) => void) {
 
 /** Ids of the timer widgets on every page of every view. */
 export const timerIds = (profile: Profile): string[] =>
-  Object.values(profile.layouts).flatMap((pages) => pages.flatMap((page) => page.widgets.filter((w) => w.kind === "timer").map((w) => w.id)));
+  allPages(profile).flatMap((page) => page.widgets.filter((w) => w.kind === "timer").map((w) => w.id));
 
 export type FinishedTimer = { id: string; duration: number; dndSet: boolean };
 /** Timers that ran out by `now`. Each is stopped and reset in storage at once, which is the mark that it has

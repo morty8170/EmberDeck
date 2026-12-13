@@ -4,6 +4,7 @@ import { Check, ExternalLink, EyeOff, Headphones, Mic, MicOff, Plus, Volume2, Vo
 import { appGroups, appKey, mixerAppNames, mixerApps, visibleMixerChannels } from "../mixer";
 import { AudioProfilesSection } from "../AudioProfilesPanel";
 import { useDeckActions, useSnapshot, useSnapshotOf } from "../DeckContext";
+import { allPages } from "../deviceLayouts";
 import type { AudioDevice, AudioSession, Widget } from "../types";
 import { t } from "../i18n";
 import { Empty } from "./Basics";
@@ -207,7 +208,7 @@ function MixerChooser({ widget, onClose }: { widget: Widget; onClose: () => void
   const names = mixerAppNames(sessions ?? []);
   const shown = new Set(mixerApps(sessions ?? [], { mode: widget.config.mixerMode, pinned: widget.config.mixerPinned, hidden: widget.config.mixerHidden }, gameProcess).shown.map((s) => appKey(s.name)));
   const edit = (change: (c: Widget["config"]) => void) => update((p) => {
-    for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widget.id) change(w.config);
+    for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widget.id) change(w.config);
   });
   const toggle = (name: string) => edit((c) => {
     const key = appKey(name), on = shown.has(key);

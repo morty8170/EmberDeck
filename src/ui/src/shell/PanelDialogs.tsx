@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-react";
 import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
 import { useDeckActions, useProfile } from "../DeckContext";
+import { allPages } from "../deviceLayouts";
 import { Dialog, SettingsDialog, WidgetLibrary } from "../dialogs";
 import { t } from "../i18n";
 import { mixerSelection } from "../mixer";
@@ -74,7 +75,7 @@ export function PanelDialogs({
     {panel === "library" && <WidgetLibrary mode={mode} pageId={page.id} onClose={close} onPage={(index) => onPage(index)} />}
     {(panel === "agents" || panel === "claude") && <AgentCenter initialProvider={panel === "claude" ? "claude" : "codex"} onClose={close} />}
     {panel === "audio" && <AudioDialog onClose={() => { close(); onAudioClosed(); }}
-      selection={mixerSelection(Object.values(profile.layouts).flat().flatMap((pg) => pg.widgets), page.widgets, audioFrom)} />}
+      selection={mixerSelection(allPages(profile).flatMap((pg) => pg.widgets),page.widgets, audioFrom)} />}
     {panel === "discord" && <DiscordDialog onClose={close} />}
     {panel === "discord-stream" && <DiscordDialog stream onClose={close} />}
     {panel === "notifications" && <NotificationCenterDialog onClose={close} onRequest={onRequest} />}

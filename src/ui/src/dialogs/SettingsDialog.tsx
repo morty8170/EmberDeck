@@ -109,6 +109,8 @@ export function SettingsDialog({
     return () => { live = false; };
   }, [tab, displayId, run]);
   const [reset, setReset] = useState(false);
+  // The reset replaces the panel's pages; the phone and tablet layouts stay unless this is switched on.
+  const [resetDevices, setResetDevices] = useState(false);
   // Export for sharing (default) leaves out personal and device values; off = a complete backup of this profile.
   const [shareExport, setShareExport] = useState(true);
   // Page waiting for its second tap before it is removed (with all its widgets).
@@ -607,18 +609,28 @@ export function SettingsDialog({
               <div className="section-divider" />
               {reset ? (
                 <div className="info-box">
-                  {t("Standardlayout wiederherstellen? Alle Seiten und Widgets samt ihren Inhalten (etwa Notizen) werden ersetzt; der jetzige Stand wird vorher als Profil gesichert. Shortcuts und Verbindungseinstellungen bleiben erhalten.")}<div className="button-row">
+                  {t("Standardlayout wiederherstellen? Alle Seiten und Widgets samt ihren Inhalten (etwa Notizen) werden ersetzt; der jetzige Stand wird vorher als Profil gesichert. Shortcuts und Verbindungseinstellungen bleiben erhalten.")}
+                  {!!profile.deviceLayouts?.length && (
+                    <Toggle label={t("Auch die Geräte-Layouts zurücksetzen?")} checked={resetDevices} onChange={setResetDevices}
+                      detail={resetDevices
+                        ? t("Die Layouts für Handy und Tablet werden entfernt; die Geräte zeigen danach wieder das Start-Dashboard.")
+                        : t("Die Layouts für Handy und Tablet bleiben erhalten.")} />
+                  )}
+                  <div className="button-row">
                     <button
                       className="danger-button"
                       onClick={async () => {
                         // Like the resets in Hilfe & Info: the current state is kept as an automatic profile first;
                         // nothing is replaced if that fails.
                         setReset(false);
+                        const withDevices = resetDevices;
+                        setResetDevices(false);
                         const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile, auto: true });
                         if (!saved) return;
                         const layouts = defaultProfile().layouts;
                         update((p) => {
                           p.layouts = layouts;
+                          if (withDevices) delete p.deviceLayouts;
                         });
                         toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile."));
                       }}
@@ -626,7 +638,7 @@ export function SettingsDialog({
                       {t("Layouts zurücksetzen")}</button>
                     <button
                       className="secondary-button"
-                      onClick={() => setReset(false)}
+                      onClick={() => { setReset(false); setResetDevices(false); }}
                     >
                       {t("Abbrechen")}</button>
                   </div>

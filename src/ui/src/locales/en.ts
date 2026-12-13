@@ -2,6 +2,7 @@
 // entry here; src/i18n.test.ts checks that and that the {placeholders} match.
 import { enAgents } from "./en-agents";
 import { enFeatures } from "./en-features";
+import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
 
 export const en: Record<string, string> = {
@@ -2029,4 +2030,6 @@ export const en: Record<string, string> = {
   ...enAgents,
   // "Problem melden": the guided report (0.27).
   ...enReport,
+  // Phone and tablet display: device layouts and the remote interface.
+  ...enRemote,
 };

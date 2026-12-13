@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CloudSun, Music2, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
+import { allPages } from "../deviceLayouts";
 import { useCardSize } from "../featureHooks";
 import { SpotifyHeart, SpotifyLibraryButton, SpotifyNext, useSpotifyConnected } from "../Spotify";
 import { spotifyExtras } from "../layoutRules";
@@ -67,7 +68,7 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
         <span>{t("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.")}</span>
         <button className="secondary-button media-weather-on" onClick={() => {
           if (!profile.settings.weather.enabled) { window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "weather" })); return; }
-          update((p) => { for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
+          update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widget.id) w.config.idleWeather = true; });
         }}><CloudSun size={18} />{profile.settings.weather.enabled ? t("Wetter zeigen, solange nichts läuft") : t("Wetterstandort wählen")}</button>
       </>}</div>;
   const control = (action: MediaAction) => {
