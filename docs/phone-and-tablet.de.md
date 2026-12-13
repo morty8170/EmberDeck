@@ -84,6 +84,15 @@ kommen diese Schritte dazu:
 
 Bei **Beides** kommt zuerst der bekannte Bildschirm-Schritt, dann Schritt 2 bis 5.
 
+### Nach einem Update
+
+Nutzt du EmberDeck schon auf einem zweiten Bildschirm, ändert sich nichts von selbst: Die Nutzungsart bleibt, der Server
+bleibt aus. Einmal nach dem Update erscheint oben rechts die Karte **Neu: EmberDeck auf Handy oder Tablet**, nach den
+Neuigkeiten und nie während Tour, Einrichtung, Layout-Bearbeitung, Standby oder OLED-Schutz. **Einrichten** startet nur
+die Schritte 1 bis 6 von oben; vorbelegt ist **Beides**, wenn EmberDeck im Vollbild auf einem Panel läuft, sonst **Handy
+oder Tablet**. EmberDeck sichert vorher dein Profil, und **Abbrechen** stellt alles zurück. **Später** zeigt die Karte
+nach 7 Tagen noch einmal, **Kein Interesse** blendet sie dauerhaft aus. **Einstellungen → Handy & Tablet** gibt es immer.
+
 ## Gerät koppeln
 
 Beim Koppeln verbindest du ein Handy oder Tablet mit diesem PC. Das machst du einmal je Gerät.

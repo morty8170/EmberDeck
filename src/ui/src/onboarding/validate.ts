@@ -9,6 +9,12 @@ function validCommunity(value: unknown) {
   const c = value as Record<string, unknown>;
   return time(c.since) && time(c.later) && (c.done === undefined || typeof c.done === "boolean");
 }
+function validRemoteOffer(value: unknown) {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const r = value as Record<string, unknown>;
+  return time(r.shown) && time(r.later) && (r.done === undefined || typeof r.done === "boolean");
+}
 /** Shape check used by validateProfile. */
 export function validOnboarding(value: unknown): value is Onboarding | undefined {
   if (value === undefined) return true;
@@ -16,10 +22,10 @@ export function validOnboarding(value: unknown): value is Onboarding | undefined
   const o = value as Record<string, unknown>;
   const tour = o.tour as Record<string, unknown> | undefined;
   const resume = tour?.resume as Record<string, unknown> | undefined;
-  return validCommunity(o.community)
+  return validCommunity(o.community) && validRemoteOffer(o.remoteOffer)
     && (o.setup === undefined || o.setup === "done" || o.setup === "skipped")
     && (o.step === undefined || (setupSteps as readonly unknown[]).includes(o.step))
-    && (o.path === undefined || o.path === "quick" || o.path === "custom")
+    && (o.path === undefined || o.path === "quick" || o.path === "custom" || o.path === "remote")
     && (o.usage === undefined || (usages as readonly unknown[]).includes(o.usage))
     && (o.devicePreset === undefined || (typeof o.devicePreset === "string" && o.devicePreset.length <= 40))
     && (o.rerun === undefined || typeof o.rerun === "boolean")
