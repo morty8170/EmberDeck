@@ -48,7 +48,7 @@ verbindet sich von selbst neu.
 | **Android** | Android 10 oder neuer mit Chrome **122** oder neuer. |
 | **Gleiches Netz** | Handy und PC im selben Heimnetz (gleiches Subnetz). Gast-WLAN, VPN oder mobile Daten funktionieren nicht (siehe [Fehlerbehebung](#fehlerbehebung)). |
 | **Firewall** | Eine Windows-Firewall-Regel **EmberDeck Remote Display** für TCP-Port `47823`, nur privates Netz und lokales Subnetz. Der Installer legt sie an, wenn du es wählst; sonst fragt EmberDeck einmal. |
-| **USB (Android, freiwillig)** | Ein Datenkabel, USB-Debugging am Handy und Googles platform-tools (`adb`) am PC. Siehe [Android per USB](#android-per-usb). |
+| **USB (Android, freiwillig)** | Ein Datenkabel und USB-Debugging am Handy. Googles Platform-Tools (`adb`) werden am PC gefunden oder auf deinen Klick von Google geladen. Siehe [Android per USB](#android-per-usb). |
 
 Es braucht kein Konto, keinen Cloud-Dienst und keine App aus einem Store auf dem Handy.
 
@@ -247,26 +247,41 @@ Mit dem Kabel öffnet EmberDeck einen privaten Weg vom Handy zum PC (`adb revers
 die Verbindung nutzt dein WLAN gar nicht, und Programme lassen sich per Kachel starten, sobald du das für das Gerät
 erlaubst. **Das gilt nur für Android: Ein iPhone lässt sich nicht per Kabel anbinden, nur per WLAN.**
 
-Einmalig nötig:
+**Der Assistent.** Schalte unter **Einstellungen → Handy & Tablet → Per USB (Android)** oder in der Gerätezentrale unter
+**Gerät koppeln → Per USB-Kabel (Android)** den Schalter **USB-Verbindung erlauben** ein. Das ist der eine Klick am PC;
+danach geht eine Live-Checkliste von selbst weiter:
 
-1. Installiere Googles **platform-tools** (`adb`) selbst, von developer.android.com/tools/releases/platform-tools.
-   EmberDeck liefert sie **nicht** mit und lädt sie nicht herunter (Lizenz von Google). Es findet `adb` im `PATH`, im
-   Android-SDK oder in einem Ordner, den du mit **adb-Ordner wählen** auswählst. Die Dateien eines gewählten Ordners
-   werden per Hash geprüft; ändern sie sich, sagt EmberDeck das und startet nichts, bis du den Ordner erneut wählst.
-2. Öffne am Handy **Einstellungen → Über das Telefon**, tippe siebenmal auf **Build-Nummer**, um die
-   Entwickleroptionen einzuschalten, und schalte dort **USB-Debugging** ein.
-3. Verbinde das Handy mit einem **Datenkabel** (ein reines Ladekabel reicht nicht) und bestätige am Handy beim ersten
-   Mal **Immer zulassen** für diesen Computer.
-4. Schalte unter **Per USB (Android)** den Schalter **USB-Verbindung erlauben** ein. Der Abschnitt zeigt, was stimmt: ob `adb` gefunden wurde (oder fehlt, seine
-   Dateien sich geändert haben, schon ein `adb` in anderer Version läuft oder es nicht startete), jedes Gerät, das
-   `adb` meldet, mit seinem Zustand – **verbunden**, **Am Handy erlauben** (die Abfrage am Handy bestätigen),
-   **offline**, **Nur per USB-Kabel.** (ein über das Netz gekoppeltes Gerät) – und ob die Weiterleitung aktiv ist.
-   **Schritt für Schritt** wiederholt diese Schritte dort.
-5. Öffne am Handy in Chrome `http://localhost:47823` (bzw. den eingestellten Port) und lege die Seite auf den
-   Startbildschirm. Wähle am PC **Gerät koppeln** (geht auch, wenn nur das Kabel bereit ist) und koppele **auf der
-   localhost-Seite mit dem kurzen Code, nicht per QR**: Ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln. Die
-   Seite auf `localhost` ist für das Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in der
-   Gerätezentrale als eigenes Gerät.
+1. **Android-Werkzeug (adb)**: EmberDeck sucht `adb` – einen früher gewählten Ordner oder den eigenen Download, das SDK
+   von Android Studio (auch `ANDROID_HOME`, `ANDROID_SDK_ROOT`), Installationen über winget, scoop oder Chocolatey
+   (platform-tools oder scrcpy), dann `PATH`. Findet es keins, ist das Einschalten deine Zustimmung, Googles Android SDK
+   Platform-Tools zu laden (ca. 7 MB, unter Googles [Lizenzbedingungen](https://developer.android.com/studio/terms), wie
+   es am Schalter steht). EmberDeck lädt sie nur von `dl.google.com`, vergleicht Größe und Prüfsumme mit Googles Liste,
+   prüft, dass `adb.exe` von Google signiert ist, behält nur `adb.exe`, die beiden DLLs und die Lizenzhinweise in seinem
+   Datenordner (`tools\platform-tools`) und merkt sich ihre Prüfsummen. Ein Fortschrittsbalken zeigt den Download,
+   **Abbrechen** stoppt ihn, ein Fehler sagt, warum (offline, Prüfsumme, Signatur …), mit **Erneut versuchen**; nichts
+   halb Geladenes bleibt liegen. EmberDeck lädt nie etwas ohne deinen Klick und liefert die Werkzeuge nicht mit.
+2. **Handy per USB-Kabel verbinden**: am Handy Entwickleroptionen und **USB-Debugging** einschalten (die Hinweise für
+   Samsung, Google Pixel, Xiaomi/Redmi und andere klappen darunter auf) und ein **Datenkabel** anschließen (ein reines
+   Ladekabel reicht nicht). Wird nach 20 Sekunden kein Handy erkannt, nennt der Schritt die üblichen Ursachen und
+   verlinkt die USB-Treiberseiten der Hersteller (zum Beispiel Samsungs); EmberDeck installiert keinen Treiber.
+3. **Am Handy zulassen**: Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll; tippe auf **Zulassen** (am
+   besten mit **Immer von diesem Computer zulassen**).
+4. **Seite am Handy öffnen und koppeln**: EmberDeck leitet `localhost` des Handys an den PC weiter und öffnet
+   `http://localhost:47823` selbst im Browser des Handys, mit einem Einmal-Code zum Koppeln (2 Minuten gültig, einmal,
+   nur über das Kabel). Das Handy koppelt ohne Eintippen; den Vergleichscode bestätigst du wie immer am PC. Öffnet das
+   Handy die Seite nicht, zeigt der Schritt Adresse und kurzen Code: am Handy öffnen und **auf der localhost-Seite mit
+   dem kurzen Code koppeln, nicht per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät
+   koppeln** geht auch, wenn nur das Kabel bereit ist.
+5. **Fertig**: die Seite am Handy auf den Startbildschirm legen (Chrome-Menü → **Zum Startbildschirm hinzufügen**). Der
+   Schalter **Programme starten (nur per USB)** (standardmäßig aus) lässt sich gleich dort einschalten.
+
+Die Seite auf `localhost` ist für das Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in der
+Gerätezentrale als eigenes Gerät. Der Abschnitt listet außerdem jedes Gerät, das `adb` sieht – **verbunden**, **Am Handy
+erlauben**, **offline**, **Nur per USB-Kabel.** (ein über das Netz gekoppeltes Gerät) – und ob die Weiterleitung aktiv
+ist. **Erweitert: eigenes adb verwenden** enthält **adb-Ordner wählen** für ein eigenes `adb`; seine Dateien werden per
+Prüfsumme geprüft, und ändern sie sich, sagt EmberDeck das und startet nichts, bis du den Ordner erneut wählst. Trifft
+EmberDecks eigene Kopie auf einen neueren `adb`-Server eines anderen Werkzeugs, lädt **Werkzeug aktualisieren** die
+aktuelle Version auf demselben Weg.
 
 **Programme vom Handy starten.** In der Gerätezentrale hat jedes Gerät die Stufe **Programme starten (nur per USB)**,
 standardmäßig aus. Mit ihr, und nur solange das Gerät per Kabel verbunden ist, starten die Shortcut-Kacheln und die
@@ -296,8 +311,9 @@ Bitte beachten:
   sich später über das Kabel als dieses Gerät anmelden. Sie kann dann nur, was das Gerät darf: mit **Programme starten
   (nur per USB)** nur gespeicherte Kacheln ohne Rückfrage, nur bei entsperrtem PC, immer mit Mitteilung am PC. Ein
   Gerät, dem du nicht mehr traust, entfernst du am PC. Einzelheiten im [Bedrohungsmodell](security/THREAT_MODEL.md).
-- Die USB-Verbindung ist mit automatischen Tests und nachgestellten `adb`-Ausgaben geprüft, aber noch nicht mit einem
-  echten Android-Handy ausprobiert.
+- Die Deinstallation von EmberDeck entfernt auch die geladenen Werkzeuge (`tools\platform-tools`).
+- USB-Verbindung, Assistent und Download sind mit automatischen Tests, nachgestellten `adb`-Ausgaben und einem
+  nachgestellten Download-Server geprüft, aber noch nicht mit einem echten Android-Handy und Googles echtem Download.
 
 ## Fehlerbehebung
 
@@ -315,7 +331,8 @@ Bitte beachten:
 | Das Handy wird dunkel | Siehe [Bildschirm wach halten](#bildschirm-wach-halten). |
 | Der Port ist belegt | Ein anderes Programm nutzt `47823`. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus; ändere den Port unter **Einstellungen → Handy & Tablet**. Kann sich das Handy danach nicht neu verbinden, koppele es erneut. |
 | USB: **Am Handy erlauben** | Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll. Bestätige dort (**Immer zulassen**). Erscheint gar nichts: ein Datenkabel nutzen und prüfen, ob USB-Debugging an ist. |
-| USB: schon ein `adb` in anderer Version | Ein anderes Werkzeug (zum Beispiel Android Studio) betreibt einen eigenen `adb`-Server. Schließe es oder wähle mit **adb-Ordner wählen** dessen `adb`-Ordner. |
+| USB: schon ein `adb` in anderer Version | Ein anderes Werkzeug (zum Beispiel Android Studio) betreibt einen eigenen `adb`-Server. Schließe es oder wähle mit **adb-Ordner wählen** dessen `adb`-Ordner; bei EmberDecks eigener Kopie lädt **Werkzeug aktualisieren** die aktuelle. |
+| USB: Handy wird nicht erkannt | Datenkabel nutzen, prüfen, ob USB-Debugging an ist, einen anderen USB-Anschluss versuchen. Manche Hersteller brauchen ihren USB-Treiber (der Assistent verlinkt die Treiberseiten nach 20 Sekunden). |
 
 Hilft das nicht: **Einstellungen → Problem melden** ([so funktioniert es](troubleshooting.md#reporting-a-problem)).
 
@@ -337,7 +354,7 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Kalender, Notizen, Fotos und Mitteilungen sind je Gerät standardmäßig aus. Videos und Web-Wallpaper werden auf dem
   Handy nicht gezeigt.
 - Braucht iOS bzw. iPadOS 17 (empfohlen 18.4) oder Chrome 122 unter Android 10.
-- `adb` ist nicht enthalten; „Wireless Debugging“ wird nicht unterstützt. USB ist noch nicht mit einem echten
-  Android-Handy ausprobiert.
+- `adb` wird nicht mitgeliefert (EmberDeck findet deins oder lädt Googles auf deinen Klick); „Wireless Debugging“ wird
+  nicht unterstützt. USB ist noch nicht mit einem echten Android-Handy ausprobiert.
 - Bis zu 16 Verbindungen zugleich. Ein Handy kann mit mehreren PCs gekoppelt sein (getrennt gespeichert je Adresse).
 - Mit automatischen Tests geprüft; Rückmeldungen von echten Handys und Tablets sind willkommen.

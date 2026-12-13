@@ -20,6 +20,7 @@ import { DeviceSheet } from "./DeviceSheet";
 import { IdentifyOverlay } from "./IdentifyOverlay";
 import { useWakeLock } from "./KeepAwakeHelp";
 import { PairScreen } from "./PairScreen";
+import { cablePage } from "./pairing";
 import type { RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { Standby, type StandbySettings } from "./Standby";
@@ -37,7 +38,7 @@ export function RemoteApp({ link, pairSecret, device = currentDevice() }: { link
   const [qr, setQr] = useState(pairSecret);
   return <RemoteLinkContext.Provider value={link}>
     {state.role === "remote" && !state.paired
-      ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} />
+      ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} />
       : <DeckProvider><RemoteDashboard link={link} device={device} /></DeckProvider>}
   </RemoteLinkContext.Provider>;
 }

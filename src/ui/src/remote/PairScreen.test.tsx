@@ -2,8 +2,9 @@
 // code shows while the PC asks, iPhone and iPad in Safari first get the home-screen guide. Invented names and codes.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import vector from "./protocol-vector-v1.json";
-import { cleanup, click, getByRole, queryByRole, render, type } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render, settle, type } from "../test/dom";
 import type { DeviceInfo } from "./device";
+import { cablePage, takePairSecret } from "./pairing";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { PairScreen } from "./PairScreen";
 import { RemoteLinkContext } from "./useLink";
@@ -51,6 +52,25 @@ describe("pairing screen", () => {
     // Single-use: dropped at once, the next attempt needs the short code.
     expect(used).toHaveBeenCalledTimes(1);
     expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
+  });
+
+  it("over the cable pairs at once with the secret EmberDeck opened, which is gone from the address", async () => {
+    // EmberDeck's USB assistant opens http://localhost:47823/#pair=<one-time secret> on the phone (adb intent).
+    const replaced: string[] = [];
+    const page = { location: { hash: "#pair=" + vector.secretS, pathname: "/", search: "", hostname: "localhost" },
+      history: { replaceState: (_d: unknown, _u: string, url: string) => { replaced.push(url); } } };
+    const secret = takePairSecret(page);
+    expect(replaced).toEqual(["/"]);
+    expect(cablePage(page.location)).toBe(true);
+    expect(cablePage({ hostname: "192.0.2.20" })).toBe(false);
+    const link = fakeLink();
+    used.mockClear();
+    await render(<RemoteLinkContext.Provider value={link}><PairScreen link={link} secret={secret} device={android} onSecretUsed={used} cable /></RemoteLinkContext.Provider>);
+    await settle();
+    // No tap, no code: the PC still asks with the comparison code.
+    expect(link.pair).toHaveBeenCalledTimes(1);
+    expect(link.pair).toHaveBeenCalledWith(vector.secretS, "Android");
+    expect(used).toHaveBeenCalledTimes(1);
   });
 
   it("shows the compare code while the PC asks, and can go back", async () => {

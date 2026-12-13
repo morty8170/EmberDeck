@@ -43,6 +43,7 @@ public static class RemotePairPrompt
         {
             "qr" => Loc.T("QR-Code", "QR code"),
             "code" => Loc.T("Manueller Code", "Manual code"),
+            "cable" => Loc.T("USB-Kabel (von EmberDeck am Handy geöffnet)", "USB cable (opened on the phone by EmberDeck)"),
             _ => Loc.T("Unbekannt", "Unknown") + " (" + Safe(via) + ")",
         }),
         new(Loc.T("Vergleichscode", "Comparison code"), compare is { Length: 6 } && compare.All(char.IsAsciiDigit) ? compare[..3] + " " + compare[3..] : Safe(compare)),
@@ -79,7 +80,7 @@ public static class RemotePairPrompt
 
     /// <summary>Asks on the UI thread; null for "Abbrechen", closing the window or <paramref name="cancelled"/> (the device
     /// left, the server stopped, the time ran out: the window closes by itself).</summary>
-    /// <param name="via">"qr" or "code".</param>
+    /// <param name="via">"qr", "code" or "cable".</param>
     /// <param name="form">"phone" or "tablet" (from the device's hello).</param>
     /// <param name="layouts">Existing device layouts of the profile to offer.</param>
     public static (RemoteTier Tier, string? LayoutChoice)? Ask(string name, string compare, string via, string form, IReadOnlyList<LayoutOption>? layouts = null,

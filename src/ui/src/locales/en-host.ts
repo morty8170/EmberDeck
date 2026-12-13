@@ -14,6 +14,10 @@ export const enHost: Record<string, string> = {
   "Der lokale Server läuft schon.": "The local server is already running.",
   "Der PC ist gesperrt.": "The PC is locked.",
   "Diesen Shortcut gibt es nicht mehr.": "This shortcut no longer exists.",
+  // The USB assistant (RemoteController: download, opening the page on the phone)
+  "Das Android-Werkzeug lässt sich hier nicht laden.": "The Android tool cannot be loaded here.",
+  "Per USB ist gerade nichts bereit. Den Grund zeigt der Abschnitt „Per USB (Android)“.": "Nothing is ready over USB right now. The section “Over USB (Android)” shows why.",
+  "Dieses Gerät ist gerade nicht per USB bereit.": "This device is not ready over USB right now.",
   "Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.": "Phone & tablet is not ready right now. The status under “Phone & tablet” shows why.",
   "Das Gerät ist gerade nicht verbunden.": "The device is not connected right now.",
   "Dieses Gerät ist nicht mehr gekoppelt.": "This device is no longer paired.",

@@ -26,12 +26,27 @@ public partial class MainWindow
     private void InitRemote()
     {
         _remote = new RemoteController(CreateRemoteServer(), _remoteHub, _remoteDevices, _remoteNetwork, new FirewallRule(),
-            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: (port, adb) => new AdbBridge(new AdbLocator(), adb, port));
+            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: (port, adb) => new AdbBridge(AdbLocatorHere(), adb, port), download: DownloadAdbAsync);
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
         // Sessions come and go, a device shows the dashboard or not: the status, the tray and the update's pace follow.
         _remoteHub.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; UpdateDeckVisibility(); RemoteChanged(); });
+    }
+
+    /// <summary>Where EmberDeck keeps Google's Android tools it loaded (data folder; removed with the program).</summary>
+    internal static string AdbToolsFolder => Path.Combine(AppPaths.Root, "tools");
+
+    /// <summary>Finds adb; a choice of EmberDeck's own download folder counts as EmberDeck's download.</summary>
+    private static AdbLocator AdbLocatorHere() => new(null, Path.Combine(AdbToolsFolder, "platform-tools"));
+
+    /// <summary>Loads Google's platform-tools (only on the person's click, RemoteController.StartDownload): public
+    /// addresses only, no automatic redirects (AdbDownloader follows only those to dl.google.com), the system proxy as
+    /// Windows has it; adb.exe must be signed by Google LLC.</summary>
+    private static async Task<AdbChoice> DownloadAdbAsync(IProgress<AdbDownloadProgress> progress, CancellationToken cancel)
+    {
+        using var http = SafeHttp.Create(publicOnly: true, TimeSpan.FromSeconds(30), redirects: false);
+        return await new AdbDownloader(http, AdbDownloader.GoogleSigned, AdbToolsFolder).DownloadAsync(progress, cancel).ConfigureAwait(false);
     }
 
     /// <summary>The local server for phones and tablets, built on its first start (on the controller's thread: the phone
@@ -187,11 +202,28 @@ public partial class MainWindow
         var folder = dialog.FolderName;
         AdbChoice choice;
         // Off the UI thread: the files are hashed.
-        try { choice = await Task.Run(() => new AdbLocator().Choose(folder)); }
+        try { choice = await Task.Run(() => AdbLocatorHere().Choose(folder)); }
         catch (FileNotFoundException ex) { throw new InvalidDataException(ex.Message); }
         await _remote.SetAdb(choice);
         return RemoteStatusNow();
     }
+
+    /// <summary>"Android-Werkzeug laden" / "Werkzeug aktualisieren": Google's platform-tools, checked (AdbDownloader).</summary>
+    private object RemoteAdbLoad()
+    {
+        _remote.StartDownload();
+        return RemoteStatusNow();
+    }
+
+    /// <summary>Ends a running download of the Android tools.</summary>
+    private object RemoteAdbCancel()
+    {
+        _remote.CancelDownload();
+        return RemoteStatusNow();
+    }
+
+    /// <summary>The USB assistant: opens the pairing page on the phone with this serial (adb, one-time cable secret).</summary>
+    private async Task<object> RemoteUsbOpen(JsonNode args) => await _remote.OpenOnPhone(Arg.Str(args, "serial"));
 
     /* ---------------- usage and window ---------------- */
 

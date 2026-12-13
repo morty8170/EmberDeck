@@ -234,6 +234,9 @@ public sealed class InstallerScriptTests
         // The pairing secrets go at every uninstall, not tied to the question about the data nor to /USERDONE.
         var secrets = uninstall.IndexOf("remote-devices.bin", StringComparison.Ordinal);
         Assert.True(secrets > uninstall.IndexOf("CloseApp()", StringComparison.Ordinal) && secrets < uninstall.IndexOf("if not UserDone then begin", StringComparison.Ordinal));
+        // So do Google's Android tools EmberDeck loaded for the USB mode (R37: never shipped, never left behind).
+        var tools = uninstall.IndexOf(@"DelTree(ExpandConstant('{localappdata}\EmberDeck\tools\platform-tools'), True, True, True);", StringComparison.Ordinal);
+        Assert.True(tools > uninstall.IndexOf("CloseApp()", StringComparison.Ordinal) && tools < uninstall.IndexOf("if not UserDone then begin", StringComparison.Ordinal));
     }
 
     [Fact]

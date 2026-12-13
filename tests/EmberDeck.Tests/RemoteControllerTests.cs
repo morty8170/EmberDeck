@@ -56,16 +56,19 @@ public sealed class RemoteControllerTests : IDisposable
     private string ConfigPath => Path.Combine(_folder, RemoteConfig.FileName);
 
     private RemoteController Controller(RemoteUsage usage = RemoteUsage.Devices, bool enabled = true, bool isolated = false, IRemoteServer? server = null, bool noServer = false,
-        bool usbEnabled = false)
+        bool usbEnabled = false, Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null)
     {
         new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, usbEnabled).Save(ConfigPath);
-        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge);
+        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge, download);
         return _controller;
     }
 
+    /// <summary>The adb sides start with no adb found (Check and the first round say "missing").</summary>
+    private bool _adbMissing;
     private IUsbBridge Bridge(int port, AdbChoice? choice)
     {
         var usb = new FakeUsb(port, choice, _order);
+        if (_adbMissing && choice == null) usb.Status = new UsbStatus("missing", null, [], false);
         lock (_bridges) _bridges.Add(usb);
         return usb;
     }
@@ -473,7 +476,8 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal((true, true, null, "ok", "chosen", true), (usb.Enabled, usb.Listening, usb.Reason, usb.Adb, usb.Source, usb.Reverse));
         Assert.Equal(["TEST0001 device", "TEST0002 unauthorized"], usb.Devices.Select(d => d.Serial + " " + d.State));
         var json = System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default);
-        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\"}", json, StringComparison.Ordinal);
+        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\",\"model\":null}", json, StringComparison.Ordinal);
+        Assert.Contains("\"download\":null,\"opened\":null", json, StringComparison.Ordinal);
 
         // What adb reports reaches the interface.
         var changed = 0;
@@ -627,6 +631,106 @@ public sealed class RemoteControllerTests : IDisposable
         var before = Volatile.Read(ref changes);
         bridge.Raise();
         Assert.Equal(before, Volatile.Read(ref changes));
+    }
+
+    /* ---------------- USB assistant (R37) ---------------- */
+
+    private static readonly AdbChoice Downloaded = new(@"C:\Data\EmberDeck\tools\platform-tools",
+        new Dictionary<string, string> { ["adb.exe"] = new string('a', 64), ["AdbWinApi.dll"] = new string('b', 64), ["AdbWinUsbApi.dll"] = new string('c', 64) });
+
+    [Fact]
+    public async Task Switching_usb_on_with_adb_missing_loads_the_tools_and_pins_them()
+    {
+        _adbMissing = true;
+        var loads = 0;
+        var release = new TaskCompletionSource();
+        var controller = Controller(download: async (progress, cancel) =>
+        {
+            Interlocked.Increment(ref loads);
+            progress.Report(new AdbDownloadProgress(3_500_000, 7_000_000));
+            await release.Task.WaitAsync(cancel);
+            return Downloaded;
+        });
+        await controller.Start();
+        // Nothing is loaded before the person switches the USB mode on.
+        Assert.Equal(0, loads);
+        await controller.SetUsb(true);
+        await Eventually(() => controller.Status().Usb!.Download is { State: "running", Total: 7_000_000 }, "progress");
+        Assert.Equal(1, loads);
+        // A second click does not start a second download.
+        controller.StartDownload();
+        Assert.Equal(1, loads);
+        release.SetResult();
+        await Eventually(() => RemoteConfig.Load(ConfigPath).Adb == Downloaded, "pinned");
+        Assert.Equal("done", controller.Status().Usb!.Download!.State);
+        // The adb side was rebuilt with the download.
+        await Eventually(() => LastBridge.Choice == Downloaded && LastBridge.Running, "bridge with the download");
+    }
+
+    [Fact]
+    public async Task A_failed_download_says_why_a_cancelled_one_leaves_nothing_and_adb_present_loads_nothing()
+    {
+        _adbMissing = true;
+        var controller = Controller(download: (_, _) => throw new AdbDownloadException("checksum"));
+        await controller.Start();
+        await controller.SetUsb(true);
+        await Eventually(() => controller.Status().Usb!.Download is { State: "failed", Error: "checksum" }, "failure shown");
+        Assert.Null(RemoteConfig.Load(ConfigPath).Adb);
+        controller.Dispose();
+        _controller = null;
+
+        var cancelled = Controller(download: async (_, cancel) => { await Task.Delay(Timeout.Infinite, cancel); return Downloaded; });
+        await cancelled.Start();
+        await cancelled.SetUsb(true);
+        await Eventually(() => cancelled.Status().Usb!.Download?.State == "running", "running");
+        // Switching off cancels it; the state goes away (nothing to retry, nothing left).
+        await cancelled.SetUsb(false);
+        await Eventually(() => cancelled.Status().Usb!.Download == null, "cancelled");
+        cancelled.Dispose();
+        _controller = null;
+
+        _adbMissing = false;
+        var loads = 0;
+        var present = Controller(download: (_, _) => { loads++; return Task.FromResult(Downloaded); });
+        await present.Start();
+        await present.SetUsb(true);
+        Assert.Equal(0, loads);
+        Assert.Null(present.Status().Usb!.Download);
+    }
+
+    [Fact]
+    public async Task Opening_on_the_phone_opens_a_cable_pairing_once_with_the_models_name()
+    {
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        var bridge = LastBridge;
+        bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell"), new UsbDevice("TEST0002", "unauthorized")], true);
+        // Only a device that is ready.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => controller.OpenOnPhone("TEST0002"));
+        var status = await controller.OpenOnPhone("TEST0001");
+        var (serial, url) = Assert.Single(bridge.Opened);
+        Assert.Equal("TEST0001", serial);
+        // Over the cable: the phone's own localhost, the one-time cable secret (not the QR secret of the window).
+        Assert.Matches(AdbBridge.PairUrlPattern(), url);
+        Assert.StartsWith("http://localhost:47823/#pair=", url);
+        Assert.DoesNotContain(url, status.Pairing!.Url);
+        Assert.Equal(new RemoteUsbOpened("TEST0001", true), status.Usb!.Opened);
+        Assert.True(_server.Pairing.IsOpen(T0));
+        // The phone did not open it: the status says so (the assistant then shows address and code).
+        bridge.Opens = false;
+        Assert.Equal(new RemoteUsbOpened("TEST0001", false), (await controller.OpenOnPhone("TEST0001")).Usb!.Opened);
+    }
+
+    [Fact]
+    public async Task Pairing_starts_over_the_cable_alone()
+    {
+        _network.SetCategory(Home, NetworkCategory.Public);
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        Assert.False(controller.Status().Listening);
+        Assert.True(controller.Status().Usb!.Listening);
+        var status = controller.StartPairing();
+        Assert.StartsWith("http://localhost:47823/#pair=", status.Pairing!.Url);
     }
 
     /* ---------------- devices ---------------- */
@@ -1025,6 +1129,14 @@ public sealed class RemoteControllerTests : IDisposable
             return Task.CompletedTask;
         }
         public void Raise() => Changed?.Invoke();
+        /// <summary>What adb was asked to open, per serial; <see cref="Opens"/> decides whether the phone opened it.</summary>
+        public readonly List<(string Serial, string Url)> Opened = [];
+        public bool Opens = true;
+        public Task<bool> OpenAsync(string serial, string url)
+        {
+            lock (Opened) Opened.Add((serial, url));
+            return Task.FromResult(Opens);
+        }
     }
 
     private sealed class FakeFirewall : IFirewallRule

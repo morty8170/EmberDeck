@@ -33,5 +33,20 @@
 /* "Per USB (Android)" (dialogs/RemoteUsb.tsx): the devices adb lists and the steps. */
 .remote-usb-devices { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; line-height: 1.4; }
 .remote-usb-devices code { user-select: text; overflow-wrap: anywhere; }
-.remote-usb ol { margin: 6px 0 4px; padding-left: 22px; display: grid; gap: 6px; line-height: 1.45; }
 .remote-usb > .info-box { margin: 10px 0 4px; }
+/* The USB assistant (R37): a live checklist that moves on by itself; the active step stands out, finished ones are calm. */
+.usb-steps { list-style: none; margin: 10px 0 8px; padding: 0; display: grid; gap: 10px; }
+.usb-step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: 14px; border: 1px solid #ffffff12; background: #ffffff05; }
+.usb-step[data-state="active"] { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.usb-step[data-state="todo"] { opacity: .6; }
+.usb-step-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #ffffff10; color: var(--muted); }
+.usb-step[data-state="done"] .usb-step-mark { background: #83bf9a33; color: #83bf9a; }
+.usb-step[data-state="active"] .usb-step-mark { color: var(--accent); }
+.usb-step strong { display: block; line-height: 26px; }
+.usb-step p { margin: 4px 0; line-height: 1.45; }
+.usb-step .mode-more { margin: 4px 0; }
+.usb-allow { padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+.usb-progress { height: 8px; border-radius: 999px; background: #ffffff14; overflow: hidden; margin: 6px 0 2px; }
+.usb-progress > span { display: block; height: 100%; background: var(--accent); transition: width .3s ease; }
+.remote-usb-licence { margin: 2px 0 6px; font-size: max(12px, calc(13px * var(--font-scale))); }
+.device-pair-cable { margin-top: 12px; }

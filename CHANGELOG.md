@@ -30,12 +30,14 @@ behaviour; a patch version (0.x.y) only fixes things.
   dimming at night, a screensaver and the rights and data areas per device. Everything is stored on the PC.
 - **Android over USB (optional, off by default):** **Settings → Phone & tablet → Per USB (Android)** (*Over USB
   (Android)*) connects an Android phone or tablet through a USB cable (`adb reverse` to `localhost`) instead of the
-  Wi-Fi; over the cable the page keeps the screen awake by itself. EmberDeck does not ship or download `adb`: it uses
-  Google's platform-tools from `PATH`, the Android SDK or a folder you choose with **adb-Ordner wählen** (*Choose adb
-  folder*, hash checked). The section shows whether `adb` was found, every device with its state and whether the
-  forwarding is active, with the steps and the hints to turn USB debugging off after use and that some banking apps do
-  not start while it is on. Devices paired for wireless debugging are listed as **Nur per USB-Kabel.** (*USB cable
-  only.*) and never forwarded.
+  Wi-Fi; over the cable the page keeps the screen awake by itself. Switching on **USB-Verbindung erlauben** (*Allow the
+  USB connection*) is the one click: a live assistant then finds `adb` (Android SDK, winget, scoop, Chocolatey, `PATH`)
+  or, with your consent given by that switch, loads Google's Platform-Tools from `dl.google.com` (about 7 MB; size,
+  checksum and Google's signature checked, pinned, removed with EmberDeck), waits for the phone on the cable (vendor
+  hints, a driver hint after 20 seconds), asks you to allow it on the phone, opens the pairing page on the phone itself
+  with a one-time code, and you confirm on the PC. The same assistant is in **Gerät koppeln → Per USB-Kabel (Android)**.
+  **adb-Ordner wählen** (*Choose adb folder*) moved under **Erweitert**. Devices paired for wireless debugging are
+  listed as **Nur per USB-Kabel.** (*USB cable only.*) and never forwarded. Pairing works while only the cable is ready.
 - **Starting programs from a phone over USB:** the device centre shows how a device is connected (**per USB** or
   **WLAN (unverschlüsselt)**) and has the level **Programme starten (nur per USB)** (*Launch programs, USB only*), off
   by default. With it, the shortcut tiles and the game library on a phone connected by cable start saved entries that

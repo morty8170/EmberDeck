@@ -2,11 +2,12 @@
 // 120 seconds, a bar shows what is left), the address and the short code for the iPhone's Home Screen app (10 minutes).
 // It waits for the device: the host confirms it in its own Windows dialog with the comparison code, then the device is
 // in the list, and the dialog says what it found (phone or tablet) and leads to its settings. Closing before that ends
-// the pairing window.
+// the pairing window. "Per USB-Kabel (Android)" shows the USB assistant instead (dialogs/RemoteUsb.tsx).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CheckCircle2, RefreshCw, Smartphone, Tablet } from "lucide-react";
+import { CheckCircle2, RefreshCw, Smartphone, Tablet, Usb } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
+import { RemoteUsb } from "../dialogs/RemoteUsb";
 import { locale, t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { PairingQr } from "../remote/PairingQr";
@@ -30,6 +31,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
   const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
   if (status && !known) setKnown(new Set(status.devices.map((d) => d.id)));
   const [asking, setAsking] = useState(false);
+  const [cable, setCable] = useState(false);
   const started = useRef(false);
   // Whether a pairing window may be open (asked for, or shown) without a device having come: closing ends it.
   const windowState = useRef({ active: false, paired: false, cancelled: false });
@@ -91,6 +93,12 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
         <button className="secondary-button" onClick={onClose}>{t("Fertig")}</button>
       </div>
     </div>;
+  } else if (status && cable) {
+    // "Per USB-Kabel (Android)": the USB assistant (the same as in the settings); a device it pairs shows up above.
+    body = <div className="device-pair-usb">
+      <RemoteUsb status={status} take={remote.take} />
+      <button className="text-button" onClick={() => setCable(false)}>{t("Zurück zum QR-Code")}</button>
+    </div>;
   } else if (!status) {
     body = remote.failed
       ? <div className="info-box" role="note"><p>{t("Der Stand von Handy & Tablet ließ sich nicht lesen.")}</p>
@@ -132,8 +140,11 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
       </div>
     </div>;
   }
-  return <Dialog wide className="pair-dialog" title={t("Gerät koppeln")} subtitle={t("Ein Handy oder Tablet im selben WLAN verbinden.")} onClose={close}>
+  return <Dialog wide className="pair-dialog" title={t("Gerät koppeln")}
+    subtitle={cable ? t("Ein Android-Gerät per USB-Kabel verbinden.") : t("Ein Handy oder Tablet im selben WLAN verbinden.")} onClose={close}>
     {body}
+    {status && !paired && !cable && <button className="secondary-button device-pair-cable" onClick={() => setCable(true)}>
+      <Usb size={16} aria-hidden="true" />{t("Per USB-Kabel (Android)")}</button>}
   </Dialog>;
 }
 

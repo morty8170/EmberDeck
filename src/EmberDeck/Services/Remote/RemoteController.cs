@@ -100,6 +100,12 @@ public sealed class RemoteController : IDisposable
     private readonly Func<int, AdbChoice?, IUsbBridge>? _usbFactory;
     private IUsbBridge? _usb;
     private string? _usbReason;
+    // Google's Android tools on the person's click (AdbDownloader): the running download and its state, and the last
+    // time the pairing page was opened on a phone.
+    private readonly Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? _download;
+    private CancellationTokenSource? _downloading;
+    private RemoteAdbDownload? _downloadState;
+    private RemoteUsbOpened? _opened;
 
     /// <param name="server">The local server; null where it cannot run (status "notAvailable").</param>
     /// <param name="exe">This EmberDeck.exe (the firewall rule names it).</param>
@@ -107,10 +113,14 @@ public sealed class RemoteController : IDisposable
     /// <param name="configPath">remote.json (default: in the data folder).</param>
     /// <param name="usb">Makes the USB mode's adb side for the server's port and the chosen adb folder (AdbBridge);
     /// null: no USB mode.</param>
+    /// <param name="download">Loads Google's platform-tools and returns their pin (AdbDownloader.DownloadAsync); null: no
+    /// download. Only ever started by the person (switching the USB mode on with adb missing, or the retry).</param>
     public RemoteController(IRemoteServer? server, RemoteHub hub, RemoteDeviceStore devices, INetworkWatch network, IFirewallRule firewall,
-        string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null, Func<int, AdbChoice?, IUsbBridge>? usb = null)
+        string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null, Func<int, AdbChoice?, IUsbBridge>? usb = null,
+        Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null)
     {
         _usbFactory = usb;
+        _download = download;
         _server = server;
         _hub = hub ?? throw new ArgumentNullException(nameof(hub));
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
@@ -331,13 +341,136 @@ public sealed class RemoteController : IDisposable
     /* ---------------- USB mode ---------------- */
 
     /// <summary>"remote.usb": the USB mode on or off (remote.json). It runs with a usage that includes devices and the
-    /// switch on, whatever the network and the firewall rule say. A change by hand like the switch.</summary>
-    public Task SetUsb(bool enabled) => Turn(() =>
+    /// switch on, whatever the network and the firewall rule say. A change by hand like the switch. Switching it on is
+    /// also the person's consent to load the Android tools when none are found (R37): the download starts then, and
+    /// switching it off cancels a running one.</summary>
+    public async Task SetUsb(bool enabled)
     {
-        Save(Config with { UsbEnabled = enabled });
-        _halted = false;
-        return Reconcile();
-    });
+        await Turn(() =>
+        {
+            Save(Config with { UsbEnabled = enabled });
+            _halted = false;
+            return Reconcile();
+        }).ConfigureAwait(false);
+        if (!enabled) { CancelDownload(); return; }
+        if (AdbMissing()) StartDownload();
+    }
+
+    /// <summary>No usable adb was found (looked up now, without starting it).</summary>
+    private bool AdbMissing()
+    {
+        IUsbBridge? bridge;
+        lock (_gate) bridge = _usb;
+        if (bridge == null) return false;
+        if (bridge.Status.Adb == "unknown")
+        {
+            try { bridge.Check(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote", "adb check: " + ex.GetType().Name); }
+        }
+        return bridge.Status.Adb == "missing";
+    }
+
+    /// <summary>"remote.adb.download": loads Google's platform-tools (again) – the retry after a failure and "Werkzeug
+    /// aktualisieren" when EmberDeck's own copy conflicts with a newer adb server. Never while one runs.</summary>
+    public void StartDownload()
+    {
+        if (_download == null) throw new InvalidOperationException("Das Android-Werkzeug lässt sich hier nicht laden.");
+        CancellationTokenSource cancel;
+        lock (_gate)
+        {
+            if (_downloading != null) return;
+            cancel = _downloading = new CancellationTokenSource();
+            _downloadState = new RemoteAdbDownload("running", 0, 0, null);
+        }
+        Raise();
+        DownloadAsync(cancel).Forget("remote-adb-download");
+    }
+
+    private async Task DownloadAsync(CancellationTokenSource cancel)
+    {
+        long shown = -1;
+        var progress = new Progress(p =>
+        {
+            lock (_gate)
+            {
+                if (_downloading != cancel) return;
+                _downloadState = new RemoteAdbDownload("running", p.Done, p.Total, null);
+            }
+            // At most about fifty updates for the whole archive.
+            if (p.Total > 0 && p.Done - shown < p.Total / 50 && p.Done < p.Total) return;
+            shown = p.Done;
+            Raise();
+        });
+        try
+        {
+            var choice = await _download!(progress, cancel.Token).ConfigureAwait(false);
+            lock (_gate) _downloadState = new RemoteAdbDownload("done", 0, 0, null);
+            Log.Info("remote-usb", "adb download: done");
+            await SetAdb(choice).ConfigureAwait(false);
+        }
+        catch (AdbDownloadException ex)
+        {
+            Log.Info("remote-usb", "adb download: " + ex.Code);
+            lock (_gate) _downloadState = ex.Code == "cancelled" ? null : new RemoteAdbDownload("failed", 0, 0, ex.Code);
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            lock (_gate) _downloadState = null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("remote-adb-download", ex);
+            lock (_gate) _downloadState = new RemoteAdbDownload("failed", 0, 0, "failed");
+        }
+        finally
+        {
+            lock (_gate) { if (_downloading == cancel) _downloading = null; }
+            cancel.Dispose();
+            Raise();
+        }
+    }
+
+    /// <summary>"remote.adb.cancel": ends a running download (nothing stays behind).</summary>
+    public void CancelDownload()
+    {
+        CancellationTokenSource? running;
+        lock (_gate) running = _downloading;
+        try { running?.Cancel(); }
+        catch (ObjectDisposedException) { /* finished meanwhile */ }
+    }
+
+    /// <summary>Progress reported on the thread that reports it (no synchronisation context needed).</summary>
+    private sealed class Progress(Action<AdbDownloadProgress> report) : IProgress<AdbDownloadProgress>
+    {
+        public void Report(AdbDownloadProgress value) => report(value);
+    }
+
+    /// <summary>"remote.usb.open": the assistant's step "Seite am Handy öffnen". Opens a pairing window with a one-time
+    /// secret for the cable (RemotePairing, valid 120 s, once, loopback only) and lets adb open
+    /// http://localhost:&lt;port&gt;/#pair=… in the browser of the device with this serial; the pairing is then confirmed on
+    /// the PC as always. The status says whether the phone opened it (else the assistant shows the address and the short
+    /// code).</summary>
+    public async Task<RemoteStatus> OpenOnPhone(string serial)
+    {
+        ArgumentNullException.ThrowIfNull(serial);
+        IUsbBridge? bridge;
+        lock (_gate) bridge = _usb;
+        var loopback = _server?.LoopbackBinding;
+        if (_server is null || loopback is null || bridge is not { Running: true })
+            throw new InvalidOperationException("Per USB ist gerade nichts bereit. Den Grund zeigt der Abschnitt „Per USB (Android)“.");
+        var device = bridge.Status.Devices.FirstOrDefault(d => d.Serial == serial && d.State == "device")
+            ?? throw new InvalidOperationException("Dieses Gerät ist gerade nicht per USB bereit.");
+        var offer = _server.Pairing.Start(_now(), cable: true, cableName: device.Model);
+        lock (_gate)
+        {
+            _offer = offer;
+            _addressChangedAt = null;
+        }
+        var opened = await bridge.OpenAsync(serial, PairUrl(loopback, offer.CableSecretB64!)).ConfigureAwait(false);
+        lock (_gate) _opened = new RemoteUsbOpened(serial, opened);
+        Raise();
+        return Status();
+    }
 
     /// <summary>"remote.adb.choose": the platform-tools folder the person chose, with its hashes (AdbLocator.Choose); a
     /// running adb side restarts with it.</summary>
@@ -664,10 +797,12 @@ public sealed class RemoteController : IDisposable
         DateTimeOffset? addressChangedAt;
         IUsbBridge? usb;
         string? usbReason;
+        RemoteAdbDownload? download;
+        RemoteUsbOpened? opened;
         lock (_gate)
         {
             (config, reason, rule, category, offer, addressChangedAt) = (_config, _reason, _rule, _category, _offer, _addressChangedAt);
-            (usb, usbReason) = (_usb, _usbReason);
+            (usb, usbReason, download, opened) = (_usb, _usbReason, _downloadState, _opened);
         }
         var binding = _server is { Listening: true } server ? server.Binding : null;
         var loopback = _server?.LoopbackBinding;
@@ -686,7 +821,7 @@ public sealed class RemoteController : IDisposable
         return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,
             config.InterfaceId, binding != null ? null : reason, RemoteStatusView.FirewallText(rule), RemoteStatusView.CategoryText(category), _isolated,
             config.StartHidden, pairing, devices, interfaces, addressChangedAt,
-            RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown));
+            RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown, download, opened));
     }
 
     /// <summary>"port": a whole number within 1024–65535, checked before it is cast (null when not given).</summary>
@@ -751,6 +886,8 @@ public sealed class RemoteController : IDisposable
         IUsbBridge? bridge;
         lock (_gate) bridge = _usb;
         if (bridge != null) bridge.Changed -= Raise;
+        // A download that still runs ends with EmberDeck (it leaves nothing behind).
+        CancelDownload();
         _network.Watch(false);
     }
 }

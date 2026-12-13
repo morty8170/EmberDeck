@@ -3,7 +3,7 @@
 // The device's name is pre-filled ("iPhone", "iPad", "Android"); while the PC asks for confirmation both screens show the
 // same six digits. On an iPhone or iPad in Safari the page first asks to add it to the home screen: the home-screen app
 // keeps its own storage, so the pairing has to happen there (with the short code).
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link2, LoaderCircle, Share, SquarePlus, TriangleAlert } from "lucide-react";
 import { BrandMark } from "../Splash";
 import { t } from "../i18n";
@@ -18,10 +18,12 @@ const NAME_MAX = 40;
 /** The shape of the short code (four groups of four characters), the same in every language. */
 const codeShape = "XXXX-XXXX-XXXX-XXXX";
 
-export function PairScreen({ link, secret: qrSecret, device, onSecretUsed }: {
+export function PairScreen({ link, secret: qrSecret, device, onSecretUsed, cable = false }: {
   link: RemoteLink; secret: string | null; device: DeviceInfo;
   /** The QR secret went to the PC: the page drops it (single-use; a new screen must not offer it again). */
   onSecretUsed?: () => void;
+  /** Opened over the USB cable (localhost): EmberDeck's assistant put the one-time secret there, so it pairs at once. */
+  cable?: boolean;
 }) {
   const state = useLinkState();
   const [guideDone, setGuideDone] = useState(false);
@@ -32,6 +34,15 @@ export function PairScreen({ link, secret: qrSecret, device, onSecretUsed }: {
   const [error, setError] = useState("");
   const problem = state?.problem ?? null;
   useEffect(() => { if (problem === "refused") setSecret(null); }, [problem]);
+  // Over the cable nothing needs typing: the PC still asks for its own confirmation with the comparison code.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!cable || !qrSecret || sent.current) return;
+    sent.current = true;
+    setSecret(null);
+    onSecretUsed?.();
+    link.pair(qrSecret, name.trim().slice(0, NAME_MAX) || t("Mein Gerät"));
+  }, [cable, qrSecret, link, name, onSecretUsed]);
   if (needsHomeScreen(device) && !guideDone) return <HomeScreenGuide onContinue={() => setGuideDone(true)} />;
   if (state?.pairing) return <main className="remote-pair" aria-busy={!state.compare}>
     <BrandMark size={44} />
