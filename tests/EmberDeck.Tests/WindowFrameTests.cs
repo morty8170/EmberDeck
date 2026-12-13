@@ -96,7 +96,7 @@ public sealed class WindowFrameTests
         });
         // MainWindow measures the frame at the window's own DPI.
         var main = Repository.Read("src/EmberDeck/MainWindow.Window.cs");
-        Assert.Contains("NativeFrame.Thickness(NativeFrame.Dpi(new WindowInteropHelper(this).Handle))", main, StringComparison.Ordinal);
+        Assert.Contains("var dpi = NativeFrame.Dpi(handle);\n        var (frameWidth, frameHeight) = NativeFrame.Thickness(dpi);", main.Replace("\r\n", "\n"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -178,8 +178,20 @@ public sealed class WindowFrameTests
         shown.Construct(); shown.Show(); shown.Start(panelThere: false);
         shown.ShowDeck(panelThere: false);
         Assert.True(shown.Visible && shown.TitleBar && !shown.OnPanel);
+        // A normal window takes the focus like any window (clicks, Alt+Space, Alt+F4, Win+arrow keys reach it).
+        Assert.False(shown.Protected);
         shown.RestoreDisplay(panelThere: true);
         Assert.True(shown.Visible && shown.OnPanel && !shown.TitleBar);
+        Assert.True(shown.Protected);
+
+        // The panel is back, but DisplayChanged has not said so yet, and the deck is shown from the notification area:
+        // it goes onto the panel borderless, without a title bar for a moment.
+        var early = new FrameModel(panelFullscreen: true);
+        early.Construct(); early.Show(); early.Start(panelThere: false);
+        Assert.False(early.Protected);
+        early.ShowDeck(panelThere: true);
+        Assert.True(early.Visible && early.OnPanel && !early.TitleBar && early.Protected);
+        Assert.Equal(0, early.TitleBarShown);
 
         // MainWindow does exactly that: the missing branch hides first, then takes the title bar; the way back takes the
         // borderless frame before Reveal; DisplayChanged looks again.
@@ -190,6 +202,11 @@ public sealed class WindowFrameTests
         Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); UpdateFrame(); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
         Assert.Contains("ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));", restore, StringComparison.Ordinal);
         Assert.Contains("_oled.Stop(); RestoreDisplay();", window, StringComparison.Ordinal);
+        // ShowDeck looks for a missing panel before it reveals; UpdateFrame lets a title bar window take the focus.
+        Assert.Contains("ShowActivated = activate; if (_panelMissing) RestoreDisplay(); Reveal(); RestoreDisplay();", window, StringComparison.Ordinal);
+        var update = window[window.IndexOf("private void UpdateFrame()", StringComparison.Ordinal)..];
+        update = update[..update.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.True(update.IndexOf("_focus?.SetPanel(!_titleBar);", StringComparison.Ordinal) > update.IndexOf("SetFrame(", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -226,7 +243,50 @@ public sealed class WindowFrameTests
         Assert.True(frame < showHidden.IndexOf("Show();", StringComparison.Ordinal));
         var place = window[window.IndexOf("private void PlaceNormal()", StringComparison.Ordinal)..];
         place = place[..place.IndexOf("\n    }", StringComparison.Ordinal)];
-        Assert.Contains("if (_hiddenStart.Active) return;", place, StringComparison.Ordinal);
+        Assert.Contains("if (handle != IntPtr.Zero && !_hiddenStart.Active && WindowState == WindowState.Normal)", place, StringComparison.Ordinal);
+        Assert.Contains("if (!_hiddenStart.Active) { WindowStartupLocation = WindowStartupLocation.Manual; Left = bounds.Box.Left; Top = bounds.Box.Top; }", place, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_normal_window_is_placed_in_one_step_and_by_hand_before_the_first_show()
+    {
+        // On screen: one SetWindowPos in physical pixels (a move and a resize apart could cross onto a screen with other
+        // scaling, and WM_DPICHANGED would rescale the size). It never shows or activates the window.
+        RunSta(() =>
+        {
+            var window = new Window { WindowStyle = WindowStyle.None, ShowInTaskbar = false, Width = 300, Height = 200 };
+            NativeFrame.Apply(window, titleBar: true);
+            var handle = new WindowInteropHelper(window).EnsureHandle();
+            NativeFrame.Place(handle, new FrameBox(40, 30, 520, 410), scale: 1);
+            Assert.True(GetWindowRect(handle, out var rect));
+            Assert.Equal((40, 30, 520, 410), (rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
+            NativeFrame.Place(handle, new FrameBox(10, 20, 400, 300), scale: 1.5);
+            Assert.True(GetWindowRect(handle, out rect));
+            Assert.Equal((15, 30, 600, 450), (rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
+            Assert.False(IsWindowVisible(handle));
+            NativeFrame.Place(IntPtr.Zero, new FrameBox(0, 0, 1, 1), 1);
+            window.Close();
+        });
+
+        var window2 = Repository.Read("src/EmberDeck/MainWindow.Window.cs").Replace("\r\n", "\n");
+        var place = window2[window2.IndexOf("private void PlaceNormal()", StringComparison.Ordinal)..];
+        place = place[..place.IndexOf("\n    }", StringComparison.Ordinal)];
+        // On screen: the work area of its screen at its DPI, one placing call, no WPF Left/Top/Width/Height on that path.
+        var onScreen = place[place.IndexOf("if (handle != IntPtr.Zero", StringComparison.Ordinal)..place.IndexOf("else", StringComparison.Ordinal)];
+        Assert.Contains("System.Windows.Forms.Screen.FromHandle(handle).WorkingArea", onScreen, StringComparison.Ordinal);
+        Assert.Contains("NativeFrame.Place(handle, bounds.Box, scale);", onScreen, StringComparison.Ordinal);
+        foreach (var property in new[] { "Left =", "Top =", "Width =", "Height =" }) Assert.DoesNotContain(property, onScreen.Replace("MinWidth", "").Replace("MinHeight", ""), StringComparison.Ordinal);
+        // Before the window exists: placed by hand (CenterScreen would centre it on the screen under the mouse, beyond the
+        // work area of a small one), position before size.
+        var byHand = place[place.IndexOf("else", StringComparison.Ordinal)..];
+        Assert.True(byHand.IndexOf("WindowStartupLocation = WindowStartupLocation.Manual;", StringComparison.Ordinal) < byHand.IndexOf("Left = bounds.Box.Left;", StringComparison.Ordinal));
+        Assert.True(byHand.IndexOf("Top = bounds.Box.Top;", StringComparison.Ordinal) < byHand.IndexOf("Width = bounds.Box.Width;", StringComparison.Ordinal));
+        // An old minimum cannot hold the new size: it goes to 0 first and is set again at the end.
+        Assert.True(place.IndexOf("MinWidth = 0; MinHeight = 0;", StringComparison.Ordinal) < place.IndexOf("NativeFrame.Place(", StringComparison.Ordinal));
+        Assert.True(place.LastIndexOf("MinWidth = bounds.MinWidth; MinHeight = bounds.MinHeight;", StringComparison.Ordinal) > place.IndexOf("Width = bounds.Box.Width;", StringComparison.Ordinal));
+        // The constructor sets the frame (and with a title bar this place) before App shows the window.
+        var main = Repository.Read("src/EmberDeck/MainWindow.xaml.cs");
+        Assert.True(main.IndexOf("UpdateFrame();", StringComparison.Ordinal) < main.IndexOf("Loaded += async (_, _) => await InitializeAsync();", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -322,22 +382,27 @@ public sealed class WindowFrameTests
         public bool OffScreen { get; private set; }
         public bool OnPanel { get; private set; }
         public bool TaskbarButton { get; private set; } = true;
-        /// <summary>Moments a title bar was on screen (visible and not off-screen) while the deck was meant for its panel.</summary>
+        /// <summary>Moments a title bar was on screen (visible and not off-screen) while the panel was there.</summary>
         public int TitleBarShown { get; private set; }
+        /// <summary>FocusGuard keeps the deck from taking the focus (WS_EX_NOACTIVATE): only the borderless panel.</summary>
+        public bool Protected { get; private set; }
+        /// <summary>The panel is really connected (what RestoreDisplay would find).</summary>
+        private bool _panelPresent = true;
 
-        private void UpdateFrame() { TitleBar = WindowFrame.TitleBar(panelFullscreen, _panelMissing); Seen(); }
+        private void UpdateFrame() { TitleBar = WindowFrame.TitleBar(panelFullscreen, _panelMissing); Protected = FocusGuard.ShouldProtect(!TitleBar, false); Seen(); }
         private void Seen()
         {
             if (!Visible || OffScreen) return;
-            if (TitleBar && panelFullscreen && !_panelMissing) TitleBarShown++;
+            if (TitleBar && panelFullscreen && _panelPresent) TitleBarShown++;
         }
         public void Construct() => UpdateFrame();
         public void Show() { Visible = true; Seen(); }
-        public void ShowHidden() { _hidden.Begin(); _panelMissing = panelFullscreen; UpdateFrame(); TaskbarButton = false; OffScreen = true; Visible = true; }
+        public void ShowHidden() { _hidden.Begin(); _panelMissing = panelFullscreen; _panelPresent = !panelFullscreen; UpdateFrame(); TaskbarButton = false; OffScreen = true; Visible = true; }
         private void Reveal() { if (_hidden.EndByShow()) { TaskbarButton = true; OffScreen = false; } Visible = true; Seen(); }
-        private void ApplyDisplay(bool fullscreen) { TitleBar = WindowFrame.TitleBar(fullscreen, false); OnPanel = fullscreen; Seen(); }
+        private void ApplyDisplay(bool fullscreen) { TitleBar = WindowFrame.TitleBar(fullscreen, false); Protected = FocusGuard.ShouldProtect(fullscreen, false); OnPanel = fullscreen; Seen(); }
         public void RestoreDisplay(bool panelThere)
         {
+            _panelPresent = panelThere;
             if (!panelFullscreen) return;
             if (!panelThere) { if (!_panelMissing) { _panelMissing = true; Visible = false; OnPanel = false; UpdateFrame(); } return; }
             if (_panelMissing) { _panelMissing = false; UpdateFrame(); Reveal(); }
@@ -346,7 +411,9 @@ public sealed class WindowFrameTests
         /// <summary>InitializeAsync: the hidden start hides (unless shown), then RestoreDisplay.</summary>
         public void Start(bool panelThere) => RestoreDisplay(panelThere);
         public void BrowserRuns() { if (_hidden.EndByBrowser()) { Visible = false; OffScreen = false; TaskbarButton = true; } }
-        public void ShowDeck(bool panelThere) { Reveal(); RestoreDisplay(panelThere); }
+        /// <summary>Notification-area icon, hotkey, a second start: as MainWindow.ShowDeck (a missing panel is looked for
+        /// before the reveal).</summary>
+        public void ShowDeck(bool panelThere) { _panelPresent = panelThere; if (_panelMissing) RestoreDisplay(panelThere); Reveal(); RestoreDisplay(panelThere); }
     }
 
     private const int GwlStyle = -16;
@@ -356,6 +423,7 @@ public sealed class WindowFrameTests
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(IntPtr window);
     [StructLayout(LayoutKind.Sequential)] private struct Rect32 { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetClientRect(IntPtr window, out Rect32 rect);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetWindowRect(IntPtr window, out Rect32 rect);
 
     private static void RunSta(Action body)
     {

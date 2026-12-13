@@ -44,6 +44,17 @@ public static class NativeFrame
         return (border.Left + border.Right, border.Top + border.Bottom + SystemParameters.WindowCaptionHeight);
     }
 
+    /// <summary>Moves and sizes the window in one step, in physical pixels (<paramref name="box"/> in device-independent
+    /// pixels times <paramref name="scale"/>), without activating or showing it.</summary>
+    public static void Place(IntPtr window, FrameBox box, double scale)
+    {
+        if (window == IntPtr.Zero) return;
+        _ = SetWindowPos(window, IntPtr.Zero, (int)Math.Round(box.Left * scale), (int)Math.Round(box.Top * scale),
+            (int)Math.Round(box.Width * scale), (int)Math.Round(box.Height * scale), NoZOrder | NoActivate);
+    }
+    private const uint NoZOrder = 0x0004, NoActivate = 0x0010;
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
     /// <summary>The window's DPI, or the system's while it has no handle yet.</summary>
     public static uint Dpi(IntPtr window)
     {

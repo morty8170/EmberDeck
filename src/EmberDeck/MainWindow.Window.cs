@@ -73,8 +73,14 @@ public partial class MainWindow
     /// bar on its way to the panel.</summary>
     private bool _titleBar;
     /// <summary>The frame for the window as it is now: borderless only in full screen on a panel that is there. A new
-    /// title bar brings the normal size and place with it.</summary>
-    private void UpdateFrame() { if (SetFrame(WindowFrame.TitleBar(PanelFullscreen, _panelMissing)) && _titleBar) PlaceNormal(); }
+    /// title bar brings the normal size and place with it. A window with a title bar takes the focus like any window
+    /// (clicks, Alt+Space, Alt+F4, Win+arrow keys reach it); only the borderless panel keeps it from taking the focus
+    /// (FocusGuard).</summary>
+    private void UpdateFrame()
+    {
+        if (SetFrame(WindowFrame.TitleBar(PanelFullscreen, _panelMissing)) && _titleBar) PlaceNormal();
+        _focus?.SetPanel(!_titleBar);
+    }
     /// <summary>Sets the frame; true when it changed. The interface learns it ("titleBar": no drag strip under a title bar).</summary>
     private bool SetFrame(bool titleBar)
     {
@@ -86,15 +92,32 @@ public partial class MainWindow
         return true;
     }
     /// <summary>The normal window: client 1280 × 760 (at least 800 × 480) inside the title bar, on the work area of its
-    /// screen and centred on it. During a hidden start only the size: the window stays outside every screen until
-    /// TakeNormalPlace.</summary>
+    /// screen and centred on it. On screen in one SetWindowPos, in physical pixels at that screen's DPI: separate moves and
+    /// resizes could cross onto a screen with other scaling, and WPF would then rescale the size (WM_DPICHANGED). Before
+    /// the window exists in WPF units and placed by hand, position before size (CenterScreen would centre it on the
+    /// screen under the mouse, beyond the work area of a small one). During a hidden start only the size: the window stays
+    /// outside every screen until TakeNormalPlace. The minimum goes to 0 first, so an old one cannot hold the new size.</summary>
     private void PlaceNormal()
     {
-        var (frameWidth, frameHeight) = NativeFrame.Thickness(NativeFrame.Dpi(new WindowInteropHelper(this).Handle));
-        var bounds = WindowFrame.Normal(WorkArea(), frameWidth, frameHeight);
-        MinWidth = bounds.MinWidth; MinHeight = bounds.MinHeight; Width = bounds.Box.Width; Height = bounds.Box.Height;
-        if (_hiddenStart.Active) return;
-        Left = bounds.Box.Left; Top = bounds.Box.Top;
+        var handle = new WindowInteropHelper(this).Handle;
+        var dpi = NativeFrame.Dpi(handle);
+        var (frameWidth, frameHeight) = NativeFrame.Thickness(dpi);
+        MinWidth = 0; MinHeight = 0;
+        NormalBounds bounds;
+        if (handle != IntPtr.Zero && !_hiddenStart.Active && WindowState == WindowState.Normal)
+        {
+            var scale = dpi / 96.0;
+            var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+            bounds = WindowFrame.Normal(new FrameBox(area.Left / scale, area.Top / scale, area.Width / scale, area.Height / scale), frameWidth, frameHeight);
+            NativeFrame.Place(handle, bounds.Box, scale);
+        }
+        else
+        {
+            bounds = WindowFrame.Normal(WorkArea(), frameWidth, frameHeight);
+            if (!_hiddenStart.Active) { WindowStartupLocation = WindowStartupLocation.Manual; Left = bounds.Box.Left; Top = bounds.Box.Top; }
+            Width = bounds.Box.Width; Height = bounds.Box.Height;
+        }
+        MinWidth = bounds.MinWidth; MinHeight = bounds.MinHeight;
     }
     /// <summary>The work area (screen without taskbar) of the screen the window is on, in its device-independent pixels;
     /// the main screen's before the window exists.</summary>
@@ -264,9 +287,12 @@ public partial class MainWindow
         var monitors = Try("monitors", () => MonitorService.Read(), null);
         if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
     }
+    /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing
+    /// is looked for first: if it is back (before DisplayChanged said so), the deck goes onto it borderless instead of
+    /// showing its title bar for a moment.</summary>
     public void ShowDeck(bool activate)
     {
-        ShowActivated = activate; Reveal(); RestoreDisplay();
+        ShowActivated = activate; if (_panelMissing) RestoreDisplay(); Reveal(); RestoreDisplay();
         if (activate) Activate();
     }
     private readonly HiddenStart _hiddenStart = new();

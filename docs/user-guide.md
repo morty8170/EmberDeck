@@ -278,10 +278,10 @@ runs as administrator; EmberDeck then says so instead of failing silently.
 
 On the full-screen panel, tapping or clicking the deck does not take the keyboard from the program in front, so a game
 keeps its focus. Only while a text field or a window of the deck is open does the deck take the keyboard, and it gives
-it back afterwards. In window mode EmberDeck behaves like any other window: it has the normal dark Windows title bar to
-move, minimise, maximise, snap and close it (double click, <kbd>Alt</kbd>+<kbd>Space</kbd> and <kbd>Win</kbd>+arrow keys
-work too). Window mode is the setup before you choose a screen, **Phone & tablet** (the device centre) and full screen
-switched off; full screen on the panel stays without a title bar and starts there directly.
+it back afterwards. In window mode EmberDeck behaves like any other window: it has the normal dark Windows title bar
+with minimise, maximise and close; drag it by the title bar to move it and resize it at its edges. Window mode is the
+setup before you choose a screen, **Phone & tablet** (the device centre) and full screen switched off; full screen on
+the panel stays without a title bar and starts there directly.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
