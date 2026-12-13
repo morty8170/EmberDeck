@@ -1,0 +1,631 @@
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+
+namespace EmberDeck.Services.Remote;
+
+/// <summary>
+/// The HTTP fallback of the remote display, for Safari's stuck WebSockets (WebKit bug 308073: a new WebSocket stays
+/// CONNECTING after more than ten seconds in the background; home-screen apps on iPadOS 26 drop <c>ws://</c> after about a
+/// second). Protocol v1 with the WebSocket's rules, over four POST endpoints:
+/// <list type="bullet">
+/// <item><c>POST /api/session</c>, body the hello frame: the challenge frame plus a pending sign-in id ("session"), valid
+/// for the sign-in time and for one try; at most <see cref="MaxPendingSignIns"/> at once (else 503).</item>
+/// <item><c>POST /api/auth</c>, header <see cref="SessionHeader"/> with that id, body the auth frame: the ready frame plus
+/// the session id ("session"). A refusal carries the protocol's close code as <c>{"t":"close","code"}</c>: 401 with 4401
+/// (wrong) or 4408 (no open challenge), 403 with 4403 (removed), 429 with 4429 (too many sessions), 503 with 4503, 500
+/// with 1011 (device list not readable).</item>
+/// <item><c>POST /api/stream</c>, header the session id: <c>text/event-stream</c> with every frame of the session as a
+/// <c>data:</c> line (events, answers, identify, bye, pong), a comment every <see cref="StreamHeartbeat"/>, and as the last
+/// frame <c>{"t":"close","code"}</c> with the code the WebSocket would close with. One stream per session: a newer one
+/// replaces the older (the device attaches again after a lost link; its next update is a full snapshot).</item>
+/// <item><c>POST /api/cmd</c>, header the session id, body one frame of the session: a command <c>{id,seq,method,a,mac}</c>
+/// (MAC and seq exactly as on the WebSocket) or a control frame (vis, ping). 202 when taken; the answer comes on the
+/// stream like on the WebSocket. 409: seq not above the last one (dropped), 429: over the rate (dropped), 403: bad MAC,
+/// 400: not JSON, 413: over 64 KB – the last three close the session like on the WebSocket. Unknown or ended session 401.</item>
+/// </list>
+/// <para>Every request passes the Host check first; then it needs exactly one Origin, that of this page (browsers send it
+/// with every POST, never with a same-origin GET – so the stream is a POST too), Sec-Fetch-Site "same-origin" when sent,
+/// and Content-Type application/json. A cross-site page cannot send JSON or the custom header without a CORS preflight,
+/// and the preflight is refused (OPTIONS 405, never a CORS header). Bodies are at most <see cref="MaxMessage"/> bytes of
+/// strict UTF-8 and arrive within <see cref="HeaderTimeout"/>.</para>
+/// <para>An HTTP session is a normal <see cref="RemoteSession"/> in the hub: the same projection, leases, revoke and stop,
+/// the device's rights read again for each command, removal through the UI queue. It takes one of the
+/// <see cref="MaxConnections"/> places, counts for <see cref="MaxSessionsPerDevice"/>, and ends when no stream was attached
+/// for <see cref="HttpStreamGrace"/>. Pairing stays on the WebSocket (it happens once, in the foreground). The session id
+/// (128 bits) is never the lease holder id the PC shows, and never logged.</para>
+/// </summary>
+public sealed partial class RemoteServer
+{
+    /// <summary>Open HTTP sign-ins (challenge given, not answered yet) at most.</summary>
+    public const int MaxPendingSignIns = MaxUnsignedConnections;
+    /// <summary>An HTTP session without a stream ends after this long.</summary>
+    public static readonly TimeSpan StreamGrace = TimeSpan.FromSeconds(30);
+    /// <summary>The header with the pending sign-in id (auth) or the session id (stream, cmd).</summary>
+    public const string SessionHeader = "X-ED-Session";
+    /// <summary>A comment at the start of a stream, so no browser waits for more data before it hands over the first
+    /// frames.</summary>
+    private static readonly byte[] StreamStart = Encoding.UTF8.GetBytes(":" + new string(' ', 2048) + "\n\n");
+    private static readonly byte[] HeartbeatComment = Encoding.UTF8.GetBytes(":\n\n");
+
+    /// <summary>How long an HTTP session waits for a (new) stream (tests shorten it).</summary>
+    internal TimeSpan HttpStreamGrace { get; set; } = StreamGrace;
+
+    /// <summary>The comment that keeps a stream alive and shows the device that the link still carries (tests shorten it).</summary>
+    internal TimeSpan StreamHeartbeat { get; set; } = KeepAlive;
+
+    /// <summary>HTTP sign-ins and sessions of one run of the listener.</summary>
+    private sealed class HttpState
+    {
+        public object Gate { get; } = new();
+        public Dictionary<string, PendingSignIn> Pending { get; } = new(StringComparer.Ordinal);
+        public ConcurrentDictionary<string, HttpSession> Sessions { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>A challenge given over HTTP, with what the device's hello said.</summary>
+    private sealed record PendingSignIn(RemoteAuth Auth, Viewport? Viewport, string Form, long Started);
+
+    /* ---------------- shared with the WebSocket ---------------- */
+
+    /// <summary>The size and kind a device reports in its hello frame.</summary>
+    private static (Viewport? Viewport, string Form) ReadHello(JsonObject hello)
+    {
+        static int? Side(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var side) && side is > 0 and <= 10_000 ? side : null;
+        var dpr = hello["dpr"] is JsonValue r && r.TryGetValue<double>(out var ratio) && double.IsFinite(ratio) && ratio is > 0 and <= 10 ? ratio : 1;
+        Viewport? viewport = Side(hello["w"]) is { } w && Side(hello["h"]) is { } h ? new Viewport(w, h, dpr) : null;
+        var form = Text(hello["form"]) is "phone" or "tablet" or "desktop" ? Text(hello["form"])! : "phone";
+        return (viewport, form);
+    }
+
+    /// <summary>The ready frame of protocol v1 for a signed-in session.</summary>
+    private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session) => new()
+    {
+        ["t"] = "ready",
+        ["tier"] = RemoteStatusView.TierText(device.Tier),
+        ["scopes"] = new JsonArray(RemoteStatusView.ScopeTexts(device.Scopes).Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
+        ["cap"] = session.ImageCap,
+        ["secure"] = session.Secure,
+        ["layout"] = device.LayoutId,
+        ["appVersion"] = AppInfo.Version,
+    };
+
+    /* ---------------- requests ---------------- */
+
+    /// <summary>/api/*: POST only, from a script of this page only, JSON only.</summary>
+    private async Task ApiAsync(HttpContext context, Running running, RemoteBinding binding, string path)
+    {
+        var request = context.Request;
+        var response = context.Response;
+        if (!HttpMethods.IsPost(request.Method))
+        {
+            response.Headers.Allow = "POST";
+            Status(response, StatusCodes.Status405MethodNotAllowed);
+            return;
+        }
+        if (path is not ("/api/session" or "/api/auth" or "/api/stream" or "/api/cmd")) { Status(response, StatusCodes.Status404NotFound); return; }
+        // Origin was checked against this page already when sent; here it must be sent (every POST of a script carries
+        // it), and Sec-Fetch-Site, when sent, must be same-origin (not "none": a navigation or another page's form).
+        var site = request.Headers["Sec-Fetch-Site"];
+        if (request.Headers.Origin.Count != 1 || (site.Count == 1 && site[0] != "same-origin")) { Status(response, StatusCodes.Status403Forbidden); return; }
+        if (!IsJson(request.ContentType)) { Status(response, StatusCodes.Status415UnsupportedMediaType); return; }
+
+        switch (path)
+        {
+            case "/api/session":
+                await ChallengeAsync(context, running).ConfigureAwait(false);
+                return;
+            case "/api/auth":
+                await SignInAsync(context, running, binding).ConfigureAwait(false);
+                return;
+        }
+        // Stream and commands belong to a live session.
+        if (SessionId(request) is not { } id || !running.Http.Sessions.TryGetValue(id, out var http) || http.Session.IsClosed)
+        {
+            Status(response, StatusCodes.Status401Unauthorized);
+            return;
+        }
+        if (path == "/api/stream") await StreamAsync(context, http).ConfigureAwait(false);
+        else await FrameAsync(context, http).ConfigureAwait(false);
+    }
+
+    /// <summary>application/json, with or without parameters (charset).</summary>
+    private static bool IsJson(string? contentType)
+    {
+        if (string.IsNullOrEmpty(contentType)) return false;
+        var semicolon = contentType.IndexOf(';');
+        return (semicolon < 0 ? contentType : contentType[..semicolon]).Trim().Equals("application/json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The id in <see cref="SessionHeader"/>: exactly one value, 16 bytes as canonical base64url.</summary>
+    private static string? SessionId(HttpRequest request)
+    {
+        var values = request.Headers[SessionHeader];
+        return values.Count == 1 && RemoteCrypto.TryFromB64Url(values[0], 16, out _) ? values[0] : null;
+    }
+
+    private enum BodyKind { Json, TooBig, NotJson, Gone }
+
+    /// <summary>The request body as a JSON object: at most <see cref="MaxMessage"/> bytes of strict UTF-8, within
+    /// <see cref="HeaderTimeout"/>.</summary>
+    private static async Task<(BodyKind Kind, JsonObject? Json)> ReadBodyAsync(HttpContext context)
+    {
+        var request = context.Request;
+        if (request.ContentLength > MaxMessage) return (BodyKind.TooBig, null);
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxMessage;
+        var buffer = ArrayPool<byte>.Shared.Rent(MaxMessage + 1);
+        try
+        {
+            var count = 0;
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted))
+            {
+                timeout.CancelAfter(HeaderTimeout);
+                try
+                {
+                    while (count <= MaxMessage)
+                    {
+                        var read = await request.Body.ReadAsync(buffer.AsMemory(count, MaxMessage + 1 - count), timeout.Token).ConfigureAwait(false);
+                        if (read == 0) break;
+                        count += read;
+                    }
+                }
+                catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge) { return (BodyKind.TooBig, null); }
+                catch (Exception ex) when (ex is BadHttpRequestException or OperationCanceledException or IOException) { return (BodyKind.Gone, null); }
+            }
+            if (count > MaxMessage) return (BodyKind.TooBig, null);
+            try
+            {
+                return JsonNode.Parse(StrictUtf8.GetString(buffer, 0, count), documentOptions: FrameJson) is JsonObject json
+                    ? (BodyKind.Json, json) : (BodyKind.NotJson, null);
+            }
+            catch (Exception ex) when (ex is JsonException or DecoderFallbackException) { return (BodyKind.NotJson, null); }
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    /// <summary>The answer to a body that could not be read before a session exists.</summary>
+    private static void Unreadable(HttpContext context, BodyKind kind)
+    {
+        if (kind == BodyKind.Gone) { context.Abort(); return; }
+        Status(context.Response, kind == BodyKind.TooBig ? StatusCodes.Status413PayloadTooLarge : StatusCodes.Status400BadRequest);
+    }
+
+    private static async Task JsonAsync(HttpResponse response, int status, JsonObject body)
+    {
+        var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());
+        response.StatusCode = status;
+        response.ContentType = "application/json; charset=utf-8";
+        response.ContentLength = bytes.Length;
+        await response.Body.WriteAsync(bytes).ConfigureAwait(false);
+    }
+
+    /// <summary>A refused sign-in with the close code the WebSocket would have used.</summary>
+    private static Task RefuseAsync(HttpResponse response, int status, int code) =>
+        JsonAsync(response, status, new JsonObject { ["t"] = "close", ["code"] = code });
+
+    /* ---------------- sign-in ---------------- */
+
+    /// <summary>Forgets challenges older than the sign-in time (under the gate).</summary>
+    private void PurgeLocked(HttpState http)
+    {
+        var expired = http.Pending.Where(p => Stopwatch.GetElapsedTime(p.Value.Started) > SignInTimeout).ToList();
+        foreach (var (id, pending) in expired)
+        {
+            pending.Auth.SignOut();
+            http.Pending.Remove(id);
+        }
+    }
+
+    /// <summary>/api/session: a challenge for one sign-in try.</summary>
+    private async Task ChallengeAsync(HttpContext context, Running running)
+    {
+        var (kind, hello) = await ReadBodyAsync(context).ConfigureAwait(false);
+        if (kind != BodyKind.Json) { Unreadable(context, kind); return; }
+        if (running.Stop.IsCancellationRequested) { Busy(context.Response); return; }
+        var (viewport, form) = ReadHello(hello!);
+        var auth = new RemoteAuth();
+        var nonceS = auth.NewChallenge();
+        var id = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        bool placed;
+        lock (running.Http.Gate)
+        {
+            PurgeLocked(running.Http);
+            placed = running.Http.Pending.Count < MaxPendingSignIns;
+            if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp());
+        }
+        if (!placed) { auth.SignOut(); Busy(context.Response); return; }
+        var challenge = RemoteAuth.ChallengeFrame(nonceS);
+        challenge["session"] = id;
+        await JsonAsync(context.Response, StatusCodes.Status200OK, challenge).ConfigureAwait(false);
+    }
+
+    /// <summary>/api/auth: the sign-in of the WebSocket (the challenge is used up by the try), then the session joins the
+    /// hub like a WebSocket session.</summary>
+    private async Task SignInAsync(HttpContext context, Running running, RemoteBinding binding)
+    {
+        var response = context.Response;
+        var (kind, frame) = await ReadBodyAsync(context).ConfigureAwait(false);
+        if (kind != BodyKind.Json) { Unreadable(context, kind); return; }
+        PendingSignIn? pending = null;
+        if (SessionId(context.Request) is { } pendingId)
+        {
+            lock (running.Http.Gate)
+            {
+                PurgeLocked(running.Http);
+                if (running.Http.Pending.Remove(pendingId, out var found)) pending = found;
+            }
+        }
+        // No open challenge (never given, used or too old): the device asks for a new one, its pairing stays.
+        if (pending == null) { await RefuseAsync(response, StatusCodes.Status401Unauthorized, RemoteCloseCodes.SignInTimeout).ConfigureAwait(false); return; }
+
+        AuthResult result;
+        try { result = pending.Auth.Authenticate(frame, _devices, DateTimeOffset.UtcNow, pending.Viewport); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            // The device list cannot be read or written right now: no revoke code, the device tries again.
+            Log.Info(Area, "http sign-in: " + ex.GetType().Name);
+            await RefuseAsync(response, StatusCodes.Status500InternalServerError, RemoteSession.Failed).ConfigureAwait(false);
+            return;
+        }
+        if (result == AuthResult.Revoked) { await RefuseAsync(response, StatusCodes.Status403Forbidden, RemoteCloseCodes.Revoked).ConfigureAwait(false); return; }
+        if (result != AuthResult.Ok || pending.Auth.Device is not { } device)
+        {
+            await RefuseAsync(response, StatusCodes.Status401Unauthorized, RemoteCloseCodes.AuthFailed).ConfigureAwait(false);
+            return;
+        }
+
+        HttpSession? admitted = null;
+        var stopping = false;
+        lock (_sessionGate)
+        {
+            // StopAsync cancels under this gate: a session either joins before (and StopAll ends it) or not at all.
+            if (running.Stop.IsCancellationRequested) stopping = true;
+            else if (_hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice && TakePlace())
+            {
+                var token = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+                var http = new HttpSession(this, pending.Auth, token);
+                var session = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, http.SendAsync, http.CloseAsync, pending.Viewport,
+                    secure: binding.Loopback);
+                http.Start(session);
+                running.Http.Sessions[token] = http;
+                session.OnEnded(_ =>
+                {
+                    running.Http.Sessions.TryRemove(new KeyValuePair<string, HttpSession>(token, http));
+                    http.Ended();
+                    Interlocked.Decrement(ref _sockets);
+                });
+                _hub.Add(session);
+                admitted = http;
+            }
+        }
+        if (admitted == null)
+        {
+            pending.Auth.SignOut();
+            if (stopping) await RefuseAsync(response, StatusCodes.Status503ServiceUnavailable, RemoteCloseCodes.Shutdown).ConfigureAwait(false);
+            else await RefuseAsync(response, StatusCodes.Status429TooManyRequests, RemoteCloseCodes.TooManyAttempts).ConfigureAwait(false);
+            return;
+        }
+        var name = device.Name;
+        Post(() => SessionOpened?.Invoke(name), "opened");
+        var ready = ReadyFrame(device, admitted.Session);
+        ready["session"] = admitted.Token;
+        await JsonAsync(response, StatusCodes.Status200OK, ready).ConfigureAwait(false);
+    }
+
+    /// <summary>One of the <see cref="MaxConnections"/> places (given back when the session has ended).</summary>
+    private bool TakePlace()
+    {
+        if (Interlocked.Increment(ref _sockets) <= MaxConnections) return true;
+        Interlocked.Decrement(ref _sockets);
+        return false;
+    }
+
+    /* ---------------- stream and frames ---------------- */
+
+    /// <summary>/api/stream: the session's frames until it ends or a newer stream takes over.</summary>
+    private async Task StreamAsync(HttpContext context, HttpSession http)
+    {
+        var response = context.Response;
+        var (kind, _) = await ReadBodyAsync(context).ConfigureAwait(false);
+        if (kind != BodyKind.Json) { Unreadable(context, kind); return; }
+        // Opening streams counts like frames: a flood closes the session.
+        if (!http.TakeFrame()) { http.Session.Close(RemoteCloseCodes.TooManyAttempts); Status(response, StatusCodes.Status429TooManyRequests); return; }
+        // The answer starts (headers and the first comment) before the session's frames may be written into it.
+        response.StatusCode = StatusCodes.Status200OK;
+        response.ContentType = "text/event-stream; charset=utf-8";
+        try
+        {
+            await response.Body.WriteAsync(StreamStart, context.RequestAborted).ConfigureAwait(false);
+            await response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+        {
+            context.Abort();
+            return;
+        }
+        // Closed meanwhile: cut, the device signs in again (its next stream request gets 401).
+        if (http.Attach(response, context.RequestAborted) is not { } stream) { context.Abort(); return; }
+        if (stream.Number > 1)
+        {
+            // Frames may have gone with the older stream: the next update is a full snapshot (the device asks init again).
+            var session = http.Session;
+            Post(() => { if (!session.IsClosed) session.Publisher.ResendFull(); }, "resend");
+        }
+        try
+        {
+            while (true)
+            {
+                using (var beat = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted))
+                {
+                    var delay = Task.Delay(StreamHeartbeat, beat.Token);
+                    await Task.WhenAny(stream.Ended, delay).ConfigureAwait(false);
+                    beat.Cancel();
+                }
+                if (stream.Ended.IsCompleted || context.RequestAborted.IsCancellationRequested) break;
+                if (!await stream.WriteAsync(HeartbeatComment, CancellationToken.None).ConfigureAwait(false)) break;
+            }
+        }
+        finally { http.Detach(stream); }
+        // Ended by the session's close frame: the answer completes. Otherwise (link gone, replaced, a write failed half
+        // way) the connection is cut, so the device never reads half a frame as the end.
+        if (!stream.Clean) context.Abort();
+    }
+
+    /// <summary>/api/cmd: one frame of the session, checked like a WebSocket frame.</summary>
+    private async Task FrameAsync(HttpContext context, HttpSession http)
+    {
+        var response = context.Response;
+        var session = http.Session;
+        var (kind, json) = await ReadBodyAsync(context).ConfigureAwait(false);
+        if (kind == BodyKind.Gone) { context.Abort(); return; }
+        if (session.IsClosed) { Status(response, StatusCodes.Status401Unauthorized); return; }
+        if (kind == BodyKind.TooBig) { session.Close(RemoteCloseCodes.TooBig); Status(response, StatusCodes.Status413PayloadTooLarge); return; }
+        if (kind == BodyKind.NotJson) { session.Close((int)WebSocketCloseStatus.InvalidPayloadData); Status(response, StatusCodes.Status400BadRequest); return; }
+        if (!http.TakeFrame()) { session.Close(RemoteCloseCodes.TooManyAttempts); Status(response, StatusCodes.Status429TooManyRequests); return; }
+        if (json!.ContainsKey("t"))
+        {
+            session.HandleControl(json);
+            Status(response, StatusCodes.Status202Accepted);
+            return;
+        }
+        switch (http.Auth.VerifyCommand(json))
+        {
+            case CommandCheck.Repeated:
+                Status(response, StatusCodes.Status409Conflict);
+                return;
+            case CommandCheck.Ok:
+                break;
+            default:
+                session.Close((int)WebSocketCloseStatus.PolicyViolation);
+                Status(response, StatusCodes.Status403Forbidden);
+                return;
+        }
+        if (!http.TakeCommand()) { Status(response, StatusCodes.Status429TooManyRequests); return; }
+        var id = Text(json["id"]) is { Length: <= 64 } given ? given : null;
+        _ = Connection.CommandAsync(this, session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => http.CommandDone(),
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        Status(response, StatusCodes.Status202Accepted);
+    }
+
+    /// <summary>One frame on the stream: a data line per line of the JSON text (the event stream joins them with "\n";
+    /// JSON written here has no raw line breaks anyway), then the empty line.</summary>
+    private static byte[] DataFrame(string json)
+    {
+        var text = new StringBuilder(json.Length + 10);
+        foreach (var line in json.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
+            text.Append("data: ").Append(line).Append('\n');
+        return Encoding.UTF8.GetBytes(text.Append('\n').ToString());
+    }
+
+    /// <summary>One attached stream: writes one at a time; ends when the session closed it, a newer one replaced it, the
+    /// link went away or a write failed.</summary>
+    private sealed class Attachment(HttpResponse response, CancellationToken aborted, int number)
+    {
+        private readonly SemaphoreSlim _write = new(1, 1);
+        private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>1 for the session's first stream.</summary>
+        public int Number { get; } = number;
+        public Task Ended => _ended.Task;
+        /// <summary>The close frame went out completely.</summary>
+        public bool Clean { get; set; }
+
+        public void End() => _ended.TrySetResult();
+
+        /// <summary>Writes and flushes; false (and ended) when the stream is gone. Never throws.</summary>
+        public async Task<bool> WriteAsync(byte[] bytes, CancellationToken cancel)
+        {
+            if (Ended.IsCompleted) return false;
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, aborted);
+            try
+            {
+                await _write.WaitAsync(linked.Token).ConfigureAwait(false);
+                try
+                {
+                    if (Ended.IsCompleted) return false;
+                    await response.Body.WriteAsync(bytes, linked.Token).ConfigureAwait(false);
+                    await response.Body.FlushAsync(linked.Token).ConfigureAwait(false);
+                    return true;
+                }
+                finally { _write.Release(); }
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+            {
+                End();
+                return false;
+            }
+        }
+    }
+
+    /// <summary>The HTTP side of one session: the stream it writes to, the time it waits for one, and the WebSocket's
+    /// limits for its frames (requests run in parallel, so the gates are locked).</summary>
+    private sealed class HttpSession(RemoteServer server, RemoteAuth auth, string token)
+    {
+        private readonly object _gate = new();
+        private readonly RateGate _frames = new(FramesPerSecond, FrameBurst);
+        private readonly RateGate _commands = new(CommandsPerSecond, CommandBurst);
+        private readonly Stopwatch _dropWindow = Stopwatch.StartNew();
+        private TaskCompletionSource _attached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private Attachment? _stream;
+        private System.Threading.Timer? _grace;
+        private bool _closed;
+        private int _drops, _inFlight, _streams;
+
+        public RemoteAuth Auth { get; } = auth;
+        /// <summary>The session id the device sends in <see cref="SessionHeader"/>.</summary>
+        public string Token { get; } = token;
+        public RemoteSession Session { get; private set; } = null!;
+
+        /// <summary>Joins the session; the grace for the first stream starts.</summary>
+        public void Start(RemoteSession session)
+        {
+            Session = session;
+            lock (_gate) StartGraceLocked();
+        }
+
+        private void StartGraceLocked()
+        {
+            _grace?.Dispose();
+            System.Threading.Timer? timer = null;
+            // Created under the gate, so the callback sees itself as _grace unless a stream came or a newer timer runs.
+            timer = new System.Threading.Timer(_ =>
+            {
+                lock (_gate)
+                {
+                    if (_grace != timer || _stream != null) return;
+                }
+                Session.Close(RemoteSession.Normal);
+            }, null, server.HttpStreamGrace, Timeout.InfiniteTimeSpan);
+            _grace = timer;
+        }
+
+        private void StopGraceLocked()
+        {
+            _grace?.Dispose();
+            _grace = null;
+        }
+
+        /// <summary>A new stream takes over (the older one ends); null when the session closes already.</summary>
+        public Attachment? Attach(HttpResponse response, CancellationToken aborted)
+        {
+            Attachment next;
+            Attachment? old;
+            lock (_gate)
+            {
+                if (_closed) return null;
+                old = _stream;
+                next = new Attachment(response, aborted, ++_streams);
+                _stream = next;
+                StopGraceLocked();
+                _attached.TrySetResult();
+            }
+            old?.End();
+            return next;
+        }
+
+        /// <summary>The stream is gone: frames wait for the next one, which has <see cref="HttpStreamGrace"/> to come.</summary>
+        public void Detach(Attachment stream)
+        {
+            stream.End();
+            lock (_gate)
+            {
+                if (_stream != stream) return;
+                _stream = null;
+                _attached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (!_closed) StartGraceLocked();
+            }
+        }
+
+        /// <summary>The session's send: the frame goes on the stream, waiting for one while none is attached (the session's
+        /// queue fills meanwhile; a full queue closes it). A frame whose stream broke while it was written is not sent
+        /// again: the device attaches anew and asks for everything.</summary>
+        public async Task SendAsync(string text, CancellationToken cancel)
+        {
+            var bytes = DataFrame(text);
+            while (true)
+            {
+                Attachment? stream;
+                Task attached;
+                lock (_gate)
+                {
+                    stream = _stream;
+                    attached = _attached.Task;
+                }
+                if (stream == null)
+                {
+                    await attached.WaitAsync(cancel).ConfigureAwait(false);
+                    continue;
+                }
+                if (await stream.WriteAsync(bytes, cancel).ConfigureAwait(false)) return;
+                Detach(stream);
+                cancel.ThrowIfCancellationRequested();
+                return;
+            }
+        }
+
+        /// <summary>The session's close: the close frame with the code on the stream, if one is attached, within
+        /// <see cref="CloseSend"/>; then the stream ends. Never throws.</summary>
+        public async Task CloseAsync(int code)
+        {
+            Attachment? stream;
+            lock (_gate)
+            {
+                _closed = true;
+                StopGraceLocked();
+                stream = _stream;
+            }
+            if (stream == null) return;
+            using (var timeout = new CancellationTokenSource(CloseSend))
+            {
+                var frame = DataFrame(new JsonObject { ["t"] = "close", ["code"] = code }.ToJsonString());
+                if (await stream.WriteAsync(frame, timeout.Token).ConfigureAwait(false)) stream.Clean = true;
+            }
+            stream.End();
+        }
+
+        /// <summary>The session has ended (its close may have timed out): no stream stays open, no timer runs.</summary>
+        public void Ended()
+        {
+            Attachment? stream;
+            lock (_gate)
+            {
+                _closed = true;
+                StopGraceLocked();
+                stream = _stream;
+            }
+            stream?.End();
+            Auth.SignOut();
+        }
+
+        public bool TakeFrame()
+        {
+            lock (_gate) return _frames.TryTake();
+        }
+
+        /// <summary>A place for one more command (rate and commands running); a refused one counts as dropped, and lasting
+        /// load closes the session with 4429 like on the WebSocket.</summary>
+        public bool TakeCommand()
+        {
+            lock (_gate)
+            {
+                if (_commands.TryTake() && _inFlight < MaxCommandsInFlight)
+                {
+                    _inFlight++;
+                    return true;
+                }
+                if (_dropWindow.Elapsed > DropWindow) { _dropWindow.Restart(); _drops = 0; }
+                if (++_drops >= DropsToClose) Session.Close(RemoteCloseCodes.TooManyAttempts);
+                return false;
+            }
+        }
+
+        public void CommandDone()
+        {
+            lock (_gate) _inFlight--;
+        }
+    }
+}

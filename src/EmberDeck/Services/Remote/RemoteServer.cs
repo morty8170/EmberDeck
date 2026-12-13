@@ -38,8 +38,8 @@ public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
 /// 127.0.0.1 for the USB mode), plain HTTP/1.1, set up without the ASP.NET host (no configuration files, environment
 /// variables or logging of addresses). Endpoints: <c>GET /</c> (remote.html), the build files, manifest and icons of
 /// <see cref="RemoteStatic"/>, <c>GET /m/&lt;cap&gt;/&lt;art&gt;/&lt;key&gt;</c> (pictures of a live session, see
-/// <see cref="RemotePictures"/>) and <c>GET /ws</c> (the WebSocket); everything else 404, other methods 405 without any
-/// CORS header.
+/// <see cref="RemotePictures"/>), <c>GET /ws</c> (the WebSocket) and the HTTP fallback <c>POST /api/*</c> for Safari's
+/// stuck WebSockets (RemoteServer.Http.cs); everything else 404, other methods 405 without any CORS header.
 /// <para>Every request first passes the Host check (exactly the bound address and port: missing 400, other 421, against
 /// DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them (403); the WebSocket also needs the exact
 /// Origin and, when sent, Sec-Fetch-Site "same-origin". Browsers send Sec-Fetch-* only to secure origins (localhost,
@@ -56,9 +56,9 @@ public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
 /// signs in again with the new ones), a session that is closing runs nothing. Logs hold the area, the error's type and
 /// codes only – never an address, host, origin, device name, code or nonce.</para>
 /// </summary>
-public sealed class RemoteServer : IAsyncDisposable
+public sealed partial class RemoteServer : IAsyncDisposable
 {
-    /// <summary>WebSocket connections at most (signed in, signing in or pairing).</summary>
+    /// <summary>WebSocket connections (signed in, signing in or pairing) and HTTP sessions together at most.</summary>
     public const int MaxConnections = 16;
     /// <summary>Of those, connections not signed in yet (signing in or pairing) at most, so strangers in the network
     /// cannot take every place from the paired devices.</summary>
@@ -165,6 +165,7 @@ public sealed class RemoteServer : IAsyncDisposable
         public RemoteBinding? Binding { get => _binding; set => _binding = value; }
         public CancellationTokenSource Stop { get; } = new();
         public ConcurrentDictionary<Connection, byte> Connections { get; } = new();
+        public HttpState Http { get; } = new();
 
         public void Dispose()
         {
@@ -336,6 +337,16 @@ public sealed class RemoteServer : IAsyncDisposable
         var origins = request.Headers.Origin;
         if (origins.Count > 1 || (origins.Count == 1 && !RemoteSecurity.IsAllowedOrigin(origins[0], host!))) { Status(response, StatusCodes.Status403Forbidden); return; }
 
+        // The request target exactly as sent (Kestrel's Path is decoded and normalised): never decoded here.
+        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
+        var query = raw.IndexOf('?');
+        var path = query < 0 ? raw : raw[..query];
+        if (path.StartsWith("/api/", StringComparison.Ordinal))
+        {
+            await ApiAsync(context, running, binding, path).ConfigureAwait(false);
+            return;
+        }
+
         var get = HttpMethods.IsGet(request.Method);
         if (!get && !HttpMethods.IsHead(request.Method))
         {
@@ -343,11 +354,6 @@ public sealed class RemoteServer : IAsyncDisposable
             Status(response, StatusCodes.Status405MethodNotAllowed);
             return;
         }
-
-        // The request target exactly as sent (Kestrel's Path is decoded and normalised): never decoded here.
-        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
-        var query = raw.IndexOf('?');
-        var path = query < 0 ? raw : raw[..query];
         if (!path.StartsWith('/')) { Status(response, StatusCodes.Status404NotFound); return; }
 
         if (path == "/ws")
@@ -697,10 +703,7 @@ public sealed class RemoteServer : IAsyncDisposable
         {
             if (_hello) return;
             _hello = true;
-            static int? Side(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var side) && side is > 0 and <= 10_000 ? side : null;
-            var dpr = hello["dpr"] is JsonValue r && r.TryGetValue<double>(out var ratio) && double.IsFinite(ratio) && ratio is > 0 and <= 10 ? ratio : 1;
-            if (Side(hello["w"]) is { } w && Side(hello["h"]) is { } h) _viewport = new Viewport(w, h, dpr);
-            if (Text(hello["form"]) is "phone" or "tablet" or "desktop") _form = Text(hello["form"])!;
+            (_viewport, _form) = ReadHello(hello);
         }
 
         private async Task<RemoteDevice?> AuthAsync(JsonObject frame)
@@ -831,16 +834,7 @@ public sealed class RemoteServer : IAsyncDisposable
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback);
                     // Ready goes first: whatever the hub publishes comes after it.
-                    admitted.SendControl(new JsonObject
-                    {
-                        ["t"] = "ready",
-                        ["tier"] = RemoteStatusView.TierText(device.Tier),
-                        ["scopes"] = new JsonArray(RemoteStatusView.ScopeTexts(device.Scopes).Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
-                        ["cap"] = admitted.ImageCap,
-                        ["secure"] = admitted.Secure,
-                        ["layout"] = device.LayoutId,
-                        ["appVersion"] = AppInfo.Version,
-                    });
+                    admitted.SendControl(ReadyFrame(device, admitted));
                     server._hub.Add(admitted);
                 }
             }
@@ -884,7 +878,7 @@ public sealed class RemoteServer : IAsyncDisposable
                     }
                     var id = Text(json["id"]) is { Length: <= 64 } given ? given : null;
                     Interlocked.Increment(ref _inFlight);
-                    _ = CommandAsync(session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => Interlocked.Decrement(ref _inFlight),
+                    _ = CommandAsync(server, session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => Interlocked.Decrement(ref _inFlight),
                         CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
             }
@@ -916,8 +910,8 @@ public sealed class RemoteServer : IAsyncDisposable
         private Task SessionCloseAsync(int code) => CloseAsync(code, _readerDone.Task);
 
         /// <summary>One command on the UI thread: nothing for a closing session; the device's rights read again from the
-        /// device list; the answer reduced by the command table.</summary>
-        private async Task CommandAsync(RemoteSession session, string? id, string method, string a)
+        /// device list; the answer reduced by the command table. The same for a WebSocket and an HTTP session.</summary>
+        internal static async Task CommandAsync(RemoteServer server, RemoteSession session, string? id, string method, string a)
         {
             try
             {
