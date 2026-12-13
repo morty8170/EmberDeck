@@ -176,7 +176,8 @@ public partial class MainWindow
         try
         {
             SelfRemoval.StartCleanup(new SelfRemoval.Cleanup(Environment.ProcessId, uninstallerProcess, Path.Combine(AppContext.BaseDirectory, "EmberDeck.exe"), AppPaths.Root,
-                deleteData, autostart, hooks ? [AppPaths.PowerShell, .. Agents.ClaudeAdapter.ObservationArguments(true, approvals)] : null, CredentialStore.OwnTargets));
+                deleteData, autostart, hooks ? [AppPaths.PowerShell, .. Agents.ClaudeAdapter.ObservationArguments(true, approvals)] : null, CredentialStore.OwnTargets)
+            { RemoteDevicesFile = Path.Combine(AppPaths.Root, "remote-devices.bin") });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("uninstall-cleanup", ex); }
         // The uninstaller closes this window anyway; closing now lets it go on at once (Closed gives the taskbar back).

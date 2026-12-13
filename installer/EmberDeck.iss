@@ -77,16 +77,20 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 [Messages]
 ; The uninstaller's final message also names the two changes that stay on purpose and how to undo them.
-english.UninstalledAll=%1 was removed from your computer.%n%nStays on purpose: the PawnIO driver for the CPU temperature, if it was installed (other hardware tools use it too; remove it under Settings > Apps if you no longer need it). If you unlocked FPS for your account, it also stays in the Windows group "Performance Log Users": remove it under Computer Management > Local Users and Groups, or in PowerShell as administrator with Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>.
-german.UninstalledAll=%1 wurde von diesem Computer entfernt.%n%nBewusst erhalten bleibt der PawnIO-Treiber für die CPU-Temperatur, falls er installiert wurde (auch andere Hardware-Programme nutzen ihn; bei Bedarf unter Einstellungen > Apps entfernen). Wenn du FPS für dein Konto freigeschaltet hast, bleibt es außerdem in der Windows-Gruppe "Leistungsprotokollbenutzer": in der Computerverwaltung > Lokale Benutzer und Gruppen entfernen oder in PowerShell als Administrator mit Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>.
+english.UninstalledAll=%1 was removed from your computer, together with the firewall rule and the pairing data for phones and tablets, if there were any.%n%nStays on purpose: the PawnIO driver for the CPU temperature, if it was installed (other hardware tools use it too; remove it under Settings > Apps if you no longer need it). If you unlocked FPS for your account, it also stays in the Windows group "Performance Log Users": remove it under Computer Management > Local Users and Groups, or in PowerShell as administrator with Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>.
+german.UninstalledAll=%1 wurde von diesem Computer entfernt, ebenso die Firewall-Regel und die Kopplungsdaten für Handys und Tablets, falls es welche gab.%n%nBewusst erhalten bleibt der PawnIO-Treiber für die CPU-Temperatur, falls er installiert wurde (auch andere Hardware-Programme nutzen ihn; bei Bedarf unter Einstellungen > Apps entfernen). Wenn du FPS für dein Konto freigeschaltet hast, bleibt es außerdem in der Windows-Gruppe "Leistungsprotokollbenutzer": in der Computerverwaltung > Lokale Benutzer und Gruppen entfernen oder in PowerShell als Administrator mit Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>.
 [CustomMessages]
 ; LangCode goes to EmberDeck's first start (--language), so its own setup opens in the same language.
 english.LangCode=en
 german.LangCode=de
 english.DesktopIcon=Create a desktop shortcut
 german.DesktopIcon=Desktop-Verknüpfung erstellen
-english.Autostart=Start with Windows (only when the dashboard screen is connected)
-german.Autostart=Mit Windows starten (nur wenn der Dashboard-Bildschirm angeschlossen ist)
+english.Autostart=Start with Windows (with a second screen, only when that screen is connected)
+german.Autostart=Mit Windows starten (mit zweitem Bildschirm nur, wenn dieser angeschlossen ist)
+english.RemoteTask=Allow phones and tablets on the home network to show EmberDeck (Windows Firewall rule, private network only)
+german.RemoteTask=Handys und Tablets im Heimnetz dürfen EmberDeck anzeigen (Windows-Firewall-Regel, nur privates Netzwerk)
+english.RemoteRuleFailed=The Windows Firewall rule for phones and tablets could not be created. EmberDeck asks again in its setup.
+german.RemoteRuleFailed=Die Windows-Firewall-Regel für Handys und Tablets konnte nicht angelegt werden. EmberDeck fragt in seiner Einrichtung erneut.
 english.StartTest=Start EmberDeck Test
 german.StartTest=EmberDeck Test starten
 english.StartApp=Start and set up EmberDeck
@@ -127,6 +131,8 @@ german.WebView2Missing=EmberDeck benötigt die Microsoft Edge WebView2 Runtime. 
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"
 #ifndef TestBuild
 Name: "autostart"; Description: "{cm:Autostart}"; Flags: unchecked
+; For IT: /TASKS="remote" does what the front end does with /REMOTE=1 (all users only: the rule needs admin rights).
+Name: "remote"; Description: "{cm:RemoteTask}"; Flags: unchecked; Check: IsAdminInstallMode
 #endif
 [Files]
 ; AfterInstall: the branded front end can cancel a new installation while files are copied (rolled back).
@@ -504,6 +510,45 @@ begin
     Log(Format('PawnIO-Installation fehlgeschlagen (%d); die CPU-Temperatur fehlt.', [Code]));
 end;
 
+{ Windows Firewall rule for the phone/tablet display: exactly one inbound TCP rule for this EmberDeck.exe, private
+  networks and the local subnet only (the same rule the app offers for per-user installations; keep in step with
+  RemoteFirewall in the app). Created only for an all-users installation (admin) when the front end passes /REMOTE=1. }
+function NetshExe(): String;
+begin
+  Result := ExpandConstant('{sys}\netsh.exe');
+end;
+
+procedure RemoveRemoteRule();
+var Code: Integer;
+begin
+  { Only the rule of this program path: another copy's rule stays. No rule is not an error. }
+  Exec(NetshExe(), 'advfirewall firewall delete rule name="EmberDeck Remote Display" program="' + ExpandConstant('{app}\EmberDeck.exe') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+procedure AddRemoteRule();
+var Code: Integer;
+begin
+  RemoveRemoteRule();
+  if not Exec(NetshExe(), 'advfirewall firewall add rule name="EmberDeck Remote Display" dir=in action=allow protocol=TCP localport=47823' +
+       ' profile=private remoteip=localsubnet program="' + ExpandConstant('{app}\EmberDeck.exe') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code)
+     or (Code <> 0) then
+  begin
+    { A missing rule only means the phone cannot connect yet: the app offers it again in its setup. }
+    Log(Format('Firewall rule for the remote display: netsh ended with %d.', [Code]));
+    Report('warning remote ' + CustomMessage('RemoteRuleFailed'));
+  end;
+end;
+
+function RemoteRuleWanted(): Boolean;
+begin
+#ifndef TestBuild
+  Result := (ExpandConstant('{param:REMOTE|0}') = '1') or WizardIsTaskSelected('remote');
+#else
+  Result := False;
+#endif
+end;
+
 procedure CurStepChanged(CurrentStep: TSetupStep);
 var Image, StartEntry: String; Code: Integer;
 begin
@@ -534,6 +579,7 @@ begin
       Log('Sensor service: ' + GetExceptionMessage);
       Report('warning ' + GetExceptionMessage);
     end;
+    if RemoteRuleWanted() then AddRemoteRule();
   end;
   { An autostart entry that points to an older location follows the installation. }
 #ifndef TestBuild
@@ -609,6 +655,8 @@ begin
       Abort;
     end;
     RemoveClaudeHooks();
+    { Pairing secrets of phones and tablets never stay, whatever is asked about the other data (EmberDeck is closed). }
+    DeleteFile(ExpandConstant('{localappdata}\EmberDeck\remote-devices.bin'));
     if not UserDone then begin
       { Settings, dashboards and saved tokens stay unless the person explicitly removes them (never in silent mode). }
       DeleteUserData := not UninstallSilent and DirExists(ExpandConstant('{localappdata}\EmberDeck')) and
@@ -617,6 +665,7 @@ begin
       RestoreTaskbar();
     end;
     if IsAdminInstallMode then begin
+      RemoveRemoteRule();
       StopReader();
       if RegKeyExists(HKLM, ServiceKey) then RequireControl('delete ' + CpuService);
       RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\EmberDeck.CpuSensor');
