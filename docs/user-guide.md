@@ -377,9 +377,11 @@ tablet** or **Both**; the change takes effect at once and says what happens.
 
 - **Phone and tablet (optional):** **Settings → Phone & tablet** (**Handy & Tablet**) turns on a local server in your
   home network so that an iPhone, iPad or Android device can show the dashboard: switch, status with its reason,
-  address, pairing, paired devices and firewall rule. It is off by default, the Wi-Fi connection is not encrypted, and
-  a new device may only look. Pairing, the device centre with its live preview, rights and limits:
-  [Phone and tablet display](phone-and-tablet.md).
+  address, **Pair device** (**Gerät koppeln**), paired devices, firewall rule, starting hidden and, folded away, port and
+  network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the device centre with the live
+  preview of each device, its layout (automatic like the PC, with widgets hidden per device, or its own pages edited in
+  the preview), its rights and data areas. It is off by default, the Wi-Fi connection is not encrypted, and a new
+  device may only look. Pairing, the device centre, rights and limits: [Phone and tablet display](phone-and-tablet.md).
 
 - **Panel brightness per view:** **Settings → Fixed pages → Panel brightness per view** (**Feste Seiten →
   Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such

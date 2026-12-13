@@ -6,7 +6,7 @@
 | [User guide](user-guide.md) | Views, widgets, editing, themes, automatic views, shortcuts, touch, profiles, settings |
 | [Integrations](integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games and FPS, sensors |
 | [Home Assistant und Discord (Deutsch)](integrations.de.md) | The Home Assistant and Discord guides in German |
-| [Phone and tablet](phone-and-tablet.md) · [Deutsch](phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, rights, limits |
+| [Phone and tablet](phone-and-tablet.md) · [Deutsch](phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, device centre, rights, limits |
 | [Troubleshooting](troubleshooting.md) | SmartScreen, screens and touch, missing data, integrations, restoring settings |
 | [Windows security](windows-security.md) · [Deutsch](windows-security.de.md) | Smart App Control, SmartScreen and what EmberDeck shows about them |
 | [FAQ](faq.md) | Short answers |

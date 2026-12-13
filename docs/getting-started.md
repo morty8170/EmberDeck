@@ -55,10 +55,11 @@ automatically** if EmberDeck should only report new versions (see [Updating](#up
 installed, the setup keeps its type and folder (and the shortcuts and update mode); to switch between **For all users**
 and **Just for me**, uninstall first (your settings and dashboards stay) and install again.
 
-A new installation also asks **Wie möchtest du EmberDeck nutzen?** (*How do you want to use EmberDeck?*): **Zweiter
-Bildschirm** (*second screen*), **Handy & Tablet** (*phone & tablet*) or **Beides** (*both*). With **For all users**
-and a phone or tablet choice, the setup also creates the Windows Firewall rule for the optional phone display. See
-[Phone and tablet display](phone-and-tablet.md).
+A new installation also asks **How do you want to use EmberDeck?** (**Wie möchtest du EmberDeck nutzen?**): **Second
+screen** (**Zweiter Bildschirm**), **Phone & tablet** (**Handy & Tablet**) or **Both** (**Beides**). It is preselected
+as **Second screen** when Windows reports more than one monitor, otherwise as **Phone & tablet**; you can change it any
+time later. With **For all users** and a phone or tablet choice, the setup also creates the Windows Firewall rule for the
+optional phone display. See [Phone and tablet display](phone-and-tablet.md).
 
 While it installs, **Cancel** (**Abbrechen**) stops the setup. A new installation can be cancelled until all files are
 copied, and the files copied so far are removed again. An update or repair can be cancelled until it starts replacing
@@ -72,10 +73,15 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 <p align="center"><img src="media/setup-welcome.webp" width="80%" alt="EmberDeck first-run welcome screen with the language choice and the options to set up quickly, set up step by step or later"></p>
 
-1. **How to use EmberDeck** (**Wie nutzen?**): second screen, phone or tablet, or both. The installer asked the same
-   (**Wie möchtest du EmberDeck nutzen?**) and the choice is taken over; change it here. With a phone or tablet the
-   setup also checks the network, pairs the device and shows a live preview: see
-   [Phone and tablet display](phone-and-tablet.md). Phone and tablet is optional and off unless you choose it.
+1. **How do you want to use EmberDeck?** (**Wie möchtest du EmberDeck nutzen?**): **Second screen**, **Phone &
+   tablet** or **Both**. The installer asked the same and the choice is taken over; change it here. With a phone or
+   tablet the setup then checks the network (**Check the network**), pairs the device (**Pair device**), shows a live
+   preview in a device frame (**This is how it looks**) and tips for keeping its screen on (**Keep awake**, left out by
+   **Quick setup** for **Phone & tablet** alone): see [Phone and tablet display](phone-and-tablet.md#first-start). Phone and tablet is optional and
+   off unless you choose it. The steps below are the ones for a screen next to the PC.
+
+   <p align="center"><img src="media/setup-usage.webp" width="80%" alt="Setup step How do you want to use EmberDeck with the three cards Second screen, Phone and tablet and Both"></p>
+
 2. **Display**: pick the screen EmberDeck should use. The recommended screen is marked; tap another one on the map to
    choose it. **Next** moves EmberDeck to the marked screen in full screen (a note says so when it moves); with
    **Use as a window** on, it runs as a normal window on the main screen instead. **Orientation** is set here too. If

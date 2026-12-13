@@ -95,12 +95,19 @@ This concerns the optional [phone and tablet display](phone-and-tablet.md). **Se
 state of the server with its reason. The usual causes:
 
 - **The network is "Public" (Öffentlich):** EmberDeck only serves a Private network. Set the **Network profile type** of
-  the Wi-Fi or Ethernet connection to **Private network** in Windows.
-- **The firewall rule is missing:** use **Freigeben** (*Allow*) in the setup or in **Settings → Phone & tablet**.
+  the Wi-Fi or Ethernet connection to **Private network** in Windows (**Open network in Windows** in the settings leads
+  there).
+- **The firewall rule is missing:** use **Allow** (**Freigeben**) in the setup or in **Settings → Phone & tablet**. A
+  firewall rule that blocks the port is not detected; EmberDeck then shows the server as ready.
 - **A VPN, a guest Wi-Fi, router client isolation, another subnet in a mesh, or mobile data:** phone and PC must be in
   the same home network and reach each other.
 - **The PC sleeps or is off**, or EmberDeck is not running.
-- **The PC's address changed:** pair the phone again.
+- **The PC's address changed (Address changed):** the server moves to the new address by itself, but the phone still
+  looks for the old one: pair it again.
+- **No Wi-Fi or LAN found:** EmberDeck only uses real network adapters; behind a Hyper-V external switch it finds no
+  usable address.
+- **On an iPhone or iPad the page takes a few seconds longer to connect:** Safari's live connection sometimes hangs;
+  the page then switches to a slower HTTP connection by itself.
 
 The full list with fixes, and what to do for the iPhone, is in [Troubleshooting](phone-and-tablet.md#troubleshooting)
 of the phone and tablet guide.

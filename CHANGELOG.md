@@ -10,40 +10,50 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 - **Phone and tablet display (optional, off by default):** an iPhone, iPad or Android phone or tablet in your home
   network can show the EmberDeck dashboard, instead of or next to a second monitor. EmberDeck runs a small local
-  server only on one private address of a network that Windows calls Private, behind a Windows Firewall rule limited
-  to the local subnet. Pairing uses a QR code (or a short code for the iPhone's Home Screen app) and a comparison code
-  that you confirm on the PC. A new device may only look; operating is granted per device. Calendar, notes, photos and
-  notifications are off per device by default. The Wi-Fi connection is not encrypted. See
-  [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits.
+  server only on one private address of a real network adapter, only while Windows calls the network Private, behind
+  a Windows Firewall rule (**EmberDeck Remote Display**) limited to the local subnet; when the PC's address changes, the
+  server moves to the new one and says that paired devices need pairing again. Pairing uses a QR code (or a short code
+  for the iPhone's Home Screen app) and a comparison code that you confirm in a Windows dialog on the PC. A new device
+  may only look (**View only**, *Nur ansehen*); **Control** (*Bedienen*) is granted per device. Data areas per device:
+  calendar, notes, photos, notifications and the Discord voice channel are off by default, and a widget of an area that
+  is off says so instead of showing empty values. If Safari leaves the live connection hanging, the page switches to a
+  slower HTTP connection by itself. The Wi-Fi connection is not encrypted, and the feature has not been tried on real
+  phones and tablets yet. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits.
 - **The setup asks how you want to use EmberDeck:** **Second screen** (*Zweiter Bildschirm*), **Phone & tablet**
-  (*Handy & Tablet*) or **Both** (*Beides*); for all users, the installer also creates the firewall rule if you
-  choose a phone or tablet. The first-run setup has matching steps (network check, pairing, preview, keeping the
-  screen awake).
-- **Existing users decide for themselves:** after the update, a card **Neu: EmberDeck auf Handy oder Tablet** (*New:
-  EmberDeck on a phone or tablet*) explains the feature until you answer it; nothing switches on by itself.
-  **Einrichten** (*Set up*) runs only the phone and tablet steps of the setup (your profile is saved first,
-  **Abbrechen** (*Cancel*) restores it); a template picked there becomes a layout for the phone or tablet and leaves
-  your PC dashboard as it is. **Später** (*Later*) shows the card once more after 7 days, and **Später** on that card
-  ends it; **Kein Interesse** (*Not interested*) hides it for good.
-- **Device centre on the PC:** live preview of what a phone or tablet shows, in a device frame with the real size;
-  an automatic layout that follows your PC dashboard, with widgets you can hide per device; text size, orientation,
-  dimming at night, a screensaver and the rights and data areas per device. Everything is stored on the PC.
-- **Own layout per device, edited right in the preview:** **Anpassen** (*Customise*) copies what the device shows into
+  (*Handy & Tablet*) or **Both** (*Beides*), in the installer and as the first step of the first-run setup; for all
+  users, the installer also creates the firewall rule if you choose a phone or tablet. The first-run setup has matching
+  steps (network check, pairing, preview in a device frame, keeping the screen awake).
+- **Existing users decide for themselves:** after the update, a card **New: EmberDeck on a phone or tablet** (*Neu:
+  EmberDeck auf Handy oder Tablet*) explains the feature until you answer it; nothing switches on by itself.
+  **Set up** (*Einrichten*) runs only the phone and tablet steps of the setup (your profile is saved first, **Cancel**
+  restores it); a template picked there becomes a layout for the phone or tablet and leaves your PC dashboard as it is.
+  **Later** (*Später*) shows the card once more after 7 days, and **Later** on that card ends it; **Not interested**
+  (*Kein Interesse*) hides it for good.
+- **Device centre on the PC** (*Geräte & Layouts*): with **Phone & tablet** alone it is the PC window, with **Both** a
+  large dialog. A live preview shows what a phone or tablet shows, in its real size inside a generic drawn phone
+  or tablet (iOS style with a pill-shaped camera cut-out, Android style with a round camera hole, a neutral frame for a
+  paired device of unknown platform) that turns with the device and keeps the dashboard clear of the drawn cut-out and
+  bars. Per device: an automatic layout that follows your PC dashboard, with widgets you hide by tapping them in the
+  preview; text size, orientation, automatic views, start page, dimming at night, a screensaver, pixel shift, rights
+  and data areas. **Preview without a device** shows typical phones and tablets before one is paired. Everything is
+  stored on the PC.
+- **Own layout per device, edited right in the preview:** **Customise** (*Anpassen*) copies what the device shows into
   pages of its own; then you move and resize widgets in the live preview and add widgets, change their settings and add
-  or remove pages for that device only, with undo, redo and **Verwerfen** (*Discard*) as in the PC's layout editor.
-  Your PC dashboard never changes. **Wieder automatisch** (*Automatic again*) saves your profile as an automatic profile
-  backup first (the newest five are kept) and offers undo; **Neu vom PC** (*New from the PC*) offers widgets added on the PC once (**hinzufügen** · **ignorieren**,
-  *add* · *ignore*); **Layout übernehmen von …** (*Copy layout from …*) copies the pages of another device layout.
-- **Phone and tablet frames in the preview:** the live preview in the device centre and the setup shows the screen
-  inside a generic drawn phone or tablet (iOS style with a pill-shaped camera cut-out, Android style with a round
-  camera hole, a neutral frame for a paired device of unknown platform) that turns with the device and keeps the
-  dashboard clear of the drawn cut-out and bars, as the device's safe area does.
+  or remove pages for that device only, with undo, redo and **Discard** (*Verwerfen*) as in the PC's layout editor.
+  Your PC dashboard never changes. **Automatic again** (*Wieder automatisch*) saves your profile as an automatic
+  profile backup first (the newest five are kept) and offers undo; **New from the PC** (*Neu vom PC*) offers widgets
+  added on the PC once (**add** · **ignore**); **Copy layout from …** (*Layout übernehmen von …*) copies the pages of
+  another device layout; a layout no device uses can be deleted (with undo).
+- **Problem report:** with the phone and tablet display, a report has a section **Phone & tablet** with fixed words
+  and counts only (usage, state and reason, firewall rule, network category, devices per right, connected devices,
+  automatic and customised layouts), never addresses, ports, adapter or device names, codes or layout names.
 
 ### Changed
 
-- The settings area **Windows & monitor** is now **Display & devices** (**Anzeige & Geräte**) and has the choice
-  **EmberDeck zeigen auf** (*Show EmberDeck on*): second screen, phone and tablet, or both. The new area **Phone &
-  tablet** manages the server and paired devices.
+- The settings area **Windows & monitor** is now **Display & devices** (*Anzeige & Geräte*) and has the choice
+  **Show EmberDeck on** (*EmberDeck zeigen auf*): second screen, phone and tablet, or both. The new area **Phone &
+  tablet** (*Handy & Tablet*) manages the server and paired devices; the menu of the notification area icon has
+  **Phone & tablet**, **Pair a device…** and **Devices & layouts…**.
 - **Privacy:** the statement "There is no EmberDeck server" now reads "no EmberDeck server on the internet; an
   optional local server in your own network, off by default". The server settings and the pairing data are
   never part of the profile, exports, backups or reports; device layouts (no secrets) are, and can be exported.
@@ -52,7 +62,7 @@ behaviour; a patch version (0.x.y) only fixes things.
   normal dark Windows title bar to move, minimise, maximise and close it, instead of a thin strip at the top.
   Full screen on the panel stays without a title bar and starts there directly, as before. With **Phone & tablet** or
   **Both**, the close button only hides the window and the server keeps running in the notification area (a Windows
-  notification says so once); quit with **EmberDeck beenden** (*Quit EmberDeck*) in the icon's menu.
+  notification says so once); quit with **Quit EmberDeck** (*EmberDeck beenden*) in the icon's menu.
 
 ### Fixed
 
