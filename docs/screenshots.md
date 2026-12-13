@@ -73,8 +73,10 @@
 | **Help & info** | Search in the settings (typos are fine) |
 | ![Guide page for Discord with numbered steps, the fields and the live status](media/guide-discord.webp) | ![Security and compatibility: Windows blocks one part, the CPU sensor service, confirmed; starting EmberDeck is allowed](media/settings-security.webp) |
 | Guide page for an optional integration | **Security & compatibility** (demo state: Smart App Control on) |
-| ![What you can do: wait for the signed version, check Smart App Control in four illustrated steps, and the warning before turning it off](media/settings-security-guide.webp) | |
-| The guide on the same page | |
+| ![What you can do: wait for the signed version, check Smart App Control in four illustrated steps, and the warning before turning it off](media/settings-security-guide.webp) | ![Report a problem: a suspected cause, Home Assistant refuses the token, with its fix and the question whether that helped](media/settings-report.webp) |
+| The guide on the same page | **Report a problem**: a suspected cause with its fix (demo state) |
+| ![The report preview: summary at the top with id, version, area, suspected cause and system, then save, copy and the Discord forum](media/settings-report-preview.webp) | |
+| The report preview, exactly the text of the file | |
 
 ## Clips
 

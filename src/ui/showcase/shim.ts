@@ -99,33 +99,56 @@ export function installShim(demo: DemoBundle) {
         const area = String(args?.category ?? "other");
         // The host writes findings in the interface language.
         const de = document.documentElement.lang !== "en";
-        const findings = args?.source === "quick" || area === "smarthome" || area === "other" ? [{
+        // Same texts and layout as the host's rule HA-TOKEN and ReportText, with invented facts.
+        const T = (g: string, e: string) => (de ? g : e);
+        const finding = {
           rule: "HA-TOKEN", confidence: "sure",
-          title: de ? "Home Assistant lehnt den Zugang ab" : "Home Assistant refuses the access",
-          explanation: de ? "Home Assistant antwortet mit „nicht berechtigt“. Der gespeicherte Token wurde vermutlich in Home Assistant gelöscht oder ist abgelaufen."
-            : "Home Assistant answers “unauthorized”. The saved token was probably deleted in Home Assistant or has expired.",
-          fix: de ? "In Home Assistant unter Profil → Sicherheit einen neuen langlebigen Token erstellen und ihn unter Einstellungen → Home Assistant eintragen."
-            : "Create a new long-lived token in Home Assistant under Profile → Security and enter it under Settings → Home Assistant.",
-          action: { kind: "settings", target: "ha" }, docs: "docs/integrations.md#home-assistant",
-        }] : [];
-        const lines = [
-          "EmberDeck problem report", "========================", "",
-          "Summary", "-------",
-          `Area: ${area} · Frequency: ${args?.frequency ?? "–"} · Source: ${args?.source ?? "panel"}`,
-          `What happened: ${args?.what ?? "–"}`,
-          findings.length ? "Suspected cause: HA-TOKEN (sure) – Home Assistant refuses the token" : "Suspected cause: none known",
-          "", "System", "------",
-          `EmberDeck ${state.version || "0.27.0"} (installed, all users) · Windows 11 Pro 24H2 (build 26100) · de-DE`,
-          "Displays: 2 – 2560 × 1440 @ 100 % (primary), 1280 × 720 @ 100 % touch (dashboard)",
-          "WebView2 140.0 · .NET 10.0 · uptime 2 h 14 min",
-          "", "Connections", "-----------",
-          "Home Assistant: refused (401) · Discord: connected · Codex: ready · Claude Code: installed",
-          "", "Last steps in the interface", "---------------------------",
-          ...(args?.breadcrumbs ?? []).slice(-8).map((c: any) => `${new Date(c.at).toISOString().slice(11, 19)}  ${c.area}.${c.key}${c.value ? " = " + c.value : ""}`),
-          "", "Personal values (user name, paths, addresses, tokens) were removed before this preview.",
+          title: T("Home Assistant lehnt den Token ab", "Home Assistant refuses the token"),
+          explanation: T("Der gespeicherte Zugangstoken fehlt, ist ungültig oder gehört zu einem anderen Benutzer. Nach einer Ablehnung versucht EmberDeck es nicht weiter, weil Home Assistant sonst diesen PC sperren kann.",
+            "The saved access token is missing, invalid or belongs to another user. After a refusal EmberDeck stops trying, because Home Assistant could otherwise block this PC."),
+          fix: T("In Home Assistant unter Profil → Sicherheit einen neuen langlebigen Zugangstoken erstellen, unter Einstellungen → Home Assistant eintragen und „Verbindung speichern“ wählen.",
+            "In Home Assistant create a new long-lived access token under Profile → Security, enter it under Settings → Home Assistant and choose “Save connection”."),
+          action: { kind: "settings" as const, target: "ha" }, docs: "docs/troubleshooting.md#a-token-key-or-secret-is-rejected",
+        };
+        const findings = args?.source === "quick" || area === "smarthome" || area === "other" ? [finding] : [];
+        const version = state.version || "0.27.0";
+        // The version before (patch: one patch back, otherwise the previous minor), so the demo never names a newer one.
+        const [major, minor, patch] = version.split(".").map((part: string) => Number.parseInt(part, 10) || 0);
+        const before = patch > 0 ? `${major}.${minor}.${patch - 1}` : `${major}.${Math.max(0, minor - 1)}.0`;
+        const areaName = area === "smarthome" ? T("Smart Home", "Smart home") : area;
+        const often: Record<string, [string, string]> = { always: ["immer", "always"], sometimes: ["manchmal", "sometimes"], once: ["einmal", "once"] };
+        const freq = args?.frequency ? `${T(...often[args.frequency])} (${args.frequency})` : "-";
+        const summary = [
+          T("== EmberDeck Fehlerbericht ==", "== EmberDeck problem report =="), "schema: 1", "ID: ED-261213-K7QF",
+          T("Erstellt: 2026-12-13, 14 Uhr (UTC+1)", "Created: 2026-12-13, 14:00 (UTC+1)"),
+          `Version: ${version} (Setup) | ${T("seit", "since")}: 2 d, ${T("vorher", "before")} ${before}`,
+          `${T("Bereich", "Area")}: ${areaName} (${area}) | ${T("Häufigkeit", "Frequency")}: ${freq} | ${T("Quelle", "Source")}: ${args?.source ?? "panel"}`,
+          `${T("Was ist passiert", "What happened")}: ${args?.what || T("(keine Angabe)", "(not given)")}`,
+          findings.length ? `${T("Kurzfazit", "In short")}: ${T("1 Verdachtsursache", "1 suspected cause")} – HA-TOKEN: ${finding.title} (${T("sicher", "sure")})`
+            : `${T("Kurzfazit", "In short")}: ${T("Keine bekannte Ursache erkannt", "No known cause detected")}`,
+          `System: Windows Pro 24H2 (Build 26100.2605, X64) | ${T("Bildschirme", "Screens")}: 2 – 2560x1440 @100 % (${T("Haupt", "primary")}), 1280x720 @100 % (Touch)`,
+          `${T("Fehler 24 h", "Errors 24 h")}: 1 ${T("Arten", "kinds")}, 12 ${T("Einträge", "entries")} | ${T("Letzte Sitzung", "Last session")}: ${T("sauber beendet", "ended normally")}`,
+          T("----- Ende der Kurzfassung -----", "----- End of summary -----"),
+        ];
+        const crumbs = (args?.breadcrumbs ?? []).slice(-6).map((c: any) => `${Math.max(0, Math.round((Date.now() - c.at) / 1000))} s | ui | ${c.area} | ${c.key} | ${c.value ?? "-"}`);
+        const lines = [...summary, "",
+          T("== Verdachtsursachen ==", "== Suspected causes =="),
+          ...(findings.length ? [T("# Regel | Sicherheit | Titel | Lösung | Hilfe", "# Rule | Confidence | Title | Fix | Guide"),
+            `HA-TOKEN | ${T("sicher", "sure")} | ${finding.title} | ${finding.fix} | ${finding.docs}`] : [T("(keine)", "(none)")]),
+          "", T("== Systemfakten ==", "== System facts =="),
+          `EmberDeck: ${version}`, "WebView2: 140.0.3485.54", ".NET: .NET 10.0.9",
+          `Smart App Control: on | SmartScreen: on | ${T("Signatur", "Signature")}: notSigned`,
+          `Home Assistant: ${T("Token ungültig", "token invalid")} | Discord: ${T("bereit", "ready")} | Codex: ${T("bereit", "ready")}`,
+          "", T("== Fehlerübersicht (24 h) ==", "== Errors (24 h) =="),
+          T("# Zuletzt | Stufe | Bereich | Typ | Code | Anzahl", "# Last | Level | Area | Type | Code | Count"),
+          "3 min | E | home-assistant | InvalidOperationException | 0x80131509 | 12",
+          "", T("== Letzte Aktionen ==", "== Recent actions =="),
+          T("# Zeit | Quelle | Bereich | Schlüssel | Wert", "# Time | Source | Area | Key | Value"),
+          "4 min | host | ha | status | auth", ...crumbs,
+          "", T("== Ende ED-261213-K7QF ==", "== End ED-261213-K7QF =="),
         ];
         const text = lines.join("\n");
-        return { id: "demo-report-1", text, summary: lines.slice(4, 9).join("\n"), findings, removedLines: 0, warnings: [], bytes: text.length };
+        return { id: "demo-report-1", text, summary: summary.join("\n"), findings, removedLines: 0, warnings: [], bytes: text.length };
       }
       case "report.save": return { saved: "EmberDeck-report-demo.txt" };
       case "report.copySummary": return true;

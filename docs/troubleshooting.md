@@ -281,6 +281,8 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
    how often, and tap **Check** (*Prüfen*). EmberDeck looks for known causes on your PC and in its own state, for
    example Smart App Control blocking EmberDeck, a refused Home Assistant token, a missing screen or an outdated
    WebView2, and shows each one with a fix button. **Did that help?** (*Hat das geholfen?*)
+   <p align="center"><img src="media/settings-report.webp" width="80%" alt="Report a problem: a suspected cause, Home Assistant refuses the token, with its fix and the question whether that helped"></p>
+
 2. If not, tap **No, show the report** (*Nein, Bericht ansehen*). The preview shows exactly the text that will be
    saved: a short summary at the top (it fits one Discord message), then the details. User name, PC name, paths,
    addresses, device and media names and tokens are replaced, and EmberDeck never copies error messages of Windows or

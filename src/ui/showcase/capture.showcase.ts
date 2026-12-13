@@ -343,6 +343,29 @@ test("presets", async () => {
   await page.evaluate(() => (window as any).__showcaseSetMedia(true));
 });
 
+test("report", async () => {
+  test.skip(!wanted("report"), "not selected");
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(3000);
+  // Report a problem: area and one line, then the check with the invented finding (a refused Home Assistant token).
+  await openSettings("report");
+  await page.getByRole("button", { name: t("Smart Home & Dienste"), exact: true }).click();
+  await page.getByLabel(t("Was ist passiert?"), { exact: true }).fill(lang === "en" ? "The light tiles say “not connected”" : "Die Licht-Kacheln zeigen „nicht verbunden“");
+  await page.getByRole("radio", { name: t("Immer"), exact: true }).click();
+  await page.getByRole("button", { name: t("Prüfen"), exact: true }).click();
+  await page.locator(".report-finding").first().waitFor();
+  await page.locator(".report-finding").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(700);
+  await shot("settings-report");
+  // The preview shows exactly the text of the file, with the buttons to save and share it.
+  await page.getByRole("button", { name: t("Nein, Bericht ansehen"), exact: true }).click();
+  await page.locator(".report-text").waitFor();
+  await page.locator(".report-text").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(700);
+  await shot("settings-report-preview");
+  await closeDialogs();
+});
+
 test("customise", async () => {
   test.skip(!wanted("customise"), "not selected");
   await useProfile(demoProfile("balanced"));
