@@ -10,6 +10,7 @@ import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletS
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
+import { notListeningReason, remoteStatusLine } from "../devices/statusLine";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { locale, msg, t } from "../i18n";
@@ -75,32 +76,8 @@ function ReadFailed({ remote, label }: { remote: Remote; label?: string }) {
   </div>;
 }
 
-/** Why the server does not listen although it is switched on (RemoteStatus.reason), as one clause; null when none is known. */
-function notListeningReason(s: RemoteStatus): string | null {
-  switch (s.reason) {
-    case "publicProfile": return s.category === "domain" ? t("Das Netzwerk ist ein Firmennetz (Domäne).") : t("Das Netzwerk ist in Windows „Öffentlich“.");
-    case "addressChanged": return t("Die Adresse des PCs hat sich geändert.");
-    case "noFirewallRule": return t("Die Firewall-Freigabe fehlt.");
-    case "portInUse": return t("Port {port} benutzt schon ein anderes Programm.", { port: s.port });
-    case "portReserved": return t("Windows hat Port {port} reserviert.", { port: s.port });
-    case "noAddress": return t("Kein WLAN oder LAN gefunden.");
-    case "notAvailable": return t("Der lokale Server ist nicht verfügbar.");
-    default: return null;
-  }
-}
-
-/** The status line: ready, or switched on but not reachable and why (RemoteStatus.reason). The switch above shows the
- * wish; this line says what is true. */
-function statusLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: string } {
-  if (s.usage === "panel") return { tone: "off", text: t("Aus. EmberDeck zeigt nur auf dem zweiten Bildschirm.") };
-  if (s.listening) return { tone: "ok", text: t("Bereit. Geräte im selben WLAN können sich verbinden.") };
-  if (!s.enabled || s.reason === "off") return { tone: "off", text: t("Aus.") };
-  if (s.reason === null) return { tone: "off", text: t("Startet …") };
-  const reason = notListeningReason(s);
-  return { tone: "warn", text: reason ? t("Eingeschaltet, aber noch nicht erreichbar: {reason}", { reason }) : t("Eingeschaltet, aber noch nicht erreichbar.") };
-}
-
-/** Why pairing is not possible yet, next to the disabled button (null while it is possible). */
+/** Why pairing is not possible yet, next to the disabled button (null while it is possible). The reasons and the status
+ * line come from devices/statusLine.ts (shared with the device centre). */
 function pairBlock(s: RemoteStatus): string | null {
   if (s.listening) return null;
   if (s.usage === "panel") return t("Erst „Handy & Tablet“ als Nutzungsart wählen.");
@@ -224,7 +201,7 @@ export function RemoteSettings() {
   const status = remote.status;
   if (!status) return <ReadFailed remote={remote} />;
   const paused = status.usage === "panel" || !status.enabled;
-  const line = statusLine(status);
+  const line = remoteStatusLine(status);
   const blocked = pairBlock(status);
   const devices = status.devices;
   return <div className="remote-settings">
