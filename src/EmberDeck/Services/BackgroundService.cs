@@ -33,6 +33,11 @@ public sealed partial class BackgroundService
         (_workshop, _projects) = FindWallpaperEngine();
     }
 
+    /// <summary>The folder of the copied pictures and videos (media host), for the phone display's picture path.</summary>
+    internal string MediaFolder => _mediaFolder;
+    /// <summary>The chosen slideshow folder (slides host), null when none; for the phone display's picture path.</summary>
+    internal string? SlidesFolder => _slides;
+
     /// <summary>Registers the read-only hosts on the WebView. DenyCors: the dashboard shows their files via img/video
     /// src, but no other origin can read them with fetch/XHR (a web wallpaper cannot read slideshow pictures or media).</summary>
     public void Attach(CoreWebView2 core)
