@@ -111,11 +111,21 @@ public sealed class RemoteSession : IRemoteCaller
 
     /* ---------------- projection ---------------- */
 
+    private static readonly IReadOnlySet<string> NoEntities = new HashSet<string>();
+    private volatile IReadOnlySet<string>? _haEntities;
+
+    /// <summary>The Home Assistant entities on this device's dashboard (RemoteDashboard.HaEntities of its layout, worked out
+    /// by the hub on the UI thread: when the session joins, when the PC saves the profile, when the layout changes).
+    /// "haControls" keeps only these and the calendars; none until the hub worked them out.</summary>
+    public IReadOnlySet<string>? HaEntities => _haEntities;
+
+    internal void SetHaEntities(IReadOnlySet<string> entities) => _haEntities = entities ?? throw new ArgumentNullException(nameof(entities));
+
     /// <summary>The host's state as this device may see it.</summary>
-    public JsonObject ProjectState(JsonObject state) => RemoteProjection.Snapshot(state, Scopes, Handles, ImageBase);
+    public JsonObject ProjectState(JsonObject state) => RemoteProjection.Snapshot(state, Scopes, Handles, ImageBase, _haEntities ?? NoEntities);
 
     /// <summary>A push as this device may see it (empty: send nothing).</summary>
-    public JsonObject ProjectPatch(JsonObject patch) => RemoteProjection.Patch(patch, Scopes, Handles, ImageBase);
+    public JsonObject ProjectPatch(JsonObject patch) => RemoteProjection.Patch(patch, Scopes, Handles, ImageBase, _haEntities ?? NoEntities);
 
     /// <summary>The saved profile as this device may see it, with only its own device layout.</summary>
     public JsonObject ProjectProfile(JsonNode profile) => RemoteProjection.Profile(profile, Scopes, Handles, ImageBase, LayoutId);

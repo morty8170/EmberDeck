@@ -93,6 +93,10 @@ public sealed class RemoteHub
             _sessions.Add(session);
         }
         session.Changed += OnSessionChanged;
+        // The Home Assistant entities of its dashboard, worked out on the UI thread (the saved profile lives there); a
+        // publish that comes first works them out itself.
+        if (_post != null) _post(() => OwnHaEntities(session, _savedProfile()));
+        else OwnHaEntities(session, _savedProfile());
         Changed?.Invoke();
         // Ends by itself (full queue, revoked, stopped, socket gone): forget it then, behind the commands already queued.
         session.OnEnded(s =>
@@ -119,15 +123,30 @@ public sealed class RemoteHub
         return true;
     }
 
+    /// <summary>EmberDeck ends (UI thread, before its services are disposed): every session, closing ones included, is
+    /// closed and forgotten with its leases now, so a removal that arrives later finds nothing to release.</summary>
+    public void RemoveAll()
+    {
+        RemoteSession[] all;
+        lock (_gate) all = [.. _sessions];
+        foreach (var session in all) Remove(session);
+    }
+
     /// <summary>Ends every lease of the session (demand topics, audio spectrum, ping, Home Assistant interest) at once; the
-    /// leases of the panel and of other devices stay.</summary>
+    /// leases of the panel and of other devices stay. A service that is already gone (EmberDeck ending) holds nothing.</summary>
     internal void ReleaseLeases(string sessionId)
     {
         var holder = Holders.Remote(sessionId);
-        _demand.Release(holder);
-        _spectrum.Release(holder);
-        _network.Release(holder);
-        _haInterest.Release(holder);
+        Release(() => _demand.Release(holder));
+        Release(() => _spectrum.Release(holder));
+        Release(() => _network.Release(holder));
+        Release(() => _haInterest.Release(holder));
+    }
+
+    private static void Release(Action release)
+    {
+        try { release(); }
+        catch (ObjectDisposedException) { /* the service ended with EmberDeck: no lease left to end */ }
     }
 
     private void OnSessionChanged() => Changed?.Invoke();
@@ -149,16 +168,18 @@ public sealed class RemoteHub
         ArgumentNullException.ThrowIfNull(state);
         var profile = _savedProfile();
         foreach (var session in Live())
-            Deliver(session, () => session.Publisher.Publish(OwnHaControls(session.ProjectState(state), profile, session), session.Publisher.Generation, []));
+            Deliver(session, () =>
+            {
+                if (session.HaEntities == null) OwnHaEntities(session, profile);
+                session.Publisher.Publish(session.ProjectState(state), session.Publisher.Generation, []);
+            });
     }
 
-    /// <summary>The host sends the Home Assistant controls every display watches; a device keeps those its own dashboard
-    /// shows (and the calendars), as in its "init" (RemoteDashboard.HaEntities of its layout).</summary>
-    private static JsonObject OwnHaControls(JsonObject projected, JsonNode? profile, RemoteSession session)
-    {
-        RemoteDashboard.KeepHaControls(projected, RemoteDashboard.HaEntities(profile, session.LayoutId));
-        return projected;
-    }
+    /// <summary>The host sends the Home Assistant controls every display watches; a device gets those its own dashboard
+    /// shows (and the calendars), as in its "init": RemoteDashboard.HaEntities of its layout, kept on the session for its
+    /// projection. UI thread.</summary>
+    private static void OwnHaEntities(RemoteSession session, JsonNode? profile) =>
+        session.SetHaEntities(RemoteDashboard.HaEntities(profile, session.LayoutId));
 
     /// <summary>Keys the host pushed between two updates: each device gets what it may see of them ("patch"), nothing when
     /// that is nothing or unchanged, and nothing before its first snapshot (the host's next update carries the pushed
@@ -166,13 +187,11 @@ public sealed class RemoteHub
     public void PublishPatch(JsonObject patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
-        var profile = patch.ContainsKey("haControls") ? _savedProfile() : null;
         foreach (var session in Live())
             Deliver(session, () =>
             {
                 if (!session.Publisher.FullSent) return;
                 var projected = session.ProjectPatch(patch);
-                if (projected.ContainsKey("haControls")) OwnHaControls(projected, profile, session);
                 if (projected.Count > 0) session.Publisher.Patch(projected);
             });
     }
@@ -191,7 +210,13 @@ public sealed class RemoteHub
     public void PublishProfile(JsonNode? profile)
     {
         if (profile is not JsonObject) return;
-        foreach (var session in Live()) Deliver(session, () => session.PushProfile(profile));
+        foreach (var session in Live())
+            Deliver(session, () =>
+            {
+                // The dashboard may show other entities now; the next update carries their controls.
+                OwnHaEntities(session, profile);
+                session.PushProfile(profile);
+            });
     }
 
     /// <summary>The PC assigned another device layout (or none) to a device: its sessions switch and get the profile with
@@ -204,6 +229,7 @@ public sealed class RemoteHub
         {
             session.Assign(layoutId);
             reached++;
+            OwnHaEntities(session, profile);
             if (profile is JsonObject) Deliver(session, () => session.PushProfile(profile));
         }
         return reached;

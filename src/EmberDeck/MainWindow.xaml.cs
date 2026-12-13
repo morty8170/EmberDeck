@@ -40,7 +40,9 @@ public partial class MainWindow : Window
     private readonly ViewBrightness _viewBrightness = ViewBrightness.ForMonitors();
     private readonly DiscordService _discord = new();
     private readonly NetworkService _network = new();
-    private readonly WindowService _windows = new();
+    // Program icons of the window switcher: one store, shared with the phone display's picture path (RemotePictures).
+    private readonly IconStore _icons = new();
+    private readonly WindowService _windows;
     private readonly UpdateService _updates = new();
     private readonly SecurityCheck _security = new();
     private readonly PhotoService _photos = new();
@@ -78,6 +80,7 @@ public partial class MainWindow : Window
     {
         // A session that ended by itself is removed on the UI thread, behind its commands still queued there.
         _remoteHub = new(_demand, _spectrum, _network, _haInterest, () => _profile, action => Dispatcher.BeginInvoke(action));
+        _windows = new(_icons);
         _publisher = new((name, data) => { Emit(name, data); FanOut(name, data); }); _bridge = new(Commands(), Respond);
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
@@ -129,7 +132,7 @@ public partial class MainWindow : Window
         };
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         InitRemote();
-        Loaded += async (_, _) => { HideAfterHiddenStart(); await InitializeAsync(); };
+        Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
         _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close(),
             new TrayRemote(SetRemoteEnabled, () => OpenRemote("pair"), () => OpenRemote("center")));
@@ -195,6 +198,9 @@ public partial class MainWindow : Window
             Close(); Application.Current.Shutdown();
             return;
         }
+        // A hidden start hides only now: the embedded browser learns it is hidden from that change (it was created in a
+        // window outside every screen); hidden before, its page would think it is shown and keep its timers running.
+        HideAfterHiddenStart();
         RestoreDisplay(); KeepPlaced(); _started = true; _timer.Start(); _placement.Start(); UpdateDeckVisibility();
         try { await PollAsync(); }
         catch (Exception ex) { Log.Error("startup-poll", ex); }

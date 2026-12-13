@@ -32,6 +32,7 @@ public sealed class RemoteControllerTests : IDisposable
     private readonly RemoteHub _hub;
     private JsonNode? _profile;
     private RemoteController? _controller;
+    private DateTimeOffset _clock = T0;
 
     public RemoteControllerTests()
     {
@@ -53,7 +54,7 @@ public sealed class RemoteControllerTests : IDisposable
     private RemoteController Controller(RemoteUsage usage = RemoteUsage.Devices, bool enabled = true, bool isolated = false, IRemoteServer? server = null, bool noServer = false)
     {
         new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, false).Save(ConfigPath);
-        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => T0);
+        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock);
         return _controller;
     }
 
@@ -137,18 +138,25 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal(["stopped"], _server.Stops);
         Assert.Single(_server.Starts);
 
-        // It comes back (after standby): the server starts again on its own.
+        // It comes back (after standby): the server starts again on its own – on the same address, so the paired devices
+        // find it and nothing asks for a new pairing.
         _network.Add("{eth}", "Ethernet", Home, NetworkCategory.Private);
         _network.Raise();
         await Eventually(() => _server.Listening, "start when the address is back");
+        Assert.Null(controller.Status().AddressChangedAt);
 
-        // The adapter gets another address (DHCP): stopped at once, then listening on the new address.
+        // The adapter gets another address (DHCP): stopped at once, then listening on the new address (new pairings work);
+        // the status says since when the paired devices look for the old one.
+        _clock = T0.AddMinutes(5);
         _network.Clear();
         _network.Add("{eth}", "Ethernet", HomeNew, NetworkCategory.Private);
         _network.Raise();
         await Eventually(() => _server.Stops.Count == 2 && _server.Listening, "move to the new address");
         Assert.Equal(HomeNew, _server.Binding!.Address);
-        Assert.Equal(HomeNew.ToString(), controller.Status().Address);
+        var moved = controller.Status();
+        Assert.Equal(HomeNew.ToString(), moved.Address);
+        Assert.Null(moved.Reason);
+        Assert.Equal(T0.AddMinutes(5), moved.AddressChangedAt);
 
         // The new address is on a public network: stopped and not started on it.
         _network.Clear();
@@ -156,6 +164,60 @@ public sealed class RemoteControllerTests : IDisposable
         _network.Raise();
         await Eventually(() => !_server.Listening && controller.Status().Reason == RemoteReasons.PublicProfile, "no start on a public network");
         Assert.Equal(3, _server.Starts.Count);
+    }
+
+    [Fact]
+    public async Task A_new_address_is_noted_until_the_next_pairing()
+    {
+        var controller = Controller();
+        await controller.Start();
+        Assert.Null(controller.Status().AddressChangedAt);
+
+        _network.Clear();
+        _network.Add("{eth}", "Ethernet", HomeNew, NetworkCategory.Private);
+        _network.Raise();
+        await Eventually(() => controller.Status().AddressChangedAt != null, "new address noted");
+        var json = System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default);
+        Assert.Contains("\"addressChangedAt\":\"2026-12-13T12:00:00+00:00\"", json, StringComparison.Ordinal);
+
+        // Opening the pairing answers it …
+        controller.StartPairing();
+        Assert.Null(controller.Status().AddressChangedAt);
+
+        // … and so does an allowed pairing (another move first).
+        _network.Clear();
+        _network.Add("{eth}", "Ethernet", Home, NetworkCategory.Private);
+        _network.Raise();
+        await Eventually(() => controller.Status().AddressChangedAt != null && _server.Binding?.Address.Equals(Home) == true, "moved back");
+        controller.PairingConfirmed();
+        Assert.Null(controller.Status().AddressChangedAt);
+    }
+
+    [Fact]
+    public async Task Chosen_automatically_the_first_address_on_a_private_network_is_used()
+    {
+        // A public WLAN listed first, the private Ethernet second: the server takes the private one.
+        _network.Clear();
+        _network.Add("{wifi}", "WLAN", Wlan, NetworkCategory.Public);
+        _network.Add("{eth}", "Ethernet", Home, NetworkCategory.Private);
+        var controller = Controller();
+        await controller.Start();
+        Assert.Equal(Home, _server.Binding!.Address);
+        Assert.Null(controller.Status().InterfaceId);
+
+        // A chosen adapter is used as chosen (and its network decides).
+        await controller.Configure(null, true, "{wifi}", null, null);
+        Assert.False(_server.Listening);
+        Assert.Equal(RemoteReasons.PublicProfile, controller.Status().Reason);
+        Assert.Equal("{wifi}", controller.Status().InterfaceId);
+
+        // The bound network turns public while another adapter is private: it moves there (chosen automatically).
+        await controller.Configure(null, true, null, null, null);
+        Assert.Equal(Home, _server.Binding!.Address);
+        _network.Add("{eth2}", "Ethernet 2", HomeNew, NetworkCategory.Private);
+        _network.SetCategory(Home, NetworkCategory.Public);
+        _network.Raise();
+        await Eventually(() => _server.Binding?.Address.Equals(HomeNew) == true, "move to the other private network");
     }
 
     [Fact]
@@ -270,6 +332,10 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.False(_server.Listening);
         Assert.Equal(RemoteReasons.Off, controller.Status().Reason);
         Assert.False(RemoteConfig.Load(ConfigPath).Enabled);
+        // Between devices and both the switch stays off (only leaving "panel" switches it on).
+        await controller.ApplyUsage(RemoteUsage.Both);
+        Assert.False(_server.Listening);
+        Assert.False(RemoteConfig.Load(ConfigPath).Enabled);
         await controller.SetEnabled(true);
         Assert.True(_server.Listening);
     }
@@ -343,6 +409,16 @@ public sealed class RemoteControllerTests : IDisposable
         await controller.Start();
         _server.Open("Testgerät");
         Assert.Equal(["Testgerät"], names);
+
+        // The same device again within ten minutes (it woke up, the WLAN flickered): no second notification; another
+        // device gets its own; after ten minutes the first one is announced again.
+        _clock = T0.AddMinutes(9);
+        _server.Open("Testgerät");
+        _server.Open("Küche");
+        Assert.Equal(["Testgerät", "Küche"], names);
+        _clock = T0.AddMinutes(11);
+        _server.Open("Testgerät");
+        Assert.Equal(["Testgerät", "Küche", "Testgerät"], names);
     }
 
     [Fact]
@@ -444,6 +520,23 @@ public sealed class RemoteControllerTests : IDisposable
     }
 
     [Fact]
+    public void Ending_EmberDeck_removes_every_session_with_its_leases_at_once()
+    {
+        // EmberDeck closes: the server's stop is under way (sessions closing), and the window removes every session with
+        // its leases before its services go, so no later removal reaches a disposed service.
+        var first = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA"), new Link());
+        var second = Connect(Pair("dev-BBBBBBBBBBBBBBBBBBBB"), new Link());
+        _demand.Set(Holders.Remote(first.SessionId), "sensors", true);
+        _demand.Set(Holders.Remote(second.SessionId), "storage", true);
+        first.End(new JsonObject { ["t"] = "bye", ["reason"] = "stopped" }, RemoteCloseCodes.Shutdown);
+        _hub.RemoveAll();
+        Assert.True(first.IsClosed && second.IsClosed);
+        Assert.Empty(_hub.Sessions);
+        Assert.False(_demand.Active("sensors") || _demand.Active("storage"));
+        Assert.False(_hub.Remove(second)); // a removal that arrives later finds nothing
+    }
+
+    [Fact]
     public void Identify_needs_a_connected_device()
     {
         var controller = Controller();
@@ -475,10 +568,13 @@ public sealed class RemoteControllerTests : IDisposable
               { "id": "w1", "kind": "home", "x": 0, "y": 0, "w": 4, "h": 3, "config": { "haEntities": ["light.hall"] } } ] } ] } }
             """);
         var link = new Link();
-        Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA") with { Scopes = RemoteScopes.Default | RemoteScopes.Calendar }, link);
+        var session = Connect(Pair("dev-AAAAAAAAAAAAAAAAAAAA") with { Scopes = RemoteScopes.Default | RemoteScopes.Calendar }, link);
+        // Worked out when the session joined, kept on it for its projection.
+        Assert.Equal(["light.hall"], session.HaEntities!.Order());
         JsonArray Controls(params string[] ids) => [.. ids.Select(id => (JsonNode)new JsonObject { ["id"] = id, ["domain"] = id[..id.IndexOf('.')], ["state"] = "on", ["name"] = id })];
+        JsonObject State(string time) => new() { ["time"] = time, ["haControls"] = Controls("light.hall", "switch.desk", "calendar.home") };
 
-        _hub.PublishState(new JsonObject { ["time"] = "a", ["haControls"] = Controls("light.hall", "switch.desk", "calendar.home") });
+        _hub.PublishState(State("a"));
         await Eventually(() => link.Events("snapshot").Count == 1, "snapshot");
         Assert.Equal(["light.hall", "calendar.home"], Ids(link.Events("snapshot")[0]["data"]!["haControls"]!));
 
@@ -486,7 +582,85 @@ public sealed class RemoteControllerTests : IDisposable
         await Eventually(() => link.Events("patch").Count == 1, "patch");
         Assert.Equal(["light.hall"], Ids(link.Events("patch")[0]["data"]!["haControls"]!));
 
+        // The PC saves a dashboard that shows the desk switch too: the next update carries it.
+        _profile = JsonNode.Parse("""
+            { "version": 1, "layouts": { "standard": [ { "id": "p1", "name": "Start", "widgets": [
+              { "id": "w1", "kind": "home", "x": 0, "y": 0, "w": 4, "h": 3, "config": { "haEntities": ["light.hall", "switch.desk"] } } ] } ] },
+              "deviceLayouts": [ { "id": "b", "name": "Nur Schalter", "form": "phone", "mode": "auto", "hidden": ["w1"] } ] }
+            """);
+        _hub.PublishProfile(_profile);
+        Assert.Equal(["light.hall", "switch.desk"], session.HaEntities!.Order());
+        _hub.PublishState(State("b"));
+        await Eventually(() => link.Events("delta").Count == 1, "delta with the new entity");
+        Assert.Equal(["light.hall", "switch.desk", "calendar.home"], Ids(link.Events("delta")[0]["data"]!["haControls"]!));
+
+        // Another layout that hides the widget: nothing but the calendars.
+        _hub.Reassign("dev-AAAAAAAAAAAAAAAAAAAA", "b");
+        Assert.Empty(session.HaEntities!);
+        _hub.PublishState(State("c"));
+        await Eventually(() => link.Events("delta").Count == 2, "delta after the new layout");
+        Assert.Equal(["calendar.home"], Ids(link.Events("delta")[1]["data"]!["haControls"]!));
+
         static string[] Ids(JsonNode controls) => [.. controls.AsArray().Select(c => c!["id"]!.GetValue<string>())];
+    }
+
+    /* ---------------- the real server behind the lazy seam (loopback smoke test) ---------------- */
+
+    [Fact]
+    public async Task The_real_server_starts_lazily_serves_the_page_and_sends_the_challenge()
+    {
+        var root = Path.Combine(_folder, "wwwroot");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "remote.html"), "<!doctype html><html><head><title>EmberDeck</title></head><body></body></html>");
+        var host = new BridgeCommands();
+        foreach (var name in RemoteCommandTable.Names) host.Add(name, _ => true);
+        var built = 0;
+        var lazy = new LazyRemoteServer(() =>
+        {
+            built++;
+            return new RemoteServer(_hub, RemoteCommandTable.Build(host, () => _profile, new RemoteHostHooks
+            {
+                Snapshot = () => [], ImageBase = caller => ((RemoteSession)caller).ImageBase,
+                Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
+            }), _devices, step => step(), RemoteStatic.Load(root), new RemotePictures(new RemotePictures.Sources()));
+        });
+
+        // Status, stop and listening never build it (a PC that only uses the panel never pays for it).
+        Assert.False(lazy.Listening);
+        Assert.Null(lazy.Binding);
+        await lazy.StopAsync("stopped");
+        Assert.Equal(0, built);
+
+        Assert.Equal(RemoteStartResult.Ok, await lazy.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.Equal(1, built);
+        try
+        {
+            var hostName = "127.0.0.1:" + lazy.Binding!.Port;
+            using (var http = new HttpClient())
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "http://" + hostName + "/");
+                using var page = await http.SendAsync(request);
+                Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+                Assert.Contains("<title>EmberDeck</title>", await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                Assert.Contains("frame-ancestors 'none'", string.Join(";", page.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
+                Assert.Equal("nosniff", page.Headers.GetValues("X-Content-Type-Options").Single());
+                Assert.False(page.Headers.Contains("Server"));
+            }
+
+            using var socket = new System.Net.WebSockets.ClientWebSocket();
+            socket.Options.SetRequestHeader("Origin", "http://" + hostName);
+            await socket.ConnectAsync(new Uri("ws://" + hostName + "/ws"), CancellationToken.None);
+            var buffer = new byte[4096];
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var received = await socket.ReceiveAsync(buffer, timeout.Token);
+            var challenge = JsonNode.Parse(System.Text.Encoding.UTF8.GetString(buffer, 0, received.Count))!;
+            Assert.Equal("challenge", challenge["t"]!.GetValue<string>());
+            Assert.Equal(1, challenge["v"]!.GetValue<int>());
+            Assert.False(string.IsNullOrEmpty(challenge["nonceS"]!.GetValue<string>()));
+        }
+        finally { await lazy.StopAsync("stopped"); }
+        Assert.False(lazy.Listening);
+        Assert.Equal(1, built);
     }
 
     /* ---------------- fakes ---------------- */

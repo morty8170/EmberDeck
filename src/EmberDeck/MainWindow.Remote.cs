@@ -31,8 +31,36 @@ public partial class MainWindow
         _remoteHub.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; UpdateDeckVisibility(); RemoteChanged(); });
     }
 
-    /// <summary>The local server for phones and tablets; null while this build has none (status "notAvailable").</summary>
-    private IRemoteServer? CreateRemoteServer() => null;
+    /// <summary>The local server for phones and tablets, built on its first start (on the controller's thread: the phone
+    /// page is read and compressed then). Commands run on the UI thread, behind what is queued there; pairings are
+    /// confirmed in the host's own window.</summary>
+    private IRemoteServer CreateRemoteServer() => new LazyRemoteServer(() => new RemoteServer(
+        _remoteHub, RemoteCommandTable.Build(Commands(), () => _profile, RemoteHooks()), _remoteDevices, RunOnUi, RemoteStatic.Load(),
+        new RemotePictures(_covers, _gameArt, _icons, _photos, _backgrounds), ConfirmPairingAsync));
+
+    /// <summary>A step of the server on the UI thread, in the dispatcher's order; completes when the step is done.</summary>
+    private Task RunOnUi(Func<Task> step) => Dispatcher.InvokeAsync(step).Task.Unwrap();
+
+    /// <summary>
+    /// A right pairing proof waits for the person at the PC (E8): the host's own window (RemotePairPrompt, never the web
+    /// interface), on the UI thread. It offers the device layouts of the profile for the device's form and "Neues
+    /// automatisches Layout" (the device centre creates that layout and assigns it with remote.device.set; the host never
+    /// writes the profile here). It closes by itself when the device leaves or the server stops.
+    /// </summary>
+    private async Task<PairDecision?> ConfirmPairingAsync(PairRequest request)
+    {
+        var decision = await Dispatcher.InvokeAsync(() =>
+        {
+            if (_closed || request.Cancelled.IsCancellationRequested) return null;
+            var layouts = RemotePairPrompt.LayoutsFor(_profile, request.Form);
+            var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled);
+            if (answer is not { } yes) return null;
+            // Only a layout that is there; anything else means a new automatic one.
+            return new PairDecision(yes.Tier, layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null);
+        }).Task;
+        if (decision != null) _remote.PairingConfirmed();
+        return decision;
+    }
 
     /// <summary>What the remote command table needs from this window: the state for "init", the session's picture path
     /// and the leases of a device, each held as <c>Holders.Remote(session)</c> (the panel's commands keep theirs).</summary>
@@ -182,8 +210,8 @@ public partial class MainWindow
         Emit("remote.open", new { target });
     }
 
-    /// <summary>A Windows notification for every new connection, with the device's stored name (the log only notes that a
-    /// device connected).</summary>
+    /// <summary>A Windows notification for a new connection (not again for the same device within ten minutes,
+    /// RemoteController.NoticeQuiet), with the device's stored name; the log only notes that a device connected.</summary>
     private void NoticeConnection(string name)
     {
         if (_closed || _tray == null) return;
@@ -207,15 +235,25 @@ public partial class MainWindow
         return state;
     }
 
-    /// <summary>EmberDeck closes: every device gets bye "stopped" (started with the close, so it overlaps the flush).</summary>
+    /// <summary>EmberDeck closes: every device gets bye "stopped" (started with the close, so it overlaps the flush). The
+    /// stop runs on the thread pool, never on the UI thread.</summary>
     private void BeginRemoteStop() => _remoteStopping ??= _remote.StopAsync("stopped");
 
-    /// <summary>The window is closed: waits at most 2 s for the devices' bye, then lets the network watch go.</summary>
+    /// <summary>The close waits for the devices' bye without holding the UI thread, at most <see cref="RemoteStopWait"/>.</summary>
+    private async Task RemoteStoppedAsync()
+    {
+        BeginRemoteStop();
+        if (_remoteStopping is { } stopping && await Task.WhenAny(stopping, Task.Delay(RemoteStopWait)) != stopping) Log.Info("remote", "stop: not finished in time");
+    }
+
+    private static readonly TimeSpan RemoteStopWait = TimeSpan.FromSeconds(2);
+
+    /// <summary>The window is closed (its services go next): the stop is under way; every session is removed now, with
+    /// its leases, so nothing reaches a service after it is gone. Nothing here waits.</summary>
     private void EndRemote()
     {
         BeginRemoteStop();
-        try { if (_remoteStopping?.Wait(TimeSpan.FromSeconds(2)) == false) Log.Info("remote", "stop: not finished in time"); }
-        catch (AggregateException ex) { Log.Error("remote-stop", ex.GetBaseException()); }
+        _remoteHub.RemoveAll();
         _remote.Dispose();
         _remoteNetwork.Dispose();
     }

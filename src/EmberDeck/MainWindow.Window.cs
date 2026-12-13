@@ -186,19 +186,22 @@ public partial class MainWindow
     private bool _startHidden;
     /// <summary>Autostart for phones and tablets ("Mit Windows starten (unsichtbar im Infobereich)"): the window is created
     /// and loaded like any other (interface, updates, server) without appearing – outside every screen, without
-    /// activation or taskbar button – and hides as soon as it is loaded. The notification-area icon, the hotkey or starting
-    /// EmberDeck again show it.</summary>
+    /// activation or taskbar button – and hides as soon as its embedded browser runs. The notification-area icon, the
+    /// hotkey or starting EmberDeck again show it.</summary>
     public void ShowHidden()
     {
         _startHidden = true;
-        _missingPanelNoticed = true; // "both" without its panel: no notice at every sign-in, the deck appears once it is back
+        // "both" without its panel: no notice at every sign-in, and the panel counts as missing, so the first
+        // RestoreDisplay that finds it (at once or after a display change) takes the way back and shows the deck there.
+        _missingPanelNoticed = true;
+        _panelMissing = PanelFullscreen;
         ShowActivated = false; ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = SystemParameters.VirtualScreenLeft - Width - 100; Top = SystemParameters.VirtualScreenTop - Height - 100;
         Show();
     }
-    /// <summary>Loaded after <see cref="ShowHidden"/>: hide, then take the normal place in the middle of the main screen
-    /// for when it is shown.</summary>
+    /// <summary>After <see cref="ShowHidden"/>, once the embedded browser runs (InitializeAsync): hide, then take the
+    /// normal place in the middle of the main screen for when it is shown.</summary>
     private void HideAfterHiddenStart()
     {
         if (!_startHidden) return;
@@ -238,7 +241,7 @@ public partial class MainWindow
         Emit("flush", null);
         CloseAfterAsync(wait).Forget("close-flush");
     }
-    private async Task CloseAfterAsync(Task wait) { await wait; if (!_closed) Close(); }
+    private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); if (!_closed) Close(); }
     private object Flushed() { _closeFlush.Answered(); return true; }
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>

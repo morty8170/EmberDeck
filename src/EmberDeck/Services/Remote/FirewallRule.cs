@@ -98,10 +98,12 @@ public sealed class FirewallRule : IFirewallRule
     {
         var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2", throwOnError: true)!;
         dynamic policy = Activator.CreateInstance(type)!;
+        dynamic? rules = null;
         var found = new List<Rule>();
         try
         {
-            foreach (dynamic rule in policy.Rules)
+            rules = policy.Rules;
+            foreach (dynamic rule in rules)
             {
                 try
                 {
@@ -113,7 +115,11 @@ public sealed class FirewallRule : IFirewallRule
                 finally { Marshal.ReleaseComObject(rule); }
             }
         }
-        finally { Marshal.ReleaseComObject(policy); }
+        finally
+        {
+            if (rules != null) Marshal.ReleaseComObject(rules);
+            Marshal.ReleaseComObject(policy);
+        }
         return found;
     }
 

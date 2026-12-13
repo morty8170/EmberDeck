@@ -33,21 +33,26 @@ public interface INetworkWatch
 /// then its network's category) and a <see cref="Changed"/> signal while watching. Windows reports address changes
 /// itself (<see cref="NetworkChange.NetworkAddressChanged"/>); a changed profile ("Öffentlich" ↔ "Privat") does not come
 /// with an address change, so addresses and profiles are compared every <see cref="Check"/> as well. A burst of changes
-/// (an adapter coming back) is settled into one signal after <see cref="Settle"/>, so the controller stops a server within
-/// about three seconds of a change (E6: at most five). Reading needs no admin rights. Nothing here is logged but error
-/// types (no address, no adapter name).
+/// (an adapter coming back) is settled into one signal after <see cref="Settle"/>, at the latest <see cref="SettleAtMost"/>
+/// after the first one, so the controller stops a server within about three seconds of a change (E6: at most five). The
+/// address list is kept and read again with every change (the status asks for it often). Reading needs no admin rights.
+/// Nothing here is logged but error types (no address, no adapter name).
 /// </summary>
 public sealed class NetworkWatch : INetworkWatch, IDisposable
 {
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
+    /// <summary>A stream of changes (an adapter flapping) still gives a signal this long after its first change.</summary>
+    public static readonly TimeSpan SettleAtMost = TimeSpan.FromSeconds(1.5);
     public static readonly TimeSpan Check = TimeSpan.FromSeconds(2);
+    /// <summary>While not watching, a kept address list is read again after this long.</summary>
+    private static readonly TimeSpan KeepUnwatched = TimeSpan.FromSeconds(10);
 
     /// <summary>Adapter names and descriptions of VPN, tunnel and virtual adapters (case-insensitive parts). A guest's
     /// own adapter in a virtual machine ("Microsoft Hyper-V Network Adapter") is the real one there and stays.</summary>
     private static readonly string[] VirtualMarks =
     [
         "Hyper-V Virtual", "vEthernet", "WSL", "Docker", "VirtualBox", "VMware", "Parallels", "Virtual Adapter", "Virtual Miniport",
-        "TAP-Windows", "Wintun", "WireGuard", "Tailscale", "ZeroTier", "OpenVPN", "VPN", "Loopback", "Npcap",
+        "TAP-Windows", "Wintun", "WireGuard", "Tailscale", "ZeroTier", "OpenVPN", "VPN", "Tunnel", "Loopback", "Npcap",
     ];
 
     private static readonly Guid NetworkListManagerClass = new("DCB00C01-570F-4A9B-8D69-199FDBA5723B");
@@ -57,6 +62,9 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     private string? _seen;
     private int _checking;
     private bool _watching;
+    private DateTimeOffset? _firstSignal;
+    private IReadOnlyList<(string Id, string Name, IPAddress Address)>? _addresses;
+    private DateTimeOffset _addressesAt;
     private static int _comFailureLogged;
 
     public event Action? Changed;
@@ -66,10 +74,23 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     /// <summary>One adapter as Windows lists it (pure input of <see cref="Filter"/>).</summary>
     internal sealed record Adapter(string Id, string Name, string Description, NetworkInterfaceType Type, OperationalStatus Status, IReadOnlyList<IPAddress> Addresses);
 
+    /// <summary>The kept list while watching (read again with every change), otherwise at most <see cref="KeepUnwatched"/>
+    /// old.</summary>
     public IReadOnlyList<(string Id, string Name, IPAddress Address)> LanAddresses()
     {
-        try { return Filter(Adapters()); }
-        catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); return []; }
+        lock (_gate)
+            if (_addresses is { } kept && (_watching || DateTimeOffset.UtcNow - _addressesAt < KeepUnwatched)) return kept;
+        return ReadAddresses();
+    }
+
+    /// <summary>Reads the adapters now and keeps the list.</summary>
+    private IReadOnlyList<(string Id, string Name, IPAddress Address)> ReadAddresses()
+    {
+        IReadOnlyList<(string Id, string Name, IPAddress Address)> found;
+        try { found = Filter(Adapters()); }
+        catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); found = []; }
+        lock (_gate) { _addresses = found; _addressesAt = DateTimeOffset.UtcNow; }
+        return found;
     }
 
     private static IEnumerable<Adapter> Adapters() => NetworkInterface.GetAllNetworkInterfaces().Select(n => new Adapter(
@@ -185,22 +206,36 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
                 _check?.Dispose(); _settle?.Dispose();
                 _check = _settle = null;
                 _seen = null;
+                _firstSignal = null;
             }
         }
     }
 
-    private void OnAddressChanged(object? sender, EventArgs e) => Signal();
-
-    private void Signal()
+    private void OnAddressChanged(object? sender, EventArgs e)
     {
-        lock (_gate) _settle?.Change(Settle, Timeout.InfiniteTimeSpan);
+        lock (_gate) _addresses = null; // read again on the next ask
+        Signal();
     }
 
-    /// <summary>Addresses and their profiles now, as one text to compare.</summary>
+    /// <summary>(Re)arms the settle timer: <see cref="Settle"/> after the last change, at most <see cref="SettleAtMost"/>
+    /// after the first.</summary>
+    private void Signal()
+    {
+        lock (_gate)
+        {
+            if (_settle == null) return;
+            var now = DateTimeOffset.UtcNow;
+            _firstSignal ??= now;
+            var left = _firstSignal.Value + SettleAtMost - now;
+            _settle.Change(left < Settle ? (left > TimeSpan.Zero ? left : TimeSpan.Zero) : Settle, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    /// <summary>Addresses and their profiles now (read anew), as one text to compare.</summary>
     private string Fingerprint()
     {
         var categories = ReadCategories();
-        return string.Join(";", LanAddresses().Select(a =>
+        return string.Join(";", ReadAddresses().Select(a =>
             a.Id + "|" + a.Address + "|" + (Guid.TryParse(a.Id, out var id) && categories.TryGetValue(id, out var c) ? c : NetworkCategory.Unknown)));
     }
 
@@ -227,6 +262,7 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     {
         try
         {
+            lock (_gate) _firstSignal = null;
             var now = Fingerprint();
             lock (_gate)
             {

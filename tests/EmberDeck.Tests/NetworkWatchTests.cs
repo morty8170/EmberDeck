@@ -33,6 +33,8 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
             Adapter("{wg}", "Heim-VPN", "WireGuard Tunnel", [V4(10, 6, 0, 2)]),
             Adapter("{ts}", "Tailscale", "Tailscale Tunnel", [V4(100, 64, 0, 3)]),
             Adapter("{tap}", "Ethernet 4", "TAP-Windows Adapter V9", [V4(10, 8, 0, 6)]),
+            // A tunnel that Windows lists as Ethernet (only its name says so).
+            Adapter("{corp}", "Firmen-Tunnel", "Sophos Ethernet Adapter", [V4(10, 9, 0, 2)]),
             Adapter("{tun}", "Teredo", "Teredo Tunneling Pseudo-Interface", [Ula()], NetworkInterfaceType.Tunnel),
             Adapter("{lo}", "Loopback Pseudo-Interface 1", "Software Loopback Interface 1", [IPAddress.Loopback], NetworkInterfaceType.Loopback),
             Adapter("{down}", "Ethernet 2", "Realtek PCIe GbE", [V4(192, 168, 0, 30)], status: OperationalStatus.Down),
@@ -57,9 +59,11 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
     [Fact]
     public void A_change_is_reported_well_within_five_seconds()
     {
-        // A profile change is seen by the next check, then settled; the controller then stops the server (at most about
-        // 1.5 s for the sessions' bye). Together below the five seconds of E6.
-        Assert.True(NetworkWatch.Check + NetworkWatch.Settle + TimeSpan.FromSeconds(1.5) < TimeSpan.FromSeconds(5));
+        // A profile change is seen by the next check, then settled (a stream of changes at most SettleAtMost after the
+        // first); the controller then stops the server (at most about 1.5 s for the sessions' bye and close). Together
+        // within the five seconds of E6.
+        Assert.True(NetworkWatch.Check + NetworkWatch.SettleAtMost + TimeSpan.FromSeconds(1.5) <= TimeSpan.FromSeconds(5));
+        Assert.True(NetworkWatch.Settle <= NetworkWatch.SettleAtMost);
     }
 
     [Fact]
@@ -75,6 +79,8 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
             output.WriteLine($"{name}: {category}");
         }
         Assert.Equal(NetworkCategory.Unknown, watch.CategoryFor(V4(203, 0, 113, 99)));
+        // The list is kept (the status asks often) and read again only after a change or a while.
+        Assert.Same(watch.LanAddresses(), watch.LanAddresses());
     }
 
     [Fact]

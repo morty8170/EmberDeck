@@ -48,6 +48,20 @@ public static class RemotePairPrompt
         new(Loc.T("Vergleichscode", "Comparison code"), compare is { Length: 6 } && compare.All(char.IsAsciiDigit) ? compare[..3] + " " + compare[3..] : Safe(compare)),
     ];
 
+    /// <summary>The device layouts of the saved profile (profile.deviceLayouts) for a device of <paramref name="form"/>
+    /// ("tablet" for a tablet, a phone layout for everything else), at most 8, each with a usable id and name.</summary>
+    public static IReadOnlyList<LayoutOption> LayoutsFor(JsonNode? profile, string? form)
+    {
+        var wanted = form == "tablet" ? "tablet" : "phone";
+        return [.. ((profile as JsonObject)?["deviceLayouts"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(l => (Id: Text(l["id"]), Name: Text(l["name"]), Form: Text(l["form"])))
+            .Where(l => l.Form == wanted && l.Id is { Length: > 0 and <= 64 } && l.Name is { Length: > 0 })
+            .Take(8)
+            .Select(l => new LayoutOption(l.Id!, l.Name!))];
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
     /// <summary>The layout choices: first a new automatic layout (Id null), then "like" each existing layout.</summary>
     public static IReadOnlyList<(string? Id, string Label)> LayoutChoices(IReadOnlyList<LayoutOption>? layouts) =>
     [
@@ -62,12 +76,15 @@ public static class RemotePairPrompt
             ? (control ? RemoteTier.Control : RemoteTier.View, layoutIndex >= 0 && layoutIndex < choices.Count ? choices[layoutIndex].Id : null)
             : null;
 
-    /// <summary>Asks on the UI thread; null for "Abbrechen" or closing the window.</summary>
+    /// <summary>Asks on the UI thread; null for "Abbrechen", closing the window or <paramref name="cancelled"/> (the device
+    /// left, the server stopped, the time ran out: the window closes by itself).</summary>
     /// <param name="via">"qr" or "code".</param>
     /// <param name="form">"phone" or "tablet" (from the device's hello).</param>
     /// <param name="layouts">Existing device layouts of the profile to offer.</param>
-    public static (RemoteTier Tier, string? LayoutChoice)? Ask(string name, string compare, string via, string form, IReadOnlyList<LayoutOption>? layouts = null)
+    public static (RemoteTier Tier, string? LayoutChoice)? Ask(string name, string compare, string via, string form, IReadOnlyList<LayoutOption>? layouts = null,
+        CancellationToken cancelled = default)
     {
+        if (cancelled.IsCancellationRequested) return null;
         var owner = Application.Current?.MainWindow is { IsVisible: true } main ? main : null;
         var window = new Window
         {
@@ -120,8 +137,10 @@ public static class RemotePairPrompt
         root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         window.Content = root;
         window.Loaded += (_, _) => cancel.Focus();
+        // The device left or the server stopped: the question is void, the window goes (on its own thread).
+        using var closeWhenCancelled = cancelled.Register(() => window.Dispatcher.BeginInvoke(() => { if (window.IsVisible) window.Close(); }));
         var allowed = window.ShowDialog();
-        return Result(allowed, control.IsChecked == true, layout.SelectedIndex, choices);
+        return cancelled.IsCancellationRequested ? null : Result(allowed, control.IsChecked == true, layout.SelectedIndex, choices);
     }
 
     /// <summary>Shortened, then hidden characters shown as [U+XXXX].</summary>

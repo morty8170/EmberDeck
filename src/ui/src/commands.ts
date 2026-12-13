@@ -349,6 +349,8 @@ export interface RemoteDeviceInfo {
 export interface RemoteStatus {
   usage: RemoteUsageName; enabled: boolean; listening: boolean;
   address: string | null; port: number;
+  /** The adapter chosen in remote.json (an id of `interfaces`); null = chosen automatically. */
+  interfaceId: string | null;
   /** Why the server is not listening: "off" | "publicProfile" | "addressChanged" | "noFirewallRule" | "portInUse" | "portReserved" | "noAddress" | "notAvailable" | null */
   reason: string | null;
   firewall: "ok" | "missing" | "unknown"; category: "private" | "public" | "domain" | "unknown";
@@ -357,6 +359,9 @@ export interface RemoteStatus {
   devices: RemoteDeviceInfo[];
   /** Adapters with a private LAN address the server could listen on (for `remote.configure` `interfaceId`). */
   interfaces: { id: string; name: string; address: string }[];
+  /** When the server came back on another address than before (ISO time): paired devices still look for the old one,
+   * so they need pairing again. Null again after the next `remote.pair.start` or pairing. */
+  addressChangedAt: string | null;
 }
 
 /** Host → interface events (MainWindow Emit, StatePublisher). */

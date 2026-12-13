@@ -116,7 +116,12 @@ public sealed class FirewallRuleTests
     public void The_real_firewall_can_be_read_without_admin_rights()
     {
         // Reads this PC's rules through HNetCfg.FwPolicy2 (read only). Whatever is there, the answer is a yes or a no;
-        // null would mean the COM path does not work.
+        // null would mean the COM path does not work. Skipped where the firewall service does not run (some CI images).
+        using (var services = new System.Management.ManagementObjectSearcher("SELECT State FROM Win32_Service WHERE Name = 'MpsSvc'"))
+        {
+            using var found = services.Get();
+            if (!found.Cast<System.Management.ManagementBaseObject>().Any(s => s["State"] as string == "Running")) return;
+        }
         Assert.NotNull(new FirewallRule().Check(47823, Exe));
     }
 }

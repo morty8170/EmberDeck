@@ -4,9 +4,9 @@ namespace EmberDeck.Services.Remote;
 /// all.</summary>
 public enum StartMode { Window, Hidden, Exit }
 
-/// <summary>What the window does for the panel: full screen on it, kept there (KeepOnPanel) and the Windows taskbar
-/// hidden on it.</summary>
-public readonly record struct WindowPlan(bool Fullscreen, bool KeepOnPanel, bool HideTaskbar);
+/// <summary>What the window does for the panel: full screen on it (then also kept there, KeepOnPanel) and the Windows
+/// taskbar hidden on it.</summary>
+public readonly record struct WindowPlan(bool Fullscreen, bool HideTaskbar);
 
 /// <summary>What a change of the usage does to the window: nothing, back to a normal window, or back onto the panel.</summary>
 public enum WindowChange { None, Normal, Panel }
@@ -26,12 +26,12 @@ public static class UsageMode
     /// <summary>The window goes full screen on the panel: the saved setting, except with phones and tablets only.</summary>
     public static bool PanelFullscreen(RemoteUsage usage, bool fullscreenSetting) => fullscreenSetting && usage != RemoteUsage.Devices;
 
-    /// <summary>The panel plan; for "panel" and "both" exactly the rules from before (full screen as saved, kept on the
-    /// panel and its taskbar hidden unless the panel is missing or "Taskleiste auf dem Panel ausblenden" is off).</summary>
+    /// <summary>The panel plan; for "panel" and "both" exactly the rules from before (full screen as saved, its taskbar
+    /// hidden unless the panel is missing or "Taskleiste auf dem Panel ausblenden" is off).</summary>
     public static WindowPlan Window(RemoteUsage usage, bool fullscreenSetting, bool hideTaskbarSetting, bool panelMissing)
     {
         var fullscreen = PanelFullscreen(usage, fullscreenSetting);
-        return new WindowPlan(fullscreen, fullscreen && !panelMissing, fullscreen && hideTaskbarSetting && !panelMissing);
+        return new WindowPlan(fullscreen, fullscreen && hideTaskbarSetting && !panelMissing);
     }
 
     /// <summary>A switch of the usage while EmberDeck runs: only a change between full screen and a normal window moves

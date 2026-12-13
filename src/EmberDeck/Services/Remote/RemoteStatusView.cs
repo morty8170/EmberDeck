@@ -11,10 +11,14 @@ public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset E
 /// <summary>A network adapter with a private LAN address the server could listen on ("Schnittstelle").</summary>
 public sealed record RemoteInterfaceInfo(string Id, string Name, string Address);
 
-/// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).</summary>
+/// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).
+/// <paramref name="InterfaceId"/> is the adapter chosen in remote.json (null = automatically);
+/// <paramref name="AddressChangedAt"/> is when the server came back on another address than before (the paired devices
+/// still look for the old one), null again after the next pairing.</summary>
 public sealed record RemoteStatus(
-    string Usage, bool Enabled, bool Listening, string? Address, int Port, string? Reason, string Firewall, string Category,
-    bool Isolated, bool StartHidden, RemotePairingInfo? Pairing, RemoteDeviceInfo[] Devices, RemoteInterfaceInfo[] Interfaces);
+    string Usage, bool Enabled, bool Listening, string? Address, int Port, string? InterfaceId, string? Reason, string Firewall, string Category,
+    bool Isolated, bool StartHidden, RemotePairingInfo? Pairing, RemoteDeviceInfo[] Devices, RemoteInterfaceInfo[] Interfaces,
+    DateTimeOffset? AddressChangedAt = null);
 
 /// <summary>Builds the status for the interface from the configuration and the paired devices.</summary>
 public static class RemoteStatusView
@@ -64,7 +68,7 @@ public static class RemoteStatusView
 
     /// <summary>The status while no server runs: not listening, reason "notAvailable".</summary>
     public static RemoteStatus Unavailable(RemoteConfig config, IEnumerable<RemoteDevice> devices, bool isolated) => new(
-        RemoteConfig.UsageText(config.Usage), false, false, null, config.Port, "notAvailable", "unknown", "unknown",
+        RemoteConfig.UsageText(config.Usage), false, false, null, config.Port, config.InterfaceId, "notAvailable", "unknown", "unknown",
         isolated, config.StartHidden, null, [.. devices.Select(d => Info(d))], []);
 
     /// <summary>"private", "public", "domain" or "unknown".</summary>

@@ -30,7 +30,7 @@ public sealed class UsageModeTests
     [Fact]
     public void Panel_plan_is_exactly_the_rule_from_before()
     {
-        // "panel" and "both": full screen, KeepOnPanel and the taskbar as before (fullscreen && hideTaskbar && !missing).
+        // "panel" and "both": full screen and the taskbar as before (fullscreen && hideTaskbar && !missing).
         foreach (var usage in new[] { RemoteUsage.Panel, RemoteUsage.Both })
             foreach (var fullscreen in new[] { false, true })
                 foreach (var hide in new[] { false, true })
@@ -38,13 +38,12 @@ public sealed class UsageModeTests
                     {
                         var plan = UsageMode.Window(usage, fullscreen, hide, missing);
                         Assert.Equal(fullscreen, plan.Fullscreen);
-                        Assert.Equal(fullscreen && !missing, plan.KeepOnPanel);
                         Assert.Equal(fullscreen && hide && !missing, plan.HideTaskbar);
                     }
-        // "devices": never full screen, never kept on a panel, never a hidden taskbar.
+        // "devices": never full screen (so never kept on a panel), never a hidden taskbar.
         foreach (var fullscreen in new[] { false, true })
             foreach (var hide in new[] { false, true })
-                Assert.Equal(new WindowPlan(false, false, false), UsageMode.Window(RemoteUsage.Devices, fullscreen, hide, false));
+                Assert.Equal(new WindowPlan(false, false), UsageMode.Window(RemoteUsage.Devices, fullscreen, hide, false));
         Assert.True(UsageMode.PanelFullscreen(RemoteUsage.Panel, true));
         Assert.False(UsageMode.PanelFullscreen(RemoteUsage.Devices, true));
     }
@@ -145,13 +144,36 @@ public sealed class UsageModeTests
         Assert.Contains("if (start == StartMode.Exit) { Shutdown(); return; }", app, StringComparison.Ordinal);
         Assert.Contains("if (start == StartMode.Hidden) main.ShowHidden(); else main.Show();", app, StringComparison.Ordinal);
         // Hidden: loaded like any window (interface, updates, server), without activation, taskbar button or a place on a
-        // screen, and hidden as soon as it is loaded – before anything else runs.
+        // screen, and hidden as soon as the embedded browser runs (so the page learns it is hidden), before anything else.
         var window = Repository.Read("src/EmberDeck/MainWindow.Window.cs");
         var showHidden = window[window.IndexOf("public void ShowHidden()", StringComparison.Ordinal)..];
         showHidden = showHidden[..showHidden.IndexOf("\n    }", StringComparison.Ordinal)];
         foreach (var part in new[] { "ShowActivated = false;", "ShowInTaskbar = false;", "Left = SystemParameters.VirtualScreenLeft - Width - 100;", "Show();" })
             Assert.Contains(part, showHidden, StringComparison.Ordinal);
-        Assert.Contains("Loaded += async (_, _) => { HideAfterHiddenStart(); await InitializeAsync(); };", Repository.Read("src/EmberDeck/MainWindow.xaml.cs"), StringComparison.Ordinal);
+        var main = Repository.Read("src/EmberDeck/MainWindow.xaml.cs");
+        Assert.Contains("Loaded += async (_, _) => await InitializeAsync();", main, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"try \{ await SetUpWebViewAsync\(\); \}[\s\S]*?HideAfterHiddenStart\(\);\s+RestoreDisplay\(\);"), main);
+    }
+
+    [Fact]
+    public void Hidden_start_with_both_shows_the_deck_once_its_panel_is_found()
+    {
+        // "both" started hidden because its panel was not there yet: the panel counts as missing, so the first
+        // RestoreDisplay that finds it (at once, or after Windows detected it: DisplayChanged) takes the way back and shows
+        // the deck on it. Without that, a late panel stayed without its window.
+        var window = Repository.Read("src/EmberDeck/MainWindow.Window.cs").Replace("\r\n", "\n");
+        var showHidden = window[window.IndexOf("public void ShowHidden()", StringComparison.Ordinal)..];
+        showHidden = showHidden[..showHidden.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("_panelMissing = PanelFullscreen;", showHidden, StringComparison.Ordinal);
+        Assert.Contains("_missingPanelNoticed = true;", showHidden, StringComparison.Ordinal);
+        var restore = window[window.IndexOf("private void RestoreDisplay()", StringComparison.Ordinal)..];
+        restore = restore[..restore.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("if (!PanelFullscreen) { ApplyTaskbar(); return; }", restore, StringComparison.Ordinal);
+        Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
+        Assert.Contains("_oled.Stop(); RestoreDisplay();", window, StringComparison.Ordinal); // DisplayChanged looks again
+        // "devices" has no panel: PanelFullscreen is false there, so nothing counts as missing.
+        Assert.False(UsageMode.PanelFullscreen(RemoteUsage.Devices, fullscreenSetting: true));
+        Assert.True(UsageMode.PanelFullscreen(RemoteUsage.Both, fullscreenSetting: true));
     }
 
     [Fact]
@@ -221,9 +243,53 @@ public sealed class UsageModeTests
         Assert.Contains("{ \"update.install\", async args => await InstallUpdateAsync(Arg.Flag(args, \"automatic\")) }", main, StringComparison.Ordinal);
         Assert.Contains("await _remote.StopAsync(\"update\");", main, StringComparison.Ordinal);
         Assert.Contains("_remoteStopping ??= _remote.StopAsync(\"stopped\")", main, StringComparison.Ordinal);
-        // The close starts it (overlapping the flush), the end waits for it before the services go.
+        // The close starts it (overlapping the flush) and waits for it without holding the UI thread; the end removes every
+        // session with its leases before the services go, and never blocks.
         Assert.Contains("BeginRemoteStop(); // the devices get their bye while the interface saves", main, StringComparison.Ordinal);
+        Assert.Contains("private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); if (!_closed) Close(); }", main, StringComparison.Ordinal);
         Assert.Contains("EndRemote(); // every device gets bye \"stopped\" before the services below go", main, StringComparison.Ordinal);
+        var end = main[main.IndexOf("private void EndRemote()", StringComparison.Ordinal)..];
+        end = end[..end.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("_remoteHub.RemoveAll();", end, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Wait(", end, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Result", end, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_server_is_wired_with_the_ui_queue_and_the_hosts_own_pairing_window()
+    {
+        var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
+        // Built on its first start; commands on the UI thread, finished only when the async command is.
+        Assert.Contains("private IRemoteServer CreateRemoteServer() => new LazyRemoteServer(() => new RemoteServer(", remote, StringComparison.Ordinal);
+        Assert.Contains("RemoteCommandTable.Build(Commands(), () => _profile, RemoteHooks())", remote, StringComparison.Ordinal);
+        Assert.Contains("private Task RunOnUi(Func<Task> step) => Dispatcher.InvokeAsync(step).Task.Unwrap();", remote, StringComparison.Ordinal);
+        // The confirmation: on the UI thread, the native prompt, closed when the device leaves, only existing layouts.
+        var confirm = remote[remote.IndexOf("private async Task<PairDecision?> ConfirmPairingAsync", StringComparison.Ordinal)..];
+        confirm = confirm[..confirm.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("await Dispatcher.InvokeAsync(", confirm, StringComparison.Ordinal);
+        Assert.Contains("RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled)", confirm, StringComparison.Ordinal);
+        Assert.Contains("layouts.Any(l => l.Id == yes.LayoutChoice) ? yes.LayoutChoice : null", confirm, StringComparison.Ordinal);
+        var prompt = Repository.Read("src/EmberDeck/Services/RemotePairPrompt.cs");
+        Assert.Contains("cancelled.Register(() => window.Dispatcher.BeginInvoke(() => { if (window.IsVisible) window.Close(); }))", prompt, StringComparison.Ordinal);
+        Assert.Contains("return cancelled.IsCancellationRequested ? null : Result(", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_pairing_prompt_offers_the_existing_layouts_of_the_devices_form()
+    {
+        var profile = System.Text.Json.Nodes.JsonNode.Parse("""
+            { "deviceLayouts": [
+              { "id": "a", "name": "Handy", "form": "phone", "mode": "auto", "hidden": [] },
+              { "id": "b", "name": "Küche", "form": "tablet", "mode": "auto", "hidden": [] },
+              { "id": "", "name": "ohne Id", "form": "phone" },
+              { "id": "c", "form": "phone" },
+              { "id": "d", "name": "Zweites Handy", "form": "phone", "mode": "custom", "pages": [] } ] }
+            """);
+        Assert.Equal([new RemotePairPrompt.LayoutOption("a", "Handy"), new RemotePairPrompt.LayoutOption("d", "Zweites Handy")], RemotePairPrompt.LayoutsFor(profile, "phone"));
+        Assert.Equal([new RemotePairPrompt.LayoutOption("b", "Küche")], RemotePairPrompt.LayoutsFor(profile, "tablet"));
+        // A desktop browser counts as a phone (RemotePairing stores it as one).
+        Assert.Equal(2, RemotePairPrompt.LayoutsFor(profile, "desktop").Count);
+        Assert.Empty(RemotePairPrompt.LayoutsFor(null, "phone"));
     }
 
     private static void Sta(Action body)
