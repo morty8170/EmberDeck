@@ -48,4 +48,31 @@ public sealed class DemandServiceTests
     {
         Assert.Throws<InvalidDataException>(() => new DemandService().Set(Holders.Panel, "nope", true));
     }
+
+    [Theory]
+    [InlineData("preview", Holders.Preview)]
+    [InlineData(null, Holders.Panel)]
+    [InlineData("panel", Holders.Panel)]
+    [InlineData("", Holders.Panel)]
+    [InlineData("Preview", Holders.Panel)]
+    [InlineData("remote:a", Holders.Panel)]
+    public void Interface_requests_hold_for_the_panel_or_its_preview_only(string? requested, string expected)
+    {
+        // The panel forwards the leases of the device center's preview frame with "holder":"preview"; anything else from
+        // the WebView is the panel (a phone's leases never come through this bridge).
+        Assert.Equal(expected, Holders.FromInterface(requested));
+    }
+
+    [Fact]
+    public void The_host_takes_the_holder_of_lease_commands_from_the_request()
+    {
+        var main = Repository.ReadMainWindow();
+        foreach (var call in new[] { "_spectrum.Set(", "_network.Ping(", "_demand.Set(", "_haInterest.Set(" })
+        {
+            var at = main.IndexOf(call, StringComparison.Ordinal);
+            Assert.True(at > 0, call);
+            Assert.StartsWith(call + "Holders.FromInterface(Arg.OptStr(args, \"holder\"))", main[at..]);
+            Assert.Equal(-1, main.IndexOf(call, at + 1, StringComparison.Ordinal));
+        }
+    }
 }

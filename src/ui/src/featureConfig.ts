@@ -1,6 +1,7 @@
 // Data shapes, limits and validation of the newer widgets (notes, checklists, picture frame, drives, batteries,
 // power plans, news, markets, GitHub, Steam friends) and the pure helpers they share. No React here, so the profile
 // validation and the tests can use it.
+import { localWritesAllowed } from "./localWrites";
 import type { WidgetConfig, WidgetKind } from "./types";
 
 /* ---------------- shapes ---------------- */
@@ -294,6 +295,18 @@ export function withImages<T extends { id: string; image?: string | null; imageP
 export function expiredMarketMarkers(keys: string[], today: Date): string[] {
   const limit = today.getTime() - 7 * 86_400_000;
   return keys.filter((k) => { const m = /^market-.+-(\d{4}-\d{2}-\d{2})$/.exec(k); return !!m && Date.parse(m[1]) < limit; });
+}
+/** Marks a price alert as sent (its marker in local storage); false when it was sent already. Without storage it is sent
+ * every time it is checked. Never in the device center's preview: the panel sends the alerts, and the preview shares its
+ * storage. */
+export function claimMarketAlert(id: string, store?: Pick<Storage, "getItem" | "setItem">): boolean {
+  if (!localWritesAllowed()) return false;
+  try {
+    const storage = store ?? localStorage;
+    if (storage.getItem(id)) return false;
+    storage.setItem(id, "1");
+  } catch { /* storage unavailable */ }
+  return true;
 }
 /** How long the frame waits before it tries unreadable pictures again. */
 export const pictureRetryMs = 300_000;

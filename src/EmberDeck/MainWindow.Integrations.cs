@@ -49,10 +49,11 @@ public partial class MainWindow
     private readonly HaInterest _haInterest = new();
     /// <summary>The entities widgets show (home switches, built widgets with a Home Assistant value): only they and the
     /// calendars go out with every change instead of every controllable entity of the installation. The pickers ask for
-    /// the full list with "ha.controls".</summary>
+    /// the full list with "ha.controls". The panel and the device center's preview frame (forwarded by the panel,
+    /// "holder":"preview") each have their own set; the union goes out.</summary>
     private object WatchEntities(JsonNode args)
     {
-        _haInterest.Set(Holders.Panel, HomeAssistantService.Interest(args["entities"]));
+        _haInterest.Set(Holders.FromInterface(Arg.OptStr(args, "holder")), HomeAssistantService.Interest(args["entities"]));
         Interlocked.Increment(ref _haVersion);
         Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest.Union()) });
         return true;

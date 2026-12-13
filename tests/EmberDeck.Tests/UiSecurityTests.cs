@@ -36,6 +36,38 @@ public sealed class UiSecurityTests
     [InlineData(null, false)]
     public void FramesOnlyShowWebWallpapers(string? uri, bool expected) => Assert.Equal(expected, UiSecurity.IsAllowedFrame(uri));
 
+    [Theory]
+    [InlineData("https://emberdeck.local/remote.html", true)]
+    [InlineData("https://emberdeck.local/remote.html#preview", true)]
+    [InlineData("https://emberdeck.local/remote.html#", true)]
+    [InlineData("https://emberdeck.local/remote.html?x", false)]
+    [InlineData("https://emberdeck.local/remote.html?x#preview", false)]
+    [InlineData("https://emberdeck.local/remote.html/..", false)]
+    [InlineData("https://emberdeck.local/remote.html/../index.html", false)]
+    [InlineData("https://emberdeck.local/remote.html.evil", false)]
+    [InlineData("https://emberdeck.local/remote.htmlx", false)]
+    [InlineData("https://emberdeck.local//remote.html", false)]
+    [InlineData("https://emberdeck.local/Remote.html", false)]
+    [InlineData("https://emberdeck.local/REMOTE.HTML#preview", false)]
+    [InlineData("HTTPS://EMBERDECK.LOCAL/remote.html", false)]
+    [InlineData("https://emberdeck.local/index.html", false)]
+    [InlineData("https://emberdeck.local/index.html#preview", false)]
+    [InlineData("https://emberdeck.local/", false)]
+    [InlineData("https://emberdeck.local.evil.example/remote.html", false)]
+    [InlineData("https://emberdeck.local:8443/remote.html", false)]
+    [InlineData("http://emberdeck.local/remote.html", false)]
+    [InlineData("about:blank", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Preview_frame_exact_path_only(string? uri, bool expected)
+    {
+        // The device center's live preview: exactly the phone page of the dashboard's own origin, a fragment
+        // ("#preview") allowed, no query, no other path, no other case.
+        Assert.Equal(expected, UiSecurity.IsPreviewFrame(uri));
+        // The frame rule allows the web wallpapers and this one page; nothing else of the dashboard's origin.
+        Assert.Equal(expected, UiSecurity.IsAllowedFrame(uri));
+    }
+
     [Fact]
     public void ReleaseBuildsRemoveWebView2Overrides()
     {

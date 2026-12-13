@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { t } from "./i18n";
+import { localWritesAllowed } from "./localWrites";
 import type { Profile } from "./types";
 
 export type TimerState = { duration: number; end: number | null; remaining: number; dndSet: boolean };
@@ -17,9 +18,10 @@ export function loadTimer(id: string): TimerState {
 }
 
 const listeners = new Set<(id: string) => void>();
-/** Saves a timer and tells the widget and the alarm about it. */
+/** Saves a timer and tells the widget and the alarm about it. The device center's preview shows the panel's timers and
+ * never saves them (it shares the panel's storage). */
 export function saveTimer(id: string, state: TimerState) {
-  try { localStorage.setItem(timerKey(id), JSON.stringify(state)); } catch { /* storage unavailable: this session only */ }
+  if (localWritesAllowed()) try { localStorage.setItem(timerKey(id), JSON.stringify(state)); } catch { /* storage unavailable: this session only */ }
   listeners.forEach((listener) => listener(id));
 }
 export function subscribeTimers(listener: (id: string) => void) {
@@ -33,9 +35,10 @@ export const timerIds = (profile: Profile): string[] =>
 
 export type FinishedTimer = { id: string; duration: number; dndSet: boolean };
 /** Timers that ran out by `now`. Each is stopped and reset in storage at once, which is the mark that it has
- * reported: it can never report twice. */
+ * reported: it can never report twice. In the device center's preview none: the panel reports its timers. */
 export function finishTimers(ids: string[], now: number): FinishedTimer[] {
   const finished: FinishedTimer[] = [];
+  if (!localWritesAllowed()) return finished;
   for (const id of ids) {
     const state = loadTimer(id);
     if (state.end === null || state.end > now) continue;

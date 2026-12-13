@@ -6,7 +6,8 @@ import { MarketsSetup, NewsSetup } from "./WidgetSetup";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { Empty } from "./widgets";
 import type { Widget } from "./types";
-import { expiredMarketMarkers, seriesChange, sparkline, withImages } from "./featureConfig";
+import { claimMarketAlert, expiredMarketMarkers, seriesChange, sparkline, withImages } from "./featureConfig";
+import { localWritesAllowed } from "./localWrites";
 import { useElementSize, useMinuteTick, useStoredState, useWidgetEdit } from "./featureHooks";
 import { locale, t } from "./i18n";
 import { startPolling } from "./polling";
@@ -145,7 +146,7 @@ const quoteTime = (ms: number) => new Date(ms).toDateString() === new Date().toD
 // Price alert markers in browser storage: those older than a week are removed once per start.
 let markersCleaned = false;
 function cleanMarketMarkers() {
-  if (markersCleaned) return;
+  if (markersCleaned || !localWritesAllowed()) return;
   markersCleaned = true;
   try { for (const key of expiredMarketMarkers(Object.keys(localStorage), new Date())) localStorage.removeItem(key); } catch { /* storage unavailable */ }
 }
@@ -197,7 +198,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
       const hit = s.above != null && q.price >= s.above ? "above" : s.below != null && q.price <= s.below ? "below" : null;
       if (!hit) continue;
       const id = `market-${s.kind}-${s.symbol}-${hit}-${day}`;
-      try { if (localStorage.getItem(id)) continue; localStorage.setItem(id, "1"); } catch { /* storage unavailable */ }
+      if (!claimMarketAlert(id)) continue;
       void run("notification.add", { id, source: "Kurse", title: t("Kurswarnung: {name}", { name: s.name ?? s.symbol }),
         message: hit === "above" ? t("Über {limit}: jetzt {price}.", { limit: money(s.above, q.currency), price: money(q.price, q.currency) }) : t("Unter {limit}: jetzt {price}.", { limit: money(s.below, q.currency), price: money(q.price, q.currency) }) });
     }
