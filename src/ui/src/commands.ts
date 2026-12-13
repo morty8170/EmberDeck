@@ -30,8 +30,8 @@ import type { FriendsResult } from "./SteamFriends";
 import type { WallpaperItem } from "./ThemeSettings";
 import type { Channel, DiscordMessage, Messages, Server } from "./DiscordText";
 import type {
-  AgentState, BackgroundMedia, Notification, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot, Theme,
-  UpdateState, Weather,
+  AgentState, BackgroundMedia, DeviceLayout, Notification, PendingRequest, Place, Profile, SecurityReport, Shortcut, Snapshot,
+  Theme, UpdateState, Weather,
 } from "./types";
 
 /** No arguments (the bridge sends `{}`). */
@@ -381,12 +381,24 @@ export type Events = {
 };
 export type EventName = keyof Events;
 
-/** Host → phone or tablet only: RemoteHub sends them straight to the sessions, never through Emit (no panel event).
- * A device also gets its own projected "snapshot", "delta" and "patch" and, while it holds the spectrum lease,
- * "spectrum" of Events; never "requests", "notifications", "flush", "hotkey", "monitors" or "discordText". */
+/** The saved profile as RemoteProjection.Profile cuts it for one device: the views' layouts with allowlisted widget
+ * fields, at most the device's own layout, shortcuts as what the tile shows, settings reduced to what the device needs
+ * (missing ones are PC-only). Not a full Profile: the device fills the gaps from its defaults and checks it like any
+ * profile from outside. */
+export type RemoteProfile = {
+  version: 1;
+  layouts: Partial<Profile["layouts"]>;
+  deviceLayouts?: DeviceLayout[];
+  shortcuts: Pick<Shortcut, "id" | "label" | "icon" | "group">[];
+  settings: Partial<Profile["settings"]>;
+};
+/** Host → phone or tablet only: the device's RemoteSession sends them on its socket (RemoteHub decides when), never
+ * through Emit (no panel event). A device also gets its own projected "snapshot", "delta" and "patch" and, while it
+ * holds the spectrum lease, "spectrum" of Events; never "requests", "notifications", "flush", "hotkey", "monitors" or
+ * "discordText". */
 export type RemoteEvents = {
   /** The saved profile as this device may see it, after a change on the PC or another layout assignment; `layout` is the
    * id of the device layout it carries (null: none assigned, or it is gone). */
-  "profile": { profile: SavedProfile; layout: string | null };
+  "profile": { profile: RemoteProfile; layout: string | null };
 };
 export type RemoteEventName = keyof RemoteEvents;

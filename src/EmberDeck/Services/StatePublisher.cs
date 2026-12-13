@@ -23,6 +23,9 @@ public sealed class StatePublisher(Action<string, object?> send)
     /// <summary>The push count; an update notes it when it starts and passes it to <see cref="Publish"/>.</summary>
     public long Generation => _generation;
 
+    /// <summary>The first full "snapshot" went out (until <see cref="ResendFull"/>).</summary>
+    public bool FullSent => _fullSent;
+
     /// <summary>The next update goes out as a full "snapshot" again (the page was loaded anew and asks for everything).</summary>
     public void ResendFull() => _fullSent = false;
 

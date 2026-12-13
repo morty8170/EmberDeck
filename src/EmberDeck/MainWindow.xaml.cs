@@ -76,7 +76,8 @@ public partial class MainWindow : Window
     private JsonNode? _profile;
     public MainWindow(string[] args)
     {
-        _remoteHub = new(_demand, _spectrum, _network, _haInterest, () => _profile);
+        // A session that ended by itself is removed on the UI thread, behind its commands still queued there.
+        _remoteHub = new(_demand, _spectrum, _network, _haInterest, () => _profile, action => Dispatcher.BeginInvoke(action));
         _publisher = new((name, data) => { Emit(name, data); FanOut(name, data); }); _bridge = new(Commands(), Respond);
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);

@@ -1,4 +1,7 @@
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace EmberDeck.Services.Remote;
 
@@ -8,11 +11,11 @@ namespace EmberDeck.Services.Remote;
 /// for its data areas, handles and picture capability through its own publisher, so a device sees a snapshot, deltas and
 /// patches like the panel, but only what it may see. Of the host's other events only <see cref="ForwardedEvents"/> reach
 /// a device: "hotkey", "flush", "monitors", "requests", "notifications", "discordText" and the like stay on the PC. The
-/// device-only event "profile" goes from here straight to the sessions, never through the host's Emit. A session that ends
-/// (closed, revoked, stopped, its socket gone) gives back its leases at once, and only its own.
+/// device-only event "profile" is sent by the sessions themselves, never through the host's Emit. A session that ends
+/// (closed, revoked, stopped, its socket gone) gives back its leases, and only its own.
 /// Publishing (<see cref="PublishState"/>, <see cref="PublishPatch"/>, <see cref="PublishEvent"/>,
-/// <see cref="PublishProfile"/>, <see cref="Reassign"/>) runs on the host's UI thread, like its publisher; adding,
-/// removing, closing and the queries are thread-safe. No WPF.
+/// <see cref="PublishProfile"/>, <see cref="Reassign"/>) and <see cref="Remove"/> run on the host's UI thread, in the
+/// same queue as the remote commands; the queries, adding and closing are thread-safe. No WPF.
 /// </summary>
 public sealed class RemoteHub
 {
@@ -24,33 +27,39 @@ public sealed class RemoteHub
     public static readonly FrozenSet<string> StopReasons = new[] { "update", "stopped" }.ToFrozenSet(StringComparer.Ordinal);
 
     private readonly object _gate = new();
+    // Every session until it was removed, closing ones included; the queries only show the live ones.
     private readonly List<RemoteSession> _sessions = [];
     private readonly DemandService _demand;
     private readonly AudioSpectrum _spectrum;
     private readonly NetworkService _network;
     private readonly HaInterest _haInterest;
     private readonly Func<JsonNode?> _savedProfile;
+    private readonly Action<Action>? _post;
 
     /// <param name="savedProfile">The saved profile (for a new layout assignment).</param>
-    public RemoteHub(DemandService demand, AudioSpectrum spectrum, NetworkService network, HaInterest haInterest, Func<JsonNode?> savedProfile)
+    /// <param name="post">Runs an action on the host's UI thread, after what is already queued there (the remote commands):
+    /// a session that ended by itself is removed this way, so a command queued before its end cannot take a lease after
+    /// the release. Null: at once (tests).</param>
+    public RemoteHub(DemandService demand, AudioSpectrum spectrum, NetworkService network, HaInterest haInterest, Func<JsonNode?> savedProfile, Action<Action>? post = null)
     {
         _demand = demand ?? throw new ArgumentNullException(nameof(demand));
         _spectrum = spectrum ?? throw new ArgumentNullException(nameof(spectrum));
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _haInterest = haInterest ?? throw new ArgumentNullException(nameof(haInterest));
         _savedProfile = savedProfile ?? throw new ArgumentNullException(nameof(savedProfile));
+        _post = post;
     }
 
     /// <summary>A session came or went, or a device's visibility or size changed. Raised on any thread.</summary>
     public event Action? Changed;
 
-    /// <summary>Connected sessions.</summary>
-    public int Count { get { lock (_gate) return _sessions.Count; } }
+    /// <summary>Connected sessions (closing ones do not count).</summary>
+    public int Count => Live().Length;
 
     /// <summary>Some device shows the dashboard right now (keeps the 2-second update, E14).</summary>
-    public bool AnyVisible => Live().Any(s => s.Visible && !s.IsClosed);
+    public bool AnyVisible => Live().Any(s => s.Visible);
 
-    /// <summary>The connected sessions (a copy).</summary>
+    /// <summary>The connected sessions (a copy, without closing ones).</summary>
     public IReadOnlyList<RemoteSession> Sessions => Live();
 
     /// <summary>What the PC may show about the connected devices; never a key, capability or handle.</summary>
@@ -59,6 +68,18 @@ public sealed class RemoteHub
         var device = s.Device;
         return new RemoteSessionStatus(s.SessionId, device.Id, device.Name, device.Form, device.Tier, s.Visible, s.Viewport, device.LayoutId, s.ConnectedAt);
     })];
+
+    /// <summary>The live session whose picture capability is <paramref name="cap"/> (the server's /m/ route). Compared in
+    /// constant time against every session; a closing session's capability is dead already.</summary>
+    public bool TryFindByCap(string? cap, [NotNullWhen(true)] out RemoteSession? session)
+    {
+        session = null;
+        if (string.IsNullOrEmpty(cap)) return false;
+        var wanted = Encoding.UTF8.GetBytes(cap);
+        foreach (var candidate in Live())
+            if (CryptographicOperations.FixedTimeEquals(wanted, Encoding.UTF8.GetBytes(candidate.ImageCap)) && session == null) session = candidate;
+        return session != null;
+    }
 
     /* ---------------- sessions ---------------- */
 
@@ -73,25 +94,29 @@ public sealed class RemoteHub
         }
         session.Changed += OnSessionChanged;
         Changed?.Invoke();
-        // Ends by itself (full queue, revoked, stopped): forget it then. At once when it has ended already.
-        session.OnEnded(s => Remove(s));
+        // Ends by itself (full queue, revoked, stopped, socket gone): forget it then, behind the commands already queued.
+        session.OnEnded(s =>
+        {
+            if (_post != null) _post(() => Remove(s));
+            else Remove(s);
+        });
     }
 
-    /// <summary>Forgets the session (its socket is gone, or it ended): its leases end at once and it is closed if it is
-    /// not already. False when it was not here (any more).</summary>
+    /// <summary>Forgets the session (its socket is gone, or it ended): it is closed first (from then on its commands are
+    /// refused, see <see cref="RemoteSession.IsClosed"/>), then its leases end. The server calls this on the UI thread, in
+    /// the same queue as the commands (Dispatcher), so no queued command of the session runs after the release. False when
+    /// it was not here (any more).</summary>
     public bool Remove(RemoteSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        session.Close(RemoteSession.Normal);
         bool removed;
         lock (_gate) removed = _sessions.Remove(session);
-        if (removed)
-        {
-            session.Changed -= OnSessionChanged;
-            ReleaseLeases(session.SessionId);
-        }
-        session.Close(RemoteSession.Normal);
-        if (removed) Changed?.Invoke();
-        return removed;
+        if (!removed) return false;
+        session.Changed -= OnSessionChanged;
+        ReleaseLeases(session.SessionId);
+        Changed?.Invoke();
+        return true;
     }
 
     /// <summary>Ends every lease of the session (demand topics, audio spectrum, ping, Home Assistant interest) at once; the
@@ -107,9 +132,13 @@ public sealed class RemoteHub
 
     private void OnSessionChanged() => Changed?.Invoke();
 
-    private RemoteSession[] Live() { lock (_gate) return [.. _sessions]; }
+    /// <summary>The sessions that are not closing (a copy).</summary>
+    private RemoteSession[] Live()
+    {
+        lock (_gate) return [.. _sessions.Where(s => !s.IsClosed)];
+    }
 
-    private IEnumerable<RemoteSession> OfDevice(string deviceId) => Live().Where(s => s.Device.Id == deviceId && !s.IsClosed);
+    private IEnumerable<RemoteSession> OfDevice(string deviceId) => Live().Where(s => s.Device.Id == deviceId);
 
     /* ---------------- what goes out (UI thread) ---------------- */
 
@@ -123,13 +152,15 @@ public sealed class RemoteHub
     }
 
     /// <summary>Keys the host pushed between two updates: each device gets what it may see of them ("patch"), nothing when
-    /// that is nothing or unchanged.</summary>
+    /// that is nothing or unchanged, and nothing before its first snapshot (the host's next update carries the pushed
+    /// value anyway).</summary>
     public void PublishPatch(JsonObject patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
         foreach (var session in Live())
             Deliver(session, () =>
             {
+                if (!session.Publisher.FullSent) return;
                 var projected = session.ProjectPatch(patch);
                 if (projected.Count > 0) session.Publisher.Patch(projected);
             });
@@ -194,30 +225,27 @@ public sealed class RemoteHub
     }
 
     /// <summary>The device was removed on the PC: its sessions get <c>bye</c> "revoked" and are closed with 4403 within
-    /// a second (a device that does not read is closed after <see cref="RemoteSession.CloseGrace"/>). The number of
-    /// sessions closed.</summary>
+    /// a second, whatever they still had queued (a device that does not read is closed after
+    /// <see cref="RemoteSession.CloseGrace"/>). The number of sessions closed.</summary>
     public int Revoke(string deviceId)
     {
         var sessions = OfDevice(deviceId).ToList();
-        foreach (var session in sessions) End(session, "revoked", RemoteCloseCodes.Revoked);
+        foreach (var session in sessions) session.End(Bye("revoked"), RemoteCloseCodes.Revoked);
         return sessions.Count;
     }
 
     /// <summary>The server stops (EmberDeck ends, an update, the network became public, the user switched it off): every
-    /// session gets <c>bye</c> with <paramref name="reason"/> ("update" or "stopped") before the close with 4503. Completes
-    /// when all are closed, at the latest shortly after <see cref="RemoteSession.CloseGrace"/>.</summary>
+    /// session gets <c>bye</c> with <paramref name="reason"/> ("update" or "stopped") before the close with 4503, whatever
+    /// it still had queued. Completes when all are closed, at the latest shortly after
+    /// <see cref="RemoteSession.CloseGrace"/>.</summary>
     public async Task StopAll(string reason)
     {
         if (!StopReasons.Contains(reason)) throw new ArgumentException("Unknown stop reason.", nameof(reason));
         var sessions = Live();
-        foreach (var session in sessions) End(session, reason, RemoteCloseCodes.Shutdown);
+        foreach (var session in sessions) session.End(Bye(reason), RemoteCloseCodes.Shutdown);
         try { await Task.WhenAll(sessions.Select(s => s.Closed)).WaitAsync(RemoteSession.CloseGrace + TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
         catch (TimeoutException) { Log.Info("remote-hub", "stop: a socket did not close in time"); }
     }
 
-    private static void End(RemoteSession session, string reason, int code)
-    {
-        session.SendControl(new JsonObject { ["t"] = "bye", ["reason"] = reason });
-        session.Close(code);
-    }
+    private static JsonObject Bye(string reason) => new() { ["t"] = "bye", ["reason"] = reason };
 }
