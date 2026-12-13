@@ -194,12 +194,50 @@ describe("Handy & Tablet", () => {
     expect(queryByRole("button", "Netzwerk in Windows öffnen")).toBeNull();
   });
 
+  it("says honestly: switched on but not reachable, with the reason and the way, and why pairing waits", async () => {
+    current = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
+    await open("remote");
+    const access = getByRole("switch", "Handy & Tablet") as HTMLInputElement;
+    // The switch shows the wish and says only what "on" means; the status line says what is true.
+    expect(access.checked).toBe(true);
+    expect(pane().textContent).toContain("An: Geräte im Heimnetz dürfen sich verbinden.");
+    expect(pane().textContent).not.toContain("Aus. Die Firewall-Freigabe fehlt.");
+    const row = pane().querySelector<HTMLElement>(".remote-status-row")!;
+    expect(row.querySelector('[role="status"]')?.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Die Firewall-Freigabe fehlt.");
+    expect(getByRole("button", "Freigeben", row)).toBeTruthy();
+    // Pairing: visibly off, with the reason next to it and as its description.
+    const pair = getByRole("button", "Gerät koppeln") as HTMLButtonElement;
+    expect(pair.disabled).toBe(true);
+    const reason = document.getElementById(pair.getAttribute("aria-describedby")!)!;
+    expect(reason.textContent).toBe("Erst die Firewall freigeben.");
+    // Every other reason names itself (from the same mapping as the status line) and offers no firewall button.
+    await hostSends(status({ listening: false, address: null, reason: "portInUse", firewall: "ok" }));
+    expect(pane().querySelector('.remote-status-row [role="status"]')?.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Port 47823 benutzt schon ein anderes Programm.");
+    expect(allByRole("button", row).filter((b) => b.textContent === "Freigeben")).toHaveLength(0);
+    expect(document.getElementById(getByRole("button", "Gerät koppeln").getAttribute("aria-describedby")!)?.textContent).toBe("Port 47823 benutzt schon ein anderes Programm.");
+    // Switched off: no reason for the server, pairing says what to do first.
+    await hostSends(status({ enabled: false, listening: false, address: null, reason: "off" }));
+    expect(document.getElementById(getByRole("button", "Gerät koppeln").getAttribute("aria-describedby")!)?.textContent).toBe("Erst Handy & Tablet einschalten.");
+    // Ready: nothing to explain.
+    await hostSends(status());
+    expect(getByRole("button", "Gerät koppeln").hasAttribute("aria-describedby")).toBe(false);
+    expect((getByRole("button", "Gerät koppeln") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("the unencrypted-network warning has its heading on a line of its own", async () => {
+    await open("remote");
+    const box = pane().querySelector<HTMLElement>(".remote-plain")!;
+    expect([...box.children].map((c) => c.tagName)).toEqual(["STRONG", "SPAN"]);
+    expect(box.querySelector("strong")?.textContent).toBe("Unverschlüsselt im WLAN – nur im eigenen Heimnetz nutzen");
+  });
+
   it("adds and removes the firewall rule", async () => {
     current = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
     await open("remote");
-    // Only one button for it in this area (the firewall part), not a second one in the hints.
-    expect(allByRole("button", pane()).filter((b) => b.textContent === "Freigeben")).toHaveLength(1);
-    await click(getByRole("button", "Freigeben", pane()));
+    // One button next to the status, one in the firewall part; the hints in this area carry none.
+    expect(allByRole("button", pane()).filter((b) => b.textContent === "Freigeben")).toHaveLength(2);
+    // The one at the status line does what the one in the firewall part does.
+    await click(allByRole("button", pane()).filter((b) => b.textContent === "Freigeben")[0]);
     expect(calls("remote.firewall")).toEqual([{ action: "add" }]);
     await click(getByRole("button", "Firewall-Freigabe entfernen"));
     expect(calls("remote.firewall")).toEqual([{ action: "add" }, { action: "remove" }]);

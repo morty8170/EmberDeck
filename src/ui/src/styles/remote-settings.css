@@ -5,6 +5,10 @@
 .remote-status-dot { width: 10px; height: 10px; border-radius: 50%; background: #8d838a; flex-shrink: 0; }
 .remote-status.ok .remote-status-dot { background: #83bf9a; }
 .remote-status.warn .remote-status-dot { background: #f0b45c; }
+.remote-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 6px; }
+.remote-status-row > .remote-status { margin: 0; flex: 1 1 260px; }
+.remote-pair-block { align-self: center; flex: 1 1 200px; font-size: max(13px, calc(14px * var(--font-scale))); line-height: 1.4; }
+.remote-plain strong { display: block; margin-bottom: 2px; }
 .remote-address-box { margin: 6px 0 12px; padding: 12px 16px; border-radius: 16px; background: #ffffff08; border: 1px solid #ffffff14; }
 .remote-address-box small { color: var(--muted); font-size: max(12px, calc(12.5px * var(--font-scale))); }
 .remote-address { margin: 2px 0 0; color: #fff4e6; font-size: calc(26px * var(--font-scale)); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; }

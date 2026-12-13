@@ -81,7 +81,7 @@ public partial class MainWindow : Window
         UsagePanelTitle.Text = L.T("Zweiter Bildschirm", "Second screen");
         AutomationProperties.SetName(UsagePanel, UsagePanelTitle.Text);
         UsagePanelText.Text = L.T("EmberDeck läuft auf einem zweiten oder kleinen Bildschirm an diesem PC.", "EmberDeck runs on a second or small screen connected to this PC.");
-        UsageDevicesTitle.Text = L.T("Handy oder Tablet", "Phone or tablet");
+        UsageDevicesTitle.Text = L.T("Handy & Tablet", "Phone & tablet");
         AutomationProperties.SetName(UsageDevices, UsageDevicesTitle.Text);
         UsageDevicesText.Text = L.T("Ein Handy oder Tablet in deinem Heimnetz zeigt das Dashboard.", "A phone or tablet on your home network shows the dashboard.");
         UsageBothTitle.Text = L.T("Beides", "Both");
