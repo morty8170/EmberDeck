@@ -262,6 +262,8 @@ public partial class MainWindow
             case WindowChange.Normal:
                 _panelMissing = false;
                 _placeGaveUpFor = null;
+                // The device centre opens on the main screen, not on the panel it leaves (which is often unplugged next).
+                MoveToMainScreen();
                 ApplyDisplay(JsonOptions.Node(new { id = "", fullscreen = false }));
                 ApplyTaskbar();
                 break;
@@ -275,6 +277,15 @@ public partial class MainWindow
         }
         UpdateDeckVisibility();
         RemoteChanged();
+    }
+
+    /// <summary>Takes the window onto the main screen (its work area's top left; PlaceNormal then centres it there with that
+    /// screen's scaling). Nothing when it is there already.</summary>
+    private void MoveToMainScreen()
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero || System.Windows.Forms.Screen.PrimaryScreen is not { } main || System.Windows.Forms.Screen.FromHandle(handle).Primary) return;
+        NativeFrame.MoveTo(handle, main.WorkingArea.Left, main.WorkingArea.Top);
     }
 
     /* ---------------- notification area, notices, stopping ---------------- */

@@ -87,6 +87,8 @@ public partial class MainWindow : Window
         UsageBothTitle.Text = L.T("Beides", "Both");
         AutomationProperties.SetName(UsageBoth, UsageBothTitle.Text);
         UsageBothText.Text = L.T("Ein Bildschirm am PC und zusätzlich Handy oder Tablet.", "A screen on the PC and a phone or tablet as well.");
+        // The same words as the app's first-run step (onboarding/UsageStep.tsx): nothing here is final.
+        UsageLater.Text = L.T("Du kannst das später jederzeit ändern (Einstellungen → Anzeige & Geräte).", "You can change this any time later (Settings → Display & devices).");
         UsageBackButton.Content = L.T("Zurück", "Back");
         UsageInstallButton.Content = L.T("Installieren", "Install");
         RefreshUsageNote();
@@ -360,21 +362,34 @@ public partial class MainWindow : Window
     }
 
     /// <summary>With Smart App Control on or evaluating, "Installieren" first shows the short note; "Trotzdem installieren"
-    /// there (or in the guide) asks once more in a small dialog. After that yes, installing goes on without asking again.</summary>
+    /// there (or in the guide) asks once more in a small dialog. After that yes, installing goes on without asking again.
+    /// A new installation always passes the usage page first (SetupFlow): only its own button confirms the choice.</summary>
     private void OnInstall(object sender, RoutedEventArgs e)
     {
-        // A new installation asks how EmberDeck will be used first; an update keeps what was chosen. The notice and guide
-        // buttons only appear after this page, so they go straight on.
-        if (_existing == null && (sender == InstallButton || sender == InstallButton2)) { RefreshUsageNote(); Show(UsagePage); (UsagePanel.IsChecked == true ? UsagePanel : UsageDevices.IsChecked == true ? UsageDevices : UsageBoth).Focus(); return; }
-        if (ProtectionNoteNeeded && !_protectionConfirmed)
-        {
-            if (sender == NoticeInstallButton || sender == SecurityInstallButton) ShowConfirm();
-            else ShowNotice();
-            return;
-        }
-        _ = InstallAsync(CurrentUser.IsChecked != true);
+        if (sender == UsageInstallButton) _usageConfirmed = true;
+        Go(sender == UsageInstallButton ? SetupFlow.Button.Usage : sender == NoticeInstallButton ? SetupFlow.Button.Notice
+            : sender == SecurityInstallButton ? SetupFlow.Button.Guide : SetupFlow.Button.Welcome);
     }
-    private void OnUserInstall(object sender, RoutedEventArgs e) { CurrentUser.IsChecked = true; if (!_directoryTouched) FolderBox.Text = Engine.DefaultDirectory(false, _payload.Title); _ = InstallAsync(false); }
+    private void OnUserInstall(object sender, RoutedEventArgs e) { CurrentUser.IsChecked = true; if (!_directoryTouched) FolderBox.Text = Engine.DefaultDirectory(false, _payload.Title); Go(SetupFlow.Button.UserInstall); }
+
+    /// <summary>The usage page's own "Installieren" was pressed (a new installation never installs without it).</summary>
+    private bool _usageConfirmed;
+
+    /// <summary>The next page for this button (SetupFlow.Next), or the installation.</summary>
+    private void Go(SetupFlow.Button button)
+    {
+        switch (SetupFlow.Next(button, _existing == null, _usageConfirmed, ProtectionNoteNeeded, _protectionConfirmed))
+        {
+            case SetupFlow.Step.Usage:
+                RefreshUsageNote();
+                Show(UsagePage);
+                (UsagePanel.IsChecked == true ? UsagePanel : UsageDevices.IsChecked == true ? UsageDevices : UsageBoth).Focus();
+                break;
+            case SetupFlow.Step.Notice: ShowNotice(); break;
+            case SetupFlow.Step.Confirm: ShowConfirm(); break;
+            default: _ = InstallAsync(CurrentUser.IsChecked != true); break;
+        }
+    }
     private void OnRetry(object sender, RoutedEventArgs e) { RefreshChecks(); Show(WelcomePage); }
     private void OnLog(object sender, RoutedEventArgs e) { if (File.Exists(_logPath)) Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + _logPath + "\"") { UseShellExecute = true }); }
 
@@ -691,7 +706,7 @@ public partial class MainWindow : Window
     {
         _protectionConfirmed = true;
         HideConfirm();
-        _ = InstallAsync(CurrentUser.IsChecked != true);
+        Go(SetupFlow.Button.Confirm);
     }
 
     private void OnSecurityOpen(object sender, RoutedEventArgs e)

@@ -106,6 +106,41 @@ public sealed class AppRemovalTests
         Assert.DoesNotContain("netsh", SelfRemoval.CleanupScript(cleanup with { RemoteDevicesFile = null }));
     }
 
+    /// <summary>Findings A2-3, A2-4, A2-6: every file with pairing secrets goes (also a damaged copy set aside and an
+    /// unfinished write); an adb server EmberDeck started from tools is ended before the folder goes; the Windows prompt
+    /// for the firewall rule comes last, so a prompt nobody answers holds up nothing (credentials and data go first).</summary>
+    [Fact]
+    public void The_firewall_prompt_comes_last_after_secrets_adb_credentials_and_data()
+    {
+        const string Data = @"C:\Users\x\AppData\Local\EmberDeck";
+        var cleanup = new SelfRemoval.Cleanup(4242, 5151, @"C:\Users\x\AppData\Local\Programs\EmberDeck\EmberDeck.exe", Data, true,
+            null, null, ["EmberDeck/github-token"]) { RemoteDevicesFile = Data + @"\remote-devices.bin", AdbToolsFolder = Data + @"\tools" };
+        var script = SelfRemoval.CleanupScript(cleanup);
+        var giveUp = script.IndexOf("exit 1", StringComparison.Ordinal);
+        foreach (var file in new[] { "remote-devices.bin", "remote-devices.bin.broken", "remote-devices.bin.tmp" })
+            Assert.True(script.IndexOf($"[IO.File]::Delete('{Data}\\{file}')", StringComparison.Ordinal) > giveUp, file);
+        var kill = script.IndexOf("Get-CimInstance Win32_Process", StringComparison.Ordinal);
+        var tools = script.IndexOf($"[IO.Directory]::Delete('{Data}\\tools', $true)", StringComparison.Ordinal);
+        var credentials = script.IndexOf("cmdkey.exe", StringComparison.Ordinal);
+        var data = script.IndexOf($"[IO.Directory]::Delete('{Data}', $true)", StringComparison.Ordinal);
+        var prompt = script.IndexOf("-Verb RunAs", StringComparison.Ordinal);
+        Assert.True(giveUp < kill && kill < tools && tools < credentials && credentials < data && data < prompt, script);
+        // Only programs from EmberDeck's own tools folder, as the signed-in user (no elevated adb anywhere).
+        Assert.Contains($".ExecutablePath.StartsWith('{Data}\\tools\\', [StringComparison]::OrdinalIgnoreCase)", script);
+        Assert.Equal([Data + @"\remote-devices.bin", Data + @"\remote-devices.bin.broken", Data + @"\remote-devices.bin.tmp"], SelfRemoval.RemoteDevicesFiles(Data + @"\remote-devices.bin"));
+    }
+
+    [Fact]
+    public void Removing_everything_waits_for_the_devices_and_adb_before_the_window_goes()
+    {
+        // Finding A2-6: Shutdown right after Close would cut off the stop that sends bye and removes adb's rules and server.
+        var commands = Repository.Read("src/EmberDeck/MainWindow.Commands.cs");
+        Assert.Contains("_ = Dispatcher.BeginInvoke(async () => { await RemoteStoppedAsync(); Close(); Application.Current.Shutdown(); });", commands, StringComparison.Ordinal);
+        Assert.DoesNotContain("BeginInvoke(() => { Close(); Application.Current.Shutdown(); })", commands, StringComparison.Ordinal);
+        // The elevated uninstaller never starts adb.
+        Assert.DoesNotContain("adb", Repository.Read("installer/EmberDeck.iss"), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>The whole folder of Google's Android tools that EmberDeck loaded for the USB mode (tools, an interrupted
     /// download included) goes with the program, after it is gone, also when the person keeps the data (ruling R37).</summary>
     [Fact]

@@ -192,6 +192,15 @@ public sealed class WindowFrameTests
         early.ShowDeck(panelThere: true);
         Assert.True(early.Visible && early.OnPanel && !early.TitleBar && early.Protected);
         Assert.Equal(0, early.TitleBarShown);
+        Assert.Equal(0, early.ShownOffPanel);
+
+        // A hidden start ("both") whose panel appears: straight onto the panel, never a stop in the middle of the main
+        // screen (finding A2-7: placed before it is shown).
+        var hidden = new FrameModel(panelFullscreen: true);
+        hidden.Construct(); hidden.ShowHidden();
+        hidden.RestoreDisplay(panelThere: true);
+        Assert.True(hidden.Visible && hidden.OnPanel && !hidden.OffScreen && hidden.TaskbarButton);
+        Assert.Equal(0, hidden.ShownOffPanel);
 
         // MainWindow does exactly that: the missing branch hides first, then takes the title bar; the way back takes the
         // borderless frame before Reveal; DisplayChanged looks again.
@@ -199,8 +208,10 @@ public sealed class WindowFrameTests
         var restore = window[window.IndexOf("private void RestoreDisplay()", StringComparison.Ordinal)..];
         restore = restore[..restore.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("HideDeck(); UpdateFrame(); NoticeMissingPanel();", restore, StringComparison.Ordinal);
-        Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); UpdateFrame(); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
-        Assert.Contains("ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));", restore, StringComparison.Ordinal);
+        Assert.Contains("if (back) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); UpdateFrame(); if (_hiddenStart.EndByShow()) ShowInTaskbar = TaskbarButton; }", restore, StringComparison.Ordinal);
+        // Placed on the panel before it is shown (finding A2-7).
+        Assert.True(restore.IndexOf("ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));", StringComparison.Ordinal)
+            < restore.IndexOf("if (back) { ShowActivated = false; Reveal(); }", StringComparison.Ordinal));
         Assert.Contains("_oled.Stop(); RestoreDisplay();", window, StringComparison.Ordinal);
         // ShowDeck looks for a missing panel before it reveals; UpdateFrame lets a title bar window take the focus.
         Assert.Contains("ShowActivated = activate; if (_panelMissing) RestoreDisplay(); Reveal(); RestoreDisplay();", window, StringComparison.Ordinal);
@@ -398,15 +409,25 @@ public sealed class WindowFrameTests
         public void Construct() => UpdateFrame();
         public void Show() { Visible = true; Seen(); }
         public void ShowHidden() { _hidden.Begin(); _panelMissing = panelFullscreen; _panelPresent = !panelFullscreen; UpdateFrame(); TaskbarButton = false; OffScreen = true; Visible = true; }
-        private void Reveal() { if (_hidden.EndByShow()) { TaskbarButton = true; OffScreen = false; } Visible = true; Seen(); }
-        private void ApplyDisplay(bool fullscreen) { TitleBar = WindowFrame.TitleBar(fullscreen, false); Protected = FocusGuard.ShouldProtect(fullscreen, false); OnPanel = fullscreen; Seen(); }
+        /// <summary>Moments the deck was revealed beside its panel while the panel was there (a stop on the main screen).</summary>
+        public int ShownOffPanel { get; private set; }
+        /// <summary>A hidden start that ends by being shown takes the middle of the main screen (TakeNormalPlace).</summary>
+        private void Reveal()
+        {
+            if (_hidden.EndByShow()) { TaskbarButton = true; OffScreen = false; OnPanel = false; }
+            Visible = true; Seen();
+            if (panelFullscreen && _panelPresent && !OnPanel) ShownOffPanel++;
+        }
+        private void ApplyDisplay(bool fullscreen) { TitleBar = WindowFrame.TitleBar(fullscreen, false); Protected = FocusGuard.ShouldProtect(fullscreen, false); OnPanel = fullscreen; if (fullscreen) OffScreen = false; Seen(); }
         public void RestoreDisplay(bool panelThere)
         {
             _panelPresent = panelThere;
             if (!panelFullscreen) return;
             if (!panelThere) { if (!_panelMissing) { _panelMissing = true; Visible = false; OnPanel = false; UpdateFrame(); } return; }
-            if (_panelMissing) { _panelMissing = false; UpdateFrame(); Reveal(); }
+            var back = _panelMissing;
+            if (back) { _panelMissing = false; UpdateFrame(); if (_hidden.EndByShow()) TaskbarButton = true; }
             ApplyDisplay(true);
+            if (back) Reveal();
         }
         /// <summary>InitializeAsync: the hidden start hides (unless shown), then RestoreDisplay.</summary>
         public void Start(bool panelThere) => RestoreDisplay(panelThere);

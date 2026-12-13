@@ -52,7 +52,14 @@ public static class NativeFrame
         _ = SetWindowPos(window, IntPtr.Zero, (int)Math.Round(box.Left * scale), (int)Math.Round(box.Top * scale),
             (int)Math.Round(box.Width * scale), (int)Math.Round(box.Height * scale), NoZOrder | NoActivate);
     }
-    private const uint NoZOrder = 0x0004, NoActivate = 0x0010;
+    /// <summary>Moves the window's top left corner to (<paramref name="x"/>, <paramref name="y"/>) in physical pixels,
+    /// keeping its size (Windows then counts it to the screen there, with that screen's scaling).</summary>
+    public static void MoveTo(IntPtr window, int x, int y)
+    {
+        if (window == IntPtr.Zero) return;
+        _ = SetWindowPos(window, IntPtr.Zero, x, y, 0, 0, NoZOrder | NoActivate | NoSize);
+    }
+    private const uint NoSize = 0x0001, NoZOrder = 0x0004, NoActivate = 0x0010;
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
     /// <summary>The window's DPI, or the system's while it has no handle yet.</summary>

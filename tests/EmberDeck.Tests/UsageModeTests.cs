@@ -110,6 +110,12 @@ public sealed class UsageModeTests
         var main = Repository.ReadMainWindow();
         Assert.Contains("switch (UsageMode.Switch(before, usage, fullscreen))", main, StringComparison.Ordinal);
         Assert.Contains("case WindowChange.Normal:", main, StringComparison.Ordinal);
+        // Finding A2-9: the device centre opens on the main screen, not on the panel it leaves (often unplugged next).
+        var normalCase = main[main.IndexOf("case WindowChange.Normal:", StringComparison.Ordinal)..];
+        normalCase = normalCase[..normalCase.IndexOf("break;", StringComparison.Ordinal)];
+        Assert.True(normalCase.IndexOf("MoveToMainScreen();", StringComparison.Ordinal) is var move and >= 0
+            && move < normalCase.IndexOf("ApplyDisplay(JsonOptions.Node(new { id = \"\", fullscreen = false }));", StringComparison.Ordinal), normalCase);
+        Assert.Contains("NativeFrame.MoveTo(handle, main.WorkingArea.Left, main.WorkingArea.Top);", main, StringComparison.Ordinal);
         Assert.Contains("case WindowChange.Panel:\n                RestoreDisplay();", main.Replace("\r\n", "\n"), StringComparison.Ordinal);
         Assert.Contains("private bool PanelFullscreen => UsageMode.PanelFullscreen(_usage, ", main, StringComparison.Ordinal);
         Assert.Contains("if (!PanelFullscreen) { ApplyTaskbar(); return; }", main, StringComparison.Ordinal);   // RestoreDisplay
@@ -173,7 +179,8 @@ public sealed class UsageModeTests
         restore = restore[..restore.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("if (!PanelFullscreen) { ApplyTaskbar(); return; }", restore, StringComparison.Ordinal);
         // The borderless frame comes before the reveal (WindowFrameTests): no title bar flashes on the way to the panel.
-        Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); UpdateFrame(); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
+        Assert.Contains("if (back) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); UpdateFrame(); if (_hiddenStart.EndByShow()) ShowInTaskbar = TaskbarButton; }", restore, StringComparison.Ordinal);
+        Assert.Contains("if (back) { ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
         Assert.Contains("_oled.Stop(); RestoreDisplay();", window, StringComparison.Ordinal); // DisplayChanged looks again
         // "devices" has no panel: PanelFullscreen is false there, so nothing counts as missing.
         Assert.False(UsageMode.PanelFullscreen(RemoteUsage.Devices, fullscreenSetting: true));
@@ -201,8 +208,10 @@ public sealed class UsageModeTests
         {
             if (!panelFullscreen) return;
             if (!panelThere) { if (!_panelMissing) { _panelMissing = true; Hide(); } return; }
-            if (_panelMissing) { _panelMissing = false; Reveal(); }
+            var back = _panelMissing;
+            if (back) { _panelMissing = false; if (_hidden.EndByShow()) TaskbarButton = true; }
             OnPanel = true; OffScreen = false;
+            if (back) Reveal();
         }
         public void ShowDeck() { if (_panelMissing) RestoreDisplay(panelThere: OnPanel || panelFullscreen); Reveal(); RestoreDisplay(panelThere: OnPanel || panelFullscreen); }
         public void ToggleWindow() { if (DeckHidden) ShowDeck(); else Hide(); }

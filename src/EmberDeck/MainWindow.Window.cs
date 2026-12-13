@@ -173,10 +173,13 @@ public partial class MainWindow
                 if (!_panelMissing) { _panelMissing = true; Breadcrumbs.Add("display", "panel", "missing"); HideDeck(); UpdateFrame(); NoticeMissingPanel(); }
                 return;
             }
-            // Borderless again before it is shown: no title bar on the way back to the panel.
-            if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add("display", "panel", "back"); UpdateFrame(); ShowActivated = false; Reveal(); }
+            // Borderless again and placed on the panel before it is shown: no title bar and no stop on the main screen on
+            // the way back. A hidden start ends here without its place in the middle of the main screen.
+            var back = _panelMissing;
+            if (back) { _panelMissing = false; Breadcrumbs.Add("display", "panel", "back"); UpdateFrame(); if (_hiddenStart.EndByShow()) ShowInTaskbar = TaskbarButton; }
             NoticeMovedPanel(id, panel);
             ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
+            if (back) { ShowActivated = false; Reveal(); }
             ApplyTaskbar();
         }
         catch (Exception ex) { Log.Error("display-restore", ex); }

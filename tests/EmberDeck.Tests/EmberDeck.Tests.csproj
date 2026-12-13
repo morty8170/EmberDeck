@@ -24,6 +24,7 @@
     <Compile Include="..\..\src\EmberDeck.Setup\Engine.cs" Link="Setup\Engine.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\L.cs" Link="Setup\L.cs" />
     <Compile Include="..\..\src\EmberDeck.Setup\SetupLog.cs" Link="Setup\SetupLog.cs" />
+    <Compile Include="..\..\src\EmberDeck.Setup\SetupFlow.cs" Link="Setup\SetupFlow.cs" />
     <!-- The pipe server of the EmberDeck system service (FPS for the app). -->
     <Compile Include="..\..\src\EmberDeck.CpuSensor\FrameService.cs" Link="Service\FrameService.cs" />
   </ItemGroup>
