@@ -125,6 +125,7 @@ export const enHost: Record<string, string> = {
   "Die CPU-Temperatur misst der EmberDeck-Dienst bei Intel-Prozessoren und AMD Ryzen (ab Zen).": "The EmberDeck service measures the CPU temperature on Intel processors and AMD Ryzen (Zen and later).",
   "Für die CPU-Temperatur fehlt der Treiber PawnIO. Das EmberDeck-Setup installiert ihn mit: Setup erneut ausführen (Reparieren).": "The PawnIO driver for the CPU temperature is missing. The EmberDeck setup installs it: run the setup again (Repair).",
   "Der CPU-Sensordienst läuft. Der Treiber liefert noch keine gültige Package-Temperatur.": "The CPU sensor service is running. The driver delivers no valid package temperature yet.",
+  "Der CPU-Sensordienst meldet einen unmöglichen Wert (zum Beispiel 0 °C). Die CPU-Temperatur bleibt deshalb leer.": "The CPU sensor service reports an impossible value (such as 0 °C), so the CPU temperature stays empty.",
   "FPS braucht die Windows-Gruppe „Leistungsprotokollbenutzer“.": "FPS need the Windows group “Performance Log Users”.",
   "FPS-Messung nicht verfügbar.": "FPS measurement not available.",
   "FPS-Messung startet …": "FPS measurement is starting …",

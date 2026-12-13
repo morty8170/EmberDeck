@@ -1,9 +1,15 @@
 import type {Sensor} from "./types";
 
 const cpuTemperature = (sensor: Sensor) => sensor.kind === "Temperature" && /^\/(intelcpu|amdcpu)\//.test(sensor.id) && !/distance|tjmax/i.test(sensor.name);
+/** The processor's temperature, best source first: Intel's package; on AMD Ryzen the die temperature, "Core (Tctl/Tdie)"
+ * on every model without an offset (both the same there, all from Zen 2 on), "Core (Tdie)" on the first X models, whose
+ * "Core (Tctl)" runs 10-27 °C higher and only comes after the hottest CCD (or core); single CCDs and the core average
+ * last. Sensors without a value never count (the host also removes impossible values such as 0 °C). */
+const cpuPreference = [/package|tctl\/tdie/i, /^core \(tdie\)/i, /ccds max|core max/i, /tctl/i, /^ccd\d|core average/i];
 export function processorTemperature(sensors: Sensor[]) {
   const candidates=sensors.filter(s=>cpuTemperature(s)&&s.value!==null);
-  return candidates.find(s=>/package|tctl|tdie/i.test(s.name)) ?? candidates.find(s=>/core max|core average/i.test(s.name)) ?? candidates[0];
+  for (const preferred of cpuPreference) { const found=candidates.find(s=>preferred.test(s.name)); if (found) return found; }
+  return candidates[0];
 }
 export function graphicsTemperature(sensors: Sensor[],group: string) {
   const candidates=sensors.filter(s=>s.group===group&&s.kind==="Temperature"&&s.value!==null);

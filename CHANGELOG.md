@@ -11,6 +11,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Panel brightness per view:** a view with its own brightness (for example Standby at 40 %) left the panel that dark.
   The brightness from before now comes back when such a view ends, also after quitting, a crash or the PC's sleep; a
   brightness you changed yourself in the meantime stays. The choice **Do not change** is now called **As before**.
+- **CPU temperature:** an impossible value (0 °C or below, above 125 °C), also from the EmberDeck service, now shows as
+  missing with its reason instead of "0 °C"; the first Ryzen X models show the die temperature instead of Tctl.
 
 ## [0.26.0] - 2026-12-12
 

@@ -114,6 +114,7 @@ Choose **Help & info → Assign touch to the screen** and follow Windows' instru
 | The processor is neither Intel nor AMD from Zen on (older AMD processors are not read) | None at the moment |
 | The PawnIO driver is missing | Run the setup again (for all users) and tick the PawnIO option, or install PawnIO from its official page |
 | EmberDeck is installed just for you, so there is no service | Reinstall for all users (uninstall first; your data stays) |
+| The CPU sensor service reports an impossible value (for example 0 °C), so the temperature stays empty | Save the diagnostic report (**Help & info**) and send it with a bug report, naming your processor |
 | FPS are missing and **Enable** is offered (installation just for you) | Choose **Enable**, read what it does, tap **Ask Windows**, confirm the Windows prompt and sign in to Windows again. "Not granted" means the prompt was declined; if Windows did not add the account (some Microsoft and work accounts), install for all users instead |
 | FPS are missing although a game runs (the game was not detected) | Add its process name in **Settings → Automatic modes** |
 

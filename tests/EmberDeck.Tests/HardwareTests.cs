@@ -60,10 +60,90 @@ public sealed class HardwareTests : IDisposable
             new("/amdcpu/0/temperature/3", "CCD1 (Tdie)", "AMD Ryzen", "Temperature", "°C", -1),
             new("/amdcpu/0/load/0", "CPU Total", "AMD Ryzen", "Load", "%", 0),
         };
-        HardwareService.DropImplausibleAmdTemperatures(amd);
+        HardwareService.DropImplausibleCpuTemperatures(amd);
         Assert.Equal(new double?[] { null, null, 0 }, amd.Select(s => s.Value));
         HardwareService.MergeServiceTemperature(amd, 58, amd: true);
         Assert.Equal(58, amd[0].Value);
+    }
+
+    /// <summary>Discord report: "AMD CPU temperature shows 0 °C" (Ryzen 7 5700X). The sensor list as LibreHardwareMonitor
+    /// gives it without the driver (only "Core (Tctl/Tdie)", at 0 °C), with the service's answers that can follow.</summary>
+    [Fact]
+    public void AnImpossibleCpuTemperatureIsShownAsMissingWithItsReason()
+    {
+        const string noService = "Der CPU-Sensordienst liefert noch keinen Messwert. Das Windows-Setup richtet ihn automatisch ein.";
+        List<SensorReading> Ryzen5700X() =>
+        [
+            new("/amdcpu/0/temperature/2", "Core (Tctl/Tdie)", "AMD Ryzen 7 5700X", "Temperature", "°C", 0),
+            new("/amdcpu/0/load/0", "CPU Total", "AMD Ryzen 7 5700X", "Load", "%", 12),
+        ];
+        // No service (installation just for me): the in-process 0 °C is no value, the service's hint explains why.
+        var readings = Ryzen5700X();
+        Assert.Equal(noService, HardwareService.ApplyCpuTemperatures(readings, null, noService, amd: true));
+        Assert.Null(readings[0].Value);
+        // The service reports 0 °C (or −5 °C, or 200 °C) itself: still no value, and a hint that says so.
+        foreach (var impossible in new[] { 0, -5, 200 })
+        {
+            readings = Ryzen5700X();
+            Assert.Equal(HardwareService.ImplausibleServiceTemperature, HardwareService.ApplyCpuTemperatures(readings, impossible, null, amd: true));
+            Assert.Null(readings[0].Value);
+        }
+        // A real value from the service fills the sensor; no hint.
+        readings = Ryzen5700X();
+        Assert.Null(HardwareService.ApplyCpuTemperatures(readings, 52, null, amd: true));
+        Assert.Equal(52, readings[0].Value);
+        // An impossible service value next to a real in-process one (EmberDeck run as administrator): the real one stays.
+        readings = [Ryzen5700X()[0] with { Value = 47.5 }];
+        Assert.Null(HardwareService.ApplyCpuTemperatures(readings, 0, null, amd: true));
+        Assert.Equal(47.5, readings[0].Value);
+    }
+
+    [Theory]
+    [InlineData(0.4, false)]      // would read "0 °C"
+    [InlineData(-20, false)]      // Tdie of a first X model without the driver (0 − 20)
+    [InlineData(-305, false)]     // a CCD register read without the driver
+    [InlineData(255.875, false)]  // Tctl register full of ones
+    [InlineData(1, true)]
+    [InlineData(38, true)]
+    [InlineData(95, true)]        // Ryzen's Tctl limit
+    [InlineData(125, true)]
+    public void OnlyTemperaturesARunningProcessorCanHaveCount(double value, bool real) =>
+        Assert.Equal(real, HardwareService.PlausibleCpuTemperature(value));
+
+    [Fact]
+    public void IntelValuesFollowTheSameRuleButDistanceToTjMaxMayBeZero()
+    {
+        var intel = new List<SensorReading>
+        {
+            new("/intelcpu/0/temperature/0", "CPU Package", "Intel CPU", "Temperature", "°C", 0),
+            new("/intelcpu/0/temperature/1", "CPU Core #1 Distance to TjMax", "Intel CPU", "Temperature", "°C", 0),
+            new("/intelcpu/0/temperature/2", "Core Max", "Intel CPU", "Temperature", "°C", 61),
+        };
+        Assert.Null(HardwareService.ApplyCpuTemperatures(intel, null, "hint", amd: false));
+        Assert.Equal(new double?[] { null, 0, 61 }, intel.Select(s => s.Value));
+    }
+
+    /// <summary>Ryzen 1000/2000 X and Threadripper 1000/2000: LibreHardwareMonitor lists "Core (Tctl)" (10-27 °C above the
+    /// die) and "Core (Tdie)"; without the driver they read 0 and −20 °C. The service delivers Tdie, so it fills Tdie, and
+    /// Tctl stays empty instead of carrying a value that is not its own.</summary>
+    [Fact]
+    public void TheServiceFillsTdieNotTctlOnTheFirstXModels()
+    {
+        var readings = new List<SensorReading>
+        {
+            new("/amdcpu/0/temperature/0", "Core (Tctl)", "AMD Ryzen 7 1800X", "Temperature", "°C", 0),
+            new("/amdcpu/0/temperature/1", "Core (Tdie)", "AMD Ryzen 7 1800X", "Temperature", "°C", -20),
+        };
+        Assert.Null(HardwareService.ApplyCpuTemperatures(readings, 50, null, amd: true));
+        Assert.Equal(new double?[] { null, 50 }, readings.Select(s => s.Value));
+        // Zen 2 and later: one "Core (Tctl/Tdie)" next to the CCDs; the service goes there, not into a CCD.
+        var zen4 = new List<SensorReading>
+        {
+            new("/amdcpu/0/temperature/3", "CCD1 (Tdie)", "AMD Ryzen 9 7950X", "Temperature", "°C", 0),
+            new("/amdcpu/0/temperature/2", "Core (Tctl/Tdie)", "AMD Ryzen 9 7950X", "Temperature", "°C", 0),
+        };
+        HardwareService.ApplyCpuTemperatures(zen4, 63, null, amd: true);
+        Assert.Equal(new double?[] { null, 63 }, zen4.Select(s => s.Value));
     }
     [Fact]
     public void DriveReadinessIsOnlyAskedForFixedDrives()
