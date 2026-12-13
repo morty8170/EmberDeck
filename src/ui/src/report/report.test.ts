@@ -101,8 +101,13 @@ describe("guides of a finding", () => {
     expect(guidePage("integrations.md#discord", "en")).toBe("guide-discord");
     expect(guidePage("docs/integrations.md#games-and-fps", "en")).toBe("guide-steamgriddb");
   });
-  it("have no page for other guides (the path stays visible instead)", () => {
-    expect(guidePage("docs/troubleshooting.md#smart-app-control", "en")).toBeNull();
+  it("open the other listed guides by file and heading", () => {
+    expect(guidePage("docs/troubleshooting.md#reporting-a-problem", "de")).toBe("doc:troubleshooting.md#reporting-a-problem");
+    expect(guidePage("docs/getting-started.md#what-you-need", "en")).toBe("doc:getting-started.md#what-you-need");
+  });
+  it("have no page for unknown guides (the path stays visible instead)", () => {
+    expect(guidePage("docs/PRIVACY.md#x", "en")).toBeNull();
+    expect(guidePage("docs/troubleshooting.md#A B", "en")).toBeNull();
     expect(guidePage("https://example.com/docs/windows-security.md", "en")).toBeNull();
     expect(guidePage(null, "de")).toBeNull();
   });

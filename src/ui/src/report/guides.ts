@@ -10,9 +10,13 @@ const pages: [RegExp, string][] = [
   [/^integrations(\.de)?\.md#(games-and-fps|steamgriddb)/, "guide-steamgriddb"],
 ];
 
+/** The other guides the host opens by file and heading ("doc:troubleshooting.md#…", LauncherService.DocPage): English only. */
+const docPage = /^(troubleshooting|integrations|getting-started|user-guide|windows-security|faq)\.md(#[a-z0-9][a-z0-9-]{0,79})?$/;
+
 /** The host's page name for a guide below docs/ (German pages end in "-de"), or null when there is none. */
 export function guidePage(path: string | null | undefined, lang: Language): string | null {
   const file = (path ?? "").trim().replace(/\\/g, "/").replace(/^\.?\//, "").replace(/^docs\//, "");
   const page = pages.find(([pattern]) => pattern.test(file))?.[1];
-  return page ? (lang === "de" ? `${page}-de` : page) : null;
+  if (page) return lang === "de" ? `${page}-de` : page;
+  return docPage.test(file) ? `doc:${file}` : null;
 }

@@ -26,7 +26,8 @@ internal sealed record CrashFacts(
     /// <summary>Windows itself ended unexpectedly in that window (Kernel-Power 41, EventLog 6008): power cut or hard
     /// switch-off, not EmberDeck's fault.</summary>
     bool PowerLoss,
-    /// <summary>Application Error 1000 / WER 1001 for EmberDeck.exe or its WebView2 processes in the window.</summary>
+    /// <summary>Application Error 1000 / WER 1001 for EmberDeck.exe in the window (msedgewebview2.exe is not counted:
+    /// the same runtime serves other programs; the embedded browser's failures are ProcessFailureCounts).</summary>
     int AppCrashes,
     /// <summary>Application Hang 1002 for EmberDeck.exe in the window.</summary>
     int AppHangs,

@@ -126,10 +126,17 @@ public sealed class SafetyTests : IDisposable
     [InlineData("guide-steamgriddb-de", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.de.md#steamgriddb-spielcover")]
     [InlineData("steamgriddb-api", "https://www.steamgriddb.com/profile/preferences/api")]
     [InlineData("community", "https://discord.gg/pysEp7V2RD")]
+    [InlineData("doc:troubleshooting.md#reporting-a-problem", "https://github.com/morty8170/EmberDeck/blob/main/docs/troubleshooting.md#reporting-a-problem")]
+    [InlineData("doc:integrations.md", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.md")]
     public void InterfaceOpensOnlyFixedWebPages(string name, string url) => Assert.Equal(url, LauncherService.WebTarget(name));
     [Theory]
     [InlineData("https://attacker.example/")]
     [InlineData("guide-ha#x")]
+    [InlineData("doc:../SECURITY.md")]
+    [InlineData("doc:troubleshooting.md#a b")]
+    [InlineData("doc:troubleshooting.md?x=1")]
+    [InlineData("doc:https://attacker.example/troubleshooting.md")]
+    [InlineData("doc:PRIVACY.md")]
     [InlineData("discord")]
     [InlineData("")]
     public void UnknownWebTargetsAreNotOpened(string name) => Assert.Null(LauncherService.WebTarget(name));

@@ -272,7 +272,7 @@ public static class LauncherService
     /// <summary>Fixed web pages the interface may open in the default browser: the setup guides for the optional
     /// integrations (English or German), the Discord Developer Portal and the invite to the EmberDeck community server.
     /// Only these names, never a URL from the interface.</summary>
-    internal static string? WebTarget(string name) => name switch
+    internal static string? WebTarget(string name) => DocPage(name) ?? name switch
     {
         "guide-ha" => Guide("integrations.md", "home-assistant"),
         "guide-ha-de" => Guide("integrations.de.md", "home-assistant"),
@@ -289,6 +289,17 @@ public static class LauncherService
         _ => null,
     };
     private static string Guide(string file, string anchor) => $"https://github.com/{UpdateService.Repository}/blob/main/docs/{file}#{anchor}";
+    /// <summary>"doc:" plus one of the listed guides below docs/ and an optional heading anchor, as the findings of
+    /// "Problem melden" name them (docs/troubleshooting.md#…). Only these files and lower-case anchors; the address is
+    /// built here on the fixed repository, never taken from the interface.</summary>
+    internal static string? DocPage(string name)
+    {
+        var match = DocName.Match(name);
+        return match.Success ? $"https://github.com/{UpdateService.Repository}/blob/main/docs/{match.Groups[1].Value}.md{match.Groups[2].Value}" : null;
+    }
+    private static readonly System.Text.RegularExpressions.Regex DocName = new(
+        @"^doc:(troubleshooting|integrations|getting-started|user-guide|windows-security|faq)\.md(#[a-z0-9][a-z0-9\-]{0,79})?$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     [StructLayout(LayoutKind.Sequential)] private struct KeyboardInput { public ushort Key, Scan; public uint Flags, Time; public IntPtr Extra; }
     // INPUT is a union of mouse, keyboard and hardware input; the mouse part is the largest, so the size must match it.
     [StructLayout(LayoutKind.Sequential)] private struct MouseInput { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }

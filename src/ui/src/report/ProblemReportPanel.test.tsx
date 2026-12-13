@@ -209,7 +209,7 @@ describe("buttons of a suspected cause", () => {
   it("open a guide through the host's fixed page in the interface language, or name it when there is none", async () => {
     answer = preview([
       { ...token, rule: "SYS-SAC", action: { kind: "docs", target: "docs/windows-security.md#smart-app-control" }, docs: null },
-      { ...token, rule: "X-OTHER", title: "Etwas anderes", action: { kind: "settings", target: "nowhere" }, docs: "docs/troubleshooting.md#other" },
+      { ...token, rule: "X-OTHER", title: "Etwas anderes", action: { kind: "settings", target: "nowhere" }, docs: "docs/unlisted.md#other" },
     ]);
     await open();
     await click(button("Start & Abstürze"));
@@ -219,7 +219,7 @@ describe("buttons of a suspected cause", () => {
     expect(calls("system.open")).toContainEqual({ name: "guide-security-de" });
     // An unknown section and a guide without a page: no button, the guide's path as a hint.
     expect(allByRole("button", other)).toHaveLength(0);
-    expect(other.textContent).toContain("Anleitung: docs/troubleshooting.md#other");
+    expect(other.textContent).toContain("Anleitung: docs/unlisted.md#other");
   });
 });
 
