@@ -187,6 +187,8 @@ export const enHost: Record<string, string> = {
   "EmberDeck wurde nicht normal beendet": "EmberDeck did not close normally",
   "Beim letzten Mal wurde EmberDeck unerwartet beendet. Falls das öfter passiert: Einstellungen → Problem melden.": "Last time EmberDeck ended unexpectedly. If this happens more often: Settings → Report a problem.",
   "EmberDeck wurde beendet, weil Windows unerwartet ausgegangen ist (z. B. Stromausfall). Das liegt nicht an EmberDeck.": "EmberDeck was closed because Windows shut down unexpectedly (for example a power cut). This is not caused by EmberDeck.",
+  "Der Bericht ist abgelaufen. Bitte neu erstellen.": "The report has expired. Please create it again.",
+  "Ungültige Bericht-ID.": "Invalid report id.",
   "Der CPU-Sensordienst meldet einen Lesefehler des Treibers (Einzelheiten im Diagnosebericht).": "The CPU sensor service reports a read error of the driver (details in the diagnostic report).",
   "Die Laufwerksdaten antworten gerade nicht.": "Drive data is not answering right now.",
   "Token ungültig": "Token invalid",

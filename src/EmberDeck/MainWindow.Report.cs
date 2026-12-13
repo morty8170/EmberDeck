@@ -85,12 +85,8 @@ public partial class MainWindow
 
     /// <summary>The area checks with what they read beyond the facts: copies of the snapshot and the profile and the
     /// GitHub rate state (CategoryChecks.RunAsync with CheckSources, from the rules stream).</summary>
-#pragma warning disable IDE0060 // The sources are handed over once CheckSources is merged (see below).
     private static Func<string?, JsonObject, CancellationToken, Task<JsonObject>> AreaChecks(JsonNode? snapshot, JsonNode? profile, JsonNode gitHubRate) =>
-        // INTEGRATION: after merging feat/report-rules, replace this line with
-        // (category, facts, cancel) => CategoryChecks.RunAsync(category, facts, cancel, new CheckSources(snapshot, profile, gitHubRate));
-        CategoryChecks.RunAsync;
-#pragma warning restore IDE0060
+        (category, facts, cancel) => CategoryChecks.RunAsync(category, facts, cancel, new CheckSources(snapshot, profile, gitHubRate));
 
     /// <summary>Writes the report to the Downloads folder and opens Explorer with it selected. Returns the file name
     /// (never the folder: that holds the user name), or null when it could not be written.</summary>
