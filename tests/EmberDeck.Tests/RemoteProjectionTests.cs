@@ -556,6 +556,10 @@ public sealed class RemoteProjectionTests
         // The data area still applies on top, and without a list nothing is filtered.
         Assert.Equal(["light.hall"], Ids(RemoteProjection.Snapshot(state, RemoteScopes.Default, new RemoteHandles(), Base, onDevice)));
         Assert.Equal(3, Ids(RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base)).Length);
+        // Calendars are not picked per widget (the calendar widget lists them all): they pass the dashboard list.
+        IReadOnlySet<string> lightOnly = new HashSet<string>(["light.hall"]);
+        Assert.Equal(["light.hall", "calendar.family"], Ids(RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base, lightOnly)));
+        Assert.Equal(["calendar.family"], Ids(RemoteProjection.Snapshot(state, All, new RemoteHandles(), Base, new HashSet<string>())));
     }
 
     [Fact]

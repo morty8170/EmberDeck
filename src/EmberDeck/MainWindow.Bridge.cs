@@ -1,5 +1,6 @@
 using System.Windows.Interop;
 using EmberDeck.Services;
+using EmberDeck.Services.Remote;
 using Microsoft.Web.WebView2.Core;
 
 namespace EmberDeck;
@@ -11,7 +12,7 @@ public partial class MainWindow
     /// them; src/ui/src/bridgeContract.test.ts reads these entries).</summary>
     private BridgeCommands Commands() => new()
     {
-        { "init", _ => { ReleasePreviewLeases(); return new { profile = _profile, snapshot = _publisher.Snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom }; } },
+        { "init", _ => { ReleasePreviewLeases(); return new { profile = _profile, snapshot = _publisher.Snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode(), installerUsage: AppInfo.TakeInstallerUsage() is { } usage ? RemoteConfig.UsageText(usage) : null), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom }; } },
         { "profile.preserve", _ => new { file = _profiles.Preserve() } },
         { "profile.backup.read", _ => _profiles.ReadBackup() },
         { "ui.error", args => _uiErrors.Record(args) },
@@ -24,15 +25,15 @@ public partial class MainWindow
         { "settings.read", _ => ReadSettings() },
         // ---- "Handy & Tablet" (MainWindow.Remote.cs) ----
         { "remote.status", _ => RemoteStatusNow() },
-        { "remote.usage", args => RemoteUsageSet(args) },
-        { "remote.configure", args => RemoteConfigure(args) },
-        { "remote.firewall", args => RemoteFirewall(args) },
-        { "remote.pair.start", _ => RemoteStatusNow() },
-        { "remote.pair.cancel", _ => RemoteStatusNow() },
+        { "remote.usage", async args => await RemoteUsageSet(args) },
+        { "remote.configure", async args => await RemoteConfigure(args) },
+        { "remote.firewall", async args => await RemoteFirewall(args) },
+        { "remote.pair.start", _ => RemotePairStart() },
+        { "remote.pair.cancel", _ => RemotePairCancel() },
         { "remote.device.set", args => RemoteDeviceSet(args) },
         { "remote.device.identify", args => RemoteIdentify(args) },
-        { "remote.device.remove", args => RemoteDeviceId(args) },
-        { "remote.device.removeAll", _ => RemoteStatusNow() },
+        { "remote.device.remove", args => RemoteDeviceRemove(args) },
+        { "remote.device.removeAll", _ => RemoteDeviceRemoveAll() },
         { "project.pick", _ => PickProject() },
         { "icon.pick", args => PickIcon(args) },
         { "file.pick", args => PickFile(args) },
@@ -134,7 +135,7 @@ public partial class MainWindow
         { "update.check", async _ => await _updates.CheckAsync() },
         // "automatic": started by the countdown of mode "auto"; the host checks for a running game again right
         // before the installer would start (a game may have started during the download).
-        { "update.install", async args => await _updates.InstallAsync(Arg.Flag(args, "automatic"), () => _publisher.Snapshot["game"] != null) },
+        { "update.install", async args => await InstallUpdateAsync(Arg.Flag(args, "automatic")) },
         { "update.page", _ => _updates.OpenPage() },
         { "app.uninstall", async args => await UninstallAsync(Arg.Flag(args, "deleteData")) },
         { "security.check", async _ => JsonOptions.Node(await _security.RunAsync()) },

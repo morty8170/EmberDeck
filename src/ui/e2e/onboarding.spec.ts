@@ -34,6 +34,9 @@ test("a first launch opens the setup and it resumes after a reload", async () =>
   await expect(page.locator(".setup")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Willkommen bei EmberDeck" })).toBeVisible();
   await page.getByRole("button", { name: /Selbst einrichten/ }).click();
+  // The panel's way (the usage step comes first, also with one monitor, where it preselects phones and tablets).
+  await page.getByRole("radio", { name: /^Zweiter Bildschirm/ }).click();
+  await page.locator(".setup-next").click();
   if (await page.locator(".display-step").count()) await page.locator(".setup-next").click();
   await page.getByRole("button", { name: /^Gaming/ }).click();
   await page.getByRole("button", { name: /Musik & Medien/ }).click();

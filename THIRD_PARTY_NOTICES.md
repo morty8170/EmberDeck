@@ -13,6 +13,7 @@ the packages themselves and from [`licenses/`](licenses) in this repository).
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT |
 | GridStack | 14.1.1 | MIT |
 | @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.4.0 | MIT |
+| qr (QR code for pairing a phone or tablet, encoder only) | 0.7.2 | MIT or Apache License 2.0 |
 | Lucide React (icons) | 1.88.0 | ISC |
 | Microsoft.Web.WebView2 (SDK loader) | 1.0.4370.26 | [Microsoft WebView2 SDK licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License) |
 | NAudio | 3.3.0 | MIT |
@@ -29,7 +30,7 @@ The MPL 2.0 libraries are used unmodified as libraries. Their source code is ava
 and [RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit). Other sources:
 [HidSharp](https://github.com/IntergatedCircuits/HidSharp), [TraceEvent / PerfView](https://github.com/microsoft/perfview),
 [NAudio](https://github.com/naudio/NAudio), [GridStack](https://github.com/gridstack/gridstack.js),
-[Lucide](https://lucide.dev/license).
+[Lucide](https://lucide.dev/license), [qr](https://github.com/paulmillr/qr).
 
 ## Used by the setup and the build
 

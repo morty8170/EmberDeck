@@ -1,0 +1,120 @@
+// The phone page's link state around the socket: pairing keeps the key, a device the PC no longer knows says so, the
+// data areas and the unencrypted link come from `ready`, and the preview takes its data areas from the panel.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import vector from "./protocol-vector-v1.json";
+import { loadCredentials, saveCredentials } from "./credentials";
+import { createPreviewLink, createSocketLink, remoteBackoff } from "./remoteLink";
+import type { SocketLike } from "./socketTransport";
+
+class FakeSocket implements SocketLike {
+  static all: FakeSocket[] = [];
+  onopen: SocketLike["onopen"] = null;
+  onmessage: SocketLike["onmessage"] = null;
+  onclose: SocketLike["onclose"] = null;
+  onerror: SocketLike["onerror"] = null;
+  sent: Record<string, unknown>[] = [];
+  constructor(public url: string) { FakeSocket.all.push(this); }
+  send(data: string) { this.sent.push(JSON.parse(data)); }
+  close() { /* the server side decides */ }
+  serverSend(frame: unknown) { this.onmessage?.({ data: JSON.stringify(frame) }); }
+  serverClose(code: number) { this.onclose?.({ code }); }
+}
+const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
+const last = () => FakeSocket.all.at(-1)!;
+const options = { url: "ws://192.0.2.10:47823/ws", form: "phone" as const, WebSocketImpl: FakeSocket, backoff: () => 1000, pageVersion: "9.9.9", now: () => 1_000 };
+
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); }, removeItem: (k) => { data.delete(k); }, clear: () => data.clear(), key: () => null, get length() { return data.size; } };
+}
+
+beforeEach(() => {
+  FakeSocket.all = [];
+  vi.useFakeTimers();
+  vi.stubGlobal("localStorage", memoryStorage());
+  vi.stubGlobal("location", { origin: "http://192.0.2.10:47823" });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("socket link", () => {
+  it("pairs, keeps the key on this device and shows the compare code meanwhile", async () => {
+    const link = createSocketLink(options);
+    expect(link.get()).toMatchObject({ state: "unpaired", paired: false });
+    link.pair(vector.secretS, "Testgerät");
+    expect(link.get().pairing).toBe(true);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    const pair = last().sent.find((f) => f.t === "pair")!;
+    expect(pair.name).toBe("Testgerät");
+    // The host's compare code equals the one computed here (both from the secret and the nonces).
+    const { compareCode, fromB64u } = await import("./protocol");
+    const compare = compareCode(fromB64u(vector.secretS), vector.nonceS, pair.nonceC as string);
+    last().serverSend({ t: "pairWait", compare });
+    expect(link.get().compare).toBe(compare);
+    last().serverSend({ t: "paired", device: "dev-1" });
+    expect(link.get()).toMatchObject({ paired: true, pairing: false, compare: null });
+    expect(loadCredentials()?.device).toBe("dev-1");
+  });
+
+  it("says the device was removed when the PC no longer knows it, and forgets the key", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    expect(link.get()).toMatchObject({ state: "connecting", paired: true });
+    await flush();
+    last().serverClose(4403);
+    expect(link.get()).toMatchObject({ state: "unpaired", paired: false, problem: "removed" });
+    expect(loadCredentials()).toBeNull();
+  });
+
+  it("takes data areas, the unencrypted link and the time from ready, and names the device on identify", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System, Media", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(link.get()).toMatchObject({ state: "open", scopes: ["system", "media"], secure: false, everOpen: true, lastConnected: 1_000 });
+    last().serverSend({ t: "identify", name: "Testgerät" });
+    expect(link.get().identify).toEqual({ name: "Testgerät", at: 1_000 });
+    last().serverClose(1006);
+    expect(link.get()).toMatchObject({ state: "closed", attemptsFailed: 0 });
+    // Remembered for the next visit ("zuletzt verbunden").
+    expect(localStorage.getItem("emberdeck.remote.seen.http://192.0.2.10:47823")).toBe("1000");
+    // The first attempt after the loss fails: now it counts (the page then says the PC sleeps).
+    vi.advanceTimersByTime(1000);
+    expect(link.get().state).toBe("connecting");
+    last().serverClose(1006);
+    expect(link.get()).toMatchObject({ state: "closed", attemptsFailed: 1 });
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(link.get()).toMatchObject({ state: "open", attemptsFailed: 0 });
+  });
+
+  it("forgets the PC on request", () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    link.forget();
+    expect(loadCredentials()).toBeNull();
+    expect(link.get()).toMatchObject({ paired: false, state: "unpaired" });
+  });
+
+  it("waits 5 s, 10 s, 20 s and then 30 s between attempts while the PC sleeps", () => {
+    const exact = (n: number) => remoteBackoff(n, () => 0.5);
+    expect([0, 1, 2, 3, 8].map(exact)).toEqual([5000, 10_000, 20_000, 30_000, 30_000]);
+  });
+});
+
+describe("preview link", () => {
+  it("takes the data areas from the panel's scopes frame", () => {
+    const handlers: ((e: MessageEvent) => void)[] = [];
+    const parent = { postMessage: vi.fn() };
+    const page = { parent, location: { origin: "https://emberdeck.local" }, addEventListener: (_: string, h: (e: MessageEvent) => void) => handlers.push(h), localStorage: undefined };
+    const link = createPreviewLink(page as unknown as Window);
+    expect(link.get()).toMatchObject({ role: "preview", state: "open", paired: true });
+    for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data: { t: "scopes", scopes: ["weather"] } } as unknown as MessageEvent);
+    expect(link.get().scopes).toEqual(["weather"]);
+    // From anywhere else: ignored.
+    for (const h of handlers) h({ origin: "https://example.com", source: parent, data: { t: "scopes", scopes: [] } } as unknown as MessageEvent);
+    expect(link.get().scopes).toEqual(["weather"]);
+  });
+});

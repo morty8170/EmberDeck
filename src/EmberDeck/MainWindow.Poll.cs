@@ -204,9 +204,16 @@ public partial class MainWindow
     {
         var topic = Arg.Str(args, "topic", "");
         var enabled = Arg.Flag(args, "enabled");
-        var first = enabled && !_demand.Active(topic);
         // The panel's lease, or the device center's preview frame's (forwarded by the panel, "holder":"preview").
-        _demand.Set(Holders.FromInterface(Arg.OptStr(args, "holder")), topic, enabled);
+        SetDemand(Holders.FromInterface(Arg.OptStr(args, "holder")), topic, enabled);
+        return true;
+    }
+    /// <summary>A demand lease of <paramref name="holder"/>: the panel, the preview frame or a phone or tablet
+    /// (RemoteHostHooks.Demand, "remote:&lt;session&gt;").</summary>
+    private void SetDemand(string holder, string topic, bool enabled)
+    {
+        var first = enabled && !_demand.Active(topic);
+        _demand.Set(holder, topic, enabled);
         // Drive sensors follow the 2-second update only while drive values are shown (the lease ends by itself).
         if (topic == "storage") _hardware.StorageShown = () => _demand.Active("storage");
         // The first request does not wait for the next 2-second poll. Opening the KI-Center or showing an agent widget
@@ -215,6 +222,5 @@ public partial class MainWindow
         if (first && topic == "agents" && DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(10)) _ = Dispatcher.BeginInvoke(() => ConnectAgentsAsync(true).Forget("agents-connect"));
         // Showing Discord reads its state at once (it may have started meanwhile) and pushes it.
         if (first && topic == "discord") _ = Dispatcher.BeginInvoke(() => PushDiscordAsync().Forget("discord-push"));
-        return true;
     }
 }

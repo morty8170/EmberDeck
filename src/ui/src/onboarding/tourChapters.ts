@@ -8,7 +8,8 @@ import { capabilitiesFrom, type CapabilitySource } from "./presets";
 import { localize, msg } from "../i18n";
 
 export type TourAction = "start" | "edit" | "leave-edit" | "settings" | "settings-themes" | "settings-help" | "settings-integrations"
-  | "settings-automation" | "settings-layouts" | "close-dialogs" | "views" | "mixer" | "mode-discord" | "mode-media";
+  | "settings-automation" | "settings-layouts" | "settings-display" | "settings-remote" | "close-dialogs" | "views" | "mixer"
+  | "mode-discord" | "mode-media";
 export interface TourStep {
   /** Control to highlight; missing or not found = centred card. */
   target?: string;

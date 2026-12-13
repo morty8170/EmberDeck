@@ -77,11 +77,13 @@ public static class AppInfo
     /// <param name="redactPaths">For reports that leave the PC: the user folder is replaced, so no Windows user name is included.</param>
     /// <param name="language">First-run language for the setup: chosen in the installer or the Windows display language.</param>
     /// <param name="updates">Update mode chosen in the installer (TakeInstallerUpdateMode), applied once by the interface.</param>
-    public static object Describe(bool firstRun, bool redactPaths = false, string? language = null, string? updates = null) => new
+    /// <param name="installerUsage">Usage chosen in the installer ("panel", "devices", "both"; TakeInstallerUsage): the
+    /// setup's preselection, handed over once.</param>
+    public static object Describe(bool firstRun, bool redactPaths = false, string? language = null, string? updates = null, string? installerUsage = null) => new
     {
         version = Version, firstRun, portable = AppPaths.Portable, isolated = AppPaths.Isolated,
         dataDir = redactPaths ? AppPaths.Root.Replace(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "%USERPROFILE%") : AppPaths.Root,
-        perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates, repository = Repository,
+        perUser = PerUser, cpuSensorService = CpuSensorService, touch = Touch, language, updates, installerUsage, repository = Repository,
         // "EmberDeck vollständig entfernen" only for copies installed by Setup (SelfRemoval).
         canUninstall = SelfRemoval.Available,
     };

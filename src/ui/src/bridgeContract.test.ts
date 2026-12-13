@@ -78,6 +78,10 @@ const hostOnly: Record<string, string> = {
   // goes when the host drops the command.
   "diagnostics.copy": "replaced in the interface by report.copySummary (Problem melden); still in the host's table",
 };
+/** Host events nothing in the interface listens to, each with its reason. */
+const eventsWithoutListener: Record<string, string> = {
+  monitors: "the next regular update carries the displays as well (commands.ts: Events)",
+};
 
 describe("bridge commands between interface and host", () => {
   it("finds the host's commands", () => {
@@ -121,6 +125,18 @@ describe("bridge commands between interface and host", () => {
     expect(compareLists(sent, map.names)).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
   });
 
+  it("listens to every event the host sends, or says why not", () => {
+    // subscribe("name", …) anywhere in the interface; remote/remoteApi.ts subscribes on behalf of its callers, so its
+    // event wrappers count only where something calls them (the notification area's remote.open reaches App this way).
+    const subscribed = new Set(texts.flatMap(({ src }) => [...src.matchAll(/\bsubscribe\(\s*["'`]([A-Za-z][\w.]*)["'`]/g)].map((m) => m[1])));
+    const wrappers: Record<string, string> = { remote: "onRemoteStatus", "remote.open": "onRemoteOpen" };
+    const called = (wrapper: string) => texts.some(({ file, src }) => file !== "remote/remoteApi.ts" && new RegExp(`\\b${wrapper}\\(`).test(src));
+    const heard = (name: string) => subscribed.has(name) && (!(name in wrappers) || called(wrappers[name]));
+    const unheard = mapEntries(commandsFile, "Events").names.filter((name) => !heard(name) && !(name in eventsWithoutListener));
+    expect(unheard).toEqual([]);
+    expect(Object.keys(eventsWithoutListener).filter(heard)).toEqual([]);
+  });
+
   it("types exactly the device-only events the hub sends (commands.ts: RemoteEvents)", () => {
     // RemoteHub/RemoteSession send them straight to the phones and tablets (SendEvent("name", …)), never through Emit:
     // they need no host Emit, no Events entry and no caller in the panel.
@@ -140,6 +156,9 @@ describe("bridge commands between interface and host", () => {
     expect(names.length).toBeGreaterThan(0);
     expect(names.filter((name) => !events.includes(name))).toEqual([]);
     expect(names.filter((name) => ["hotkey", "flush", "monitors", "requests", "notifications", "discordText"].includes(name))).toEqual([]);
+    // The panel sends the same events to its preview frame (previewHost.ts).
+    const preview = readFileSync(join(__dirname, "preview/previewHost.ts"), "utf8");
+    expect(map.names.filter((name) => !preview.includes(`event: "${name}"`))).toEqual([]);
   });
 
   it("notices a missing, an extra and a doubled entry (the comparison itself)", () => {

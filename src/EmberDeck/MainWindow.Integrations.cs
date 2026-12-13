@@ -53,10 +53,16 @@ public partial class MainWindow
     /// "holder":"preview") each have their own set; the union goes out.</summary>
     private object WatchEntities(JsonNode args)
     {
-        _haInterest.Set(Holders.FromInterface(Arg.OptStr(args, "holder")), HomeAssistantService.Interest(args["entities"]));
+        WatchEntities(Holders.FromInterface(Arg.OptStr(args, "holder")), HomeAssistantService.Interest(args["entities"]));
+        return true;
+    }
+    /// <summary>The entities <paramref name="holder"/> shows (also a phone or tablet, RemoteHostHooks.Watch, already cut
+    /// to its dashboard); the controls go out at once.</summary>
+    private void WatchEntities(string holder, IReadOnlyCollection<string> entities)
+    {
+        _haInterest.Set(holder, entities);
         Interlocked.Increment(ref _haVersion);
         Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest.Union()) });
-        return true;
     }
     /// <summary>"Claude-Limits automatisch aktualisieren" and "Jede Antwort beobachteter Claude-Sitzungen melden" (both off by default).</summary>
     private void ApplyAgentSettings()

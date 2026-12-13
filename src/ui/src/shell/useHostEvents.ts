@@ -1,7 +1,21 @@
-// What arrives from the host while the dashboard runs: approval requests of the AI agents and new notifications.
-import { useEffect, useRef, useState } from "react";
+// What arrives from the host while the dashboard runs: approval requests of the AI agents, new notifications and the
+// "Handy & Tablet" entries of the notification area.
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDeckActions } from "../DeckContext";
+import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
+import { onRemoteOpen } from "../remote/remoteApi";
 import type { Notification, PendingRequest, Profile } from "../types";
+
+/** The notification area's "Gerät koppeln…", "Geräte & Layouts…" and the settings (host event remote.open): pairing and
+ * device centre open through their window events (devices/openDeviceCenter.ts), the settings on "Handy & Tablet". */
+export function useRemoteOpen(openSettings: (tab: string) => void) {
+  const onOpen = useEffectEvent(({ target }: { target: "pair" | "center" | "settings" }) => {
+    if (target === "pair") openPairing();
+    else if (target === "center") openDeviceCenter();
+    else if (target === "settings") openSettings("remote");
+  });
+  useEffect(() => onRemoteOpen(onOpen), []);
+}
 
 /** Approval requests: a new one opens by itself unless it was closed before; a closed one stays one tap away (the
  * pill at the top, `pending`). The open request goes away when the host no longer lists it. */

@@ -212,6 +212,8 @@ describe("preview frame between panel and phone page", () => {
     expect(first.snapshot).not.toHaveProperty("media");
     expect(first.snapshot).not.toHaveProperty("haStatus");
     expect(first.snapshot.sensors).toHaveLength(1);
+    // The page learns the device's data areas right after init (it shows "nicht freigegeben" for the others).
+    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"] });
     // The spectrum only goes to the frame while it asked for it (and may see media).
     for (const fn of spectrum) fn([0.5]);
     await ask("audio.spectrum", { enabled: true });
@@ -221,9 +223,12 @@ describe("preview frame between panel and phone page", () => {
     // Another layout and more scopes: the new profile and a full state.
     frame.posted.length = 0;
     host.configure({ ...config, layoutId: "dl-tablet", scopes: ["system", "media"] });
-    const [profileEvent, snapshotEvent] = replies();
+    const [profileEvent, snapshotEvent, scopesFrame] = replies();
+    expect(scopesFrame).toEqual({ t: "scopes", scopes: ["system", "media"] });
     expect(profileEvent.event).toBe("profile");
-    expect((profileEvent.data as { deviceLayouts: DeviceLayout[] }).deviceLayouts.map((l) => l.id)).toEqual(["dl-tablet"]);
+    // Same shape as the host's device event (RemoteSession): the profile and the id of its layout.
+    expect((profileEvent.data as { profile: { deviceLayouts: DeviceLayout[] }; layout: string }).profile.deviceLayouts.map((l) => l.id)).toEqual(["dl-tablet"]);
+    expect((profileEvent.data as { layout: string }).layout).toBe("dl-tablet");
     expect(snapshotEvent.event).toBe("snapshot");
     expect((snapshotEvent.data as Partial<Snapshot>).media).toEqual({ title: "Testlied" });
     frame.posted.length = 0;

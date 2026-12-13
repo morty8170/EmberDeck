@@ -5,6 +5,7 @@ import { useDeckActions, useProfile } from "../DeckContext";
 import { forecastStart, placeTime, usableWeather, weatherCondition, weatherExpired, weatherStaleNote } from "../weather";
 import type { Weather } from "../types";
 import { locale, t } from "../i18n";
+import { useWidgetArgs } from "../widgetContext";
 import { Empty } from "./Basics";
 
 export function weatherLabel(code: number) {
@@ -13,6 +14,8 @@ export function weatherLabel(code: number) {
 export function WeatherWidget() {
   const { run } = useDeckActions();
   const profile = useProfile();
+  // On a phone the host reads the saved place itself (the device knows it only rounded).
+  const deviceArgs = useWidgetArgs();
   const [weather, setWeather] = useState<Weather>();
   const [error, setError] = useState(false);
   // Time of the last answer (or failure): every refresh renders again, so kept weather is replaced once too old.
@@ -28,7 +31,7 @@ export function WeatherWidget() {
     // weather marked stale); only without any weather, or after three hours, the widget shows the error. Quiet: the
     // card shows the failure itself, a message every quarter of an hour would only cover the dashboard.
     const load = async () => {
-      const result = await run("weather.read", config, { quiet: true });
+      const result = await run("weather.read", deviceArgs(config), { quiet: true });
       if (live) {
         const usable = usableWeather(result);
         if (usable) setWeather(result);
@@ -43,7 +46,7 @@ export function WeatherWidget() {
       live = false;
       clearInterval(timer);
     };
-  }, [config.enabled, config.latitude, config.longitude, config.unit, run]);
+  }, [config.enabled, config.latitude, config.longitude, config.unit, run, deviceArgs]);
   if (!config.enabled)
     return (
       <Empty

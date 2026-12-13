@@ -1,17 +1,21 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { LayoutDashboard, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useDeckActions, useDeckStatus, useInbox, useProfile, useSnapshot } from "./DeckContext";
 import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
-import { panelTarget } from "./layoutTarget";
+import { panelTarget, type LayoutTarget } from "./layoutTarget";
+import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
+import { viewportForm } from "./remote/device";
+import { DeviceModePage } from "./remote/DeviceViews";
+import { hostRole } from "./transport";
 import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
 import {usePageVisible} from "./featureHooks";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaIsland} from "./NowPlaying";
-import {Setup} from "./onboarding/Setup";
+import { lazyPart } from "./lazyPart";
 import {Tour} from "./onboarding/Tour";
 import {firstTour, type TourAction} from "./onboarding/tourChapters";
 import {newsTour} from "./onboarding/newsTour";
@@ -24,7 +28,7 @@ import {ModePage} from "./ModePages";
 import { RequestDialog, StreamReturnButton } from "./AgentDialogs";
 import { useAudioProfileForMode } from "./AudioProfilesPanel";
 import { useTimerAlarms } from "./timerAlarm";
-import { type Mode, type Widget } from "./types";
+import { modes, type Mode, type Page, type Widget } from "./types";
 import { usePowerTiles } from "./PowerWidget";
 import { useHaWatch } from "./haInterest";
 import { oledNoticeVisible } from "./oled";
@@ -39,7 +43,7 @@ import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyShift } from "./shell/display";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
-import { useNotificationPopup, useRequestQueue } from "./shell/useHostEvents";
+import { useNotificationPopup, useRemoteOpen, useRequestQueue } from "./shell/useHostEvents";
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
@@ -58,11 +62,45 @@ const StableModePage = memo(ModePage);
 const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
-export default function App() {
+// Parts most starts never show load when they are first needed (lazyPart.tsx), which keeps the start bundle within
+// its budget (bundleBudget.ts). The device centre (devices/) joins here the same way:
+// `const DeviceCenter = lazyPart(() => import("./devices/DeviceCenter").then((m) => m.DeviceCenter));`
+// The setup (first run, or run again from the help): its layer covers the dashboard from the first moment and shows
+// itself only for a slow load or a missing file.
+const Setup = lazyPart(() => import("./onboarding/Setup").then((m) => m.Setup), {
+  frame: (content, state) => <div className={`setup setup-pending ${state}`} role="dialog" aria-modal="true"
+    aria-busy={state !== "failed"} aria-label={t("Einrichtung von EmberDeck")}>{content}</div>,
+});
+
+/** What a phone's device sheet may change (remote/DeviceSheet.tsx): the page and the view shown. */
+export interface DeviceNav {
+  pages: Page[];
+  pageIndex: number;
+  goToPage: (index: number) => void;
+  mode: Mode;
+  selectMode: (mode: Mode) => void;
+  /** The views this device may show (only Start without automatic views). */
+  views: readonly Mode[];
+}
+/** A device's pages never change on the device itself (a write would be an edit). */
+const ignoreWrite = () => undefined;
+const emptyPage: Page = { id: "empty", name: "", widgets: [] };
+
+/**
+ * The dashboard. On a phone, a tablet or in the device center's preview (hostRole "remote"/"preview") it is the same
+ * dashboard with the pages of the device's layout (resolveDeviceLayout) and nothing that sets up, edits or acts on the
+ * PC: no setup, tour, update or hint cards, no recovery dialogs, no layout editor, no menu bar or PC dialogs (set up on
+ * the PC, decisions A6/E13). `sheet` draws the device sheet over it (remote/RemoteApp.tsx).
+ */
+export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode } = {}) {
   const { run, toast, update, setEditing: setEditingHistory } = useDeckActions();
   const profile = useProfile();
   const { requests, notifications } = useInbox();
   const { ready, connected, version, loadError, initError } = useDeckStatus();
+  // Chosen by the page's entry before the interface loaded; it does not change while the page runs.
+  const [device] = useState(() => hostRole() !== "panel");
+  const form = viewportForm(window.innerWidth, window.innerHeight);
+  const deviceLayout = device ? shownDeviceLayout(profile, form) : null;
   // Live host data: App reads only the few values it shows or decides on; the widgets read their own parts. Handlers
   // and effects that need more read the store at that moment instead of rendering App on every update.
   const gameRunning = useSnapshot((s) => !!s.game);
@@ -74,8 +112,11 @@ export default function App() {
   const [editing, setEditing] = useState(false);
   // Undo and Redo belong to the layout editor: its history starts when it opens and is dropped when it closes.
   useEffect(() => { setEditingHistory(editing); }, [editing, setEditingHistory]);
-  // The view shown and the automatic change between views, also by time window (shell/useAutoMode.ts).
-  const { mode, selectMode: showMode } = useAutoMode(profile.settings, editing);
+  // The view shown and the automatic change between views, also by time window (shell/useAutoMode.ts). A device layout
+  // can turn the automatic views off for its device.
+  const autoViews = deviceLayout?.autoViews !== false;
+  const viewSettings = useMemo(() => autoViews ? profile.settings : { ...profile.settings, autoMode: false }, [profile.settings, autoViews]);
+  const { mode, selectMode: showMode } = useAutoMode(viewSettings, editing);
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
   const [panel, setPanel] = useState<Panel>(reopen ? "settings" : null);
@@ -89,9 +130,11 @@ export default function App() {
   // Particles fly over the settings for a moment after a particle change (shell/useWindowEvents.ts).
   const particlePreview = useParticlePreview();
   useEffect(() => { if (ready) rememberSplashChoices(profile.settings.splash !== false, profile.settings.reducedMotion); }, [ready, profile.settings.splash, profile.settings.reducedMotion]);
-  // Text grows with the window's pixel size; the user's font size multiplies on top (shell/useDisplay.ts).
-  const textScale = useTextScale();
-  const orientation = useOrientation(profile.settings.orientation);
+  // Text grows with the window's pixel size; the user's font size multiplies on top (shell/useDisplay.ts), on a device
+  // also the layout's text size.
+  const textScale = useTextScale() * (deviceLayout ? deviceFontScale(deviceLayout) : 1);
+  const orientation = useOrientation(deviceLayout?.orientation ?? profile.settings.orientation);
+  const columns = deviceLayout?.columns ?? profile.settings.columns;
   // PC actions in the menu bar (optional entries) ask first like the tiles do.
   const { start: startPower, dialog: powerDialog } = usePowerTiles();
   // "EmberDeck beenden" in the settings asks first (QuitDialog.tsx).
@@ -101,15 +144,24 @@ export default function App() {
   const wallpaper = useRef<HTMLDivElement>(null);
   // The layout editor works on a layout target (layoutTarget.ts): here the panel, in the raster the grid shows. The
   // pages and dialogs use the view shown; the editing session and the settings search mean the Start pages.
-  const gridRaster = { portrait: orientation === "portrait", columns: profile.settings.columns };
+  const gridRaster = { portrait: orientation === "portrait", columns };
   const startTarget = panelTarget(profile, update, gridRaster, profile.settings.gap);
-  const target = panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
+  // A device shows the pages of its layout (the Start dashboard without hidden widgets, or its own pages), read only.
+  const devicePages = useMemo(() => {
+    if (!device) return null;
+    const pages = resolveDeviceLayout(profile, shownDeviceLayout(profile, form));
+    return pages.length ? pages : [emptyPage];
+  }, [device, profile, form]);
+  const target: LayoutTarget = devicePages
+    ? { pages: devicePages, write: ignoreWrite, raster: gridRaster, gap: profile.settings.gap, label: deviceLayout?.name ?? "" }
+    : panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
   // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
   const session = useEditSession(editing, startTarget);
-  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
+  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts). A device
+  // does both itself for every view (remote/Standby.tsx), so not twice here.
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
-  const shift = standbyShift(standbyTick, mode);
-  const dimmed = nightDim(standbyTick, mode);
+  const shift = device ? undefined : standbyShift(standbyTick, mode);
+  const dimmed = !device && nightDim(standbyTick, mode);
   // Background motion stepped at 24 frames per second, paused while gaming, in standby, with reduced motion, on
   // battery and without input (shell/useWallpaperPause.ts).
   const wallpaperPaused = useWallpaperPause(mode, gameRunning, profile.settings.reducedMotion);
@@ -118,11 +170,16 @@ export default function App() {
   useGlassQuality(ready, profile.settings.reducedTransparency);
   // The pages of the view shown, page changes and the editor's page buttons (shell/usePages.ts).
   const { pages, page, pageIndex: safePageIndex, pageSwipe, onLayout, goToPage, addPage, removePage, askRemovePage, confirmRemove } = usePages(profile, mode, target);
+  // A device starts on its layout's start page once the profile is there.
+  const showStartPage = useEffectEvent(() => { if (deviceLayout?.startPage) goToPage(deviceLayout.startPage); });
+  useEffect(() => { if (device && ready) showStartPage(); }, [device, ready]);
   // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
   const pageSwipeHandlers = usePageSwipe(!editing && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
-  const edgeSwipe = useEdgeSwipe(editing || !!panel, setPanel);
+  // A device has no PC dialogs to open: its sheet opens with a long press on the rim (remote/RemoteApp.tsx).
+  const edgeSwipe = useEdgeSwipe(editing || !!panel || device, setPanel);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
   const onOpenWidget = useCallback((widget: Widget) => {
+    if (device) return;
     const kind = widget.kind;
     if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
     setAudioFrom(kind === "mixer" ? widget.id : null);
@@ -130,8 +187,9 @@ export default function App() {
       discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
       volume: "audio", controls: "audio" } as const;
     if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
-  }, []);
-  const onOpenPanel = useCallback((next: string) => setPanel(next as Panel), []);
+  }, [device]);
+  const onOpenPanel = useCallback((next: string) => { if (!device) setPanel(next as Panel); }, [device]);
+  const onConfigure = useCallback((id: string) => { if (!device) setWidgetId(id); }, [device]);
   // The card being configured: normally on the page shown; from the settings search it can be on another Start page.
   const widgetPage = page.widgets.some((w) => w.id === widgetId) ? page : pages.find((pg) => pg.widgets.some((w) => w.id === widgetId));
   const widget = widgetPage?.widgets.find((w) => w.id === widgetId);
@@ -153,20 +211,23 @@ export default function App() {
   const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, []);
   const closeSettings = () => { setPanel(null); setSettingsTab(""); };
   /* ---------- first run, tour, what's new, updates ---------- */
-  const setupOpen = ready && !blocked && needsSetup(profile);
+  // Setup, tour, what's new, updates and the hint cards belong to the PC; a device never shows them.
+  const setupOpen = !device && ready && !blocked && needsSetup(profile);
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts).
-  const tour = useTour({ profile, version, ready, blocked, setupOpen, leave: () => { closeSettings(); setEditing(false); } });
+  const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); } });
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts).
-  const calm = !setupOpen && !tour.tourRun && tour.hint === null && !editing;
+  const calm = !device && !setupOpen && !tour.tourRun && tour.hint === null && !editing;
   const updates = useUpdateOffer(profile.settings, calm, gameRunning);
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
   const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && calm && !updates.autoUpdate && !updates.updateNotice);
-  const community = useCommunityOffer(profile.settings.onboarding, { ready, blocked, setupOpen, editing,
+  const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing,
     busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice, free: calm && !updates.autoUpdate && !updates.updateNotice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
+  // The notification area's "Handy & Tablet" entries: pairing, device centre or the settings area (shell/useHostEvents.ts).
+  useRemoteOpen(openSettings);
   // An option of one card chosen in the settings search: that card's settings on the Start pages. Its page comes into
   // view when Start is shown; from another view EmberDeck switches to Start first.
   useWidgetSettingsRequest((id, focus) => {
@@ -187,6 +248,8 @@ export default function App() {
     if (action === "settings-integrations") { setEditing(false); openSettings("integrations"); }
     if (action === "settings-automation") { setEditing(false); openSettings("automation"); }
     if (action === "settings-layouts") { setEditing(false); openSettings("layouts"); }
+    if (action === "settings-display") { setEditing(false); openSettings("display"); }
+    if (action === "settings-remote") { setEditing(false); openSettings("remote"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
     if (action === "views") setPanel("views");
     if (action === "mixer") { setEditing(false); setSettingsTab(""); setAudioFrom(null); setPanel("audio"); }
@@ -214,6 +277,13 @@ export default function App() {
       </main>
       {splashLayer}
     </>);
+  // A device without a profile it can show (the PC is not set up yet): a calm note, never a default dashboard.
+  if (device && loadError)
+    return (<main className="boot" role="status">
+      <BrandMark size={38} />
+      <strong>EmberDeck</strong>
+      <span>{t(loadError)}</span>
+    </main>);
   return (<>
     <div
       className={`app ${editing ? "is-editing" : ""} ${profile.settings.reducedTransparency ? "reduce-transparency" : ""} ${profile.settings.reducedMotion ? "reduce-motion" : ""} ${backgroundPreview?.hideUi ? "previewing-background" : ""} ${wallpaperPaused ? "fx-paused" : ""} ${gameRunning ? "game-running" : ""}`}
@@ -226,12 +296,13 @@ export default function App() {
       data-scheme={scheme}
       data-decor={decor.cardDecor ? "on" : "off"}
       data-motion={decor.motion}
+      data-role={device ? "device" : undefined}
       // No automatic on-screen keyboard when a text field is touched: typing happens on the real keyboard.
       // Touch on the panel must not leave the mouse cursor here: the host moves it back to where the
-      // real mouse was (see TouchCursorGuard).
+      // real mouse was (see TouchCursorGuard). A phone has no PC cursor to guard.
       onPointerUpCapture={(event) => {
         // Fire and forget; nothing to show if it fails (the host logs a failed command itself).
-        if (event.pointerType === "touch" && nativeAvailable()) void call("cursor.touch").catch(() => undefined);
+        if (event.pointerType === "touch" && !device && nativeAvailable()) void call("cursor.touch").catch(() => undefined);
       }}
       // Edge gestures: down from the top edge opens notifications, up from the dock opens the views (shell/useSwipes.ts).
       onTouchStart={edgeSwipe.onTouchStart}
@@ -239,8 +310,9 @@ export default function App() {
     >
       <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible} cover={mediaCover} scheme={scheme}/></div>
       <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}>
-        <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />
-        {!connected && (
+        {!device && <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />}
+        {/* A device says its connection state itself (remote/ConnectionState.tsx). */}
+        {!connected && !device && (
           <div className="connection-banner" role="status">
             {nativeAvailable()
               ? t("Windows-Daten sind veraltet. Verbindung wird geprüft.")
@@ -256,7 +328,8 @@ export default function App() {
           onTouchEnd={pageSwipeHandlers.onTouchEnd}
           onClickCapture={pageSwipeHandlers.onClickCapture}
         >
-          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}><StableModePage mode={mode} onOpen={onOpenPanel} /></WidgetBoundary> : <>
+          {/* A device shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
+          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.
@@ -264,13 +337,20 @@ export default function App() {
             page={page}
             editing={editing}
             gap={profile.settings.gap}
-            columns={profile.settings.columns}
+            columns={columns}
             orientation={orientation}
             onLayout={onLayout}
-            onConfigure={setWidgetId}
+            onConfigure={onConfigure}
             onOpenWidget={onOpenWidget}
           />
-          {page.widgets.length === 0 && (
+          {page.widgets.length === 0 && device && (
+            <div className="empty-dashboard">
+              <LayoutDashboard size={42} strokeWidth={1} />
+              <h2>{t("Diese Seite ist leer.")}</h2>
+              <p>{t("Widgets fügst du am PC hinzu.")}</p>
+            </div>
+          )}
+          {page.widgets.length === 0 && !device && (
             <div className="empty-dashboard">
               <LayoutDashboard size={42} strokeWidth={1} />
               <h2>{t("Dein Platz für alles Wichtige.")}</h2>
@@ -294,9 +374,10 @@ export default function App() {
         {pages.length>1&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
           {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
         </div>}
-        {/* Menu bar, or the layout editor's tools while editing (shell/Dock.tsx). */}
-        <Dock editing={editing} panel={panel} onPanel={setPanel} onDone={() => setEditing(false)} pageCount={pages.length}
-          onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending} />
+        {/* Menu bar, or the layout editor's tools while editing (shell/Dock.tsx). Not on a device: its quick actions
+            and dialogs belong to the PC. */}
+        {!device && <Dock editing={editing} panel={panel} onPanel={setPanel} onDone={() => setEditing(false)} pageCount={pages.length}
+          onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending} />}
       </div>
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
@@ -308,11 +389,13 @@ export default function App() {
         {decor.mascot && <Mascots style={decor.pack.id} />}
       </div>
       <div ref={fxLayer} className="fx-layer" data-style={decor.pack.id} aria-hidden="true" />
+      {/* The PC's dialogs: settings, panels, widget settings, approvals. Never on a device (set up and approved on the PC). */}
+      {!device && <>
       {/* The dialog chosen by `panel` (menu bar, widget, edge swipe); dialogs render into the app root. */}
       <PanelDialogs panel={panel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
         settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour}
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
-        onRerunSetup={() => void rerun.start()}
+        onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
         onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
         onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey} />
       <StreamReturnButton />
@@ -344,13 +427,14 @@ export default function App() {
             <small>{[...new Set(requests.filter((r) => !r.stale).map((r) => r.agent))].join(" · ")} {" "}{t("· Tippen zum Öffnen")}</small></span>
         </button>
       )}
+      </>}
       {particlePreview > 0 && !profile.settings.reducedMotion && decor.particles !== "none" && (
         <div key={particlePreview} className="particle-preview" aria-hidden="true">
           <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />
         </div>
       )}
       <ToastHost />
-      {popup && (
+      {!device && popup && (
         <NotificationBanner
           key={popup.id}
           item={popup}
@@ -366,6 +450,8 @@ export default function App() {
           }}
         />
       )}
+      {/* Hint cards, updates, PC actions, the tour, the setup and the recovery dialogs: the PC's, never a device's. */}
+      {!device && <>
       {tour.hint === "tour" && !tour.tourRun && <TourOfferCard onDecline={tour.declineTour} onStart={() => tour.startTour(firstTour)} />}
       {tour.hint === "news" && !tour.tourRun && !setupOpen && <NewsCard version={version} tour={!!tour.newsChapter} onClose={tour.closeNews}
         onAll={() => { tour.closeNews(); openSettings("help"); }}
@@ -389,6 +475,8 @@ export default function App() {
       {setupOpen && <Setup onCancelRerun={rerun.cancel} onFinish={(offerTour) => { rerun.finish(); setPanel(null); setEditing(false); if (offerTour) tour.offerTour(); }} />}
       {loadError && <LoadErrorDialog reason={loadError} />}
       {initError && !loadError && <InitErrorDialog reason={initError} />}
+      </>}
+      {device && sheet?.({ pages, pageIndex: safePageIndex, goToPage, mode, selectMode, views: autoViews ? modes : ["standard"] })}
     </div>
     {splashLayer}
   </>);
