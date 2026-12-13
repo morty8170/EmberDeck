@@ -86,7 +86,13 @@ describe("NewsCard closes by itself", () => {
   const pointer = (type: "pointerover" | "pointerout") =>
     act(async () => { card().dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: type === "pointerout" ? document.body : null })); });
   const show = () => render(<NewsCard version="0.25.2" tour onClose={onClose} onAll={() => undefined} onTour={() => undefined} />);
-  beforeEach(() => { vi.useFakeTimers(); onClose = vi.fn<() => void>(); });
+  beforeEach(() => {
+    vi.useFakeTimers(); onClose = vi.fn<() => void>();
+    // Motion switched on: "Bewegung reduzieren" is on by default, and these tests are about the line that runs out.
+    const profile = defaultProfile();
+    profile.settings.reducedMotion = false;
+    fakeDeck.reset({ profile });
+  });
   afterEach(() => { vi.useRealTimers(); });
 
   it("after 25 s, like Schließen, with a quiet line instead of a number and a description for screen readers", async () => {
