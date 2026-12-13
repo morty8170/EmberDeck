@@ -22,7 +22,9 @@ public static partial class DiagnosticReport
 
     /// <param name="system">Windows and hardware facts (see <see cref="SystemFacts"/>); read from this PC when null.</param>
     /// <param name="logSince">Summarise only log lines from this time on ("Problem melden" looks at the last 24 hours).</param>
-    public static JsonObject Build(JsonNode? snapshot, JsonNode? profile, IEnumerable<string> logLines, object app, JsonObject? system = null, DateTimeOffset? logSince = null)
+    /// <param name="remote">"Handy &amp; Tablet" (RemoteDiagnostics.From: states and counts only); null when the status could
+    /// not be read.</param>
+    public static JsonObject Build(JsonNode? snapshot, JsonNode? profile, IEnumerable<string> logLines, object app, JsonObject? system = null, DateTimeOffset? logSince = null, JsonObject? remote = null)
     {
         static string? Text(JsonNode? node) { try { return node?.GetValue<string>(); } catch (InvalidOperationException) { return null; } }
         static bool Flag(JsonNode? node) { try { return node?.GetValue<bool>() == true; } catch (InvalidOperationException) { return false; } }
@@ -99,6 +101,7 @@ public static partial class DiagnosticReport
             // Last failure the CPU sensor service reported (kind, error code, time), if any.
             ["cpuSensorError"] = CpuSensorAccess.LastError(),
             ["process"] = snapshot?["resources"]?.DeepClone(),
+            ["remote"] = remote?.DeepClone(),
             // The log holds area, exception type and code only (see Log.Error).
             // The log as a summary: per problem (area, type, code) how often and when first and last, plus the last 20
             // different lines (area, type and code only, see Log.Error).
