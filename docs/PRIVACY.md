@@ -39,6 +39,7 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `discord-moved.json` | Window handle, process id and start time of a Discord window EmberDeck moved, until it is put back (so a crash does not leave it "always on top") | Your Windows user profile |
 | `game-launch-confirmed.json` | Games whose guessed start file you confirmed, with that file's path | Your Windows user profile |
 | `sleep-volumes.json` | Only while the sleep timer fades the music out: the volume of each playing app, keyed by Windows' audio session identifier (it contains the program's path), so the volumes can be put back. Deleted after the fade; left behind only if EmberDeck ends during the fade, then used and deleted at the next start | Your Windows user profile |
+| `view-brightness.json` | Only while a view with its own panel brightness is shown (for example a dark Standby): Windows' device id of that monitor, its brightness from before and the one EmberDeck set, so the earlier brightness can come back. Deleted once it is back; left behind only if EmberDeck ends in such a view, then used at the next start | Your Windows user profile |
 | `running.marker` | The process number of the running EmberDeck. Deleted when it ends normally; still there at the next start means the last run did not end normally | Your Windows user profile |
 
 If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.consolelauncher`), EmberDeck reads its game

@@ -77,22 +77,37 @@ describe("useStandbyClock", () => {
 
 describe("useViewBrightness", () => {
   function Probe({ mode, value, ready = true }: { mode: Mode; value?: number; ready?: boolean }) { useViewBrightness(ready, mode, value); return null; }
-  const brightness = () => host.calls.filter(([method]) => method === "display.brightness");
+  const brightness = () => host.calls.filter(([method]) => method.startsWith("display."));
 
-  it("sets the dashboard monitor's brightness once per view and value", async () => {
+  it("tells the host each view's brightness once per view and value", async () => {
     await render(<Probe mode="standard" value={70} ready={false} />);
     expect(brightness()).toEqual([]);
     await render(<Probe mode="standard" value={70} />);
-    expect(brightness()).toEqual([["display.brightness", { id: "deck", value: 70 }]]);
+    expect(brightness()).toEqual([["display.viewBrightness", { id: "deck", value: 70 }]]);
     await render(<Probe mode="standard" value={70} />);
-    await render(<Probe mode="media" />);
     expect(brightness()).toHaveLength(1);
     await render(<Probe mode="media" value={30} />);
-    expect(brightness().at(-1)).toEqual(["display.brightness", { id: "deck", value: 30 }]);
+    expect(brightness().at(-1)).toEqual(["display.viewBrightness", { id: "deck", value: 30 }]);
   });
 
-  it("says so when the display does not take brightness over DDC/CI", async () => {
+  it("asks for the brightness from before when a view without its own one follows (Standby 40 %, then Start)", async () => {
+    // Discord report: Standby lowered the panel to 40 % and Start ("Wie vorher") left it there. Leaving such a view
+    // must reach the host, which gives the earlier brightness back.
+    await render(<Probe mode="standard" />);
+    await render(<Probe mode="standby" value={40} />);
+    await render(<Probe mode="standard" />);
+    await render(<Probe mode="standard" />);
+    expect(brightness()).toEqual([
+      ["display.viewBrightness", { id: "deck", value: null }],
+      ["display.viewBrightness", { id: "deck", value: 40 }],
+      ["display.viewBrightness", { id: "deck", value: null }],
+    ]);
+  });
+
+  it("says so when the display does not take brightness over DDC/CI, not when nothing was to be given back", async () => {
     host.fail = true;
+    await render(<Probe mode="media" />);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
     await render(<Probe mode="standard" value={70} />);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Das Display nimmt keine Helligkeit per DDC/CI an.");
   });

@@ -33,18 +33,20 @@ export function useStandbyClock(mode: Mode, evening: boolean) {
   return tick;
 }
 
-/** Panel brightness per view (DDC/CI), set once when the view, its value or the dashboard's monitor changes. */
+/** Panel brightness per view (DDC/CI), told to the host once when the view, its value or the dashboard's monitor
+ * changes. A view without its own value ("Wie vorher") sends null: the host gives back the brightness from before a view
+ * with its own value (for example a dark Standby), unless someone changed it meanwhile (ViewBrightness.cs). */
 export function useViewBrightness(ready: boolean, mode: Mode, viewBrightness: number | undefined) {
   const { toast } = useDeckActions();
   const brightnessKey = useRef("");
   const dashboardMonitor = useSnapshot((s) => s.monitors.find((m) => m.deviceName === s.dashboardDeviceName)?.id);
   useEffect(() => {
-    if (!ready || viewBrightness === undefined || !dashboardMonitor || !nativeAvailable()) return;
-    const key = `${mode}:${viewBrightness}:${dashboardMonitor}`;
+    if (!ready || !dashboardMonitor || !nativeAvailable()) return;
+    const key = `${mode}:${viewBrightness ?? "before"}:${dashboardMonitor}`;
     if (brightnessKey.current === key) return;
     brightnessKey.current = key;
-    void call("display.brightness", { id: dashboardMonitor, value: viewBrightness })
-      .catch(() => toast(t("Das Display nimmt keine Helligkeit per DDC/CI an.")));
+    void call("display.viewBrightness", { id: dashboardMonitor, value: viewBrightness ?? null })
+      .catch(() => { if (viewBrightness !== undefined) toast(t("Das Display nimmt keine Helligkeit per DDC/CI an.")); });
   }, [ready, mode, viewBrightness, dashboardMonitor, toast]);
 }
 

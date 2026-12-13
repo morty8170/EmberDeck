@@ -28,7 +28,8 @@
 | Low | The new Epic Games launcher is read from its own local files | Their format (`installations.jsonl`, `library-cache.json`, `last-played.json`) is not documented and may change; checked against the real files on the reference PC with Fortnite. The classic launcher's manifests are still read too |
 | Low | Spotify liked songs play on only within the loaded list | The library loads the latest 50 liked songs; a tapped song plays on to the end of that list (Spotify has no public way to start the whole liked-songs collection at a position) |
 | Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800; a community report showed a real 1080 × 1920 portrait panel | The automatic arrangement uses half or full width (the smallest widths on dense pages); fixed views (Gaming, Media …) keep their own responsive layout, with a stacked Media and Discord Stream view in portrait (checked with demo data in a headless browser at 480 × 800 to 1080 × 1920 and on 1920 × 480 and 1280 × 400 bars, not on a real portrait panel). The layout itself was measured without overflow at 17 sizes from 480 × 800 to 3840 × 2160 and 100-150 % scaling. The fix for a window larger than its panel (different scaling per monitor) was tried by distorting the window on a 100 % panel, not on a panel with another scaling |
-| Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
+| Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Values no running processor can have (below 1 °C, above 125 °C, such as the 0 °C seen on a Ryzen 7 5700X) are shown as missing, checked with recreated sensor lists only. Older AMD processors (before Zen) get no CPU temperature |
+| Low | Giving back the panel brightness after a view with its own one only tested with fake monitors | The way back (also after quitting, a crash or the PC's sleep) is unit-tested against a simulated DDC/CI monitor, not yet with a real one. A monitor that reports a value more than one step away from the one EmberDeck set counts as changed by you and keeps it; a monitor still asleep is asked again for about a minute, otherwise at the next view change or when EmberDeck quits |
 | Low | Only German and English; the English texts were translated without a native speaker's review | Feedback on wording is welcome; another language needs a catalog next to `src/ui/src/locales/en.ts` |
 | Low | No backup key for update signatures yet | The app accepts a second, offline reserve key and the tool to create it exists (`UpdateSigningKey.ps1 -NewReserve`), but no reserve key has been created and shipped yet. Until then losing or leaking the key means one manually installed version with a new key (docs/security/UPDATES.md) |
 | High | No code-signing certificate | The setup is unsigned; SmartScreen warns the first time. With Windows 11 Smart App Control on, Windows blocks unsigned EmberDeck files completely (error 4551): the setup and updates, and it can also start blocking an installed EmberDeck (restart, autostart, the CPU-temperature service at boot, the uninstaller). A window that is already open keeps working. **Settings → Security & compatibility** and the setup show what Windows blocks. The signing path (`Build.ps1 -Sign` or `EMBERDECK_SIGN=1`, all EXE and DLL files, Certum timestamp, signature check) is prepared and off; only its readiness check is tried (docs/security/CODE_SIGNING.md). Making signed releases mandatory is prepared as well (`scripts/release/code-signing.json`, off), and the updater's check that an installer carries the same publisher's signature as the running version is built in and turns on by itself with the first signed version |
@@ -61,9 +62,14 @@
 
 ## Fixed
 
-- 0.26.1: 0.26.0 had no tour of what's new, although the settings, the Mixer, automatic views, the profile export and
-  **Help & info** changed visibly. The next update offers it, and **Help & info** repeats it.
-- 0.26.1: The tour card covered a tall highlighted area (such as the settings' section list) instead of going beside it.
+- Unreleased: 0.26.0 had no tour of what's new, although the settings, the Mixer, automatic views, the profile export
+  and **Help & info** changed visibly. The next update offers it, and **Help & info** repeats it.
+- Unreleased: The tour card covered a tall highlighted area (such as the settings' section list) instead of going
+  beside it.
+- Unreleased: A view with its own panel brightness (for example Standby at 40 %) left the panel at that value; the
+  brightness from before now comes back when the view ends, also after quitting, a crash or the PC's sleep.
+- Unreleased: A CPU temperature the EmberDeck service reported as 0 °C (or another impossible value) was shown as a
+  value; the first Ryzen X models showed Tctl, 10-27 °C above the die temperature.
 - 0.26.0: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
   stayed below WCAG AA (2.8 to 4.4:1).
 - 0.26.0: The smallest **PC controls** card (3 × 2) cut off the state of its lower tiles.

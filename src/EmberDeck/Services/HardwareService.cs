@@ -40,11 +40,7 @@ public sealed class HardwareService : IDisposable
         }
         catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); AppControl.Record("modules", ex); }
         var service = CpuSensorAccess.Read();
-        var amd = _amd ??= CpuSensorAccess.Vendor == "AuthenticAMD";
-        if (amd) DropImplausibleAmdTemperatures(readings);
-        if (service.Temperature is int temperature) MergeServiceTemperature(readings, temperature, amd);
-        var temperatures = readings.Where(s => (s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Id.StartsWith("/amdcpu/", StringComparison.Ordinal)) && s.Kind == "Temperature" && !s.Name.Contains("Distance", StringComparison.OrdinalIgnoreCase));
-        CpuTemperatureIssue = temperatures.Any(s => s.Value != null) ? null : service.Issue;
+        CpuTemperatureIssue = ApplyCpuTemperatures(readings, service.Temperature, service.Issue, _amd ??= CpuSensorAccess.Vendor == "AuthenticAMD");
         foreach (var drive in DriveInfo.GetDrives().Where(x => FixedAndReady(x.DriveType, () => x.IsReady)))
             readings.Add(new("drive/" + drive.Name, drive.Name + " belegt", "Laufwerke", "Load", "%", 100d * (drive.TotalSize - drive.TotalFreeSpace) / drive.TotalSize));
         // Shared with the network widget's reader in the same update (one adapter enumeration per update); only real
@@ -57,15 +53,46 @@ public sealed class HardwareService : IDisposable
         _networkBytes = bytes; _lastNetwork = now;
         return readings.ToArray();
     }
+    /// <summary>Hint when the CPU sensor service delivers a value no running processor can have (and no other CPU
+    /// temperature has one).</summary>
+    internal const string ImplausibleServiceTemperature = "Der CPU-Sensordienst meldet einen unmöglichen Wert (zum Beispiel 0 °C). Die CPU-Temperatur bleibt deshalb leer.";
+
+    /// <summary>The CPU temperatures of one update: impossible values, in process or from the service, count as missing;
+    /// the service's value fills the right sensor. Returns the hint for a missing CPU temperature, or null while one has
+    /// a value.</summary>
+    internal static string? ApplyCpuTemperatures(List<SensorReading> readings, int? serviceTemperature, string? serviceIssue, bool amd)
+    {
+        DropImplausibleCpuTemperatures(readings);
+        var plausible = serviceTemperature is { } value && PlausibleCpuTemperature(value);
+        if (plausible) MergeServiceTemperature(readings, serviceTemperature!.Value, amd);
+        if (readings.Any(s => CpuTemperature(s) && s.Value != null)) return null;
+        return serviceTemperature != null && !plausible ? ImplausibleServiceTemperature : serviceIssue;
+    }
+
+    /// <summary>A CPU temperature sensor (in process or from the service). Intel's "Distance to TjMax" is a difference,
+    /// legitimately 0 at the limit, and no temperature.</summary>
+    internal static bool CpuTemperature(SensorReading s) =>
+        (s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Id.StartsWith("/amdcpu/", StringComparison.Ordinal))
+        && s.Kind == "Temperature" && !s.Name.Contains("Distance", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What a running processor can report: at least 1 °C (anything lower would also read "0 °C") and at most
+    /// 125 °C (the end of the service's range; no processor keeps running hotter). Outside that range the value comes
+    /// from a register read without a driver (LibreHardwareMonitor then gives 0 °C on AMD Ryzen and −20 °C for Tdie on
+    /// the first X models, CCD sensors go negative) or from a register full of ones (255.9 °C).</summary>
+    internal static bool PlausibleCpuTemperature(double value) => value is >= 1 and <= 125;
+
     /// <summary>The service's package temperature fills the in-process sensor LibreHardwareMonitor lists without a
     /// value (the app runs without administrator rights), or is added as its own sensor: "CPU Package" on Intel,
-    /// "CPU (Tctl/Tdie)" on AMD Ryzen. When the service has a value it wins, also over an in-process value.</summary>
+    /// "CPU (Tctl/Tdie)" on AMD Ryzen. When the service has a value it wins, also over an in-process value. On AMD the
+    /// service delivers the die temperature (the offset of the first X models removed), so it goes into "Core (Tctl/Tdie)"
+    /// (every model without an offset, where both are the same, so all from Zen 2 on) or "Core (Tdie)" (Ryzen 1000/2000 X,
+    /// Threadripper 1000/2000), never into their "Core (Tctl)", which runs 10-27 °C higher, or a single CCD.</summary>
     internal static void MergeServiceTemperature(List<SensorReading> readings, int temperature, bool amd)
     {
         var prefix = amd ? "/amdcpu/" : "/intelcpu/";
-        var index = readings.FindIndex(s => s.Id.StartsWith(prefix, StringComparison.Ordinal) && s.Kind == "Temperature"
-            && (amd ? (s.Name.Contains("Tctl", StringComparison.OrdinalIgnoreCase) || s.Name.Contains("Tdie", StringComparison.OrdinalIgnoreCase)) && !s.Name.StartsWith("CCD", StringComparison.OrdinalIgnoreCase)
-                    : s.Name == "CPU Package"));
+        int Find(Func<string, bool> name) => readings.FindIndex(s => s.Id.StartsWith(prefix, StringComparison.Ordinal) && s.Kind == "Temperature" && name(s.Name));
+        var index = amd ? Find(name => name.Contains("Tctl/Tdie", StringComparison.OrdinalIgnoreCase)) : Find(name => name == "CPU Package");
+        if (amd && index < 0) index = Find(name => name.Contains("Tdie", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("CCD", StringComparison.OrdinalIgnoreCase));
         if (index < 0)
             readings.Add(amd ? new("/amdcpu/0/temperature/package", "CPU (Tctl/Tdie)", "AMD CPU", "Temperature", "°C", temperature)
                              : new("/intelcpu/0/temperature/package", "CPU Package", "Intel CPU", "Temperature", "°C", temperature));
@@ -82,12 +109,13 @@ public sealed class HardwareService : IDisposable
     /// <summary>The type first: asking a disconnected network drive whether it is ready can block for a long time.</summary>
     internal static bool FixedAndReady(DriveType type, Func<bool> ready) => type == DriveType.Fixed && ready();
 
-    /// <summary>An AMD Ryzen temperature of 0 °C or below is a register read without a driver, never a real value:
-    /// it counts as "no value", so the service value can fill it and the hint about the missing sensor stays.</summary>
-    internal static void DropImplausibleAmdTemperatures(List<SensorReading> readings)
+    /// <summary>A CPU temperature no running processor can have (see <see cref="PlausibleCpuTemperature"/>) is never a
+    /// real value: it counts as "no value", so the service value can fill it and the hint about the missing sensor stays.
+    /// Seen as 0 °C on AMD Ryzen without the driver.</summary>
+    internal static void DropImplausibleCpuTemperatures(List<SensorReading> readings)
     {
         for (var i = 0; i < readings.Count; i++)
-            if (readings[i].Id.StartsWith("/amdcpu/", StringComparison.Ordinal) && readings[i].Kind == "Temperature" && readings[i].Value <= 0)
+            if (CpuTemperature(readings[i]) && readings[i].Value is { } value && !PlausibleCpuTemperature(value))
                 readings[i] = readings[i] with { Value = null };
     }
 

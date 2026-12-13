@@ -87,8 +87,9 @@ public partial class MainWindow
         { "ha.controls", _ => _ha.ControlsSnapshot() },
         { "display.apply", args => ApplyDisplay(args) },
         { "display.brightness", async args => await (Arg.OptUInt(args, "value") is { } brightness
-            ? MonitorService.BrightnessChanges.SetAsync(Arg.Str(args, "id"), brightness)
+            ? SetBrightnessByHandAsync(Arg.Str(args, "id"), brightness)
             : Task.Run(() => MonitorService.Brightness(Arg.Str(args, "id")))).WaitAsync(TimeSpan.FromSeconds(5)) },
+        { "display.viewBrightness", async args => await _viewBrightness.ApplyAsync(Arg.Str(args, "id"), Arg.OptUInt(args, "value")).WaitAsync(TimeSpan.FromSeconds(10)) },
         { "oled.toggle", async args => await ToggleOledAsync(args) },
         { "autostart.set", args => SetAutostart(args) },
         { "system.open", args => OpenSystem(args) },

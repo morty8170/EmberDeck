@@ -356,6 +356,12 @@ opens them.
 **Settings → Windows & monitor** chooses the screen, full screen, autostart, the hardware brightness of the panel
 (DDC/CI, also per view) and whether the Windows taskbar is hidden on the panel.
 
+- **Panel brightness per view:** **Settings → Fixed pages → Panel brightness per view** (**Feste Seiten →
+  Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such
+  a view ends, views set to **As before** (**Wie vorher**) get the brightness from before back, also after quitting, a
+  crash or the PC's sleep. If you changed the brightness yourself in the meantime (monitor buttons, another tool or the
+  slider in the settings), your value stays.
+
 - **Notification area:** EmberDeck runs from the notification area next to the clock (it may be under **Show hidden
   icons**) instead of the taskbar. Click the icon to show or hide the deck; its menu offers **Show EmberDeck**
   (**EmberDeck anzeigen**) and **Quit EmberDeck** (**EmberDeck beenden**). **Minimise** (**Minimieren**) and the

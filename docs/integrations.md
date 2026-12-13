@@ -334,6 +334,10 @@ EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor]
   EmberDeck because other hardware tools use it too.
 - On older AMD processors (before Zen) and with the installation just for me, the CPU temperature is shown as unavailable, with the
   reason in **Settings → Sensor status**.
+- A value no running processor can have (below 1 °C or above 125 °C, for example the 0 °C a sensor read without the
+  driver gives) is shown as unavailable too, never as a temperature. On AMD the die temperature is shown: **Core
+  (Tctl/Tdie)** on models without an offset (all from Zen 2 on), **Core (Tdie)** on the first X models (their **Core
+  (Tctl)** is 10-27 °C higher), otherwise the hottest CCD.
 - GPU load, temperature and memory depend on the graphics driver (AMD, NVIDIA and Intel are read without
   administrator rights). Values that are not available stay empty. If the PC has an integrated GPU next to a graphics
   card, the hardware widgets show the graphics card (the adapter with the most video memory); any other adapter can be

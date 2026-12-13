@@ -33,6 +33,20 @@ public partial class MainWindow
         return IntPtr.Zero;
     }
     private FocusGuard? _focus;
+    /// <summary>A brightness chosen by hand (settings slider) wins: a view without its own brightness does not give the
+    /// earlier one back afterwards (ViewBrightness).</summary>
+    private async Task<uint?> SetBrightnessByHandAsync(string id, uint value)
+    {
+        await _viewBrightness.ForgetAsync(id);
+        return await MonitorService.BrightnessChanges.SetAsync(id, value);
+    }
+    /// <summary>EmberDeck quits: a view's own brightness (for example a dark Standby) does not outlast it. Waits at most
+    /// 3 s for slow DDC/CI monitors; what is not given back by then waits on disk for the next start.</summary>
+    private void RestoreViewBrightness()
+    {
+        try { if (!_viewBrightness.RestoreAllAsync().Wait(TimeSpan.FromSeconds(3))) Log.Warn("view-brightness", new TimeoutException()); }
+        catch (AggregateException ex) { Log.Error("view-brightness", ex.GetBaseException()); }
+    }
     private object ApplyDisplay(JsonNode args) { _oled.Stop(); _focus?.SetPanel(Arg.Flag(args, "fullscreen")); if (Arg.Flag(args, "fullscreen")) { MonitorService.Place(this, MonitorService.Find(Arg.Str(args, "id"))); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
     private bool _panelMissing;
     /// <summary>

@@ -36,6 +36,8 @@ public partial class MainWindow : Window
     private readonly MediaService _media;
     private readonly WeatherService _weather = new();
     private readonly OledService _oled = new();
+    // Panel brightness per view; the brightness from before comes back when such a view ends, also after a crash.
+    private readonly ViewBrightness _viewBrightness = ViewBrightness.ForMonitors();
     private readonly DiscordService _discord = new();
     private readonly NetworkService _network = new();
     private readonly WindowService _windows = new();
@@ -150,7 +152,7 @@ public partial class MainWindow : Window
         {
             _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
-            _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
+            _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
             TaskbarService.ShowHidden(); // taskbars hidden on the panel come back when EmberDeck closes
             LauncherService.BeforeKeys = null; _focus?.Dispose();
