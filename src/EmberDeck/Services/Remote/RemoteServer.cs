@@ -507,7 +507,11 @@ public sealed partial class RemoteServer : IAsyncDisposable
 
     private readonly record struct Frame(FrameKind Kind, string? Text = null);
 
-    /// <summary>Allows <c>perSecond</c> on average and bursts up to <c>burst</c> (one reader thread only).</summary>
+    /// <summary>Share of the rate limits' refill (tests: 0, so exactly the burst passes).</summary>
+    internal double RateRefill { get; set; } = 1;
+
+    /// <summary>Allows <c>perSecond</c> on average and bursts up to <c>burst</c> (not thread-safe: one reader thread, or
+    /// under the caller's lock).</summary>
     private sealed class RateGate(double perSecond, double burst)
     {
         private readonly double _burst = burst;
@@ -525,6 +529,90 @@ public sealed partial class RemoteServer : IAsyncDisposable
         }
     }
 
+    /// <summary>What becomes of a command whose MAC and seq passed.</summary>
+    private enum CommandAdmission { Run, Drop, DropAndClose }
+
+    /// <summary>The command limits of one session, the same on the WebSocket and over HTTP: <see cref="CommandsPerSecond"/>
+    /// with bursts of <see cref="CommandBurst"/>, at most <see cref="MaxCommandsInFlight"/> running, and
+    /// <see cref="DropsToClose"/> dropped within <see cref="DropWindow"/> count as lasting load (close 4429, done by the
+    /// caller). Thread-safe (HTTP requests run in parallel).</summary>
+    private sealed class CommandGate(double refill)
+    {
+        private readonly object _gate = new();
+        private readonly RateGate _rate = new(CommandsPerSecond * refill, CommandBurst);
+        private readonly Stopwatch _window = Stopwatch.StartNew();
+        private int _drops, _running;
+
+        public CommandAdmission TryStart()
+        {
+            lock (_gate)
+            {
+                if (_rate.TryTake() && _running < MaxCommandsInFlight)
+                {
+                    _running++;
+                    return CommandAdmission.Run;
+                }
+                if (_window.Elapsed > DropWindow) { _window.Restart(); _drops = 0; }
+                return ++_drops >= DropsToClose ? CommandAdmission.DropAndClose : CommandAdmission.Drop;
+            }
+        }
+
+        public void Done()
+        {
+            lock (_gate) _running--;
+        }
+    }
+
+    /// <summary>One command on the UI thread, for a WebSocket and an HTTP session alike: nothing for a closing session;
+    /// the device's rights read again from the device list; the answer reduced by the command table.</summary>
+    private async Task RunCommandAsync(RemoteSession session, string? id, string method, string a)
+    {
+        try
+        {
+            await _runOnUi(async () =>
+            {
+                if (session.IsClosed) return;
+                RemoteDevice? stored;
+                try { stored = FindDevice(session.Device.Id); }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    // Not readable right now: close without the revoke code, the device signs in again.
+                    Log.Info(Area, "rights: " + ex.GetType().Name);
+                    session.Close(RemoteSession.Failed);
+                    return;
+                }
+                if (stored == null)
+                {
+                    session.End(new JsonObject { ["t"] = "bye", ["reason"] = "revoked" }, RemoteCloseCodes.Revoked);
+                    return;
+                }
+                if (stored.Tier != session.Tier || stored.Scopes != session.Scopes || stored.HaScripts != session.Device.HaScripts)
+                {
+                    // Never with the old rights: the device signs in again and gets the new ones.
+                    session.Close(RemoteSession.Normal);
+                    return;
+                }
+                if (stored.LayoutId != session.LayoutId) _hub.Reassign(stored.Id, stored.LayoutId);
+
+                var name = RemoteCommandTable.Names.Contains(method, StringComparer.Ordinal) ? method : "unbekannt";
+                try
+                {
+                    JsonNode? args;
+                    try { args = JsonNode.Parse(a, documentOptions: ArgsJson); }
+                    catch (JsonException) { throw Arg.Invalid("args"); }
+                    var result = await _commands.RunAsync(session, method, args);
+                    session.Respond(id, result, null);
+                }
+                catch (Exception ex)
+                {
+                    if (ex is not RemoteRefused) Log.Error("remote-command", ex, name);
+                    session.Respond(id, null, CommandErrors.Describe(ex, name));
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) { Log.Info(Area, "command: " + ex.GetType().Name); }
+    }
+
     /// <summary>One WebSocket: challenge, sign-in or pairing, then the session's frames.</summary>
     private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned)
     {
@@ -535,7 +623,6 @@ public sealed partial class RemoteServer : IAsyncDisposable
         private Viewport? _viewport;
         private string _form = "phone";
         private bool _hello;
-        private int _inFlight;
 
         public void Abort()
         {
@@ -847,10 +934,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
             var name = device.Name;
             server.Post(() => server.SessionOpened?.Invoke(name), "opened");
 
-            var frames = new RateGate(FramesPerSecond, FrameBurst);
-            var commands = new RateGate(CommandsPerSecond, CommandBurst);
-            var drops = 0;
-            var dropWindow = Stopwatch.StartNew();
+            var frames = new RateGate(FramesPerSecond * server.RateRefill, FrameBurst);
+            var commands = new CommandGate(server.RateRefill);
             try
             {
                 while (true)
@@ -870,15 +955,13 @@ public sealed partial class RemoteServer : IAsyncDisposable
                         case CommandCheck.Ok: break;
                         default: session.Close((int)WebSocketCloseStatus.PolicyViolation); continue;
                     }
-                    if (!commands.TryTake() || Volatile.Read(ref _inFlight) >= MaxCommandsInFlight)
+                    switch (commands.TryStart())
                     {
-                        if (dropWindow.Elapsed > DropWindow) { dropWindow.Restart(); drops = 0; }
-                        if (++drops >= DropsToClose) session.Close(RemoteCloseCodes.TooManyAttempts);
-                        continue;
+                        case CommandAdmission.Drop: continue;
+                        case CommandAdmission.DropAndClose: session.Close(RemoteCloseCodes.TooManyAttempts); continue;
                     }
                     var id = Text(json["id"]) is { Length: <= 64 } given ? given : null;
-                    Interlocked.Increment(ref _inFlight);
-                    _ = CommandAsync(server, session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => Interlocked.Decrement(ref _inFlight),
+                    _ = server.RunCommandAsync(session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => commands.Done(),
                         CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
             }
@@ -908,55 +991,5 @@ public sealed partial class RemoteServer : IAsyncDisposable
         /// <summary>The session's close: the close frame, a short wait for the device's answer, then abort – it never
         /// takes longer than RemoteSession.SocketCloseWait.</summary>
         private Task SessionCloseAsync(int code) => CloseAsync(code, _readerDone.Task);
-
-        /// <summary>One command on the UI thread: nothing for a closing session; the device's rights read again from the
-        /// device list; the answer reduced by the command table. The same for a WebSocket and an HTTP session.</summary>
-        internal static async Task CommandAsync(RemoteServer server, RemoteSession session, string? id, string method, string a)
-        {
-            try
-            {
-                await server._runOnUi(async () =>
-                {
-                    if (session.IsClosed) return;
-                    RemoteDevice? stored;
-                    try { stored = server.FindDevice(session.Device.Id); }
-                    catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
-                    {
-                        // Not readable right now: close without the revoke code, the device signs in again.
-                        Log.Info(Area, "rights: " + ex.GetType().Name);
-                        session.Close(RemoteSession.Failed);
-                        return;
-                    }
-                    if (stored == null)
-                    {
-                        session.End(new JsonObject { ["t"] = "bye", ["reason"] = "revoked" }, RemoteCloseCodes.Revoked);
-                        return;
-                    }
-                    if (stored.Tier != session.Tier || stored.Scopes != session.Scopes || stored.HaScripts != session.Device.HaScripts)
-                    {
-                        // Never with the old rights: the device signs in again and gets the new ones.
-                        session.Close(RemoteSession.Normal);
-                        return;
-                    }
-                    if (stored.LayoutId != session.LayoutId) server._hub.Reassign(stored.Id, stored.LayoutId);
-
-                    var name = RemoteCommandTable.Names.Contains(method, StringComparer.Ordinal) ? method : "unbekannt";
-                    try
-                    {
-                        JsonNode? args;
-                        try { args = JsonNode.Parse(a, documentOptions: ArgsJson); }
-                        catch (JsonException) { throw Arg.Invalid("args"); }
-                        var result = await server._commands.RunAsync(session, method, args);
-                        session.Respond(id, result, null);
-                    }
-                    catch (Exception ex)
-                    {
-                        if (ex is not RemoteRefused) Log.Error("remote-command", ex, name);
-                        session.Respond(id, null, CommandErrors.Describe(ex, name));
-                    }
-                }).ConfigureAwait(false);
-            }
-            catch (Exception ex) { Log.Info(Area, "command: " + ex.GetType().Name); }
-        }
     }
 }

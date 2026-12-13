@@ -4,8 +4,9 @@
 // ready with a session id), /api/stream (the session's frames as an event stream, read with fetch streaming because
 // EventSource cannot send the X-ED-Session header) and /api/cmd (one frame of the session; the answer comes on the
 // stream). Commands go one at a time: the host takes a seq only above the last one, and parallel requests could arrive
-// out of order. Pairing stays on the socket. The phone page uses createDeviceTransport, which starts on the socket and
-// falls back to this transport.
+// out of order. Pairing stays on the socket. The phone page uses createDeviceTransport (remoteLink.ts), which keeps the
+// socket in charge and uses this transport only while Safari's socket hangs.
+import { msg } from "../i18n";
 import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
 import { authMac, b64u, commandMac, fromB64u, randomBytes, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
 import type { Credentials } from "./credentials";
@@ -140,18 +141,31 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     outbox = [];
   }
 
-  function scheduleRetry() {
+  function scheduleRetry(immediate = false) {
     if (stopped) return;
     setState("closed");
     clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => void connect(), backoff(attempt++));
+    retryTimer = setTimeout(() => void connect(), immediate ? 0 : backoff(attempt++));
   }
 
-  /** The link is gone or not trusted any more; the session is kept for attaching a new stream. */
-  function lost() {
+  /** The link is gone or not trusted any more; the session is kept for attaching a new stream (`immediate`: at once
+   * instead of after the backoff). */
+  function lost(immediate = false) {
     if (stopped) return;
     detach();
-    scheduleRetry();
+    scheduleRetry(immediate);
+  }
+
+  /** Tells the PC that this device leaves its session (best effort), so the device's place is free at once instead of
+   * after the 30 s grace. */
+  function endSession() {
+    const s = session;
+    session = null;
+    if (!s) return;
+    fetchImpl(base + "/api/cmd", {
+      method: "POST", headers: { "Content-Type": "application/json", [SESSION_HEADER]: s.id }, body: JSON.stringify({ t: "bye" }),
+      cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "origin", keepalive: true,
+    }).catch(() => undefined); // unreachable: the PC ends the session after the grace anyway
   }
 
   /** A key that cannot be used is the same as no pairing: stop and tell the page. */
@@ -210,10 +224,12 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     const code = closeCode(ready);
     if (code !== null) { onClose(code); return null; }
     if (answer.response.status !== 200 || !ready || ready.t !== "ready" || typeof ready.session !== "string") throw new Error("sign-in refused");
-    const info = ready as ReadyInfo;
+    // The session id stays in this transport: the page gets what the socket's ready frame carries.
+    const { session: id, ...rest } = ready;
+    const info = rest as ReadyInfo;
     const pageVersion = options.pageVersion ?? buildVersion();
     if (pageVersion && info.appVersion !== pageVersion) { outdated(); return null; } // a reload loads the matching page
-    session = { id: ready.session, Ks, seq: 0 };
+    session = { id: id as string, Ks, seq: 0 };
     return info;
   }
 
@@ -301,7 +317,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
     try { f = JSON.parse(text) as Record<string, unknown>; } catch { return; }
     if (!f || typeof f !== "object") return;
     switch (f.t) {
-      case "pong": clearTimeout(pongTimer); return;
+      case "pong": clearTimeout(pongTimer); if (open) setState("open"); return;
       case "identify":
       case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close frame with its code
       case "close": onClose(typeof f.code === "number" ? f.code : 1006); return;
@@ -338,10 +354,13 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
 
   const enqueue = (item: Outgoing) => { if (!open) return; queue.push(item); void pump(); };
   const sendVis = () => enqueue({ frame: { t: "vis", visible: env.document?.visibilityState !== "hidden", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0 } });
+  /** Back in front with a link that says it is open: "connecting" until the PC answers (the page marks its data as old),
+   * like the socket; a silent link is replaced at once. */
   const probe = () => {
     enqueue({ frame: { t: "ping" } });
+    setState("connecting");
     clearTimeout(pongTimer);
-    pongTimer = setTimeout(lost, PROBE_WAIT_MS);
+    pongTimer = setTimeout(() => lost(true), PROBE_WAIT_MS);
   };
 
   /** The page went to the back (tell the PC) or came back (check the link, or connect at once). */
@@ -379,7 +398,7 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
       if (watchVisibility) env.document?.removeEventListener?.("visibilitychange", visibilityChanged);
       env.removeEventListener?.("resize", sendVis);
       detach();
-      session = null;
+      endSession();
       setState("closed");
     },
   };
@@ -388,31 +407,63 @@ export function httpTransport(base: string, credentials: Credentials | null, opt
 export interface DeviceTransportOptions extends SocketOptions {
   /** fetch for the HTTP fallback (tests inject a fake). */
   fetchImpl?: FetchLike;
-  /** CONNECTING on the socket longer than this switches to HTTP. Default CONNECT_LIMIT_MS. */
+  /** CONNECTING on the socket longer than this tries HTTP. Default CONNECT_LIMIT_MS. */
   connectLimitMs?: number;
 }
 
+/** After a switch to HTTP the socket is tried once more in the background after this long. */
+export const SOCKET_PROBE_MS = 60_000;
+/** A transport that was replaced still delivers the answers to calls it carried, at most this long. */
+const DRAIN_MS = 20_000;
+const LINK_LOST = msg("Verbindung zum PC getrennt.");
+
+type Inner = HostTransport & { close(): void };
+/** One inner transport: what it carries (ids of calls sent over it and not answered yet) and how to stop listening. */
+interface Slot { kind: "socket" | "http"; t: Inner; http: HttpTransport | null; inflight: Set<string>; stop: () => void; drainTimer?: ReturnType<typeof setTimeout> }
+
+const down = (s: TransportState) => s === "closed" || s === "unpaired" || s === "outdated";
+/** The id of an answer ({id,result,error}); null for events and control frames. */
+function answerId(data: unknown): string | null {
+  if (!data || typeof data !== "object" || "event" in data) return null;
+  const id = (data as { id?: unknown }).id;
+  return typeof id === "string" ? id : null;
+}
+
 /**
- * The transport of the phone page: the WebSocket (socketTransport), and HTTP (httpTransport) when the socket hangs –
- * after FAILED_CONNECTS failed connects in a row or more than CONNECT_LIMIT_MS CONNECTING. On the next return to the
- * front it tries the socket again. Pairing never leaves the socket. Same arguments and API as socketTransport; `kind`
- * says which one carries the link right now.
+ * The transport of the phone page (remoteLink.ts): the WebSocket (socketTransport), with HTTP (httpTransport) as the
+ * workaround for Safari's stuck sockets, not as a lasting mode. The page sees one link (`kind`: which one carries it):
+ * - Socket in charge: after FAILED_CONNECTS failed connects in a row or more than CONNECT_LIMIT_MS CONNECTING, HTTP is
+ *   tried beside it. Only an HTTP link that opens takes over; when HTTP does not reach the PC either, the PC is simply
+ *   away and the socket keeps trying. Pairing never leaves the socket (HTTP cannot pair).
+ * - HTTP in charge: SOCKET_PROBE_MS after the switch, and on every return to the front, one socket attempt runs beside
+ *   the open HTTP link. A socket that opens takes over; one that fails or hangs in CONNECTING (the Safari symptom) is
+ *   dropped, and no further attempt follows until the next return to the front.
+ * Calls made while the link is not open wait here and go out over whichever link opens next (a switch while CONNECTING
+ * loses none). A replaced link still delivers the answers to the calls it carried, then ends; an HTTP session that is
+ * left is ended on the PC at once (bye). Same arguments and API as socketTransport.
  */
 export function createDeviceTransport(url: string, initial: SocketCredentials, options: DeviceTransportOptions = {}): SocketTransport {
   const env = globalThis as unknown as Env;
   const connectLimit = options.connectLimitMs ?? CONNECT_LIMIT_MS;
   let credentials = initial;
-  let mode: "socket" | "http" = "socket";
-  let active: (HostTransport & { close(): void }) | null = null;
-  let http: HttpTransport | null = null;
-  let unsubscribe: (() => void) | null = null;
+  let primary: Slot | null = null;
+  let candidate: Slot | null = null;
+  const draining = new Set<Slot>();
+  /** Calls made while the link was not open, in order. */
+  let queue: HostRequest[] = [];
   let state: TransportState | undefined;
   const stateListeners = new Set<(s: TransportState) => void>();
   let messageHandler: (data: unknown) => void = () => undefined;
-  let failures = 0;
+  /** Failed socket connects in a row; HTTP tries that found no PC either (each waits longer for the next). */
+  let failures = 0, misses = 0;
   let connecting = false;
-  let connectTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The socket was tried while on HTTP and did not open: no further try until the next return to the front. */
+  let socketTried = false;
   let closed = false;
+  let listening = false;
+  let connectTimer: ReturnType<typeof setTimeout> | undefined;
+  let candidateTimer: ReturnType<typeof setTimeout> | undefined;
+  let probeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const setState = (s: TransportState) => {
     if (state === s) return;
@@ -421,85 +472,207 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   };
   const paired = (c: SocketCredentials): c is Credentials => !!c && "key" in c;
 
-  function stopActive() {
-    clearTimeout(connectTimer);
-    connecting = false;
-    const t = active;
-    active = null; http = null;
-    unsubscribe?.(); unsubscribe = null;
-    t?.close();
+  function makeSlot(kind: "socket" | "http", role: "primary" | "candidate"): Slot {
+    const slot: Slot = { kind, t: null as unknown as Inner, http: null, inflight: new Set(), stop: () => undefined };
+    const mine = () => slot === primary;
+    if (kind === "socket") {
+      slot.t = socketTransport(url, credentials, {
+        ...options,
+        onPairWait: (compare) => { if (mine()) options.onPairWait?.(compare); },
+        // The close 4000 after a pairing is no failed connect.
+        onPaired: (c) => { credentials = c; failures = 0; connecting = false; options.onPaired?.(c); },
+        onReady: (info) => { if (mine()) options.onReady?.(info); },
+        onControl: (frame) => { if (mine()) options.onControl?.(frame); },
+        onUnpaired: () => { if (mine()) options.onUnpaired?.(); },
+      });
+    } else {
+      const h = httpTransport(httpBase(url), credentials as Credentials, {
+        pageVersion: options.pageVersion, form: options.form, fetchImpl: options.fetchImpl, backoff: options.backoff, watchVisibility: false,
+        onReady: (info) => { if (mine()) options.onReady?.(info); },
+        onControl: (frame) => { if (mine()) options.onControl?.(frame); },
+        onUnpaired: () => { if (mine()) options.onUnpaired?.(); },
+      });
+      slot.t = h;
+      slot.http = h;
+    }
+    // Both transports report "open" before they call onReady: a candidate is in charge by then.
+    if (role === "primary") primary = slot; else candidate = slot;
+    slot.t.onMessage((data) => onSlotMessage(slot, data));
+    slot.stop = slot.t.onState((s) => onSlotState(slot, s));
+    return slot;
   }
 
-  function carryOn(t: HostTransport & { close(): void }) {
-    active = t;
-    t.onMessage((data) => { if (active === t) messageHandler(data); });
-    unsubscribe = t.onState((s) => {
-      if (active !== t) return;
-      if (mode === "socket") watchSocket(s);
-      setState(s);
-    });
+  function closeSlot(slot: Slot) {
+    slot.stop();
+    clearTimeout(slot.drainTimer);
+    draining.delete(slot);
+    slot.t.close();
   }
 
-  function startSocket() {
-    stopActive();
-    mode = "socket"; failures = 0;
-    carryOn(socketTransport(url, credentials, {
-      ...options,
-      // The close 4000 after a pairing is no failed connect.
-      onPaired: (c) => { credentials = c; failures = 0; connecting = false; options.onPaired?.(c); },
-    }));
+  /** The calls a link can no longer answer fail at once (instead of waiting for the bridge's timeout). */
+  function failInflight(slot: Slot) {
+    const ids = [...slot.inflight];
+    slot.inflight.clear();
+    for (const id of ids) messageHandler({ id, result: null, error: LINK_LOST });
   }
 
-  function startHttp() {
-    stopActive();
-    mode = "http";
-    const t = httpTransport(httpBase(url), credentials as Credentials, {
-      pageVersion: options.pageVersion, form: options.form, fetchImpl: options.fetchImpl, backoff: options.backoff,
-      onReady: options.onReady, onControl: options.onControl, onUnpaired: options.onUnpaired, watchVisibility: false,
-    });
-    http = t;
-    carryOn(t);
+  function drop(slot: Slot | null) {
+    if (!slot) return;
+    if (slot === candidate) { candidate = null; clearTimeout(candidateTimer); }
+    closeSlot(slot);
   }
 
-  /** Counts failed connects and times CONNECTING; pairing never leaves the socket (HTTP cannot pair). */
+  /** The old link after a switch: it still delivers the answers to the calls it carried, then ends. */
+  function retire(slot: Slot) {
+    if (slot.inflight.size === 0) { closeSlot(slot); return; }
+    draining.add(slot);
+    slot.drainTimer = setTimeout(() => { failInflight(slot); closeSlot(slot); }, DRAIN_MS);
+  }
+
+  function onSlotMessage(slot: Slot, data: unknown) {
+    const id = answerId(data);
+    if (slot === primary) {
+      if (id) slot.inflight.delete(id);
+      messageHandler(data);
+    } else if (draining.has(slot) && id && slot.inflight.delete(id)) {
+      // Only answers: the link in charge brings its own events.
+      messageHandler(data);
+      if (slot.inflight.size === 0) closeSlot(slot);
+    }
+  }
+
+  function onSlotState(slot: Slot, s: TransportState) {
+    if (slot === primary) onPrimary(slot, s);
+    else if (slot === candidate) onCandidate(slot, s);
+    else if (draining.has(slot) && down(s)) { failInflight(slot); closeSlot(slot); }
+  }
+
+  function flush() {
+    const p = primary;
+    if (!p || state !== "open") return;
+    const queued = queue; queue = [];
+    for (const r of queued) { p.inflight.add(r.id); p.t.send(r); }
+  }
+
+  function onPrimary(slot: Slot, s: TransportState) {
+    if (slot.kind === "socket") watchSocket(s);
+    if (slot !== primary) return; // a switch happened meanwhile
+    if (s === "open") {
+      setState("open");
+      flush();
+      if (slot.kind === "http") scheduleSocketTry();
+      return;
+    }
+    // Down: the bridge rejects every pending call on this state, so nothing waits here any more.
+    if (down(s)) { queue = []; slot.inflight.clear(); }
+    setState(s);
+  }
+
+  /** Socket in charge: counts failed connects and times CONNECTING; then HTTP is tried beside it. */
   function watchSocket(s: TransportState) {
     clearTimeout(connectTimer);
-    if (s === "connecting") {
-      connecting = true;
-      if (paired(credentials)) connectTimer = setTimeout(fallBack, connectLimit);
-      return;
-    }
-    if (s === "open") { failures = 0; connecting = false; return; }
+    if (s === "connecting") { connecting = true; armHttpTry(); return; }
+    if (s === "open") { failures = 0; misses = 0; connecting = false; drop(candidate); return; }
     if (s === "closed" && connecting) {
       connecting = false;
-      if (paired(credentials) && ++failures >= FAILED_CONNECTS) fallBack();
+      if (++failures >= FAILED_CONNECTS) tryHttp();
       return;
     }
     connecting = false;
+    if (down(s)) drop(candidate);
   }
 
-  function fallBack() {
-    if (closed || mode !== "socket" || !paired(credentials)) return;
-    startHttp();
+  function armHttpTry() {
+    clearTimeout(connectTimer);
+    if (paired(credentials) && !candidate) connectTimer = setTimeout(tryHttp, Math.min(connectLimit * 2 ** misses, 30_000));
   }
 
-  /** Registered before the inner transports' own listeners. Back in front on HTTP: the socket gets another chance. */
+  function tryHttp() {
+    if (closed || candidate || primary?.kind !== "socket" || !paired(credentials)) return;
+    failures = 0;
+    makeSlot("http", "candidate");
+  }
+
+  function scheduleSocketTry() {
+    clearTimeout(probeTimer);
+    if (!socketTried) probeTimer = setTimeout(trySocket, SOCKET_PROBE_MS);
+  }
+
+  function trySocket() {
+    if (closed || candidate || socketTried || primary?.kind !== "http" || !paired(credentials)) return;
+    makeSlot("socket", "candidate");
+  }
+
+  function onCandidate(slot: Slot, s: TransportState) {
+    if (s === "open") { promote(slot); return; }
+    if (slot.kind === "http") {
+      if (s === "connecting") return;
+      // HTTP does not reach the PC either: the PC is away, not the socket stuck. The socket keeps trying.
+      drop(slot);
+      misses++;
+      if (connecting) armHttpTry();
+      return;
+    }
+    if (s === "connecting") {
+      clearTimeout(candidateTimer);
+      candidateTimer = setTimeout(() => { if (candidate === slot) { drop(slot); socketTried = true; } }, connectLimit);
+      return;
+    }
+    // The socket failed beside HTTP: stay on HTTP until the next return to the front.
+    drop(slot);
+    socketTried = true;
+  }
+
+  /** The candidate is open: it takes over, the waiting calls go out over it, the old link drains and ends. */
+  function promote(slot: Slot) {
+    const old = primary;
+    candidate = null;
+    clearTimeout(candidateTimer); clearTimeout(connectTimer); clearTimeout(probeTimer);
+    primary = slot;
+    failures = 0; misses = 0; connecting = false;
+    if (slot.kind === "http") socketTried = false;
+    if (old) retire(old);
+    setState("open");
+    flush();
+    if (slot.kind === "http") scheduleSocketTry();
+  }
+
+  /** Registered before the inner transports' own listeners. HTTP never watches the page itself; back in front on HTTP
+   * the socket gets another chance beside it. */
   const onVisibility = () => {
     if (closed) return;
-    if (env.document?.visibilityState === "hidden") { http?.visibilityChanged(); return; }
-    if (mode === "socket") { failures = 0; return; }
-    if (!paired(credentials) || state === "unpaired" || state === "outdated") return;
-    // Answers still on the HTTP stream are lost with it: the page sees the link drop and asks init again.
-    if (state === "open") setState("closed");
-    startSocket();
+    const hidden = env.document?.visibilityState === "hidden";
+    primary?.http?.visibilityChanged();
+    if (hidden) { clearTimeout(probeTimer); return; }
+    if (primary?.kind === "socket") { failures = 0; return; }
+    if (primary?.kind !== "http" || state === "unpaired" || state === "outdated") return;
+    socketTried = false;
+    drop(candidate);
+    trySocket();
   };
-  env.document?.addEventListener?.("visibilitychange", onVisibility);
+  const listen = () => {
+    if (listening) return;
+    listening = true;
+    env.document?.addEventListener?.("visibilitychange", onVisibility);
+  };
 
-  startSocket();
+  function stopAll() {
+    clearTimeout(connectTimer); clearTimeout(candidateTimer); clearTimeout(probeTimer);
+    for (const slot of [primary, candidate, ...draining]) if (slot) closeSlot(slot);
+    primary = candidate = null;
+    queue = [];
+    failures = 0; misses = 0; connecting = false; socketTried = false;
+  }
+
+  listen();
+  makeSlot("socket", "primary");
 
   return {
-    get kind() { return mode; },
-    send(r) { active?.send(r); },
+    get kind() { return primary?.kind ?? "socket"; },
+    send(r) {
+      if (state === "open" && primary) { primary.inflight.add(r.id); primary.t.send(r); }
+      else if (!closed && credentials) queue.push(r); // goes out over the next link that opens; the bridge rejects it if the link goes down first
+    },
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,
     onState(fn) {
@@ -509,16 +682,18 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     },
     close() {
       closed = true;
+      listening = false;
       env.document?.removeEventListener?.("visibilitychange", onVisibility);
-      stopActive();
+      stopAll();
       setState("closed");
     },
     setCredentials(c) {
       credentials = c;
       closed = false;
-      stopActive();
+      stopAll();
       setState("closed");
-      startSocket();
+      listen();
+      makeSlot("socket", "primary");
     },
   };
 }

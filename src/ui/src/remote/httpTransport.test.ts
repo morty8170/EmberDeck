@@ -58,13 +58,23 @@ class FakeHost {
   held: ((status: number) => void)[] = [];
   appVersion = "9.9.9";
   sessions = 0;
+  /** false: the PC cannot be reached over HTTP either (fetch fails like on a dead network). */
+  reachable = true;
 
   ready() { this.sessions++; return { t: "ready", tier: "view", scopes: [], cap: "c", secure: false, layout: null, appVersion: this.appVersion, session: "S" + this.sessions }; }
   paths() { return this.seen.map((s) => s.path); }
   commands() { return this.seen.filter((s) => s.path === "/api/cmd" && !("t" in s.body)); }
+  /** Sessions this device left with a bye. */
+  byes() { return this.seen.filter((s) => s.path === "/api/cmd" && s.body.t === "bye").map((s) => s.headers["X-ED-Session"]); }
+  signIns() { return this.paths().filter((p) => p === "/api/auth").length; }
   lastStream() { return this.streams.at(-1)!; }
 
+  /** Every request, also those that found no PC. */
+  tries = 0;
+
   fetch = (url: string, init: RequestInit): Promise<ResponseLike> => {
+    this.tries++;
+    if (!this.reachable) return Promise.reject(new TypeError("Failed to fetch"));
     expect(url.startsWith(BASE + "/api/")).toBe(true);
     const path = url.slice(BASE.length);
     const headers = init.headers as Record<string, string>;
@@ -83,6 +93,7 @@ class FakeHost {
         return Promise.resolve({ status: 200, text: async () => "", body: stream });
       }
       case "/api/cmd":
+        if (body.t === "ping") this.streams.at(-1)?.push(frame({ t: "pong" }));
         if (this.holdCommands) return new Promise((resolve) => this.held.push((status) => resolve(empty(status))));
         return Promise.resolve(empty(202));
       default: return Promise.resolve(empty(404));
@@ -121,8 +132,13 @@ describe("http transport", () => {
     }
     expect(states).toEqual(["connecting", "open"]);
     expect(ready).toHaveLength(1);
+    // The session id stays inside the transport.
+    expect(ready[0]).toMatchObject({ t: "ready", tier: "view", appVersion: "9.9.9" });
+    expect(ready[0]).not.toHaveProperty("session");
     expect(t.kind).toBe("http");
+    // Closing leaves the session on the PC at once.
     t.close();
+    expect(host.byes()).toEqual(["S1"]);
   });
 
   it("reads frames split anywhere, skips comments and sends commands one at a time in seq order", async () => {
@@ -340,6 +356,15 @@ describe("device transport: WebSocket with HTTP fallback", () => {
   });
   const start = (host: FakeHost, c: Parameters<typeof createDeviceTransport>[1] = creds, extra = {}) =>
     createDeviceTransport(WS, c, { WebSocketImpl: FakeSocket, fetchImpl: host.fetch, pageVersion: "9.9.9", backoff: fixed, ...extra });
+  /** Lets time pass on an open HTTP link with the host's heartbeat comment every 10 s. */
+  const keepAlive = async (host: FakeHost, ms: number) => {
+    for (let passed = 0; passed < ms; passed += 10_000) {
+      host.lastStream().push(":\n\n");
+      await settle();
+      vi.advanceTimersByTime(Math.min(10_000, ms - passed));
+    }
+    await settle();
+  };
 
   it("falls back after 4 s connecting", async () => {
     const host = new FakeHost();
@@ -374,7 +399,7 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     t.close();
   });
 
-  it("falls back after two failed connects in a row", async () => {
+  it("falls back after two failed connects in a row, once HTTP reaches the PC", async () => {
     const host = new FakeHost();
     const t = start(host);
     await settle();
@@ -382,13 +407,176 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     vi.advanceTimersByTime(1000);
     await settle();
     expect(FakeSocket.all).toHaveLength(2);
-    expect(host.seen).toHaveLength(0);
+    expect(host.tries).toBe(0);
     FakeSocket.all[1].serverClose(1006);
     await settle();
     expect(t.kind).toBe("http");
-    expect(host.paths()[0]).toBe("/api/session");
-    vi.advanceTimersByTime(60_000);
-    expect(FakeSocket.all).toHaveLength(2); // no socket retries while on HTTP
+    expect(host.paths().slice(0, 3)).toEqual(["/api/session", "/api/auth", "/api/stream"]);
+    t.close();
+  });
+
+  it("stays on the WebSocket when HTTP does not reach the PC either (the PC is away)", async () => {
+    const host = new FakeHost();
+    host.reachable = false;
+    const t = start(host);
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await settle();
+    FakeSocket.all[0].serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    await settle();
+    FakeSocket.all[1].serverClose(1006); // two failed connects: HTTP is tried beside the socket ...
+    await settle();
+    expect(host.tries).toBe(1);
+    expect(t.kind).toBe("socket"); // ... finds no PC, so nothing switches
+    expect(states.at(-1)).toBe("closed");
+    vi.advanceTimersByTime(4000); // the socket's own backoff goes on
+    await settle();
+    expect(FakeSocket.all).toHaveLength(3);
+    // This socket hangs: HTTP is tried again, each time later (8 s, then 16 s) while the PC stays away.
+    vi.advanceTimersByTime(8000);
+    await settle();
+    expect(host.tries).toBe(2);
+    vi.advanceTimersByTime(15_999);
+    await settle();
+    expect(host.tries).toBe(2);
+    // The PC is back, but the socket still hangs (Safari): now HTTP takes over.
+    host.reachable = true;
+    vi.advanceTimersByTime(1);
+    await settle();
+    expect(t.kind).toBe("http");
+    expect(states.at(-1)).toBe("open");
+    t.close();
+  });
+
+  it("a call made while CONNECTING goes out over HTTP after the switch and resolves", async () => {
+    vi.resetModules();
+    const transportModule = await import("../transport");
+    const bridge = await import("../bridge");
+    const fresh = await import("./httpTransport");
+    const host = new FakeHost();
+    const t = fresh.createDeviceTransport(WS, creds, { WebSocketImpl: FakeSocket, fetchImpl: host.fetch, pageVersion: "9.9.9", backoff: fixed });
+    transportModule.setTransport(t, "remote");
+    await settle();
+    // The page's start: init while the socket hangs.
+    const init = bridge.call("init");
+    vi.advanceTimersByTime(4000);
+    await settle();
+    expect(t.kind).toBe("http");
+    const sent = host.commands().find((c) => c.body.method === "init")!;
+    expect(sent.body.seq).toBe(1);
+    host.lastStream().push(frame({ id: sent.body.id, result: { marker: 1 } }));
+    await expect(init).resolves.toEqual({ marker: 1 });
+    t.close();
+  });
+
+  it("goes back to the WebSocket 60 s after the switch without dropping HTTP first", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    const states: TransportState[] = [];
+    const messages: unknown[] = [];
+    t.onState((s) => states.push(s));
+    t.onMessage((m) => messages.push(m));
+    await settle();
+    vi.advanceTimersByTime(4000);
+    await settle();
+    expect(t.kind).toBe("http");
+    const stream = host.lastStream();
+    t.send({ id: "slow", method: "feeds.read", args: {} }); // still running on the PC when the socket takes over
+    await settle();
+    await keepAlive(host, 59_999);
+    expect(FakeSocket.all).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2); // beside the open HTTP link
+    expect(t.kind).toBe("http");
+    expect(stream.aborted).toBe(false);
+    signInSocket(FakeSocket.all[1]);
+    expect(t.kind).toBe("socket");
+    expect(states).toEqual(["connecting", "open"]); // no drop for the page
+    // New calls go over the socket; the slow one is still answered over HTTP, whose events no longer count.
+    t.send({ id: "fast", method: "media.apps", args: {} });
+    expect(FakeSocket.all[1].sent.find((f) => f.method)).toMatchObject({ id: "fast", seq: 1 });
+    stream.push(frame({ event: "delta", data: { old: true } }) + frame({ id: "slow", result: 7 }));
+    await settle();
+    expect(messages).toEqual([{ id: "slow", result: 7 }]);
+    // Then the HTTP link ends, and its session on the PC with it (not after the grace).
+    expect(stream.aborted).toBe(true);
+    expect(host.byes()).toEqual(["S1"]);
+    t.close();
+  });
+
+  it("a call the replaced link can no longer answer fails at once", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    const messages: unknown[] = [];
+    t.onMessage((m) => messages.push(m));
+    await settle();
+    vi.advanceTimersByTime(4000);
+    await settle();
+    t.send({ id: "slow", method: "feeds.read", args: {} });
+    await settle();
+    await keepAlive(host, 60_000);
+    signInSocket(FakeSocket.all[1]);
+    expect(t.kind).toBe("socket");
+    host.lastStream().end(); // the old HTTP link breaks before it answered
+    await settle();
+    expect(messages).toEqual([{ id: "slow", result: null, error: "Verbindung zum PC getrennt." }]);
+    t.close();
+  });
+
+  it("drops a socket that hangs beside HTTP and tries no more until the next return to the front", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    await settle();
+    vi.advanceTimersByTime(4000);
+    await settle();
+    await keepAlive(host, 60_000);
+    expect(FakeSocket.all).toHaveLength(2);
+    vi.advanceTimersByTime(4000); // still CONNECTING: the Safari symptom
+    await settle();
+    expect(FakeSocket.all[1].closed).toBe(true);
+    expect(t.kind).toBe("http");
+    await vi.advanceTimersByTimeAsync(10 * 60_000); // no pendulum (the HTTP link may come and go meanwhile)
+    expect(FakeSocket.all).toHaveLength(2);
+    show("hidden");
+    show("visible");
+    await settle();
+    expect(FakeSocket.all).toHaveLength(3);
+    t.close();
+  });
+
+  it("keeps its one HTTP session while the socket is tried again and again", async () => {
+    const host = new FakeHost();
+    const t = start(host);
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await settle();
+    vi.advanceTimersByTime(4000);
+    await settle();
+    expect(t.kind).toBe("http");
+    for (let round = 0; round < 2; round++) {
+      show("hidden");
+      await settle();
+      show("visible"); // the socket gets a chance beside HTTP; HTTP checks its own link with a ping
+      await settle();
+      expect(states.at(-1)).toBe("open");
+      vi.advanceTimersByTime(4000); // the socket hangs again
+      await settle();
+      expect(t.kind).toBe("http");
+    }
+    // Within the PC's 30 s grace: still the first session, never a second one that would fill the device's places.
+    expect(host.signIns()).toBe(1);
+    expect(host.byes()).toEqual([]);
+    expect(host.seen.filter((s) => s.path === "/api/stream").map((s) => s.headers["X-ED-Session"])).toEqual(["S1"]);
+    // When the socket finally works, the HTTP session is left at once.
+    show("hidden");
+    show("visible");
+    await settle();
+    signInSocket(FakeSocket.all.at(-1)!);
+    await settle();
+    expect(t.kind).toBe("socket");
+    expect(host.byes()).toEqual(["S1"]);
     t.close();
   });
 
@@ -429,7 +617,7 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     t.close();
   });
 
-  it("tries the WebSocket again on the next return to the front", async () => {
+  it("tries the WebSocket again on the next return to the front, and HTTP again when it hangs", async () => {
     const host = new FakeHost();
     const t = start(host);
     const states: TransportState[] = [];
@@ -448,22 +636,21 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     show("visible");
     await settle();
     expect(FakeSocket.all).toHaveLength(2);
-    expect(host.lastStream().aborted).toBe(true);
-    expect(t.kind).toBe("socket");
-    expect(states.slice(-2)).toEqual(["closed", "connecting"]); // the page asks init again once open
+    expect(host.lastStream().aborted).toBe(false); // HTTP stays until the socket is open
     signInSocket(FakeSocket.all[1]);
-    expect(states.at(-1)).toBe("open");
+    expect(t.kind).toBe("socket");
+    expect(states).not.toContain("closed");
     vi.advanceTimersByTime(10_000);
     expect(t.kind).toBe("socket");
 
-    // Stuck again: back to HTTP after 4 s.
-    show("hidden"); show("visible");
+    // Stuck again: back to HTTP after 4 s (a new session: the old one was left with bye).
     FakeSocket.all[1].serverClose(1006);
     vi.advanceTimersByTime(1000);
     await settle();
     vi.advanceTimersByTime(4000);
     await settle();
     expect(t.kind).toBe("http");
+    expect(host.signIns()).toBe(2);
     t.close();
     expect(page.listeners.size).toBe(0);
   });

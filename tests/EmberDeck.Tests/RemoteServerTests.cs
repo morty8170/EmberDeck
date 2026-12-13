@@ -1476,19 +1476,64 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Http_commands_over_the_rate_are_dropped_then_4429()
     {
         var server = await Start();
+        // No refill: exactly the burst runs, and the frame limit (100) is never reached on the way (82 frames).
+        server.RateRefill = 0;
         var signedIn = await HttpSignIn(server);
         var stream = await OpenStream(server, signedIn.Session);
         var statuses = new List<int>();
-        for (var seq = 1; seq <= 400; seq++)
-        {
-            var status = (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, seq, "c" + seq, "media.apps"), signedIn.Session)).Status;
-            statuses.Add(status);
-            if (status == 401) break;
-        }
-        Assert.Contains(429, statuses);
-        Assert.Equal(401, statuses[^1]);
+        for (var seq = 1; seq <= RemoteServer.CommandBurst + RemoteServer.DropsToClose + 1; seq++)
+            statuses.Add((await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, seq, "c" + seq, "media.apps"), signedIn.Session)).Status);
+        // The burst runs, the next ones are dropped, the 40th drop closes; then the session is gone.
+        Assert.Equal(Enumerable.Repeat(202, RemoteServer.CommandBurst).Concat(Enumerable.Repeat(429, RemoteServer.DropsToClose)).Append(401), statuses);
         var frames = await stream.UntilEnd();
         Assert.Equal(RemoteCloseCodes.TooManyAttempts, frames[^1]["code"]!.GetValue<int>());
-        Assert.True(HostCalls("media.apps") < statuses.Count, "dropped commands never ran");
+        Assert.InRange(HostCalls("media.apps"), 0, RemoteServer.CommandBurst);
+    }
+
+    [Fact]
+    public async Task Http_frame_flood_closes_4429()
+    {
+        var server = await Start();
+        server.RateRefill = 0;
+        var signedIn = await HttpSignIn(server);
+        // Opening the stream is the first frame.
+        var stream = await OpenStream(server, signedIn.Session);
+        var statuses = new List<int>();
+        for (var i = 0; i < RemoteServer.FrameBurst; i++)
+            statuses.Add((await Post(server, "/api/cmd", new JsonObject { ["t"] = "vis", ["visible"] = true }, signedIn.Session)).Status);
+        Assert.Equal(Enumerable.Repeat(202, RemoteServer.FrameBurst - 1).Append(429), statuses);
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Api_with_a_foreign_host_is_421()
+    {
+        var server = await Start();
+        var port = server.Binding!.Port;
+        foreach (var path in new[] { "/api/session", "/api/auth", "/api/stream", "/api/cmd" })
+            foreach (var host in new[] { "evil.example:" + port, "localhost.evil.example:" + port, "127.0.0.1:1" })
+            {
+                var response = await Raw(server, $"POST {path} HTTP/1.1\nHost: {host}\nOrigin: http://{host}\nContent-Type: application/json\n" +
+                    $"X-ED-Session: {RemoteCrypto.B64Url(new byte[16])}\nContent-Length: 2\nConnection: close\n\n{{}}");
+                Assert.Equal(421, response.Status);
+                AssertSecurityHeaders(response, HostOf(server));
+                Assert.DoesNotContain("evil", response.Headers["Content-Security-Policy"]);
+            }
+    }
+
+    [Fact]
+    public async Task Bye_ends_an_http_session_at_once()
+    {
+        var server = await Start();
+        var first = await HttpSignIn(server);
+        var stream = await OpenStream(server, first.Session);
+        Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "bye" }, first.Session)).Status);
+        Assert.Equal(RemoteSession.Normal, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
+        // Not after the 30 s grace: the device's two places are free again at once.
+        await Eventually(() => _hub.Count == 0, "session ended");
+        await HttpSignIn(server);
+        await HttpSignIn(server);
+        Assert.Equal(2, _hub.Count);
+        Assert.Equal(401, (await Post(server, "/api/stream", new JsonObject(), first.Session)).Status);
     }
 }

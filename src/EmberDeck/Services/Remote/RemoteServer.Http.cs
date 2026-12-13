@@ -25,7 +25,8 @@ namespace EmberDeck.Services.Remote;
 /// frame <c>{"t":"close","code"}</c> with the code the WebSocket would close with. One stream per session: a newer one
 /// replaces the older (the device attaches again after a lost link; its next update is a full snapshot).</item>
 /// <item><c>POST /api/cmd</c>, header the session id, body one frame of the session: a command <c>{id,seq,method,a,mac}</c>
-/// (MAC and seq exactly as on the WebSocket) or a control frame (vis, ping). 202 when taken; the answer comes on the
+/// (MAC and seq exactly as on the WebSocket) or a control frame (vis, ping, and <c>bye</c>: the device leaves the
+/// session, which closes at once and frees the device's place). 202 when taken; the answer comes on the
 /// stream like on the WebSocket. 409: seq not above the last one (dropped), 429: over the rate (dropped), 403: bad MAC,
 /// 400: not JSON, 413: over 64 KB – the last three close the session like on the WebSocket. Unknown or ended session 401.</item>
 /// </list>
@@ -366,10 +367,16 @@ public sealed partial class RemoteServer
                     beat.Cancel();
                 }
                 if (stream.Ended.IsCompleted || context.RequestAborted.IsCancellationRequested) break;
-                if (!await stream.WriteAsync(HeartbeatComment, CancellationToken.None).ConfigureAwait(false)) break;
+                // Gives up when the stream ends meanwhile (the attachment cancels its writes then).
+                if (await stream.WriteAsync(HeartbeatComment, CancellationToken.None).ConfigureAwait(false) != WriteResult.Written) break;
             }
         }
-        finally { http.Detach(stream); }
+        finally
+        {
+            http.Detach(stream);
+            // No write may still be going on when the answer completes or is cut.
+            await stream.DrainAsync().ConfigureAwait(false);
+        }
         // Ended by the session's close frame: the answer completes. Otherwise (link gone, replaced, a write failed half
         // way) the connection is cut, so the device never reads half a frame as the end.
         if (!stream.Clean) context.Abort();
@@ -388,7 +395,10 @@ public sealed partial class RemoteServer
         if (!http.TakeFrame()) { session.Close(RemoteCloseCodes.TooManyAttempts); Status(response, StatusCodes.Status429TooManyRequests); return; }
         if (json!.ContainsKey("t"))
         {
-            session.HandleControl(json);
+            // "bye": the device leaves this session (it moved to the WebSocket or let the link go), so the place of the
+            // device is free at once instead of after the grace.
+            if (Text(json["t"]) == "bye") session.Close(RemoteSession.Normal);
+            else session.HandleControl(json);
             Status(response, StatusCodes.Status202Accepted);
             return;
         }
@@ -404,9 +414,19 @@ public sealed partial class RemoteServer
                 Status(response, StatusCodes.Status403Forbidden);
                 return;
         }
-        if (!http.TakeCommand()) { Status(response, StatusCodes.Status429TooManyRequests); return; }
+        switch (http.Commands.TryStart())
+        {
+            case CommandAdmission.Drop:
+                Status(response, StatusCodes.Status429TooManyRequests);
+                return;
+            case CommandAdmission.DropAndClose:
+                session.Close(RemoteCloseCodes.TooManyAttempts);
+                Status(response, StatusCodes.Status429TooManyRequests);
+                return;
+        }
         var id = Text(json["id"]) is { Length: <= 64 } given ? given : null;
-        _ = Connection.CommandAsync(this, session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => http.CommandDone(),
+        var commands = http.Commands;
+        _ = RunCommandAsync(session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => commands.Done(),
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         Status(response, StatusCodes.Status202Accepted);
     }
@@ -421,64 +441,88 @@ public sealed partial class RemoteServer
         return Encoding.UTF8.GetBytes(text.Append('\n').ToString());
     }
 
+    /// <summary>Outcome of a write: <see cref="Skipped"/> – nothing was written (the stream had ended, or the write gave
+    /// up while it waited), so the frame may go on another stream; <see cref="Failed"/> – the stream broke while the frame
+    /// was written.</summary>
+    private enum WriteResult { Written, Skipped, Failed }
+
     /// <summary>One attached stream: writes one at a time; ends when the session closed it, a newer one replaced it, the
-    /// link went away or a write failed.</summary>
+    /// link went away or a write failed. Once ended nothing more is written, and a write that blocks (a device that
+    /// stopped reading) gives up.</summary>
     private sealed class Attachment(HttpResponse response, CancellationToken aborted, int number)
     {
         private readonly SemaphoreSlim _write = new(1, 1);
         private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Never disposed: a write may still link to it while the stream ends.
+        private readonly CancellationTokenSource _ending = new();
 
         /// <summary>1 for the session's first stream.</summary>
         public int Number { get; } = number;
         public Task Ended => _ended.Task;
-        /// <summary>The close frame went out completely.</summary>
-        public bool Clean { get; set; }
+        /// <summary>The close frame went out completely; nothing followed it.</summary>
+        public bool Clean { get; private set; }
 
-        public void End() => _ended.TrySetResult();
-
-        /// <summary>Writes and flushes; false (and ended) when the stream is gone. Never throws.</summary>
-        public async Task<bool> WriteAsync(byte[] bytes, CancellationToken cancel)
+        public void End()
         {
-            if (Ended.IsCompleted) return false;
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, aborted);
+            if (_ended.TrySetResult()) _ending.Cancel();
+        }
+
+        /// <summary>Writes and flushes one frame. With <paramref name="last"/> the stream ends while the write still holds
+        /// the lock, so nothing can follow the frame. Never throws.</summary>
+        public async Task<WriteResult> WriteAsync(byte[] bytes, CancellationToken cancel, bool last = false)
+        {
+            if (Ended.IsCompleted) return WriteResult.Skipped;
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, aborted, _ending.Token);
+            try { await _write.WaitAsync(linked.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return WriteResult.Skipped; }
             try
             {
-                await _write.WaitAsync(linked.Token).ConfigureAwait(false);
-                try
+                if (Ended.IsCompleted) return WriteResult.Skipped;
+                await response.Body.WriteAsync(bytes, linked.Token).ConfigureAwait(false);
+                await response.Body.FlushAsync(linked.Token).ConfigureAwait(false);
+                if (last)
                 {
-                    if (Ended.IsCompleted) return false;
-                    await response.Body.WriteAsync(bytes, linked.Token).ConfigureAwait(false);
-                    await response.Body.FlushAsync(linked.Token).ConfigureAwait(false);
-                    return true;
+                    Clean = true;
+                    End();
                 }
-                finally { _write.Release(); }
+                return WriteResult.Written;
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
             {
                 End();
-                return false;
+                return WriteResult.Failed;
             }
+            finally { _write.Release(); }
+        }
+
+        /// <summary>Ends the stream and waits until no write goes on any more (a running one gives up at once).</summary>
+        public async Task DrainAsync()
+        {
+            End();
+            await _write.WaitAsync().ConfigureAwait(false);
+            _write.Release();
         }
     }
 
     /// <summary>The HTTP side of one session: the stream it writes to, the time it waits for one, and the WebSocket's
-    /// limits for its frames (requests run in parallel, so the gates are locked).</summary>
+    /// limits for its frames (requests run in parallel, so the gates are locked; the session is always closed outside
+    /// the lock).</summary>
     private sealed class HttpSession(RemoteServer server, RemoteAuth auth, string token)
     {
         private readonly object _gate = new();
-        private readonly RateGate _frames = new(FramesPerSecond, FrameBurst);
-        private readonly RateGate _commands = new(CommandsPerSecond, CommandBurst);
-        private readonly Stopwatch _dropWindow = Stopwatch.StartNew();
+        private readonly RateGate _frames = new(FramesPerSecond * server.RateRefill, FrameBurst);
         private TaskCompletionSource _attached = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Attachment? _stream;
         private System.Threading.Timer? _grace;
         private bool _closed;
-        private int _drops, _inFlight, _streams;
+        private int _streams;
 
         public RemoteAuth Auth { get; } = auth;
         /// <summary>The session id the device sends in <see cref="SessionHeader"/>.</summary>
         public string Token { get; } = token;
         public RemoteSession Session { get; private set; } = null!;
+        /// <summary>The command limits, the same as on the WebSocket.</summary>
+        public CommandGate Commands { get; } = new(server.RateRefill);
 
         /// <summary>Joins the session; the grace for the first stream starts.</summary>
         public void Start(RemoteSession session)
@@ -540,9 +584,10 @@ public sealed partial class RemoteServer
             }
         }
 
-        /// <summary>The session's send: the frame goes on the stream, waiting for one while none is attached (the session's
-        /// queue fills meanwhile; a full queue closes it). A frame whose stream broke while it was written is not sent
-        /// again: the device attaches anew and asks for everything.</summary>
+        /// <summary>The session's send: the frame goes on the current stream, waiting for one while none is attached (the
+        /// session's queue fills meanwhile; a full queue closes it). A frame not written because its stream had just ended
+        /// goes on the next one; a frame whose stream broke while it was written is not sent again (the device attaches
+        /// anew and asks init again, and its next update is a full snapshot).</summary>
         public async Task SendAsync(string text, CancellationToken cancel)
         {
             var bytes = DataFrame(text);
@@ -560,15 +605,17 @@ public sealed partial class RemoteServer
                     await attached.WaitAsync(cancel).ConfigureAwait(false);
                     continue;
                 }
-                if (await stream.WriteAsync(bytes, cancel).ConfigureAwait(false)) return;
-                Detach(stream);
+                var result = await stream.WriteAsync(bytes, cancel).ConfigureAwait(false);
+                if (result == WriteResult.Written) return;
+                // The session closes: stop here, the close frame still goes on this stream.
                 cancel.ThrowIfCancellationRequested();
-                return;
+                Detach(stream);
+                if (result == WriteResult.Failed) return;
             }
         }
 
-        /// <summary>The session's close: the close frame with the code on the stream, if one is attached, within
-        /// <see cref="CloseSend"/>; then the stream ends. Never throws.</summary>
+        /// <summary>The session's close: the close frame with the code as the stream's last frame, if one is attached,
+        /// within <see cref="CloseSend"/>. Never throws.</summary>
         public async Task CloseAsync(int code)
         {
             Attachment? stream;
@@ -579,12 +626,9 @@ public sealed partial class RemoteServer
                 stream = _stream;
             }
             if (stream == null) return;
-            using (var timeout = new CancellationTokenSource(CloseSend))
-            {
-                var frame = DataFrame(new JsonObject { ["t"] = "close", ["code"] = code }.ToJsonString());
-                if (await stream.WriteAsync(frame, timeout.Token).ConfigureAwait(false)) stream.Clean = true;
-            }
-            stream.End();
+            using var timeout = new CancellationTokenSource(CloseSend);
+            var frame = DataFrame(new JsonObject { ["t"] = "close", ["code"] = code }.ToJsonString());
+            if (await stream.WriteAsync(frame, timeout.Token, last: true).ConfigureAwait(false) != WriteResult.Written) stream.End();
         }
 
         /// <summary>The session has ended (its close may have timed out): no stream stays open, no timer runs.</summary>
@@ -601,31 +645,11 @@ public sealed partial class RemoteServer
             Auth.SignOut();
         }
 
+        /// <summary>One more frame (or stream request) within <see cref="FramesPerSecond"/>; the caller closes the session
+        /// when not.</summary>
         public bool TakeFrame()
         {
             lock (_gate) return _frames.TryTake();
-        }
-
-        /// <summary>A place for one more command (rate and commands running); a refused one counts as dropped, and lasting
-        /// load closes the session with 4429 like on the WebSocket.</summary>
-        public bool TakeCommand()
-        {
-            lock (_gate)
-            {
-                if (_commands.TryTake() && _inFlight < MaxCommandsInFlight)
-                {
-                    _inFlight++;
-                    return true;
-                }
-                if (_dropWindow.Elapsed > DropWindow) { _dropWindow.Restart(); _drops = 0; }
-                if (++_drops >= DropsToClose) Session.Close(RemoteCloseCodes.TooManyAttempts);
-                return false;
-            }
-        }
-
-        public void CommandDone()
-        {
-            lock (_gate) _inFlight--;
         }
     }
 }

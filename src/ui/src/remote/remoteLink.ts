@@ -4,9 +4,10 @@
 // transport the bridge uses; React reads it through `subscribe`/`get`.
 import type { HostTransport, TransportState } from "../transportTypes";
 import { clearCredentials, loadCredentials, saveCredentials } from "./credentials";
+import { createDeviceTransport, type FetchLike } from "./httpTransport";
 import { createPreviewTransport } from "./previewTransport";
 import { parseScopes, type Scope } from "./scopes";
-import { socketTransport, type SocketLike } from "./socketTransport";
+import type { SocketLike } from "./socketTransport";
 
 export type LinkRole = "remote" | "preview";
 
@@ -72,12 +73,15 @@ export interface SocketLinkOptions {
   url: string;
   form: "phone" | "tablet";
   WebSocketImpl?: new (url: string) => SocketLike;
+  /** fetch for the HTTP fallback (tests inject a fake). */
+  fetchImpl?: FetchLike;
   backoff?: (attempt: number) => number;
   pageVersion?: string;
   now?: () => number;
 }
 
-/** A phone or tablet: the socket to the PC, with the key kept on this device (credentials.ts). */
+/** A phone or tablet: the socket to the PC (HTTP when Safari's socket hangs, createDeviceTransport), with the key kept
+ * on this device (credentials.ts). */
 export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const now = options.now ?? Date.now;
   const credentials = loadCredentials();
@@ -86,9 +90,10 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     scopes: null, secure: null, lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
-  const transport = socketTransport(options.url, credentials, {
+  const transport = createDeviceTransport(options.url, credentials, {
     form: options.form,
     WebSocketImpl: options.WebSocketImpl,
+    fetchImpl: options.fetchImpl,
     backoff: options.backoff ?? ((n) => remoteBackoff(n)),
     pageVersion: options.pageVersion,
     onPairWait: (compare) => s.set({ compare }),
