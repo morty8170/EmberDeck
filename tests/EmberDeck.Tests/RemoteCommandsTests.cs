@@ -145,7 +145,7 @@ public sealed class RemoteCommandsTests
         var host = new Host();
         var table = host.Table();
         Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "media.control", """{"action":"toggle"}""")).Message);
-        foreach (var control in new[] { "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call", "sleep.start", "sleep.cancel", "power.action" })
+        foreach (var control in new[] { "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call", "sleep.start", "sleep.cancel" })
             await Refused(table, new Caller(RemoteTier.View), control, """{"action":"lock","entity":"light.hall"}""");
         Assert.Empty(host.Calls);
 
@@ -433,23 +433,28 @@ public sealed class RemoteCommandsTests
         // On the device's dashboard, and still never from a device: whatever the host itself would allow.
         foreach (var entity in new[] { "lock.x", "alarm_control_panel.x", "camera.x", "climate.living" })
             Assert.Equal(PcOnly, (await Refused(table, phone, "ha.toggle", $$"""{"entity":"{{entity}}"}""")).Message);
-        foreach (var (entity, action) in new[] { ("lock.x", "open"), ("alarm_control_panel.x", "off"), ("camera.x", "playPause"), ("light.hall", "unlock"), ("light.hall", "percentage"), ("climate.living", "off") })
+        // Thermostats too (ruling R40): a device shows them read-only and never sets a temperature or a mode.
+        foreach (var (entity, action) in new[] { ("lock.x", "open"), ("alarm_control_panel.x", "off"), ("camera.x", "playPause"), ("light.hall", "unlock"), ("light.hall", "percentage"),
+                     ("climate.living", "off"), ("climate.living", "temperature"), ("climate.living", "hvacMode") })
             Assert.Equal(PcOnly, (await Refused(table, phone, "ha.call", $$"""{"entity":"{{entity}}","action":"{{action}}","value":1}""")).Message);
         Assert.Empty(host.Calls);
 
-        await table.RunAsync(phone, "ha.call", A("""{"entity":"climate.living","action":"temperature","value":21.5}"""));
         await table.RunAsync(phone, "ha.call", A("""{"entity":"light.hall","action":"off"}"""));
-        Assert.Equal(2, host.Calls.Count(c => c.Name == "ha.call"));
+        Assert.Equal(1, host.Calls.Count(c => c.Name == "ha.call"));
     }
 
     [Fact]
-    public void Ha_call_actions_mirror_the_hosts_finer_controls()
+    public void Ha_call_actions_are_the_hosts_finer_controls_of_the_switchable_domains_only()
     {
+        // Ruling R40: exactly the host's own finer controls (HomeAssistantControls.ControlCall), but only for the domains a
+        // device may switch – never a thermostat's.
         var source = Repository.Read("src/EmberDeck/Services/HomeAssistantControls.cs");
         var host = Regex.Matches(source, @"case \(""([a-z_]+)"", ""([A-Za-z]+)""\)").Select(m => $"{m.Groups[1].Value}.{m.Groups[2].Value}").Order(StringComparer.Ordinal).ToArray();
         Assert.True(host.Length > 10, "ControlCall cases not found.");
         var remote = RemoteCommandTable.HaActions.SelectMany(p => p.Value.Select(action => $"{p.Key}.{action}")).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(host, remote);
+        Assert.Equal(host.Where(call => !call.StartsWith("climate.", StringComparison.Ordinal)), remote);
+        Assert.Contains(host, call => call.StartsWith("climate.", StringComparison.Ordinal));
+        Assert.DoesNotContain("climate", RemoteCommandTable.HaActions.Keys);
     }
 
     [Fact]
@@ -466,18 +471,17 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
-    public async Task Power_action_only_lock_and_displayoff()
+    public async Task Power_actions_are_never_remote()
     {
+        // Ruling R40 (least privilege): no device widget locks the PC or switches its screens off, so a device gets none
+        // of the power actions, whatever its tier.
         var host = new Host();
         var table = host.Table();
-        var control = new Caller(RemoteTier.Launch, secure: true);
-        foreach (var action in PowerService.Actions.Except(["lock", "displayoff"]).Append("format"))
-            Assert.Equal(PcOnly, (await Refused(table, control, "power.action", $$"""{"action":"{{action}}"}""")).Message);
+        foreach (var caller in new[] { new Caller(RemoteTier.Control), new Caller(RemoteTier.Launch, secure: true) })
+            foreach (var action in PowerService.Actions.Append("format"))
+                Assert.Equal(PcOnly, (await Refused(table, caller, "power.action", $$"""{"action":"{{action}}"}""")).Message);
         Assert.Empty(host.Calls);
-        await table.RunAsync(control, "power.action", A("""{"action":"lock"}"""));
-        await table.RunAsync(control, "power.action", A("""{"action":"displayoff"}"""));
-        Assert.Equal(["lock", "displayoff"], host.Calls.Select(c => c.Args["action"]!.GetValue<string>()));
-        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.View), "power.action", """{"action":"lock"}""")).Message);
+        Assert.DoesNotContain("power.action", RemoteCommandTable.Names);
     }
 
     [Fact]
@@ -531,7 +535,6 @@ public sealed class RemoteCommandsTests
             ["sleep.resume"] = (RemoteTier.Control, RemoteScopes.Media),
             ["sleep.extend"] = (RemoteTier.Control, RemoteScopes.Media),
             ["sleep.cancel"] = (RemoteTier.Control, RemoteScopes.Media),
-            ["power.action"] = (RemoteTier.Control, RemoteScopes.System),
             // Launch: only over a secure link and not while Windows is locked (RunAsync), saved tiles by id only.
             ["shortcut.start"] = (RemoteTier.Launch, RemoteScopes.None),
             ["games.launch"] = (RemoteTier.Launch, RemoteScopes.Games),
@@ -548,7 +551,6 @@ public sealed class RemoteCommandsTests
     [InlineData("audio.spectrum", """{"enabled":true}""", RemoteScopes.Media)]
     [InlineData("sleep.cancel", "{}", RemoteScopes.Media)]
     [InlineData("network.ping", """{"enabled":true}""", RemoteScopes.System)]
-    [InlineData("power.action", """{"action":"lock"}""", RemoteScopes.System)]
     [InlineData("games.library", "{}", RemoteScopes.Games)]
     [InlineData("weather.read", "{}", RemoteScopes.Weather)]
     [InlineData("photos.list", """{"id":"0123456789abcdef"}""", RemoteScopes.Photos)]

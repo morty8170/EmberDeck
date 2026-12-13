@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronRight, Headphones, ListMusic, LoaderCircle, Music2, Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { SleepTimerButton } from "./SleepTimer";
 import { SpotifyConnectHint, SpotifyHeart, SpotifyLibrary, useSpotifyConnected } from "./Spotify";
-import { call, nativeAvailable, subscribe } from "./bridge";
+import { call, nativeAvailable, onLinkReady, subscribe } from "./bridge";
+import { hostRole } from "./transport";
 import { barLevels } from "./bars";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "./DeckContext";
 import { GlassSurface } from "./GlassSurface";
@@ -20,12 +21,15 @@ import { formatClock as clock, PlaybackTimes, usePlaybackPosition } from "./play
 /* ---------------- live bands, shared by every visualizer ---------------- */
 let users = 0, renewTimer = 0, silenceTimer = 0;
 let unsubscribe: (() => void) | null = null;
+let renewingWithSessions = false;
 const listeners = new Set<(bands: number[]) => void>();
 const emit = (bands: number[]) => listeners.forEach((listener) => listener(bands));
+// The host stops by itself 10 s after the last request: a failed renewal needs no handling (the next follows in 4 s).
+const renew = () => void call("audio.spectrum", { enabled: true }).catch(() => undefined);
 function acquire() {
+  // On a phone or tablet a new session on the PC knows no spectrum yet: asked for at once while bars are shown.
+  if (!renewingWithSessions && hostRole() === "remote") { renewingWithSessions = true; onLinkReady(() => { if (users > 0) renew(); }); }
   if (users++ > 0 || !nativeAvailable()) return;
-  // The host stops by itself 10 s after the last request: a failed renewal needs no handling (the next follows in 4 s).
-  const renew = () => void call("audio.spectrum", { enabled: true }).catch(() => undefined);
   renew(); renewTimer = window.setInterval(renew, 4000);
   unsubscribe = subscribe("spectrum", (bands) => {
     emit(bands);

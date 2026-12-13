@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { previewReads, readScopes } from "./preview/previewHost";
-import { commonConfig, remoteKinds, remoteLaunch } from "./remote/remoteSupport";
+import { remoteHaDomains } from "./remote/haDomains";
+import { commonConfig, remoteKinds, remoteLaunch, remoteSupport, remoteVariants } from "./remote/remoteSupport";
 
 const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
 const commandsFile = join(remoteDir, "RemoteCommands.cs");
@@ -76,6 +77,23 @@ describe("phone page and the host's device rules", () => {
     expect(readScopes["ha.events"]).toEqual(["homeAssistant", "calendar"]);
   });
 
+  it("switches exactly the Home Assistant domains the host allows, and gets no power or thermostat action (ruling R40)", () => {
+    const source = stripComments(readFileSync(commandsFile, "utf8"));
+    const list = (name: string) => [...(new RegExp(`${name}\\s*=\\s*new\\[\\]\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+    const toggle = list("HaToggleDomains"), scripts = list("HaScriptDomains");
+    expect(toggle.length).toBeGreaterThan(3);
+    expect([...remoteHaDomains].sort()).toEqual([...toggle, ...scripts].sort());
+    // The finer controls only for domains a device may switch: never a thermostat (it is read-only on a device).
+    const calls = source.slice(source.indexOf("HaCallActions = new Dictionary"), source.indexOf("}.ToFrozenDictionary", source.indexOf("HaCallActions = new Dictionary")));
+    const callDomains = [...calls.matchAll(/\["([a-z_]+)"\]\s*=/g)].map((m) => m[1]);
+    expect(callDomains.length).toBeGreaterThan(2);
+    expect(callDomains.every((domain) => toggle.includes(domain))).toBe(true);
+    expect(callDomains).not.toContain("climate");
+    expect(remoteHaDomains.has("climate")).toBe(false);
+    // No device widget locks the PC or switches its screens off.
+    expect(host.has("power.action")).toBe(false);
+  });
+
   it("reads both host files the way they are written (the parsers themselves)", () => {
     // Finding E-3: only the allowlist's entries count, never a name the table hands to the host itself.
     const commands = hostEntries(`// ["shortcut.run"] = Launch(RemoteScopes.None, …) is never remote
@@ -90,5 +108,50 @@ describe("phone page and the host's device rules", () => {
     expect(host.has("shortcut.run")).toBe(false);
     const policy = policyConfigKeys('SnapshotKeys = new Dictionary<string, RemoteScopes>\n{\n ["time"] = RemoteScopes.None,\n}.ToFrozenDictionary();\nWidgetConfigKeys = new Dictionary<string, RemoteScopes>\n{\n ["title"] = RemoteScopes.None,\n ["haEntities"] = RemoteScopes.HomeAssistant,\n}.ToFrozenDictionary(StringComparer.Ordinal);');
     expect([...policy]).toEqual([["title", null], ["haEntities", "homeAssistant"]]);
+  });
+});
+
+describe("the live widgets' own sources", () => {
+  // Finding E-1: a link in a live widget sent "shortcut.run" from the phone; the host refused it ("Nur am PC möglich.")
+  // at every tap. Every command a live widget's source sends is one of its kinds' device commands (remoteSupport.ts), or
+  // one of these named commands that only the PC sends, each behind a role check in that file.
+  const sources: Record<string, readonly string[]> = {
+    "InfoWidgets.tsx": ["news", "markets"],
+    "GitHubWidget.tsx": ["github"],
+    "widgets/Media.tsx": ["media"],
+    "Spotify.tsx": ["media"],
+    "extraWidgets.tsx": ["homecontrols", "calendar"],
+    "PhotoFrame.tsx": ["photos"],
+    "widgets/Weather.tsx": ["weather"],
+  };
+  const pcOnly: Record<string, readonly string[]> = {
+    "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],
+    "GitHubWidget.tsx": ["github.createIssue", "github.issueUrl" /* "Neu melden": the tab only at the PC */],
+    "Spotify.tsx": ["integrations.status" /* hostRole() === "panel" */],
+    "extraWidgets.tsx": ["windows.focus", "windows.list", "windows.move" /* the window switcher, a PC-only kind */],
+    "PhotoFrame.tsx": ["photos.info" /* date and name: hostRole() !== "panel" returns */],
+  };
+  const commandsOf = (kind: string) => {
+    const entries = [remoteSupport[kind as keyof typeof remoteSupport], ...Object.entries(remoteVariants).filter(([name]) => name.startsWith(kind + ":")).map(([, entry]) => entry),
+      remoteLaunch[kind as keyof typeof remoteLaunch]].filter((entry) => entry?.support === "live");
+    return entries.flatMap((entry) => (entry as { commands: readonly string[] }).commands);
+  };
+  it("send only device commands of their kinds, or named PC-only ones", () => {
+    const stray = Object.entries(sources).flatMap(([file, kinds]) => {
+      const code = stripComments(readFileSync(join(__dirname, file), "utf8"));
+      const sent = [...new Set([...code.matchAll(/\b(?:run|call)\(\s*"([a-z][A-Za-z]*(?:\.[A-Za-z]+)+)"/g)].map((m) => m[1]))];
+      const allowed = new Set([...kinds.flatMap(commandsOf), ...(pcOnly[file] ?? [])]);
+      return sent.filter((command) => !allowed.has(command)).map((command) => `${file}: ${command}`);
+    });
+    expect(stray).toEqual([]);
+  });
+  it("opens links on a device in its own browser, never through the PC", () => {
+    const code = stripComments(readFileSync(join(__dirname, "InfoWidgets.tsx"), "utf8"));
+    const body = code.slice(code.indexOf("export function useOpenLink()"), code.indexOf("export function NewsWidget"));
+    const remote = body.indexOf('if (role === "remote") { window.open(url, "_blank", "noopener,noreferrer"); return; }');
+    const preview = body.indexOf('if (role === "preview") return;');
+    expect(remote).toBeGreaterThan(0);
+    expect(preview).toBeGreaterThan(0);
+    expect(body.indexOf('run("shortcut.run"')).toBeGreaterThan(Math.max(remote, preview));
   });
 });

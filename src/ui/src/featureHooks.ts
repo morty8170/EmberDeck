@@ -1,12 +1,14 @@
 // Small hooks the newer widgets share: changing their own configuration from the card, the card's size, a per-PC
 // remembered choice (open note, open list) and host data that is only collected while it is shown.
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { call, nativeAvailable } from "./bridge";
+import { call, nativeAvailable, onLinkReady } from "./bridge";
 import { useDeckActions, useSnapshot } from "./DeckContext";
 import { allPages } from "./deviceLayouts";
+import { t } from "./i18n";
 import { LayoutTargetContext, withWidgetConfig } from "./layoutTarget";
 import { createLease,onPageVisibility, pageVisibleNow, type Lease } from "./lease";
 import { useFlushOnExit } from "./exitFlush";
+import { hostRole } from "./transport";
 import type { Widget } from "./types";
 
 /** Whether the page is shown (false while the window is minimised or hidden, as the embedded browser reports it). */
@@ -46,14 +48,16 @@ export function useDecorAutoPause() {
 }
 
 /** Changes this widget's configuration: through the layout target the widgets are given (LayoutTargetContext, e.g. a
- * device's own pages), else in the profile wherever it is (any view, any page; also its portrait copy). */
+ * device's own pages), else in the profile wherever it is (any view, any page; also its portrait copy). A phone, a
+ * tablet or the preview never changes a widget (set up at the PC, decision A6): it says so instead. */
 export function useWidgetEdit(widgetId: string) {
-  const { update } = useDeckActions();
+  const { update, toast } = useDeckActions();
   const target = useContext(LayoutTargetContext);
   return useCallback((change: (config: Widget["config"]) => void) => {
+    if (hostRole() !== "panel") { toast(t("Am PC einrichten.")); return; }
     if (target) return target.write((pages) => withWidgetConfig(pages, widgetId, change));
     update((p) => { for (const page of allPages(p)) for (const w of page.widgets) if (w.id === widgetId) change(w.config); });
-  }, [update, widgetId, target]);
+  }, [update, toast, widgetId, target]);
 }
 
 /** Width and height of an element in CSS pixels (follows resizing). */
@@ -142,10 +146,20 @@ const demandLease = (topic: DemandTopic) =>
   createLease((enabled) => void call("demand.set", { topic, enabled }).catch(() => undefined), 10_000, 1500, nativeAvailable, pageVisibleNow());
 const leases: Record<DemandTopic, Lease> = { storage: demandLease("storage"), batteries: demandLease("batteries"), power: demandLease("power"), network: demandLease("network"), agents: demandLease("agents"), sensors: demandLease("sensors"), discord: demandLease("discord") };
 onPageVisibility((visible) => { for (const lease of Object.values(leases)) lease.setVisible(visible); });
+let renewingWithSessions = false;
+/** On a phone or tablet a new session on the PC (after a drop, a switch between socket and HTTP) knows none of the
+ * readers: the ones in use are renewed at once instead of after up to 10 s. Registered with the first use (the page's
+ * role is set by then); the panel's link never changes session. */
+function renewWithNewSessions() {
+  if (renewingWithSessions || hostRole() !== "remote") return;
+  renewingWithSessions = true;
+  onLinkReady(() => { for (const lease of Object.values(leases)) lease.renewNow(); });
+}
 /** Keeps the host reading `topic` while the calling component is shown and `active` is true. */
 export function useDemand(topic: DemandTopic, active = true) {
   useEffect(() => {
     if (!active) return;
+    renewWithNewSessions();
     leases[topic].acquire();
     return () => leases[topic].release();
   }, [topic, active]);

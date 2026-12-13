@@ -27,10 +27,18 @@ export function ago(ms: number, now = Date.now()): string {
   if (minutes < 24 * 60) return t("vor {n} Std.", { n: Math.round(minutes / 60) });
   return new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
-/** Opens a web page in the browser through the host (http and https only). */
+/** Opens a web page (http and https only): on the PC in its browser through the host; on a phone or tablet in that
+ * device's own browser (the PC's browser is not the person's in front of the phone, and "shortcut.run" is never a
+ * device's command); in the device centre's preview nothing opens. */
 export function useOpenLink() {
   const { run } = useDeckActions();
-  return (url?: string | null) => { if (url && /^https?:\/\//i.test(url)) void run("shortcut.run", { type: "url", target: url }); };
+  return (url?: string | null) => {
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    const role = hostRole();
+    if (role === "remote") { window.open(url, "_blank", "noopener,noreferrer"); return; }
+    if (role === "preview") return;
+    void run("shortcut.run", { type: "url", target: url });
+  };
 }
 
 export function NewsWidget({ widget }: { widget: Widget }) {
@@ -100,7 +108,7 @@ export function NewsWidget({ widget }: { widget: Widget }) {
       <span className="news-spacer" />
       {failed.length > 0 && <span className="news-failed" title={failed.map((f) => `${feedName(f.id) || f.id}: ${t(f.error ?? "")}`).join("\n")}><TriangleAlert size={15} />{failed.length}</span>}
       <button className="icon-button small" aria-label={t("Alle als gelesen markieren")} disabled={!items.some((i) => !readSet.has(i.id))} onClick={() => markRead(items.map((i) => i.id))}><CheckCheck size={17} /></button>
-      <button className="icon-button small" aria-label={t("Feed hinzufügen")} onClick={() => setSetup(true)}><Plus size={17} /></button>
+      {hostRole() === "panel" && <button className="icon-button small" aria-label={t("Feed hinzufügen")} onClick={() => setSetup(true)}><Plus size={17} /></button>}
       <button className="icon-button small" aria-label={t("Aktualisieren")} disabled={loading} onClick={() => void load(true)}><RefreshCw size={16} className={loading ? "spin" : ""} /></button>
     </div>}
     {setupDialog}
@@ -260,7 +268,7 @@ export function MarketsWidget({ widget }: { widget: Widget }) {
       })}
     </div>
     {data.errors.length > 0 && <small className="market-error"><TriangleAlert size={13} />{data.errors.map((e) => t(e)).join(" · ")}</small>}
-    <div className="market-foot">{footer}<button className="icon-button small" aria-label={t("Kurse auswählen")} onClick={() => setSetup(true)}><Plus size={17} /></button></div>
+    <div className="market-foot">{footer}{hostRole() === "panel" && <button className="icon-button small" aria-label={t("Kurse auswählen")} onClick={() => setSetup(true)}><Plus size={17} /></button>}</div>
     {setupDialog}
   </div>;
 }

@@ -97,20 +97,19 @@ public sealed partial class RemoteCommandTable
         ["discord"] = RemoteScopes.DiscordVoice,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    private static readonly FrozenSet<string> PowerActions = new[] { "lock", "displayoff" }.ToFrozenSet(StringComparer.Ordinal);
     /// <summary>Home Assistant domains a device may switch ("ha.toggle"), checked here before the host's own rules
     /// (SR-15); scripts and scenes in addition with the device's grant. Locks, alarm panels, cameras, thermostats (no
     /// plain on/off) and every other domain stay on the PC.</summary>
     private static readonly FrozenSet<string> HaToggleDomains = new[] { "light", "switch", "input_boolean", "fan", "cover", "media_player" }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> HaScriptDomains = new[] { "script", "scene" }.ToFrozenSet(StringComparer.Ordinal);
-    /// <summary>The finer controls per domain a device may use ("ha.call"), mirrored from
-    /// HomeAssistantService.ControlCall (a test compares both); the host still checks each value against the device.</summary>
+    /// <summary>The finer controls per domain a device may use ("ha.call"), taken from HomeAssistantService.ControlCall
+    /// for the domains a device may switch (a test compares both); the host still checks each value against the device.
+    /// Not thermostats (ruling R40, least privilege): a device shows them read-only, so it never sets a temperature.</summary>
     private static readonly FrozenDictionary<string, FrozenSet<string>> HaCallActions = new Dictionary<string, FrozenSet<string>>
     {
         ["light"] = new[] { "off", "brightness", "colorTemp" }.ToFrozenSet(StringComparer.Ordinal),
         ["fan"] = new[] { "percentage" }.ToFrozenSet(StringComparer.Ordinal),
         ["cover"] = new[] { "open", "close", "stop", "position" }.ToFrozenSet(StringComparer.Ordinal),
-        ["climate"] = new[] { "temperature", "hvacMode" }.ToFrozenSet(StringComparer.Ordinal),
         ["media_player"] = new[] { "playPause", "next", "previous", "volume" }.ToFrozenSet(StringComparer.Ordinal),
     }.ToFrozenDictionary(StringComparer.Ordinal);
     /// <summary>At most this many news pictures per "feeds.images".</summary>
@@ -167,8 +166,8 @@ public sealed partial class RemoteCommandTable
         ["sleep.resume"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.resume", [])),
         ["sleep.extend"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.extend", new() { ["minutes"] = Arg.Number(c.Args, "minutes", 0) })),
         ["sleep.cancel"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.cancel", [])),
-        // Locking and switching the screens off; sleeping, restarting, shutting down or signing out stay on the PC.
-        ["power.action"] = Control(RemoteScopes.System, async (t, c) => await t.Host("power.action", new() { ["action"] = PcOnlyOtherwise(c.Args, "action", PowerActions) })),
+        // Not "power.action" (ruling R40, least privilege): no device widget locks the PC or switches its screens off, and
+        // sleeping, restarting, shutting down or signing out stay on the PC anyway.
         // Not "discord.action": the host's mute and deafen switch over, so a device could turn the PC's microphone on.
         // ---- Launch ("Starten"): granted per device; only over a secure link, not while Windows is locked (RunAsync) ----
         // A saved tile by its id; target, arguments and start folder come from the saved profile only (SR-17).

@@ -21,6 +21,8 @@ export function PhotoPicker({ onPicked, compact = false }: { onPicked: (source: 
     const result = await run(method);
     if (result?.id) onPicked({ id: result.id, name: result.name.slice(0, 120), kind: result.kind });
   };
+  // Pictures are chosen on the PC (its folders and its dialog): a phone, a tablet or the preview says where.
+  if (hostRole() !== "panel") return <small className="muted photo-picker-pc">{t("Am PC einrichten.")}</small>;
   return <div className={`photo-picker ${compact ? "compact" : ""}`}>
     <button className="secondary-button" onClick={() => void pick("photos.pickFolder")}><FolderOpen size={18} />{t("Ordner wählen")}</button>
     <button className="secondary-button" onClick={() => void pick("photos.pickFiles")}><ImagePlus size={18} />{t("Bilder wählen")}</button>
