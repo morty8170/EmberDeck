@@ -192,9 +192,8 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("startup-poll", ex); }
         ConnectAgentsAsync(true).Forget("agents-connect");
         await StartHomeAssistantAsync();
-        if (App.LastRunUnclean)
-            Try("unclean-exit", () => _notifications.Add("unclean-exit:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "EmberDeck", "EmberDeck wurde nicht normal beendet",
-                "Beim letzten Mal wurde EmberDeck unerwartet beendet (Absturz, Stromausfall oder hartes Beenden). Falls das öfter passiert: Einstellungen → Hilfe & Info → Diagnosebericht speichern und mit dem Fehlerbericht senden.", "normal"));
+        // What Windows recorded about that end is read in the background; the hint follows (see NoticeUncleanExitAsync).
+        if (App.LastRunUnclean) NoticeUncleanExitAsync().Forget("unclean-exit");
     }
     /// <summary>Connects Home Assistant from the saved configuration. A damaged file, a token that cannot be decrypted
     /// (another PC or account) or a missing token become the Home Assistant status and a log line, never a start error.</summary>

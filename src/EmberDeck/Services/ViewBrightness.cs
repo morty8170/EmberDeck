@@ -53,6 +53,7 @@ public sealed class ViewBrightness
     public async Task<uint?> ApplyAsync(string id, uint? value)
     {
         var change = Interlocked.Increment(ref _change);
+        Report.Breadcrumbs.Add("display", "view-brightness", value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "before");
         var result = await Serial(() => Apply(id, value)).ConfigureAwait(false);
         if (value == null && Waiting()) RetryLaterAsync(change).Forget("view-brightness");
         return result;

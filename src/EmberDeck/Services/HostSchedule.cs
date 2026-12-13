@@ -10,6 +10,17 @@ internal static class HostSchedule
 {
     public static readonly TimeSpan Visible = TimeSpan.FromSeconds(2), OnBattery = TimeSpan.FromSeconds(5), Hidden = TimeSpan.FromSeconds(10);
     public static TimeSpan PollInterval(bool hidden, bool onBattery) => hidden ? Hidden : onBattery ? OnBattery : Visible;
+    /// <summary>The pace as a token for a report: shown (2 s), battery (5 s) or hidden (10 s).</summary>
+    public static string Pace(bool hidden, bool onBattery) => hidden ? "hidden" : onBattery ? "battery" : "shown";
+    private static volatile string? _currentPace;
+    /// <summary>The pace the regular update runs at now (read-only for others; null before the first decision).</summary>
+    public static string? CurrentPace => _currentPace;
+    /// <summary>The window's decision (MainWindow.UpdateDeckVisibility): the interval, remembered as <see cref="CurrentPace"/>.</summary>
+    public static TimeSpan Decide(bool hidden, bool onBattery)
+    {
+        _currentPace = Pace(hidden, onBattery);
+        return PollInterval(hidden, onBattery);
+    }
 
     /// <summary>Sensors follow every update only while something shows them (demand "sensors": hardware widget, Gaming
     /// view, sensor status, a built widget with a sensor); otherwise every 15 s, which is enough for the warnings and keeps

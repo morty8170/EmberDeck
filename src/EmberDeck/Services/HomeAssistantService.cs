@@ -31,7 +31,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
         {
             // Disconnected: forget the token in memory and the switches, so no widget keeps showing old states.
             _token = null; ClearControls();
-            Status = "Nicht eingerichtet"; Changed?.Invoke(); return;
+            Status = "Nicht eingerichtet"; Crumb("off"); Changed?.Invoke(); return;
         }
         var uri = ValidateUrl(config["url"]?.GetValue<string>() ?? "");
         if (!string.IsNullOrEmpty(token)) Secrets.Set(token, uri.GetLeftPart(UriPartial.Authority));
@@ -322,7 +322,14 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     public const string ConfigBroken = "Einstellungen beschädigt – bitte in den Einstellungen neu einrichten.";
     /// <summary>The start from the saved configuration failed (damaged file, token of another PC or account): shown as
     /// the status, nothing connects.</summary>
-    public void Fail(string status) { _stop?.Cancel(); ClearControls(); Status = status; Changed?.Invoke(); }
+    public void Fail(string status) { _stop?.Cancel(); ClearControls(); Status = status; Crumb(status == TokenInvalid ? "auth" : status == ConfigBroken ? "config" : "failed"); Changed?.Invoke(); }
+    private string? _crumb;
+    /// <summary>A status change as a breadcrumb for "Problem melden": only an own token (never the address or a text
+    /// from Home Assistant), and only when it differs from the last one, so retries do not fill the memory.</summary>
+    private void Crumb(string token)
+    {
+        if (Interlocked.Exchange(ref _crumb, token) != token) EmberDeck.Services.Report.Breadcrumbs.Add("ha", "status", token);
+    }
 
     private async Task RunAsync(Uri uri, string token, HashSet<string> entities, StateRule[] rules, CancellationToken stop, int generation)
     {
@@ -337,9 +344,11 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             socket.Options.RemoteCertificateValidationCallback = AcceptCertificate;
             var connected = false;
             _certificateChanged = false; // each attempt names its own reason
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                Status = "Verbinde …"; Changed?.Invoke();
+                Status = "Verbinde …"; if (attempt == 0) Crumb("connecting"); Changed?.Invoke();
+                if (Log.Verbose) Log.Debug("ha", $"connect attempt={attempt} secure={uri.Scheme == "wss"}");
                 using var connect = CancellationTokenSource.CreateLinkedTokenSource(stop); connect.CancelAfter(TimeSpan.FromSeconds(15));
                 await socket.ConnectAsync(uri, connect.Token);
                 await ReceiveAsync(socket, connect.Token);
@@ -348,7 +357,7 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                 if (auth["type"]?.GetValue<string>() == "auth_invalid")
                 {
                     Log.Error("home-assistant", new InvalidOperationException("auth_invalid"));
-                    Status = TokenInvalid; Changed?.Invoke();
+                    Status = TokenInvalid; Crumb("auth"); Changed?.Invoke();
                     notifications.Add("ha-auth-invalid:" + DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 3600, "Home Assistant", "Token ungültig", "Home Assistant lehnt den gespeicherten Token ab. In den Einstellungen einen neuen Long-Lived Access Token eintragen.", "high");
                     break;
                 }
@@ -362,7 +371,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                 await SendAsync(socket, new { id = 3, type = "get_states" }, connect.Token);
                 if (generation == Generation) _socket = socket;
                 _disconnectedAt = null;
-                Status = "Verbunden"; Changed?.Invoke();
+                Status = "Verbunden"; Crumb("connected"); Changed?.Invoke();
+                if (Log.Verbose) Log.Debug("ha", $"connected ms={(long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds}");
                 var watched = new Dictionary<string, (string State, string Name)>(StringComparer.Ordinal);
                 while (socket.State == WebSocketState.Open && !stop.IsCancellationRequested)
                 {
@@ -412,6 +422,8 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                 // A readable reason: address not found, connection refused (port), certificate not trusted, time-out …
                 Log.Error("home-assistant", ex);
                 Status = ex is InvalidOperationException or MessageTooLargeException ? ex.Message : connected ? "Verbindung zu Home Assistant unterbrochen." : _certificateChanged ? CertificateChanged : ServiceErrors.Describe(ex, "Home Assistant");
+                Crumb(connected ? "lost" : _certificateChanged ? "certificate" : ex is MessageTooLargeException ? "too-large" : "error");
+                if (Log.Verbose) Log.Debug("ha", $"attempt={attempt} failed={ex.GetType().Name} connected={connected} ms={(long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds}");
                 _disconnectedAt ??= DateTimeOffset.UtcNow;
                 Changed?.Invoke();
                 if (ex is MessageTooLargeException) tooLarge = true;
