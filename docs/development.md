@@ -109,9 +109,19 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   the collector needs). CI attaches both, plus the test results, as the `test-results` artifact.
 - **Warnings** are errors in Release builds and in CI (`Directory.Build.props`); local Debug builds only warn.
 - `Test-UI.ps1` starts both hosts with their own temporary data folder; the dashboard tests set up the default
-  dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed. The
-  first-run host also gets `--no-agents`; the dashboard host keeps the agents, because two of its tests run real
-  turns through the installed Codex (optional) with your account.
+  dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed. Both
+  hosts get `--no-agents`: an automatic run never asks Codex or Claude with your accounts.
+- **Codex end-to-end tests (opt-in)**: two dashboard tests run real tasks through the installed Codex (optional) with
+  your account. They are skipped unless you ask for them: start a Debug host of your own with an empty data folder and
+  without `--no-agents`, then run them against its port:
+
+  ```powershell
+  $data = Join-Path $env:TEMP 'EmberDeckCodexE2E'
+  Start-Process .\src\EmberDeck\bin\Debug\net10.0-windows10.0.19041.0\EmberDeck.exe '--inspect-ui=9233', "--data-dir=$data"
+  $env:EMBERDECK_DASHBOARD_PORT = '9233'; $env:EMBERDECK_E2E_CODEX = '1'
+  Push-Location src/ui; npx playwright test e2e/dashboard.spec.ts -g Codex; Pop-Location
+  # close that copy, then: Remove-Item -Recurse -Force $data
+  ```
 - After a successful run, `Test-UI.ps1` and `Test-Installer.ps1` record which code they tested
   (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than the
   changelog, documentation, "what's new" and version numbers.

@@ -32,9 +32,16 @@ describe("showcase scripts", () => {
 });
 
 describe("host UI tests (scripts/Test-UI.ps1)", () => {
-  it("start the first-run host without the agents", () => {
+  it("start both hosts without the agents (automatic runs never ask an AI account)", () => {
     const starts = readFileSync(join(scripts, "..", "Test-UI.ps1"), "utf8").split("\n").filter((line) => line.includes("Start-Process -FilePath $hostPath"));
     expect(starts).toHaveLength(2);
-    expect(starts.find((line) => line.includes("'--inspect-ui=9224'"))).toMatch(/'--no-agents'/);
+    for (const port of ["9223", "9224"]) expect(starts.find((line) => line.includes(`'--inspect-ui=${port}'`))).toMatch(/'--no-agents'/);
+  });
+  it("run the real Codex tasks only on explicit request", () => {
+    const spec = readFileSync(join(__dirname, "..", "e2e", "dashboard.spec.ts"), "utf8");
+    const codex = spec.split("\ntest(").filter((block) => block.includes('"codex.start"') || block.includes("'codex.start'"));
+    expect(codex).toHaveLength(2);
+    for (const block of codex) expect(block.split("\n").slice(0, 3).join("\n")).toContain("test.skip(!codexOptIn, codexSkip)");
+    expect(spec).toContain('process.env.EMBERDECK_E2E_CODEX === "1"');
   });
 });

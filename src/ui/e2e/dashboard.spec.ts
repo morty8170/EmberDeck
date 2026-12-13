@@ -117,14 +117,16 @@ const attrs = () =>
         h: e.getAttribute("gs-h"),
       })),
     );
+// scripts/Test-UI.ps1 starts the dashboard host on 9223; a host of your own may use another free port.
+const port = process.env.EMBERDECK_DASHBOARD_PORT ?? "9223";
 test.beforeAll(async () => {
-  browser = await chromium.connectOverCDP("http://127.0.0.1:9223");
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   await expect.poll(()=>browser.contexts().flatMap(c=>c.pages()).some(p=>p.url().startsWith('https://emberdeck.local/')),{timeout:30_000}).toBe(true);
   page = browser
     .contexts()[0]
     .pages()
     .find((p) => p.url().startsWith("https://emberdeck.local/"))!;
-  if (!page) throw new Error("EmberDeck.exe --inspect-ui=9223 must be running");
+  if (!page) throw new Error(`EmberDeck.exe --inspect-ui=${port} must be running`);
   cdp = await page.context().newCDPSession(page);
   // Never against the normal profile: the host must run with its own data folder (scripts/Test-UI.ps1 starts it
   // with an empty temporary --data-dir). Nothing here reads, changes or restores %LOCALAPPDATA%\EmberDeck.
@@ -367,7 +369,13 @@ async function deleteTestNotifications(sessionId: string) {
   for (const notification of notifications.filter((n) => n.id.startsWith(`codex:${sessionId}:`)))
     await native("notifications.delete", { id: notification.id });
 }
+// The two Codex tests start real tasks with the Codex account of this PC. Automatic runs never ask an AI account
+// (scripts/Test-UI.ps1 starts its hosts with --no-agents), so they only run on explicit request: a host started
+// without --no-agents and EMBERDECK_E2E_CODEX=1 (docs/development.md).
+const codexOptIn = process.env.EMBERDECK_E2E_CODEX === "1";
+const codexSkip = "Opt-in: real Codex tasks with this PC's account; start the host without --no-agents and set EMBERDECK_E2E_CODEX=1";
 test("Codex runs a real text-only turn through the installed app-server", async () => {
+  test.skip(!codexOptIn, codexSkip);
   test.setTimeout(180_000);
   const cwd = path.resolve("../..");
   const id = await native<string>("codex.start", {
@@ -411,6 +419,7 @@ test("Codex runs a real text-only turn through the installed app-server", async 
   expect(session.output).toContain("EmberDeck Verbindungstest bestanden");
 });
 test("Codex releases idle tools and resumes the same conversation with its history",async()=>{
+  test.skip(!codexOptIn, codexSkip);
   test.setTimeout(180_000);
   const marker=`EMBERDECK-${crypto.randomUUID()}`;
   const before=await native<{snapshot:{codex:{connectionId:string}}}>('init');
