@@ -1,0 +1,57 @@
+/* fixed-colors */
+/* The phone or tablet drawn around the live preview (preview/DeviceBezel.tsx, places in bezel.ts): generic shapes, CSS
+   only, no picture and no brand (ruling R34). A physical object, so its colours stay the same in every theme (like the
+   splash screen): dark graphite lit from the upper left, a fine light edge, black glass around the screen and a soft
+   shadow; calm, without motion. Nothing here is glass in the design system's sense, and the page in the screen keeps its
+   own calm surfaces. Sizes are CSS pixels of the device: the drawing is scaled as a whole from its top left corner, and
+   --bezel-hair is one screen pixel at that scale. Loaded with the preview, not at start. */
+.preview-bezel { position: absolute; top: 0; left: 0; transform-origin: 0 0; --bezel-hair: 1px; }
+.preview-bezel > * { position: absolute; }
+
+/* The body: a narrow light metal band (the light edge on top of it) with the black glass inside. */
+.bezel-body {
+  background: linear-gradient(155deg, #4a4d56 0%, #2c2e34 16%, #1d1e23 52%, #25272c 80%, #3a3d44 100%);
+  box-shadow: inset 0 0 0 var(--bezel-hair) #ffffff3d, inset 0 calc(var(--bezel-hair) * 2) 0 -1px #ffffff1f,
+    0 0 0 var(--bezel-hair) #000000a6, 0 6px 14px -4px #000000a6, 0 1px 3px #00000080;
+}
+.bezel-glass {
+  position: absolute;
+  background: linear-gradient(160deg, #101115 0%, #050506 38%, #030304 70%, #08090b 100%);
+  box-shadow: 0 0 0 var(--bezel-hair) #000000cc;
+}
+
+/* The side buttons, a little lighter than the body so they read at small sizes, lit from the same side. */
+.bezel-button { border-radius: 2px; box-shadow: inset 0 0 0 var(--bezel-hair) #ffffff2e; }
+.bezel-button-left { background: linear-gradient(90deg, #6c6f78, #3a3c43); }
+.bezel-button-top { background: linear-gradient(180deg, #6c6f78, #3a3c43); }
+.bezel-button-right { background: linear-gradient(270deg, #585b64, #34363c); }
+.bezel-button-bottom { background: linear-gradient(0deg, #585b64, #34363c); }
+
+/* A camera lens: dark glass with a faint cold glint. */
+.bezel-camera {
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #4a5474 0 12%, #171c2d 36%, #050609 68%);
+  box-shadow: 0 0 0 var(--bezel-hair) #ffffff14;
+}
+
+/* The screen: the preview frame inside, clipped to the rounded corners; the drawn parts above it take no input. */
+.bezel-screen { overflow: hidden; background: #000; }
+.bezel-screen > iframe { position: absolute; top: 0; left: 0; border: 0; background: transparent; }
+.bezel-screen > span { position: absolute; pointer-events: none; }
+
+/* The pill-shaped cut-out with its lens at one end (at the top once turned), the round camera hole. */
+.cutout-pill { border-radius: 999px; background: #000; }
+.cutout-pill::after {
+  content: ""; position: absolute; top: 50%; right: 11px; width: 11px; height: 11px; translate: 0 -50%; border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #3c4566 0 12%, #141a2c 36%, #050609 66%);
+}
+.preview-bezel[data-orientation="landscape"] .cutout-pill::after { top: 11px; right: auto; left: 50%; translate: -50% 0; }
+.cutout-hole {
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 36%, #3c4566 0 10%, #121726 32%, #030407 60%, #000 72%);
+  box-shadow: 0 0 0 calc(var(--bezel-hair) * 1.5) #0b0c0f;
+}
+
+/* The home bar (iOS) and the navigation bar (Android): light, with a hint of an outline for light pages. */
+.bezel-bar { border-radius: 999px; background: #f1f2f4d9; box-shadow: 0 0 0 var(--bezel-hair) #00000047; }
+.bezel-android .bezel-bar { background: #e6e8ebb8; }

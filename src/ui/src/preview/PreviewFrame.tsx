@@ -1,7 +1,8 @@
 // The live preview of a phone or tablet in the device center: the real phone page (remote.html#preview) in a frame with
 // exactly the device's CSS viewport, because its frame, dialogs, text size and grid follow media queries and the window
-// size (a scaled container would show something else), scaled into the free space with a CSS transform. The panel
-// feeds it (previewHost.ts). It is inert while nothing is edited in it: a tap or a key never operates the widgets shown.
+// size (a scaled container would show something else), inside a drawn phone or tablet (DeviceBezel.tsx), the whole
+// drawing scaled into the free space with a CSS transform. The panel feeds it (previewHost.ts) and tells it the safe area
+// of the drawn frame. It is inert while nothing is edited in it: a tap or a key never operates the widgets shown.
 // Render one PreviewFrame at a time: all previews share the host's lease holder "preview" (see previewHost.ts).
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { call, subscribe } from "../bridge";
@@ -11,13 +12,15 @@ import { useElementSize } from "../featureHooks";
 import { t } from "../i18n";
 import { PREVIEW_MARKER } from "../remote/pageRole";
 import type { Profile } from "../types";
+import { bezelGeometry } from "./bezel";
+import { DeviceBezel } from "./DeviceBezel";
 import { fitScale, oriented, type DeviceSize, type PreviewOrientation } from "./deviceSizes";
 import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewHost, type PreviewScope } from "./previewHost";
 
 export interface PreviewFrameProps {
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
   layoutId: string | null;
-  /** CSS viewport in portrait (deviceSizes, fromDevice). */
+  /** CSS viewport in portrait (deviceSizes, fromDevice); its look and form choose the frame drawn around it (bezel.ts). */
   size: DeviceSize;
   orientation: PreviewOrientation;
   /** The device's data areas: the preview gets the state cut like the device's. */
@@ -30,6 +33,8 @@ export interface PreviewFrameProps {
 
 // The typed overloads of call check each caller; the preview forwards commands it checked itself (previewReads).
 const hostCall = call as unknown as (method: Command, args: unknown) => Promise<unknown>;
+/** Room on each side of the drawing for its shadow (CSS pixels of the panel). */
+const SHADOW_ROOM = 8;
 
 export function PreviewFrame({ layoutId, size, orientation, scopes, editable = false, profile: override }: PreviewFrameProps) {
   const saved = useProfile();
@@ -39,8 +44,10 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
   const space = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const host = useRef<PreviewHost | null>(null);
-  const latest = useRef<PreviewConfig>({ profile, layoutId, scopes, version, app });
-  useLayoutEffect(() => { latest.current = { profile, layoutId, scopes, version, app }; });
+  const bezel = bezelGeometry(size, orientation);
+  const insets = bezel.insets;
+  const latest = useRef<PreviewConfig>({ profile, layoutId, scopes, version, app, insets });
+  useLayoutEffect(() => { latest.current = { profile, layoutId, scopes, version, app, insets }; });
   useEffect(() => {
     const created = createPreviewHost({
       target: () => frame.current?.contentWindow ?? null,
@@ -53,22 +60,25 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
     return () => { created.dispose(); host.current = null; };
   }, [store]);
   const scopeKey = scopes.join(",");
-  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, version, app]);
+  const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
+  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, version, app, insetsKey]);
 
   const box = useElementSize(space);
   const shown = oriented(size, orientation);
-  const scale = fitScale(shown.width, shown.height, box.width, box.height);
+  const scale = fitScale(bezel.width, bezel.height, box.width - 2 * SHADOW_ROOM, box.height - 2 * SHADOW_ROOM);
   const label = t("Live-Vorschau ({width} × {height})", { width: shown.width, height: shown.height });
   return (
     <div ref={space} className="preview-frame">
-      <div className="preview-device" style={{ width: shown.width * scale, height: shown.height * scale }}
+      <div className="preview-device" style={{ width: bezel.width * scale, height: bezel.height * scale }}
         {...(editable ? {} : { role: "img", "aria-label": label })}>
-        {/* Same origin as the panel (its data comes by postMessage); the sandbox still keeps it from navigating the
-            panel, opening windows, sending forms or showing dialogs. */}
-        {/* The marker tells the page it is this preview (remote/pageRole.ts): any other frame at this address stays empty. */}
-        <iframe ref={frame} src={PREVIEW_SRC} title={label} sandbox="allow-scripts allow-same-origin" {...{ [PREVIEW_MARKER]: "" }}
-          inert={!editable} tabIndex={editable ? undefined : -1}
-          style={{ width: shown.width, height: shown.height, transform: `scale(${scale})` }} />
+        <DeviceBezel geometry={bezel} scale={scale}>
+          {/* Same origin as the panel (its data comes by postMessage); the sandbox still keeps it from navigating the
+              panel, opening windows, sending forms or showing dialogs. */}
+          {/* The marker tells the page it is this preview (remote/pageRole.ts): any other frame at this address stays empty. */}
+          <iframe ref={frame} src={PREVIEW_SRC} title={label} sandbox="allow-scripts allow-same-origin" {...{ [PREVIEW_MARKER]: "" }}
+            inert={!editable} tabIndex={editable ? undefined : -1}
+            style={{ width: shown.width, height: shown.height }} />
+        </DeviceBezel>
       </div>
     </div>
   );

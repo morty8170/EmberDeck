@@ -117,4 +117,40 @@ describe("preview link", () => {
     for (const h of handlers) h({ origin: "https://example.com", source: parent, data: { t: "scopes", scopes: [] } } as unknown as MessageEvent);
     expect(link.get().scopes).toEqual(["weather"]);
   });
+
+  it("takes the drawn frame's safe area from the panel onto the page's root", () => {
+    const handlers: ((e: MessageEvent) => void)[] = [];
+    const parent = { postMessage: vi.fn() };
+    const root = fakeRoot();
+    const page = { parent, location: { origin: "https://emberdeck.local" }, addEventListener: (_: string, h: (e: MessageEvent) => void) => handlers.push(h),
+      localStorage: undefined, document: { documentElement: root } };
+    createPreviewLink(page as unknown as Window);
+    const insets = { top: 59, right: 0, bottom: 34, left: 0 };
+    // From anywhere else: ignored.
+    for (const h of handlers) h({ origin: "https://example.com", source: parent, data: { t: "insets", insets } } as unknown as MessageEvent);
+    for (const h of handlers) h({ origin: "https://emberdeck.local", source: {}, data: { t: "insets", insets } } as unknown as MessageEvent);
+    expect([root.props, root.attrs]).toEqual([{}, {}]);
+    for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data: { t: "insets", insets } } as unknown as MessageEvent);
+    expect(root.props).toEqual({ "--preview-safe-top": "59px", "--preview-safe-right": "0px", "--preview-safe-bottom": "34px", "--preview-safe-left": "0px" });
+    expect(root.attrs).toEqual({ "data-preview-safe": "" });
+  });
+});
+
+function fakeRoot() {
+  const props: Record<string, string> = {}, attrs: Record<string, string> = {};
+  return { props, attrs, style: { setProperty: (name: string, value: string) => { props[name] = value; } }, setAttribute: (name: string, value: string) => { attrs[name] = value; } };
+}
+
+describe("safe area on a phone or tablet", () => {
+  it("never takes one from the PC: a device keeps its own (env)", async () => {
+    const root = fakeRoot();
+    vi.stubGlobal("document", { documentElement: root });
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    createSocketLink(options);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    last().serverSend({ t: "insets", insets: { top: 59, right: 0, bottom: 34, left: 0 } });
+    expect([root.props, root.attrs]).toEqual([{}, {}]);
+  });
 });

@@ -22,6 +22,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Device centre on the PC:** live preview of what a phone or tablet shows, in a device frame with the real size;
   an automatic layout that follows your PC dashboard, with widgets you can hide per device; text size, orientation,
   dimming at night, a screensaver and the rights and data areas per device. Everything is stored on the PC.
+- **Phone and tablet frames in the preview:** the live preview in the device centre and the setup shows the screen
+  inside a generic drawn phone or tablet (iOS style with a pill-shaped camera cut-out, Android style with a round
+  camera hole, a neutral frame for a paired device of unknown platform) that turns with the device and keeps the
+  dashboard clear of the drawn cut-out and bars, as the device's safe area does.
 
 ### Changed
 
