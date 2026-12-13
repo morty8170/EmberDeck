@@ -92,7 +92,8 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
   const phone = state?.role === "remote";
   const layout = shownDeviceLayout(profile, viewportForm(window.innerWidth, window.innerHeight));
   const standby = useStandbySettings(ready, layout.standby);
-  const wake = useWakeLock();
+  // Over USB (a secure localhost link) the screen stays on by itself.
+  const wake = useWakeLock(phone && state?.secure === true);
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const openSheet = useCallback(() => {

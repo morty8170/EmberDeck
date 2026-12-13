@@ -25,6 +25,7 @@ export const keepAwakeGuides: Record<"ios" | "android", Guide[]> = {
       msg("Einstellungen → Entwickleroptionen → „Aktiv lassen“: Der Bildschirm bleibt an, solange das Gerät lädt."),
       msg("Entwickleroptionen fehlen? Unter „Telefoninfo“ siebenmal auf „Build-Nummer“ tippen."),
       msg("Ohne Entwickleroptionen: Einstellungen → Display → „Bildschirm-Timeout“ (je nach Hersteller anders benannt) auf den längsten Wert stellen."),
+      msg("Per USB-Kabel bleibt der Bildschirm von selbst an (am PC: Einstellungen → Handy & Tablet → „Per USB (Android)“)."),
     ] },
     { title: msg("Zusätzlich: Gerät auf EmberDeck festhalten"), steps: [
       msg("Einstellungen → Sicherheit → „App fixieren“ (je nach Hersteller „Bildschirm fixieren“) einschalten, dann EmberDeck in der Übersicht der geöffneten Apps fixieren."),

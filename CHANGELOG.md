@@ -28,6 +28,20 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Device centre on the PC:** live preview of what a phone or tablet shows, in a device frame with the real size;
   an automatic layout that follows your PC dashboard, with widgets you can hide per device; text size, orientation,
   dimming at night, a screensaver and the rights and data areas per device. Everything is stored on the PC.
+- **Android over USB (optional, off by default):** **Settings → Phone & tablet → Per USB (Android)** (*Over USB
+  (Android)*) connects an Android phone or tablet through a USB cable (`adb reverse` to `localhost`) instead of the
+  Wi-Fi; over the cable the page keeps the screen awake by itself. EmberDeck does not ship or download `adb`: it uses
+  Google's platform-tools from `PATH`, the Android SDK or a folder you choose with **adb-Ordner wählen** (*Choose adb
+  folder*, hash checked). The section shows whether `adb` was found, every device with its state and whether the
+  forwarding is active, with the steps and the hints to turn USB debugging off after use and that some banking apps do
+  not start while it is on. Devices paired for wireless debugging are listed as **Nur per USB-Kabel.** (*USB cable
+  only.*) and never forwarded.
+- **Starting programs from a phone over USB:** the device centre shows how a device is connected (**per USB** or
+  **WLAN (unverschlüsselt)**) and has the level **Programme starten (nur per USB)** (*Launch programs, USB only*), off
+  by default. With it, the shortcut tiles and the game library on a phone connected by cable start saved entries that
+  the PC starts without asking, never while Windows is locked, with a notice on the PC; other tiles say **Nur am PC
+  möglich.** (*Only possible on the PC.*). Not yet tried with a real Android device. See [Android over
+  USB](docs/phone-and-tablet.md#android-over-usb).
 
 ### Changed
 

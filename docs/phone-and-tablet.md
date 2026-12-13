@@ -46,6 +46,7 @@ You open a page on the phone, pair it once, and from then on the phone shows you
 | **Android** | Android 10 or later with Chrome **122** or later. |
 | **Same network** | Phone and PC in the same home network (same subnet). A guest network, a VPN or mobile data does not work (see [Troubleshooting](#troubleshooting)). |
 | **Firewall** | One Windows Firewall rule, **EmberDeck Remote Display**, for TCP port `47823`, private network and local subnet only. The installer creates it if you choose it; otherwise EmberDeck asks once. |
+| **USB (Android, optional)** | A data cable, USB debugging on the phone and Google's platform-tools (`adb`) on the PC. See [Android over USB](#android-over-usb). |
 
 No account, no cloud service and no app from a store is needed on the phone.
 
@@ -155,8 +156,8 @@ pairing keys never are.
 EmberDeck keeps this deliberately small.
 
 - A new device may only **show** (**Nur ansehen**). **Bedienen** (*Operate*) allows music, volume and smart home
-  switching, per device. A higher level for starting programs is not available over Wi-Fi (see [Android over
-  USB](#android-over-usb)).
+  switching, per device. The level for starting programs, **Programme starten (nur per USB)** (*Launch programs, USB
+  only*), works only over the USB cable, never over Wi-Fi (see [Android over USB](#android-over-usb)).
 - **Never from a phone:** settings, credentials, AI agent approvals, updates, files, windows.
 - **Home Assistant from a phone:** only lights, switches, input switches, fans, covers and media players. Scripts and
   scenes only if you allow them for that device. No locks, alarms or cameras.
@@ -200,8 +201,8 @@ centre").
 Nothing is lost when you switch back to **Second screen**: paired devices stay (paused) with their layouts.
 
 **Settings → Phone & tablet** has: on/off with the state and its reason, the device list (name, connected, rights,
-remove), **Gerät koppeln**, **Geräte & Layouts öffnen**, the firewall rule and, later, USB. The menu of EmberDeck's icon
-next to the clock has **Handy & Tablet** (ticked when on), **Gerät koppeln…** and **Geräte & Layouts…**. **Run setup
+remove), **Gerät koppeln**, **Geräte & Layouts öffnen**, the firewall rule and **Per USB (Android)** (*Over USB*).
+The menu of EmberDeck's icon next to the clock has **Handy & Tablet** (ticked when on), **Gerät koppeln…** and **Geräte & Layouts…**. **Run setup
 again** includes the new choice.
 
 ## Keeping the screen awake
@@ -214,7 +215,7 @@ needs a secure connection or `localhost`). EmberDeck does not pretend otherwise;
 | **iPhone / iPad** | **Settings → Display & Brightness → Auto-Lock → Never**, or use **Guided Access** (**Settings → Accessibility → Guided Access**; triple-click the side button) to pin the app and keep the screen on. |
 | **Android** | Turn on **Stay awake while charging** in the developer options, or keep the screen on in the phone's display settings, or use **screen pinning** (**Settings → Security → App pinning**; names vary by maker). |
 
-Over USB (Android) EmberDeck can keep the screen awake itself, see [Android over USB](#android-over-usb).
+Over USB (Android) the page keeps the screen awake by itself, see [Android over USB](#android-over-usb).
 
 ## Kiosk mode
 
@@ -234,32 +235,64 @@ browser's bars, because the iPhone has no full screen function for web pages.
 
 ## Android over USB
 
-> [!NOTE]
-> The USB connection is planned for a later version than the Wi-Fi display. Until the entry **USB** exists under
-> **Settings → Phone & tablet**, only the Wi-Fi display is available.
+**Settings → Phone & tablet → Per USB (Android)** (*Over USB (Android)*) connects an Android phone or tablet through a
+USB cable instead of the Wi-Fi. Like the whole phone and tablet display it is **optional and off by default**.
 
-With a USB cable EmberDeck can open a private path from the phone to the PC (`adb reverse`). The phone then connects
-to `localhost`, which is an allowed secure context: the screen can be kept awake by the page, and the connection does
-not use your Wi-Fi at all. Programs can then be started from the phone (tiles) once this level is released for the
-device. **This is for Android only: an iPhone cannot be connected by cable, only over Wi-Fi.**
+With the cable EmberDeck opens a private path from the phone to the PC (`adb reverse`). The phone then opens
+`http://localhost:47823`, which the browser treats as a secure context: the page keeps the screen awake by itself, the
+connection does not use your Wi-Fi at all, and programs can be started from tiles once you allow it for the device.
+**This is for Android only: an iPhone cannot be connected by cable, only over Wi-Fi.**
 
 What you need to do once:
 
-1. On the phone open **Settings → About phone** and tap **Build number** seven times to turn on the developer
+1. Install Google's **platform-tools** (`adb`) yourself, from developer.android.com/tools/releases/platform-tools.
+   EmberDeck does **not** ship or download it (Google's licence). It finds `adb` in your `PATH`, in the Android SDK, or
+   in a folder you choose with **adb-Ordner wählen** (*Choose adb folder*). The files of a chosen folder are checked
+   by their hash; if they change, EmberDeck says so and runs nothing until you choose the folder again.
+2. On the phone open **Settings → About phone** and tap **Build number** seven times to turn on the developer
    options, then switch on **USB debugging** there.
-2. Install Google's **platform-tools** (`adb`) yourself. EmberDeck does **not** ship it (Google's licence); it finds
-   `adb` in your `PATH`, in the Android SDK, or in a folder you choose (its hash is checked).
-3. Connect the phone with a **data cable** (some cables only charge) and confirm **Always allow from this computer**
-   (**Immer zulassen**) on the phone.
-4. In EmberDeck use the USB entry under **Settings → Phone & tablet**.
+3. Connect the phone with a **data cable** (a charge-only cable is not enough) and confirm **Always allow from this
+   computer** (**Immer zulassen**) on the phone the first time.
+4. Switch on **Per USB (Android)**. The section shows what is true: whether `adb` was found (or is missing, its files
+   changed, an `adb` of another version already runs, or it did not start), every device `adb` lists with its state –
+   **verbunden** (*connected*), **Am Handy erlauben** (*Allow on the phone*: confirm the prompt there), **offline**,
+   **Nur per USB-Kabel.** (*USB cable only.*: a device paired over the network) – and whether the forwarding is active.
+   **Schritt für Schritt** (*Step by step*) repeats these steps there.
+5. On the phone open `http://localhost:47823` in Chrome (or the port you set), add it to the home screen, and pair it
+   as in [Pairing a device](#pairing-a-device). The page on `localhost` is a new address for the phone, so it pairs
+   once more and appears as a device of its own in the device centre. For now **Gerät koppeln** on the PC needs the
+   Wi-Fi server to be ready as well.
+
+**Starting programs from the phone.** In the device centre every device has the level **Programme starten (nur per
+USB)** (*Launch programs, USB only*), off by default. With it, and only while the device is connected by cable, the
+shortcut tiles and the game library on the phone start things on the PC:
+
+- Only saved tiles that the PC starts without asking: programs, folders and web pages without arguments and without a
+  different start folder. Imported entries, scripts, key combinations and action chains stay on the PC; such a tile
+  says **Nur am PC möglich.** (*Only possible on the PC.*) instead of starting.
+- The phone sends only the tile's id; the PC takes target and start folder from its own saved profile.
+- Never while Windows is locked (**Der PC ist gesperrt.**, *The PC is locked.*).
+- The PC shows a Windows notification with what was started and from which device.
+
+Over Wi-Fi the level can be set but does nothing; the device centre then says **Wirkt nur, wenn das Gerät per USB
+verbunden ist.** (*Only takes effect while the device is connected over USB.*). For a connected device it shows
+**per USB** (*over USB*) or **WLAN (unverschlüsselt)** (*Wi-Fi, unencrypted*).
 
 Please note:
 
 - **Turn USB debugging off after use** (and do not leave it on a phone you lose). With it on, a person at the PC could
   control the phone through the cable.
 - Banking and other apps may refuse to run, or warn, while developer options or USB debugging are on.
-- **Wireless debugging is not supported.** Experts: devices that are paired for wireless debugging show up in
-  `adb devices` and then also get the forwarding, but there is no support for this.
+- **Wireless debugging is not supported.** Devices paired for wireless debugging (or connected with `adb connect`)
+  are listed as **Nur per USB-Kabel.** and never get the forwarding, so they never get a secure connection. An
+  Android emulator on the same PC counts like the cable.
+- While no forwarding is active (cable out, USB mode off), another app on the phone could serve its own page at
+  `http://localhost:47823`, read the device key EmberDeck keeps in the browser there, and later sign in over the cable
+  as that device. What it could do is limited to that device's rights: with **Programme starten (nur per USB)** only
+  saved tiles without a question, only while the PC is unlocked, always with a notice on the PC. Remove a device you
+  no longer trust on the PC. Details in the [threat model](security/THREAT_MODEL.md) (German).
+- The USB connection is checked with automated tests and simulated `adb` output; it has not been tried with a real
+  Android phone yet.
 
 ## Troubleshooting
 
@@ -276,6 +309,8 @@ Please note:
 | The iPhone does not pair | Use the Home Screen app and the short code, not the browser link. See [Pairing a device](#pairing-a-device). |
 | The phone goes dark | See [Keeping the screen awake](#keeping-the-screen-awake). |
 | The port is in use | Another program uses `47823`. EmberDeck names this and does not move to another port by itself; change the port under **Settings → Phone & tablet**. If the phone cannot reconnect afterwards, pair it again. |
+| USB: **Am Handy erlauben** (*Allow on the phone*) | The phone asks whether to allow USB debugging from this PC. Confirm it there (**Always allow**). Nothing shows up at all: use a data cable and check that USB debugging is on. |
+| USB: an `adb` of another version already runs | Another tool (for example Android Studio) runs its own `adb` server. Close it, or choose that tool's `adb` folder with **adb-Ordner wählen**. |
 
 Still stuck: **Settings → Report a problem** ([how it works](troubleshooting.md#reporting-a-problem)).
 
@@ -289,13 +324,14 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- Starting programs from the phone works only over USB (Android) or later with HTTPS, not over plain Wi-Fi.
+- Starting programs from the phone works only over USB (Android, with the level **Programme starten (nur per USB)**,
+  only saved tiles the PC starts without asking) or later with HTTPS, not over plain Wi-Fi.
 - Muting Discord works only on the PC.
 - Home Assistant from the phone: lights, switches, input switches, fans, covers and media players only; scripts and
   scenes only with your release; no locks, alarms or cameras.
 - Calendar, notes, photos and notifications are off for each device by default. Videos and web wallpapers are not
   shown on phones.
 - Needs iOS or iPadOS 17 (18.4 recommended) or Chrome 122 on Android 10.
-- `adb` is not included; wireless debugging is not supported.
+- `adb` is not included; wireless debugging is not supported. USB is not yet tried with a real Android phone.
 - Up to 16 connections at once. A phone can be paired with several PCs (stored separately per address).
 - Checked with automated tests; reports from real phones and tablets are welcome.

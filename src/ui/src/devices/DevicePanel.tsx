@@ -19,12 +19,13 @@ import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
 import { formLabel } from "./labels";
 import { HiddenWidgets } from "./HiddenWidgets";
 import { openPairing } from "./openDeviceCenter";
+import { connectionLabel, LaunchNote } from "./UsbSection";
 
 const tierNames: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
 const tierDetails: Record<RemoteTierName, string> = {
   view: msg("Zeigt das Dashboard und bedient nichts."),
   control: msg("Musik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen."),
-  launch: msg("Programme per Kachel starten (nur über USB oder HTTPS)."),
+  launch: msg("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung."),
 };
 const scopeLabels: Record<RemoteScopeName, string> = {
   system: msg("System"), media: msg("Medien"), weather: msg("Wetter"), games: msg("Spiele"), homeAssistant: msg("Smart Home"),
@@ -135,14 +136,14 @@ export function DevicePanel({ device, status, take, edit }: {
   const state = paused ? t("pausiert") : device.connected ? t("verbunden") : t("getrennt");
   const standby = shown.standby ?? defaultStandby;
   const setStandby = (change: Partial<typeof standby>) => changeLayout((l) => { l.standby = { ...(l.standby ?? defaultStandby), ...change }; });
-  const tiers: RemoteTierName[] = device.secure || device.tier === "launch" ? ["view", "control", "launch"] : ["view", "control"];
+  const tiers: RemoteTierName[] = ["view", "control", "launch"];
   const minutes = saverMinutes.includes(standby.saverMinutes) ? saverMinutes : [...saverMinutes, standby.saverMinutes].sort((a, b) => a - b);
   return <div className="device-panel">
     <header className="device-panel-head">
       <span className={`device-chip-icon dot${device.connected && !paused ? " connected" : ""}`} aria-hidden="true"><Icon size={22} /></span>
       <div>
         <h2>{device.name}</h2>
-        <p>{[formLabel(device.form), state, t(tierNames[device.tier] ?? tierNames.view)].join(" · ")}</p>
+        <p>{[formLabel(device.form), state, connectionLabel(device), t(tierNames[device.tier] ?? tierNames.view)].filter(Boolean).join(" · ")}</p>
       </div>
     </header>
     <NameField name={device.name} onSave={(name) => void setDevice({ name })} />
@@ -178,8 +179,9 @@ export function DevicePanel({ device, status, take, edit }: {
 
     <Section title={t("Rechte")}>
       <ChoiceList<RemoteTierName> label={t("Was das Gerät darf")} value={device.tier}
-        options={tiers.map((tier) => ({ value: tier, label: t(tierNames[tier]), detail: t(tierDetails[tier]) }))}
+        options={tiers.map((tier) => ({ value: tier, label: tier === "launch" ? t("Programme starten (nur per USB)") : t(tierNames[tier]), detail: t(tierDetails[tier]) }))}
         onChange={(tier) => { if (tier !== device.tier) void setDevice({ tier }); }} />
+      <LaunchNote device={device} />
       {device.tier !== "view" && <Toggle label={t("Home-Assistant-Skripte")} detail={t("Erlaubt Skripte und Szenen aus den Smart-Home-Kacheln.")}
         checked={device.haScripts} onChange={(haScripts) => void setDevice({ haScripts })} />}
     </Section>

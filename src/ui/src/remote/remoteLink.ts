@@ -2,6 +2,7 @@
 // identify): state of the transport, the pairing in progress and its compare code, what the PC said in `ready` (data
 // areas, unencrypted link) and when the link was last there. Built once at start (remoteMain.tsx) together with the
 // transport the bridge uses; React reads it through `subscribe`/`get`.
+import type { RemoteTierName } from "../commands";
 import type { HostTransport, TransportState } from "../transportTypes";
 import { clearCredentials, loadCredentials, saveCredentials } from "./credentials";
 import { createPreviewTransport } from "./previewTransport";
@@ -23,8 +24,10 @@ export interface LinkState {
   problem: "removed" | "refused" | null;
   /** Data areas of this device (null: not known). */
   scopes: readonly Scope[] | null;
-  /** False: the link is unencrypted (WLAN over HTTP). */
+  /** False: the link is unencrypted (WLAN over HTTP); true: USB (localhost). */
   secure: boolean | null;
+  /** The device's tier as the PC said in `ready` (null: not known). */
+  tier: RemoteTierName | null;
   /** The last time the link was there (ms since 1970), also from an earlier visit. */
   lastConnected: number | null;
   /** The link was open at least once since the page loaded. */
@@ -83,7 +86,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const credentials = loadCredentials();
   const s = store({
     role: "remote", state: credentials ? "connecting" : "unpaired", paired: !!credentials, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, identify: null,
+    scopes: null, secure: null, tier: null, lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
   const transport = socketTransport(options.url, credentials, {
@@ -98,7 +101,8 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused" });
     },
-    onReady: (info) => s.set({ scopes: parseScopes(info.scopes), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen() }),
+    onReady: (info) => s.set({ scopes: parseScopes(info.scopes), secure: typeof info.secure === "boolean" ? info.secure : null,
+      tier: (["view", "control", "launch"] as const).find((tier) => tier === info.tier) ?? null, everOpen: true, lastConnected: seen() }),
     onControl: (frame) => { if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } }); },
   });
   transport.onState((state) => {
@@ -133,7 +137,7 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
   const open = transport.ready();
   const s = store({
     role: "preview", state: open ? "open" : "closed", paired: true, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, lastConnected: null, everOpen: open, attemptsFailed: 0, identify: null,
+    scopes: null, secure: null, tier: null, lastConnected: null, everOpen: open, attemptsFailed: 0, identify: null,
   });
   transport.onMessage((data) => {
     const frame = data as { t?: unknown; scopes?: unknown } | null;

@@ -44,6 +44,11 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-discord { height: 100%; }
 /* Notes and lists on a device: readable, not editable. */
 .remote-readonly { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
+/* Shortcut tiles over USB (tier Launch): no "Alle" dialog on a device, the tiles scroll; a tile the PC starts only
+   itself says so calmly ("Nur am PC möglich."). */
+.app[data-role="device"] .shortcut-grid.quick-shortcuts.fill { overflow-y: auto; }
+.shortcut-button[data-refused] { flex-direction: column; gap: 2px; opacity: .75; }
+.shortcut-button > small { color: var(--muted); font-size: calc(11px * var(--font-scale)); }
 .grid-device-note { position: absolute; left: 50%; bottom: 6px; translate: -50% 0; z-index: 5; margin: 0; padding: 4px 12px; border-radius: 999px;
   background: #000a; color: #c9ced8; font-size: calc(12px * var(--font-scale)); white-space: nowrap; pointer-events: none; }
 

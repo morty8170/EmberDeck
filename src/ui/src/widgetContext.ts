@@ -13,6 +13,8 @@ export const WidgetIdContext = createContext<string | null>(null);
 /** Phone and tablet: decides per widget whether it is shown or a calm surface instead (children = the widget). */
 export type WidgetGate = ComponentType<{ widget: Widget; children: ReactNode }>;
 export const WidgetGateContext = createContext<WidgetGate | null>(null);
+/** Phone and tablet: the link is secure (USB) and the device has the tier Launch, so its tiles may start (the gate says). */
+export const DeviceLaunchContext = createContext(false);
 
 /** Around a widget's content (Grid.tsx): names the widget for its parts and lets a phone's gate stand in for it. */
 export function WidgetFrame({ widget, children }: { widget: Widget; children: ReactNode }) {

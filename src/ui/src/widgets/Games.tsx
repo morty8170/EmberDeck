@@ -1,13 +1,16 @@
 // Games: the game card (what you play, otherwise your library) and the cover it shares with the library dialog.
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Gamepad2, LayoutGrid, LoaderCircle, Plus, Star } from "lucide-react";
+import { call } from "../bridge";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { GamesLibraryDialog, useLaunch, useLibrary } from "../GamesLibrary";
 import { sortGames } from "../gameLibrary";
 import { coverCache } from "../artworkCache";
 import { locale, t } from "../i18n";
 import { hostRole } from "../transport";
+import { DeviceLaunchContext } from "../widgetContext";
 import { Empty } from "./Basics";
+import { useDeviceStart } from "./deviceStart";
 
 export type LibraryGame = { id: string; title: string; source: string; lastPlayed?: number | null };
 const playedAgo = (seconds: number) => {
@@ -44,13 +47,16 @@ export function GameLibrary() {
   useEffect(() => { const timer = setInterval(() => setStamp((n) => n + 1), 120_000); return () => clearInterval(timer); }, []);
   const favorites = profile.settings.games?.favorites ?? [];
   const games = all ? sortGames(all, "recent", favorites) : null;
+  // A phone or the preview only shows the library: editing it stays on the PC, and a game starts from a device only over
+  // USB with the tier Launch (the gate says so through DeviceLaunchContext; the host checks it again).
+  const device = hostRole() !== "panel";
+  const startable = useContext(DeviceLaunchContext) || !device;
+  const { refused, start } = useDeviceStart();
   const launch = async (game: LibraryGame) => {
     setStarting(game.id);
-    await launchGame(game);
+    if (device) await start(game.id, game.title, () => call("games.launch", { id: game.id })); else await launchGame(game);
     window.setTimeout(() => setStarting((current) => (current === game.id ? "" : current)), 5000);
   };
-  // A phone or the preview only shows the library: starting games and editing the library stay on the PC.
-  const device = hostRole() !== "panel";
   const dialog = open && !device && <GamesLibraryDialog onClose={() => setOpen(false)} />;
   if (games === null) return <Empty icon={LoaderCircle} title={t("Spiele werden gesucht …")} />;
   if (!games.length) return <><Empty icon={Gamepad2} title={t("Keine Spiele gefunden")} detail={t("Steam, Epic, GOG, EA app, Ubisoft Connect, Battle.net, Rockstar und von Windows erkannte Spiele werden automatisch gelesen.")} />
@@ -58,13 +64,13 @@ export function GameLibrary() {
   const tile = (game: LibraryGame) => <>
     <GameCover game={game} />
     <span className="game-tile-title">{favorites.includes(game.id) && <Star size={12} fill="currentColor" />}{game.title}</span>
-    <small>{starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
+    <small>{refused.has(game.id) ? t("Nur am PC möglich.") : starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
   </>;
   return <div className="game-library">
     <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small>
       {!device && <button className="text-button game-library-all" onClick={() => setOpen(true)}><LayoutGrid size={15} />{t("Bibliothek")}</button>}</div>
     <div className="game-grid">
-      {games.map((game) => device
+      {games.map((game) => !startable
         ? <div key={game.id} className={`game-tile ${favorites.includes(game.id) ? "favorite" : ""}`}>{tile(game)}</div>
         : <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""} ${favorites.includes(game.id) ? "favorite" : ""}`} onClick={() => void launch(game)} aria-label={t("{title} starten", { title: game.title })}>
           {tile(game)}</button>)}
