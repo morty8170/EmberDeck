@@ -162,6 +162,11 @@
 .root-error { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #0b0f17; color: #f3f5fa; }
 .root-error h1 { margin: 0; font-size: 22px; }
 .root-error p { margin: 0; max-width: 46ch; color: #bcb3bd; }
+/* A part that loads when first needed (lazyPart.tsx): a slow load shows the usual loading line, fading in; a file that
+   could not be loaded shows the notice above at its own height. */
+.part-loading { animation: part-loading-in .25s ease-out both; }
+@keyframes part-loading-in { from { opacity: 0; } }
+.part-failed { height: auto; }
 /* Approval dialog (approvalGuard.ts): approving buttons fill up while they arm, so a tap that was already on its way
    cannot approve. Declining works at once. */
 .app .approval-dialog .approval-arming[data-armed="false"] {

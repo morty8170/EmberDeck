@@ -41,7 +41,13 @@ import { ProblemReportPanel } from "../report/ProblemReportPanel";
 import { reportStartEvent } from "../report/launch";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
-import { RemoteSettings, RemoteUsageSettings } from "./RemoteSettings";
+import { lazyPart } from "../lazyPart";
+
+// "Handy & Tablet" and its switch at the top of "Anzeige & Geräte" load with the settings window, not with the start
+// (lazyPart.tsx); the window starts loading them as it opens.
+const remoteSettings = () => import("./RemoteSettings");
+const RemoteSettings = lazyPart(() => remoteSettings().then((m) => m.RemoteSettings));
+const RemoteUsageSettings = lazyPart(() => remoteSettings().then((m) => m.RemoteUsageSettings));
 
 /** Page name: typed into a local draft and saved once on leaving the field or Enter (one undo step, not one per key);
  *  an empty name becomes "Seite N" again. */
@@ -167,6 +173,7 @@ export function SettingsDialog({
   const current = compact ? tab : tab || "themes";
   // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
   const remote = useRemoteStatus(current === "display");
+  useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); }, []);
   const panelUsage = !remote.status || remote.status.usage === "panel";
   // "Problem melden" keeps the last steps in the interface; the section's own id only (report/breadcrumbs.ts).
   useEffect(() => { addBreadcrumb("settings", "section", current || "overview"); }, [current]);

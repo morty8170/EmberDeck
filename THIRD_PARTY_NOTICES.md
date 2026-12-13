@@ -9,6 +9,7 @@ the packages themselves and from [`licenses/`](licenses) in this repository).
 | Component | Version | Licence |
 | --- | --- | --- |
 | .NET runtime and Windows Desktop runtime (self-contained) | 10.0.x, see `global.json` | MIT, with the included third-party notices |
+| ASP.NET Core runtime (self-contained; Kestrel serves the optional phone and tablet display in the home network) | 10.0.x, see `global.json` | MIT, with the included third-party notices |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT |
 | GridStack | 14.1.1 | MIT |
 | @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.4.0 | MIT |

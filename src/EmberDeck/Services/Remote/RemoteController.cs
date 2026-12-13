@@ -1,0 +1,579 @@
+using System.Net.Sockets;
+
+namespace EmberDeck.Services.Remote;
+
+/// <summary>Why the server does not listen (RemoteStatus.reason, commands.ts).</summary>
+public static class RemoteReasons
+{
+    /// <summary>Usage "panel", or switched off (Notaus).</summary>
+    public const string Off = "off";
+    /// <summary>The network profile is not "Privat" (public, domain or unknown).</summary>
+    public const string PublicProfile = "publicProfile";
+    /// <summary>The address the server listened on went away or changed.</summary>
+    public const string AddressChanged = "addressChanged";
+    /// <summary>The firewall rule is missing (or the firewall cannot be read): the server does not bind.</summary>
+    public const string NoFirewallRule = "noFirewallRule";
+    public const string PortInUse = "portInUse";
+    public const string PortReserved = "portReserved";
+    /// <summary>No private LAN address on a real adapter (or not the chosen one).</summary>
+    public const string NoAddress = "noAddress";
+    /// <summary>The server could not start for another reason.</summary>
+    public const string NotAvailable = "notAvailable";
+}
+
+/// <summary>A change of a paired device from the settings or the device centre ("remote.device.set"): a field that is
+/// null stays as it is; <see cref="LayoutGiven"/> with <see cref="LayoutId"/> null removes the layout assignment.</summary>
+public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tier, RemoteScopes? Scopes, bool? HaScripts, bool LayoutGiven, string? LayoutId)
+{
+    /// <summary>The command's arguments, checked: a wrong type or value is an invalid request.</summary>
+    public static RemoteDeviceChange Read(JsonNode args)
+    {
+        var id = Arg.Str(args, "id");
+        if (!RemoteDeviceStore.ValidId(id)) throw Arg.Invalid("id");
+        var name = Arg.OptStr(args, "name");
+        if (name is { Length: > 200 }) throw Arg.Invalid("name");
+        var tier = Arg.OptStr(args, "tier") is { } text ? RemoteStatusView.ParseTier(text) ?? throw Arg.Invalid("tier") : (RemoteTier?)null;
+        var scopes = Field(args, "scopes") switch
+        {
+            null => (RemoteScopes?)null,
+            JsonArray list when list.Count <= 32 => RemoteStatusView.ParseScopes(list.Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null)) ?? throw Arg.Invalid("scopes"),
+            _ => throw Arg.Invalid("scopes"),
+        };
+        var haScripts = Field(args, "haScripts") is null ? (bool?)null : Arg.Bool(args, "haScripts");
+        var layoutGiven = args is JsonObject fields && fields.ContainsKey("layoutId");
+        var layoutId = Arg.OptStr(args, "layoutId");
+        if (layoutId != null && !(layoutId.Length is > 0 and <= 64 && layoutId.All(c => c is > ' ' and <= '~'))) throw Arg.Invalid("layoutId");
+        return new RemoteDeviceChange(id, name, tier, scopes, haScripts, layoutGiven, layoutId);
+    }
+
+    private static JsonNode? Field(JsonNode args, string field) => args is JsonObject fields ? fields[field] : throw Arg.Invalid(field);
+}
+
+/// <summary>
+/// The phone and tablet display on the PC (E6, E7, E14): starts and stops the local server by the usage, the switch
+/// (Notaus) and the network, answers the settings and the device centre, and changes paired devices. The server runs only
+/// with a usage that includes devices, switched on, on a private LAN address of a real adapter (the chosen one or the
+/// first one on a private network), on a network Windows calls "Privat", and with the firewall rule in place – it never
+/// binds without it (Windows would ask by itself). A network that becomes public or an address that goes away stops it
+/// within seconds, with the reason in the status; it starts again by itself once a private address is there again (after
+/// standby, for example), but never on a network that is not private. When it comes back on another address, the paired
+/// devices do not know it: the status says so (<see cref="RemoteStatus.AddressChangedAt"/>) until the next pairing.
+/// Copies with their own data folder get the firewall rule only through the button, under their own name. Start, stop and
+/// the network run one after the other on the thread pool; the device changes run on the host's UI thread (RemoteHub).
+/// No WPF.
+/// </summary>
+public sealed class RemoteController : IDisposable
+{
+    /// <summary>The same device connecting again within this time brings no new Windows notification.</summary>
+    public static readonly TimeSpan NoticeQuiet = TimeSpan.FromMinutes(10);
+
+    private readonly IRemoteServer? _server;
+    private readonly RemoteHub _hub;
+    private readonly RemoteDeviceStore _devices;
+    private readonly INetworkWatch _network;
+    private readonly IFirewallRule _firewall;
+    private readonly string _exe;
+    private readonly bool _isolated;
+    private readonly string _configPath;
+    private readonly Func<DateTimeOffset> _now;
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private readonly object _gate = new();
+    private RemoteConfig _config;
+    private string? _reason;
+    private bool? _rule;
+    private NetworkCategory _category;
+    private string? _boundInterface;
+    // The address of the last successful start and when the server came back on another one (paired devices know the old).
+    private System.Net.IPAddress? _lastAddress;
+    private DateTimeOffset? _addressChangedAt;
+    private readonly Dictionary<string, DateTimeOffset> _noticed = new(StringComparer.Ordinal);
+    private PairingOffer? _offer;
+    // Stopped for an update or the end of EmberDeck: nothing starts the server again until Restart or a change by hand.
+    private bool _halted;
+
+    /// <param name="server">The local server; null where it cannot run (status "notAvailable").</param>
+    /// <param name="exe">This EmberDeck.exe (the firewall rule names it).</param>
+    /// <param name="isolated">A copy with its own data folder: its firewall rule is "… (test copy)".</param>
+    /// <param name="configPath">remote.json (default: in the data folder).</param>
+    public RemoteController(IRemoteServer? server, RemoteHub hub, RemoteDeviceStore devices, INetworkWatch network, IFirewallRule firewall,
+        string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null)
+    {
+        _server = server;
+        _hub = hub ?? throw new ArgumentNullException(nameof(hub));
+        _devices = devices ?? throw new ArgumentNullException(nameof(devices));
+        _network = network ?? throw new ArgumentNullException(nameof(network));
+        _firewall = firewall ?? throw new ArgumentNullException(nameof(firewall));
+        _exe = exe ?? "";
+        _isolated = isolated;
+        _configPath = configPath ?? RemoteConfig.DefaultPath;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+        _config = RemoteConfig.Load(_configPath);
+        // Until Start: off, no server, or none yet (starting).
+        _reason = !UsageMode.ServerWanted(_config.Usage, _config.Enabled) ? RemoteReasons.Off : server == null ? RemoteReasons.NotAvailable : null;
+        _network.Changed += OnNetworkChanged;
+        if (_server != null) _server.SessionOpened += OnSessionOpened;
+    }
+
+    /// <summary>Something the status shows changed (any thread).</summary>
+    public event Action? Changed;
+
+    /// <summary>A device signed in: its stored name, for the notice on the PC (never logged). Any thread.</summary>
+    public event Action<string>? Connected;
+
+    /// <summary>The saved configuration as it applies now.</summary>
+    public RemoteConfig Config { get { lock (_gate) return _config; } }
+
+    public bool Listening => _server?.Listening == true;
+
+    /* ---------------- start and stop ---------------- */
+
+    /// <summary>EmberDeck started: the server starts if the usage, the switch and the network allow it.</summary>
+    public Task Start() => Turn(() =>
+    {
+        _halted = false;
+        return Reconcile();
+    });
+
+    /// <summary>The usage changes ("remote.usage"), saved in remote.json. Choosing phones and tablets after the panel alone
+    /// is the wish to use them: the server is switched on with it (between "devices" and "both" the switch stays as it is).
+    /// "panel" stops the server; paired devices stay (paused), with their layouts.</summary>
+    public Task ApplyUsage(RemoteUsage usage) => Turn(() =>
+    {
+        var config = Config;
+        var switchOn = config.Usage == RemoteUsage.Panel && usage != RemoteUsage.Panel;
+        Save(config with { Usage = usage, Enabled = switchOn || config.Enabled });
+        _halted = false;
+        return Reconcile();
+    });
+
+    /// <summary>"Handy &amp; Tablet" on or off (settings switch, notification area): off is the emergency stop.</summary>
+    public Task SetEnabled(bool enabled) => Turn(() =>
+    {
+        Save(Config with { Enabled = enabled });
+        _halted = false;
+        return Reconcile();
+    });
+
+    /// <summary>Stops the server (if it runs) and starts it again under the current conditions.</summary>
+    public Task Restart() => Turn(async () =>
+    {
+        _halted = false;
+        await StopServer("stopped", null).ConfigureAwait(false);
+        await Reconcile().ConfigureAwait(false);
+    });
+
+    /// <summary>"remote.configure": port, adapter (<paramref name="interfaceGiven"/>; null id = choose automatically),
+    /// "Mit Windows starten (unsichtbar im Infobereich)" and the switch. A new port or adapter restarts a running server.</summary>
+    public Task Configure(int? port, bool interfaceGiven, string? interfaceId, bool? startHidden, bool? enabled) => Turn(async () =>
+    {
+        var before = Config;
+        var next = before with
+        {
+            Port = port ?? before.Port,
+            InterfaceId = interfaceGiven ? interfaceId : before.InterfaceId,
+            StartHidden = startHidden ?? before.StartHidden,
+            Enabled = enabled ?? before.Enabled,
+        };
+        Save(next);
+        var moved = next.Port != before.Port || next.InterfaceId != before.InterfaceId;
+        if (next.Port != before.Port) lock (_gate) _rule = null; // the rule names the port: read again
+        if (moved && Listening) await StopServer("stopped", null).ConfigureAwait(false);
+        if (moved || next.Enabled != before.Enabled) { _halted = false; await Reconcile().ConfigureAwait(false); }
+        else Raise();
+    });
+
+    /// <summary>EmberDeck ends ("stopped") or installs an update ("update"): every device gets bye with the reason, the
+    /// server stops, and nothing starts it again until <see cref="Restart"/> (an update that did not happen).</summary>
+    public Task StopAsync(string reason) => Turn(async () =>
+    {
+        _halted = true;
+        _network.Watch(false);
+        await StopServer(reason, RemoteReasons.Off).ConfigureAwait(false);
+    });
+
+    /// <summary>Starts or stops so the server runs exactly when it should. Inside a turn.</summary>
+    private async Task Reconcile()
+    {
+        var config = Config;
+        var wanted = UsageMode.ServerWanted(config.Usage, config.Enabled) && !_halted;
+        _network.Watch(wanted);
+        if (!wanted)
+        {
+            await StopServer("stopped", RemoteReasons.Off).ConfigureAwait(false);
+            return;
+        }
+        if (_server == null)
+        {
+            Set(RemoteReasons.NotAvailable);
+            return;
+        }
+        if (_server.Listening) { Raise(); return; }
+        await StartServer(null).ConfigureAwait(false);
+    }
+
+    /// <summary>Chooses the address, checks the profile and the firewall rule, then starts. <paramref name="noAddress"/>:
+    /// the reason when there is no address (after an address change it stays "addressChanged").</summary>
+    private async Task StartServer(string? noAddress)
+    {
+        var config = Config;
+        var lan = _network.LanAddresses();
+        (string Id, string Name, System.Net.IPAddress Address) chosen;
+        NetworkCategory category;
+        if (config.InterfaceId is { } id)
+        {
+            chosen = lan.FirstOrDefault(a => a.Id == id);
+            category = chosen.Address is null ? NetworkCategory.Unknown : _network.CategoryFor(chosen.Address);
+        }
+        else
+        {
+            // Chosen automatically: the first address on a private network (a public one beside it is never used), else
+            // the first, to say why.
+            var rated = lan.Select(a => (Lan: a, Category: _network.CategoryFor(a.Address))).ToList();
+            var pick = rated.FindIndex(a => a.Category == NetworkCategory.Private);
+            if (pick < 0 && rated.Count > 0) pick = 0;
+            (chosen, category) = pick >= 0 ? rated[pick] : (default, NetworkCategory.Unknown);
+        }
+        if (chosen.Address is null)
+        {
+            Set(noAddress ?? RemoteReasons.NoAddress, NetworkCategory.Unknown);
+            return;
+        }
+        if (category != NetworkCategory.Private)
+        {
+            Set(RemoteReasons.PublicProfile, category);
+            return;
+        }
+        var rule = _firewall.Check(config.Port, _exe);
+        lock (_gate) _rule = rule;
+        if (rule != true)
+        {
+            Set(RemoteReasons.NoFirewallRule, category);
+            return;
+        }
+        RemoteStartResult result;
+        try { result = await _server!.StartAsync(new RemoteBinding(chosen.Address, config.Port, false)).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Error("remote-start", ex);
+            Set(RemoteReasons.NotAvailable, category);
+            return;
+        }
+        if (result == RemoteStartResult.Ok)
+        {
+            lock (_gate)
+            {
+                _boundInterface = chosen.Id;
+                // Back on another address than last time: the paired devices still look for the old one. The same
+                // address (after standby) changes nothing.
+                if (_lastAddress != null && !_lastAddress.Equals(chosen.Address)) _addressChangedAt = _now();
+                _lastAddress = chosen.Address;
+            }
+        }
+        else Log.Info("remote", "start: " + result);
+        Set(result switch
+        {
+            RemoteStartResult.Ok => null,
+            RemoteStartResult.PortInUse => RemoteReasons.PortInUse,
+            RemoteStartResult.PortReserved => RemoteReasons.PortReserved,
+            RemoteStartResult.NoFirewallRule => RemoteReasons.NoFirewallRule,
+            _ => RemoteReasons.PublicProfile,
+        }, category);
+    }
+
+    /// <summary>Stops a running server (bye with <paramref name="bye"/>: "update" or "stopped") and ends an open pairing
+    /// window. Inside a turn.</summary>
+    private async Task StopServer(string bye, string? reason, NetworkCategory? category = null)
+    {
+        if (_server?.Listening == true)
+        {
+            _server.Pairing.Cancel();
+            try { await _server.StopAsync(bye).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-stop", ex); }
+        }
+        lock (_gate)
+        {
+            _offer = null;
+            _boundInterface = null;
+        }
+        Set(reason, category);
+    }
+
+    /* ---------------- network ---------------- */
+
+    private void OnNetworkChanged() => NetworkChanged().Forget("remote-network");
+
+    /// <summary>An address or a network profile changed: a running server whose address went away or changed, or whose
+    /// network is no longer private, stops with the reason; a server that waits starts once the conditions hold
+    /// (never on a network that is not private).</summary>
+    internal Task NetworkChanged() => Turn(async () =>
+    {
+        var config = Config;
+        if (_halted || _server == null || !UsageMode.ServerWanted(config.Usage, config.Enabled)) return;
+        if (_server.Listening)
+        {
+            if (_server.Binding is not { } binding) return;
+            string? bound;
+            lock (_gate) bound = _boundInterface;
+            var lan = _network.LanAddresses();
+            if (!lan.Any(a => a.Id == bound && a.Address.Equals(binding.Address)))
+            {
+                Log.Info("remote", "stop: address changed");
+                await StopServer("stopped", RemoteReasons.AddressChanged).ConfigureAwait(false);
+                await StartServer(RemoteReasons.AddressChanged).ConfigureAwait(false);
+                return;
+            }
+            var category = _network.CategoryFor(binding.Address);
+            if (category != NetworkCategory.Private)
+            {
+                Log.Info("remote", "stop: network not private");
+                await StopServer("stopped", RemoteReasons.PublicProfile, category).ConfigureAwait(false);
+                // Chosen automatically, another adapter may still be on a private network; else the reason stays.
+                await StartServer(null).ConfigureAwait(false);
+            }
+            return;
+        }
+        string? reason;
+        lock (_gate) reason = _reason;
+        await StartServer(reason == RemoteReasons.AddressChanged ? reason : null).ConfigureAwait(false);
+    });
+
+    /* ---------------- firewall ---------------- */
+
+    /// <summary>"Freigeben": adds the firewall rule (Windows asks first) and starts the server when it may run.</summary>
+    public async Task AddFirewallRule()
+    {
+        var config = Config;
+        // Not on the caller's thread: starting an elevated process waits for the Windows confirmation.
+        var added = await Task.Run(() => _firewall.AddAsync(config.Port, _exe, _isolated));
+        await Turn(async () =>
+        {
+            lock (_gate) _rule = _firewall.Check(Config.Port, _exe);
+            if (added) await Reconcile().ConfigureAwait(false);
+            else Raise();
+        });
+    }
+
+    /// <summary>Removes this copy's firewall rule (Windows asks first); a running server stops.</summary>
+    public async Task RemoveFirewallRule()
+    {
+        var config = Config;
+        await Task.Run(() => _firewall.RemoveAsync(config.Port, _exe, _isolated));
+        await Turn(async () =>
+        {
+            var rule = _firewall.Check(Config.Port, _exe);
+            lock (_gate) _rule = rule;
+            if (rule != true && Listening) await StopServer("stopped", RemoteReasons.NoFirewallRule).ConfigureAwait(false);
+            else Raise();
+        });
+    }
+
+    /* ---------------- pairing ---------------- */
+
+    /// <summary>Opens the pairing window of the running server ("remote.pair.start"); the status then carries it.</summary>
+    public RemoteStatus StartPairing()
+    {
+        if (_server is not { Listening: true }) throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.");
+        var offer = _server.Pairing.Start(_now());
+        lock (_gate)
+        {
+            _offer = offer;
+            _addressChangedAt = null; // pairing again is the answer to a new address
+        }
+        Raise();
+        return Status();
+    }
+
+    /// <summary>How long after an allowed pairing the status waits for the server to store the device.</summary>
+    internal static readonly TimeSpan StoreWait = TimeSpan.FromSeconds(3);
+
+    /// <summary>The person allowed a pairing (RemotePairPrompt): a hint about a new address is answered. The server stores
+    /// the device only after this answer, so the status goes out again once the device list has it (or after
+    /// <see cref="StoreWait"/>, when the server did not store it).</summary>
+    public void PairingConfirmed()
+    {
+        lock (_gate) _addressChangedAt = null;
+        var known = DeviceIds();
+        Raise();
+        RaiseWhenStoredAsync(known).Forget("remote-paired");
+    }
+
+    private async Task RaiseWhenStoredAsync(HashSet<string> known)
+    {
+        var waited = TimeSpan.Zero;
+        var step = TimeSpan.FromMilliseconds(100);
+        while (waited < StoreWait)
+        {
+            await Task.Delay(step).ConfigureAwait(false);
+            waited += step;
+            if (DeviceIds().Any(id => !known.Contains(id))) break;
+        }
+        Raise();
+    }
+
+    /// <summary>The ids of the paired devices; none while the list cannot be read.</summary>
+    private HashSet<string> DeviceIds()
+    {
+        try { return _devices.All.Select(d => d.Id).ToHashSet(StringComparer.Ordinal); }
+        catch (InvalidOperationException) { return []; }
+    }
+
+    /// <summary>Ends the pairing window ("remote.pair.cancel").</summary>
+    public void CancelPairing()
+    {
+        // A server that does not listen has no open window (stopping closed it).
+        if (_server?.Listening == true) _server.Pairing.Cancel();
+        lock (_gate) _offer = null;
+        Raise();
+    }
+
+    /// <summary>The address a phone opens: the server's address and port, the QR secret in the fragment (never sent to
+    /// the server).</summary>
+    internal static string PairUrl(RemoteBinding binding, string secret)
+    {
+        var host = binding.Address.AddressFamily == AddressFamily.InterNetworkV6 ? "[" + binding.Address + "]" : binding.Address.ToString();
+        return "http://" + host + ":" + binding.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/#pair=" + secret;
+    }
+
+    /* ---------------- devices (UI thread) ---------------- */
+
+    /// <summary>
+    /// Changes a paired device ("remote.device.set"). Its live sessions never keep old rights: when its tier, data areas,
+    /// Home Assistant scripts or name change, they are closed at once (they hold no lease any more and run no further
+    /// command) and the device signs in again with the stored record within about a second; a new layout alone reaches
+    /// them directly (RemoteHub.Reassign).
+    /// </summary>
+    public void SetDevice(RemoteDeviceChange change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var old = _devices.Find(change.Id) ?? throw NotPaired();
+        var next = old with
+        {
+            Name = change.Name ?? old.Name,
+            Tier = change.Tier ?? old.Tier,
+            Scopes = change.Scopes ?? old.Scopes,
+            HaScripts = change.HaScripts ?? old.HaScripts,
+            LayoutId = change.LayoutGiven ? change.LayoutId : old.LayoutId,
+        };
+        if (!_devices.Update(next)) throw NotPaired();
+        var stored = _devices.Find(change.Id) ?? next;
+        var signInAgain = stored.Name != old.Name || stored.Tier != old.Tier || stored.Scopes != old.Scopes || stored.HaScripts != old.HaScripts;
+        if (signInAgain)
+            foreach (var session in _hub.Sessions.Where(s => s.Device.Id == change.Id).ToList()) _hub.Remove(session);
+        else if (stored.LayoutId != old.LayoutId) _hub.Reassign(change.Id, stored.LayoutId);
+        Raise();
+    }
+
+    /// <summary>"Identifizieren": the device shows its name large for a few seconds.</summary>
+    public void Identify(string id)
+    {
+        if (!_hub.Identify(id)) throw new InvalidOperationException("Das Gerät ist gerade nicht verbunden.");
+    }
+
+    /// <summary>Forgets a device ("remote.device.remove"): its key is gone and its live sessions are revoked (bye
+    /// "revoked", close 4403).</summary>
+    public void RemoveDevice(string id)
+    {
+        if (!RemoteDeviceStore.ValidId(id)) throw Arg.Invalid("id");
+        _devices.Remove(id);
+        _hub.Revoke(id);
+        Raise();
+    }
+
+    /// <summary>Forgets every device and revokes every live session ("remote.device.removeAll").</summary>
+    public void RemoveAllDevices()
+    {
+        _devices.RemoveAll();
+        foreach (var id in _hub.Sessions.Select(s => s.Device.Id).Distinct(StringComparer.Ordinal).ToList()) _hub.Revoke(id);
+        Raise();
+    }
+
+    private static InvalidOperationException NotPaired() => new("Dieses Gerät ist nicht mehr gekoppelt.");
+
+    /* ---------------- status ---------------- */
+
+    /// <summary>The status for the settings and the device centre (commands.ts: RemoteStatus).</summary>
+    public RemoteStatus Status()
+    {
+        RemoteConfig config;
+        string? reason;
+        bool? rule;
+        NetworkCategory category;
+        PairingOffer? offer;
+        DateTimeOffset? addressChangedAt;
+        lock (_gate) (config, reason, rule, category, offer, addressChangedAt) = (_config, _reason, _rule, _category, _offer, _addressChangedAt);
+        var binding = _server is { Listening: true } server ? server.Binding : null;
+        var pairing = offer != null && binding != null && _server!.Pairing.IsOpen(_now())
+            ? new RemotePairingInfo(PairUrl(binding, offer.QrSecretB64), offer.ManualCode, offer.Expires, offer.ManualExpires)
+            : null;
+        var sessions = _hub.Sessions;
+        var devices = _devices.All.Select(d =>
+        {
+            var own = sessions.Where(s => s.Device.Id == d.Id).ToList();
+            return RemoteStatusView.Info(d, own.Count > 0, own.Any(s => s.Secure));
+        }).ToArray();
+        var interfaces = _network.LanAddresses().Select(a => new RemoteInterfaceInfo(a.Id, a.Name, a.Address.ToString())).ToArray();
+        return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,
+            config.InterfaceId, binding != null ? null : reason, RemoteStatusView.FirewallText(rule), RemoteStatusView.CategoryText(category), _isolated,
+            config.StartHidden, pairing, devices, interfaces, addressChangedAt);
+    }
+
+    /// <summary>"port": a whole number within 1024–65535, checked before it is cast (null when not given).</summary>
+    public static int? ParsePort(JsonNode args) =>
+        Arg.OptNumber(args, "port") is not { } port ? null
+        : double.IsInteger(port) && port >= RemoteConfig.MinPort && port <= RemoteConfig.MaxPort ? (int)port
+        : throw Arg.Invalid("port");
+
+    /* ---------------- helpers ---------------- */
+
+    private void Save(RemoteConfig config)
+    {
+        config.Save(_configPath);
+        lock (_gate) _config = config;
+    }
+
+    private void Set(string? reason, NetworkCategory? category = null)
+    {
+        lock (_gate)
+        {
+            _reason = reason;
+            if (category is { } known) _category = known;
+        }
+        Raise();
+    }
+
+    private void Raise()
+    {
+        try { Changed?.Invoke(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-changed", ex); }
+    }
+
+    /// <summary>A device signed in: one Windows notification, not again for the same device within
+    /// <see cref="NoticeQuiet"/> (a phone that wakes up every few minutes, a flaky WLAN).</summary>
+    private void OnSessionOpened(string name)
+    {
+        var now = _now();
+        lock (_gate)
+        {
+            if (_noticed.TryGetValue(name, out var last) && now - last < NoticeQuiet && now >= last) return;
+            _noticed[name] = now;
+        }
+        try { Connected?.Invoke(name); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-connected", ex); }
+    }
+
+    /// <summary>One start, stop or network change at a time, on the thread pool (the firewall and the network are read
+    /// through COM and may take a moment).</summary>
+    private async Task Turn(Func<Task> body)
+    {
+        await _turn.WaitAsync().ConfigureAwait(false);
+        try { await Task.Run(body).ConfigureAwait(false); }
+        finally { _turn.Release(); }
+    }
+
+    public void Dispose()
+    {
+        _network.Changed -= OnNetworkChanged;
+        if (_server != null) _server.SessionOpened -= OnSessionOpened;
+        _network.Watch(false);
+    }
+}

@@ -17,7 +17,7 @@ function sources(dir: string): string[] {
     return e.name.endsWith(".cs") ? [join(dir, e.name)] : [];
   });
 }
-const thrown = /new (?:InvalidOperationException|InvalidDataException|UnauthorizedAccessException|ArgumentException|IOException|TimeoutException|HttpRequestException|NotSupportedException)\(\s*"((?:[^"\\]|\\.)*)"\s*\)/g;
+const thrown = /new (?:InvalidOperationException|InvalidDataException|UnauthorizedAccessException|ArgumentException|IOException|TimeoutException|HttpRequestException|NotSupportedException|RemoteRefused)\(\s*"((?:[^"\\]|\\.)*)"\s*\)/g;
 // Internal texts that never reach the interface (log only, or before the window exists).
 const internal = new Set([
   "discord-ipc pipe of another account",

@@ -27,6 +27,11 @@
 .setup.finishing .setup-body, .setup.finishing .setup-actions { animation: setup-out .7s ease-in .25s both; }
 @keyframes setup-in { from { opacity: 0; } }
 @keyframes setup-out { to { opacity: 0; transform: translateY(-8px); } }
+/* The setup's layer while Setup.tsx loads (App.tsx, lazyPart.tsx): it covers the dashboard at once, unseen for the
+   first moment of the load; a slow load shows the loading line, a missing file its notice. */
+.setup.setup-pending { place-items: center; }
+.setup.setup-pending.waiting { opacity: 0; animation: none; }
+.setup-pending .part-failed { max-width: 52ch; }
 
 .setup-body { display: grid; grid-template-columns: minmax(280px, .78fr) minmax(0, 1.9fr); gap: clamp(16px, 2.6vw, 44px); min-height: 0; animation: step-in .3s cubic-bezier(.2, .8, .2, 1); }
 @keyframes step-in { from { opacity: 0; transform: translateX(14px); } }

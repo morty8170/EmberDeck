@@ -37,7 +37,7 @@ async function renderApp(usage: RemoteStatus["usage"]) {
   profile.settings.autoMode = false;
   fakeDeck.reset({ profile });
   status = { usage, enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok", category: "private",
-    isolated: false, startHidden: false, pairing: null, devices: [device], interfaces: [] };
+    isolated: false, startHidden: false, pairing: null, devices: [device], interfaces: [], interfaceId: null, addressChangedAt: null };
   fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "remote.status" ? status : undefined));
   const shown = await render(<App />);
   await settle();

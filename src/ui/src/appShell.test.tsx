@@ -1,5 +1,6 @@
 // Component tests of the app shell (happy-dom, no host): the dock keeps a name for every button, quitting asks first
-// like the PC actions, and the hint cards are announced regions instead of focus-less dialogs. The DeckContext hooks
+// like the PC actions, the first-run setup covers the dashboard while its file loads, and the hint cards are announced
+// regions instead of focus-less dialogs. The DeckContext hooks
 // read a fake, so the WebView bridge is never reached. Profiles and versions are invented.
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -30,6 +31,7 @@ const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterato
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
 import App from "./App";
+import { partsLoading } from "./lazyPart";
 import { defaultProfile } from "./profile";
 
 let container: HTMLDivElement;
@@ -130,6 +132,21 @@ describe("reduced motion by default", () => {
     expect(workspace.dataset.view).toBe("standby");
     // The minute pixel shift is burn-in care, not decoration: it only stops gliding with reduced motion (CSS).
     expect(workspace.style.getPropertyValue("--shift-x")).toMatch(/^-?\d+px$/);
+  });
+});
+
+describe("first-run setup", () => {
+  it("covers the dashboard from the first moment and shows the setup once its file has loaded", async () => {
+    (deck.value.profile as Profile).settings.onboarding = { step: "welcome" };
+    await render(<App />);
+    // The setup loads when it is needed (lazyPart.tsx); its layer is there at once and the dashboard behind is inert.
+    expect(document.querySelector('.setup[role="dialog"]')?.getAttribute("aria-label")).toBe("Einrichtung von EmberDeck");
+    expect(document.querySelector(".setup-pending.waiting")).not.toBeNull();
+    expect(document.querySelector(".workspace")!.hasAttribute("inert")).toBe(true);
+    for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
+    expect(document.querySelector(".setup-pending")).toBeNull();
+    expect(document.querySelector(".setup .setup-frame h1")?.textContent).toBeTruthy();
+    expect(document.querySelectorAll(".setup")).toHaveLength(1);
   });
 });
 

@@ -8,10 +8,17 @@ public sealed record RemoteDeviceInfo(
 /// <summary>A running pairing offer: the address to open, the code, and when each expires.</summary>
 public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset Expires, DateTimeOffset ManualExpires);
 
-/// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).</summary>
+/// <summary>A network adapter with a private LAN address the server could listen on ("Schnittstelle").</summary>
+public sealed record RemoteInterfaceInfo(string Id, string Name, string Address);
+
+/// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).
+/// <paramref name="InterfaceId"/> is the adapter chosen in remote.json (null = automatically);
+/// <paramref name="AddressChangedAt"/> is when the server came back on another address than before (the paired devices
+/// still look for the old one), null again after the next pairing.</summary>
 public sealed record RemoteStatus(
-    string Usage, bool Enabled, bool Listening, string? Address, int Port, string? Reason, string Firewall, string Category,
-    bool Isolated, bool StartHidden, RemotePairingInfo? Pairing, RemoteDeviceInfo[] Devices);
+    string Usage, bool Enabled, bool Listening, string? Address, int Port, string? InterfaceId, string? Reason, string Firewall, string Category,
+    bool Isolated, bool StartHidden, RemotePairingInfo? Pairing, RemoteDeviceInfo[] Devices, RemoteInterfaceInfo[] Interfaces,
+    DateTimeOffset? AddressChangedAt = null);
 
 /// <summary>Builds the status for the interface from the configuration and the paired devices.</summary>
 public static class RemoteStatusView
@@ -31,7 +38,29 @@ public static class RemoteStatusView
         _ => "view",
     };
 
+    /// <summary>The tier for "view", "control" or "launch"; anything else is none (null).</summary>
+    public static RemoteTier? ParseTier(string? text) => text switch
+    {
+        "view" => RemoteTier.View,
+        "control" => RemoteTier.Control,
+        "launch" => RemoteTier.Launch,
+        _ => null,
+    };
+
     public static string[] ScopeTexts(RemoteScopes scopes) => [.. ScopeNames.Where(s => scopes.HasFlag(s.Flag)).Select(s => s.Name)];
+
+    /// <summary>The data areas named in <paramref name="names"/>; null when one of them is not a data area.</summary>
+    public static RemoteScopes? ParseScopes(IEnumerable<string?> names)
+    {
+        var scopes = RemoteScopes.None;
+        foreach (var name in names)
+        {
+            var match = ScopeNames.FirstOrDefault(s => s.Name == name);
+            if (match.Name == null) return null;
+            scopes |= match.Flag;
+        }
+        return scopes;
+    }
 
     public static RemoteDeviceInfo Info(RemoteDevice device, bool connected = false, bool secure = false) => new(
         device.Id, device.Name, device.Form, TierText(device.Tier), ScopeTexts(device.Scopes), device.HaScripts, device.LayoutId,
@@ -39,6 +68,23 @@ public static class RemoteStatusView
 
     /// <summary>The status while no server runs: not listening, reason "notAvailable".</summary>
     public static RemoteStatus Unavailable(RemoteConfig config, IEnumerable<RemoteDevice> devices, bool isolated) => new(
-        RemoteConfig.UsageText(config.Usage), false, false, null, config.Port, "notAvailable", "unknown", "unknown",
-        isolated, config.StartHidden, null, [.. devices.Select(d => Info(d))]);
+        RemoteConfig.UsageText(config.Usage), false, false, null, config.Port, config.InterfaceId, "notAvailable", "unknown", "unknown",
+        isolated, config.StartHidden, null, [.. devices.Select(d => Info(d))], []);
+
+    /// <summary>"private", "public", "domain" or "unknown".</summary>
+    public static string CategoryText(NetworkCategory category) => category switch
+    {
+        NetworkCategory.Private => "private",
+        NetworkCategory.Public => "public",
+        NetworkCategory.Domain => "domain",
+        _ => "unknown",
+    };
+
+    /// <summary>"ok", "missing" or "unknown" (not read yet, or the firewall could not be read).</summary>
+    public static string FirewallText(bool? rule) => rule switch
+    {
+        true => "ok",
+        false => "missing",
+        null => "unknown",
+    };
 }

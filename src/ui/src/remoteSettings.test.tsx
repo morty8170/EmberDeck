@@ -33,7 +33,8 @@ const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
 });
 const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
   usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok",
-  category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [], ...over,
+  category: "private", isolated: false, startHidden: true, pairing: null, devices: [], interfaces: [], interfaceId: null,
+  addressChangedAt: null, ...over,
 });
 
 /** The stand-in host: one status, changed by the remote.* commands as the real host would (contract in commands.ts). */

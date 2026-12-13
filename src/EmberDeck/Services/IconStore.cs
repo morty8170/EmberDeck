@@ -74,6 +74,13 @@ public sealed class IconStore
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { Log.Error("icon-serve", ex); }
     }
 
+    /// <summary>A kept icon (PNG) by its key (the part after the host), for the phone display's picture path; null when not
+    /// kept.</summary>
+    internal byte[]? ByKey(string key)
+    {
+        lock (_gate) return _icons.TryGetValue(key, out var png) ? png : null;
+    }
+
     /// <summary>For tests: whether an address points at a kept icon.</summary>
     internal bool Contains(string address) => Find(address) != null;
 }

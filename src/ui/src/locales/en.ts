@@ -1347,6 +1347,7 @@ export const en: Record<string, string> = {
   "Die Oberfläche hat einen Fehler": "The interface ran into an error",
   "Deine Einstellungen sind gespeichert. Neu laden holt alles vom Windows-Teil zurück.": "Your settings are saved. Loading again brings everything back from the Windows part.",
   "Neu laden": "Load again",
+  "Dieser Teil von EmberDeck konnte nicht geladen werden. Starte EmberDeck neu; hilft das nicht, installiere es erneut.": "This part of EmberDeck could not be loaded. Restart EmberDeck; if that does not help, install it again.",
   "Bilder nicht lesbar": "Pictures cannot be read",
   "Neu einlesen": "Read again",
   "„{name}“ ist gerade nicht erreichbar, etwa ein getrenntes Laufwerk, oder die Bilder sind beschädigt. Neuer Versuch in 5 Minuten.": "\"{name}\" cannot be reached right now, for example a disconnected drive, or the pictures are damaged. Trying again in 5 minutes.",

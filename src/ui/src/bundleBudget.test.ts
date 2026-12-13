@@ -22,6 +22,20 @@ describe("start budget", () => {
     expect(startBytes(built)).toEqual({ js: 1300, css: 200, files: ["assets/index.js", "assets/vendor.js", "assets/index.css"] });
   });
 
+  it("leaves out the panel's parts that load later, also when they import the start bundle back (as Vite writes them)", () => {
+    // lazyPart.tsx: the panel's entry names the setup only as a dynamic import; the setup's chunk imports the entry
+    // (React, i18n) and a library only it uses. Neither counts at the panel's start.
+    const built = bundle(
+      { ...chunk("assets/index-AbCd1234.js", 1000, ["assets/shared-Vendor12.js"], true), name: "index", dynamicImports: ["assets/shared-Setup123.js"] } as BuiltFile,
+      chunk("assets/shared-Vendor12.js", 300),
+      chunk("assets/shared-Setup123.js", 5000, ["assets/index-AbCd1234.js", "assets/shared-Qr123456.js"]),
+      chunk("assets/shared-Qr123456.js", 700),
+      asset("assets/index-AbCd1234.css", 200),
+    );
+    expect(startBytes(built, "index")).toEqual({ js: 1300, css: 200, files: ["assets/index-AbCd1234.js", "assets/shared-Vendor12.js", "assets/index-AbCd1234.css"] });
+    expect(entryProblems(built)).toEqual([]);
+  });
+
   it("counts UTF-8 bytes, not characters", () => {
     expect(startBytes(bundle({ type: "chunk", fileName: "a.js", code: "ä€", isEntry: true, imports: [] })).js).toBe(5);
   });
