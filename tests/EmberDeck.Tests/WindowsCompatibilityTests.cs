@@ -83,9 +83,10 @@ public sealed class WindowsCompatibilityTests
     /// high scaling) are covered completely in full screen.</summary>
     [Theory]
     // Portrait narrower than 800 (kept below the test machine's largest window size, which a test process without
-    // per-monitor scaling sees reduced) and a bar panel lower than 480.
-    [InlineData(600, 700)]
-    [InlineData(1280, 400)]
+    // per-monitor scaling sees reduced) and a bar panel lower than 480. A size this session's desktop cannot hold at all
+    // (the GitHub runner's 1024 × 768) is skipped with the reason (PanelSize); on a real desktop both run.
+    [PanelSize(600, 700)]
+    [PanelSize(1280, 400)]
     public void FullScreenCoversPanelsBelowTheWindowMinimum(int width, int height)
     {
         RunSta(() =>
@@ -94,7 +95,7 @@ public sealed class WindowsCompatibilityTests
             var handle = new WindowInteropHelper(window).EnsureHandle();
             var panel = new MonitorInfo("panel", @"\\.\DISPLAY9", false, 0, 0, width, height);
             MonitorService.Place(window, panel);
-            Assert.True(MonitorService.Fits(handle, panel), $"the window must cover the panel exactly, is {window.ActualWidth} × {window.ActualHeight}, max track {System.Windows.Forms.SystemInformation.MaxWindowTrackSize}");
+            Assert.True(MonitorService.Fits(handle, panel), $"the window must cover the panel exactly, max track {System.Windows.Forms.SystemInformation.MaxWindowTrackSize} (system DPI aware {PanelSizeAttribute.LargestWindow()})");
             window.Close();
         });
     }
