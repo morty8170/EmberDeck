@@ -8,9 +8,14 @@
 // One preview at a time: every preview shares the host's lease holder "preview", so a second one would replace the
 // first one's Home Assistant set and end its leases when it closes. The host also gives back the preview's leases when
 // the page starts again ("init").
+// While the device centre edits an own layout in the preview (task 19b), the page gets `{t:"edit"}` and sends its edits
+// back (remote/previewEdit.ts); they are passed on only then, only from that frame, and only in their known shapes. The
+// device centre checks them against the layout (onEdit); a refused arrangement sends the profile again, so the page's
+// grid goes back to what is saved.
 import type { AppInfo } from "../DeckContext";
 import type { Command, InitResult } from "../commands";
 import { msg } from "../i18n";
+import { parseEditEvent, type PreviewEditEvent, type PreviewEditState } from "../remote/previewEdit";
 import type { Insets } from "../shell/useSwipes";
 import type { SnapshotStore } from "../snapshotStore";
 import type { Profile, Snapshot } from "../types";
@@ -64,6 +69,9 @@ export function previewProfile(profile: Profile, layoutId: string | null): Profi
   return { ...profile, deviceLayouts: layout ? [layout] : [] };
 }
 
+/** Editing in the preview: on or off, and the page the device centre wants shown (a new `seq` asks again). */
+export type { PreviewEditState };
+
 export interface PreviewConfig {
   profile: Profile;
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
@@ -71,6 +79,8 @@ export interface PreviewConfig {
   scopes: readonly PreviewScope[];
   version: string;
   app: AppInfo | null;
+  /** Missing: not editing. */
+  edit?: PreviewEditState;
   /** The safe area of the frame drawn around the page (bezel.ts): the page keeps its content clear of the drawn camera
    * cut-out and bars ({t:"insets"}, remote/previewInsets.ts). None: no frame. */
   insets?: Insets;
@@ -88,6 +98,9 @@ export interface PreviewHostDeps {
   onSpectrum(listener: (bands: number[]) => void): () => void;
   /** The page asked for its start ("init") and got it: it is there and about to draw (the frame shows a calm surface until then). */
   onStarted?(): void;
+  /** An edit of the page while editing is on; true when the device centre took it (an arrangement it refuses brings
+   * the profile to the page again). */
+  onEdit?(event: PreviewEditEvent): boolean;
 }
 export interface PreviewHost {
   /** Another layout, other data areas or a changed profile: the frame gets the new profile and, for other areas, the
@@ -123,9 +136,18 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
     else if (method === "ha.watch") held.ha = Array.isArray(args.entities) && args.entities.length > 0;
   };
 
+  // Same shape as the host sends a device (RemoteSession: the projected profile and the id of its layout).
+  const postProfile = () => post({ event: "profile", data: { profile: previewProfile(config.profile, config.layoutId), layout: config.layoutId } });
+  const editFrame = (edit: PreviewEditState) => ({ t: "edit", on: edit.on, ...(edit.page ? { page: edit.page.index } : {}) });
+
   const onMessage = (event: MessageEvent) => {
     const frame = deps.target();
-    if (disposed || !frame || event.source !== frame || event.origin !== PREVIEW_ORIGIN || !isRequest(event.data)) return;
+    if (disposed || !frame || event.source !== frame || event.origin !== PREVIEW_ORIGIN) return;
+    if (!isRequest(event.data)) {
+      const edit = config.edit?.on ? parseEditEvent(event.data) : null;
+      if (edit && deps.onEdit?.(edit) === false && edit.t === "layout") postProfile();
+      return;
+    }
     const { id, method } = event.data;
     if (method === "init") {
       sent = cut();
@@ -140,6 +162,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       reply(id, result);
       // The page says "Für dieses Gerät nicht freigegeben" for widgets of areas that are off (remote/remoteLink.ts).
       post({ t: "scopes", scopes: config.scopes });
+      // A page that starts again while editing is on (a reload of the frame) edits right away.
+      if (config.edit?.on) post(editFrame(config.edit));
       deps.onStarted?.();
       return;
     }
@@ -174,10 +198,12 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       const before = config;
       config = next;
       if (!started || disposed) return;
-      // Same shape as the host sends a device (RemoteSession: the projected profile and the id of its layout).
-      if (next.profile !== before.profile || next.layoutId !== before.layoutId) post({ event: "profile", data: { profile: previewProfile(next.profile, next.layoutId), layout: next.layoutId } });
+      if (next.profile !== before.profile || next.layoutId !== before.layoutId) postProfile();
       if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post({ t: "scopes", scopes: next.scopes }); }
       if (!sameInsets(next.insets, before.insets)) post({ t: "insets", insets: next.insets ?? noInsets });
+      // After the profile, so a page asked for (a page just added) is already there.
+      const was = before.edit ?? { on: false, page: null }, now = next.edit ?? { on: false, page: null };
+      if (now.on !== was.on || (now.on && now.page && now.page.seq !== was.page?.seq)) post(editFrame(now.on ? now : { on: false, page: null }));
     },
     dispose() {
       if (disposed) return;

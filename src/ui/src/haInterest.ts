@@ -1,19 +1,26 @@
 // Home Assistant entities between interface and host: the live data carries only the entities widgets show (plus every
 // calendar); App reports them ("ha.watch") and the pickers ask for the full list ("ha.controls").
 import { useEffect, useState } from "react";
-import { call, nativeAvailable } from "./bridge";
+import { call, nativeAvailable, onLinkReady } from "./bridge";
 import { useSnapshot } from "./DeckContext";
 import type { HaControl } from "./haControls";
 import { haEntitiesInUse } from "./hostInterest";
+import { hostRole } from "./transport";
 import type { Profile } from "./types";
 
-/** Tells the host which entities widgets show, again after every change of them and after a reload of the page. */
+/** Tells the host which entities widgets show, again after every change of them and after a reload of the page. A
+ * phone or tablet tells it again whenever its link is ready on a session: a new session (reconnect, or a switch between
+ * socket and HTTP) starts without the entities, and the host's lease for them ends with the old one. */
 export function useHaWatch(profile: Profile) {
   const key = haEntitiesInUse(profile).join("\n");
   useEffect(() => {
     if (!nativeAvailable()) return;
-    // Refused: the host keeps the entities it was told before and logs the failed command itself.
-    void call("ha.watch", { entities: key ? key.split("\n") : [] }).catch(() => undefined);
+    const send = () => {
+      // Refused: the host keeps the entities it was told before and logs the failed command itself.
+      void call("ha.watch", { entities: key ? key.split("\n") : [] }).catch(() => undefined);
+    };
+    send();
+    return hostRole() === "remote" ? onLinkReady(send) : undefined;
   }, [key]);
 }
 
