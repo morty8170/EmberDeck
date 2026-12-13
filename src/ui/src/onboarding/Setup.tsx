@@ -157,7 +157,9 @@ export function Setup({ onFinish, onCancelRerun }: {
   // Keyboard and screen reader users land on the new step's heading.
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
   const index = Math.max(0, steps.indexOf(step));
-  const [title, lead] = stepTitles[step].map((text) => t(text));
+  const [title, scanLead] = stepTitles[step].map((text) => t(text));
+  // "Scan the code" only while there is a code to scan: otherwise the step says what it is for, and its card why not.
+  const lead = step === "pair" && (pairedId || !remoteReady(remote)) ? t("Verbinde ein Handy oder Tablet im selben WLAN mit diesem PC.") : scanLead;
   const back = previousStep(path, monitors.length, usage, step);
   const forward = nextStep(path, monitors.length, usage, step);
   const next = async () => {
@@ -193,7 +195,7 @@ export function Setup({ onFinish, onCancelRerun }: {
           {step === "usage" && <UsageStep usage={usage} onChange={(choice) => setOnboarding({ usage: choice })} status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
           {step === "display" && <DisplayStep monitors={monitors} beforeNext={beforeNext} />}
           {step === "network" && <NetworkStep status={remote} onStatus={setRemote} beforeNext={beforeNext} />}
-          {step === "pair" && <PairStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} beforeNext={beforeNext} />}
+          {step === "pair" && <PairStep status={remote} onStatus={setRemote} pairedId={pairedId} onPaired={setPairedId} onNetwork={() => go("network")} beforeNext={beforeNext} />}
           {step === "devicelayout" && <DeviceLayoutStep device={device} preset={preset} caps={caps} onboarding={o} usage={usage} onChoose={(id) => setOnboarding({ devicePreset: id })} />}
           {step === "keepawake" && <KeepAwakeStep device={device} />}
           {step === "interests" && <InterestStep chosen={chosen} onChange={(list) => setOnboarding({ interests: list, preset: undefined })} />}

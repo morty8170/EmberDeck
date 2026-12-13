@@ -8,17 +8,23 @@ import { DiscordLogo } from "../DeckIcons";
 import { useDemand } from "../featureHooks";
 import { VoiceGrid } from "../widgets/Discord";
 import { t } from "../i18n";
+import { widgetCatalog } from "../profile";
 import type { AgentState, Widget } from "../types";
 import { useRefusal, type Refusal } from "../widgetContext";
 import type { AgentCounts } from "./deviceData";
 import { widgetAvailability } from "./remoteSupport";
 import { useLinkState } from "./useLink";
 
-export function RemotePlaceholder({ kind }: { kind: Refusal }) {
+/** The calm surface for a widget that is not shown: it names the widget (its catalogue name) and says why. */
+export function RemotePlaceholder({ kind, widget }: { kind: Refusal; widget: Widget }) {
   const Icon = kind === "pc-only" ? Monitor : LockKeyhole;
-  return <div className="remote-placeholder" data-kind={kind} role="note">
+  const name = widgetCatalog[widget.kind]?.name;
+  const reason = kind === "pc-only" ? t("Auf dem PC verfügbar") : t("Für dieses Gerät nicht freigegeben");
+  return <div className="remote-placeholder" data-kind={kind} role="note"
+    aria-label={name ? t("{widget} – {reason}", { widget: t(name), reason }) : undefined}>
     <Icon size={26} strokeWidth={1.4} aria-hidden="true" />
-    <span>{kind === "pc-only" ? t("Auf dem PC verfügbar") : t("Für dieses Gerät nicht freigegeben")}</span>
+    {name && <strong className="remote-placeholder-name">{t(name)}</strong>}
+    <span>{reason}</span>
   </div>;
 }
 
@@ -27,7 +33,7 @@ export function RemoteGate({ widget, children }: { widget: Widget; children: Rea
   const link = useLinkState();
   const refusal = useRefusal(widget.id);
   const shown = refusal ?? widgetAvailability(widget, link?.scopes ?? null);
-  if (shown !== "live") return <RemotePlaceholder kind={shown} />;
+  if (shown !== "live") return <RemotePlaceholder kind={shown} widget={widget} />;
   if (widget.kind === "agents") return <AgentStatus widget={widget} />;
   if (widget.kind === "discord") return <DiscordCall />;
   // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile).

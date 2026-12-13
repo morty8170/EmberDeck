@@ -56,7 +56,7 @@ installed, the setup keeps its type and folder (and the shortcuts and update mod
 and **Just for me**, uninstall first (your settings and dashboards stay) and install again.
 
 A new installation also asks **Wie möchtest du EmberDeck nutzen?** (*How do you want to use EmberDeck?*): **Zweiter
-Bildschirm** (*second screen*), **Handy oder Tablet** (*phone or tablet*) or **Beides** (*both*). With **For all users**
+Bildschirm** (*second screen*), **Handy & Tablet** (*phone & tablet*) or **Beides** (*both*). With **For all users**
 and a phone or tablet choice, the setup also creates the Windows Firewall rule for the optional phone display. See
 [Phone and tablet display](phone-and-tablet.md).
 
