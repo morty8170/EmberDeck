@@ -27,7 +27,7 @@ public sealed class PollIsolationTests
     [Fact]
     public void Network_values_are_a_demand_topic_and_the_adapter_list_is_kept()
     {
-        Assert.True(new DemandService().Set("network", true));
+        Assert.True(new DemandService().Set(Holders.Panel, "network", true));
         var network = new NetworkService();
         network.Read(); network.Read(); network.Read();
         Assert.Equal(1, network.AdapterLookups);

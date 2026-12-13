@@ -23,7 +23,7 @@ public sealed class AgentProcessTests : IDisposable
         Assert.True(AgentSchedule.ProbeDue(now, lastMinute, shown: true, ownWork: false));
         Assert.True(AgentSchedule.ProbeDue(now, lastMinute, shown: false, ownWork: true));
         Assert.False(AgentSchedule.ProbeDue(now, now - TimeSpan.FromSeconds(30), shown: true, ownWork: true));
-        Assert.True(new DemandService().Set("agents", true));
+        Assert.True(new DemandService().Set(Holders.Panel, "agents", true));
     }
 
     [Fact]

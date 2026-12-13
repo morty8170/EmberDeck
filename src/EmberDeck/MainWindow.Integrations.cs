@@ -46,15 +46,15 @@ public partial class MainWindow
         return IntegrationStatus(check);
     }
     /// <summary>The Home Assistant entities widgets show ("ha.watch"); null until the interface said so (then all go out).</summary>
-    private HashSet<string>? _haInterest;
+    private readonly HaInterest _haInterest = new();
     /// <summary>The entities widgets show (home switches, built widgets with a Home Assistant value): only they and the
     /// calendars go out with every change instead of every controllable entity of the installation. The pickers ask for
     /// the full list with "ha.controls".</summary>
     private object WatchEntities(JsonNode args)
     {
-        _haInterest = HomeAssistantService.Interest(args["entities"]);
+        _haInterest.Set(Holders.Panel, HomeAssistantService.Interest(args["entities"]));
         Interlocked.Increment(ref _haVersion);
-        Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest) });
+        Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest.Union()) });
         return true;
     }
     /// <summary>"Claude-Limits automatisch aktualisieren" and "Jede Antwort beobachteter Claude-Sitzungen melden" (both off by default).</summary>

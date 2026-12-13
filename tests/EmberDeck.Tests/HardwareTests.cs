@@ -161,13 +161,25 @@ public sealed class HardwareTests : IDisposable
         var network = new NetworkService();
         var now = DateTimeOffset.UtcNow;
         Assert.False(network.PingDue(now)); // no network widget, no ping
-        network.Request(true, now);
+        network.Ping(Holders.Panel, true, now);
         Assert.True(network.PingDue(now));
         Assert.False(network.PingDue(now + NetworkService.Lease)); // not renewed: stops by itself
-        network.Request(true, now + TimeSpan.FromSeconds(10));
+        network.Ping(Holders.Panel, true, now + TimeSpan.FromSeconds(10));
         Assert.True(network.PingDue(now + TimeSpan.FromSeconds(20)));
-        network.Request(false, now + TimeSpan.FromSeconds(21));
+        network.Ping(Holders.Panel, false, now + TimeSpan.FromSeconds(21));
         Assert.False(network.PingDue(now + TimeSpan.FromSeconds(21)));
+    }
+    [Fact]
+    public void NetworkPingKeepsRunningWhileAnotherHolderShowsIt()
+    {
+        var network = new NetworkService();
+        var now = DateTimeOffset.UtcNow;
+        network.Ping(Holders.Panel, true, now);
+        network.Ping("remote:a", true, now);
+        network.Ping("remote:a", false, now + TimeSpan.FromSeconds(1));
+        Assert.True(network.PingDue(now + TimeSpan.FromSeconds(2)));
+        network.Release(Holders.Panel);
+        Assert.False(network.PingDue(now + TimeSpan.FromSeconds(2)));
     }
     [Theory]
     [InlineData(-20)]

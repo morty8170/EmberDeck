@@ -144,10 +144,10 @@ public partial class MainWindow
     private object RestoreDiscord() { _discord.Restore(); return true; }
     private object FocusWindow(JsonNode args) { _windows.Focus(Arg.Str(args, "id")); return true; }
     private object MoveWindowTo(JsonNode args) { _windows.MoveTo(Arg.Str(args, "id"), Arg.Str(args, "monitorId")); return true; }
-    private object SetSpectrum(JsonNode args) { _spectrum.Request(Arg.Flag(args, "enabled")); return true; }
+    private object SetSpectrum(JsonNode args) { _spectrum.Set(Holders.Panel, Arg.Flag(args, "enabled")); return true; }
     /// <summary>The interface shows a ping (network widget, gaming ping tile, built widget) and renews this request;
     /// without it EmberDeck sends no pings at all.</summary>
-    private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Request(Arg.Flag(args, "enabled")); return true; }
+    private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Ping(Holders.Panel, Arg.Flag(args, "enabled")); return true; }
     /// <summary>
     /// "EmberDeck vollständig entfernen": takes back, as the signed-in user, what EmberDeck changed (autostart, Claude
     /// hooks; the taskbar setting on exit), then runs Inno's uninstaller and exits. The uninstaller asks Windows for admin

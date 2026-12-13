@@ -295,11 +295,11 @@ public sealed class MiscFeatureTests
         var now = DateTimeOffset.UtcNow;
         var demand = new DemandService(() => now);
         Assert.False(demand.Active("storage"));
-        demand.Set("storage", true);
+        demand.Set(Holders.Panel, "storage", true);
         Assert.True(demand.Active("storage"));
         now = now.AddSeconds(26);
         Assert.False(demand.Active("storage"));
-        Assert.Throws<InvalidDataException>(() => demand.Set("everything", true));
+        Assert.Throws<InvalidDataException>(() => demand.Set(Holders.Panel, "everything", true));
     }
 
     [Fact]

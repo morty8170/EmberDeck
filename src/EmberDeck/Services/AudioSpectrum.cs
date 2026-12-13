@@ -20,16 +20,18 @@ public sealed class AudioSpectrum : IDisposable
     private int _write;
     private IWaveIn? _capture;
     private string? _device;
-    private DateTimeOffset _leaseUntil, _lastEmit;
+    private readonly Dictionary<string, DateTimeOffset> _leases = [];
+    private DateTimeOffset _lastEmit;
     private int _sampleRate = 48000;
     private readonly Func<string?> _defaultDevice;
     private readonly Func<IWaveIn> _open;
+    private readonly Func<DateTimeOffset> _now;
     public event Action<float[]>? Bands;
 
     // System-wide loopback of the default output.
     public AudioSpectrum() : this(DefaultOutput, () => new WasapiLoopbackCapture()) { }
     /// <summary>For tests: where the default output's id comes from and how a capture is opened.</summary>
-    internal AudioSpectrum(Func<string?> defaultDevice, Func<IWaveIn> open) { _defaultDevice = defaultDevice; _open = open; }
+    internal AudioSpectrum(Func<string?> defaultDevice, Func<IWaveIn> open, Func<DateTimeOffset>? now = null) { _defaultDevice = defaultDevice; _open = open; _now = now ?? (() => DateTimeOffset.UtcNow); }
 
     private static string? DefaultOutput()
     {
@@ -42,17 +44,22 @@ public sealed class AudioSpectrum : IDisposable
         catch (System.Runtime.InteropServices.COMException) { return null; }
     }
 
-    /// <summary>Starts the capture (if needed) or stops it; a start renews the lease. When the default output changed
-    /// since the capture started (headset instead of speakers), the old, now silent device is left for the new one.</summary>
-    public void Request(bool enabled)
+    /// <summary>Starts the capture (if needed) or, when no holder is left, stops it; a start renews the holder's lease.
+    /// When the default output changed since the capture started (headset instead of speakers), the old, now silent
+    /// device is left for the new one.</summary>
+    public void Set(string holder, bool enabled)
     {
         IWaveIn? old;
         lock (_gate)
         {
-            if (!enabled) old = DetachLocked();
+            if (!enabled)
+            {
+                _leases.Remove(holder);
+                old = !LeasedLocked() ? DetachLocked() : null;
+            }
             else
             {
-                _leaseUntil = DateTimeOffset.UtcNow.AddSeconds(10);
+                _leases[holder] = _now().AddSeconds(10);
                 var device = _defaultDevice();
                 if (_capture != null && (device == null || device == _device)) return;
                 old = DetachLocked();
@@ -60,8 +67,13 @@ public sealed class AudioSpectrum : IDisposable
             }
         }
         // Outside the lock: stopping waits for the capture thread, which may be waiting for the lock in OnData.
-        Release(old);
+        Stop(old);
     }
+
+    /// <summary>The holder is gone (session ended): its lease ends at once; the capture stops with the last one.</summary>
+    public void Release(string holder) => Set(holder, false);
+
+    private bool LeasedLocked() { var now = _now(); return _leases.Values.Any(until => until > now); }
 
     private void StartLocked(string? device)
     {
@@ -84,10 +96,10 @@ public sealed class AudioSpectrum : IDisposable
         {
             if (_capture == null || sender != _capture) return;
             // Lease over: stop from another thread (disposing the capture on its own thread would wait for itself).
-            if (DateTimeOffset.UtcNow > _leaseUntil)
+            if (!LeasedLocked())
             {
                 var expired = _capture;
-                ThreadPool.QueueUserWorkItem(_ => { IWaveIn? old = null; lock (_gate) if (_capture == expired) old = DetachLocked(); Release(old); });
+                ThreadPool.QueueUserWorkItem(_ => { IWaveIn? old = null; lock (_gate) if (_capture == expired) { _leases.Clear(); old = DetachLocked(); } Stop(old); });
                 return;
             }
             var format = _capture.WaveFormat;
@@ -132,7 +144,7 @@ public sealed class AudioSpectrum : IDisposable
         return bands;
     }
 
-    /// <summary>Takes the running capture out (its late data is ignored); <see cref="Release"/> stops it outside the lock.</summary>
+    /// <summary>Takes the running capture out (its late data is ignored); <see cref="Stop"/> stops it outside the lock.</summary>
     private IWaveIn? DetachLocked()
     {
         var capture = _capture; _capture = null; _device = null;
@@ -140,12 +152,12 @@ public sealed class AudioSpectrum : IDisposable
         return capture;
     }
 
-    private static void Release(IWaveIn? capture)
+    private static void Stop(IWaveIn? capture)
     {
         if (capture == null) return;
         try { capture.StopRecording(); } catch (InvalidOperationException) { /* not recording (any more): disposing is enough */ }
         capture.Dispose();
     }
 
-    public void Dispose() { IWaveIn? old; lock (_gate) old = DetachLocked(); Release(old); }
+    public void Dispose() { IWaveIn? old; lock (_gate) old = DetachLocked(); Stop(old); }
 }

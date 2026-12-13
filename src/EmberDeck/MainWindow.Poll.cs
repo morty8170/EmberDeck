@@ -62,7 +62,7 @@ public partial class MainWindow
                 catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("poll-fail-" + area, ex); state[key] = null; }
             }
             // While Home Assistant is disconnected the switches empty themselves after 30 s: built every update then.
-            Part("haControls", "ha-controls", Interlocked.Read(ref _haVersion), _ha.DisconnectedAt != null, () => _ha.ControlsSnapshot(_haInterest));
+            Part("haControls", "ha-controls", Interlocked.Read(ref _haVersion), _ha.DisconnectedAt != null, () => _ha.ControlsSnapshot(_haInterest.Union()));
             Part("codex", "codex", Interlocked.Read(ref _agentVersion), false, () => _codex.Snapshot());
             Part("claude", "claude", Interlocked.Read(ref _agentVersion), false, () => _claude.Snapshot());
             state["update"] = Try("update", () => _updates.Snapshot(), null);
@@ -205,7 +205,7 @@ public partial class MainWindow
         var topic = Arg.Str(args, "topic", "");
         var enabled = Arg.Flag(args, "enabled");
         var first = enabled && !_demand.Active(topic);
-        _demand.Set(topic, enabled);
+        _demand.Set(Holders.Panel, topic, enabled);
         // Drive sensors follow the 2-second update only while drive values are shown (the lease ends by itself).
         if (topic == "storage") _hardware.StorageShown = () => _demand.Active("storage");
         // The first request does not wait for the next 2-second poll. Opening the KI-Center or showing an agent widget

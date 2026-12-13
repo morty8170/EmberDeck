@@ -121,7 +121,7 @@ public partial class MainWindow : Window
         _ha.ControlsChanged += () =>
         {
             Interlocked.Increment(ref _haVersion);
-            Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest) }); });
+            Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest.Union()) }); });
         };
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         Loaded += async (_, _) => await InitializeAsync();

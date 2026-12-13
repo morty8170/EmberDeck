@@ -54,7 +54,7 @@ public sealed class HostScheduleTests
     {
         var now = Start;
         var demand = new DemandService(() => now);
-        Assert.True(demand.Set(topic, true));
+        Assert.True(demand.Set(Holders.Panel, topic, true));
         Assert.True(demand.Active(topic));
         now = now.AddSeconds(26);  // no renewal: off again
         Assert.False(demand.Active(topic));

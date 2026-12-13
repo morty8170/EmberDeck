@@ -7,7 +7,8 @@ namespace EmberDeck.Services;
 /// Throughput of the active network adapter (bytes since the last read) and latency to the router and to the
 /// internet (1.1.1.1). Pings run in the background every 5 seconds, but only while the interface shows a ping
 /// (network widget, the gaming view's ping tile, a built widget with a ping value): it asks with
-/// <see cref="Request"/> and renews that request; without a renewal for <see cref="Lease"/> pinging stops by itself.
+/// <see cref="Ping"/> and renews that request (per holder, see <see cref="Holders"/>); without a renewal for
+/// <see cref="Lease"/> pinging stops by itself.
 /// </summary>
 public sealed class NetworkService
 {
@@ -22,7 +23,7 @@ public sealed class NetworkService
     private int _lossInternet;
     private readonly Queue<bool> _recent = new();
     private DateTimeOffset _pinged;
-    private DateTimeOffset _wantedUntil;
+    private readonly Dictionary<string, DateTimeOffset> _wanted = [];
     private bool _pinging;
     private readonly object _gate = new();
 
@@ -45,8 +46,9 @@ public sealed class NetworkService
         catch (InvalidOperationException) { return DefaultTarget; }
     }
 
-    /// <summary>The interface shows a ping (<paramref name="enabled"/>) or no longer does.</summary>
-    public void Request(bool enabled, DateTimeOffset? now = null)
+    /// <summary>A holder's display shows a ping (<paramref name="enabled"/>) or no longer does; pinging goes on while
+    /// any holder still shows it.</summary>
+    public void Ping(string holder, bool enabled, DateTimeOffset? now = null)
     {
         lock (_gate)
         {
@@ -55,14 +57,21 @@ public sealed class NetworkService
             {
                 // A newly shown ping should not wait up to five seconds for its first value.
                 if (!Wanted(time)) _pinged = default;
-                _wantedUntil = time + Lease;
+                _wanted[holder] = time + Lease;
             }
-            else Stop();
+            else
+            {
+                _wanted.Remove(holder);
+                if (!Wanted(time)) Stop();
+            }
         }
     }
 
-    /// <summary>True while a request is valid.</summary>
-    internal bool Wanted(DateTimeOffset now) => now < _wantedUntil;
+    /// <summary>The holder is gone (session ended): its request ends at once.</summary>
+    public void Release(string holder) => Ping(holder, false);
+
+    /// <summary>True while any holder's request is valid.</summary>
+    internal bool Wanted(DateTimeOffset now) { lock (_gate) return _wanted.Values.Any(until => now < until); }
 
     /// <summary>True when <see cref="Read"/> at <paramref name="now"/> would start a ping; pure, for tests.</summary>
     internal bool PingDue(DateTimeOffset now) { lock (_gate) return Wanted(now) && !_pinging && now - _pinged > Interval; }
@@ -70,7 +79,7 @@ public sealed class NetworkService
     // Old latency values and the loss history are not shown again after a pause.
     private void Stop()
     {
-        _wantedUntil = default;
+        _wanted.Clear();
         _pingRouter = null; _pingInternet = null;
         _recent.Clear(); _lossInternet = 0;
     }
@@ -126,7 +135,7 @@ public sealed class NetworkService
         lock (_gate)
         {
             // An expired request (interface closed, view changed without saying so) ends like an explicit stop.
-            if (!Wanted(now) && _wantedUntil != default) Stop();
+            if (!Wanted(now) && _wanted.Count > 0) Stop();
             start = Wanted(now) && !_pinging && now - _pinged > Interval;
             if (start) { _pinging = true; _pinged = now; }
         }

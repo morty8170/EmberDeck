@@ -111,15 +111,15 @@ public sealed class AudioEventTests
         var device = "speakers";
         var opened = new List<FakeCapture>();
         using var spectrum = new AudioSpectrum(() => device, () => { var c = new FakeCapture(); opened.Add(c); return c; });
-        spectrum.Request(true);
-        spectrum.Request(true);                       // lease renewed, same device: same capture
+        spectrum.Set(Holders.Panel, true);
+        spectrum.Set(Holders.Panel, true);            // lease renewed, same device: same capture
         Assert.Single(opened);
         device = "headset";                           // default switched in Windows or in EmberDeck
-        spectrum.Request(true);
+        spectrum.Set(Holders.Panel, true);
         Assert.Equal(2, opened.Count);
         Assert.True(opened[0].Stopped && opened[0].Disposed);
         Assert.True(opened[1].Recording && !opened[1].Stopped);
-        spectrum.Request(false);
+        spectrum.Set(Holders.Panel, false);
         Assert.True(opened[1].Stopped && opened[1].Disposed);
     }
 
