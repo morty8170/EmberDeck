@@ -66,7 +66,9 @@ function LayoutChoice({ options, value, onChange, onDelete }: {
   const radios = useRadioGroup(options.map((option) => option.value), value);
   return <div className="field">
     <span className="field-label">{t("Layout verwenden")}</span>
-    <div className="device-layout-list" role="radiogroup" aria-label={t("Layout verwenden")} onKeyDown={radios.onKeyDown}>
+    {/* The arrow keys move between the radios only while one of them has the focus; on a delete button they do nothing. */}
+    <div className="device-layout-list" role="radiogroup" aria-label={t("Layout verwenden")}
+      onKeyDown={(event) => { if ((event.target as HTMLElement).getAttribute("role") === "radio") radios.onKeyDown(event); }}>
       {options.map((option, index) => <div key={option.value} className="device-layout-row">
         <button role="radio" aria-checked={option.value === value} tabIndex={radios.tabIndex(index)} className={option.value === value ? "active" : ""}
           onClick={() => onChange(option.value)}>

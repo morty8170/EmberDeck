@@ -27,7 +27,7 @@ const pick = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock("./previewPick", async (original) => ({ ...(await original<object>()), widgetAtPoint: () => pick.id }));
 
 import { fakeDeck } from "../test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
+import { allByRole, cleanup, click, focus, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
 import { defaultProfile, newWidget } from "../profile";
 import { previewProfile } from "../preview/previewHost";
 import type { DeviceLayout, Profile } from "../types";
@@ -425,6 +425,64 @@ describe("leaving and deleting layouts (ruling R31)", () => {
     expect(layouts()).toEqual([layout(), old]);
     // Deleting assigns nothing, and undo assigns nothing either.
     expect(calls("remote.device.set")).toEqual([]);
+  });
+
+  it("arrow keys on a delete button leave the chosen layout alone; on a radio they move it", async () => {
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout(), layout({ id: "dl-old", name: "Altes Handy" })]));
+    const list = getByRole("radiogroup", "Layout verwenden", shown);
+    const remove = getByRole("button", "Layout „Altes Handy“ löschen", list);
+    await focus(remove);
+    await key(remove, "ArrowDown");
+    await key(remove, "ArrowUp");
+    await settle();
+    expect(calls("remote.device.set")).toEqual([]);
+    expect(getByRole("radio", /^Handy/, list).getAttribute("aria-checked")).toBe("true");
+    // On a radio the same key chooses another layout. (The centre renders outside the document here, so the focus does
+    // not count and the group starts from its first radio; which one it reaches is radioGroup.ts's own business.)
+    const chosen = getByRole("radio", /^Handy/, list);
+    await key(chosen, "ArrowDown");
+    await settle();
+    expect(calls("remote.device.set")).toHaveLength(1);
+  });
+
+  it("undo gives the layout back to its device only while the device has not moved on", async () => {
+    const other = layout({ id: "dl-other", name: "Anderes Layout" });
+    const shown = await renderCenter(statusOf([device()]), profileWith([other]));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    const made = layouts().find((l) => l.id !== "dl-other")!;
+    await useLayout(shown, /^Ohne eigenes Layout/);
+    await settle();
+    const [, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    // Meanwhile the device takes another layout: undo brings the layout back but leaves the device where it is.
+    await useLayout(shown, /^Anderes Layout/);
+    await settle();
+    const before = calls("remote.device.set").length;
+    await act(async () => { action!.run(); });
+    await settle();
+    expect(layouts().map((l) => l.id).sort()).toEqual(["dl-other", made.id].sort());
+    expect(calls("remote.device.set")).toHaveLength(before);
+    expect(status.devices[0].layoutId).toBe("dl-other");
+  });
+
+  it("undo refuses at the limit of 8 layouts", async () => {
+    const tablets = Array.from({ length: 7 }, (_, i) => layout({ id: `dl-tablet-${i}`, name: `Tablet ${i + 1}`, form: "tablet" }));
+    const shown = await renderCenter(statusOf([device(), device({ id: "dev-phone-0002", name: "Zweites Handy", connected: false })]), profileWith(tablets));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    expect(layouts()).toHaveLength(8);
+    await useLayout(shown, /^Ohne eigenes Layout/);
+    await settle();
+    expect(layouts()).toHaveLength(7);
+    const [, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    // The second phone's first change takes the free place.
+    await click(getByRole("radio", /^Zweites Handy/, shown));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    expect(layouts()).toHaveLength(8);
+    await act(async () => { action!.run(); });
+    expect(layouts()).toHaveLength(8);
+    expect(fakeDeck.actions.toast.mock.calls.at(-1)![0]).toBe("Höchstens 8 Geräte-Layouts sind möglich.");
   });
 });
 

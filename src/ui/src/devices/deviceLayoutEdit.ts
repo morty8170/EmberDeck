@@ -86,9 +86,10 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     return ok;
   }, [removeLayout, run, take]);
 
-  /** Takes a layout out of the profile with "Rückgängig", which puts it back in its place and, with `back`, gives it
-   * to that device again. */
-  const removeWithUndo = (id: string, back?: string) => {
+  /** Takes a layout out of the profile with "Rückgängig", which puts it back in its place and, with `back`, gives it to
+   * that device again – only while the device still has the assignment it got when the layout went (`back.now`); a
+   * device that has moved on since keeps its new layout. Undo refuses at the limit of 8 layouts, as creating does. */
+  const removeWithUndo = (id: string, back?: { deviceId: string; now: string | null }) => {
     const list = latest.current.profile.deviceLayouts ?? [];
     const index = list.findIndex((l) => l.id === id);
     if (index < 0) return;
@@ -98,12 +99,16 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     toast(t("Layout „{name}“ entfernt.", { name: removed.name }), {
       label: t("Rückgängig"),
       run: () => {
+        const layouts = latest.current.profile.deviceLayouts ?? [];
+        if (layouts.some((l) => l.id === removed.id)) return;
+        if (layouts.length >= maxDeviceLayouts) { toast(t("Höchstens 8 Geräte-Layouts sind möglich.")); return; }
         update((p) => {
           const now = [...(p.deviceLayouts ?? [])];
-          if (!now.some((l) => l.id === removed.id)) now.splice(Math.min(index, now.length), 0, removed);
+          now.splice(Math.min(index, now.length), 0, removed);
           p.deviceLayouts = now;
         });
-        if (back) void assign(back, removed.id);
+        const target = back ? latest.current.devices.find((d) => d.id === back.deviceId) : undefined;
+        if (back && target && layoutIdOf(target) === back.now) void assign(back.deviceId, removed.id);
       },
     });
   };
@@ -158,7 +163,7 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     if (before === next) return;
     if (!await assign(device.id, next)) return;
     const others = latest.current.devices.filter((d) => d.id !== device.id);
-    if (before && madeHere.current.get(before) === device.id && !others.some((d) => layoutIdOf(d) === before)) removeWithUndo(before, device.id);
+    if (before && madeHere.current.get(before) === device.id && !others.some((d) => layoutIdOf(d) === before)) removeWithUndo(before, { deviceId: device.id, now: next });
   };
 
   /** "Layout löschen": a layout no device uses (layouts of removed devices stay, decision A9), with "Rückgängig". */
