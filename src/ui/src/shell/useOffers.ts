@@ -1,11 +1,15 @@
-// The offers in the small card top right that come by themselves: an update, and once the invitation to the community
-// server. Both wait while the setup, the tour, another card or the layout editor is open (`calm`).
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+// The offers in the small card top right that come by themselves: an update, once the card about phone and tablet, and
+// once the invitation to the community server. All wait while the setup, the tour, another card or the layout editor is
+// open (`calm`).
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDeckActions, useSnapshot } from "../DeckContext";
 import { t } from "../i18n";
 import { communityDone, communityLater, communityOfferDue, communityProgress } from "../onboarding/community";
+import { remoteOfferDone, remoteOfferDue, remoteOfferLater, remoteSetupUsage, windowUse } from "../onboarding/remoteOffer";
+import { needsSetup } from "../onboarding/state";
 import { autoUpdatePresentSeconds, autoUpdateReady, autoUpdateWaitingUntil, updateAvailable, updateFailed, updateModeOf } from "../onboarding/updatePolicy";
-import type { CommunityOffer, Onboarding, Profile } from "../types";
+import { onRemoteStatus } from "../remote/remoteApi";
+import type { CommunityOffer, Onboarding, Profile, RemoteOffer, Usage } from "../types";
 
 /** Updates (onboarding/updatePolicy.ts). Mode "auto": countdown card, then the host installs (not while a game runs;
  * "Später" waits 6 hours; after a failed attempt only the notice, and a version whose update did not arrive is never
@@ -30,6 +34,48 @@ export function useUpdateOffer(settings: Profile["settings"], calm: boolean, gam
   /** "Später" on the notice: this version is not offered again. */
   const skip = () => update((p) => { p.settings.updateSkip = updateState?.latest ?? undefined; });
   return { updateState, updateMode, autoUpdate, updateNotice, installAutomatic, later, skip };
+}
+
+/** "Neu: EmberDeck auf Handy oder Tablet" (onboarding/remoteOffer.ts): for a profile from before phone and tablet whose
+ * setup is finished or skipped, while the PC shows on the panel with remote access off. The PC's status is read once
+ * (and kept current by its "remote" event); without an answer there is no card. `active`: a ready PC window (not a
+ * device, no failed start). `free`: calm, after what's new, not in standby or with OLED protection, and no card before
+ * it. It comes in every session until it is answered. "Einrichten" hands the preselected usage to `start` (the phone and
+ * tablet part of the setup as a re-run, shell/useTour.ts), which also marks the card as answered; a second tap while
+ * that starts does nothing. */
+export function useRemoteOffer(profile: Profile, { active, free, start }: { active: boolean; free: boolean; start: (usage: Usage) => unknown }) {
+  const { run, update, toast } = useDeckActions();
+  const starting = useRef(false);
+  const offer = profile.settings.onboarding?.remoteOffer;
+  const open = active && !!offer && !offer.done && !needsSetup(profile);
+  const [pc, setPc] = useState<{ usage?: unknown; enabled?: unknown } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const take = (status: unknown) => { if (live && status && typeof status === "object") setPc(status as { usage?: unknown; enabled?: unknown }); };
+    const stop = onRemoteStatus(take);
+    void run("remote.status", {}, { quiet: true }).then(take);
+    return () => { live = false; stop(); };
+  }, [open, run]);
+  const notice = free && open && pc?.usage === "panel" && pc.enabled === false && remoteOfferDue(offer, Date.now());
+  const setOffer = (change: (offer: RemoteOffer | undefined) => RemoteOffer) =>
+    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, remoteOffer: change(p.settings.onboarding?.remoteOffer) }; });
+  return {
+    notice,
+    windowUse: windowUse(profile.settings),
+    /** The first "Später" pauses for 7 days; on the card that came back it ends the offer. */
+    later: () => {
+      const first = offer?.later === undefined;
+      setOffer((o) => remoteOfferLater(o, Date.now()));
+      if (first) toast(t("EmberDeck zeigt den Hinweis in 7 Tagen noch einmal."));
+    },
+    decline: () => setOffer(remoteOfferDone),
+    setUp: () => {
+      if (starting.current) return;
+      starting.current = true;
+      void Promise.resolve(start(remoteSetupUsage(profile.settings))).finally(() => { starting.current = false; });
+    },
+  };
 }
 
 /** Invitation to the community server (onboarding/community.ts): once, days after the setup, never to a member, and

@@ -50,8 +50,10 @@ export function DeviceLayoutStep({ device, preset, caps, onboarding, usage, onCh
           </button>;
         })}
       </div>
-      {chosen !== auto && usage === "both" && <p className="setup-note">{t("Die Vorlage wird auch das Start-Dashboard am PC-Bildschirm.")}</p>}
-      {chosen !== auto && onboarding.rerun && <p className="setup-note">{t("Vor dem Übernehmen wird dein jetziges Dashboard als Profil gesichert (Einstellungen → Seiten & Profile).")}</p>}
+      {/* The phone and tablet part alone (update card) never changes the PC's Start pages (setupResult). */}
+      {chosen !== auto && onboarding.path === "remote" && <p className="setup-note">{t("Die Vorlage wird ein eigenes Geräte-Layout; dein Start-Dashboard am PC bleibt unverändert.")}</p>}
+      {chosen !== auto && onboarding.path !== "remote" && usage === "both" && <p className="setup-note">{t("Die Vorlage wird auch das Start-Dashboard am PC-Bildschirm.")}</p>}
+      {chosen !== auto && onboarding.path !== "remote" && onboarding.rerun && <p className="setup-note">{t("Vor dem Übernehmen wird dein jetziges Dashboard als Profil gesichert (Einstellungen → Seiten & Profile).")}</p>}
     </div>
     <div className="devicelayout-preview">
       <PreviewFrame layoutId={result.layoutId} size={size} orientation={orientation} scopes={scopes} profile={result.profile} />

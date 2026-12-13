@@ -15,7 +15,7 @@ import type { RemoteDeviceInfo } from "../commands";
 import type { Interest, Monitor as MonitorInfo, Profile, SetupStep, Usage } from "../types";
 import { LivePreview, PresetSketch, usePresetPages } from "./PresetPreview";
 import { capabilitiesFrom, capabilityKeys, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
-import { nextStep, previousStep, setupSteps, setupUsage, stepsFor } from "./state";
+import { nextStep, previousStep, setupSteps, setupUsage, stepsFor, type SetupPath } from "./state";
 import { DeviceLayoutStep } from "./DeviceLayoutStep";
 import { KeepAwakeStep } from "./KeepAwakeStep";
 import { NetworkStep, remoteReady } from "./NetworkStep";
@@ -129,14 +129,18 @@ export function Setup({ onFinish, onCancelRerun }: {
     // paired device its layout, exactly as the device layout step previewed it.
     const result = setupResult(profile, preset, caps, o, device);
     const next = structuredClone(result.profile);
-    // The setup's memory of the usage and the template ends here (the PC keeps the usage in remote.json).
-    next.settings.onboarding = { setup: "done", interests: chosen, preset: result.preset.id, seenVersion: version || undefined, tour: o.tour };
+    // The setup's memory of the usage and the template ends here (the PC keeps the usage in remote.json). Answers given
+    // outside the setup stay: the community invitation and the Claude limits card. The phone and tablet card is answered
+    // by any finished setup (it asked for the usage); the phone and tablet part alone leaves the PC's preset as it was.
+    next.settings.onboarding = { setup: "done", interests: chosen, preset: path === "remote" ? o.preset : result.preset.id, seenVersion: version || undefined, tour: o.tour,
+      community: o.community, claudeLimitsNotice: o.claudeLimitsNotice };
     const assign = device && result.layoutId && device.layoutId !== result.layoutId ? { id: device.id, layoutId: result.layoutId } : null;
     // The closing animation plays first; replacing the profile closes the setup. The device gets its layout once the
     // profile holds it.
     window.setTimeout(() => {
       if (replace(next) && assign) void run("remote.device.set", assign);
-      onFinish(true);
+      // The phone and tablet part alone (from the update card) offers no tour of the dashboard afterwards.
+      onFinish(path !== "remote");
     }, matchMedia("(prefers-reduced-motion: reduce)").matches || profile.settings.reducedMotion ? 150 : 1000);
   };
   const skip = () => {
@@ -157,6 +161,8 @@ export function Setup({ onFinish, onCancelRerun }: {
   // Keyboard and screen reader users land on the new step's heading.
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
   const index = Math.max(0, steps.indexOf(step));
+  // The welcome is not counted as a step; the phone and tablet part alone starts without it.
+  const counted = steps[0] === "welcome" ? 0 : 1;
   const [title, scanLead] = stepTitles[step].map((text) => t(text));
   // "Scan the code" only while there is a code to scan: otherwise the step says what it is for, and its card why not.
   const lead = step === "pair" && (pairedId || !remoteReady(remote)) ? t("Verbinde ein Handy oder Tablet im selben WLAN mit diesem PC.") : scanLead;
@@ -179,7 +185,7 @@ export function Setup({ onFinish, onCancelRerun }: {
     <div className="setup-frame">
       <header className="setup-head">
         <ProgressMark done={finishing ? steps.length : index} total={steps.length} finished={finishing} />
-        <span className="setup-step-count">{step === "welcome" ? `Version ${version || app?.version || ""}` : t("Schritt {index} von {v}", { index: index, v: steps.length - 1 })}</span>
+        <span className="setup-step-count">{step === "welcome" ? `Version ${version || app?.version || ""}` : t("Schritt {index} von {v}", { index: index + counted, v: steps.length - 1 + counted })}</span>
         <button className="setup-skip" onClick={skip}>{o.rerun ? t("Abbrechen") : t("Später einrichten")}</button>
       </header>
       <section className={`setup-body step-${step}`} key={step}>
@@ -203,7 +209,7 @@ export function Setup({ onFinish, onCancelRerun }: {
           {step === "design" && <DesignStep preset={dashboard} orientation={!steps.includes("display")} />}
           {step === "integrations" && <IntegrationStep chosen={chosen} preset={dashboard} />}
           {step === "summary" && <SummaryStep preset={dashboard} chosen={chosen} path={path} usage={usage} device={device} known={remote?.devices.length ?? 0} steps={steps}
-            onEdit={(target) => setOnboarding({ path: "custom", step: target })} />}
+            onEdit={(target) => setOnboarding({ path: path === "remote" ? "remote" : "custom", step: target })} />}
         </div>
       </section>
       {step !== "welcome" && <footer className="setup-actions">
@@ -496,7 +502,7 @@ function DiscordCard() {
 }
 
 function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit }: {
-  preset: DashboardPreset; chosen: Interest[]; path: "quick" | "custom"; usage: Usage;
+  preset: DashboardPreset; chosen: Interest[]; path: SetupPath; usage: Usage;
   /** The device paired in this run; `known`: how many the PC has paired in all. */
   device: RemoteDeviceInfo | null; known: number; steps: SetupStep[]; onEdit: (step: SetupStep) => void;
 }) {
@@ -511,15 +517,17 @@ function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit
   const o = s.onboarding;
   // A re-run changes the Start pages only when asked to (a template for phone and tablet counts as asked).
   const unchanged = o?.rerun && !o.apply && !o.devicePreset;
-  const rows: [SetupStep, string, string][] = [
+  // The phone and tablet part alone (update card) lists only its own steps.
+  const remoteOnly = path === "remote";
+  const rows: [SetupStep, string, string][] = ([
     ["usage", t("Nutzung"), t(usageLabels[usage][0])],
     ...(steps.includes("display") ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
     ...(usage !== "panel" ? [["pair", t("Gerät"), device ? device.name : known ? t("Kein neues Gerät gekoppelt") : t("Noch kein Gerät gekoppelt")] as [SetupStep, string, string]] : []),
     ["interests", t("Interessen"), chosen.length ? chosen.map((i) => interestLabels[i].name).join(", ") : path === "quick" ? t("Schnelleinrichtung") : t("Keine Auswahl")],
-    [usage === "devices" ? "devicelayout" : "preset", "Dashboard", unchanged ? t("Unverändert") : `${preset.name} · ${preset.pages.length === 1 ? t("1 Seite") : t("{length} Seiten", { length: preset.pages.length })}${o?.apply === "add" && !o.devicePreset ? t(" · als neue Seiten") : ""}`],
+    [usage === "devices" || remoteOnly ? "devicelayout" : "preset", "Dashboard", unchanged ? t("Unverändert") : `${preset.name} · ${preset.pages.length === 1 ? t("1 Seite") : t("{length} Seiten", { length: preset.pages.length })}${o?.apply === "add" && !o.devicePreset ? t(" · als neue Seiten") : ""}`],
     ["design", "Design", `${d.pack.name} · ${d.scheme === "light" ? t("hell") : t("dunkel")}${s.reducedMotion ? t(" · ohne Animationen") : ""}`],
     ["integrations", t("Verbindungen"), [s.weather.enabled ? t("Wetter: {name}", { name: t(s.weather.name) }) : "", snapshot.haStatus === "Verbunden" ? "Home Assistant" : ""].filter(Boolean).join(", ") || t("Keine, später möglich")],
-  ];
+  ] as [SetupStep, string, string][]).filter(([target]) => !remoteOnly || steps.includes(target));
   return <div className="summary-step">
     <dl>{rows.map(([target, name, value]) => <div key={target}>
       <dt>{name}</dt><dd>{value}</dd>
@@ -535,6 +543,6 @@ function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit
       detail={t("Wechselt von selbst zu Gaming, wenn ein Spiel läuft, zu Medien bei Musik, zu Development bei laufenden KI-Aufgaben, zu Discord im Sprachkanal und nach längerer Pause zu Standby. Aus: Die Ansicht wechselt nur, wenn du sie auswählst. Später unter Einstellungen → Automatische Modi.")}
       onChange={(autoMode) => update((p) => { p.settings.autoMode = autoMode; })} />
     <UpdateModeChoice />
-    <p className="setup-note"><Sparkles size={18} />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>
+    {!remoteOnly && <p className="setup-note"><Sparkles size={18} />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>}
   </div>;
 }

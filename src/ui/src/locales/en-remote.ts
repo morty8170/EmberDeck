@@ -181,6 +181,7 @@ export const enRemote: Record<string, string> = {
   "Wie mein PC-Dashboard (automatisch)": "Like my PC dashboard (automatic)",
   "Zeigt das Start-Dashboard des PCs. Neue Widgets am PC erscheinen von selbst.": "Shows the PC's Start dashboard. New widgets on the PC appear by themselves.",
   "Die Vorlage wird auch das Start-Dashboard am PC-Bildschirm.": "The template also becomes the Start dashboard on the PC screen.",
+  "Die Vorlage wird ein eigenes Geräte-Layout; dein Start-Dashboard am PC bleibt unverändert.": "The template becomes a device layout of its own; your Start dashboard on the PC stays unchanged.",
   "Vorschau ohne Gerät": "Preview without a device",
   "Drehen": "Rotate",
   "Wach halten": "Keep awake",
@@ -213,6 +214,13 @@ export const enRemote: Record<string, string> = {
   "Handy und Tablet erreichen den PC dann gleich nach dem Anmelden, ohne dass ein Fenster aufgeht.": "Phones and tablets then reach the PC right after you sign in, without a window opening.",
   "Auf dem gewählten Bildschirm; ohne ihn unsichtbar im Infobereich, damit Handy und Tablet den PC erreichen.": "On the chosen screen; without it hidden in the notification area, so phones and tablets reach the PC.",
   "EmberDeck läuft im Infobereich. Einstellungen und Vorschau findest du über das Symbol unten rechts.": "EmberDeck runs in the notification area. You find settings and the preview through the icon at the bottom right.",
+  // ---- The one-time card after the update (shell/HintCards.tsx, onboarding/remoteOffer.ts) ----
+  "Neu: EmberDeck auf Handy oder Tablet": "New: EmberDeck on a phone or tablet",
+  "Ohne zweiten Monitor: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus.": "No second monitor needed: an iPhone, iPad or Android device on the same Wi-Fi shows your dashboard. Off by default.",
+  "Ideal, wenn du keinen zweiten Monitor hast.": "Ideal if you have no second monitor.",
+  "Du findest es jederzeit unter Einstellungen → Handy & Tablet.": "You find it any time under Settings → Phone & tablet.",
+  "Kein Interesse": "Not interested",
+  "EmberDeck zeigt den Hinweis in 7 Tagen noch einmal.": "EmberDeck shows this hint once more in 7 days.",
   // ---- Phone and tablet page (remote/) ----
   "Diese Seite ist leer.": "This page is empty.",
   "Widgets fügst du am PC hinzu.": "You add widgets on the PC.",

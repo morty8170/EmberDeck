@@ -107,16 +107,17 @@ describe("schema and saving version", () => {
     // A wrong value only drops the onboarding state, as for every other part of it.
     expect(validateProfile(copy({ ...current, settings: { ...current.settings, onboarding: { claudeLimitsNotice: "yes" } as unknown as Profile["settings"]["onboarding"] } })).settings.onboarding).toBeUndefined();
   });
-  it("runs reduced motion (3) and the Claude limits card (4) once each, in that order", () => {
-    // Both came after 0.26.0 (schema 2): a profile saved by 0.26.0 gets both, and keeps what is chosen afterwards.
+  it("runs reduced motion (3), the Claude limits card (4) and the phone and tablet card (5) once each, in that order", () => {
+    // All came after 0.26.0 (schema 2): a profile saved by 0.26.0 gets them, and keeps what is chosen afterwards.
     const old: Profile = copy(defaultProfile());
     old.settings.schema = 2; old.settings.savedBy = "0.26.0"; old.settings.reducedMotion = false;
     old.settings.onboarding = { setup: "done" };
     const migrated = loadSavedProfile(old);
-    expect(profileSchema).toBe(4);
-    expect(migrated.settings.schema).toBe(4);
+    expect(profileSchema).toBe(5);
+    expect(migrated.settings.schema).toBe(5);
     expect(migrated.settings.reducedMotion).toBe(true);
     expect(migrated.settings.onboarding?.claudeLimitsNotice).toBe(true);
+    expect(migrated.settings.onboarding?.remoteOffer).toEqual({});
     migrated.settings.reducedMotion = false;
     delete migrated.settings.onboarding!.claudeLimitsNotice;
     const again = loadSavedProfile(copy(migrated));

@@ -85,6 +85,18 @@ The first-run setup takes over the choice (you can change it in its first step, 
 
 With **Beides**, the known screen step comes first, then steps 2 to 5.
 
+### After an update
+
+If you already use EmberDeck on a second screen, nothing changes by itself: the usage stays and the server stays off.
+After the update, a small card top right says **Neu: EmberDeck auf Handy oder Tablet** (*New: EmberDeck on a phone or
+tablet*) until you answer it, after the release notes and never during the tour, the setup, the layout editor, Standby
+or OLED protection. **Einrichten** (*Set up*) runs only steps 1 to 6 above, with **Beides** preselected if EmberDeck
+runs full screen on a panel, otherwise **Handy oder Tablet**. Your profile is saved first, and **Abbrechen** (*Cancel*)
+restores everything. Your PC dashboard stays as it is: a template picked in step 4 becomes a layout of its own for the
+device paired in step 3 (without one, EmberDeck offers it when a device pairs). **Später** (*Later*) shows the card once
+more after 7 days, and **Später** on that card ends it; **Kein Interesse** (*Not interested*) hides it for good.
+**Settings → Phone & tablet** (**Einstellungen → Handy & Tablet**) is always there.
+
 ## Pairing a device
 
 Pairing connects one phone or tablet to this PC. You do it once per device.

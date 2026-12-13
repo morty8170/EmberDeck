@@ -6,9 +6,10 @@ import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { maxDeviceLayouts, newDeviceLayout } from "../deviceLayouts";
 import { t } from "../i18n";
+import { notCoarse } from "../layoutEdit";
 import { onRemoteStatus } from "../remote/remoteApi";
 import type { DeviceLayout, Onboarding, Profile } from "../types";
-import { applyPreset, presetById, type Capability, type DashboardPreset } from "./presets";
+import { applyPreset, presetById, presetPages, type Capability, type DashboardPreset } from "./presets";
 
 /** The PC's status while `active`: read once (quietly: a step shows a failure itself) and after every change. */
 export function useRemoteStatus(active: boolean): [RemoteStatus | null, (status: RemoteStatus) => void] {
@@ -63,16 +64,36 @@ export function withDeviceLayout(profile: Profile, device: Pick<RemoteDeviceInfo
 /** Id of the stand-in layout the preview shows while no device is paired (never saved). */
 export const previewLayoutId = "setup-preview";
 
+/** A template as a device layout of its own ("custom", the template's pages, the device's form or a phone), named after
+ * the device, else after the template. Null when the profile already holds the most layouts (the preview then takes the
+ * last place, it is never saved). */
+function templateLayout(profile: Profile, template: DashboardPreset, caps: Set<Capability>,
+  device: Pick<RemoteDeviceInfo, "name" | "form"> | null, preview: boolean): { profile: Profile; layoutId: string } | null {
+  const layouts = profile.deviceLayouts ?? [];
+  if (!preview && layouts.length >= maxDeviceLayouts) return null;
+  const pages = presetPages(template, caps);
+  const layout: DeviceLayout = { ...newDeviceLayout(device?.form ?? "phone", device?.name.trim().slice(0, 60) || template.name), mode: "custom", pages,
+    // Templates use half cells of the coarse raster: they get the fine one, as on the PC (applyPreset).
+    ...(notCoarse(pages).length ? { columns: 12 as const } : {}), ...(preview ? { id: previewLayoutId } : {}) };
+  return { profile: { ...profile, deviceLayouts: [...layouts.slice(0, maxDeviceLayouts - 1), layout] }, layoutId: layout.id };
+}
+
 /**
  * The profile the setup leaves behind: the chosen dashboard on the Start view (a re-run applies it only when asked to;
  * a template for phone and tablet replaces the Start pages unless the re-run said otherwise) and, with a paired device,
  * that device's layout. `preview`: without a device, a stand-in automatic layout so the preview has something to show.
+ * The phone and tablet part alone (path "remote", from the update card) never touches the PC's Start pages: "Wie mein
+ * PC-Dashboard" lets the device follow them, a template becomes a device layout of its own, given to the device paired
+ * in this run, else left for the PC to offer when a device pairs.
  */
 export function setupResult(profile: Profile, preset: DashboardPreset, caps: Set<Capability>, o: Onboarding,
   device: Pick<RemoteDeviceInfo, "name" | "form" | "layoutId"> | null, preview = false): { profile: Profile; preset: DashboardPreset; layoutId: string | null } {
   const template = o.devicePreset ? presetById(o.devicePreset) : undefined;
   const chosen = template ?? preset;
-  const apply = !o.rerun ? "replace" : template ? o.apply ?? "replace" : o.apply;
+  const remoteOnly = o.path === "remote";
+  const own = remoteOnly && template ? templateLayout(profile, template, caps, device, preview) : null;
+  if (own) return { profile: own.profile, preset: chosen, layoutId: device || preview ? own.layoutId : null };
+  const apply = remoteOnly ? undefined : !o.rerun ? "replace" : template ? o.apply ?? "replace" : o.apply;
   let next = apply ? applyPreset(profile, chosen, caps, apply) : profile;
   if (device) {
     const placed = withDeviceLayout(next, device, preview ? previewLayoutId : undefined);
