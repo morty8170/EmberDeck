@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LayoutDashboard, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useDeckActions, useDeckStatus, useInbox, useProfile, useSnapshot } from "./DeckContext";
 import { call, nativeAvailable } from "./bridge";
@@ -122,7 +122,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const editHere = device && !!previewEdit?.on;
   const gridEditing = editing || editHere;
   const edit = useRef(previewEdit);
-  edit.current = previewEdit;
+  useLayoutEffect(() => { edit.current = previewEdit; });
   // The view shown and the automatic change between views, also by time window (shell/useAutoMode.ts). A device layout
   // can turn the automatic views off for its device.
   const autoViews = deviceLayout?.autoViews !== false;
@@ -136,7 +136,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const [widgetId, setWidgetId] = useState("");
   // The device centre (devices/useDeviceCenter.ts): the window's main view with the usage "devices", else a dialog; its
   // window events and the pairing work from anywhere on the PC.
-  const center = useDeviceCenter({ active: !device, openDialog: () => setPanel("devices"),
+  // Opening it as a dialog ends the layout editor first: the device centre has its own, and only one may record the
+  // history (DeckActions.setEditing).
+  const center = useDeviceCenter({ active: !device, openDialog: () => { setEditing(false); setPanel("devices"); },
     showMain: () => { setPanel(null); setWidgetId(""); setEditing(false); } });
   const centerMain = center.main && !editing;
   // The usage became "devices" while the device centre's dialog was open: the main view takes over in the same render

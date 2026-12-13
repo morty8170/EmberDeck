@@ -142,14 +142,16 @@ tablet → Geräte & Layouts öffnen**, *Open devices and layouts*, or the same 
     chooses which layout a device uses.
   - **Anpassen** (*Customise*, for a paired device): copies the current arrangement into pages of the device's own
     (**Angepasst**, *Customised*), and the preview becomes editable: move and resize widgets right there, open a
-    widget's settings with its gear, and use the tools above the preview: **Rückgängig** / **Wiederholen** (*Undo* /
-    *Redo*, also Ctrl+Z and Ctrl+Y), **Verwerfen** (*Discard*, back to the start of this editing), **Widget
-    hinzufügen** (*Add widget*, for this layout only), **Seite hinzufügen** / **Seite löschen** (*Add page* / *Delete
-    page*) and **Fertig** (*Done*). **In der Vorschau bearbeiten** (*Edit in the preview*) starts editing again later.
-    Your PC dashboard never changes.
-  - **Wieder automatisch** (*Automatic again*): first saves your profile as a profile slot (named after the layout,
-    "… eigene Seiten …"), then the device follows the PC's start dashboard again; the message right after it offers
-    **Rückgängig** (*Undo*), and the slot keeps the own pages.
+    widget's settings with its gear, and use the tools above the preview: the two arrows **Rückgängig** /
+    **Wiederholen** (*Undo* / *Redo*, also Ctrl+Z and Ctrl+Y), **Verwerfen** (*Discard*, back to the start of this
+    editing), **Widget** (adds a widget to this layout only), **Seite** (*Page*, adds a page), **Löschen** (*Delete*,
+    the page shown) and **Fertig** (*Done*). **In der Vorschau bearbeiten** (*Edit in the preview*) starts editing
+    again later. Your PC dashboard never changes. While the PC's own layout editor is open, the device centre's does
+    not start, and opening the device centre ends the PC's.
+  - **Wieder automatisch** (*Automatic again*): first saves your profile as an automatic profile backup (named after
+    the layout, "… eigene Seiten …", under **Settings → Seiten & Profile**, *Pages & profiles*), then the device follows
+    the PC's start dashboard again; the message right after it offers **Rückgängig** (*Undo*). Automatic backups
+    rotate: only the newest five are kept.
   - **Neu vom PC** (*New from the PC*): a widget you add to the PC's start dashboard later is offered once to a
     customised layout: **hinzufügen** (*add*) puts a copy on the device's pages, **ignorieren** (*ignore*) leaves it
     out for good.

@@ -32,7 +32,7 @@ describe("own device layouts", () => {
     expect(pages[0].widgets[0].id).not.toBe("w-clock");
     expect(pages[0].widgets[0]).toMatchObject({ x: 0, y: 0, w: 4, h: 3 });
     const layout = structuredClone(profile.deviceLayouts![0]);
-    makeCustom(layout, pages, standardWidgetIds(profile));
+    makeCustom(layout, pages, standardWidgetIds(profile), 12);
     expect(layout).toMatchObject({ mode: "custom", pages, seenPanelWidgets: ["w-clock", "w-weather"] });
     // The profile takes it: no id is there twice.
     const next = structuredClone(profile);
@@ -46,10 +46,24 @@ describe("own device layouts", () => {
     expect(pages[0].widgets[0].config.title).toBeUndefined();
   });
 
-  it("half cells take the fine raster", () => {
-    const layout: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [], columns: 6 };
-    makeCustom(layout, [{ id: "p", name: "P", widgets: [widget("odd", "clock", 1, 0, 3, 3)] }], []);
-    expect(layout.columns).toBe(12);
+  it("half cells take the fine raster, judged by the raster the device really shows", () => {
+    const odd: Page[] = [{ id: "p", name: "P", widgets: [widget("odd", "clock", 1, 0, 3, 3)] }];
+    const even: Page[] = [{ id: "p", name: "P", widgets: [widget("even", "clock", 2, 0, 4, 3)] }];
+    // Its own coarse raster.
+    const own: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [], columns: 6 };
+    makeCustom(own, odd, [], 12);
+    expect(own.columns).toBe(12);
+    // No columns of its own, the PC's coarse raster (what App draws it in): fine as well.
+    const inherited: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [] };
+    makeCustom(inherited, odd, [], 6);
+    expect(inherited.columns).toBe(12);
+    // Nothing to straighten, or the fine raster anyway: the layout keeps what it had.
+    const kept: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [] };
+    makeCustom(kept, even, [], 6);
+    expect(kept.columns).toBeUndefined();
+    const fine: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [] };
+    makeCustom(fine, odd, [], 12);
+    expect(fine.columns).toBeUndefined();
   });
 
   it("offers new widgets of the PC once, in an own layout only", () => {
@@ -131,5 +145,14 @@ describe("what the preview frame sends", () => {
     const coarse = profileWith([{ ...profileWith().deviceLayouts![0], columns: 6 }]);
     expect(checkFrameLayout(coarse, "dl-custom", moved(coarse, (p) => { p[0].widgets[1] = { ...p[0].widgets[1], x: 5 }; }))).toBeNull();
     expect(checkFrameLayout(coarse, "dl-custom", moved(coarse, (p) => { p[0].widgets[1] = { ...p[0].widgets[1], x: 6 }; }))).not.toBeNull();
+    // Also when the layout has no columns of its own and the PC's raster is the coarse one (the device draws it so).
+    const inherited = profileWith();
+    inherited.settings.columns = 6;
+    expect(checkFrameLayout(inherited, "dl-custom", moved(inherited, (p) => { p[0].widgets[1] = { ...p[0].widgets[1], x: 5 }; }))).toBeNull();
+    expect(checkFrameLayout(inherited, "dl-custom", moved(inherited, (p) => { p[0].widgets[1] = { ...p[0].widgets[1], x: 6 }; }))).not.toBeNull();
+    // A layout with the fine raster of its own takes odd places under the PC's coarse one.
+    const fine = profileWith([{ ...profileWith().deviceLayouts![0], columns: 12 }]);
+    fine.settings.columns = 6;
+    expect(checkFrameLayout(fine, "dl-custom", moved(fine, (p) => { p[0].widgets[1] = { ...p[0].widgets[1], x: 5 }; }))).not.toBeNull();
   });
 });

@@ -31,8 +31,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Own layout per device, edited right in the preview:** **Anpassen** (*Customise*) copies what the device shows into
   pages of its own; then you move and resize widgets in the live preview and add widgets, change their settings and add
   or remove pages for that device only, with undo, redo and **Verwerfen** (*Discard*) as in the PC's layout editor.
-  Your PC dashboard never changes. **Wieder automatisch** (*Automatic again*) saves your profile as a profile slot first
-  and offers undo; **Neu vom PC** (*New from the PC*) offers widgets added on the PC once (**hinzufügen** · **ignorieren**,
+  Your PC dashboard never changes. **Wieder automatisch** (*Automatic again*) saves your profile as an automatic profile
+  backup first (the newest five are kept) and offers undo; **Neu vom PC** (*New from the PC*) offers widgets added on the PC once (**hinzufügen** · **ignorieren**,
   *add* · *ignore*); **Layout übernehmen von …** (*Copy layout from …*) copies the pages of another device layout.
 - **Phone and tablet frames in the preview:** the live preview in the device centre and the setup shows the screen
   inside a generic drawn phone or tablet (iOS style with a pill-shaped camera cut-out, Android style with a round

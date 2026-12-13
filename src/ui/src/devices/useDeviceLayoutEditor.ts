@@ -56,14 +56,37 @@ export function useDeviceLayoutEditor(key: string, layout: DeviceLayout | null, 
   const page = Math.min(state.page, Math.max(0, pages.length - 1));
   const changed = editing && sessionChanged(session?.start ?? null, pages);
 
-  // The history records while editing (the panel's editor does the same) and starts over at both ends.
+  // The history records while editing, as the device centre's (DeckActions.setEditing with the owner "device"): never
+  // together with the panel's layout editor, which is refused here while it records, and ending this one never drops
+  // the panel's history. It starts over at both ends.
+  const claimed = useRef(false);
+  const claim = () => {
+    if (claimed.current) return true;
+    if (setEditing(true, "device") === false) return false;
+    claimed.current = true;
+    return true;
+  };
+  const release = () => {
+    if (!claimed.current) return;
+    claimed.current = false;
+    setEditing(false, "device");
+  };
+  const endState = (s: State): State => ({ ...s, session: null, configuring: null, library: false, ask: null });
   useEffect(() => {
     if (!editing) return;
-    setEditing(true);
-    return () => setEditing(false);
-  }, [editing, setEditing]);
-  // A session whose layout became automatic, went away or is no longer the device's ends (its dialogs close with it).
-  useEffect(() => { if (session && !editing) setState((s) => ({ ...s, session: null, configuring: null, library: false, ask: null })); }, [session, editing]);
+    // Taken over meanwhile (the panel's editor started): this session ends.
+    if (!claim()) setState(endState);
+    return release;
+    // claim and release only touch the ref and the stable setEditing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+  // A session whose layout became automatic, went away or is no longer the device's ends (its dialogs close with it);
+  // without a session nothing records.
+  useEffect(() => {
+    if (session && !editing) setState(endState);
+    if (!session) release();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, editing]);
 
   // Handlers run between renders (frame messages): they read the newest values.
   const latest = useRef({ profile, target, editing, session, page, pages });
@@ -72,12 +95,15 @@ export function useDeviceLayoutEditor(key: string, layout: DeviceLayout | null, 
 
   /** Shows a page in the preview (and adds to it). */
   const showPage = (index: number) => setState((s) => ({ ...s, page: index, ask: { index, seq: ++seq.current } }));
-  /** Starts editing `layoutId`; `start`: its pages as just written (after "Anpassen"), else as they are now. */
+  /** Starts editing `layoutId`; `start`: its pages as just written (after "Anpassen"), else as they are now. False (with a
+   * note) while the panel's layout editor records. */
   const begin = (layoutId: string, start?: Page[]) => {
+    if (!claim()) { toast(t("Erst das Bearbeiten des PC-Layouts mit „Fertig“ beenden.")); return false; }
     const now = start ?? latest.current.profile.deviceLayouts?.find((l) => l.id === layoutId)?.pages ?? [];
     setState((s) => ({ ...s, session: { layoutId, start: structuredClone(now) }, page: 0, ask: null, configuring: null, library: false }));
+    return true;
   };
-  const end = () => setState((s) => ({ ...s, session: null, configuring: null, library: false, ask: null }));
+  const end = () => setState(endState);
   /** "Verwerfen": the pages of the session's start, as one step of the history (only during a session, while it records;
    * Undo then brings the discarded state back). */
   const discard = () => {

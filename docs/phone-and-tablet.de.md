@@ -141,13 +141,16 @@ Tablet → Geräte & Layouts öffnen** oder derselbe Eintrag im Infobereich-Men�
     es mit einer Kopie. Unter **Layout verwenden** wählst du, welches Layout ein Gerät nutzt.
   - **Anpassen** (bei einem gekoppelten Gerät): kopiert die aktuelle Anordnung in eigene Seiten des Geräts
     (**Angepasst**), und die Vorschau wird bearbeitbar: Widgets direkt dort verschieben und in der Größe ändern, über das
-    Zahnrad die Einstellungen eines Widgets öffnen und die Werkzeuge über der Vorschau nutzen: **Rückgängig** /
-    **Wiederholen** (auch Strg+Z und Strg+Y), **Verwerfen** (zurück zum Anfang dieser Bearbeitung), **Widget
-    hinzufügen** (nur für dieses Layout), **Seite hinzufügen** / **Seite löschen** und **Fertig**. **In der Vorschau
-    bearbeiten** startet das Bearbeiten später wieder. Dein PC-Dashboard ändert sich dabei nie.
-  - **Wieder automatisch**: sichert dein Profil zuerst als Profil (benannt nach dem Layout, „… eigene Seiten …“),
-    danach folgt das Gerät wieder dem Start-Dashboard des PCs; die Meldung gleich danach bietet **Rückgängig**, und die
-    Sicherung behält die eigenen Seiten.
+    Zahnrad die Einstellungen eines Widgets öffnen und die Werkzeuge über der Vorschau nutzen: die beiden Pfeile
+    **Rückgängig** / **Wiederholen** (auch Strg+Z und Strg+Y), **Verwerfen** (zurück zum Anfang dieser Bearbeitung),
+    **Widget** (fügt nur diesem Layout ein Widget hinzu), **Seite** (fügt eine Seite hinzu), **Löschen** (die gezeigte
+    Seite) und **Fertig**. **In der Vorschau bearbeiten** startet das Bearbeiten später wieder. Dein PC-Dashboard ändert
+    sich dabei nie. Solange der Layout-Editor des PCs offen ist, startet der der Gerätezentrale nicht, und das Öffnen der
+    Gerätezentrale beendet den des PCs.
+  - **Wieder automatisch**: sichert dein Profil zuerst als automatische Profil-Sicherung (benannt nach dem Layout,
+    „… eigene Seiten …“, unter **Einstellungen → Seiten & Profile**), danach folgt das Gerät wieder dem Start-Dashboard
+    des PCs; die Meldung gleich danach bietet **Rückgängig**. Automatische Sicherungen rotieren: Nur die fünf neuesten
+    bleiben.
   - **Neu vom PC**: Ein Widget, das du später zum Start-Dashboard des PCs hinzufügst, wird einem angepassten Layout
     einmal angeboten: **hinzufügen** legt eine Kopie auf die Seiten des Geräts, **ignorieren** lässt es dauerhaft weg.
   - **Layout übernehmen von …**: kopiert die Seiten eines anderen Geräte-Layouts in dieses (mit **Rückgängig** gleich

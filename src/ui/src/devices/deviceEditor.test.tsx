@@ -150,7 +150,7 @@ describe("editing a device layout in the preview", () => {
     expect(editing()).toBe(true);
     expect(getByRole("toolbar", "Layout bearbeiten", shown)).toBeTruthy();
     expect(fakeDeck.profile.layouts.standard[0].widgets.map((w) => w.id)).toEqual(["w-clock", "w-weather"]);
-    expect(fakeDeck.actions.setEditing).toHaveBeenLastCalledWith(true);
+    expect(fakeDeck.recorder).toBe("device");
   });
 
   it("customizes a device without a layout into a new one it is given", async () => {
@@ -180,17 +180,48 @@ describe("editing a device layout in the preview", () => {
     expect(editing()).toBe(false);
     // The message says where the pages are and takes it back.
     const [text, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
-    expect(text).toBe("„Eigene Seiten“ folgt wieder dem Start-Dashboard. Die eigenen Seiten sind als Profil gesichert.");
+    expect(text).toBe("„Eigene Seiten“ folgt wieder dem Start-Dashboard. Die eigenen Seiten liegen in einer automatischen Profil-Sicherung (die fünf neuesten bleiben).");
     await act(async () => { action!.run(); });
     expect(layoutOf("dl-custom")).toMatchObject({ mode: "custom", pages: ownPages() });
   });
 
-  it("stays custom when the backup cannot be saved", async () => {
+  it("stays custom, and editing, when the backup cannot be saved; a double click makes one backup", async () => {
     const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom()]));
+    await startEditing(shown);
     hostMode.refuseSlot = true;
     await click(getByRole("button", "Wieder automatisch", shown));
     await settle();
     expect(layoutOf("dl-custom")).toMatchObject({ mode: "custom", pages: ownPages() });
+    expect(editing()).toBe(true);
+    // Two clicks before the host answers: one backup, one change.
+    hostMode.refuseSlot = false;
+    let answer!: () => void;
+    const run = fakeDeck.actions.run.getMockImplementation()!;
+    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => method === "profiles.create"
+      ? new Promise((resolve) => { answer = () => resolve(run(method, args)); }) : run(method, args));
+    const backToAuto = getByRole("button", "Wieder automatisch", shown);
+    const asked = calls("profiles.create").length;
+    await act(async () => { backToAuto.click(); backToAuto.click(); });
+    expect(calls("profiles.create")).toHaveLength(asked + 1);
+    expect((backToAuto as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { answer(); });
+    await settle();
+    expect(slots).toHaveLength(1);
+    expect(layoutOf("dl-custom").mode).toBe("auto");
+  });
+
+  it("the device editor does not start while the panel's layout editor records", async () => {
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom()]));
+    act(() => { fakeDeck.actions.setEditing(true); });
+    await click(getByRole("button", "In der Vorschau bearbeiten", shown));
+    expect(editing()).toBe(false);
+    expect(queryByRole("toolbar", "Layout bearbeiten", shown)).toBeNull();
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Erst das Bearbeiten des PC-Layouts mit „Fertig“ beenden.");
+    expect(fakeDeck.recorder).toBe("panel");
+    // Once the panel's editor is done, it starts.
+    act(() => { fakeDeck.actions.setEditing(false); });
+    await startEditing(shown);
+    expect(fakeDeck.recorder).toBe("device");
   });
 
   it("new panel widget offered once in custom", async () => {
@@ -237,6 +268,15 @@ describe("editing a device layout in the preview", () => {
     expect(text).toBe("Seiten von „Anderes Layout“ übernommen.");
     await act(async () => { action!.run(); });
     expect(layoutOf("dl-custom").pages).toEqual(ownPages());
+    // Copied again, then changed (here: a page less): its "Rückgängig" no longer drops that change, and says so.
+    await click(getByRole("button", "Layout übernehmen von …", shown));
+    await click(getByRole("button", /^Anderes Layout/, getByRole("group", "Layout übernehmen von", shown)));
+    const [, secondUndo] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    await act(async () => fakeDeck.actions.update((p) => { const own = p.deviceLayouts!.find((l) => l.id === "dl-custom")!; own.pages = own.pages!.slice(0, 1); }));
+    const changed = structuredClone(layoutOf("dl-custom"));
+    await act(async () => { secondUndo!.run(); await Promise.resolve(); });
+    expect(layoutOf("dl-custom")).toEqual(changed);
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Seit dem Übernehmen wurde das Layout geändert. Damit nichts verloren geht, bleibt es so.");
     // From an automatic layout: what it shows, and this layout becomes custom.
     cleanup();
     const again = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([auto(), { ...other, mode: "auto", pages: undefined, seenPanelWidgets: undefined, hidden: ["w-clock"] }]));
@@ -246,10 +286,23 @@ describe("editing a device layout in the preview", () => {
     expect(layoutOf("dl-phone").pages!.map((page) => page.widgets.map((w) => w.kind))).toEqual([["weather"]]);
   });
 
+  it("copied half cells take the fine raster also when the layout follows the PC's coarse one", async () => {
+    // A setup template as a layout: half cells, the fine raster of its own. This layout has none and the PC uses 6.
+    const template: DeviceLayout = { id: "dl-template", name: "Vorlage", form: "phone", mode: "custom", hidden: [], columns: 12,
+      pages: [{ id: "tpl-1", name: "Eins", widgets: [{ ...widget("tpl-clock", "clock", 1, 0), w: 3 }] }] };
+    const profile = profileWith([auto(), template]);
+    profile.settings.columns = 6;
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profile);
+    await click(getByRole("button", "Layout übernehmen von …", shown));
+    await click(getByRole("button", /^Vorlage/, getByRole("group", "Layout übernehmen von", shown)));
+    expect(layoutOf("dl-phone")).toMatchObject({ mode: "custom", columns: 12 });
+    expect(layoutOf("dl-phone").pages![0].widgets[0]).toMatchObject({ x: 1, w: 3 });
+  });
+
   it("undo works in device editor", async () => {
     const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom()]));
     await startEditing(shown);
-    expect(fakeDeck.actions.setEditing).toHaveBeenLastCalledWith(true);
+    expect(fakeDeck.recorder).toBe("device");
     await fromFrame({ t: "layout", layoutId: "dl-custom", pages: timerMoved(ownPages()) });
     expect(layoutOf("dl-custom").pages![0].widgets[1]).toMatchObject({ x: 0, y: 3 });
     await click(getByRole("button", "Rückgängig", toolbar(shown)));
@@ -264,18 +317,26 @@ describe("editing a device layout in the preview", () => {
     // And on the panel.
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); });
     expect(layoutOf("dl-custom").pages).toEqual(ownPages());
+    // Exactly one step per Ctrl+Z.
+    const undos = fakeDeck.actions.undo.mock.calls.length;
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); });
+    expect(fakeDeck.actions.undo.mock.calls.length).toBe(undos + 1);
     // Leaving ends the history, as in the panel's editor.
     await click(getByRole("button", "Fertig", toolbar(shown)));
-    expect(fakeDeck.actions.setEditing).toHaveBeenLastCalledWith(false);
+    expect(fakeDeck.actions.setEditing).toHaveBeenLastCalledWith(false, "device");
+    expect(fakeDeck.recorder).toBeNull();
   });
 
   it("invalid change from frame is refused", async () => {
-    const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom(), auto()]));
+    // Another own layout with pages of its own, valid in themselves: the frame may not write them during this session.
+    const second = custom({ id: "dl-second", name: "Zweites", pages: [{ id: "second-1", name: "Eins", widgets: [widget("second-clock", "clock", 0, 0)] }] });
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom(), auto(), second]));
     const before = structuredClone(fakeDeck.profile);
     // Not editing: nothing is taken.
     expect(await fromFrame({ t: "layout", layoutId: "dl-custom", pages: timerMoved(ownPages()) })).toBe(false);
     await startEditing(shown);
     const refused: Record<string, unknown>[] = [
+      { t: "layout", layoutId: "dl-second", pages: [{ id: "second-1", name: "Eins", widgets: [{ ...widget("second-clock", "clock", 0, 0), x: 4 }] }] },
       { t: "layout", layoutId: "dl-phone", pages: ownPages() },
       { t: "layout", layoutId: "dl-custom", pages: "nope" },
       { t: "layout", layoutId: "dl-custom", pages: [{ ...ownPages()[0], widgets: [...ownPages()[0].widgets, widget("sneaked", "notes", 0, 3)] }] },
@@ -321,7 +382,8 @@ describe("editing a device layout in the preview", () => {
     await click(getByRole("radio", /^Zweites Handy/, getByRole("radiogroup", "Geräte", shown)));
     expect(editing()).toBe(false);
     expect(queryByRole("toolbar", "Layout bearbeiten", shown)).toBeNull();
-    expect(fakeDeck.actions.setEditing).toHaveBeenLastCalledWith(false);
+    expect(fakeDeck.actions.setEditing).toHaveBeenLastCalledWith(false, "device");
+    expect(fakeDeck.recorder).toBeNull();
     // The first device's layout takes nothing from the frame any more.
     expect(await fromFrame({ t: "layout", layoutId: "dl-custom", pages: timerMoved(ownPages()) })).toBe(false);
     // The second device's session starts on its first page.
@@ -353,5 +415,21 @@ describe("editing a device layout in the preview", () => {
     // Discarding is one step of the history: undo brings the change back.
     await click(getByRole("button", "Rückgängig", toolbar(shown)));
     expect(layoutOf("dl-custom").pages![0].widgets[1]).toMatchObject({ x: 0, y: 3 });
+  });
+
+  it("a delete armed on one page is not confirmed on another", async () => {
+    const two = [...ownPages(), { id: "own-2", name: "Zwei", widgets: [widget("own-notes", "notes", 0, 0)] }];
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom({ pages: two })]));
+    await startEditing(shown);
+    await fromFrame({ t: "page", index: 1 });
+    // A page with widgets: the first tap arms.
+    await click(getByRole("button", "Seite löschen", toolbar(shown)));
+    expect(getByRole("button", "Seite wirklich löschen", toolbar(shown))).toBeTruthy();
+    // The page shown changes: disarmed, the next tap arms again and deletes nothing.
+    await fromFrame({ t: "page", index: 0 });
+    await click(getByRole("button", "Seite löschen", toolbar(shown)));
+    expect(layoutOf("dl-custom").pages).toHaveLength(2);
+    await click(getByRole("button", "Seite wirklich löschen", toolbar(shown)));
+    expect(layoutOf("dl-custom").pages!.map((page) => page.id)).toEqual(["own-2"]);
   });
 });

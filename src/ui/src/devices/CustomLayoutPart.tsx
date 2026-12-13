@@ -4,11 +4,11 @@
 // Start dashboard again (and offers "Rückgängig"); "Neu vom PC" offers widgets added on the PC once ("hinzufügen" puts a
 // copy on this layout, "ignorieren" remembers them); "Layout übernehmen von …" copies another layout's pages (new ids,
 // "Rückgängig"). The panel's own pages never change; everything goes into the device layout (deviceLayoutEdit.ts).
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Copy, LayoutTemplate, PencilRuler, RotateCcw } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";
-import { resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
+import { maxDeviceLayoutPages, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
 import { locale, t } from "../i18n";
 import { setupBackup } from "../shell/tourRuns";
 import type { DeviceLayout, Widget } from "../types";
@@ -35,30 +35,50 @@ export function CustomLayoutPart({ device, layout, edit, editor }: {
   const profile = useProfile();
   const { run, toast } = useDeckActions();
   const [copying, setCopying] = useState(false);
+  // "Wieder automatisch" runs once at a time: a second click while the backup is being saved makes no second one.
+  const [backingUp, setBackingUp] = useState(false);
+  const backup = useRef(false);
   const listId = useId();
   const custom = layout?.mode === "custom";
   const others = (profile.deviceLayouts ?? []).filter((l) => l.id !== layout?.id);
   const fresh = newPanelWidgets(profile, layout);
+  const columns = profile.settings.columns;
+  // After "Fertig" the focus goes back to where editing is started again.
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(editor.editing);
+  useEffect(() => {
+    if (wasEditing.current && !editor.editing) editButton.current?.focus();
+    wasEditing.current = editor.editing;
+  }, [editor.editing]);
 
   const customize = () => {
     const shown = layout ?? shownDeviceLayout({ ...profile, deviceLayouts: [] }, device.form);
     const pages = customizedPages(profile, shown);
-    const id = edit.changeLayout((l) => makeCustom(l, pages, standardWidgetIds(profile)));
+    const id = edit.changeLayout((l) => makeCustom(l, pages, standardWidgetIds(profile), columns));
     if (id) editor.begin(id, pages);
   };
 
   const backToAuto = async () => {
-    if (!layout || !custom) return;
+    if (!layout || !custom || backup.current) return;
     const { id, name } = layout;
     const kept = ownOf(layout);
-    editor.end();
-    // The backup first, like before the setup runs again; without it nothing changes (run says why).
-    const saved = await run("profiles.create", { name: t("{name}: eigene Seiten {value}", { name, value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }),
-      profile: setupBackup(profile), auto: true });
-    if (!saved) return;
-    edit.editLayout(id, (l) => { if (l.mode === "custom") putBack(l, { mode: "auto", columns: l.columns }); });
-    toast(t("„{name}“ folgt wieder dem Start-Dashboard. Die eigenen Seiten sind als Profil gesichert.", { name }),
-      { label: t("Rückgängig"), run: () => edit.editLayout(id, (l) => { if (l.mode === "auto") putBack(l, kept); }) });
+    backup.current = true;
+    setBackingUp(true);
+    try {
+      // The backup first, like before the setup runs again; without it nothing changes (run says why), the editing
+      // included.
+      const saved = await run("profiles.create", { name: t("{name}: eigene Seiten {value}", { name, value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }),
+        profile: setupBackup(profile), auto: true });
+      if (!saved) return;
+      editor.end();
+      edit.editLayout(id, (l) => { if (l.mode === "custom") putBack(l, { mode: "auto", columns: l.columns }); });
+      // Automatic backups rotate (the newest five are kept), so the message does not promise more.
+      toast(t("„{name}“ folgt wieder dem Start-Dashboard. Die eigenen Seiten liegen in einer automatischen Profil-Sicherung (die fünf neuesten bleiben).", { name }),
+        { label: t("Rückgängig"), run: () => edit.editLayout(id, (l) => { if (l.mode === "auto") putBack(l, kept); }) });
+    } finally {
+      backup.current = false;
+      setBackingUp(false);
+    }
   };
 
   const copyFrom = (source: DeviceLayout) => {
@@ -67,17 +87,26 @@ export function CustomLayoutPart({ device, layout, edit, editor }: {
     // The PC widgets the copied pages already took into account.
     const seen = source.mode === "custom" && source.seenPanelWidgets ? withSeen(profile, source.seenPanelWidgets, []) : standardWidgetIds(profile);
     const before = ownOf(layout);
-    const id = edit.changeLayout((l) => makeCustom(l, pages, seen));
+    const id = edit.changeLayout((l) => makeCustom(l, pages, seen, columns));
     if (!id) return;
     if (editor.editing) editor.showPage(0);
-    toast(t("Seiten von „{name}“ übernommen.", { name: source.name }), { label: t("Rückgängig"), run: () => edit.editLayout(id, (l) => putBack(l, before)) });
+    // "Rückgängig" only while the layout still holds what was copied: a later change (in the session or elsewhere) is
+    // never dropped, the message then says so.
+    const copied = JSON.stringify({ mode: "custom", pages, seen });
+    toast(t("Seiten von „{name}“ übernommen.", { name: source.name }), { label: t("Rückgängig"), run: () => {
+      let told = false;
+      edit.editLayout(id, (l) => {
+        if (JSON.stringify({ mode: l.mode, pages: l.pages, seen: l.seenPanelWidgets }) === copied) putBack(l, before);
+        else if (!told) { told = true; queueMicrotask(() => toast(t("Seit dem Übernehmen wurde das Layout geändert. Damit nichts verloren geht, bleibt es so."))); }
+      });
+    } });
   };
 
   const addNew = (widget: Widget) => {
     if (!layout || !custom) return;
     const prefer = editor.editing ? editor.page : 0;
     const placed = addPanelWidget(resolveDeviceLayout(profile, layout), widget, editor.raster, prefer);
-    if (!placed) { toast(t("Kein Platz: Alle 12 Seiten sind voll.")); return; }
+    if (!placed) { toast(t("Kein Platz: Alle {n} Seiten sind voll.", { n: maxDeviceLayoutPages })); return; }
     edit.editLayout(layout.id, (l) => {
       const again = l.mode === "custom" ? addPanelWidget(l.pages ?? [], widget, editor.raster, prefer) : null;
       if (!again) return;
@@ -114,8 +143,8 @@ export function CustomLayoutPart({ device, layout, edit, editor }: {
       : <div className="device-custom-row">
         {editor.editing
           ? <small role="status">{t("Du bearbeitest die Vorschau. „Fertig“ beendet das Bearbeiten.")}</small>
-          : <button className="secondary-button" onClick={() => editor.begin(layout!.id)}><PencilRuler size={18} aria-hidden="true" />{t("In der Vorschau bearbeiten")}</button>}
-        <button className="secondary-button" onClick={() => void backToAuto()}><RotateCcw size={18} aria-hidden="true" />{t("Wieder automatisch")}</button>
+          : <button ref={editButton} className="secondary-button" onClick={() => editor.begin(layout!.id)}><PencilRuler size={18} aria-hidden="true" />{t("In der Vorschau bearbeiten")}</button>}
+        <button className="secondary-button" disabled={backingUp} onClick={() => void backToAuto()}><RotateCcw size={18} aria-hidden="true" />{t("Wieder automatisch")}</button>
       </div>}
     {others.length > 0 && <div className="device-copy-from">
       <button className="secondary-button" aria-expanded={copying} aria-controls={listId} onClick={() => setCopying(!copying)}>

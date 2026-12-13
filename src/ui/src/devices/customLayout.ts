@@ -21,13 +21,17 @@ export function copyPages(pages: readonly Page[]): Page[] {
  * of an automatic layout's pages are the Start pages' own and must not be taken over. */
 export const customizedPages = (profile: Profile, layout: DeviceLayout): Page[] => copyPages(resolveDeviceLayout(profile, layout));
 
+/** The raster columns a device shows a layout in: its own, else the PC's setting (App.tsx does the same). */
+export const layoutColumns = (layout: Pick<DeviceLayout, "columns">, settingsColumns: 6 | 12): 6 | 12 => layout.columns ?? settingsColumns;
+
 /** Makes a layout custom with these pages; `seen`: the PC widgets not to offer as new. Pages with half cells get the fine
- * raster (as the setup does for templates). */
-export function makeCustom(layout: DeviceLayout, pages: Page[], seen: string[]) {
+ * raster when the layout would be shown in the coarse one (its own columns or, without, the PC's `settingsColumns`), as
+ * the setup does for templates. */
+export function makeCustom(layout: DeviceLayout, pages: Page[], seen: string[], settingsColumns: 6 | 12) {
   layout.mode = "custom";
   layout.pages = structuredClone(pages);
   layout.seenPanelWidgets = [...seen];
-  if (layout.columns === 6 && notCoarse(pages).length) layout.columns = 12;
+  if (layoutColumns(layout, settingsColumns) === 6 && notCoarse(pages).length) layout.columns = 12;
 }
 
 /** The PC widgets offered once to an own layout ("Neu vom PC"): Start widgets it has not seen yet. An automatic layout
@@ -75,6 +79,8 @@ export function checkFrameLayout(profile: Profile, layoutId: string, pages: unkn
   const layout = profile.deviceLayouts?.find((l) => l.id === layoutId);
   const own = layout?.mode === "custom" ? layout.pages : undefined;
   if (!layout || !own || !Array.isArray(pages) || pages.length !== own.length) return null;
+  // The raster the device really shows: the layout's own columns, else the PC's.
+  const coarse = layoutColumns(layout, profile.settings.columns) === 6;
   const next: Page[] = [];
   for (let i = 0; i < own.length; i++) {
     const given = pages[i] as Page | null;
@@ -92,7 +98,7 @@ export function checkFrameLayout(profile: Profile, layoutId: string, pages: unkn
       const item = placed.get(widget.id) as (Widget & Geometry) | undefined;
       if (!item || item.kind !== widget.kind || !sameConfig(widget, item)) return null;
       if (![item.x, item.y, item.w, item.h].every((n) => typeof n === "number" && Number.isInteger(n))) return null;
-      if (layout.columns === 6 && (item.x % 2 !== 0 || item.w % 2 !== 0)) return null;
+      if (coarse && (item.x % 2 !== 0 || item.w % 2 !== 0)) return null;
       const moved: Widget = { ...widget, x: item.x, y: item.y, w: item.w, h: item.h };
       if (item.portrait === undefined) delete moved.portrait;
       else if (validPlacement(item.portrait, widget)) moved.portrait = { x: item.portrait.x, y: item.portrait.y, w: item.portrait.w, h: item.portrait.h };
