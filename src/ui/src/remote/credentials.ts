@@ -15,7 +15,8 @@ export function loadCredentials(origin?: string): Credentials | null {
     const raw = globalThis.localStorage?.getItem(originKey(origin));
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<Credentials> | null;
-    return v && typeof v.device === "string" && v.device && typeof v.key === "string" && v.key ? { device: v.device, key: v.key } : null;
+    // The key is 32 bytes as base64url without padding (43 characters); anything else cannot sign and counts as unpaired.
+    return v && typeof v.device === "string" && v.device && typeof v.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(v.key) ? { device: v.device, key: v.key } : null;
   } catch { return null; }
 }
 

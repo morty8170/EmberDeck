@@ -1,7 +1,7 @@
 // The transport behind the bridge: ids without crypto.randomUUID, pending calls on a lost link, init after a
 // reconnect, and the same commands over the WebView2 and the socket transport.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authMac, b64u, commandMac, fromB64u, sessionKey } from "./remote/protocol";
+import { authMac, b64u, commandMac, compareCode, fromB64u, sessionKey } from "./remote/protocol";
 import vector from "./remote/protocol-vector-v1.json";
 import type { HostRequest, HostTransport, TransportState } from "./transportTypes";
 import type { SocketLike } from "./remote/socketTransport";
@@ -116,7 +116,196 @@ describe("bridge over a transport", () => {
 });
 
 describe("socket transport", () => {
-  const opts = (extra = {}) => ({ WebSocketImpl: FakeSocket, pageVersion: "9.9.9", ...extra });
+  // Exact delays (1 s, 2 s, 4 s ...) instead of the jittered default.
+  const opts = (extra = {}) => ({ WebSocketImpl: FakeSocket, pageVersion: "9.9.9", backoff: (n: number) => Math.min(1000 * 2 ** n, 15_000), ...extra });
+  const hidden = { visibilityState: "visible" as string, listeners: new Map<string, () => void>() };
+  const stubDocument = () => {
+    hidden.visibilityState = "visible"; hidden.listeners.clear();
+    vi.stubGlobal("document", {
+      get visibilityState() { return hidden.visibilityState; },
+      addEventListener: (n: string, h: () => void) => { hidden.listeners.set(n, h); },
+      removeEventListener: (n: string) => { hidden.listeners.delete(n); },
+    });
+  };
+  const comeBack = () => { hidden.visibilityState = "visible"; hidden.listeners.get("visibilitychange")?.(); };
+
+  it("delivers a call made right after the transport was created", async () => {
+    const { sockets } = await freshBridge();
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    t.send({ id: "early", method: "init", args: {} });
+    await flush();
+    const s = FakeSocket.all[0];
+    expect(s.sent.some((f) => f.method)).toBe(false);
+    signIn(s);
+    expect(s.sent.find((f) => f.method)).toMatchObject({ id: "early", method: "init", seq: 1 });
+    t.close();
+  });
+
+  it("drops a silent link at once: state closed, new socket after the backoff", async () => {
+    const { sockets } = await freshBridge();
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await flush();
+    const s = FakeSocket.all[0];
+    signIn(s);
+    vi.advanceTimersByTime(15_000);
+    vi.advanceTimersByTime(10_000);
+    expect(s.closed).toBe(true);
+    expect(states.at(-1)).toBe("closed"); // not waiting for an onclose that may never come
+    expect(FakeSocket.all).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+    t.close();
+  });
+
+  it("reconnects at once when the page comes back while the link is closed", async () => {
+    stubDocument();
+    const { sockets } = await freshBridge();
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    await flush();
+    for (let i = 0; i < 3; i++) { FakeSocket.all.at(-1)!.serverClose(1006); vi.advanceTimersByTime(20_000); }
+    FakeSocket.all.at(-1)!.serverClose(1006); // waiting for a long backoff now
+    const before = FakeSocket.all.length;
+    hidden.visibilityState = "hidden"; hidden.listeners.get("visibilitychange")!();
+    expect(FakeSocket.all).toHaveLength(before);
+    comeBack();
+    expect(FakeSocket.all).toHaveLength(before + 1);
+    // the backoff starts from the beginning again
+    FakeSocket.all.at(-1)!.serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(before + 2);
+    t.close();
+    expect(hidden.listeners.size).toBe(0);
+  });
+
+  it("checks an open link with a ping when the page comes back and drops it after 3 s of silence", async () => {
+    stubDocument();
+    const { sockets } = await freshBridge();
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await flush();
+    const s = FakeSocket.all[0];
+    signIn(s);
+    comeBack();
+    expect(s.sent.filter((f) => f.t === "ping")).toHaveLength(1);
+    s.serverSend({ t: "pong" });
+    vi.advanceTimersByTime(3000);
+    expect(s.closed).toBe(false);
+    comeBack();
+    vi.advanceTimersByTime(3000);
+    expect(s.closed).toBe(true);
+    expect(states.at(-1)).toBe("closed");
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+    t.close();
+  });
+
+  it("jitters the default backoff by at most 20 %", async () => {
+    const { sockets } = await freshBridge();
+    expect(sockets.backoffMs(0, () => 0)).toBe(800);
+    expect(sockets.backoffMs(0, () => 1)).toBeCloseTo(1200, 6);
+    expect(sockets.backoffMs(10, () => 0.5)).toBe(15_000);
+    expect(sockets.backoffMs(10, () => 1)).toBeCloseTo(18_000, 6);
+  });
+
+  it("reconnects at once after close 4000 only once per paired frame", async () => {
+    const { sockets } = await freshBridge();
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", { pairSecret: vector.secretS, name: vector.name }, opts());
+    await flush();
+    FakeSocket.all[0].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    FakeSocket.all[0].serverSend({ t: "paired", device: "dev-9" });
+    FakeSocket.all[0].serverClose(4000);
+    vi.advanceTimersByTime(0);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.all[1].serverClose(4000); // no paired frame this time: ordinary backoff
+    vi.advanceTimersByTime(0);
+    expect(FakeSocket.all).toHaveLength(2);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(3);
+    t.close();
+  });
+
+  it("is unpaired when the key or secret is malformed", async () => {
+    const { sockets } = await freshBridge();
+    const gone: string[] = [];
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", { device: "d", key: "!!not base64!!" }, opts({ onUnpaired: () => gone.push("key") }));
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await flush();
+    FakeSocket.all[0].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    expect(states.at(-1)).toBe("unpaired");
+    expect(gone).toEqual(["key"]);
+    expect(FakeSocket.all[0].sent.some((f) => f.t === "auth")).toBe(false);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+
+    const p = sockets.socketTransport("ws://192.0.2.5:47823/ws", { pairSecret: "%%%", name: "x" }, opts({ onUnpaired: () => gone.push("secret") }));
+    await flush();
+    FakeSocket.all[1].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    expect(gone).toEqual(["key", "secret"]);
+    expect(p.ready()).toBe(true);
+  });
+
+  it("refuses a pairWait whose code differs from the one computed here", async () => {
+    const { sockets } = await freshBridge();
+    const waits: string[] = [];
+    const gone: string[] = [];
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", { pairSecret: vector.secretS, name: vector.name },
+      opts({ onPairWait: (c: string) => waits.push(c), onUnpaired: () => gone.push("x") }));
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await flush();
+    FakeSocket.all[0].serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    FakeSocket.all[0].serverSend({ t: "pairWait", compare: "000000" });
+    expect(waits).toEqual([]);
+    expect(gone).toEqual(["x"]);
+    expect(states.at(-1)).toBe("unpaired");
+  });
+
+  it("is outdated when the host speaks another protocol version", async () => {
+    const { sockets } = await freshBridge();
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await flush();
+    FakeSocket.all[0].serverSend({ t: "challenge", v: 2, nonceS: vector.nonceS });
+    expect(states.at(-1)).toBe("outdated");
+    expect(FakeSocket.all[0].sent.some((f) => f.t === "auth")).toBe(false);
+  });
+
+  it("hands identify and bye frames to onControl", async () => {
+    const { sockets } = await freshBridge();
+    const seen: unknown[] = [];
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts({ onControl: (f: unknown) => seen.push(f) }));
+    await flush();
+    const s = FakeSocket.all[0];
+    signIn(s);
+    s.serverSend({ t: "identify", name: "Testgerät" });
+    s.serverSend({ t: "bye", reason: "update" });
+    expect(seen).toEqual([{ t: "identify", name: "Testgerät" }, { t: "bye", reason: "update" }]);
+    t.close();
+  });
+
+  it("setCredentials goes through closed before connecting, and the outbox is dropped when the link goes down", async () => {
+    const { sockets } = await freshBridge();
+    const t = sockets.socketTransport("ws://192.0.2.5:47823/ws", creds, opts());
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await flush();
+    const first = FakeSocket.all[0];
+    signIn(first);
+    t.setCredentials(creds);
+    expect(states.slice(-3)).toEqual(["open", "closed", "connecting"]);
+    expect(first.closed).toBe(true);
+    t.send({ id: "q", method: "init", args: {} });
+    FakeSocket.all[1].serverClose(1006); // down before sign-in: the queued call is not sent later
+    vi.advanceTimersByTime(1000);
+    signIn(FakeSocket.all[2]);
+    expect(FakeSocket.all[2].sent.some((f) => f.method)).toBe(false);
+    t.close();
+  });
 
   it("signs in, signs commands and carries the answers", async () => {
     const { transport, bridge, sockets } = await freshBridge();
@@ -231,8 +420,9 @@ describe("socket transport", () => {
     s.serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
     const pair = s.sent.find((f) => f.t === "pair")!;
     expect(pair.name).toBe(vector.name);
-    s.serverSend({ t: "pairWait", compare: "123456" });
-    expect(waits).toEqual(["123456"]);
+    const expected = compareCode(fromB64u(vector.secretS), vector.nonceS, pair.nonceC as string);
+    s.serverSend({ t: "pairWait", compare: expected });
+    expect(waits).toEqual([expected]);
     s.serverSend({ t: "paired", device: "dev-9" });
     expect(paired).toHaveLength(1);
     expect(paired[0].device).toBe("dev-9");
