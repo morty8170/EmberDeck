@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using EmberDeck.Services.Remote;
 using Microsoft.Win32;
 
 namespace EmberDeck.Services;
@@ -85,9 +86,10 @@ public static class AppInfo
         canUninstall = SelfRemoval.Available,
     };
 
-    /// <summary>Where Setup leaves the update choice of an installation for the signed-in user (HKCU).</summary>
-    public const string SettingsKey = @"Software\EmberDeck", UpdateModeValue = "UpdateMode";
-    private static int _updateModeTaken;
+    /// <summary>Where Setup leaves the choices of a new installation for the signed-in user (HKCU): the update mode and
+    /// how EmberDeck is used (panel, phones and tablets, both).</summary>
+    public const string SettingsKey = @"Software\EmberDeck", UpdateModeValue = "UpdateMode", UsageValue = "Usage";
+    private static int _updateModeTaken, _usageTaken;
     /// <summary>
     /// The update mode chosen in the installer ("auto" or "manual"), handed over once: read and removed on the first
     /// call, so a later change in the settings is never overwritten. Copies with their own data folder leave it alone.
@@ -95,18 +97,42 @@ public static class AppInfo
     public static string? TakeInstallerUpdateMode()
     {
         if (AppPaths.Isolated || Interlocked.Exchange(ref _updateModeTaken, 1) == 1) return null;
+        var mode = TakeValue(Registry.CurrentUser, SettingsKey, UpdateModeValue);
+        return mode is "auto" or "manual" ? mode : null;
+    }
+
+    /// <summary>
+    /// How EmberDeck is used, as chosen in the installer ("panel", "devices" or "both"), handed over once like the update
+    /// mode: read and removed on the first call. Copies with their own data folder leave it alone (it belongs to the
+    /// installed copy).
+    /// </summary>
+    public static RemoteUsage? TakeInstallerUsage() => TakeInstallerUsage(AppPaths.Isolated, Registry.CurrentUser, SettingsKey, ref _usageTaken);
+
+    internal static RemoteUsage? TakeInstallerUsage(bool isolated, RegistryKey root, string keyPath, ref int taken)
+    {
+        if (isolated || Interlocked.Exchange(ref taken, 1) == 1) return null;
+        return RemoteConfig.ParseUsage(TakeValue(root, keyPath, UsageValue));
+    }
+
+    /// <summary>
+    /// Reads a text value of the installer's key and removes it; a value of another type is removed too and gives null
+    /// (it is no choice, and must not stay behind and keep the key). The key itself goes only with its last value, so
+    /// the update mode and the usage can be taken in any order without losing the other one.
+    /// </summary>
+    internal static string? TakeValue(RegistryKey root, string keyPath, string name)
+    {
         try
         {
-            string? mode;
-            using (var key = Registry.CurrentUser.OpenSubKey(SettingsKey, writable: true))
+            string? value;
+            using (var key = root.OpenSubKey(keyPath, writable: true))
             {
-                if (key?.GetValue(UpdateModeValue) is not string value) return null;
-                mode = value;
-                key.DeleteValue(UpdateModeValue, throwOnMissingValue: false);
-                if (key.ValueCount > 0 || key.SubKeyCount > 0) return mode is "auto" or "manual" ? mode : null;
+                if (key?.GetValue(name) is not { } raw) return null;
+                value = raw as string;
+                key.DeleteValue(name, throwOnMissingValue: false);
+                if (key.ValueCount > 0 || key.SubKeyCount > 0) return value;
             }
-            Registry.CurrentUser.DeleteSubKey(SettingsKey, throwOnMissingSubKey: false);
-            return mode is "auto" or "manual" ? mode : null;
+            root.DeleteSubKey(keyPath, throwOnMissingSubKey: false);
+            return value;
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
     }

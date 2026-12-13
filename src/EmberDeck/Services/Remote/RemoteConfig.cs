@@ -1,0 +1,95 @@
+namespace EmberDeck.Services.Remote;
+
+/// <summary>
+/// How this PC uses EmberDeck and how the local server for phones and tablets is set up. Lives in remote.json in the data
+/// folder, never in profile.json, an export, a backup, a profile slot or the diagnosis: a profile switch or import must
+/// not switch anything on (SR-01). Off by default. Copies with their own data folder (tests, showcase, dev copy) read
+/// and write their own file the same way; only automatic firewall changes are left out for them (FirewallRule).
+/// </summary>
+/// <param name="Usage">Panel next to the PC (default), phones and tablets, or both.</param>
+/// <param name="Enabled">The local server may run (only together with a usage that includes devices).</param>
+/// <param name="Port">TCP port of the local server, <see cref="DefaultPort"/> unless changed in the settings.</param>
+/// <param name="InterfaceId">The chosen network adapter (Windows interface id); null = choose automatically.</param>
+/// <param name="StartHidden">Autostart without a panel starts hidden in the notification area.</param>
+/// <param name="UsbEnabled">The USB mode (adb reverse to 127.0.0.1) is allowed.</param>
+public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, string? InterfaceId, bool StartHidden, bool UsbEnabled)
+{
+    public const string FileName = "remote.json";
+    /// <summary>Not assigned in the IANA registry and outside the dynamic range 49152–65535 (E5).</summary>
+    public const int DefaultPort = 47823;
+    /// <summary>Ports a user may choose: no well-known port below 1024.</summary>
+    public const int MinPort = 1024, MaxPort = 65535;
+    private const int InterfaceIdLimit = 128;
+
+    public static RemoteConfig Default { get; } = new(RemoteUsage.Panel, false, DefaultPort, null, true, false);
+
+    /// <summary>remote.json in this copy's data folder.</summary>
+    public static string DefaultPath => AppPaths.FilePath(FileName);
+
+    public static bool ValidPort(int port) => port is >= MinPort and <= MaxPort;
+
+    /// <summary>The saved configuration; missing → <see cref="Default"/>. Each value that is missing or not valid falls
+    /// back to its default on its own; a damaged file is moved aside as remote.json.broken.</summary>
+    public static RemoteConfig Load() => Load(DefaultPath);
+
+    internal static RemoteConfig Load(string path)
+    {
+        var json = AtomicFile.TryReadJson(path, "remote-config");
+        if (json == null) return Default;
+        return new RemoteConfig(
+            Text(json, "usage") is { } usage && ParseUsage(usage) is { } parsed ? parsed : Default.Usage,
+            Flag(json, "enabled") ?? Default.Enabled,
+            Number(json, "port") is { } port && ValidPort(port) ? port : Default.Port,
+            Text(json, "interfaceId") is { } id && ValidInterfaceId(id) ? id : null,
+            Flag(json, "startHidden") ?? Default.StartHidden,
+            Flag(json, "usbEnabled") ?? Default.UsbEnabled);
+    }
+
+    /// <summary>Writes remote.json completely or not at all. A port outside 1024–65535 is refused.</summary>
+    public void Save() => Save(DefaultPath);
+
+    internal void Save(string path)
+    {
+        // German like every host message the interface shows; English in src/ui/src/locales/en-host.ts.
+        if (!ValidPort(Port)) throw new ArgumentException("Der Port muss zwischen 1024 und 65535 liegen.");
+        var json = new JsonObject
+        {
+            ["usage"] = UsageText(Usage),
+            ["enabled"] = Enabled,
+            ["port"] = Port,
+            ["interfaceId"] = InterfaceId != null && ValidInterfaceId(InterfaceId) ? InterfaceId : null,
+            ["startHidden"] = StartHidden,
+            ["usbEnabled"] = UsbEnabled,
+        };
+        AtomicFile.WriteAllText(path, json.ToJsonString(JsonOptions.Pretty));
+    }
+
+    /// <summary>"panel", "devices" or "both" (the words of remote.json, the installer and the interface).</summary>
+    public static string UsageText(RemoteUsage usage) => usage switch
+    {
+        RemoteUsage.Devices => "devices",
+        RemoteUsage.Both => "both",
+        _ => "panel",
+    };
+
+    /// <summary>The usage for "panel", "devices" or "both"; anything else is no usage (null).</summary>
+    public static RemoteUsage? ParseUsage(string? text) => text switch
+    {
+        "panel" => RemoteUsage.Panel,
+        "devices" => RemoteUsage.Devices,
+        "both" => RemoteUsage.Both,
+        _ => null,
+    };
+
+    private static bool ValidInterfaceId(string id) =>
+        id.Length is > 0 and <= InterfaceIdLimit && id.All(c => c is > ' ' and <= '~');
+
+    private static string? Text(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static bool? Flag(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : null;
+
+    private static int? Number(JsonObject json, string key) =>
+        json[key] is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
+}

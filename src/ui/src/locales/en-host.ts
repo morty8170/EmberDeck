@@ -3,6 +3,11 @@
 // key stands for a variable part ("Fehler: {0}" matches "Fehler: HTTP 401"); a variable part that is itself a
 // known text is translated as well. New host messages need an entry here (src/i18n.test.ts lists the rules).
 export const enHost: Record<string, string> = {
+  // Phone and tablet display (Services/Remote)
+  "Es sind schon 32 Geräte gekoppelt. Entferne zuerst ein Gerät.": "32 devices are paired already. Remove a device first.",
+  "Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.": "Too many wrong pairing attempts. Please wait up to 15 minutes.",
+  "Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.": "The list of paired devices cannot be read right now. Please try again in a moment.",
+  "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
   // Connection states
   "Nicht eingerichtet": "Not set up",
   "Nicht verbunden": "Not connected",

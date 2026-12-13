@@ -1,0 +1,222 @@
+using System.Security.Cryptography;
+using System.Text;
+using EmberDeck.Services.Remote;
+
+namespace EmberDeck.Tests;
+
+/// <summary>Paired phones and tablets live in remote-devices.bin, encrypted for the Windows user (DPAPI like
+/// ha-token.bin), never in the profile. Devices unused for 90 days are forgotten.</summary>
+public sealed class RemoteDeviceStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-remote-devices-" + Guid.NewGuid().ToString("N"));
+    private string File_ => Path.Combine(_dir, "remote-devices.bin");
+    private static readonly DateTimeOffset T0 = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+
+    public RemoteDeviceStoreTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private static RemoteDevice Device(string id = "dev-AAAAAAAAAAAAAAAAAAAA", DateTimeOffset? seen = null, byte fill = 0x42) =>
+        new(id, "Testgerät", "phone", RemoteTier.View, RemoteScopes.Default, false, null, new Viewport(390, 844, 3),
+            Enumerable.Repeat(fill, 32).ToArray(), T0, seen ?? T0);
+
+    [Fact]
+    public void Store_roundtrip_is_encrypted()
+    {
+        var store = new RemoteDeviceStore(File_);
+        var device = Device() with { Tier = RemoteTier.Control, Scopes = RemoteScopes.Default | RemoteScopes.Calendar, HaScripts = true, LayoutId = "layout-1" };
+        store.Add(device);
+
+        var raw = File.ReadAllBytes(File_);
+        var text = Encoding.Latin1.GetString(raw);
+        // Neither the name, the id nor the key can be read from the file (plain, UTF-8 or base64url).
+        Assert.DoesNotContain("Testger", text);
+        Assert.DoesNotContain(device.Id, text);
+        Assert.DoesNotContain(RemoteCrypto.B64Url(device.Key), text);
+        Assert.DoesNotContain(Convert.ToBase64String(device.Key), text);
+        Assert.Equal(-1, raw.AsSpan().IndexOf(device.Key));
+        // DPAPI for the current Windows user: only this user on this PC can open it.
+        var plain = ProtectedData.Unprotect(raw, RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser);
+        Assert.Equal("Testgerät", System.Text.Json.Nodes.JsonNode.Parse(plain)!["devices"]![0]!["name"]!.GetValue<string>());
+        Assert.Throws<CryptographicException>(() => ProtectedData.Unprotect(raw, null, DataProtectionScope.CurrentUser));
+
+        var again = new RemoteDeviceStore(File_);
+        var read = Assert.Single(again.All);
+        Assert.Equal(device.Id, read.Id);
+        Assert.Equal(device.Name, read.Name);
+        Assert.Equal(device.Form, read.Form);
+        Assert.Equal(RemoteTier.Control, read.Tier);
+        Assert.Equal(RemoteScopes.Default | RemoteScopes.Calendar, read.Scopes);
+        Assert.True(read.HaScripts);
+        Assert.Equal("layout-1", read.LayoutId);
+        Assert.Equal(new Viewport(390, 844, 3), read.LastViewport);
+        Assert.Equal(device.Key, read.Key);
+        Assert.Equal(T0, read.PairedAt);
+        Assert.Equal(T0, read.LastSeen);
+        Assert.Equal(device.Id, again.Find(device.Id)!.Id);
+        Assert.Null(again.Find("dev-other-AAAAAAAAAAAAAA"));
+    }
+
+    [Fact]
+    public void Expire_after_90_days()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device("dev-old-AAAAAAAAAAAAAAAA", T0));
+        store.Add(Device("dev-new-AAAAAAAAAAAAAAAA", T0.AddDays(30)));
+
+        Assert.Equal(0, store.ExpireInactive(T0.AddDays(90)));
+        Assert.Equal(2, store.All.Count);
+        Assert.Equal(1, store.ExpireInactive(T0.AddDays(90).AddSeconds(1)));
+        Assert.Equal("dev-new-AAAAAAAAAAAAAAAA", Assert.Single(store.All).Id);
+        // Written through: a restart does not bring the expired device back.
+        Assert.Equal("dev-new-AAAAAAAAAAAAAAAA", Assert.Single(new RemoteDeviceStore(File_).All).Id);
+
+        // Using a device keeps it.
+        store.Touch("dev-new-AAAAAAAAAAAAAAAA", T0.AddDays(110));
+        Assert.Equal(0, store.ExpireInactive(T0.AddDays(190)));
+        Assert.Equal(1, store.ExpireInactive(T0.AddDays(201)));
+        Assert.Empty(store.All);
+    }
+
+    [Fact]
+    public void Update_touch_remove_and_remove_all_are_written_through()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device("dev-a-AAAAAAAAAAAAAAAAAA"));
+        store.Add(Device("dev-b-AAAAAAAAAAAAAAAAAA", fill: 0x43));
+
+        Assert.True(store.Update(store.Find("dev-a-AAAAAAAAAAAAAAAAAA")! with { Name = "Küche", Tier = RemoteTier.Control }));
+        Assert.False(store.Update(Device("dev-missing-AAAAAAAAAAAAA")));
+        store.Touch("dev-b-AAAAAAAAAAAAAAAAAA", T0.AddHours(1), new Viewport(1024, 1366, 2));
+        store.Touch("dev-missing-AAAAAAAAAAAAA", T0.AddHours(1));
+
+        var again = new RemoteDeviceStore(File_);
+        Assert.Equal("Küche", again.Find("dev-a-AAAAAAAAAAAAAAAAAA")!.Name);
+        Assert.Equal(RemoteTier.Control, again.Find("dev-a-AAAAAAAAAAAAAAAAAA")!.Tier);
+        Assert.Equal(T0.AddHours(1), again.Find("dev-b-AAAAAAAAAAAAAAAAAA")!.LastSeen);
+        Assert.Equal(new Viewport(1024, 1366, 2), again.Find("dev-b-AAAAAAAAAAAAAAAAAA")!.LastViewport);
+
+        Assert.True(store.Remove("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.False(store.Remove("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.Null(new RemoteDeviceStore(File_).Find("dev-a-AAAAAAAAAAAAAAAAAA"));
+
+        store.RemoveAll();
+        Assert.Empty(store.All);
+        Assert.False(File.Exists(File_));
+        Assert.Empty(new RemoteDeviceStore(File_).All);
+    }
+
+    [Fact]
+    public void A_device_needs_a_unique_id_and_a_256_bit_key()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device());
+        Assert.Throws<ArgumentException>(() => store.Add(Device()));
+        Assert.Throws<ArgumentException>(() => store.Add(Device("dev-short-AAAAAAAAAAAAAA") with { Key = new byte[16] }));
+        Assert.Throws<ArgumentException>(() => store.Add(Device("bad id with spaces")));
+        Assert.Throws<ArgumentException>(() => store.Add(Device("dev-form-AAAAAAAAAAAAAAA") with { Form = "watch" }));
+        // An all-zero key is a wiped one (a pairing answered twice), never stored.
+        Assert.Throws<ArgumentException>(() => store.Add(Device("dev-zero-AAAAAAAAAAAAAAA") with { Key = new byte[32] }));
+        Assert.Throws<ArgumentException>(() => store.Update(store.Find(Device().Id)! with { Key = new byte[32] }));
+        // The caller's array is copied: changing it later changes nothing stored.
+        var key = Enumerable.Repeat((byte)7, 32).ToArray();
+        store.Add(Device("dev-copy-AAAAAAAAAAAAAAA") with { Key = key });
+        key[0] = 0;
+        Assert.Equal(7, store.Find("dev-copy-AAAAAAAAAAAAAAA")!.Key[0]);
+        Assert.Equal(7, new RemoteDeviceStore(File_).Find("dev-copy-AAAAAAAAAAAAAAA")!.Key[0]);
+        // A bounded list: the message names the real limit.
+        for (var i = store.All.Count; i < RemoteDeviceStore.MaxDevices; i++) store.Add(Device($"dev-fill-{i:D2}-AAAAAAAAAAAA"));
+        var full = Assert.Throws<InvalidOperationException>(() => store.Add(Device("dev-one-more-AAAAAAAAAAA")));
+        Assert.Contains(RemoteDeviceStore.MaxDevices.ToString(System.Globalization.CultureInfo.InvariantCulture), full.Message);
+    }
+
+    [Fact]
+    public void A_damaged_file_is_moved_aside_and_the_store_starts_empty()
+    {
+        File.WriteAllBytes(File_, [1, 2, 3, 4, 5]);
+        var store = new RemoteDeviceStore(File_);
+        Assert.Empty(store.All);
+        // Kept for inspection instead of being overwritten by the next change.
+        Assert.False(File.Exists(File_));
+        Assert.Equal([1, 2, 3, 4, 5], File.ReadAllBytes(File_ + ".broken"));
+        store.Add(Device());
+        Assert.Single(new RemoteDeviceStore(File_).All);
+        Assert.Equal([1, 2, 3, 4, 5], File.ReadAllBytes(File_ + ".broken"));
+
+        // Readable JSON with broken entries: the broken entries (also an all-zero key) are left out, the good one stays.
+        var json = """{"version":1,"devices":[{"id":"x"},{"id":"dev-zero-AAAAAAAAAAAAAAA","name":"Z","form":"phone","tier":"view","scopes":63,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"},{"id":"dev-ok-AAAAAAAAAAAAAAAAA","name":"Tablet","form":"tablet","tier":"view","scopes":63,"key":"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"}]}""";
+        File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(json), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
+        var device = Assert.Single(new RemoteDeviceStore(File_).All);
+        Assert.Equal("tablet", device.Form);
+        Assert.Equal(RemoteScopes.Default, device.Scopes);
+        Assert.Null(device.LastViewport);
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_opened_now_is_never_answered_as_empty_or_written_over()
+    {
+        new RemoteDeviceStore(File_).Add(Device());
+        var before = File.ReadAllBytes(File_);
+        RemoteDeviceStore store;
+        // Another program holds the file (antivirus, backup): the store does not pretend there are no devices.
+        using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            store = new RemoteDeviceStore(File_);
+            var error = Assert.Throws<InvalidOperationException>(() => store.All);
+            Assert.Equal("Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.", error.Message);
+            Assert.Throws<InvalidOperationException>(() => store.Find(Device().Id));
+            Assert.Throws<InvalidOperationException>(() => store.Add(Device("dev-new-AAAAAAAAAAAAAAAA")));
+        }
+        Assert.Equal(before, File.ReadAllBytes(File_));
+        Assert.False(File.Exists(File_ + ".broken"));
+        // Free again: read on the next use.
+        Assert.Equal(Device().Id, Assert.Single(store.All).Id);
+        store.Add(Device("dev-new-AAAAAAAAAAAAAAAA"));
+        Assert.Equal(2, new RemoteDeviceStore(File_).All.Count);
+    }
+
+    [Fact]
+    public void A_failed_write_changes_nothing_so_a_revocation_is_never_lost()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device("dev-a-AAAAAAAAAAAAAAAAAA"));
+        store.Add(Device("dev-b-AAAAAAAAAAAAAAAAAA", fill: 0x43));
+        store.Add(Device("dev-c-AAAAAAAAAAAAAAAAAA", T0.AddDays(150), fill: 0x44));
+        // A folder where the temporary file must go makes every write fail.
+        var blocker = Directory.CreateDirectory(File_ + ".tmp");
+        Assert.ThrowsAny<Exception>(() => store.Remove("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.NotNull(store.Find("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.ThrowsAny<Exception>(() => store.Add(Device("dev-d-AAAAAAAAAAAAAAAAAA")));
+        Assert.Null(store.Find("dev-d-AAAAAAAAAAAAAAAAAA"));
+        Assert.ThrowsAny<Exception>(() => store.Touch("dev-b-AAAAAAAAAAAAAAAAAA", T0.AddDays(1)));
+        Assert.Equal(T0, store.Find("dev-b-AAAAAAAAAAAAAAAAAA")!.LastSeen);
+        Assert.ThrowsAny<Exception>(() => store.ExpireInactive(T0.AddDays(200)));
+        Assert.Equal(3, store.All.Count);
+        Assert.ThrowsAny<Exception>(() => store.Update(store.Find("dev-b-AAAAAAAAAAAAAAAAAA")! with { Name = "Neu" }));
+        Assert.Equal("Testgerät", store.Find("dev-b-AAAAAAAAAAAAAAAAAA")!.Name);
+        blocker.Delete();
+
+        // The removal was reported as failed and can be repeated; after a restart the state is the same as in memory.
+        Assert.Equal(3, new RemoteDeviceStore(File_).All.Count);
+        Assert.True(store.Remove("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.Null(new RemoteDeviceStore(File_).Find("dev-a-AAAAAAAAAAAAAAAAAA"));
+
+        // Deleting the file while another program holds it fails the same way.
+        using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<IOException>(() => store.RemoveAll());
+        Assert.Equal(2, store.All.Count);
+        store.RemoveAll();
+        Assert.Empty(store.All);
+    }
+
+    [Fact]
+    public void Handed_out_records_carry_their_own_key()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device());
+        store.Find(Device().Id)!.Key[0] = 0;
+        store.All[0].Key[1] = 0;
+        var key = store.Find(Device().Id)!.Key;
+        Assert.Equal(0x42, key[0]);
+        Assert.Equal(0x42, key[1]);
+    }
+}

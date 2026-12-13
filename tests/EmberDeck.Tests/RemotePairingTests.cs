@@ -1,0 +1,278 @@
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+using EmberDeck.Services.Remote;
+
+namespace EmberDeck.Tests;
+
+/// <summary>Pairing a phone or tablet (E8, SR-09, SR-10): a QR secret (128 bits, 120 s) and a manual code (80 bits,
+/// 10 minutes), each good once; the host confirms with a comparison code before anything is stored; wrong proofs close
+/// the window, and three closed windows within 15 minutes lock pairing.</summary>
+public sealed class RemotePairingTests : IDisposable
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-remote-pairing-" + Guid.NewGuid().ToString("N"));
+
+    public RemotePairingTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private RemoteDeviceStore NewStore() => new(Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".bin"));
+
+    private static string NonceS() => RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+
+    /// <summary>What the phone sends: proof = Hmac(S, "pair", nonceS, nonceC, name).</summary>
+    private static JsonObject Pair(byte[] secret, string nonceS, string name = "Testgerät", string? nonceC = null)
+    {
+        nonceC ??= RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        return new JsonObject
+        {
+            ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = name,
+            ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(secret, "pair", nonceS, nonceC, name)),
+        };
+    }
+
+    private static byte[] Qr(PairingOffer offer) => RemoteCrypto.FromB64Url(offer.QrSecretB64);
+
+    /// <summary>The phone's reading of a typed manual code: Crockford base32 back to its 10 bytes (the key of the
+    /// proof). Lower case and the look-alikes I/L → 1 and O → 0 are accepted, as Crockford suggests.</summary>
+    internal static byte[] Manual(string code)
+    {
+        const string alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        var bytes = new List<byte>();
+        int buffer = 0, bits = 0;
+        foreach (var raw in code.ToUpperInvariant().Replace("-", "", StringComparison.Ordinal))
+        {
+            var c = raw switch { 'I' or 'L' => '1', 'O' => '0', _ => raw };
+            buffer = (buffer << 5) | alphabet.IndexOf(c);
+            bits += 5;
+            if (bits >= 8) { bits -= 8; bytes.Add((byte)(buffer >> bits)); buffer &= (1 << bits) - 1; }
+        }
+        return [.. bytes];
+    }
+
+    private static PairResult Verify(RemotePairing pairing, JsonObject message, string nonceS, DateTimeOffset now) =>
+        pairing.TryVerify(nonceS, message, now, out _);
+
+    [Fact]
+    public void Offer_has_a_128_bit_qr_secret_and_an_80_bit_manual_code()
+    {
+        var offer = new RemotePairing().Start(T0);
+        Assert.Equal(16, Qr(offer).Length);
+        Assert.Matches("^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$", offer.ManualCode);
+        Assert.Equal(10, Manual(offer.ManualCode).Length);
+        Assert.Equal(T0.AddSeconds(120), offer.Expires);
+        Assert.Equal(T0.AddMinutes(10), offer.ManualExpires);
+        Assert.NotEqual(offer.QrSecretB64, new RemotePairing().Start(T0).QrSecretB64);
+    }
+
+    [Fact]
+    public void Secret_is_single_use()
+    {
+        var pairing = new RemotePairing();
+        var offer = pairing.Start(T0);
+        var nonceS = NonceS();
+        var message = Pair(Qr(offer), nonceS);
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, message, T0.AddSeconds(5), out var pending));
+        Assert.NotNull(pending);
+        Assert.Equal("qr", pending.Via);
+        // The same message again, a fresh proof with the same secret, or the manual code of that window: all over.
+        Assert.Equal(PairResult.Closed, Verify(pairing, message, nonceS, T0.AddSeconds(6)));
+        var next = NonceS();
+        Assert.Equal(PairResult.Closed, Verify(pairing, Pair(Qr(offer), next), next, T0.AddSeconds(6)));
+        Assert.Equal(PairResult.Closed, Verify(pairing, Pair(Manual(offer.ManualCode), next), next, T0.AddSeconds(6)));
+        Assert.False(pairing.IsOpen(T0.AddSeconds(6)));
+
+        // A new window has new secrets; the old ones stay useless.
+        var second = pairing.Start(T0.AddSeconds(10));
+        Assert.NotEqual(offer.QrSecretB64, second.QrSecretB64);
+        var third = NonceS();
+        Assert.Equal(PairResult.Wrong, Verify(pairing, Pair(Qr(offer), third), third, T0.AddSeconds(11)));
+        Assert.Equal(PairResult.Ok, Verify(pairing, Pair(Qr(second), third), third, T0.AddSeconds(12)));
+    }
+
+    [Fact]
+    public void Expires_after_120_s()
+    {
+        var early = new RemotePairing();
+        var offer = early.Start(T0);
+        var nonceS = NonceS();
+        Assert.Equal(PairResult.Ok, Verify(early, Pair(Qr(offer), nonceS), nonceS, T0.AddSeconds(119)));
+
+        var late = new RemotePairing();
+        offer = late.Start(T0);
+        Assert.Equal(PairResult.Closed, Verify(late, Pair(Qr(offer), nonceS), nonceS, T0.AddSeconds(120)));
+        // Too late is not a wrong guess: it does not count towards closing the window.
+        for (var i = 0; i < 8; i++) Assert.Equal(PairResult.Closed, Verify(late, Pair(Qr(offer), nonceS), nonceS, T0.AddSeconds(121 + i)));
+        Assert.True(late.IsOpen(T0.AddSeconds(130)));
+
+        var cancelled = new RemotePairing();
+        offer = cancelled.Start(T0);
+        cancelled.Cancel();
+        Assert.Equal(PairResult.Closed, Verify(cancelled, Pair(Qr(offer), nonceS), nonceS, T0.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void Manual_code_lasts_10_min()
+    {
+        var pairing = new RemotePairing();
+        var offer = pairing.Start(T0);
+        var nonceS = NonceS();
+        // The QR secret has run out, the typed code still works (iPhone: Home Screen app first, then the code).
+        Assert.Equal(PairResult.Closed, Verify(pairing, Pair(Qr(offer), nonceS), nonceS, T0.AddMinutes(5)));
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Manual(offer.ManualCode), nonceS), T0.AddMinutes(10).AddSeconds(-1), out var pending));
+        Assert.Equal("code", pending!.Via);
+
+        var late = new RemotePairing();
+        offer = late.Start(T0);
+        Assert.Equal(PairResult.Closed, Verify(late, Pair(Manual(offer.ManualCode), nonceS), nonceS, T0.AddMinutes(10)));
+        Assert.False(late.IsOpen(T0.AddMinutes(10)));
+    }
+
+    [Fact]
+    public void Sixth_wrong_proof_closes_window()
+    {
+        var pairing = new RemotePairing();
+        var offer = pairing.Start(T0);
+        var nonceS = NonceS();
+        var wrongSecret = RemoteCrypto.Random(16);
+        for (var i = 1; i <= 5; i++) Assert.Equal(PairResult.Wrong, Verify(pairing, Pair(wrongSecret, nonceS), nonceS, T0.AddSeconds(i)));
+        // Broken frames count as wrong proofs too (no free probing).
+        Assert.Equal(PairResult.Closed, Verify(pairing, new JsonObject { ["t"] = "pair", ["name"] = "x" }, nonceS, T0.AddSeconds(6)));
+        Assert.False(pairing.IsOpen(T0.AddSeconds(6)));
+        Assert.Equal(PairResult.Closed, Verify(pairing, Pair(Qr(offer), nonceS), nonceS, T0.AddSeconds(7)));
+
+        // Malformed: no t, a name that is too long, a proof of the wrong length, a nonce that is not base64url.
+        var strict = new RemotePairing();
+        offer = strict.Start(T0);
+        var good = Pair(Qr(offer), nonceS);
+        foreach (var bad in new JsonNode?[]
+        {
+            null,
+            new JsonObject { ["nonceC"] = good["nonceC"]!.GetValue<string>(), ["name"] = "Testgerät", ["proof"] = good["proof"]!.GetValue<string>() },
+            Pair(Qr(offer), nonceS, new string('x', 65)),
+            new JsonObject { ["t"] = "pair", ["nonceC"] = good["nonceC"]!.GetValue<string>(), ["name"] = "Testgerät", ["proof"] = "AAAA" },
+            Pair(Qr(offer), nonceS, nonceC: "not base64url!"),
+        })
+        {
+            Assert.Equal(PairResult.Wrong, strict.TryVerify(nonceS, bad, T0.AddSeconds(1), out var none));
+            Assert.Null(none);
+        }
+        Assert.Equal(PairResult.Ok, Verify(strict, good, nonceS, T0.AddSeconds(2)));
+    }
+
+    [Fact]
+    public void Three_windows_in_15_min_lock()
+    {
+        var pairing = new RemotePairing();
+        var nonceS = NonceS();
+        var wrong = RemoteCrypto.Random(16);
+        PairResult CloseByGuessing(DateTimeOffset at)
+        {
+            pairing.Start(at);
+            for (var i = 0; i < 5; i++) Assert.Equal(PairResult.Wrong, Verify(pairing, Pair(wrong, nonceS), nonceS, at));
+            return Verify(pairing, Pair(wrong, nonceS), nonceS, at);
+        }
+
+        Assert.Equal(PairResult.Closed, CloseByGuessing(T0));
+        Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(5)));
+        Assert.Equal(PairResult.Locked, CloseByGuessing(T0.AddMinutes(10)));
+        Assert.Equal(T0.AddMinutes(25), pairing.LockedUntil(T0.AddMinutes(11)));
+
+        // Locked: no new window, every proof answers "locked" (close 4429), even the right one.
+        var error = Assert.Throws<InvalidOperationException>(() => pairing.Start(T0.AddMinutes(11)));
+        Assert.Equal("Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.", error.Message);
+        Assert.Equal(PairResult.Locked, Verify(pairing, Pair(wrong, nonceS), nonceS, T0.AddMinutes(12)));
+
+        // After 15 minutes pairing works again, with a clean count.
+        Assert.Null(pairing.LockedUntil(T0.AddMinutes(25)));
+        var offer = pairing.Start(T0.AddMinutes(25));
+        Assert.Equal(PairResult.Ok, Verify(pairing, Pair(Qr(offer), nonceS), nonceS, T0.AddMinutes(25)));
+        Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(26)));
+
+        // Closed windows spread over more than 15 minutes do not lock.
+        var spread = new RemotePairing();
+        pairing = spread;
+        Assert.Equal(PairResult.Closed, CloseByGuessing(T0));
+        Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(10)));
+        Assert.Equal(PairResult.Closed, CloseByGuessing(T0.AddMinutes(16)));
+        Assert.Null(spread.LockedUntil(T0.AddMinutes(16)));
+    }
+
+    [Fact]
+    public void Device_saved_only_after_confirmation()
+    {
+        var store = NewStore();
+        var pairing = new RemotePairing();
+        var offer = pairing.Start(T0);
+        var nonceS = NonceS();
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS, "Evil‮gnp.exe", nonceC), T0, out var pending));
+        // Proof accepted, nothing stored yet: the host shows the comparison code and asks.
+        Assert.Empty(store.All);
+        Assert.Equal(RemoteCrypto.CompareCode(Qr(offer), nonceS, nonceC), pending!.Compare);
+        Assert.Equal(RemoteCrypto.Hmac(Qr(offer), "key", nonceS, nonceC), pending.Key);
+        Assert.Equal("Evil‮gnp.exe", pending.Name);
+
+        // "Abbrechen": nothing is stored.
+        Assert.Null(pairing.Confirm(pending, null, "phone", new Viewport(390, 844, 3), store, T0.AddSeconds(5)));
+        Assert.Empty(store.All);
+        Assert.Empty(NewStore().All);
+        // A pending pairing is answered once: a late "Zulassen" for the declined one stores nothing (its key is wiped).
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddSeconds(6)));
+        Assert.Empty(store.All);
+
+        // "Zulassen": stored with the chosen tier and layout, default data areas, and the derived key.
+        offer = pairing.Start(T0.AddMinutes(1));
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(nonceS, Pair(Qr(offer), nonceS, "Evil‮gnp.exe", nonceC), T0.AddMinutes(1), out pending));
+        var key = pending!.Key.ToArray();
+        var device = pairing.Confirm(pending, (RemoteTier.Control, "layout-kitchen"), "tablet", new Viewport(1024, 1366, 2), store, T0.AddMinutes(2));
+        Assert.NotNull(device);
+        var stored = Assert.Single(store.All);
+        Assert.Equal(device.Id, stored.Id);
+        Assert.True(RemoteDeviceStore.ValidId(stored.Id));
+        Assert.Equal("Evilgnp.exe", stored.Name); // direction characters are not kept
+        Assert.Equal("tablet", stored.Form);
+        Assert.Equal(RemoteTier.Control, stored.Tier);
+        Assert.Equal(RemoteScopes.Default, stored.Scopes);
+        Assert.False(stored.HaScripts);
+        Assert.Equal("layout-kitchen", stored.LayoutId);
+        Assert.Equal(new Viewport(1024, 1366, 2), stored.LastViewport);
+        Assert.Equal(key, stored.Key);
+        Assert.Equal(T0.AddMinutes(2), stored.PairedAt);
+        Assert.Equal(T0.AddMinutes(2), stored.LastSeen);
+        // The pending key is wiped once it is stored, and the pairing cannot be confirmed a second time.
+        Assert.All(pending.Key, b => Assert.Equal(0, b));
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddMinutes(3)));
+        Assert.Single(store.All);
+    }
+
+    [Fact]
+    public void Prompt_shows_hidden_characters_and_maps_the_answer()
+    {
+        static string L(string german, string english) => Loc.T(german, english);
+        var lines = RemotePairPrompt.Lines("Evil‮gnp.exe​", "690690", "qr", "phone");
+        Assert.Equal("Evil[U+202E]gnp.exe[U+200B]", lines.Single(l => l.Label == L("Gerät (Name vom Gerät)", "Device (name sent by the device)")).Value);
+        Assert.Equal("690 690", lines.Single(l => l.Label == L("Vergleichscode", "Comparison code")).Value);
+        Assert.Equal(L("Handy", "Phone"), lines.Single(l => l.Label == L("Art", "Kind")).Value);
+        Assert.Equal(L("QR-Code", "QR code"), lines.Single(l => l.Label == L("Gekoppelt über", "Paired with")).Value);
+        var odd = RemotePairPrompt.Lines(new string('n', 300), "12345‮", "x\u0007", "watch⁦");
+        Assert.True(odd.Single(l => l.Label == L("Gerät (Name vom Gerät)", "Device (name sent by the device)")).Value.Length <= 81);
+        Assert.Equal("12345[U+202E]", odd.Single(l => l.Label == L("Vergleichscode", "Comparison code")).Value);
+        Assert.Contains("[U+0007]", odd.Single(l => l.Label == L("Gekoppelt über", "Paired with")).Value);
+        Assert.Contains("[U+2066]", odd.Single(l => l.Label == L("Art", "Kind")).Value);
+
+        var choices = RemotePairPrompt.LayoutChoices([new("layout-a", "Küche"), new("layout-b", "Flur‮")]);
+        Assert.Equal([null, "layout-a", "layout-b"], choices.Select(c => c.Id));
+        Assert.Equal(L("Neues automatisches Layout", "New automatic layout"), choices[0].Label);
+        Assert.Contains("Küche", choices[1].Label);
+        Assert.Contains("Flur[U+202E]", choices[2].Label);
+        Assert.Single(RemotePairPrompt.LayoutChoices(null));
+
+        // Only "Zulassen" pairs; "Nur ansehen" unless "Bedienen" was chosen; a layout only from the offered list.
+        Assert.Null(RemotePairPrompt.Result(null, true, 1, choices));
+        Assert.Null(RemotePairPrompt.Result(false, true, 1, choices));
+        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 0, choices));
+        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.Control, "layout-a"), RemotePairPrompt.Result(true, true, 1, choices));
+        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, 7, choices));
+        Assert.Equal<(RemoteTier, string?)?>((RemoteTier.View, null), RemotePairPrompt.Result(true, false, -1, choices));
+    }
+}
