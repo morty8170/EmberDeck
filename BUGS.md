@@ -66,6 +66,9 @@
 
 ## Fixed
 
+- Unreleased: Home Assistant refused the live subscription of 0.26.0 (`id_reuse`: the entity subscription had a smaller
+  message number than the state list before it), so the connection started again about every half minute. Found with
+  the new problem report; every message now takes the next number of one counter.
 - Unreleased: 0.26.0 had no tour of what's new, although the settings, the Mixer, automatic views, the profile export
   and **Help & info** changed visibly. The next update offers it, and **Help & info** repeats it.
 - Unreleased: The tour card covered a tall highlighted area (such as the settings' section list) instead of going

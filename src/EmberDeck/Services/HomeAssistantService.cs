@@ -280,19 +280,21 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
 
     private async Task<JsonNode> CallServiceAsync(ClientWebSocket socket, string domain, string service, string? entity, JsonObject? data = null)
     {
-        var id = Interlocked.Increment(ref _nextId);
         var waiter = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _calls[id] = waiter;
+        var id = 0;
         try
         {
-            object message = entity == null ? new { id, type = "call_service", domain, service }
-                : data is { Count: > 0 } ? new { id, type = "call_service", domain, service, service_data = data, target = new { entity_id = entity } }
-                : new { id, type = "call_service", domain, service, target = new { entity_id = entity } };
-            await SendLockedAsync(socket, message, CancellationToken.None);
+            id = await SendNumberedAsync(socket, next =>
+            {
+                _calls[next] = waiter; // known before the message leaves, so the result cannot arrive first
+                return entity == null ? new { id = next, type = "call_service", domain, service }
+                    : data is { Count: > 0 } ? new { id = next, type = "call_service", domain, service, service_data = data, target = new { entity_id = entity } }
+                    : (object)new { id = next, type = "call_service", domain, service, target = new { entity_id = entity } };
+            }, CancellationToken.None);
             return await waiter.Task.WaitAsync(CallTimeout);
         }
         catch (TimeoutException) { throw new InvalidOperationException("Home Assistant hat nicht rechtzeitig geantwortet."); }
-        finally { _calls.TryRemove(id, out _); }
+        finally { if (id != 0) _calls.TryRemove(id, out _); }
     }
 
     /// <summary>Readable reason for a refused service call (Home Assistant's error codes).</summary>
@@ -363,12 +365,16 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                 }
                 if (auth["type"]?.GetValue<string>() != "auth_ok") throw new InvalidOperationException("Home-Assistant-Anmeldung fehlgeschlagen.");
                 connected = true;
-                // 1: own event, 3: current states (rules, switch widget). 2 follows once the states are known: only the
-                // entities EmberDeck uses (controllable ones, selected ones, rule entities) with subscribe_entities, so
-                // sensors that change every second elsewhere in Home Assistant cost nothing here. 4 is the old
-                // state_changed subscription for Home Assistant versions without subscribe_entities.
-                await SendAsync(socket, new { id = 1, type = "subscribe_events", event_type = EventType }, connect.Token);
-                await SendAsync(socket, new { id = 3, type = "get_states" }, connect.Token);
+                // 1: own event, 2: current states (rules, switch widget). Once the states are known, only the entities
+                // EmberDeck uses (controllable ones, selected ones, rule entities) are subscribed with subscribe_entities,
+                // so sensors that change every second elsewhere in Home Assistant cost nothing here; Home Assistant
+                // versions without subscribe_entities get the old state_changed subscription instead. Home Assistant
+                // refuses an id that is not larger than every id before it on the connection ("id_reuse"; 0.26.0 sent
+                // the entity subscription as 2 after the states as 3 and reconnected every half minute), so later
+                // messages take their ids from one counter while holding the send lock (SendNumberedAsync).
+                await SendAsync(socket, new { id = OwnEventId, type = "subscribe_events", event_type = EventType }, connect.Token);
+                await SendAsync(socket, new { id = StatesId, type = "get_states" }, connect.Token);
+                int entitiesId = 0, legacyId = 0;
                 if (generation == Generation) _socket = socket;
                 _disconnectedAt = null;
                 Status = "Verbunden"; Crumb("connected"); Changed?.Invoke();
@@ -381,25 +387,31 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
                     if (message["type"]?.GetValue<string>() == "result")
                     {
                         if (id is { } callId && _calls.TryRemove(callId, out var call)) { call.TrySetResult(message); continue; }
-                        if (id == 2 && message["success"]?.GetValue<bool>() != true && Text(message["error"]?["code"]) == "unknown_command")
-                        { await SendLockedAsync(socket, new { id = 4, type = "subscribe_events", event_type = "state_changed" }, stop); continue; }
-                        if (id == 1 && message["success"]?.GetValue<bool>() != true) { EventsRefused(); continue; }
-                        if (message["success"]?.GetValue<bool>() != true && id is 2 or 4) throw new InvalidOperationException("Home-Assistant-Abonnement abgelehnt.");
-                        if (id is 2 or 4) attempt = 0; // states known and live updates running: the connection is stable
-                        if (id == 3 && message["result"] is JsonArray all)
+                        var subscription = id is { } sid && sid != 0 && (sid == entitiesId || sid == legacyId);
+                        if (id is { } entitiesResult && entitiesResult == entitiesId && entitiesId != 0 && message["success"]?.GetValue<bool>() != true && Text(message["error"]?["code"]) == "unknown_command")
+                        { legacyId = await SendNumberedAsync(socket, next => new { id = next, type = "subscribe_events", event_type = "state_changed" }, stop); continue; }
+                        if (id == OwnEventId && message["success"]?.GetValue<bool>() != true) { EventsRefused(); continue; }
+                        if (subscription && message["success"]?.GetValue<bool>() != true)
+                        {
+                            // Home Assistant's error code (a fixed word such as invalid_format) names the reason; its message may quote entity ids.
+                            Log.Warn("home-assistant", new InvalidOperationException(id == legacyId ? "subscribe state_changed" : "subscribe_entities"), SubscribeError(message["error"]?["code"]));
+                            throw new InvalidOperationException("Home-Assistant-Abonnement abgelehnt.");
+                        }
+                        if (subscription) attempt = 0; // states known and live updates running: the connection is stable
+                        if (id == StatesId && message["result"] is JsonArray all)
                         {
                             if (rules.Length > 0) LastCheck = Reconcile(notifications, rules, all.Where(s => s?["entity_id"] != null).ToDictionary(s => s!["entity_id"]!.GetValue<string>(), s => Text(s!["state"]), StringComparer.Ordinal));
                             lock (_controlsGate) { _controls.Clear(); foreach (var s in all) StoreControl(s); }
                             Changed?.Invoke(); ControlsChanged?.Invoke();
                             var used = Watched(all, entities, rules);
-                            if (used.Length > 0) await SendLockedAsync(socket, new { id = 2, type = "subscribe_entities", entity_ids = used }, stop);
+                            if (used.Length > 0) entitiesId = await SendNumberedAsync(socket, next => new { id = next, type = "subscribe_entities", entity_ids = used }, stop);
                             else attempt = 0;
                         }
                         continue;
                     }
                     if (message["type"]?.GetValue<string>() != "event") continue;
-                    if (id == 1) { ApplyEvent(notifications, message["event"]?["data"]); continue; }
-                    if (id == 2) { ApplyEntities(message["event"], entities, watched); continue; }
+                    if (id == OwnEventId) { ApplyEvent(notifications, message["event"]?["data"]); continue; }
+                    if (id is { } eventId && eventId == entitiesId && entitiesId != 0) { ApplyEntities(message["event"], entities, watched); continue; }
                     var data = message["event"]?["data"]; var entity = data?["entity_id"]?.GetValue<string>();
                     if (entity != null && Controllable(entity))
                     {
@@ -435,6 +447,11 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
             tooLarge = false;
         }
     }
+
+    /// <summary>Home Assistant's error code of a refused subscription, only when it is a plain code word (it never
+    /// carries entity ids or names); anything else becomes "other".</summary>
+    internal static string SubscribeError(JsonNode? code) =>
+        Text(code) is { Length: > 0 and <= 40 } word && word.All(c => c is (>= 'a' and <= 'z') or '_') ? word : "other";
 
     /// <summary>True once Home Assistant refused the subscription to EmberDeck's own event (its permissions let only
     /// administrators subscribe to custom events). Optional: switches, calendars and rules keep running.</summary>
@@ -545,10 +562,21 @@ public sealed partial class HomeAssistantService(NotificationCenter notification
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,64}$")] private static partial Regex TagPattern();
     private static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
     private static string Clip(string text, int length) => text.Length <= length ? text : text[..length];
-    private async Task SendLockedAsync(ClientWebSocket socket, object data, CancellationToken token)
+    /// <summary>The first two messages of a connection (own event, current states).</summary>
+    internal const int OwnEventId = 1, StatesId = 2;
+    /// <summary>Sends a message with the next id. The id is taken while holding the send lock, so ids leave in increasing
+    /// order on the connection (Home Assistant refuses a smaller or repeated id with "id_reuse"); the counter starts above
+    /// the fixed ids of the connection start and never goes back.</summary>
+    private async Task<int> SendNumberedAsync(ClientWebSocket socket, Func<int, object> message, CancellationToken token)
     {
         await _send.WaitAsync(token);
-        try { await SendAsync(socket, data, token); } finally { _send.Release(); }
+        try
+        {
+            var id = Interlocked.Increment(ref _nextId);
+            await SendAsync(socket, message(id), token);
+            return id;
+        }
+        finally { _send.Release(); }
     }
     private static Task SendAsync(ClientWebSocket socket, object data, CancellationToken token) => socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(data)), WebSocketMessageType.Text, true, token);
     private static async Task<JsonNode> ReceiveAsync(ClientWebSocket socket, CancellationToken token)

@@ -35,6 +35,7 @@ export const releases: Release[] = [
         "Automatische Modi öffnen deine Audioprofile, Integrationen die Spielebibliothek. Das Protokoll schreibt höchstens 20 Zeilen pro Bereich und Minute und löscht Dateien nach 14 Tagen.",
       ],
       fixed: [
+        "Home Assistant (optional): Die Live-Aktualisierung bleibt verbunden; seit 0.26.0 verband sich EmberDeck etwa alle halbe Minute neu.",
         "Die Tour zu 0.26 wird beim Update nachgeholt; die Tourkarte verdeckt hohe markierte Bereiche nicht mehr.",
         "Die Helligkeit des Panels kommt nach Standby und anderen Ansichten mit eigener Helligkeit zurück, auch nach Beenden, Absturz oder Ruhezustand („Wie vorher“).",
         "CPU-Temperatur: unmögliche Werte (z. B. 0 °C) erscheinen als fehlend mit Grund.",
@@ -56,6 +57,7 @@ export const releases: Release[] = [
         "Automatic modes open your audio profiles, Integrations the game library. The log writes at most 20 lines per area and minute and deletes files after 14 days.",
       ],
       fixed: [
+        "Home Assistant (optional): live updates stay connected; since 0.26.0 EmberDeck connected again about every half minute.",
         "The tour of 0.26 is offered with the update; the tour card no longer covers tall highlighted areas.",
         "The panel's brightness comes back after Standby and other views with their own brightness, also after quitting, a crash or sleep (“As before”).",
         "CPU temperature: impossible values (for example 0 °C) show as missing with their reason.",

@@ -86,7 +86,7 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         var session = server.Sessions.Single();
         await session.SendAsync(new
         {
-            id = 2, type = "event", @event = new
+            id = subscription["id"]!.GetValue<int>(), type = "event", @event = new
             {
                 c = new Dictionary<string, object>
                 {
@@ -156,11 +156,41 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         Assert.Single(notes.Read(), n => n.Title == "Meldungen aus Home Assistant nicht abonniert");
         Assert.DoesNotContain(notes.Read(), n => n.Title == "Verbindung unterbrochen");
         // Switching still works over the same connection.
+        var subscription = server.Received.Single(m => m["type"]?.GetValue<string>() == "subscribe_entities")["id"]!.GetValue<int>();
         await server.Sessions.Single().SendAsync(new
         {
-            id = 2, type = "event", @event = new { c = new Dictionary<string, object> { ["light.desk"] = new Dictionary<string, object> { ["+"] = new { s = "off", lc = 1_700_000_100.0 } } } },
+            id = subscription, type = "event", @event = new { c = new Dictionary<string, object> { ["light.desk"] = new Dictionary<string, object> { ["+"] = new { s = "off", lc = 1_700_000_100.0 } } } },
         });
         await FakeScope.Until(() => ControlState(ha, "light.desk") == "off");
+    }
+
+    /// <summary>Home Assistant refuses an id that is not larger than every id before it on the connection (id_reuse).
+    /// 0.26.0 sent the entity subscription as 2 after the states as 3, so a real Home Assistant refused it and the
+    /// connection started again every half minute. Every message, also switching in between, must count upwards.</summary>
+    [Fact]
+    public async Task EveryMessageCountsUpSoHomeAssistantKeepsTheSubscription()
+    {
+        await using var server = Server();
+        var (ha, _, waits) = Start(server.Url);
+        await FakeScope.Until(() => ha.Status == "Verbunden" && server.EntityEvents == 1);
+        await ha.ToggleAsync("light.desk");
+        await ha.ToggleAsync("switch.fan");
+        await Task.Delay(300); // a refused subscription would have reconnected meanwhile (30 ms between tries)
+        Assert.Equal(0, server.IdReuses);
+        Assert.Equal(1, server.Connections);
+        Assert.Empty(waits);
+        var ids = server.Received.Where(m => m["id"] != null).Select(m => m["id"]!.GetValue<int>()).ToArray();
+        Assert.Equal(ids.Order(), ids);
+        Assert.Equal(ids.Distinct().Count(), ids.Length);
+        Assert.Equal("Verbunden", ha.Status);
+    }
+
+    [Fact]
+    public void ARefusedSubscriptionLogsOnlyHomeAssistantsCodeWord()
+    {
+        Assert.Equal("id_reuse", HomeAssistantService.SubscribeError(JsonValue.Create("id_reuse")));
+        Assert.Equal("other", HomeAssistantService.SubscribeError(JsonValue.Create("light.kitchen not found")));
+        Assert.Equal("other", HomeAssistantService.SubscribeError(null));
     }
 
     [Fact]
@@ -216,10 +246,11 @@ public sealed class HomeAssistantConnectionTests : IDisposable
         await using var server = Server();
         server.SubscribeEntitiesKnown = false;
         var (ha, _, _) = Start(server.Url);
-        await FakeScope.Until(() => server.Received.Any(m => m["event_type"]?.GetValue<string>() == "state_changed" && m["id"]?.GetValue<int>() == 4));
+        await FakeScope.Until(() => server.Received.Any(m => m["event_type"]?.GetValue<string>() == "state_changed"));
+        var legacy = server.Received.Single(m => m["event_type"]?.GetValue<string>() == "state_changed")["id"]!.GetValue<int>();
         await server.Sessions.Single().SendAsync(new
         {
-            id = 4, type = "event", @event = new { data = new { entity_id = "light.desk", old_state = new { state = "on" }, new_state = new { entity_id = "light.desk", state = "off", attributes = new { friendly_name = "Schreibtisch" } } } },
+            id = legacy, type = "event", @event = new { data = new { entity_id = "light.desk", old_state = new { state = "on" }, new_state = new { entity_id = "light.desk", state = "off", attributes = new { friendly_name = "Schreibtisch" } } } },
         });
         await FakeScope.Until(() => ControlState(ha, "light.desk") == "off");
         Assert.Equal("Verbunden", ha.Status);

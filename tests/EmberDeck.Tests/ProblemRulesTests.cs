@@ -128,6 +128,8 @@ public sealed class ProblemRulesTests
         { "HA-CERT", """{"checks":{"integrations":{"ha":"configBroken"}}}""", false },
         { "HA-CONFIG", """{"checks":{"integrations":{"ha":"configBroken"}}}""", true },
         { "HA-CONFIG", """{"checks":{"integrations":{"ha":"certificateUntrusted"}}}""", false },
+        { "HA-SUBSCRIBE", """{"checks":{"integrations":{"ha":"subscriptionRefused"}}}""", true },
+        { "HA-SUBSCRIBE", """{"checks":{"integrations":{"ha":"connected"}}}""", false },
         { "HA-UNREACHABLE", """{"checks":{"integrations":{"ha":"timeout"}}}""", true },
         { "HA-UNREACHABLE", """{"integrations":{"homeAssistant":"Home Assistant: Adresse nicht gefunden. Internetverbindung und Adresse prüfen."},"checks":{"integrations":null}}""", true },
         { "HA-UNREACHABLE", """{"checks":{"integrations":{"ha":"connecting"}}}""", false },

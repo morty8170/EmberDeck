@@ -75,6 +75,8 @@ internal sealed class FakeHomeAssistant : IAsyncDisposable
     /// <summary>The answer to a call_service (null: no answer at all).</summary>
     public Func<JsonNode, object?> CallResult { get; set; } = call => new { id = call["id"]!.GetValue<int>(), type = "result", success = true, result = new { } };
     public int EntityEvents;
+    /// <summary>Messages refused because their id was not larger than every id before it (Home Assistant: id_reuse).</summary>
+    public int IdReuses;
     public ConcurrentQueue<Session> Sessions { get; } = new();
     /// <summary>With a certificate the server speaks HTTPS (TLS before the WebSocket handshake).</summary>
     public X509Certificate2? Certificate { get; init; }
@@ -150,10 +152,14 @@ internal sealed class FakeHomeAssistant : IAsyncDisposable
         if (!SignIn) { await s.SendAsync(new { type = "auth_invalid", message = "Invalid access token or password" }); await s.CloseAsync(); return; }
         await s.SendAsync(new { type = "auth_ok", ha_version = "2026.12.0" });
         if (CloseAfterSignIn) { await s.CloseAsync(); return; }
+        var last = 0;
         while (true)
         {
             var message = await s.ReceiveAsync();
             var id = message["id"]?.GetValue<int>() ?? 0;
+            // Like Home Assistant: every id must be larger than all before it on this connection.
+            if (id <= last) { Interlocked.Increment(ref IdReuses); await s.SendAsync(new { id, type = "result", success = false, error = new { code = "id_reuse", message = "Identifier values have to increase." } }); continue; }
+            last = id;
             switch (message["type"]?.GetValue<string>())
             {
                 case "subscribe_events":

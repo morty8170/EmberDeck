@@ -39,6 +39,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- **Home Assistant (optional):** since 0.26.0 Home Assistant refused EmberDeck's live subscription (its message numbers
+  have to count upwards), so the connection started again about every half minute and switches briefly showed "not
+  connected". Live updates now stay connected; if Home Assistant refuses a subscription, the log names its error code.
 - 0.26.0 came without a tour of what's new. Updating from 0.26.0 or older now offers it, and **Help & info** repeats it:
   settings groups and search, **Quit EmberDeck** asking first, own triggers, audio profiles, **Leave out personal data**,
   Home Assistant over HTTPS (optional) and **Remove EmberDeck completely**.

@@ -324,6 +324,15 @@ internal static class ProblemRuleSet
                 "Enter address and token again under Settings → Home Assistant and choose “Save connection”."),
             Settings("ha"), DocsHa),
 
+        new("HA-SUBSCRIBE", [SmartHome, Widget], false, Certainty.Likely,
+            f => Ha(f) == "subscriptionRefused",
+            new("Home Assistant nimmt die Live-Aktualisierung nicht an", "Home Assistant does not accept the live updates"),
+            new("EmberDeck meldet sich an, aber Home Assistant lehnt das Abonnement der Zustände ab; dann verbindet sich EmberDeck immer wieder neu und Schalter zeigen zwischendurch „nicht verbunden“. Bis Version 0.26.0 lag das an EmberDeck selbst.",
+                "EmberDeck signs in, but Home Assistant refuses the subscription to the states; EmberDeck then keeps connecting again and switches show “not connected” in between. Up to version 0.26.0 this was EmberDeck's own fault."),
+            new("EmberDeck auf die neueste Version aktualisieren (Einstellungen → Hilfe & Info → Updates). Bleibt es danach, den Bericht im Discord-Forum teilen: das Protokoll nennt Home Assistants Fehlercode.",
+                "Update EmberDeck to the latest version (Settings → Help & info → Updates). If it stays, share the report in the Discord forum: the log names Home Assistant's error code."),
+            Settings("help"), DocsHa),
+
         new("HA-UNREACHABLE", [SmartHome, Widget], false, Certainty.Sure,
             f => Ha(f) is { } state && CategoryChecks.HaUnreachable.Contains(state),
             new("Home Assistant ist nicht erreichbar", "Home Assistant is not reachable"),
