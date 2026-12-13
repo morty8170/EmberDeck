@@ -1,7 +1,8 @@
 // "Hilfe & Info" in the settings: setup and tour again, single tour chapters, the community server, what's new, a
-// check of every connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
+// check of every connection with the place to fix it, the way to "Problem melden" (report, log and system overview live
+// there since 0.27), backup-first resets and the folders of this copy.
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleDashed, ClipboardCopy, FileDown, FileText, FolderOpen, MessageSquarePlus, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, FolderOpen, MessageSquarePlus, MessageSquareWarning, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useIntegrations } from "../Integrations";
 import { codexPaused } from "../agentStatus";
 import { hasNewsTour } from "./newsTour";
@@ -141,15 +142,10 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
       </div>; })}
     </div>
     {fpsPermit.dialog}
+    <p className="muted">{t("Probleme meldest du unter „Problem melden“: EmberDeck sucht bekannte Ursachen und erstellt einen Bericht für das Discord-Forum.")}</p>
     <div className="help-actions">
-      <button className="secondary-button" onClick={async () => { const r = await run("diagnostics.export"); if (r?.saved) toast(t("Diagnosebericht gespeichert: {saved}", { saved: r.saved })); }}>
-        <FileDown size={18} />{t("Diagnosebericht speichern")}</button>
-      <button className="secondary-button" onClick={async () => { if (await run("diagnostics.copy")) toast(t("Diagnosebericht in die Zwischenablage kopiert.")); }}>
-        <ClipboardCopy size={18} />{t("Bericht kopieren")}</button>
-      <button className="secondary-button" onClick={() => void run("system.open", { name: "log" })}>
-        <FileText size={18} />{t("Protokoll öffnen")}</button>
+      <button className="secondary-button" onClick={() => onOpenTab("report")}><MessageSquareWarning size={18} />{t("Problem melden")}</button>
     </div>
-    <p className="muted">{t("Der Bericht enthält nur Zustände und Anzahlen (Version, Monitore, Verbindungsstatus, Fehlercodes), keine Zugangsdaten, Orte, Shortcuts oder Inhalte. Er wird nirgendwohin gesendet.")}</p>
     <div className="section-divider" />
     <h3>{t("Zurücksetzen")}</h3>
     <p className="muted">{t("Vorher wird dein aktueller Stand automatisch als Profil gesichert (Seiten & Profile).")}</p>
@@ -174,12 +170,8 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
     <p className="muted">{t("Verbindungen und Zugangsdaten (Home Assistant, Discord, Spotify, Steam, API-Schlüssel) bleiben dabei erhalten. Entfernen lassen sie sich unter Einstellungen → Integrationen.")}</p>
     <div className="section-divider" />
     <h3>{t("Über EmberDeck")}</h3>
-    <dl className="diagnostic-list">
-      <dt>{t("Version")}</dt><dd>{version || t("Browser-Vorschau")}</dd>
-      <dt>{t("Installation")}</dt><dd>{!app ? "–" : app.portable ? t("Portable Kopie") : app.isolated ? t("Eigener Datenordner") : app.perUser ? t("Nur für dich (ohne Adminrechte)") : t("Für alle Benutzer")}</dd>
-      <dt>{t("CPU-Temperatur")}</dt><dd>{!app?.cpuSensorService ? t("Ohne Sensordienst (Installation für alle Benutzer nötig)") : snapshot.cpuTemperatureIssue ? t(snapshot.cpuTemperatureIssue) : t("Sensordienst aktiv")}</dd>
-      <dt>{t("Touch")}</dt><dd>{app?.touch ? t("Touchbildschirm erkannt") : t("Kein Touchgerät erkannt")}</dd>
-    </dl>
+    {/* Installation, sensors and the host's values: Problem melden → Systemübersicht. */}
+    <p className="muted">{t("Version")}{" "}{version || t("Browser-Vorschau")}</p>
     <div className="help-actions">
       <button className="secondary-button" onClick={() => void run("system.open", { name: "data" })}><FolderOpen size={18} />{t("Datenordner öffnen")}</button>
       <button className="secondary-button" onClick={() => void run("system.open", { name: "app" })}><FolderOpen size={18} />{t("Lizenzen und Programmordner")}</button>

@@ -38,6 +38,11 @@ const tours: Record<string, TourStep[]> = {
     { enter: "settings-help", target: '[data-tour="uninstall"]', title: msg("EmberDeck vollständig entfernen"), text: msg("Bei einer installierten Kopie ganz unten in Hilfe & Info: Es nimmt zuerst zurück, was EmberDeck in Windows geändert hat, und löscht gewählte Daten erst, wenn EmberDeck wirklich entfernt ist.") },
     later,
   ],
+  // 0.27: the new settings section "Problem melden" (side list on wide panels, a tile on the overview of small ones).
+  "0.27.0": [
+    { enter: "settings", target: '[data-tour="settings-tab-report"]', title: msg("Problem melden"), text: msg("Etwas klappt nicht? Unter Einstellungen → Problem melden sucht EmberDeck bekannte Ursachen und erstellt einen Bericht ohne persönliche Daten, den du im Discord-Forum teilen kannst. Hochgeladen wird nichts.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
 for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text"]);

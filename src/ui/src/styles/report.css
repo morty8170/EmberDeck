@@ -1,0 +1,58 @@
+/* Einstellungen → Problem melden (report/ProblemReportPanel.tsx): calm content cards without glass, area tiles as large
+   touch targets, suspected causes with how sure they are, the read-only preview of the report and the system overview. */
+.report-panel { display: flex; flex-direction: column; gap: 14px; }
+.report-panel h3 { margin-bottom: 10px; }
+.report-panel h3:focus { outline: none; }
+.report-panel h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.report-card { padding: 16px 18px; border-radius: 18px; background: #ffffff08; border: 1px solid #ffffff14; }
+.report-card p { color: #d0c7cd; font-size: calc(14px * var(--font-scale)); line-height: 1.45; }
+.report-intro > p + p, .report-intro > p + .report-quick { margin-top: 12px; }
+.report-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.report-quick > button { min-height: 56px; padding: 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.report-quick > small { flex: 1 1 220px; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); line-height: 1.4; }
+.report-note { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; margin: 0 0 12px; padding: 10px 14px; border-radius: 14px; background: #ffffff08; color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
+.report-note > svg { color: var(--accent); margin-top: 1px; }
+/* Step headings with their number on the accent. */
+.report-step > h3 { display: flex; align-items: center; gap: 10px; }
+.report-step-number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 800; flex-shrink: 0; }
+/* Areas: one tile each, chosen = accent edge and tint (aria-pressed). */
+.report-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px; }
+.report-area { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 16px; text-align: left; background: #ffffff09; border: 1px solid #ffffff18; color: #e9dfe2; font-size: calc(14px * var(--font-scale)); line-height: 1.3; }
+.report-area:hover:not([aria-pressed="true"]) { background: #ffffff0f; }
+.report-area[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: #fff4e6; }
+.report-area-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.report-more { margin: 0 0 6px; }
+.report-more > summary, .report-system > summary { min-height: 48px; color: var(--accent); font-weight: 600; font-size: calc(14px * var(--font-scale)); }
+/* The check: a status line; with reduced motion the hourglass stands still. */
+.report-checking { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; align-items: center; }
+.report-checking:focus { outline: none; }
+.report-checking > svg { color: var(--accent); }
+.report-checking strong { display: block; font-size: calc(16px * var(--font-scale)); }
+.report-checking span { color: var(--muted); font-size: calc(13.5px * var(--font-scale)); }
+/* Suspected causes. */
+.report-findings { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.report-finding { padding: 14px 16px; border-radius: 16px; background: #ffffff08; border: 1px solid #ffffff14; }
+.report-finding p { margin-top: 6px; color: #d0c7cd; font-size: calc(14px * var(--font-scale)); line-height: 1.45; }
+.report-finding b { color: #f3ecef; }
+.report-finding .help-actions { margin: 10px 0 0; }
+.report-finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.report-finding-head strong { font-size: calc(16px * var(--font-scale)); }
+.report-badge { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.report-badge.sure { background: var(--accent); color: var(--accent-ink); }
+.report-badge.likely { border: 1px solid var(--accent); color: var(--accent); }
+.report-badge.possible { border: 1px dashed #8c838a; color: #d0c7cd; }
+.report-helped { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.report-helped strong { margin-right: 6px; font-size: calc(15px * var(--font-scale)); }
+.report-helped > button { min-height: 56px; padding: 0 18px; border-radius: 18px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.report-solved { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; align-items: start; border-color: color-mix(in srgb, #7bd88f 35%, transparent); }
+.report-solved > svg { color: #7bd88f; }
+.report-solved h3 { margin-bottom: 4px; }
+.report-solved button { margin-top: 12px; }
+/* Preview: exactly the saved text, read-only, scrolls inside, readable monospace. */
+.report-warning { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, #f0b45a 45%, transparent); color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
+.report-warning > svg { color: #f0b45a; margin-top: 1px; }
+.report-text { display: block; width: 100%; min-height: 240px; max-height: 52vh; padding: 12px 14px; border-radius: 14px; background: var(--field-bg); border: 1px solid #ffffff1c; color: #e9e4e7;
+  font-family: "Cascadia Code", Consolas, monospace; font-size: max(12px, calc(12px * var(--font-scale))); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; resize: vertical; }
+.report-privacy { margin: 10px 0 4px; color: #d5ccd2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.45; }
+.report-system { margin: 0; }
+.report-system .diagnostic-list { margin-bottom: 4px; }

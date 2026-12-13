@@ -4,6 +4,7 @@ import { useDemand } from "../featureHooks";
 import { discordForAutoMode } from "../hostInterest";
 import { detectMode, nextMode, type ModeState } from "../modes";
 import { hasTimeTrigger } from "../modeTriggers";
+import { addBreadcrumb } from "../report/breadcrumbs";
 import type { Mode, Profile } from "../types";
 
 /** The view shown and the automatic change between views (modes.ts). The rules are checked on every host update
@@ -43,5 +44,8 @@ export function useAutoMode(settings: Profile["settings"], editing: boolean) {
     setModeState({ current: value, candidate: value, since: Date.now() });
     setManualActivity(detectMode(store.get(), latestSettings.current));
   }, [store]);
-  return { mode: modeState.current, selectMode };
+  // "Problem melden" remembers the view shown (its id), whether chosen by hand or automatically.
+  const mode = modeState.current;
+  useEffect(() => { addBreadcrumb("nav", "view", mode); }, [mode]);
+  return { mode, selectMode };
 }

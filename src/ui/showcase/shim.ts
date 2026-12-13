@@ -16,7 +16,7 @@ export function installShim(demo: DemoBundle) {
     "profiles.confirm", "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list"]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
-  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[],
+  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[], verbose: 0,
     plan: demo.features.powerPlan.active, sleep: null as null | { endsAt: number; total: number; mode: string; fade: number; paused: number | null } };
   w.__showcase = state;
   const emit = (data: unknown) => listeners.slice().forEach((fn) => { try { fn({ data }); } catch (e) { console.error(e); } });
@@ -94,6 +94,44 @@ export function installShim(demo: DemoBundle) {
       case "display.brightness": return 70;
       case "wallpaper.list": return { available: false, items: [] };
       case "diagnostics.export": return { saved: null };
+      // "Problem melden": an invented report (one suspected cause, demo facts only); nothing is written or copied.
+      case "report.prepare": {
+        const area = String(args?.category ?? "other");
+        // The host writes findings in the interface language.
+        const de = document.documentElement.lang !== "en";
+        const findings = args?.source === "quick" || area === "smarthome" || area === "other" ? [{
+          rule: "HA-TOKEN", confidence: "sure",
+          title: de ? "Home Assistant lehnt den Zugang ab" : "Home Assistant refuses the access",
+          explanation: de ? "Home Assistant antwortet mit „nicht berechtigt“. Der gespeicherte Token wurde vermutlich in Home Assistant gelöscht oder ist abgelaufen."
+            : "Home Assistant answers “unauthorized”. The saved token was probably deleted in Home Assistant or has expired.",
+          fix: de ? "In Home Assistant unter Profil → Sicherheit einen neuen langlebigen Token erstellen und ihn unter Einstellungen → Home Assistant eintragen."
+            : "Create a new long-lived token in Home Assistant under Profile → Security and enter it under Settings → Home Assistant.",
+          action: { kind: "settings", target: "ha" }, docs: "docs/integrations.md#home-assistant",
+        }] : [];
+        const lines = [
+          "EmberDeck problem report", "========================", "",
+          "Summary", "-------",
+          `Area: ${area} · Frequency: ${args?.frequency ?? "–"} · Source: ${args?.source ?? "panel"}`,
+          `What happened: ${args?.what ?? "–"}`,
+          findings.length ? "Suspected cause: HA-TOKEN (sure) – Home Assistant refuses the token" : "Suspected cause: none known",
+          "", "System", "------",
+          `EmberDeck ${state.version || "0.27.0"} (installed, all users) · Windows 11 Pro 24H2 (build 26100) · de-DE`,
+          "Displays: 2 – 2560 × 1440 @ 100 % (primary), 1280 × 720 @ 100 % touch (dashboard)",
+          "WebView2 140.0 · .NET 10.0 · uptime 2 h 14 min",
+          "", "Connections", "-----------",
+          "Home Assistant: refused (401) · Discord: connected · Codex: ready · Claude Code: installed",
+          "", "Last steps in the interface", "---------------------------",
+          ...(args?.breadcrumbs ?? []).slice(-8).map((c: any) => `${new Date(c.at).toISOString().slice(11, 19)}  ${c.area}.${c.key}${c.value ? " = " + c.value : ""}`),
+          "", "Personal values (user name, paths, addresses, tokens) were removed before this preview.",
+        ];
+        const text = lines.join("\n");
+        return { id: "demo-report-1", text, summary: lines.slice(4, 9).join("\n"), findings, removedLines: 0, warnings: [], bytes: text.length };
+      }
+      case "report.save": return { saved: "EmberDeck-report-demo.txt" };
+      case "report.copySummary": return true;
+      case "report.verbose":
+        if (typeof args?.on === "boolean") state.verbose = args.on ? Date.now() + 24 * 3_600_000 : 0;
+        return { on: state.verbose > 0, until: state.verbose || null };
       // Never asks GitHub: the demo shows an up-to-date copy.
       case "update.check": case "update.install": case "update.page": return null;
       // The demo protection state; Windows Security is never opened.

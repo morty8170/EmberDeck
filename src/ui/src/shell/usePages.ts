@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useDeckActions } from "../DeckContext";
 import { t } from "../i18n";
 import { uid } from "../profile";
+import { addBreadcrumb } from "../report/breadcrumbs";
 import type { Mode, Profile, Widget } from "../types";
 
 /** The pages of the view shown: which one is on screen, the direction of the last change (the new page slides in from
@@ -18,6 +19,9 @@ export function usePages(profile: Profile, mode: Mode) {
   useEffect(() => {
     setPageIndex(0); setPageSwipe(undefined);
   }, [mode]);
+  // "Problem melden" remembers the page shown by its number, never by the name the person gave it.
+  const several = pages.length > 1;
+  useEffect(() => { if (several) addBreadcrumb("nav", "page", safePageIndex + 1); }, [several, safePageIndex]);
   // A stable handler for the memoised grid (a new function on every render would render it again).
   const pageId = page.id;
   const onLayout = useCallback((widgets: Widget[]) => update((p) => { p.layouts[mode].find((x) => x.id === pageId)!.widgets = widgets; }), [update, mode, pageId]);

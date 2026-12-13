@@ -27,6 +27,7 @@ import { Dialog } from "./Dialog";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "./controls";
 import { useRaster } from "./raster";
 import { highlightLabel } from "./searchHit";
+import { addBreadcrumb } from "../report/breadcrumbs";
 
 /** Window event: open the settings of one card on the Start pages and mark an option (the settings search, for options
  * each card keeps for itself). Detail: { id, focus }. */
@@ -60,6 +61,8 @@ export function WidgetSettings({
     const timer = window.setTimeout(() => highlightLabel(document.querySelector(".widget-settings-dialog"), focus), 120);
     return () => window.clearTimeout(timer);
   }, [focus]);
+  // "Problem melden" remembers the kind of card whose settings were opened (never its title).
+  useEffect(() => { addBreadcrumb("widget", "settings", widget.kind); }, [widget.kind]);
   const { update, toast, run } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("claude", "codex", "dashboardDeviceName", "monitors", "oledActive", "sensors");

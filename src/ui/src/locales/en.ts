@@ -2,6 +2,7 @@
 // entry here; src/i18n.test.ts checks that and that the {placeholders} match.
 import { enAgents } from "./en-agents";
 import { enFeatures } from "./en-features";
+import { enReport } from "./en-report";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -413,7 +414,6 @@ export const en: Record<string, string> = {
   "Deine Vorlagen aus dem Baukasten": "Your templates from the builder",
   "Denkt nach": "Thinking",
   "Der Agent braucht deine Antwort": "The agent needs your answer",
-  "Der Bericht enthält nur Zustände und Anzahlen (Version, Monitore, Verbindungsstatus, Fehlercodes), keine Zugangsdaten, Orte, Shortcuts oder Inhalte. Er wird nirgendwohin gesendet.": "The report only contains states and counts (version, monitors, connection status, error codes), no credentials, places, shortcuts or content. It is not sent anywhere.",
   "Der Hintergrund wird in diesem Zeitraum gedimmt.": "The background is dimmed during this time.",
   "Der passende Modus": "The right mode",
   "Der Token wird verschlüsselt nur auf diesem PC gespeichert.": "The token is stored encrypted, only on this PC.",
@@ -426,9 +426,7 @@ export const en: Record<string, string> = {
   "Development": "Development",
   "Diagnosebericht gespeichert: {saved}": "Diagnostic report saved: {saved}",
   "Diagnosebericht speichern": "Save diagnostic report",
-  "Bericht kopieren": "Copy report",
   "jetzt": "now",
-  "Diagnosebericht in die Zwischenablage kopiert.": "Diagnostic report copied to the clipboard.",
   "Protokoll öffnen": "Open log",
   "Verbindungen und Zugangsdaten (Home Assistant, Discord, Spotify, Steam, API-Schlüssel) bleiben dabei erhalten. Entfernen lassen sie sich unter Einstellungen → Integrationen.": "Connections and credentials (Home Assistant, Discord, Spotify, Steam, API keys) are kept. Remove them under Settings → Integrations.",
   "Diashow aus „{name}“": "Slideshow from “{name}”",
@@ -1448,7 +1446,6 @@ export const en: Record<string, string> = {
   "Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.": "Tour paused. Continue under Settings → Help & info.",
   "Tour starten": "Start tour",
   "Tour-Fortschritt zurücksetzen": "Reset tour progress",
-  "Tour, Einrichtung, Neuigkeiten, Diagnose": "Tour, setup, what's new, diagnostics",
   "Transparenz reduzieren": "Reduce transparency",
   "Über EmberDeck": "About EmberDeck",
   "Übernehmen": "Apply",
@@ -2030,4 +2027,6 @@ export const en: Record<string, string> = {
   ...enFeatures,
   // AI area: limit forecast and approvals for external Claude sessions.
   ...enAgents,
+  // "Problem melden": the guided report (0.27).
+  ...enReport,
 };

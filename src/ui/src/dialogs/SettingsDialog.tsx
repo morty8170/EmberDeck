@@ -3,10 +3,10 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, Bell, Bot, ChevronRight, CloudSun, Download, House, Image as ImageIcon, Keyboard, LayoutGrid, LifeBuoy,
-  LoaderCircle, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, Upload,
-  Workflow, Zap, type LucideIcon as LucideIconType,
+  LoaderCircle, MessageSquareWarning, Monitor, PanelBottom, Palette, Plug, Plus, RotateCcw, Search, ShieldCheck, Sparkles, Trash2,
+  Upload, Workflow, Zap, type LucideIcon as LucideIconType,
 } from "lucide-react";
-import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
+import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { defaultProfile, loadRepairedProfile, markImportedActions, uid, widgetCatalog } from "../profile";
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "../profileShare";
 import { notCoarse, straightenForCoarse } from "../layoutEdit";
@@ -35,9 +35,11 @@ import { BackgroundSlider } from "./BackgroundSlider";
 import { DockSettings, ShortcutSettings } from "./DashboardSettings";
 import { ModeSettings } from "./ModeSettings";
 import { IntegrationSettings, WeatherLocation } from "./ConnectionSettings";
-import { HostDiagnostics } from "./HostDiagnostics";
 import { openWidgetSettings } from "./WidgetSettings";
 import { highlightLabel } from "./searchHit";
+import { ProblemReportPanel } from "../report/ProblemReportPanel";
+import { reportStartEvent } from "../report/launch";
+import { addBreadcrumb } from "../report/breadcrumbs";
 
 /** Page name: typed into a local draft and saved once on leaving the field or Enter (one undo step, not one per key);
  *  an empty name becomes "Seite N" again. */
@@ -70,12 +72,11 @@ export function SettingsDialog({
   mode: Mode;
   /** Open on this section (e.g. "themes" or "help" from the tour). */
   initialTab?: string;
-  /** Content of the "Hilfe & Info" section (setup, tour, what's new, diagnostics). */
+  /** Content of the "Hilfe & Info" section (setup, tour, what's new, connection check, resets). */
   help?: React.ReactNode;
 }) {
   const { update, replace, run, toast } = useDeckActions();
   const profile = useProfile();
-  const { version } = useDeckStatus();
   const snapshot = useSnapshotOf("dashboardDeviceName", "haCheck", "haStatus", "monitors", "security");
   const [tab, setTab] = useState(initialTab);
   const [displayId, setDisplayId] = useState(profile.settings.displayId);
@@ -144,7 +145,7 @@ export function SettingsDialog({
     [t("Dashboard"), [["layouts", t("Seiten & Profile")], ["pages", t("Feste Seiten")], ["navigation", t("Menüleiste")], ["shortcuts", t("Shortcuts")]]],
     [t("System"), [["display", t("Windows & Monitor")], ["hotkeys", t("Tastenkürzel")], ["automation", t("Automatische Modi")]]],
     [t("Verbindungen"), [["integrations", t("Integrationen")], ["agents", t("KI-Agenten")], ["ha", t("Home Assistant")], ["weather", t("Wetter")], ["notifications", t("Mitteilungen")]]],
-    [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["help", t("Hilfe & Info")]]],
+    [t("Hilfe & Sicherheit"), [["security", t("Sicherheit & Kompatibilität")], ["report", t("Problem melden")], ["help", t("Hilfe & Info")]]],
   ];
   const tabs = groups.flatMap(([, sections]) => sections);
   const tabInfo: Record<string, [LucideIconType, string]> = {
@@ -153,11 +154,20 @@ export function SettingsDialog({
     layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
     integrations: [Plug, t("SteamGridDB, Discord, GitHub, Spotify, Steam, Kurse")], agents: [Bot, t("Claude Code: Anbindung, Freigaben, Limits")], ha: [House, t("Meldungen aus dem Haushalt")],
-    notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], security: [ShieldCheck, securityHint(snapshot.security)], help: [LifeBuoy, t("Tour, Einrichtung, Neuigkeiten, Diagnose")],
+    notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], security: [ShieldCheck, securityHint(snapshot.security)],
+    report: [MessageSquareWarning, t("Ursache finden, Bericht für Discord")], help: [LifeBuoy, t("Tour, Einrichtung, Neuigkeiten, Updates")],
   };
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
   const compact = useCompactScreen();
   const current = compact ? tab : tab || "themes";
+  // "Problem melden" keeps the last steps in the interface; the section's own id only (report/breadcrumbs.ts).
+  useEffect(() => { addBreadcrumb("settings", "section", current || "overview"); }, [current]);
+  // "Bericht erstellen" on an error message while the settings are open on another section (report/launch.ts).
+  useEffect(() => {
+    const report = () => setTab("report");
+    window.addEventListener(reportStartEvent, report);
+    return () => window.removeEventListener(reportStartEvent, report);
+  }, []);
   // The side list shows its beginning (the quick actions in full) whenever the chosen section is visible from there;
   // otherwise it scrolls just far enough. It used to keep an older position, so its top entry was cut in half.
   const side = useRef<HTMLDivElement>(null);
@@ -785,8 +795,8 @@ export function SettingsDialog({
             </>
           )}
           {current === "security" && <SecurityPanel />}
+          {current === "report" && <ProblemReportPanel sections={tabs} onOpenTab={setTab} />}
           {current === "help" && help}
-          {current === "help" && <HostDiagnostics version={version} />}
         </div>
       </div>
       </>
