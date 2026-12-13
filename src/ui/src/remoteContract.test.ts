@@ -154,4 +154,13 @@ describe("the live widgets' own sources", () => {
     expect(preview).toBeGreaterThan(0);
     expect(body.indexOf('run("shortcut.run"')).toBeGreaterThan(Math.max(remote, preview));
   });
+  it("treat the preview like a device: only the panel adds a GitHub report or switches a read-only tile (finding E-8)", () => {
+    // `=== "remote"` would let the device centre's preview offer what the device then refuses.
+    for (const [file, gate] of [["GitHubWidget.tsx", 'const tabs = hostRole() !== "panel" ? all.filter(([id]) => id !== "new") : all;'],
+      ["extraWidgets.tsx", 'const readOnly = hostRole() !== "panel" && !remoteHaDomains.has(control.domain);']]) {
+      const code = stripComments(readFileSync(join(__dirname, file), "utf8"));
+      expect(code).toContain(gate);
+      expect(code).not.toMatch(/hostRole\(\)\s*===\s*"remote"/);
+    }
+  });
 });

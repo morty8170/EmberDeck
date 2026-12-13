@@ -141,4 +141,27 @@ describe("device centre in the window", () => {
     expect(previews.live).toBe(1);
     expect(previews.most).toBe(1);
   });
+
+  it("opens nothing from the screen edge while the device centre is the main view", async () => {
+    // Finding C2-9: a swipe down from the top edge opened the notifications over the device centre's own menu bar.
+    Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+    const swipeDown = async (root: Element) => {
+      const touch = (type: string, y: number) => Object.assign(new Event(type, { bubbles: true }),
+        { touches: type === "touchend" ? [] : [{ clientX: 100, clientY: y }], changedTouches: [{ clientX: 100, clientY: y }] });
+      await act(async () => { root.dispatchEvent(touch("touchstart", 20)); root.dispatchEvent(touch("touchend", 200)); });
+      await settle();
+    };
+    const dialogs = () => document.querySelectorAll("[role=dialog]").length;
+    const centre = await renderApp("devices");
+    await vi.waitFor(() => expect(centre.querySelector(".dashboard .device-center")).not.toBeNull());
+    const before = dialogs();
+    await swipeDown(centre.querySelector(".dashboard")!);
+    expect(dialogs()).toBe(before);
+    cleanup();
+    // The same swipe on the panel's grid opens the notifications.
+    const grid = await renderApp("panel");
+    const onGrid = dialogs();
+    await swipeDown(grid.querySelector(".dashboard")!);
+    expect(dialogs()).toBe(onGrid + 1);
+  });
 });
