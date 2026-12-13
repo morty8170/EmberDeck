@@ -105,6 +105,18 @@ export type Commands = {
   "report.copySummary": { args: { id: string }; result: true };
   /** Reads (no `on`) or switches the detailed log for the next session. */
   "report.verbose": { args: { on?: boolean } | undefined; result: VerboseState };
+  // ---- "Handy & Tablet" (panel only, never from a remote device; remote/remoteApi.ts) ----
+  "remote.status": { args: None; result: RemoteStatus };
+  "remote.usage": { args: { usage: RemoteUsageName }; result: RemoteStatus };
+  "remote.configure": { args: { port?: number; interfaceId?: string | null; startHidden?: boolean }; result: RemoteStatus };
+  "remote.firewall": { args: { action: "add" | "remove" }; result: RemoteStatus };
+  /** The answer carries `pairing`. */
+  "remote.pair.start": { args: None; result: RemoteStatus };
+  "remote.pair.cancel": { args: None; result: RemoteStatus };
+  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; layoutId?: string | null }; result: RemoteStatus };
+  "remote.device.identify": { args: { id: string }; result: true };
+  "remote.device.remove": { args: { id: string }; result: RemoteStatus };
+  "remote.device.removeAll": { args: None; result: RemoteStatus };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
@@ -321,6 +333,26 @@ export type Exact<A, T> = object extends T ? A : A & Record<Exclude<keyof A, All
 /** Commands that may be sent without arguments. */
 export type OptionalArgsCommand = { [K in Command]: Record<never, never> extends CommandArgs<K> ? K : undefined extends CommandArgs<K> ? K : never }[Command];
 
+// ---- "Handy & Tablet": phones and tablets as an EmberDeck screen (host: MainWindow.Remote.cs) ----
+export type RemoteUsageName = "panel" | "devices" | "both";
+export type RemoteTierName = "view" | "control" | "launch";
+export type RemoteScopeName = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice";
+export interface RemoteDeviceInfo {
+  id: string; name: string; form: "phone" | "tablet"; tier: RemoteTierName; scopes: RemoteScopeName[];
+  haScripts: boolean; layoutId: string | null; viewport: { w: number; h: number; dpr: number } | null;
+  connected: boolean; secure: boolean; pairedAt: string; lastSeen: string;
+}
+export interface RemoteStatus {
+  usage: RemoteUsageName; enabled: boolean; listening: boolean;
+  address: string | null; port: number;
+  /** Why the server is not listening: "off" | "publicProfile" | "addressChanged" | "noFirewallRule" | "portInUse" | "portReserved" | "noAddress" | "notAvailable" | null */
+  reason: string | null;
+  firewall: "ok" | "missing" | "unknown"; category: "private" | "public" | "domain" | "unknown";
+  isolated: boolean; startHidden: boolean;
+  pairing: { url: string; code: string; expires: string; manualExpires: string } | null;
+  devices: RemoteDeviceInfo[];
+}
+
 /** Host → interface events (MainWindow Emit, StatePublisher). */
 export type Events = {
   /** The full state (first update after start or a reload). */
@@ -339,5 +371,9 @@ export type Events = {
   /** 24 bands of the default output (0–1), about 20 times a second while asked for ("audio.spectrum"). */
   "spectrum": number[];
   "discordText": { evt: string; message: DiscordMessage };
+  /** The status of "Handy & Tablet" after every change. */
+  "remote": RemoteStatus;
+  /** Open the pairing, the device centre or the settings area (from the notification area). */
+  "remote.open": { target: "pair" | "center" | "settings" };
 };
 export type EventName = keyof Events;
