@@ -129,8 +129,11 @@ export function Setup({ onFinish, onCancelRerun }: {
     // paired device its layout, exactly as the device layout step previewed it.
     const result = setupResult(profile, preset, caps, o, device);
     const next = structuredClone(result.profile);
-    // The setup's memory of the usage and the template ends here (the PC keeps the usage in remote.json).
-    next.settings.onboarding = { setup: "done", interests: chosen, preset: result.preset.id, seenVersion: version || undefined, tour: o.tour };
+    // The setup's memory of the usage and the template ends here (the PC keeps the usage in remote.json). Answers given
+    // outside the setup stay: the community invitation and the Claude limits card. The phone and tablet card is answered
+    // by any finished setup (it asked for the usage); the phone and tablet part alone leaves the PC's preset as it was.
+    next.settings.onboarding = { setup: "done", interests: chosen, preset: path === "remote" ? o.preset : result.preset.id, seenVersion: version || undefined, tour: o.tour,
+      community: o.community, claudeLimitsNotice: o.claudeLimitsNotice };
     const assign = device && result.layoutId && device.layoutId !== result.layoutId ? { id: device.id, layoutId: result.layoutId } : null;
     // The closing animation plays first; replacing the profile closes the setup. The device gets its layout once the
     // profile holds it.

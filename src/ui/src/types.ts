@@ -446,9 +446,7 @@ export interface Onboarding {
   remoteOffer?: RemoteOffer;
 }
 export interface RemoteOffer {
-  /** When the card was shown (once per session); without an answer it does not come again. Times in ms since 1970. */
-  shown?: number;
-  /** "Später": shown once more from this time. */
+  /** "Später" once: shown again from this time (ms since 1970), and only this one more time. */
   later?: number;
   /** "Einrichten" or "Kein Interesse": never offered by itself again (Einstellungen → Handy & Tablet stays). */
   done?: boolean;

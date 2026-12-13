@@ -172,6 +172,7 @@ export const enRemote: Record<string, string> = {
   "Wie mein PC-Dashboard (automatisch)": "Like my PC dashboard (automatic)",
   "Zeigt das Start-Dashboard des PCs. Neue Widgets am PC erscheinen von selbst.": "Shows the PC's Start dashboard. New widgets on the PC appear by themselves.",
   "Die Vorlage wird auch das Start-Dashboard am PC-Bildschirm.": "The template also becomes the Start dashboard on the PC screen.",
+  "Die Vorlage wird ein eigenes Geräte-Layout; dein Start-Dashboard am PC bleibt unverändert.": "The template becomes a device layout of its own; your Start dashboard on the PC stays unchanged.",
   "Vorschau ohne Gerät": "Preview without a device",
   "Drehen": "Rotate",
   "Wach halten": "Keep awake",

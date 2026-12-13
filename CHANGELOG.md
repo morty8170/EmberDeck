@@ -19,10 +19,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   (*Handy oder Tablet*) or **Both** (*Beides*); for all users, the installer also creates the firewall rule if you
   choose a phone or tablet. The first-run setup has matching steps (network check, pairing, preview, keeping the
   screen awake).
-- **Existing users hear about it once:** after the update, a card **Neu: EmberDeck auf Handy oder Tablet** (*New:
-  EmberDeck on a phone or tablet*) explains the feature; nothing switches on by itself. **Einrichten** (*Set up*) runs
-  only the phone and tablet steps of the setup (your profile is saved first, **Abbrechen** (*Cancel*) restores it),
-  **Später** (*Later*) shows the card once more after 7 days, **Kein Interesse** (*Not interested*) hides it for good.
+- **Existing users decide for themselves:** after the update, a card **Neu: EmberDeck auf Handy oder Tablet** (*New:
+  EmberDeck on a phone or tablet*) explains the feature until you answer it; nothing switches on by itself.
+  **Einrichten** (*Set up*) runs only the phone and tablet steps of the setup (your profile is saved first,
+  **Abbrechen** (*Cancel*) restores it); a template picked there becomes a layout for the phone or tablet and leaves
+  your PC dashboard as it is. **Später** (*Later*) shows the card once more after 7 days, and **Später** on that card
+  ends it; **Kein Interesse** (*Not interested*) hides it for good.
 - **Device centre on the PC:** live preview of what a phone or tablet shows, in a device frame with the real size;
   an automatic layout that follows your PC dashboard, with widgets you can hide per device; text size, orientation,
   dimming at night, a screensaver and the rights and data areas per device. Everything is stored on the PC.

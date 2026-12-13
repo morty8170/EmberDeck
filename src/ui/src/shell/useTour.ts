@@ -93,11 +93,14 @@ export function useSetupRerun(profile: Profile, closeSettings: () => void) {
     });
   };
   const cancel = async () => {
-    const backup = rerunBackup.current, before = rerunUsage.current;
+    // The phone and tablet part always starts on the panel with remote access off (the update card only shows then):
+    // also after a restart in the middle, when nothing was kept in memory, "Abbrechen" goes back to exactly that.
+    const remotePath = profile.settings.onboarding?.path === "remote";
+    const backup = rerunBackup.current, before = rerunUsage.current ?? (remotePath ? { usage: "panel" as const, enabled: false } : null);
     rerunBackup.current = null;
     rerunUsage.current = null;
     if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
-    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined }; });
+    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, ...(remotePath ? { path: undefined } : {}) }; });
     // The usage step may have told the PC another usage already ("Weiter"): it gets the one from before the re-run, and
     // remote access as it was.
     if (before) {

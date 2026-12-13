@@ -222,11 +222,11 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
   const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && calm && !updates.autoUpdate && !updates.updateNotice);
-  // Once after the update that brought phone and tablet (shell/useOffers.ts): after what's new and the cards above, not
-  // in standby or with OLED protection on. "Einrichten" runs the phone and tablet part of the setup as a re-run.
+  // After the update that brought phone and tablet, until answered (shell/useOffers.ts): after what's new and the cards
+  // above, not in standby or with OLED protection on. "Einrichten" runs the phone and tablet part of the setup as a re-run.
   const remoteOffer = useRemoteOffer(profile, { active: ready && !blocked && !device,
     free: calm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive,
-    start: (usage) => { Setup.preload(); void rerun.start({ usage }); } });
+    start: (usage) => { Setup.preload(); return rerun.start({ usage }); } });
   const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing,
     busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice || remoteOffer.notice,
     free: calm && !updates.autoUpdate && !updates.updateNotice && !remoteOffer.notice });

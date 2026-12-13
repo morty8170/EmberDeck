@@ -1,24 +1,22 @@
 // The one-time card after the update that brought phone and tablet (shell/useOffers.ts, shell/HintCards.tsx). A profile
 // from before gets the mark once (migration 5 in profile.ts); a new installation never does, its setup asks for the usage
-// right away. Nothing switches on by itself: the card only offers the phone and tablet part of the setup, and it is shown
-// in one session at a time, so it never nags.
+// right away. Nothing switches on by itself: the card only offers the phone and tablet part of the setup. Like the other
+// offers it stays, session after session, until it is answered.
 import type { Profile, RemoteOffer, Usage } from "../types";
 
 /** "Später": the card comes back once after this pause. */
 export const remoteOfferPause = 7 * 86_400_000;
 
-/** Whether the card may appear at `now`: marked, not answered, and not shown yet, or shown before a "Später" that is over.
- * The caller checks the PC's usage and keeps it away from the setup, the tour and the other cards. */
+/** Whether the card may appear at `now`: marked, not answered, and no "Später" pause running. The caller checks the PC's
+ * usage and keeps it away from the setup, the tour and the other cards. */
 export function remoteOfferDue(offer: RemoteOffer | undefined, now: number): boolean {
   if (!offer || offer.done) return false;
-  if (offer.later === undefined) return offer.shown === undefined;
-  return now >= offer.later && (offer.shown === undefined || offer.shown < offer.later);
+  return offer.later === undefined || now >= offer.later;
 }
 
-/** Shown in this session: left unanswered, it does not come again (like "Kein Interesse"). */
-export const remoteOfferShown = (offer: RemoteOffer | undefined, now: number): RemoteOffer => ({ ...offer, shown: now });
-/** "Später": once more after the pause (pressed again then, once more after another pause). */
-export const remoteOfferLater = (offer: RemoteOffer | undefined, now: number): RemoteOffer => ({ ...offer, later: now + remoteOfferPause });
+/** "Später": the card comes back once after the pause; "Später" on the card that came back ends the offer. */
+export const remoteOfferLater = (offer: RemoteOffer | undefined, now: number): RemoteOffer =>
+  offer?.later === undefined ? { ...offer, later: now + remoteOfferPause } : { ...offer, done: true };
 /** "Einrichten" or "Kein Interesse". */
 export const remoteOfferDone = (offer: RemoteOffer | undefined): RemoteOffer => ({ ...offer, done: true });
 
