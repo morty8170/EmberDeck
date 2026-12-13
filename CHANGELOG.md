@@ -6,6 +6,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-13
+
 ### Added
 
 - **Settings → Report a problem** (*Problem melden*): pick what it is about and say in one line what happened.
@@ -634,7 +636,8 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.27.0
 [0.26.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.26.0
 [0.25.2]: https://github.com/morty8170/EmberDeck/releases/tag/v0.25.2
 [0.25.1]: https://github.com/morty8170/EmberDeck/releases/tag/v0.25.1
