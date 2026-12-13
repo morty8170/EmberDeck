@@ -39,7 +39,8 @@ const device: RemoteDeviceInfo = {
 };
 let status: RemoteStatus;
 const statusOf = (usage: RemoteStatus["usage"]): RemoteStatus => ({ usage, enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null,
-  firewall: "ok", category: "private", isolated: false, startHidden: false, pairing: null, devices: [device], interfaces: [], interfaceId: null, addressChangedAt: null });
+  firewall: "ok", category: "private", isolated: false, startHidden: false, pairing: null, devices: [device], interfaces: [], interfaceId: null, addressChangedAt: null,
+  usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false } });
 
 /** Renders the window; `answer` is how remote.status answers (a status, nothing as without a host, or a promise). */
 async function renderApp(usage: RemoteStatus["usage"], answer: (status: RemoteStatus) => unknown = (s) => s) {

@@ -13,6 +13,10 @@ export const setRemoteDevice = (change: { id: string; name?: string; tier?: Remo
 export const identifyRemoteDevice = (id: string) => call("remote.device.identify", { id });
 export const removeRemoteDevice = (id: string) => call("remote.device.remove", { id });
 export const removeAllRemoteDevices = () => call("remote.device.removeAll");
+/** "Per USB (Android)" on or off. */
+export const setRemoteUsb = (enabled: boolean) => call("remote.usb", { enabled });
+/** "adb-Ordner wählen": the host's folder dialog (the status is unchanged when it was cancelled). */
+export const chooseAdbFolder = () => call("remote.adb.choose");
 
 /** The status after every change; returns the function that stops listening. */
 export const onRemoteStatus = (fn: (status: RemoteStatus) => void) => subscribe("remote", fn);

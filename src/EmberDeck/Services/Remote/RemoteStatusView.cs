@@ -11,14 +11,23 @@ public sealed record RemotePairingInfo(string Url, string Code, DateTimeOffset E
 /// <summary>A network adapter with a private LAN address the server could listen on ("Schnittstelle").</summary>
 public sealed record RemoteInterfaceInfo(string Id, string Name, string Address);
 
+/// <summary>The USB mode (commands.ts: RemoteUsbStatus): switched on in remote.json (<paramref name="Enabled"/>), its
+/// 127.0.0.1 listener runs (<paramref name="Listening"/>) or why not (<paramref name="Reason"/>: "portInUse",
+/// "portReserved", "notAvailable"), and the adb side (<see cref="UsbStatus"/>: "unknown" until adb was looked for).</summary>
+public sealed record RemoteUsbInfo(bool Enabled, bool Listening, string? Reason, string Adb, string? Source, IReadOnlyList<UsbDevice> Devices, bool Reverse)
+{
+    public static RemoteUsbInfo Of(bool enabled, bool listening, string? reason, UsbStatus adb) =>
+        new(enabled, listening, reason, adb.Adb, adb.Source, adb.Devices, adb.Reverse);
+}
+
 /// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).
 /// <paramref name="InterfaceId"/> is the adapter chosen in remote.json (null = automatically);
 /// <paramref name="AddressChangedAt"/> is when the server came back on another address than before (the paired devices
-/// still look for the old one), null again after the next pairing.</summary>
+/// still look for the old one), null again after the next pairing; <paramref name="Usb"/> the USB mode.</summary>
 public sealed record RemoteStatus(
     string Usage, bool Enabled, bool Listening, string? Address, int Port, string? InterfaceId, string? Reason, string Firewall, string Category,
     bool Isolated, bool StartHidden, RemotePairingInfo? Pairing, RemoteDeviceInfo[] Devices, RemoteInterfaceInfo[] Interfaces,
-    DateTimeOffset? AddressChangedAt = null);
+    DateTimeOffset? AddressChangedAt = null, RemoteUsbInfo? Usb = null);
 
 /// <summary>Builds the status for the interface from the configuration and the paired devices.</summary>
 public static class RemoteStatusView
@@ -69,7 +78,7 @@ public static class RemoteStatusView
     /// <summary>The status while no server runs: not listening, reason "notAvailable".</summary>
     public static RemoteStatus Unavailable(RemoteConfig config, IEnumerable<RemoteDevice> devices, bool isolated) => new(
         RemoteConfig.UsageText(config.Usage), false, false, null, config.Port, config.InterfaceId, "notAvailable", "unknown", "unknown",
-        isolated, config.StartHidden, null, [.. devices.Select(d => Info(d))], []);
+        isolated, config.StartHidden, null, [.. devices.Select(d => Info(d))], [], null, RemoteUsbInfo.Of(config.UsbEnabled, false, null, UsbStatus.Unknown));
 
     /// <summary>"private", "public", "domain" or "unknown".</summary>
     public static string CategoryText(NetworkCategory category) => category switch

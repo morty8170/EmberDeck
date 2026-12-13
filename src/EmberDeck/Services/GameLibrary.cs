@@ -132,9 +132,13 @@ public sealed partial class GameService
     /// <summary>Finds what to start (reads the libraries and may search the game folder) off the UI thread. The questions
     /// (a hand-added game from an imported profile, a guessed start file) and the start itself stay on the calling UI
     /// thread: they are WPF windows, and ShellExecute for steam:// and similar links wants the UI thread.</summary>
-    public async Task LaunchAsync(string id)
+    /// <param name="withoutQuestions">A start from a phone or tablet: a game that would ask first (from an imported
+    /// profile, a guessed start file) throws this instead of asking on the PC.</param>
+    /// <returns>The game's title (for the notice when a device started it).</returns>
+    public async Task<string> LaunchAsync(string id, Func<Exception>? withoutQuestions = null)
     {
         var (game, target, guessed) = await Task.Run(() => LaunchTarget(id));
+        if (withoutQuestions != null && (guessed || _confirmManual.Contains(game.Id))) throw withoutQuestions();
         ConfirmImported(game);
         if (guessed) ConfirmGuessed(game, target);
         // For a few minutes the detection prefers this game (its process may appear only after a launcher).
@@ -142,6 +146,7 @@ public sealed partial class GameService
         // Read the libraries again on the next request: the launcher may update or install the game first.
         _refreshed = default;
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = Directory.Exists(game.InstallPath) ? game.InstallPath : "" })?.Dispose();
+        return game.Title;
     }
     private (GameEntry Game, string Target, bool Guessed) LaunchTarget(string id)
     {

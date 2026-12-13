@@ -60,7 +60,8 @@ function existing(change?: (p: Profile) => void): Profile {
 const status = (usage: Usage, enabled: boolean, over: Partial<RemoteStatus> = {}): RemoteStatus => ({
   usage, enabled, listening: enabled, address: enabled ? "192.0.2.5" : null, port: 47823, reason: enabled ? null : "off", firewall: "ok",
   category: "private", isolated: true, startHidden: enabled, pairing: null, devices: [], interfaces: [{ id: "eth0", name: "Ethernet", address: "192.0.2.5" }],
-  interfaceId: null, addressChangedAt: null, ...over,
+  interfaceId: null, addressChangedAt: null,
+  usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false }, ...over,
 });
 const testDevice = (): RemoteDeviceInfo => ({
   id: "dev-1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system", "media", "weather", "games", "homeAssistant", "agents"], haScripts: false,
