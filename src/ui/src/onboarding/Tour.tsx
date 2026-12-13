@@ -29,8 +29,9 @@ export function onScreen(r: Rect | null, vw: number, vh: number): Rect | null {
   return r.x + r.w > 0 && r.y + r.h > 0 && r.x < vw && r.y < vh ? r : null;
 }
 
-/** Where the card goes: below the target if there is room, otherwise above, otherwise inside it at the bottom;
- * centred without a target. Always kept fully inside the window, so "Weiter", "Fertig" and "Beenden" stay reachable. */
+/** Where the card goes: below the target if there is room, otherwise above, otherwise beside it (a tall side list),
+ * otherwise inside it at the bottom; centred without a target. Always kept fully inside the window, so "Weiter",
+ * "Fertig" and "Beenden" stay reachable. */
 export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: number, cardH: number): { left: number; top: number; width: number } {
   const clampLeft = (x: number) => Math.min(Math.max(16, x), Math.max(16, vw - cardW - 16));
   const clampTop = (y: number) => Math.min(Math.max(16, y), Math.max(16, vh - cardH - 16));
@@ -38,6 +39,10 @@ export function placeCard(rect: Rect | null, vw: number, vh: number, cardW: numb
   const left = clampLeft(rect.x + rect.w / 2 - cardW / 2);
   if (vh - (rect.y + rect.h + 12) >= cardH + 16) return { left, top: clampTop(rect.y + rect.h + 12), width: cardW };
   if (rect.y - 12 >= cardH + 16) return { left, top: clampTop(rect.y - 12 - cardH), width: cardW };
+  // Tall target (the settings' side list): beside it, so the card does not cover what it explains.
+  const middle = clampTop(rect.y + rect.h / 2 - cardH / 2);
+  if (vw - (rect.x + rect.w + 12) >= cardW + 16) return { left: rect.x + rect.w + 12, top: middle, width: cardW };
+  if (rect.x - 12 >= cardW + 16) return { left: rect.x - 12 - cardW, top: middle, width: cardW };
   // Large target (whole dashboard): the card sits inside it, at the bottom.
   return { left, top: clampTop(rect.y + rect.h - cardH - 24), width: cardW };
 }

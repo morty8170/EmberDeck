@@ -6,6 +6,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- 0.26.0 came without a tour of what's new. Updating from 0.26.0 or older now offers it, and **Help & info** repeats it:
+  settings groups and search, **Quit EmberDeck** asking first, own triggers, audio profiles, **Leave out personal data**,
+  Home Assistant over HTTPS (optional) and **Remove EmberDeck completely**.
+- The tour card goes beside a tall highlighted area, such as the settings' section list, instead of covering it.
+
 ## [0.26.0] - 2026-12-12
 
 A quality release. Saving, importing, switching profiles and quitting are much safer, EmberDeck does far less work in

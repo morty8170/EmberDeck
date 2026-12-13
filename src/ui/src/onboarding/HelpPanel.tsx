@@ -191,7 +191,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
       <label className="check-row"><input type="checkbox" checked={removeData} onChange={(e) => setRemoveData(e.target.checked)} />
         {t("Auch Einstellungen, Dashboards und gespeicherte Zugangsdaten löschen")}</label>
       <div className="danger-zone">
-        <button className="secondary-button" onClick={() => setAsking("uninstall")}>
+        <button className="secondary-button" data-tour="uninstall" onClick={() => setAsking("uninstall")}>
           <Trash2 size={18} />{t("EmberDeck vollständig entfernen")}</button>
       </div>
       {asking === "uninstall" && <ConfirmDialog title={t("EmberDeck vollständig entfernen?")} label={t("Entfernen")} onCancel={() => setAsking(null)}

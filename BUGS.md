@@ -61,6 +61,9 @@
 
 ## Fixed
 
+- 0.26.1: 0.26.0 had no tour of what's new, although the settings, the Mixer, automatic views, the profile export and
+  **Help & info** changed visibly. The next update offers it, and **Help & info** repeats it.
+- 0.26.1: The tour card covered a tall highlighted area (such as the settings' section list) instead of going beside it.
 - 0.26.0: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
   stayed below WCAG AA (2.8 to 4.4:1).
 - 0.26.0: The smallest **PC controls** card (3 × 2) cut off the state of its lower tiles.

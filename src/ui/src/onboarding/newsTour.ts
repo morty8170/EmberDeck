@@ -4,6 +4,9 @@
 import type { TourChapter, TourStep } from "./tourChapters";
 import { localize, msg, t } from "../i18n";
 
+/** The closing step several versions end with: one object, so an update across them shows it once, at the end. */
+const later: TourStep = { enter: "settings-help", target: '[data-tour="settings-tab-help"]', title: msg("Später noch einmal"), text: msg("Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.") };
+
 const tours: Record<string, TourStep[]> = {
   "0.23.0": [
     { enter: "edit", target: '[data-tour="add-widget"]', title: msg("Neue Widgets"), text: msg("Notizen, Checkliste, Bilderrahmen, Laufwerke, Akkus, Energieplan, Nachrichten, Kurse, GitHub und Steam-Freunde findest du in der Widget-Bibliothek.") },
@@ -14,20 +17,36 @@ const tours: Record<string, TourStep[]> = {
     { enter: "start", target: '[data-widget-kind="media"]', title: msg("Spotify auf der Karte"), text: msg("Mit verbundenem Spotify hat das Medien-Widget ein Herz und die Spotify-Bibliothek, wo Platz ist; große Karten zeigen die nächsten drei Titel.") },
     { enter: "mode-discord", target: ".discord-text-card", title: msg("Discord-Textkanäle"), text: msg("In der Discord-Ansicht schaltest du das Mitlesen von Textkanälen direkt ein. Lädt eine Liste nicht, versucht EmberDeck es von selbst noch einmal.") },
     { enter: "start", title: msg("Ruhiger und sparsamer"), text: msg("Hintergrund-Animationen laufen mit ruhiger Bildrate und Album-Cover werden nur einmal übertragen statt mit jeder Positionsänderung. EmberDeck braucht dadurch deutlich weniger Rechenleistung.") },
-    { enter: "settings-help", target: '[data-tour="settings-tab-help"]', title: msg("Später noch einmal"), text: msg("Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.") },
+    later,
   ],
   "0.25.0": [
     { enter: "start", target: '[data-widget-kind="sensors"]', title: msg("Modellnamen"), text: msg("Das Hardware-Widget zeigt jetzt, welcher Prozessor, welche Grafikkarte und welcher Arbeitsspeicher es sind. Kleine Karten kürzen den Namen; abschalten kannst du das in den Widget-Einstellungen.") },
     { enter: "settings-themes", target: '[data-tour="settings-tab-themes"]', title: msg("Theme „Schlicht“"), text: msg("Neu unter den Themes: flach und dunkel, mit feinem Rand und einem orangen Akzent, ohne Glas und Effekte.") },
     { enter: "settings", target: '[data-tour="settings-tab-appearance"]', title: msg("Audio-Insel abschaltbar"), text: msg("Nutzt du schon eine eigene Insel, schaltest du die Audio-Insel unter Darstellung aus.") },
     { enter: "settings", target: '[data-tour="settings-tab-automation"]', title: msg("Standby mit OLED-Schutz"), text: msg("Unter Automatische Modi → Standby kann EmberDeck nach der Inaktivität auch den OLED-Schutz einschalten, aber nie, während Musik, ein Video oder ein Spiel läuft.") },
-    { enter: "settings-help", target: '[data-tour="settings-tab-help"]', title: msg("Später noch einmal"), text: msg("Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.") },
+    later,
+  ],
+  // Where 0.26 put new and moved things. Every step highlights a real control (the targets carry data-tour);
+  // "EmberDeck vollständig entfernen" exists only in copies installed by Setup; elsewhere that step's card is centred.
+  "0.26.0": [
+    { enter: "settings", target: '[data-tour="settings-groups"]', title: msg("Einstellungen in fünf Gruppen"), text: msg("Aussehen, Dashboard, System, Verbindungen sowie Hilfe & Sicherheit. Darüber stehen die Schnellaktionen; „EmberDeck beenden“ fragt jetzt vorher nach.") },
+    { target: '[data-tour="settings-search"]', title: msg("Suche in der Titelleiste"), text: msg("Die Lupe durchsucht alle Einstellungen, etwa nach „Helligkeit“ oder „Update“, und springt direkt an die Stelle.") },
+    { enter: "settings-automation", target: '[data-tour="mode-triggers"]', title: msg("Eigene Auslöser"), text: msg("Unter Automatische Modi schaltet jede Ansicht auch bei Programmen deiner Wahl im Vordergrund oder täglich zu festen Uhrzeiten um, auch über Mitternacht.") },
+    { enter: "mixer", target: '[data-tour="audio-profiles"]', title: msg("Audioprofile im Mixer"), text: msg("Ausgabe, Mikrofon und Lautstärken speicherst du hier unter einem Namen. Anwenden per Tipp, mit einer Ansicht, als Knopf oder als Schritt eines Shortcuts.") },
+    { enter: "settings-layouts", target: '[data-tour="profile-export"]', title: msg("Profil teilen ohne Persönliches"), text: msg("Beim Export unter Seiten & Profile lässt „Persönliches weglassen“ Wetterort, Pfade, Notizen und Geräte weg. Ausgeschaltet entsteht eine vollständige Sicherung nur für dich.") },
+    { enter: "settings", target: '[data-tour="settings-tab-ha"]', title: msg("Home Assistant per HTTPS (optional)"), text: msg("Mit eigenem Zertifikat verbindet sich EmberDeck erst, nachdem du dessen Fingerabdruck verglichen hast. Lichter, Lüfter, Rollläden und Thermostate steuerst du feiner; Tore und Schlösser bietet EmberDeck nie an.") },
+    { enter: "settings-help", target: '[data-tour="uninstall"]', title: msg("EmberDeck vollständig entfernen"), text: msg("Bei einer installierten Kopie ganz unten in Hilfe & Info: Es nimmt zuerst zurück, was EmberDeck in Windows geändert hat, und löscht gewählte Daten erst, wenn EmberDeck wirklich entfernt ist.") },
+    later,
   ],
 };
-for (const steps of Object.values(tours)) for (const step of steps) localize(step, ["title", "text"]);
+// Once per step object: the closing step is shared, and a second call would wrap an already translated text.
+for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text"]);
 // 0.25.1 fixes the end of the 0.25.0 tour (its card could end up off screen); it shows the whole 0.25 tour again, also
 // to people who saw the 0.25.0 notes. The same step objects: an update across both versions shows each step once.
 tours["0.25.1"] = tours["0.25.0"];
+// 0.26.0 shipped without its tour. The next version (0.26.1, or any later one) offers it to everyone coming from 0.26.0
+// or older, also to people who saw the 0.26.0 notes; Hilfe & Info keeps offering it in 0.26.x.
+tours["0.26.1"] = tours["0.26.0"];
 
 /** Compares two versions like 0.23.0 (missing parts count as 0); negative when a is older. */
 export function compareVersions(a: string, b: string): number {
@@ -55,11 +74,11 @@ export function newsVersions(seen: string | undefined, current: string): string[
 export function newsTour(seen: string | undefined, current: string): TourChapter | null {
   const versions = newsVersions(seen, current);
   // Shared steps (a fix release repeating its feature release's tour) appear once; so does the closing
-  // "Später noch einmal" step that several versions end with.
+  // "Später noch einmal" step that several versions end with, and it moves to the end.
   const all = [...new Set(versions.flatMap((v) => tours[v]))];
   const steps = all.filter((s, i) => all.findIndex((o) => o.title === s.title && o.text === s.text) === i);
   if (!steps.length) return null;
-  const closing = steps.findIndex((s) => s.enter === "settings-help");
+  const closing = steps.indexOf(later);
   if (closing >= 0 && closing < steps.length - 1) steps.push(steps.splice(closing, 1)[0]);
   return { id: `news-${current}`, name: t("Neu in {version}", { version: versions.length > 1 ? `${versions[0]}–${current}` : current }), summary: "", steps, exit: "start" };
 }

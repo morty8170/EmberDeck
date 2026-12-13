@@ -29,7 +29,7 @@ export function ModeTriggerFields({ mode, label }: { mode: AutoMode; label: stri
   useEffect(() => { setText((typed) => lines(typed).join("\n") === saved ? typed : saved); }, [saved]);
   const [open, setOpen] = useState(!!trigger);
   const summary = [apps.length ? t("Programme: {n}", { n: apps.length }) : "", time ? t("{from}–{to} Uhr", { from: time.from, to: time.to }) : ""].filter(Boolean).join(" · ");
-  return <details className="mode-more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+  return <details className="mode-more" data-tour="mode-triggers" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
     <summary>{t("Eigene Auslöser")}{summary ? ` · ${summary}` : ""}</summary>
     {mode !== "development" && <label className="field">{t("Programme im Vordergrund (Prozessname, einer pro Zeile)")}
       <textarea value={text} placeholder={t("z. B. vlc")} aria-label={t("Programme, die {v} einschalten", { v: label })}
