@@ -40,6 +40,7 @@ export const enHost: Record<string, string> = {
   "Projektzuordnung stimmt nicht überein.": "The project assignment does not match.",
   "Claude-Sitzung wird nur beobachtet.": "This Claude session is only observed.",
   "Claude wartet auf Freigabe": "Claude is waiting for approval",
+  "Claude hat eine Rückfrage": "Claude has a question",
   "Claude-Antwort beendet": "Claude answer finished",
   "Claude wartet auf dich": "Claude is waiting for you",
   "Codex CLI ist nicht installiert oder nicht im PATH.": "The Codex CLI is not installed or not in PATH.",
@@ -60,6 +61,7 @@ export const enHost: Record<string, string> = {
   "Änderungsdetails fehlen. Erlauben ist gesperrt; im ursprünglichen Agenten prüfen.": "Change details are missing. Allow is blocked; check it in the original agent.",
   "Anfrage ist veraltet, beantwortet oder gehört zu einer anderen Sitzung.": "The request is out of date, answered or belongs to another session.",
   "Diese Antwort wird vom Agenten nicht unterstützt.": "The agent does not support this answer.",
+  "Die Auswahl passt nicht zur Rückfrage.": "The selection does not match the question.",
   "Antwortübertragung fehlgeschlagen. Agent-Sitzung prüfen; keine automatische Zustimmung erfolgt.": "Sending the answer failed. Check the agent session; nothing was approved automatically.",
   // Profile, files, dialogs
   "Unbekannte EmberDeck-Aktion.": "Unknown EmberDeck action.",

@@ -27,6 +27,8 @@ import { codexContextTokens, limitsFreshness } from "./agentLimits";
 import { changePreview, omittedFiles } from "./approvalPreview";
 import { isExternalRequest, needsSecondTap, revealHidden, secondTapMs } from "./externalApproval";
 import { ClaudeLimitsAutoToggle, ClaudeLimitsStatus, ClaudeObservation, ClaudeTurnNoticesToggle, ExternalApprovalsSetting } from "./AgentSettings";
+import { claudeQuestionsOf, isClaudeQuestion, selectionComplete } from "./claudeQuestions";
+import { ClaudeQuestionForm } from "./ClaudeQuestionForm";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
   const { run, toast } = useDeckActions();
@@ -403,6 +405,8 @@ export function describeRequest(request: PendingRequest): { title: string; detai
       case "NotebookEdit": return { title: t("Notebook ändern"), detail: text(input.notebook_path) };
       case "WebFetch": return { title: t("Webseite abrufen"), detail: text(input.url) };
       case "WebSearch": return { title: t("Im Web suchen"), detail: text(input.query) };
+      // Multiple-choice questions: the questions and options follow in their own part of the dialog.
+      case "AskUserQuestion": return { title: t("Claude stellt eine Rückfrage") };
       default: return { title: t("Werkzeug „{tool_name}“ verwenden", { tool_name: p.tool_name }) };
     }
   }
@@ -443,6 +447,10 @@ export function RequestDialog({
     return () => window.clearTimeout(reset);
   }, [confirming]);
   const questions = (request.payload.questions ?? []) as Question[];
+  // Claude's multiple-choice questions (AskUserQuestion): chosen labels per question, sent as "selections".
+  const claudeAsk = isClaudeQuestion(request);
+  const claudeQuestions = claudeQuestionsOf(request);
+  const [selections, setSelections] = useState<string[][]>([]);
   const answer = async (choice: string) => {
     if (busy) return;
     setBusy(true);
@@ -457,6 +465,7 @@ export function RequestDialog({
           { answers: [value] },
         ]),
       ),
+      ...(claudeQuestions && choice === "answer" ? { selections: claudeQuestions.map((_, i) => selections[i] ?? []) } : {}),
     });
     setBusy(false);
     if (result) onClose();
@@ -467,6 +476,7 @@ export function RequestDialog({
     decline: t("Ablehnen"),
     cancel: t("Abbrechen"),
     answer: t("Antwort senden"),
+    terminal: t("Im Terminal beantworten"),
   };
   const summary = describeRequest(request);
   // Invisible and direction-changing characters are shown as markers instead of hiding or reordering the command.
@@ -477,7 +487,7 @@ export function RequestDialog({
   return (
     <Dialog
       title={
-        questions.length
+        questions.length || claudeAsk
           ? t("Der Agent braucht deine Antwort")
           : t("Deine Freigabe ist gefragt")
       }
@@ -551,6 +561,17 @@ export function RequestDialog({
           />
         </label>
       ))}
+      {claudeQuestions && (
+        <ClaudeQuestionForm questions={claudeQuestions} selections={selections} onChange={setSelections} disabled={busy || request.stale} />
+      )}
+      {claudeAsk && !request.stale && (
+        <p className="muted">
+          {!claudeQuestions
+            ? t("Diese Rückfrage lässt sich hier nicht vollständig anzeigen.")
+            : request.choices.includes("terminal")
+              ? t("Eine eigene Antwort ist nur im Terminal oder in der IDE möglich.")
+              : t("Eine eigene Antwort ist hier nicht möglich. „Ablehnen“ meldet Claude, dass die Rückfrage unbeantwortet bleibt.")}</p>
+      )}
       {request.method === "mcpServer/elicitation/request" && (
         <p className="info-box">
           {t("Diese MCP-Anfrage benötigt eine Oberfläche, die das angeforderte Formular oder die Verifikation unterstützt. Hier sind nur Ablehnen und Abbrechen verfügbar.")}</p>
@@ -570,7 +591,8 @@ export function RequestDialog({
               busy ||
               request.stale ||
               (choice === "answer" &&
-                questions.some((q) => !answers[q.id]?.trim()))
+                (questions.some((q) => !answers[q.id]?.trim()) ||
+                  (claudeAsk && !(claudeQuestions && selectionComplete(claudeQuestions, selections)))))
             }
             className={`${
               choice === "accept" || choice === "answer"

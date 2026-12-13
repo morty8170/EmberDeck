@@ -76,7 +76,9 @@ export type ClaudeHooksResult = { enabled: boolean; approvals: boolean; statusLi
 export type DiscordWindow = { id: string; title: string; process: string; minimized: boolean; /** Moved by EmberDeck ("Stream zurücklegen" puts it back). */ moved: boolean };
 export type IntegrationService = "github" | "coingecko" | "twelvedata" | "steam" | "spotify";
 /** "Freigaben": the answer to an agent's request (the host checks key, session and connection). */
-export type RequestAnswer = { key: string; sessionId: string; connectionId: string; choice: string; answers?: Record<string, { answers: string[] }> };
+export type RequestAnswer = { key: string; sessionId: string; connectionId: string; choice: string; answers?: Record<string, { answers: string[] }>;
+  /** Claude's multiple-choice questions (AskUserQuestion): the chosen labels per question, in the order of the questions. */
+  selections?: string[][] };
 export type GitHubDetailPart = "issues" | "mine" | "pulls" | "runs" | "releases" | "templates";
 export type MediaAction = "toggle" | "next" | "previous" | "seek" | "shuffle" | "repeat";
 /** What the voice buttons of the Discord widget send. */

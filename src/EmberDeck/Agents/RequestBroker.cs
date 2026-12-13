@@ -6,7 +6,7 @@ public record PendingRequest(string Key, string Agent, string ConnectionId, stri
 public sealed class RequestBroker
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, (PendingRequest Request, Func<JsonNode, Task> Reply)> _pending = [];
+    private readonly Dictionary<string, (PendingRequest Request, Func<JsonNode, Task> Reply, Func<JsonNode, bool>? Accepts)> _pending = [];
     private readonly List<PendingRequest> _stale = [];
     private readonly string _path;
     public event Action? Changed;
@@ -18,10 +18,12 @@ public sealed class RequestBroker
         // Unreadable or damaged: requests left from the last run are not listed; the file is written again with the next one.
         catch (Exception ex) when (ex is IOException or JsonException) { Log.Warn("requests-read", ex); }
     }
-    public string Add(string agent, string connectionId, string session, string project, string method, JsonNode payload, string[] choices, Func<JsonNode, Task> reply)
+    /// <param name="accepts">Optional check of a reply before the request is given up (e.g. the selections of a
+    /// question): a reply it turns down fails and the request stays open.</param>
+    public string Add(string agent, string connectionId, string session, string project, string method, JsonNode payload, string[] choices, Func<JsonNode, Task> reply, Func<JsonNode, bool>? accepts = null)
     {
         var key = Guid.NewGuid().ToString("N");
-        lock (_gate) { _pending.Add(key, (new(key, agent, connectionId, session, project, method, payload.DeepClone(), choices, DateTimeOffset.UtcNow), reply)); Save(); }
+        lock (_gate) { _pending.Add(key, (new(key, agent, connectionId, session, project, method, payload.DeepClone(), choices, DateTimeOffset.UtcNow), reply, accepts)); Save(); }
         Changed?.Invoke(); return key;
     }
     public PendingRequest[] Read() { lock (_gate) return _pending.Values.Select(x => x.Request).Concat(_stale).ToArray(); }
@@ -34,6 +36,7 @@ public sealed class RequestBroker
             if (!_pending.TryGetValue(key, out var item) || item.Request.SessionId != session || item.Request.ConnectionId != connection) throw new InvalidOperationException("Anfrage ist veraltet, beantwortet oder gehört zu einer anderen Sitzung.");
             var choice = response["choice"]?.GetValue<string>() ?? "";
             if (!item.Request.Choices.Contains(choice)) throw new InvalidDataException("Diese Antwort wird vom Agenten nicht unterstützt.");
+            if (item.Accepts?.Invoke(response) == false) throw new InvalidDataException("Die Auswahl passt nicht zur Rückfrage.");
             reply = item.Reply; request = item.Request; _pending.Remove(key); Save();
         }
         Changed?.Invoke();

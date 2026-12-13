@@ -38,6 +38,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - Claude limits (optional Claude Code): the widget and the AI Center say when the automatic refresh is off, with a
   way to switch it on; profiles from before 0.26.0 get a one-time card about it. It stays off by default.
 - **Help & info** and the setup showed a paused Codex (optional) as not connected while the AI Center showed it ready.
+- **Claude Code (optional):** multiple-choice questions from Claude only showed that Claude was waiting. The panel now
+  shows every question with all options and their descriptions and sends your choice back to Claude; terminal and IDE
+  sessions can still be answered in the terminal.
 
 ## [0.26.0] - 2026-12-12
 

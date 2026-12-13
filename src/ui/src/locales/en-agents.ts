@@ -1,4 +1,5 @@
-// English for the AI area: pace forecast of the usage limits and approvals for external Claude sessions. Part of the
+// English for the AI area: pace forecast of the usage limits, Claude's multiple-choice questions and approvals for
+// external Claude sessions. Part of the
 // catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enAgents: Record<string, string> = {
   // ---- Pace forecast of the usage limits ----
@@ -32,6 +33,14 @@ export const enAgents: Record<string, string> = {
   "Codex braucht hier nichts: Es nutzt deine bestehende ChatGPT-Anmeldung, Aufgaben startest du im KI-Center.": "Codex needs nothing here: it uses your existing ChatGPT sign-in, and you start tasks in the AI Center.",
   "Braucht zuerst „Lokales Claude anbinden“.": "Needs \"Connect local Claude\" first.",
   "Bereit (pausiert): verbindet sich bei der nächsten Aufgabe selbst.": "Ready (paused): connects again by itself for the next task.",
+  // ---- Claude's multiple-choice questions (AskUserQuestion) ----
+  "Claude stellt eine Rückfrage": "Claude is asking a question",
+  "Im Terminal beantworten": "Answer in the terminal",
+  "Mehrere Antworten möglich": "Several answers possible",
+  "Eine Antwort wählen": "Choose one answer",
+  "Diese Rückfrage lässt sich hier nicht vollständig anzeigen.": "This question cannot be shown completely here.",
+  "Eine eigene Antwort ist nur im Terminal oder in der IDE möglich.": "A custom answer is only possible in the terminal or IDE.",
+  "Eine eigene Antwort ist hier nicht möglich. „Ablehnen“ meldet Claude, dass die Rückfrage unbeantwortet bleibt.": "A custom answer is not possible here. \"Decline\" tells Claude that the question stays unanswered.",
   // ---- Approvals of external Claude sessions (opt-in) ----
   "Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.": "Contains invisible or direction-changing characters; they are marked as ⟦U+…⟧. If in doubt, decline.",
   "Wirklich erlauben?": "Really allow?",
