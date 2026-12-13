@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultProfile, newWidget, validateProfile } from "../profile";
 import type { DeviceLayout, Page, Profile, Widget } from "../types";
-import { addPanelWidget, checkFrameLayout, copyPages, customizedPages, makeCustom, newPanelWidgets, standardWidgetIds, withSeen } from "./customLayout";
+import { addPanelWidget, checkFrameLayout, copyPages, customizedPages, keepOwnRasters, makeCustom, newPanelWidgets, standardWidgetIds, withSeen } from "./customLayout";
 
 const widget = (id: string, kind: Widget["kind"], x: number, y: number, w?: number, h?: number): Widget => {
   const made = newWidget(kind, x, y);
@@ -57,13 +57,39 @@ describe("own device layouts", () => {
     const inherited: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [] };
     makeCustom(inherited, odd, [], 6);
     expect(inherited.columns).toBe(12);
-    // Nothing to straighten, or the fine raster anyway: the layout keeps what it had.
+    // Nothing to straighten, or the fine raster anyway: the raster it is shown in now, written into it (finding C1-6: a
+    // later change of the PC's raster never moves its own pages into another one).
     const kept: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [] };
     makeCustom(kept, even, [], 6);
-    expect(kept.columns).toBeUndefined();
+    expect(kept.columns).toBe(6);
     const fine: DeviceLayout = { id: "dl-auto", name: "Handy", form: "phone", mode: "auto", hidden: [] };
     makeCustom(fine, odd, [], 12);
-    expect(fine.columns).toBeUndefined();
+    expect(fine.columns).toBe(12);
+  });
+
+  it("an own layout stays editable after the PC's raster changed to 6 columns", () => {
+    // Finding C1-6: made in the fine raster, then the PC switched to the coarse one: every move was refused.
+    const fine: DeviceLayout = { id: "dl-custom", name: "Testgerät", form: "phone", mode: "auto", hidden: [] };
+    makeCustom(fine, [{ id: "own-1", name: "Eigene", widgets: [widget("own-clock", "clock", 1, 0, 3, 3), widget("own-timer", "timer", 4, 0, 4, 3)] }], [], 12);
+    const profile = profileWith([fine]);
+    profile.settings.columns = 6;
+    const pages = structuredClone(profile.deviceLayouts![0].pages!);
+    pages[0].widgets[1] = { ...pages[0].widgets[1], x: 5 };
+    expect(checkFrameLayout(profile, "dl-custom", pages)).not.toBeNull();
+    // An own layout from before (no columns kept) with a card on a half cell: the others still move; only what is moved
+    // or resized follows the coarse raster.
+    const legacy = profileWith([custom([{ id: "own-1", name: "Eigene", widgets: [widget("own-clock", "clock", 1, 0, 3, 3), widget("own-timer", "timer", 4, 0, 4, 3)] }])]);
+    legacy.settings.columns = 6;
+    const other = structuredClone(legacy.deviceLayouts![0].pages!);
+    other[0].widgets[1] = { ...other[0].widgets[1], x: 6 };
+    expect(checkFrameLayout(legacy, "dl-custom", other)).not.toBeNull();
+    const odd = structuredClone(legacy.deviceLayouts![0].pages!);
+    odd[0].widgets[1] = { ...odd[0].widgets[1], x: 5 };
+    expect(checkFrameLayout(legacy, "dl-custom", odd)).toBeNull();
+    // The PC's raster switch (Einstellungen → Seiten & Profile → "Raster") writes the raster an own layout was shown in.
+    const before = profileWith([custom([{ id: "own-2", name: "Eigene", widgets: [] }]), { id: "dl-auto", name: "Auto", form: "tablet", mode: "auto", hidden: [] }]);
+    keepOwnRasters(before);
+    expect(before.deviceLayouts!.map((l) => l.columns)).toEqual([12, undefined]);
   });
 
   it("offers new widgets of the PC once, in an own layout only", () => {

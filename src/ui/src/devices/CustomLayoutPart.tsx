@@ -81,8 +81,11 @@ export function CustomLayoutPart({ device, layout, edit, editor }: {
     }
   };
 
+  const copyOpener = useRef<HTMLButtonElement>(null);
   const copyFrom = (source: DeviceLayout) => {
     setCopying(false);
+    // The list goes: the focus goes back to the button that opened it, never to the page's start.
+    copyOpener.current?.focus({ preventScroll: true });
     const pages = copyPages(resolveDeviceLayout(profile, source));
     // The PC widgets the copied pages already took into account.
     const seen = source.mode === "custom" && source.seenPanelWidgets ? withSeen(profile, source.seenPanelWidgets, []) : standardWidgetIds(profile);
@@ -147,9 +150,10 @@ export function CustomLayoutPart({ device, layout, edit, editor }: {
         <button className="secondary-button" disabled={backingUp} onClick={() => void backToAuto()}><RotateCcw size={18} aria-hidden="true" />{t("Wieder automatisch")}</button>
       </div>}
     {others.length > 0 && <div className="device-copy-from">
-      <button className="secondary-button" aria-expanded={copying} aria-controls={listId} onClick={() => setCopying(!copying)}>
+      <button ref={copyOpener} className="secondary-button" aria-expanded={copying} aria-controls={listId} onClick={() => setCopying(!copying)}>
         <Copy size={18} aria-hidden="true" />{t("Layout übernehmen von …")}</button>
-      {copying && <div id={listId} className="device-copy-list" role="group" aria-label={t("Layout übernehmen von")}>
+      {copying && <div id={listId} className="device-copy-list" role="group" aria-label={t("Layout übernehmen von")}
+        onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setCopying(false); copyOpener.current?.focus({ preventScroll: true }); } }}>
         <small>{t("Kopiert die Seiten in dieses Layout; gleich danach lässt es sich rückgängig machen.")}</small>
         {others.map((other) => {
           const mode = other.mode === "custom" ? t("Angepasst") : t("Automatisch");

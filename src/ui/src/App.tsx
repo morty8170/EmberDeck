@@ -74,7 +74,20 @@ const StableWallpaper = memo(Wallpaper);
 const Setup = lazyPart(notOnPhone("onboarding/Setup.tsx", () => import("./onboarding/Setup").then((m) => m.Setup)), {
   frame: (content, state) => <div className={`setup setup-pending ${state}`} role="dialog" aria-modal="true"
     aria-busy={state !== "failed"} aria-label={t("Einrichtung von EmberDeck")}>{content}</div>,
+  failedActions: () => <SetupGiveUp />,
 });
+
+/** The setup's file is missing: besides "Erneut versuchen" the way out, so the dashboard is never locked by it (also
+ * over restarts). A first run is put off ("Später einrichten", it stays under Einstellungen → Hilfe & Info), a re-run is
+ * cancelled; nothing of the setup ran, so nothing else needs to go back. */
+function SetupGiveUp() {
+  const { update } = useDeckActions();
+  const rerun = !!useProfile().settings.onboarding?.rerun;
+  return <button className="secondary-button" onClick={() => update((p) => {
+    const o = p.settings.onboarding;
+    p.settings.onboarding = { ...o, setup: o?.rerun ? "done" : "skipped", step: undefined, rerun: undefined, path: undefined, apply: undefined, usage: undefined, devicePreset: undefined, rerunBefore: undefined };
+  })}>{rerun ? t("Abbrechen") : t("Später einrichten")}</button>;
+}
 
 /** What a phone's device sheet may change (remote/DeviceSheet.tsx): the page and the view shown. */
 export interface DeviceNav {
@@ -140,11 +153,17 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // history (DeckActions.setEditing).
   const center = useDeviceCenter({ active: !device, openDialog: () => { setEditing(false); setPanel("devices"); },
     showMain: () => { setPanel(null); setWidgetId(""); setEditing(false); } });
-  const centerMain = center.main && !editing;
+  // Setup, tour, what's new, updates and the hint cards belong to the PC; a device never shows them.
+  const setupOpen = !device && ready && !blocked && needsSetup(profile);
+  // Under the setup the device centre never shows (its step "So sieht es aus" has the one live preview): not as the main
+  // view, not as the "Geräte & Layouts" dialog, and no pairing dialog beside the setup's own pairing step.
+  const centerMain = center.main && !editing && !setupOpen;
   // The usage became "devices" while the device centre's dialog was open: the main view takes over in the same render
   // (one preview at a time), and the dialog's state is cleared after it.
-  const shownPanel: Panel = center.main && panel === "devices" ? null : panel;
-  useEffect(() => { if (center.main && panel === "devices") setPanel(null); }, [center.main, panel]);
+  const shownPanel: Panel = (center.main || setupOpen) && panel === "devices" ? null : panel;
+  useEffect(() => { if ((center.main || setupOpen) && panel === "devices") setPanel(null); }, [center.main, setupOpen, panel]);
+  const closePairing = center.closePairing;
+  useEffect(() => { if (setupOpen && center.pairing) closePairing(); }, [setupOpen, center.pairing, closePairing]);
   // Live preview from the background sliders in the settings (shell/useWindowEvents.ts).
   const backgroundPreview = useBackgroundPreview();
   // Startup animation: once per app start; it waits for the dashboard and then dissolves into it.
@@ -200,8 +219,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   useEffect(() => { if (device && ready) showStartPage(); }, [device, ready]);
   // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
   const pageSwipeHandlers = usePageSwipe(!gridEditing && !centerMain && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
-  // A device has no PC dialogs to open: its sheet opens with a long press on the rim (remote/RemoteApp.tsx).
-  const edgeSwipe = useEdgeSwipe(editing || !!panel || device, setPanel);
+  // A device has no PC dialogs to open: its sheet opens with a long press on the rim (remote/RemoteApp.tsx). The device
+  // centre as the main view has its own menu bar: no notifications or views from the screen edges over it.
+  const edgeSwipe = useEdgeSwipe(editing || !!panel || device || centerMain, setPanel);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
   const onOpenWidget = useCallback((widget: Widget) => {
     if (device) return;
@@ -226,8 +246,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const [widgetFocus, setWidgetFocus] = useState("");
   // Home Assistant: the host sends only the entities widgets show (and the calendars).
   useHaWatch(profile);
-  // Standby option "Auch OLED-Schutz einschalten", once per standby phase (shell/useDisplay.ts).
-  useStandbyOled(mode, profile);
+  // Standby option "Auch OLED-Schutz einschalten", once per standby phase (shell/useDisplay.ts); never with the usage
+  // "devices" (no panel, the window is the device centre on the main monitor).
+  useStandbyOled(mode, profile, !center.main);
   // Approval requests of the AI agents and banners for new notifications (shell/useHostEvents.ts).
   const { requestKey, setRequestKey, closeRequest, activeRequest, pending } = useRequestQueue(requests);
   const [popup, setPopup] = useNotificationPopup(ready, notifications, profile.settings);
@@ -240,8 +261,6 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, []);
   const closeSettings = () => { setPanel(null); setSettingsTab(""); };
   /* ---------- first run, tour, what's new, updates ---------- */
-  // Setup, tour, what's new, updates and the hint cards belong to the PC; a device never shows them.
-  const setupOpen = !device && ready && !blocked && needsSetup(profile);
   // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts).
   const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); } });
   const rerun = useSetupRerun(profile, closeSettings);
@@ -254,7 +273,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // After the update that brought phone and tablet, until answered (shell/useOffers.ts): after what's new and the cards
   // above, not in standby or with OLED protection on. "Einrichten" runs the phone and tablet part of the setup as a re-run.
   const remoteOffer = useRemoteOffer(profile, { active: ready && !blocked && !device,
-    free: calm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive,
+    // Not over an open dialog or the pairing (the settings, the device centre): it waits until they are closed.
+    free: calm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive && panel === null && !center.pairing,
     start: (usage) => { Setup.preload(); return rerun.start({ usage }); } });
   const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing,
     busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice || remoteOffer.notice,
@@ -294,8 +314,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode, startPower });
   useAudioProfileForMode(mode);
-  // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts).
-  useViewBrightness(ready, mode, profile.settings.viewBrightness?.[mode]);
+  // Panel brightness per view (DDC/CI), set once when the view changes (shell/useDisplay.ts); with the usage "devices"
+  // none (the main monitor keeps its own), and a brightness set on the panel goes back on the switch.
+  useViewBrightness(ready, mode, profile.settings.viewBrightness?.[mode], !center.main);
   // Theme: palette on the document root, CSS variables on the app, wallpaper values (shell/useThemeVars.ts).
   const { look, wall, decor, scheme, own, vars: theme } = useThemeVars(profile.settings, mode, backgroundPreview, standbyTick.getHours(), textScale);
   const fxLayer = useRef<HTMLDivElement>(null);
@@ -440,7 +461,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
         onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
         centerPrefer={center.prefer} centerOpenCount={center.openCount} />
       {/* Pairing a phone or tablet, from the device centre, the settings or the notification area. */}
-      {center.pairing && <LazyPairDialog onClose={center.closePairing} onSetUp={(id) => { center.closePairing(); center.open(id); }} />}
+      {center.pairing && !setupOpen && <LazyPairDialog onClose={center.closePairing} onSetUp={(id) => { center.closePairing(); center.open(id); }} />}
       <StreamReturnButton />
       {widget && widgetPage && (
         <WidgetSettings

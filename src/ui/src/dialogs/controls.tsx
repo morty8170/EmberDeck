@@ -21,11 +21,12 @@ export function ChoiceChips<T extends string | number>({ label, value, options, 
     </div>
   );
 }
-/** Touch replacement for long <select>s: one row per option. */
-export function ChoiceList<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: readonly { value: T; label: string; detail?: string }[]; onChange: (value: T) => void;
+/** Touch replacement for long <select>s: one row per option. `careful`: the arrow keys only move (Space or Enter
+ * chooses) and stop at the ends (radioGroup.ts), for choices with consequences. */
+export function ChoiceList<T extends string>({ label, value, options, onChange, careful = false }: {
+  label: string; value: T; options: readonly { value: T; label: string; detail?: string }[]; onChange: (value: T) => void; careful?: boolean;
 }) {
-  const radios = useRadioGroup(options.map((option) => option.value), value);
+  const radios = useRadioGroup(options.map((option) => option.value), value, { careful });
   return (
     <div className="field">
       <span className="field-label">{label}</span>

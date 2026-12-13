@@ -128,6 +128,31 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     expect(toast()).toHaveBeenCalledWith("Die Nutzungsart ließ sich nicht umstellen.");
   });
 
+  it("says that with both the device centre opens as a dialog, not as a window", async () => {
+    // Finding C2-7.
+    current = status({ usage: "panel", enabled: false, listening: false, address: null, reason: "off" });
+    await open("display");
+    expect(usageRadio("Beides").textContent).toContain("Die Gerätezentrale öffnet sich als Dialog.");
+    expect(usageRadio("Beides").textContent).not.toContain("als Fenster");
+  });
+
+  it("keeps the hint about the PC's new address in the settings until the next pairing, with the way to pair", async () => {
+    // Finding C2-3 (ruling R21): the device centre said it, the settings did not.
+    const seen: string[] = [];
+    const pair = () => seen.push("pair");
+    window.addEventListener(openPairingEvent, pair);
+    current = status({ addressChangedAt: "2026-12-13T09:30:00Z" });
+    await open("remote");
+    const hint = [...pane().querySelectorAll<HTMLElement>(".remote-hint")].find((h) => h.textContent?.includes("Adresse geändert"))!;
+    expect(hint.textContent).toContain("Die Adresse des PCs hat sich geändert. Gekoppelte Geräte finden den PC erst wieder, wenn sie neu gekoppelt werden oder den neuen QR-Code scannen.");
+    await click(getByRole("button", "Gerät koppeln", hint));
+    window.removeEventListener(openPairingEvent, pair);
+    expect(seen).toEqual(["pair"]);
+    // Paired again (the host clears the time): the hint goes.
+    await hostSends(status());
+    expect([...pane().querySelectorAll(".remote-hint")].some((h) => h.textContent?.includes("Adresse geändert"))).toBe(false);
+  });
+
   it("missing firewall shows button", async () => {
     current = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
     await open("display");
@@ -204,7 +229,8 @@ describe("Handy & Tablet", () => {
     expect(pane().textContent).not.toContain("Aus. Die Firewall-Freigabe fehlt.");
     const row = pane().querySelector<HTMLElement>(".remote-status-row")!;
     expect(row.querySelector('[role="status"]')?.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Die Firewall-Freigabe fehlt.");
-    expect(getByRole("button", "Freigeben", row)).toBeTruthy();
+    // Finding C2-8: the firewall part below has a "Freigeben" of its own; this one names what it allows.
+    expect(getByRole("button", "Firewall freigeben", row).textContent).toBe("Freigeben");
     // Pairing: visibly off, with the reason next to it and as its description.
     const pair = getByRole("button", "Gerät koppeln") as HTMLButtonElement;
     expect(pair.disabled).toBe(true);
@@ -234,8 +260,10 @@ describe("Handy & Tablet", () => {
   it("adds and removes the firewall rule", async () => {
     current = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
     await open("remote");
-    // One button next to the status, one in the firewall part; the hints in this area carry none.
+    // One button next to the status, one in the firewall part; the hints in this area carry none. Two different names for
+    // a screen reader (finding C2-8).
     expect(allByRole("button", pane()).filter((b) => b.textContent === "Freigeben")).toHaveLength(2);
+    expect(allByRole("button", pane()).filter((b) => b.textContent === "Freigeben").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Firewall freigeben", "Freigeben"]);
     // The one at the status line does what the one in the firewall part does.
     await click(allByRole("button", pane()).filter((b) => b.textContent === "Freigeben")[0]);
     expect(calls("remote.firewall")).toEqual([{ action: "add" }]);

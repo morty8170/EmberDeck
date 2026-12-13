@@ -17,7 +17,11 @@ export function validOnboarding(value: unknown): value is Onboarding | undefined
   const o = value as Record<string, unknown>;
   const tour = o.tour as Record<string, unknown> | undefined;
   const resume = tour?.resume as Record<string, unknown> | undefined;
-  return validOffer(o.community, ["since", "later"]) && validOffer(o.remoteOffer, ["later"])
+  const before = o.rerunBefore as Record<string, unknown> | undefined;
+  const validBefore = before === undefined || (!!before && typeof before === "object" && !Array.isArray(before)
+    && (usages as readonly unknown[]).includes(before.usage) && typeof before.enabled === "boolean"
+    && (before.startHidden === undefined || typeof before.startHidden === "boolean"));
+  return validOffer(o.community, ["since", "later"]) && validOffer(o.remoteOffer, ["later"]) && validBefore
     && (o.setup === undefined || o.setup === "done" || o.setup === "skipped")
     && (o.step === undefined || (setupSteps as readonly unknown[]).includes(o.step))
     && (o.path === undefined || o.path === "quick" || o.path === "custom" || o.path === "remote")

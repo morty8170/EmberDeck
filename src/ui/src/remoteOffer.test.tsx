@@ -169,18 +169,24 @@ describe("who gets the card", () => {
       setDeck(existing(), { ...now });
       await render(<Offer />);
       expect(card(), JSON.stringify(now)).toBeNull();
+      // Finding C2-6: switched on elsewhere counts as answered for good (it never comes back once switched off again).
+      expect(offer()?.done, JSON.stringify(now)).toBe(true);
     }
-    // No answer from the PC: no guessing, no card.
+    // No answer from the PC: no guessing, no card, nothing answered.
     cleanup();
     setDeck(existing(), null);
     await render(<Offer />);
     expect(card()).toBeNull();
-    // Switched on in the settings while the card is shown: it goes.
+    expect(offer()).toEqual({});
+    // Switched on in the settings while the card is shown: it goes, for good.
     cleanup();
     setDeck(existing());
     await render(<Offer />);
     expect(card()).not.toBeNull();
     await emit(status("both", true));
+    expect(card()).toBeNull();
+    expect(offer()?.done).toBe(true);
+    await emit(status("panel", false));
     expect(card()).toBeNull();
   });
 

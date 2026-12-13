@@ -108,6 +108,27 @@ describe("device centre in the window", () => {
     await vi.waitFor(() => expect(queryByRole("dialog", "Gerät koppeln")).not.toBeNull());
   });
 
+  it("shows only the setup's preview while the setup is open with the usage devices", async () => {
+    // Finding C1-1: the workspace under the setup rendered the device centre with its own preview beside the setup's
+    // step "So sieht es aus"; closing that step freed the centre's preview leases. Neither the centre nor its dialogs
+    // show under the setup.
+    const profile = defaultProfile();
+    profile.settings.onboarding = { step: "devicelayout", usage: "devices", path: "custom" };
+    profile.settings.autoMode = false;
+    fakeDeck.reset({ profile });
+    status = statusOf("devices");
+    fakeDeck.actions.run.mockImplementation(async (method: string) => (method === "remote.status" ? status : undefined));
+    const shown = await render(<App />);
+    await settle();
+    await vi.waitFor(() => expect(previews.live).toBe(1));
+    expect(shown.querySelector(".dashboard .device-center")).toBeNull();
+    await act(async () => { openDeviceCenter(); openPairing(); });
+    await settle();
+    expect(queryByRole("dialog", "Geräte & Layouts")).toBeNull();
+    expect(queryByRole("dialog", "Gerät koppeln")).toBeNull();
+    expect(previews.most).toBe(1);
+  });
+
   it("shows one preview when the usage turns to devices while the dialog is open", async () => {
     const shown = await renderApp("both");
     await act(async () => { openDeviceCenter(); });

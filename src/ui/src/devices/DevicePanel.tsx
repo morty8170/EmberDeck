@@ -7,7 +7,7 @@ import { QrCode, Smartphone, Tablet, Trash2 } from "lucide-react";
 import type { RemoteDeviceInfo, RemoteScopeName, RemoteStatus, RemoteTierName } from "../commands";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useDeckActions, useProfile } from "../DeckContext";
-import { deviceFontScale, maxFontScale, minFontScale, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
+import { deviceFontScale, maxDeviceLayouts, maxFontScale, minFontScale, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
 import { ChoiceChips, ChoiceList, Stepper, Toggle } from "../dialogs/controls";
 import { msg, t } from "../i18n";
 import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/deviceSizes";
@@ -101,6 +101,9 @@ function LayoutPart({ device, devices, layout, edit, editor }: {
     ...others.map((l) => ({ value: l.id, label: l.name, detail: `${l.mode === "custom" ? t("Angepasst") : t("Automatisch")} · ${usedBy(l.id)}`,
       deletable: !edit.inUse(l.id) })),
   ];
+  const full = (profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts;
+  const unusedElsewhere: LayoutOption[] = (profile.deviceLayouts ?? []).filter((l) => l.form !== device.form && !edit.inUse(l.id))
+    .map((l) => ({ value: l.id, label: l.name, detail: "", deletable: true }));
   return <Section title={t("Layout")}>
     <p className="device-layout-mode">
       <strong>{layout?.mode === "custom" ? t("Angepasst") : t("Automatisch (wie PC)")}</strong>
@@ -114,6 +117,19 @@ function LayoutPart({ device, devices, layout, edit, editor }: {
     {/* Another layout to choose, or the device's own to give up again ("Ohne eigenes Layout"). */}
     {(layout || others.length > 0) && <LayoutChoice options={options} value={layout?.id ?? ""}
       onChange={(id) => void edit.chooseLayout(id || null)} onDelete={setDeleting} />}
+    {/* At the limit of 8: every unused layout can go from here, also those of the other form (a tablet's layouts from a
+        phone's panel), so the way out never needs a device of that form. */}
+    {full && unusedElsewhere.length > 0 && <div className="field device-layout-unused">
+      <span className="field-label">{device.form === "tablet" ? t("Ungenutzte Layouts für Handys") : t("Ungenutzte Layouts für Tablets")}</span>
+      <ul className="device-layout-list">
+        {unusedElsewhere.map((option) => <li key={option.value} className="device-layout-row">
+          <span><strong>{option.label}</strong></span>
+          <button className="icon-button device-layout-delete" aria-label={t("Layout „{name}“ löschen", { name: option.label })}
+            title={t("Layout löschen")} onClick={() => setDeleting(option)}><Trash2 size={18} aria-hidden="true" /></button>
+        </li>)}
+      </ul>
+    </div>}
+    {full && <p className="muted">{t("Höchstens 8 Geräte-Layouts sind möglich. Ein ungenutztes Layout lässt sich hier löschen.")}</p>}
     {deleting && <ConfirmDialog title={t("Layout „{name}“ löschen?", { name: deleting.label })} label={t("Löschen")}
       detail={t("Kein Gerät nutzt dieses Layout. Gleich danach lässt es sich noch zurückholen.")}
       onCancel={() => setDeleting(null)} onConfirm={() => { const id = deleting.value; setDeleting(null); edit.deleteLayout(id); }} />}
@@ -184,7 +200,8 @@ export function DevicePanel({ device, status, take, edit, editor }: {
     </Section>
 
     <Section title={t("Rechte")}>
-      <ChoiceList<RemoteTierName> label={t("Was das Gerät darf")} value={device.tier}
+      {/* Rights change only on a deliberate choice: arrows move without choosing and never go round. */}
+      <ChoiceList<RemoteTierName> label={t("Was das Gerät darf")} value={device.tier} careful
         options={tiers.map((tier) => ({ value: tier, label: tier === "launch" ? t("Programme starten (nur per USB)") : t(tierNames[tier]), detail: t(tierDetails[tier]) }))}
         onChange={(tier) => { if (tier !== device.tier) void setDevice({ tier }); }} />
       <LaunchNote device={device} />

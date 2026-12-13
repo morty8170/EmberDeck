@@ -41,6 +41,7 @@ import { ProblemReportPanel } from "../report/ProblemReportPanel";
 import { reportStartEvent } from "../report/launch";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
+import { keepOwnRasters } from "../devices/customLayout";
 import { lazyPart } from "../lazyPart";
 import { notOnPhone } from "../notOnPhone";
 
@@ -565,13 +566,15 @@ export function SettingsDialog({
                           // Pages changed since the hint appeared: nothing is straightened (a new attempt checks again).
                           if (p.layouts.standard.map((page) => page.id).join() !== ids) return;
                           p.layouts.standard.forEach((page, i) => { page.widgets = pages[i]!; });
+                          keepOwnRasters(p);
                           p.settings.columns = 6;
                         });
                       },
                     });
                     return;
                   }
-                  setting("columns", columns);
+                  // Own device layouts keep the raster they were made in (devices/customLayout.ts).
+                  update((p) => { keepOwnRasters(p); p.settings.columns = columns; });
                 }} />
               <ChoiceChips label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"} columns={3}
                 options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}

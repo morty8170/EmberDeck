@@ -42,14 +42,20 @@ const scopeKeys: Record<PreviewScope, readonly (keyof Snapshot)[]> = {
 };
 const alwaysKeys: readonly (keyof Snapshot)[] = ["time"];
 
-/** Commands a device that may only look gets (the "View" tier); the panel forwards them to the host. */
+/** Commands a device that may only look gets (the "View" tier of RemoteCommands.cs, remoteContract.test.ts compares
+ * both); the panel forwards them to the host. Not "feeds.images": the preview's news pictures come from the panel's own
+ * picture addresses, never through the frame. */
 export const previewReads: ReadonlySet<string> = new Set<Command>([
   "demand.set", "audio.spectrum", "network.ping", "ha.watch",
   "games.library", "games.cover", "media.apps", "weather.read", "feeds.read", "markets.quotes",
-  "github.repos", "github.details", "github.stars", "spotify.read", "photos.list",
+  "github.repos", "github.details", "github.stars", "spotify.read", "photos.list", "ha.events",
 ]);
-/** Read commands that need a data area of the device, as on the device itself. */
-const readScopes: Readonly<Partial<Record<string, PreviewScope>>> = { "photos.list": "photos" };
+/** Read commands that need data areas of the device, all of them, as on the device itself (the calendars come from Home
+ * Assistant: both areas). */
+export const readScopes: Readonly<Partial<Record<string, readonly PreviewScope[]>>> = {
+  "photos.list": ["photos"],
+  "ha.events": ["homeAssistant", "calendar"],
+};
 /** Leases: forwarded with the preview's own holder, so they never replace the panel's. */
 const leaseCommands: ReadonlySet<string> = new Set<Command>(["demand.set", "audio.spectrum", "network.ping", "ha.watch"]);
 const HOLDER = "preview";
@@ -172,8 +178,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       return;
     }
     if (!previewReads.has(method)) { reply(id, undefined, msg("In der Vorschau nicht verfügbar.")); return; }
-    const scope = readScopes[method];
-    if (scope && !config.scopes.includes(scope)) { reply(id, undefined, msg("Für dieses Gerät nicht freigegeben.")); return; }
+    const needed = readScopes[method];
+    if (needed && !needed.every((scope) => config.scopes.includes(scope))) { reply(id, undefined, msg("Für dieses Gerät nicht freigegeben.")); return; }
     const given = event.data.args && typeof event.data.args === "object" && !Array.isArray(event.data.args) ? event.data.args as Record<string, unknown> : {};
     const args = leaseCommands.has(method) ? { ...given, holder: HOLDER } : given;
     if (leaseCommands.has(method)) remember(method, given);

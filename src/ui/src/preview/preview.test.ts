@@ -205,6 +205,24 @@ describe("preview frame between panel and phone page", () => {
     on.host.dispose();
   });
 
+  it("reads the calendars like the device: with both Home Assistant and the calendar area", async () => {
+    // Finding C1-2: the calendar showed an error in the preview that the device does not have.
+    const off = setUp();
+    await off.ask("ha.events", { days: 7 });
+    expect(off.call).not.toHaveBeenCalled();
+    expect(off.replies()).toEqual([{ id: "r-ha.events", error: "Für dieses Gerät nicht freigegeben." }]);
+    off.host.dispose();
+    const calendarOnly = setUp({ scopes: ["calendar"] });
+    await calendarOnly.ask("ha.events", { days: 7 });
+    expect(calendarOnly.call).not.toHaveBeenCalled();
+    calendarOnly.host.dispose();
+    const on = setUp({ scopes: [...defaultPreviewScopes, "calendar"] });
+    await on.ask("ha.events", { days: 7 });
+    expect(on.call).toHaveBeenCalledWith("ha.events", { days: 7 });
+    expect(on.replies()).toEqual([{ id: "r-ha.events", result: "ok" }]);
+    on.host.dispose();
+  });
+
   it("follows the chosen layout, scopes and spectrum", async () => {
     const { ask, replies, host, frame, config, spectrum } = setUp({ scopes: ["system"] });
     await ask("init");
@@ -320,7 +338,7 @@ describe("preview frame between panel and phone page", () => {
 
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
     expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
-      "github.stars", "ha.watch", "markets.quotes", "media.apps", "network.ping", "photos.list", "spotify.read", "weather.read"]);
+      "github.stars", "ha.events", "ha.watch", "markets.quotes", "media.apps", "network.ping", "photos.list", "spotify.read", "weather.read"]);
     expect(Object.keys(previewSnapshot(snapshot(), [])).sort()).toEqual(["time"]);
     const profile = defaultProfile();
     profile.deviceLayouts = [phone, tablet];

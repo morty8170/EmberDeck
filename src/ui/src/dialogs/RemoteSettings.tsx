@@ -28,7 +28,7 @@ const usageChoices: { value: RemoteUsageName; label: string; detail: string; don
     detail: msg("Der lokale Server startet, das PC-Fenster wird zur Gerätezentrale. Kein zweiter Monitor nötig."),
     done: msg("Handy & Tablet eingestellt. Der Server startet, das PC-Fenster wird zur Gerätezentrale.") },
   { value: "both", label: msg("Beides"),
-    detail: msg("Das Panel bleibt wie bisher, zusätzlich startet der lokale Server für Handy und Tablet. Die Gerätezentrale öffnet sich als Fenster."),
+    detail: msg("Das Panel bleibt wie bisher, zusätzlich startet der lokale Server für Handy und Tablet. Die Gerätezentrale öffnet sich als Dialog."),
     done: msg("Beides eingestellt. Das Panel bleibt, zusätzlich startet der Server für Handy und Tablet.") },
 ];
 const tierNames: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
@@ -111,6 +111,12 @@ function RemoteHints({ status, actions, firewall = false }: { status: RemoteStat
     {!status.listening && status.reason === "addressChanged" && <div className="info-box remote-hint" role="note">
       <strong>{t("Adresse geändert")}</strong>
       <p>{t("Der Server startet von selbst wieder, sobald eine private Adresse da ist. Gekoppelte Geräte suchen den PC dann noch unter der alten Adresse und müssen neu gekoppelt werden; dauerhaft hilft eine feste Adresse für den PC im Router.")}</p>
+    </div>}
+    {/* Back on another address (ruling R21): the same hint as in the device centre, until the next pairing. */}
+    {status.listening && status.addressChangedAt && <div className="info-box remote-hint" role="note">
+      <strong>{t("Adresse geändert")}</strong>
+      <p>{t("Die Adresse des PCs hat sich geändert. Gekoppelte Geräte finden den PC erst wieder, wenn sie neu gekoppelt werden oder den neuen QR-Code scannen.")}</p>
+      <button className="secondary-button" onClick={openPairing}><QrCode size={16} aria-hidden="true" />{t("Gerät koppeln")}</button>
     </div>}
   </>;
 }
@@ -215,7 +221,8 @@ export function RemoteSettings() {
     <div className="remote-status-row">
       <p id={statusId} className={`remote-status ${line.tone}`} role="status"><span className="remote-status-dot" aria-hidden="true" />{line.text}</p>
       {status.usage !== "panel" && status.enabled && !status.listening && status.reason === "noFirewallRule" &&
-        <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>}
+        // The firewall part below has its own "Freigeben": this one names what it allows, so the two differ for a screen reader.
+        <button className="secondary-button" aria-label={t("Firewall freigeben")} onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>}
     </div>
     {status.listening && status.address && <div className="remote-address-box">
       <small>{t("Adresse für den Browser des Geräts")}</small>

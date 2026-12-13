@@ -133,7 +133,8 @@ export function useDeviceLayoutEditor(key: string, layout: DeviceLayout | null, 
     if (event.t === "layout") {
       if (event.layoutId !== l.session.layoutId) return false;
       const checked = checkFrameLayout(l.profile, event.layoutId, event.pages);
-      if (!checked) return false;
+      // Refused (the grid in the frame goes back to what is saved): said, not silent.
+      if (!checked) { toast(t("Diese Anordnung passt nicht ins Raster dieses Layouts. Sie wurde nicht übernommen.")); return false; }
       l.target.write(() => checked);
       return true;
     }

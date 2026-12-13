@@ -5,7 +5,7 @@
 // of the drawn frame. It is inert while nothing is edited in it: a tap or a key never operates the widgets shown.
 // Render one PreviewFrame at a time: all previews share the host's lease holder "preview" (see previewHost.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, RotateCcw } from "lucide-react";
 import { call, subscribe } from "../bridge";
 import type { Command } from "../commands";
 import { useDeckStatus, useProfile, useSnapshotStore } from "../DeckContext";
@@ -43,6 +43,8 @@ export interface PreviewFrameProps {
 const hostCall = call as unknown as (method: Command, args: unknown) => Promise<unknown>;
 /** Room on each side of the drawing for its shadow (CSS pixels of the panel; bezel.css keeps the shadow within it). */
 const SHADOW_ROOM = 8;
+/** A page that has not started after this long counts as failed: the preview says so and offers to load it again. */
+export const PREVIEW_START_MS = 10_000;
 
 export function PreviewFrame({ layoutId, size, orientation, scopes, launch = false, editable = false, editPage = null, onEdit, profile: override }: PreviewFrameProps) {
   const saved = useProfile();
@@ -57,24 +59,32 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
   const config = (): PreviewConfig => ({ profile, layoutId, scopes, launch, version, app, insets, edit: { on: editable, page: editable ? editPage : null } });
   const latest = useRef<PreviewConfig>(config());
   const edits = useRef(onEdit);
-  // Until the page has started and had a moment to draw, a calm surface stands in for the black screen.
+  // Until the page has started and had a moment to draw, a calm surface stands in for the black screen; a page that never
+  // starts (its file missing, a script error) is said after PREVIEW_START_MS, with "Neu laden" (a fresh frame).
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useLayoutEffect(() => { latest.current = config(); edits.current = onEdit; });
   useEffect(() => {
     let paint = 0;
     setReady(false);
+    setFailed(false);
+    const timer = window.setTimeout(() => {
+      setFailed(true);
+      if (typeof reportError === "function") reportError(new Error("The live preview did not start."));
+    }, PREVIEW_START_MS);
     const created = createPreviewHost({
       target: () => frame.current?.contentWindow ?? null,
       events: window,
       store,
       call: hostCall,
       onSpectrum: (listener) => subscribe("spectrum", listener),
-      onStarted: () => { paint = window.requestAnimationFrame(() => setReady(true)); },
+      onStarted: () => { window.clearTimeout(timer); setFailed(false); paint = window.requestAnimationFrame(() => setReady(true)); },
       onEdit: (event) => edits.current?.(event) ?? false,
     }, latest.current);
     host.current = created;
-    return () => { window.cancelAnimationFrame(paint); created.dispose(); host.current = null; };
-  }, [store]);
+    return () => { window.clearTimeout(timer); window.cancelAnimationFrame(paint); created.dispose(); host.current = null; };
+  }, [store, attempt]);
   const scopeKey = scopes.join(",");
   const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
   useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, launch, version, app, insetsKey, editable, editPage?.seq]);
@@ -91,13 +101,19 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
           {/* Same origin as the panel (its data comes by postMessage); the sandbox still keeps it from navigating the
               panel, opening windows, sending forms or showing dialogs. */}
           {/* The marker tells the page it is this preview (remote/pageRole.ts): any other frame at this address stays empty. */}
-          <iframe ref={frame} src={PREVIEW_SRC} title={label} sandbox="allow-scripts allow-same-origin" {...{ [PREVIEW_MARKER]: "" }}
+          <iframe key={attempt} ref={frame} src={PREVIEW_SRC} title={label} sandbox="allow-scripts allow-same-origin" {...{ [PREVIEW_MARKER]: "" }}
             inert={!editable} tabIndex={editable ? undefined : -1}
             style={{ width: shown.width, height: shown.height }} />
           {/* In the drawn screen, at the panel's own text size (bezel.css). */}
-          {!ready && <div className="preview-loading" role="status"><LoaderCircle className="spin" size={22} aria-hidden="true" />{t("Vorschau wird geladen …")}</div>}
+          {!ready && <div className="preview-loading" role={failed ? undefined : "status"}>
+            {!failed && <><LoaderCircle className="spin" size={22} aria-hidden="true" />{t("Vorschau wird geladen …")}</>}</div>}
         </DeviceBezel>
       </div>
+      {/* Outside the drawing (an image for assistive technology), so the button can be reached. */}
+      {!ready && failed && <div className="preview-failed" role="alert">
+        <span>{t("Die Vorschau ließ sich nicht starten.")}</span>
+        <button className="secondary-button" onClick={() => setAttempt((n) => n + 1)}><RotateCcw size={16} aria-hidden="true" />{t("Neu laden")}</button>
+      </div>}
     </div>
   );
 }
