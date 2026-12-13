@@ -1,0 +1,283 @@
+using System.Collections.Frozen;
+using System.Text.RegularExpressions;
+
+namespace EmberDeck.Services.Remote;
+
+/// <summary>How one profile setting goes to a phone or tablet.</summary>
+public enum RemoteSetting
+{
+    /// <summary>Sent as it is: look and behaviour of the dashboard, nothing personal.</summary>
+    Keep,
+    /// <summary>Required by the interface's types, but PC-only or personal: sent as a fixed neutral value.</summary>
+    Neutral,
+    /// <summary>Sent reduced, as <see cref="RemoteProjection"/> describes: the weather place (data area Weather, coarse
+    /// coordinates), a picture background only, themes without video or web backgrounds, the game list without paths.</summary>
+    Reduced,
+    /// <summary>Never sent.</summary>
+    Drop,
+}
+
+/// <summary>
+/// What may leave the PC for a phone or tablet (E11): an allowlist, never a blocklist. Every top-level state key, every
+/// profile setting and every widget field that is not named here stays on the PC; a new one stays there until it is
+/// classified (RemoteProjectionTests read the interface's types and fail for anything unclassified). Each entry names the
+/// data area (<see cref="RemoteScopes"/>) a device needs for it; a device without that area gets the key not at all.
+/// <see cref="RemoteProjection"/> applies it and also reduces the allowed keys to known fields.
+/// </summary>
+public static partial class RemoteFieldPolicy
+{
+    /// <summary>Top-level state keys (MainWindow.Poll and the pushes) a device may get, with the data area each needs
+    /// (<see cref="RemoteScopes.None"/>: always). Never here: <see cref="NeverSnapshotKeys"/>.</summary>
+    public static readonly FrozenDictionary<string, RemoteScopes> SnapshotKeys = new Dictionary<string, RemoteScopes>
+    {
+        ["time"] = RemoteScopes.None,
+        ["sensors"] = RemoteScopes.System,
+        ["sensorError"] = RemoteScopes.System,
+        ["sensorsAt"] = RemoteScopes.System,
+        ["sensorsStale"] = RemoteScopes.System,
+        ["cpuTemperatureIssue"] = RemoteScopes.System,
+        ["hardwareNames"] = RemoteScopes.System,
+        ["network"] = RemoteScopes.System,
+        ["storage"] = RemoteScopes.System,
+        ["batteries"] = RemoteScopes.System,
+        ["powerPlan"] = RemoteScopes.System,
+        ["audio"] = RemoteScopes.Media,
+        ["audioError"] = RemoteScopes.Media,
+        ["media"] = RemoteScopes.Media,
+        ["mediaError"] = RemoteScopes.Media,
+        ["mediaLast"] = RemoteScopes.Media,
+        ["sleepTimer"] = RemoteScopes.Media,
+        ["game"] = RemoteScopes.Games,
+        ["fps"] = RemoteScopes.Games,
+        ["haStatus"] = RemoteScopes.HomeAssistant,
+        // Calendars inside it additionally need Calendar (RemoteProjection).
+        ["haControls"] = RemoteScopes.HomeAssistant,
+        // Reduced to status and counts: no titles, prompts, folders, output, accounts.
+        ["codex"] = RemoteScopes.Agents,
+        ["claude"] = RemoteScopes.Agents,
+        ["discord"] = RemoteScopes.DiscordVoice,
+        ["discordSpeaking"] = RemoteScopes.DiscordVoice,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>State keys that never go to a device, whatever its data areas: foreground window and idle time, Windows
+    /// protection, monitors and the panel's device name, OLED protection, Home Assistant's raw check lines, updates and
+    /// EmberDeck's own resources. Listed for the classification test only; the allowlist above is what counts.</summary>
+    public static readonly FrozenSet<string> NeverSnapshotKeys = new[]
+    {
+        "activity", "activityStale", "security", "securityError", "monitors", "dashboardDeviceName", "oledActive", "haCheck",
+        "update", "resources",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Every key of profile.settings (types.ts) with its decision.</summary>
+    public static readonly FrozenDictionary<string, RemoteSetting> SettingsKeys = new Dictionary<string, RemoteSetting>
+    {
+        // Look and behaviour of the dashboard.
+        ["language"] = RemoteSetting.Keep,
+        ["background"] = RemoteSetting.Keep,
+        ["backgroundBrightness"] = RemoteSetting.Keep,
+        ["backgroundTint"] = RemoteSetting.Keep,
+        ["backgroundDim"] = RemoteSetting.Keep,
+        ["backgroundBlur"] = RemoteSetting.Keep,
+        ["accent"] = RemoteSetting.Keep,
+        ["fontScale"] = RemoteSetting.Keep,
+        ["radius"] = RemoteSetting.Keep,
+        ["gap"] = RemoteSetting.Keep,
+        ["transparency"] = RemoteSetting.Keep,
+        ["reducedTransparency"] = RemoteSetting.Keep,
+        ["reducedMotion"] = RemoteSetting.Keep,
+        ["splash"] = RemoteSetting.Keep,
+        ["audioIsland"] = RemoteSetting.Keep,
+        ["dockItems"] = RemoteSetting.Keep,
+        ["autoMode"] = RemoteSetting.Keep,
+        ["colors"] = RemoteSetting.Keep,
+        ["modeDelay"] = RemoteSetting.Keep,
+        ["standbyAfter"] = RemoteSetting.Keep,
+        ["dnd"] = RemoteSetting.Keep,
+        ["popupSeconds"] = RemoteSetting.Keep,
+        ["notificationSources"] = RemoteSetting.Keep,
+        ["columns"] = RemoteSetting.Keep,
+        ["orientation"] = RemoteSetting.Keep,
+        ["evening"] = RemoteSetting.Keep,
+        ["fontFamily"] = RemoteSetting.Keep,
+        ["clockFont"] = RemoteSetting.Keep,
+        ["cardStyle"] = RemoteSetting.Keep,
+        ["style"] = RemoteSetting.Keep,
+        ["decor"] = RemoteSetting.Keep,
+        ["autoAccent"] = RemoteSetting.Keep,
+        ["dynamicBackground"] = RemoteSetting.Keep,
+        ["modeThemes"] = RemoteSetting.Keep,
+        ["clock24"] = RemoteSetting.Keep,
+        ["rateUnit"] = RemoteSetting.Keep,
+        ["pages"] = RemoteSetting.Keep,
+        // Kept so the device never runs the profile migrations on what it got.
+        ["schema"] = RemoteSetting.Keep,
+        // Required fields that only concern the PC (zoom, panel monitor, full screen, sounds) or name its programs.
+        ["uiScale"] = RemoteSetting.Neutral,
+        ["displayId"] = RemoteSetting.Neutral,
+        ["fullscreen"] = RemoteSetting.Neutral,
+        ["gameProcesses"] = RemoteSetting.Neutral,
+        ["sound"] = RemoteSetting.Neutral,
+        ["weather"] = RemoteSetting.Reduced,
+        ["backgroundMedia"] = RemoteSetting.Reduced,
+        ["themes"] = RemoteSetting.Reduced,
+        ["games"] = RemoteSetting.Reduced,
+        // PC behaviour, editors, integrations and everything that names devices, programs, addresses or channels.
+        ["keepCursor"] = RemoteSetting.Drop,
+        ["hideTaskbar"] = RemoteSetting.Drop,
+        ["taskbarButton"] = RemoteSetting.Drop,
+        ["securityHintDismissed"] = RemoteSetting.Drop,
+        ["autoModeReviewed"] = RemoteSetting.Drop,
+        ["savedAccents"] = RemoteSetting.Drop,
+        ["modeRules"] = RemoteSetting.Drop,
+        ["discordText"] = RemoteSetting.Drop,
+        ["discordTextFavorites"] = RemoteSetting.Drop,
+        ["discordFavorites"] = RemoteSetting.Drop,
+        ["claudeLimitsAuto"] = RemoteSetting.Drop,
+        ["claudeTurnNotices"] = RemoteSetting.Drop,
+        ["hotkeys"] = RemoteSetting.Drop,
+        ["pingTarget"] = RemoteSetting.Drop,
+        ["savedBy"] = RemoteSetting.Drop,
+        ["viewBrightness"] = RemoteSetting.Drop,
+        ["widgetTemplates"] = RemoteSetting.Drop,
+        ["audioProfiles"] = RemoteSetting.Drop,
+        ["updateMode"] = RemoteSetting.Drop,
+        ["updateCheck"] = RemoteSetting.Drop,
+        ["updateSkip"] = RemoteSetting.Drop,
+        ["onboarding"] = RemoteSetting.Drop,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Widget configuration fields (WidgetConfig in types.ts) a device may get, with the data area each needs.
+    /// Sensor, battery and power plan ids become handles; news feeds lose their addresses (feeds.read takes them from
+    /// the saved profile). Never here: <see cref="NeverWidgetConfigKeys"/>.</summary>
+    public static readonly FrozenDictionary<string, RemoteScopes> WidgetConfigKeys = new Dictionary<string, RemoteScopes>
+    {
+        ["title"] = RemoteScopes.None,
+        ["cardStyle"] = RemoteScopes.None,
+        ["accent"] = RemoteScopes.None,
+        ["hideTitle"] = RemoteScopes.None,
+        ["mixerMode"] = RemoteScopes.None,
+        ["mixerPinned"] = RemoteScopes.None,
+        ["mixerHidden"] = RemoteScopes.None,
+        ["controlTiles"] = RemoteScopes.None,
+        ["sensorIds"] = RemoteScopes.None,
+        ["hardwareNames"] = RemoteScopes.None,
+        ["display"] = RemoteScopes.None,
+        ["warning"] = RemoteScopes.None,
+        ["pollSeconds"] = RemoteScopes.None,
+        ["agent"] = RemoteScopes.None,
+        ["limitsAgent"] = RemoteScopes.None,
+        ["showSeconds"] = RemoteScopes.None,
+        ["showDate"] = RemoteScopes.None,
+        ["shortcutGroup"] = RemoteScopes.None,
+        ["haEntities"] = RemoteScopes.HomeAssistant,
+        ["timerMode"] = RemoteScopes.None,
+        ["idleWeather"] = RemoteScopes.None,
+        ["powerAction"] = RemoteScopes.None,
+        ["clockStyle"] = RemoteScopes.None,
+        ["clockFace"] = RemoteScopes.None,
+        ["clockNumbers"] = RemoteScopes.None,
+        ["clockHands"] = RemoteScopes.None,
+        ["timeZone"] = RemoteScopes.None,
+        ["zoneLabel"] = RemoteScopes.None,
+        ["notes"] = RemoteScopes.Notes,
+        ["noteSize"] = RemoteScopes.None,
+        ["notePaper"] = RemoteScopes.None,
+        ["lists"] = RemoteScopes.Notes,
+        ["showDone"] = RemoteScopes.None,
+        ["showProgress"] = RemoteScopes.None,
+        ["photoSource"] = RemoteScopes.Photos,
+        ["photoSeconds"] = RemoteScopes.None,
+        ["photoOrder"] = RemoteScopes.None,
+        ["photoTransition"] = RemoteScopes.None,
+        ["photoFit"] = RemoteScopes.None,
+        ["photoRound"] = RemoteScopes.None,
+        ["photoInfo"] = RemoteScopes.None,
+        ["storageDrives"] = RemoteScopes.None,
+        ["storageWarn"] = RemoteScopes.None,
+        ["storageDetails"] = RemoteScopes.None,
+        ["batteryDevices"] = RemoteScopes.None,
+        ["batteryWarn"] = RemoteScopes.None,
+        ["powerPlans"] = RemoteScopes.None,
+        ["newsFeeds"] = RemoteScopes.None,
+        ["newsLayout"] = RemoteScopes.None,
+        ["newsImages"] = RemoteScopes.None,
+        ["newsRefresh"] = RemoteScopes.None,
+        ["newsUnreadOnly"] = RemoteScopes.None,
+        ["marketSymbols"] = RemoteScopes.None,
+        ["marketCurrency"] = RemoteScopes.None,
+        ["marketRange"] = RemoteScopes.None,
+        ["githubRepos"] = RemoteScopes.None,
+        ["githubShow"] = RemoteScopes.None,
+        ["githubRefresh"] = RemoteScopes.None,
+        ["friendsFilter"] = RemoteScopes.None,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Widget fields that never go to a device: agent sessions and monitors by id, OLED and hotkey behaviour,
+    /// "Nicht stören" of the PC, built widgets and hold actions (addresses, shortcuts, programs), the PC's battery
+    /// notification and Steam friends' ids.</summary>
+    public static readonly FrozenSet<string> NeverWidgetConfigKeys = new[]
+    {
+        "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "custom", "longPress", "batteryNotify", "friendFavorites",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Picture hosts of the dashboard whose addresses a device gets rewritten to the session's capability path
+    /// (E12): https://&lt;art&gt;.emberdeck.local/&lt;path&gt; becomes &lt;imageBase&gt;/&lt;art&gt;/&lt;path&gt;. Keyed by
+    /// the art (first label of the host), with the data area each needs. Wallpaper Engine's hosts (web wallpapers) and
+    /// anything else are never rewritten and so never sent.</summary>
+    public static readonly FrozenDictionary<string, RemoteScopes> ImageHosts = new Dictionary<string, RemoteScopes>
+    {
+        ["cover"] = RemoteScopes.None,
+        ["games"] = RemoteScopes.None,
+        ["icons"] = RemoteScopes.None,
+        ["media"] = RemoteScopes.None,
+        ["photos"] = RemoteScopes.Photos,
+        ["slides"] = RemoteScopes.Photos,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>The domain of the picture hosts in <see cref="ImageHosts"/>.</summary>
+    public const string ImageDomain = ".emberdeck.local";
+
+    /// <summary>Home Assistant attributes a device gets (the host's own kept list, HomeAssistantService.KeptAttributes,
+    /// checked again here).</summary>
+    public static readonly FrozenSet<string> HaAttributeKeys = new[]
+    {
+        "brightness", "supported_color_modes", "min_color_temp_kelvin", "max_color_temp_kelvin", "color_temp_kelvin",
+        "current_position", "supported_features", "device_class", "temperature", "target_temp_step", "min_temp", "max_temp",
+        "hvac_modes", "current_temperature", "volume_level", "is_volume_muted", "percentage",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Fields of a saved theme (ThemeValues) a device gets; its background goes through the same reduction as
+    /// settings.backgroundMedia.</summary>
+    public static readonly FrozenSet<string> ThemeValueKeys = new[]
+    {
+        "colors", "accent", "background", "backgroundMedia", "backgroundBrightness", "backgroundTint", "backgroundDim",
+        "backgroundBlur", "radius", "gap", "transparency", "fontFamily", "clockFont", "cardStyle", "style", "decor",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Fields of the assigned device layout (DeviceLayout in types.ts) a device gets. "seenPanelWidgets" is
+    /// editing state of the PC.</summary>
+    public static readonly FrozenSet<string> DeviceLayoutKeys = new[]
+    {
+        "id", "name", "form", "mode", "hidden", "pages", "fontScale", "orientation", "columns", "autoViews", "startPage", "standby",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Profile layouts (modes in types.ts) a device gets, each with the widget allowlist applied.</summary>
+    public static readonly FrozenSet<string> Modes = new[] { "standard", "gaming", "development", "media", "discord", "standby" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Whether <paramref name="scopes"/> holds every area of <paramref name="needed"/>.</summary>
+    public static bool Granted(RemoteScopes scopes, RemoteScopes needed) => (scopes & needed) == needed;
+
+    /// <summary>A host text (status, error) as a device may see it, or null: texts with a local path, an address, an
+    /// environment variable or something that looks like a token stay on the PC. Host texts are written without such
+    /// details; this is the second line for one that carries an exception message.</summary>
+    public static string? SafeText(string? text) => text is null || text.Length > 500 || UnsafeText().IsMatch(text) ? null : text;
+
+    /// <summary>Whether an id names a place on the disk (a drive or network path, an environment variable, a file URL).</summary>
+    public static bool LocalPath(string id) => LocalPathPattern().IsMatch(id);
+
+    [GeneratedRegex(@"[A-Za-z]:[\\/]|\\\\|%[A-Za-z_]+%|://|eyJ[A-Za-z0-9_-]{8,}|[A-Za-z0-9_+/=-]{40,}")]
+    private static partial Regex UnsafeText();
+
+    [GeneratedRegex(@"[A-Za-z]:[\\/]|\\\\|%[A-Za-z_]+%|^file:", RegexOptions.IgnoreCase)]
+    private static partial Regex LocalPathPattern();
+}
