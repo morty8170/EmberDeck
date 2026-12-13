@@ -11,6 +11,7 @@ type AnyEvents = Events & RemoteEvents;
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<Listener>>();
 const reinitListeners = new Set<(init: CommandResult<"init">) => void>();
+const readyListeners = new Set<() => void>();
 let onListenerError: (error: unknown, event: string) => void = (error) => console.error(error);
 /** Where errors of event listeners go (main.tsx: the host's log). */
 export function setListenerErrorHandler(handler: (error: unknown, event: string) => void) { onListenerError = handler; }
@@ -46,11 +47,35 @@ function bind(): HostTransport {
     } else if (s === "open") {
       wasOpen = true;
       if (lost) { lost = false; reinit(); }
+      linkReady();
     }
+  });
+  t.onSession?.(() => {
+    if (boundTo !== t || !wasOpen) return;
+    // A new session on the host without a drop: the old one's picture addresses and handles are void, so the page asks
+    // init again as after a reconnect.
+    reinit();
+    linkReady();
   });
   return t;
 }
 bind();
+
+function linkReady() {
+  for (const listener of [...readyListeners]) {
+    try { listener(); }
+    catch (error) { onListenerError(error, "linkReady"); }
+  }
+}
+
+/** Called whenever the link is ready on a session: every "open" after a time without it, and a move to a new session
+ * (the phone page's switch between socket and HTTP). For what a new session does not know yet and the page does not
+ * renew by itself (the Home Assistant interest). Returns the function that stops listening. */
+export function onLinkReady(listener: () => void) {
+  bind();
+  readyListeners.add(listener);
+  return () => { readyListeners.delete(listener); };
+}
 
 /** After a lost link came back the page asks `init` again: everything may have changed on the PC in the meantime. */
 function reinit() {

@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vector from "./protocol-vector-v1.json";
 import { loadCredentials, saveCredentials } from "./credentials";
+import type { FetchLike, ResponseLike } from "./httpTransport";
 import { createPreviewLink, createSocketLink, remoteBackoff } from "./remoteLink";
 import type { SocketLike } from "./socketTransport";
 
@@ -20,8 +21,26 @@ class FakeSocket implements SocketLike {
   serverClose(code: number) { this.onclose?.({ code }); }
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
+const settle = async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
 const last = () => FakeSocket.all.at(-1)!;
-const options = { url: "ws://192.0.2.10:47823/ws", form: "phone" as const, WebSocketImpl: FakeSocket, backoff: () => 1000, pageVersion: "9.9.9", now: () => 1_000 };
+/** The HTTP fallback finds no PC in these tests unless one says otherwise (no real request ever leaves). */
+const noHttp: FetchLike = () => Promise.reject(new TypeError("Failed to fetch"));
+const options = { url: "ws://192.0.2.10:47823/ws", form: "phone" as const, WebSocketImpl: FakeSocket, fetchImpl: noHttp, backoff: () => 1000, pageVersion: "9.9.9", now: () => 1_000 };
+
+/** The PC over HTTP: challenge, ready, an open event stream, commands taken. */
+function httpHost(): { fetch: FetchLike; paths: string[] } {
+  const paths: string[] = [];
+  const json = (value: unknown): ResponseLike => ({ status: 200, text: async () => JSON.stringify(value), body: null });
+  const fetch: FetchLike = (url) => {
+    const path = new URL(url).pathname;
+    paths.push(path);
+    if (path === "/api/session") return Promise.resolve(json({ t: "challenge", v: 1, nonceS: vector.nonceS, session: "p1" }));
+    if (path === "/api/auth") return Promise.resolve(json({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9", session: "S1" }));
+    if (path === "/api/stream") return Promise.resolve({ status: 200, text: async () => "", body: { getReader: () => ({ read: () => new Promise<never>(() => undefined), cancel: async () => undefined }) } });
+    return Promise.resolve({ status: 202, text: async () => "", body: null });
+  };
+  return { fetch, paths };
+}
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -88,6 +107,19 @@ describe("socket link", () => {
     last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
     last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
     expect(link.get()).toMatchObject({ state: "open", attemptsFailed: 0 });
+  });
+
+  it("runs over HTTP when Safari's socket hangs, with the same link state", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const host = httpHost();
+    const link = createSocketLink({ ...options, fetchImpl: host.fetch });
+    await flush();
+    expect(link.get().state).toBe("connecting");
+    vi.advanceTimersByTime(4000); // the socket never got past CONNECTING
+    await settle();
+    expect(host.paths).toEqual(["/api/session", "/api/auth", "/api/stream", "/api/cmd"]);
+    expect(link.transport.kind).toBe("http");
+    expect(link.get()).toMatchObject({ state: "open", scopes: ["system"], secure: false, everOpen: true, paired: true, attemptsFailed: 0 });
   });
 
   it("forgets the PC on request", () => {

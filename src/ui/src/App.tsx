@@ -18,6 +18,7 @@ import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaIsland} from "./NowPlaying";
 import { lazyPart } from "./lazyPart";
+import { notOnPhone } from "./notOnPhone";
 import {Tour} from "./onboarding/Tour";
 import {firstTour, type TourAction} from "./onboarding/tourChapters";
 import {newsTour} from "./onboarding/newsTour";
@@ -68,8 +69,8 @@ const StableWallpaper = memo(Wallpaper);
 // Parts most starts never show load when they are first needed (lazyPart.tsx), which keeps the start bundle within
 // its budget (bundleBudget.ts). The device centre and the pairing dialog do the same in devices/lazy.tsx.
 // The setup (first run, or run again from the help): its layer covers the dashboard from the first moment and shows
-// itself only for a slow load or a missing file.
-const Setup = lazyPart(() => import("./onboarding/Setup").then((m) => m.Setup), {
+// itself only for a slow load or a missing file. The PC's only: it refuses on a phone (notOnPhone.ts).
+const Setup = lazyPart(notOnPhone("onboarding/Setup.tsx", () => import("./onboarding/Setup").then((m) => m.Setup)), {
   frame: (content, state) => <div className={`setup setup-pending ${state}`} role="dialog" aria-modal="true"
     aria-busy={state !== "failed"} aria-label={t("Einrichtung von EmberDeck")}>{content}</div>,
 });
