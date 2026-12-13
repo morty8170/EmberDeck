@@ -45,13 +45,46 @@ public static partial class Log
     /// <summary>Window in which repeats of the same problem are only counted.</summary>
     internal static readonly TimeSpan RepeatWindow = TimeSpan.FromMinutes(10);
     private static readonly Dictionary<string, (DateTimeOffset Since, int Repeats)> Seen = [];
+    /// <summary>Lines one area may write per <see cref="BudgetWindow"/>; further lines are only counted (see Write).</summary>
+    internal const int AreaBudget = 20;
+    internal static readonly TimeSpan BudgetWindow = TimeSpan.FromMinutes(1);
+    private static readonly Dictionary<string, (DateTimeOffset Since, int Written)> Budget = [];
+    /// <summary>Log files not written for this long are deleted (at start and once a day while EmberDeck runs).</summary>
+    internal static readonly TimeSpan Retention = TimeSpan.FromDays(14);
+    /// <summary>Size at which emberdeck.log becomes emberdeck.log.1; larger while the detailed log is on.</summary>
+    internal const long RotateBytes = 2_000_000, VerboseRotateBytes = 10_000_000;
+    internal static readonly string[] LogFiles = ["emberdeck.log", "emberdeck.log.1"];
+    private static DateTime _prunedAt;
+    /// <summary>Areas whose errors mean EmberDeck itself failed (unhandled errors): the last host events go with them.</summary>
+    private static readonly HashSet<string> SeriousAreas = new(StringComparer.Ordinal) { "fatal", "ui", "task" };
+    /// <summary>At most one line with the last host events per this window (a crash loop writes it once).</summary>
+    internal static readonly TimeSpan BreadcrumbWindow = TimeSpan.FromMinutes(5);
+    private static DateTimeOffset _breadcrumbsAt = DateTimeOffset.MinValue;
 
     private static string Truncate(string text) => text.Length > 120 ? text[..120] : text;
 
     /// <summary>Something failed. Repeats of the same problem (area, type, code, detail) within 10 minutes are counted
-    /// and written once as "repeated" with the next occurrence after that.</summary>
+    /// and written once as "repeated" with the next occurrence after that. An unhandled error (area fatal, ui or task)
+    /// also writes the last 20 host events (Breadcrumbs) as one line, at most once in 5 minutes.</summary>
     /// <param name="detail">Optional short technical detail without personal data (e.g. an API path and a wait time).</param>
-    public static void Error(string area, Exception error, string? detail = null) => Write("E", area, error, detail, DateTimeOffset.UtcNow);
+    public static void Error(string area, Exception error, string? detail = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (Write("E", area, error, detail, now) && SeriousAreas.Contains(area)) WriteBreadcrumbs(now);
+    }
+
+    /// <summary>One line "breadcrumbs" with the newest 20 host events ("-12s display.monitors=2; …"): own identifiers
+    /// and tokens only (Breadcrumbs refuses anything else). Throttled to one line per <see cref="BreadcrumbWindow"/>.</summary>
+    internal static bool WriteBreadcrumbs(DateTimeOffset now)
+    {
+        lock (Gate)
+        {
+            if (now >= _breadcrumbsAt && now - _breadcrumbsAt < BreadcrumbWindow) return false;
+            _breadcrumbsAt = now;
+        }
+        var crumbs = Report.Breadcrumbs.Compact(20, now);
+        return crumbs.Length > 0 && Write("I", "breadcrumbs", null, null, now, crumbs: crumbs);
+    }
     /// <summary>An expected state worth knowing (panel missing at autostart, a slow part): level W.</summary>
     public static void Warn(string area, Exception error, string? detail = null) => Write("W", area, error, detail, DateTimeOffset.UtcNow);
     /// <summary>A plain note without an error (for example the start of a session): level I.</summary>
@@ -66,7 +99,10 @@ public static partial class Log
     public static void Swallow(string area, Exception error) => Swallow(area, error, DateTimeOffset.UtcNow);
     internal static void Swallow(string area, Exception error, DateTimeOffset now) => Write("D", area, error, null, now, SwallowWindow);
 
-    internal static void Write(string level, string area, Exception? error, string? detail, DateTimeOffset now, TimeSpan? window = null)
+    /// <summary>Writes one line; false when it was only counted (a repeat, or over the area's budget) or could not be
+    /// written.</summary>
+    /// <param name="crumbs">Only for the "breadcrumbs" line: the compact host events (Breadcrumbs.Compact).</param>
+    internal static bool Write(string level, string area, Exception? error, string? detail, DateTimeOffset now, TimeSpan? window = null, string? crumbs = null)
     {
         // Never log provider payloads, commands, credentials or user prompts. Paths, the user name, e-mail addresses and
         // token-like strings are removed from the detail (before counting repeats, so they count as one problem).
@@ -75,30 +111,85 @@ public static partial class Log
         {
             try
             {
-                int repeated = 0;
-                if (error != null)
+                var key = $"{area}|{error?.GetType().Name}|{error?.HResult}|{detail}";
+                var known = Seen.TryGetValue(key, out var seen);
+                if (error != null && known && now - seen.Since < (window ?? RepeatWindow)) { Seen[key] = (seen.Since, seen.Repeats + 1); return false; }
+                // At most 20 lines per area and minute: a part that fails in many different ways, or a busy point of the
+                // detailed log, cannot fill the log. An extra line is counted under its own problem, and the count goes
+                // out as "repeated" with that problem's next written line (MinValue: not written yet, so the next one is).
+                if (!WithinBudget(area, now))
                 {
-                    var key = $"{area}|{error.GetType().Name}|{error.HResult}|{detail}";
-                    if (Seen.TryGetValue(key, out var seen) && now - seen.Since < (window ?? RepeatWindow)) { Seen[key] = (seen.Since, seen.Repeats + 1); return; }
-                    repeated = seen.Repeats;
-                    Seen[key] = (now, 0);
+                    Seen[key] = (known ? seen.Since : DateTimeOffset.MinValue, seen.Repeats + 1);
                     if (Seen.Count > 500) Seen.Clear();
+                    return false;
                 }
+                var repeated = known ? seen.Repeats : 0;
+                if (error != null) Seen[key] = (now, 0); else if (known) Seen.Remove(key);
+                if (Seen.Count > 500) Seen.Clear();
                 var file = AppPaths.FilePath("emberdeck.log");
-                if (File.Exists(file) && new FileInfo(file).Length > 2_000_000) File.Move(file, file + ".1", true);
+                PruneDaily(Path.GetDirectoryName(file)!);
+                if (File.Exists(file) && new FileInfo(file).Length > (_verbose ? VerboseRotateBytes : RotateBytes)) File.Move(file, file + ".1", true);
                 var line = JsonSerializer.Serialize(new
                 {
                     time = now, lvl = level, sid = Session, area, type = error?.GetType().Name, code = error?.HResult, detail,
                     at = error == null ? null : Origin(error), repeated = repeated > 0 ? repeated : (int?)null,
+                    crumbs = crumbs == null ? null : Scrub(crumbs),
                 }, LineOptions);
                 File.AppendAllText(file, line + Environment.NewLine);
+                return true;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // A logger must never turn an error path into a crash: a read-only log, missing rights (antivirus, reset
                 // ACL) or an odd path only lose this line. Out of memory is not hidden.
+                return false;
             }
         }
+    }
+
+    /// <summary>Counts a line against its area's budget (<see cref="AreaBudget"/> per <see cref="BudgetWindow"/>); false
+    /// when the area has used it up. A clock set back starts a new window.</summary>
+    private static bool WithinBudget(string area, DateTimeOffset now)
+    {
+        if (Budget.TryGetValue(area, out var budget) && now >= budget.Since && now - budget.Since < BudgetWindow)
+        {
+            if (budget.Written >= AreaBudget) return false;
+            Budget[area] = (budget.Since, budget.Written + 1);
+            return true;
+        }
+        if (Budget.Count > 500) Budget.Clear();
+        Budget[area] = (now, 1);
+        return true;
+    }
+
+    /// <summary>Once a day while EmberDeck runs (by the real clock, not the line's time): <see cref="Prune"/>.</summary>
+    private static void PruneDaily(string directory)
+    {
+        var today = DateTime.UtcNow;
+        if (today - _prunedAt < TimeSpan.FromDays(1) && today >= _prunedAt) return;
+        _prunedAt = today;
+        Prune(directory, today);
+    }
+
+    /// <summary>Deletes emberdeck.log and emberdeck.log.1 when they were last written more than <see cref="Retention"/>
+    /// ago (a deck not used for weeks, the rotated file of a quiet log). A file that cannot be deleted stays.</summary>
+    internal static int Prune(string directory, DateTime utcNow)
+    {
+        var removed = 0;
+        foreach (var name in LogFiles)
+            try
+            {
+                var file = Path.Combine(directory, name);
+                if (File.Exists(file) && utcNow - File.GetLastWriteTimeUtc(file) > Retention) { File.Delete(file); removed++; }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* stays until the next try; logging it would write into the same folder */ }
+        return removed;
+    }
+
+    /// <summary>At start: <see cref="Prune"/> the data folder's logs.</summary>
+    public static void Prune()
+    {
+        lock (Gate) { _prunedAt = DateTime.UtcNow; Prune(AppPaths.Root, _prunedAt); }
     }
 
     private static readonly JsonSerializerOptions LineOptions = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
@@ -208,6 +299,7 @@ public sealed class ProfileStore(string? directory = null)
             stream.Flush(true);
         }
         if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
+        Report.Breadcrumbs.Add("profile", "saved");
     }
     /// <summary>Profile setting "uiScale" (1–2) zooms the whole interface like Windows display scaling.
     /// Small touch panels often report a wrong physical size, so Windows stays at 100 % there.</summary>

@@ -537,8 +537,8 @@ public sealed class UpdateService : IDisposable
     /// Only stable candidates count (the callers check TryVersion as well); the order is the shared one of the setup.</summary>
     internal static bool IsNewer(string candidate, string current) => SemVer.IsStable(candidate) && SemVer.Compare(candidate, current) > 0;
 
-    private void Set(string status, int? progress = null) { _status = status; _progress = progress; if (status != "error") _error = null; Changed?.Invoke(); }
-    private void Fail(string message) { _status = _latest != null && IsNewer(_latest, _current) ? "available" : "error"; _error = message; _progress = null; Changed?.Invoke(); }
+    private void Set(string status, int? progress = null) { _status = status; _progress = progress; if (status != "error") _error = null; Report.Breadcrumbs.Add("update", status); Changed?.Invoke(); }
+    private void Fail(string message) { _status = _latest != null && IsNewer(_latest, _current) ? "available" : "error"; _error = message; _progress = null; Report.Breadcrumbs.Add("update", "failed"); Changed?.Invoke(); }
 
     public void Dispose() { _http.Dispose(); _busy.Dispose(); }
 

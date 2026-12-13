@@ -104,12 +104,14 @@ public sealed class CodexAdapter : IDisposable
             ChildProcessJob.Shared.Assign(_process);
             var process = _process; var connection = _connectionId; _input = process.StandardInput;
             _ = ReadLoopAsync(process.StandardOutput, connection); _ = DrainErrorsAsync(process);
+            var started = Stopwatch.GetTimestamp();
             await CallAsync("initialize", new { clientInfo = new { name = "emberdeck", title = "EmberDeck", version = "0.1.0" }, capabilities = new { experimentalApi = true } });
             await SendAsync(new { method = "initialized" });
-            Status = "Verbunden";
+            Status = "Verbunden"; Services.Report.Breadcrumbs.Add("agents", "codex", "connected");
+            if (Log.Verbose) Log.Debug("codex", $"connected ms={(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds}");
             await RefreshAsync(); Changed?.Invoke();
         }
-        catch { Status = "Nicht verbunden"; _process?.Kill(true); Changed?.Invoke(); throw; }
+        catch { Status = "Nicht verbunden"; Services.Report.Breadcrumbs.Add("agents", "codex", "failed"); _process?.Kill(true); Changed?.Invoke(); throw; }
         finally { _connectionGate.Release(); }
     }
     public async Task RefreshAsync()
@@ -265,7 +267,7 @@ public sealed class CodexAdapter : IDisposable
         {
             broker.Invalidate(connection);
             lock (_stateGate) foreach (var wire in _requestKeys.Keys.Where(k => k.Connection == connection).ToArray()) _requestKeys.Remove(wire);
-            lock (_stateGate) { if (connection == _connectionId) { _openTurns.Clear(); foreach (var pending in _calls.Values) pending.TrySetException(new IOException("Codex-Verbindung unterbrochen.")); Status = _pausedConnection==connection?"Bereit (pausiert)":"Nicht verbunden"; foreach (var session in _sessions.Values.Where(x => x["owned"]?.GetValue<bool>() == true && x["status"]?.GetValue<string>() is "starting" or "running" or "waiting")) session["status"] = "disconnected"; SaveSessions(); } }
+            lock (_stateGate) { if (connection == _connectionId) { _openTurns.Clear(); foreach (var pending in _calls.Values) pending.TrySetException(new IOException("Codex-Verbindung unterbrochen.")); Status = _pausedConnection==connection?"Bereit (pausiert)":"Nicht verbunden"; Services.Report.Breadcrumbs.Add("agents", "codex", _pausedConnection == connection ? "paused" : "disconnected"); foreach (var session in _sessions.Values.Where(x => x["owned"]?.GetValue<bool>() == true && x["status"]?.GetValue<string>() is "starting" or "running" or "waiting")) session["status"] = "disconnected"; SaveSessions(); } }
             Changed?.Invoke();
         }
     }

@@ -199,11 +199,13 @@ public sealed class OledService : IDisposable
         var session = await OledSession.OpenAsync(target.Id, key, exitOnInput);
         if (generation != _generation) { session.Close(); return; }
         _session = session; _timer.Start();
+        Report.Breadcrumbs.Add("oled", "on");
     }
     public void Stop()
     {
         _generation++;
         _timer.Stop();
+        if (_session != null) Report.Breadcrumbs.Add("oled", "off");
         _session?.Close(); _session = null;
     }
     public void Dispose() => Stop();

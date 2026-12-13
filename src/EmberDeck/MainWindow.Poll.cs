@@ -27,6 +27,7 @@ public partial class MainWindow
     {
         if (_polling || _closed) return; _polling = true;
         var pollStart = _publisher.Generation;
+        var pollClock = Log.Verbose ? Stopwatch.GetTimestamp() : 0;
         try
         {
             // Every slow part has a time limit: one that hangs keeps its last value instead of stopping the whole update
@@ -120,7 +121,21 @@ public partial class MainWindow
             if (_updates.Due && UpdateService.Enabled(_profile)) _updates.CheckAsync().Forget("update-check");
         }
         catch (Exception ex) { Log.Error("poll", ex); }
-        finally { _polling = false; if (_closed) _hardware.Dispose(); }
+        finally { _polling = false; if (_closed) _hardware.Dispose(); if (pollClock != 0) _pollTimes.Add((long)Stopwatch.GetElapsedTime(pollClock).TotalMilliseconds); }
+    }
+    /// <summary>Durations of the regular update while the detailed log is on: one summary line a minute.</summary>
+    private readonly PollTimes _pollTimes = new();
+    private sealed class PollTimes
+    {
+        private long _since = Environment.TickCount64, _total, _max;
+        private int _count;
+        public void Add(long ms)
+        {
+            _count++; _total += ms; _max = Math.Max(_max, ms);
+            if (Environment.TickCount64 - _since < 60_000) return;
+            Log.Debug("poll", $"updates={_count} avgMs={_total / _count} maxMs={_max}");
+            _since = Environment.TickCount64; _count = 0; _total = 0; _max = 0;
+        }
     }
     private Task<SensorReading[]>? _sensorRead;
     private DateTimeOffset _sensorsTried, _sensorsAt;

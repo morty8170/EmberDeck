@@ -65,6 +65,8 @@ public partial class MainWindow
     {
         var kind = e.ProcessFailedKind;
         Log.Error("webview-failed", new InvalidOperationException(kind.ToString()), $"{kind} reason={e.Reason} exit={e.ExitCode}");
+        // Counted for "Problem melden" by kind (GPU restarts are only counted: Chromium starts the GPU process again).
+        Services.Report.ProcessFailures.Record(kind, e.Reason);
         // A crashed renderer or a hanging page: load the page again. The browser process ended: the control cannot be
         // used again and is replaced. Other processes (GPU, utilities, a wallpaper frame) recover on their own.
         if (kind is not (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive or CoreWebView2ProcessFailedKind.BrowserProcessExited)) return;

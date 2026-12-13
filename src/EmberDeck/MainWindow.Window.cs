@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using EmberDeck.Services;
+using EmberDeck.Services.Report;
 using Microsoft.Win32;
 
 namespace EmberDeck;
@@ -21,6 +22,7 @@ public partial class MainWindow
         if (message is DpiChanged or DisplayChange) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => KeepOnPanel());
         if (message == DisplayPower.WmPowerBroadcast && DisplayPower.Read(wParam, lParam) is { } screensOn)
         {
+            if (_displayOff == screensOn) Breadcrumbs.Add("display", "screens", screensOn ? "on" : "off");
             _displayOff = !screensOn;
             Dispatcher.BeginInvoke(UpdateDeckVisibility);
         }
@@ -37,6 +39,7 @@ public partial class MainWindow
     /// earlier one back afterwards (ViewBrightness).</summary>
     private async Task<uint?> SetBrightnessByHandAsync(string id, uint value)
     {
+        Breadcrumbs.Add("display", "brightness", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await _viewBrightness.ForgetAsync(id);
         return await MonitorService.BrightnessChanges.SetAsync(id, value);
     }
@@ -62,10 +65,10 @@ public partial class MainWindow
             var id = settings["displayId"]?.GetValue<string>() ?? "";
             if (MonitorService.Resolve(id, MonitorService.Read()) is not { } panel)
             {
-                if (!_panelMissing) { _panelMissing = true; HideDeck(); NoticeMissingPanel(); }
+                if (!_panelMissing) { _panelMissing = true; Breadcrumbs.Add("display", "panel", "missing"); HideDeck(); NoticeMissingPanel(); }
                 return;
             }
-            if (_panelMissing) { _panelMissing = false; ShowActivated = false; Reveal(); }
+            if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add("display", "panel", "back"); ShowActivated = false; Reveal(); }
             NoticeMovedPanel(id, panel);
             ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
             ApplyTaskbar();
@@ -134,10 +137,16 @@ public partial class MainWindow
     {
         if (_closed || !_started) return;
         var hidden = DeckHidden || _displayOff;
-        var interval = HostSchedule.PollInterval(hidden, OnBattery());
-        if (_timer.Interval != interval) _timer.Interval = interval;
+        var battery = OnBattery();
+        var interval = HostSchedule.Decide(hidden, battery);
+        if (_timer.Interval != interval)
+        {
+            _timer.Interval = interval;
+            if (Log.Verbose) Log.Debug("view", $"pace={HostSchedule.Pace(hidden, battery)} hidden={DeckHidden} screensOff={_displayOff}");
+        }
         var visibility = hidden ? Visibility.Hidden : Visibility.Visible;
         if (Browser.Visibility != visibility) Browser.Visibility = visibility;
+        if (_deckWasHidden != hidden) Breadcrumbs.Add("view", "deck", hidden ? "hidden" : "shown");
         if (_deckWasHidden && !hidden) PollAsync().Forget("poll");
         _deckWasHidden = hidden;
     }
@@ -194,9 +203,17 @@ public partial class MainWindow
     private async Task CloseAfterAsync(Task wait) { await wait; if (!_closed) Close(); }
     private object Flushed() { _closeFlush.Answered(); return true; }
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
-    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall(); Emit("monitors", MonitorService.Read()); });
+    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        _oled.Stop(); RestoreDisplay(); _cursorGuard.Reinstall();
+        var monitors = MonitorService.Read();
+        // A monitor plugged in or removed (or a new resolution): how many there are now.
+        Breadcrumbs.Add("display", "monitors", monitors.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Emit("monitors", monitors);
+    });
     private void PowerChanged(object sender, PowerModeChangedEventArgs e)
     {
+        Breadcrumbs.Add("power", e.Mode switch { PowerModes.Suspend => "suspend", PowerModes.Resume => "resume", _ => "status" }, e.Mode == PowerModes.StatusChange ? (OnBattery() ? "battery" : "mains") : null);
         if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync());
         // Charger plugged in or pulled: the update's pace follows (5 s on battery).
         else if (e.Mode == PowerModes.StatusChange) Dispatcher.BeginInvoke(UpdateDeckVisibility);

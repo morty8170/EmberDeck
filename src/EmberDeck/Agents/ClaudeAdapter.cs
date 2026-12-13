@@ -162,6 +162,8 @@ public sealed partial class ClaudeAdapter : IDisposable
         "\"" + AppPaths.PowerShell + "\" " + string.Join(' ', HookArguments(hookScript, pipe, failClosed).Select(a => a.StartsWith('-') || a == "Bypass" ? a : "\"" + a + "\""));
     private DateTimeOffset _authAt = DateTimeOffset.MinValue;
     private bool _authFailed;
+    /// <summary>The last sign-in state put into the breadcrumbs (null: none yet).</summary>
+    private bool? _signedIn;
     /// <summary>How long a successful "claude auth status" is trusted: the sign-in only changes through
     /// "claude auth login/logout". It is asked again on start, when the KI-Center opens, on "Aktualisieren" and after an
     /// error (<paramref name="force"/> or a failed last check).</summary>
@@ -191,6 +193,8 @@ public sealed partial class ClaudeAdapter : IDisposable
                 _account = status?["loggedIn"]?.GetValue<bool>() == true ? JsonOptions.Node(new { type = status["authMethod"]?.GetValue<string>(), email = status["email"]?.GetValue<string>(), planType = status["subscriptionType"]?.GetValue<string>() }) : null;
             }
             _authFailed = false;
+            var signedIn = status?["loggedIn"]?.GetValue<bool>() == true;
+            if (_signedIn != signedIn) { _signedIn = signedIn; Services.Report.Breadcrumbs.Add("agents", "claude", signedIn ? "signed-in" : "signed-out"); }
         }
         catch (JsonException ex) { Log.Error("claude-auth", ex); }
         Changed?.Invoke();
