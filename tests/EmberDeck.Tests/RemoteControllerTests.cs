@@ -603,6 +603,32 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.True(LastBridge.Running);
     }
 
+    [Fact]
+    public async Task The_close_still_stops_adb_after_the_window_is_gone()
+    {
+        // EmberDeck closes: the stop starts (BeginRemoteStop), the window disposes the controller right after (EndRemote),
+        // the stop is still busy with the LAN listener. adb must still lose its rules and its server.
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        var bridge = LastBridge;
+        var held = new TaskCompletionSource();
+        _server.StopHeld = held.Task;
+        var stopping = controller.StopAsync("stopped");
+        controller.Dispose();
+        _controller = null;
+        var changes = 0;
+        controller.Changed += () => Interlocked.Increment(ref changes);
+        held.SetResult();
+        await stopping.WaitAsync(StopWithin);
+        Assert.False(bridge.Running);
+        Assert.Equal(1, bridge.Stops);
+        Assert.Null(_server.LoopbackBinding);
+        // No event from the adb side reaches the closed window any more.
+        var before = Volatile.Read(ref changes);
+        bridge.Raise();
+        Assert.Equal(before, Volatile.Read(ref changes));
+    }
+
     /* ---------------- devices ---------------- */
 
     [Fact]
@@ -745,15 +771,17 @@ public sealed class RemoteControllerTests : IDisposable
                 Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
             }), _devices, step => step(), RemoteStatic.Empty, new RemotePictures(new RemotePictures.Sources()));
         });
-        var start = Task.Run(() => lazy.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        // The test PC may have no private LAN address: the first start here is the USB mode's loopback listener.
+        var start = Task.Run(() => lazy.StartLoopbackAsync(0));
         Assert.True(building.Wait(TimeSpan.FromSeconds(5)));
         var watch = Stopwatch.StartNew();
         Assert.False(lazy.Listening);
         Assert.Null(lazy.Binding);
+        Assert.Null(lazy.LoopbackBinding);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), "the status waited for the build");
         release.Set();
         try { Assert.Equal(RemoteStartResult.Ok, await start); }
-        finally { await lazy.StopAsync("stopped"); }
+        finally { await lazy.StopLoopbackAsync("stopped"); }
     }
 
     [Fact]
@@ -848,14 +876,17 @@ public sealed class RemoteControllerTests : IDisposable
         // Status, stop and listening never build it (a PC that only uses the panel never pays for it).
         Assert.False(lazy.Listening);
         Assert.Null(lazy.Binding);
+        Assert.Null(lazy.LoopbackBinding);
         await lazy.StopAsync("stopped");
+        await lazy.StopLoopbackAsync("stopped");
         Assert.Equal(0, built);
 
-        Assert.Equal(RemoteStartResult.Ok, await lazy.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        // The loopback listener (the test PC may have no private LAN address).
+        Assert.Equal(RemoteStartResult.Ok, await lazy.StartLoopbackAsync(0));
         Assert.Equal(1, built);
         try
         {
-            var hostName = "127.0.0.1:" + lazy.Binding!.Port;
+            var hostName = "127.0.0.1:" + lazy.LoopbackBinding!.Port;
             using (var http = new HttpClient())
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, "http://" + hostName + "/");
@@ -878,8 +909,8 @@ public sealed class RemoteControllerTests : IDisposable
             Assert.Equal(1, challenge["v"]!.GetValue<int>());
             Assert.False(string.IsNullOrEmpty(challenge["nonceS"]!.GetValue<string>()));
         }
-        finally { await lazy.StopAsync("stopped"); }
-        Assert.False(lazy.Listening);
+        finally { await lazy.StopLoopbackAsync("stopped"); }
+        Assert.Null(lazy.LoopbackBinding);
         Assert.Equal(1, built);
     }
 
@@ -957,11 +988,14 @@ public sealed class RemoteControllerTests : IDisposable
             return Task.FromResult(Next);
         }
 
-        public Task StopAsync(string reason)
+        /// <summary>Holds the LAN stop until it completes (a slow stop when EmberDeck closes).</summary>
+        public Task StopHeld { get; set; } = Task.CompletedTask;
+
+        public async Task StopAsync(string reason)
         {
             Assert.True(RemoteHub.StopReasons.Contains(reason), reason);
+            await StopHeld;
             lock (_gate) { _stops.Add(reason); Listening = false; Binding = null; }
-            return Task.CompletedTask;
         }
 
         public void Open(string name) => SessionOpened?.Invoke(name);

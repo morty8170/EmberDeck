@@ -163,6 +163,10 @@ public sealed class RemoteServer : IAsyncDisposable
     /// <summary>Reads a device from the device list before each command (tests: a list that cannot be read).</summary>
     internal Func<string, RemoteDevice?> FindDevice { get; set; }
 
+    /// <summary>The addresses the LAN listener may bind (<see cref="RemoteSecurity.IsLanBindable"/>). Tests only let
+    /// 127.0.0.1 count as such a LAN address, to run the LAN listener (sessions not secure) on a PC without one.</summary>
+    internal Func<IPAddress, bool> LanBindable { get; set; } = RemoteSecurity.IsLanBindable;
+
     /* ---------------- start and stop ---------------- */
 
     /// <summary>One run of the listener. <see cref="Binding"/> is set as soon as the port is bound, before Kestrel
@@ -185,12 +189,16 @@ public sealed class RemoteServer : IAsyncDisposable
         }
     }
 
-    /// <summary>Binds to <paramref name="binding"/> and starts listening. Only a private LAN address or, with
-    /// <c>Loopback</c>, 127.0.0.1 (never a wildcard, public or link-local address). Port 0 picks a free port (tests).</summary>
-    /// <exception cref="ArgumentException">Not a bindable address or port.</exception>
+    /// <summary>The LAN listener: binds to <paramref name="binding"/> and starts listening. Only a private LAN address
+    /// (never a wildcard, loopback, public or link-local address; the USB mode's 127.0.0.1 is
+    /// <see cref="StartLoopbackAsync"/>). Port 0 picks a free port (tests).</summary>
+    /// <exception cref="ArgumentException">Not a bindable address or port, or a loopback binding.</exception>
     /// <exception cref="InvalidOperationException">The server runs already.</exception>
     public async Task<RemoteStartResult> StartAsync(RemoteBinding binding)
     {
+        ArgumentNullException.ThrowIfNull(binding);
+        // Its sessions are never secure: a loopback binding here would be the USB listener in the wrong place.
+        if (binding.Loopback) throw new ArgumentException("The LAN listener never binds loopback; the USB mode uses StartLoopbackAsync.", nameof(binding));
         var address = Bindable(binding);
         await _lifecycle.WaitAsync().ConfigureAwait(false);
         try
@@ -226,11 +234,11 @@ public sealed class RemoteServer : IAsyncDisposable
 
     /// <summary>The address to bind for <paramref name="binding"/>; throws for anything but a private LAN address or, with
     /// <c>Loopback</c>, 127.0.0.1, and for a port outside 1024–65535 (0 picks a free port).</summary>
-    private static IPAddress Bindable(RemoteBinding binding)
+    private IPAddress Bindable(RemoteBinding binding)
     {
         ArgumentNullException.ThrowIfNull(binding);
         var address = binding.Address.IsIPv4MappedToIPv6 ? binding.Address.MapToIPv4() : binding.Address;
-        if (binding.Loopback ? !address.Equals(IPAddress.Loopback) : !RemoteSecurity.IsLanBindable(address))
+        if (binding.Loopback ? !address.Equals(IPAddress.Loopback) : !LanBindable(address))
             throw new ArgumentException("The remote server binds to a private LAN address or, for USB, 127.0.0.1 only.", nameof(binding));
         if (binding.Port != 0 && !RemoteConfig.ValidPort(binding.Port)) throw new ArgumentException("Invalid port.", nameof(binding));
         return address;
@@ -340,11 +348,7 @@ public sealed class RemoteServer : IAsyncDisposable
         if (_running == null && _loopback == null) Pairing.Cancel();
         // Under the session gate: a sign-in either joined this listener's sessions before (ended below) or sees the stop.
         lock (_sessionGate) running.Stop.Cancel();
-        var bye = new JsonObject { ["t"] = "bye", ["reason"] = reason == "update" ? "update" : "stopped" };
-        var sessions = running.Sessions.Keys.Where(s => !s.IsClosed).ToList();
-        foreach (var session in sessions) session.End((JsonObject)bye.DeepClone(), RemoteCloseCodes.Shutdown);
-        try { await Task.WhenAll(sessions.Select(s => s.Closed)).WaitAsync(RemoteSession.CloseGrace + TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
-        catch (TimeoutException) { Log.Info(Area, "stop: a socket did not close in time"); }
+        await _hub.StopAll(reason == "update" ? "update" : "stopped", running.Sessions.ContainsKey).ConfigureAwait(false);
         using (var patience = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
         {
             try { await running.Server!.StopAsync(patience.Token).ConfigureAwait(false); }

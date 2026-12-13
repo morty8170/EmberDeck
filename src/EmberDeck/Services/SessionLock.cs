@@ -6,31 +6,41 @@ namespace EmberDeck.Services;
 /// <summary>
 /// Whether this user's Windows session is locked or not at this screen right now (locked, switched away with fast user
 /// switching, a remote session that was disconnected): nobody at the PC would see what a phone starts, so a start from a
-/// device is refused then (RemoteCommandTable). Two sources, either one is enough: the lock events while EmberDeck runs
-/// (SystemEvents.SessionSwitch) and Windows' own session flags, read at every question (they also cover a start of
-/// EmberDeck while the session was locked, such as an automatic update at night). Anything that cannot be read counts as
-/// locked.
+/// device is refused then (RemoteCommandTable). Windows' own session flags are the only source of truth, read at every
+/// question (they also cover a start of EmberDeck while the session was locked, such as an automatic update at night);
+/// anything that cannot be read counts as locked. The lock events (SystemEvents.SessionSwitch) only tell listeners to ask
+/// again (<see cref="Changed"/>); they never decide, so a reconnect after a disconnect cannot leave a false "locked".
 /// </summary>
 public sealed class SessionLock : IDisposable
 {
-    private volatile bool _locked;
+    private readonly Func<bool?> _query;
+    private readonly bool _watching;
 
-    public SessionLock() => SystemEvents.SessionSwitch += OnSwitch;
+    /// <summary>The real session (WTSQuerySessionInformation), with the lock events.</summary>
+    public SessionLock() : this(Query, watch: true) { }
+
+    /// <param name="query">True locked or not active, false unlocked at a screen, null unknown (tests: a fake).</param>
+    /// <param name="watch">Listen to Windows' lock events.</param>
+    internal SessionLock(Func<bool?> query, bool watch)
+    {
+        _query = query ?? throw new ArgumentNullException(nameof(query));
+        _watching = watch;
+        if (watch) SystemEvents.SessionSwitch += OnSwitch;
+    }
 
     /// <summary>Locked, switched away or not readable.</summary>
-    public bool IsLocked => _locked || Query() != false;
+    public bool IsLocked => _query() ?? true;
 
-    private void OnSwitch(object sender, SessionSwitchEventArgs e)
+    /// <summary>Windows reported a lock, unlock, connect or disconnect: ask <see cref="IsLocked"/> again (any thread).</summary>
+    public event Action? Changed;
+
+    private void OnSwitch(object sender, SessionSwitchEventArgs e) => Switched();
+
+    /// <summary>A lock event arrived (the event handler; tests call it directly).</summary>
+    internal void Switched()
     {
-        switch (e.Reason)
-        {
-            case SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.SessionLogoff:
-                _locked = true;
-                break;
-            case SessionSwitchReason.SessionUnlock or SessionSwitchReason.SessionLogon:
-                _locked = false;
-                break;
-        }
+        try { Changed?.Invoke(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("session-lock", ex); }
     }
 
     /// <summary>The flags of WTSINFOEX level 1: true locked or not active, false unlocked at a screen, null unknown.</summary>
@@ -59,7 +69,10 @@ public sealed class SessionLock : IDisposable
         _ => null,
     };
 
-    public void Dispose() => SystemEvents.SessionSwitch -= OnSwitch;
+    public void Dispose()
+    {
+        if (_watching) SystemEvents.SessionSwitch -= OnSwitch;
+    }
 
     private const uint CurrentSession = 0xFFFFFFFF; // WTS_CURRENT_SESSION
     private const int SessionInfoEx = 25;           // WTSSessionInfoEx

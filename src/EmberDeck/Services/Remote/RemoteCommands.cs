@@ -45,12 +45,13 @@ public sealed class RemoteHostHooks
     /// <summary>The Windows session is locked or not at this screen right now (SessionLock): a device starts nothing then.
     /// Without it every start counts as locked.</summary>
     public Func<bool> SessionLocked { get; init; } = () => true;
-    /// <summary>Starts a game of the library without any question on the PC (GameService.LaunchAsync); a game that would
-    /// ask first (from an imported profile, a guessed start file) is refused with <see cref="RemoteRefused.PcOnly"/>.
-    /// Null: no game starts from a device.</summary>
-    public Func<string, Task>? LaunchGame { get; init; }
+    /// <summary>Starts a game of the library without any question on the PC (GameService.LaunchAsync) and answers its title;
+    /// a game that would ask first (from an imported profile, a guessed start file) is refused with
+    /// <see cref="RemoteRefused.PcOnly"/>. Null: no game starts from a device.</summary>
+    public Func<string, Task<string?>>? LaunchGame { get; init; }
     /// <summary>A device started something: the caller (its stored name for the notice on the PC, never logged), the
-    /// command and the tile's label when there is one.</summary>
+    /// command and what started (the tile's label, the game's title, the music app's name, "Steam"; null when the host
+    /// chose it, as for "media.resume" without a last app).</summary>
     public Action<IRemoteCaller, string, string?>? Launched { get; init; }
 }
 
@@ -173,9 +174,9 @@ public sealed partial class RemoteCommandTable
         // A saved tile by its id; target, arguments and start folder come from the saved profile only (SR-17).
         ["shortcut.start"] = Launch(RemoteScopes.None, (t, c) => t.StartShortcut(c)),
         ["games.launch"] = Launch(RemoteScopes.Games, (t, c) => t.LaunchGame(c)),
-        ["media.launch"] = Launch(RemoteScopes.Media, async (t, c) => t.Started(c, "media.launch", null, await t.Host("media.launch", new() { ["id"] = MusicApp(c.Args) }))),
-        ["media.resume"] = Launch(RemoteScopes.Media, async (t, c) => t.Started(c, "media.resume", null, await t.Host("media.resume", []))),
-        ["steam.open"] = Launch(RemoteScopes.Games, async (t, c) => t.Started(c, "steam.open", null, await t.Host("steam.open", SteamOpen(c.Args)))),
+        ["media.launch"] = Launch(RemoteScopes.Media, (t, c) => t.LaunchMusicApp(c)),
+        ["media.resume"] = Launch(RemoteScopes.Media, async (t, c) => t.Started(c, "media.resume", t.LastMusicApp(), await t.Host("media.resume", []))),
+        ["steam.open"] = Launch(RemoteScopes.Games, async (t, c) => t.Started(c, "steam.open", "Steam", await t.Host("steam.open", SteamOpen(c.Args)))),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly BridgeCommands _host;
@@ -563,16 +564,28 @@ public sealed partial class RemoteCommandTable
 
     private static bool TextOrMissing(JsonObject node, string field) => node[field] is null || Text(node[field]) is not null;
 
-    /// <summary>A game of the library, through the host's start that never asks on the PC (<see cref="RemoteHostHooks.LaunchGame"/>).</summary>
+    /// <summary>A game of the library, through the host's start that never asks on the PC (<see cref="RemoteHostHooks.LaunchGame"/>);
+    /// the notice names its title.</summary>
     private async Task<JsonNode?> LaunchGame(Call c)
     {
         var id = GameId(c.Args);
         if (_hooks.LaunchGame is not { } launch) throw RemoteRefused.PcOnly();
-        await launch(id);
-        return Started(c, "games.launch", null, true);
+        var title = await launch(id);
+        return Started(c, "games.launch", title, true);
     }
 
-    /// <summary>A music app of the host's catalogue (MusicService checks the id itself).</summary>
+    /// <summary>A music app of the host's catalogue (MusicService checks the id itself); the notice names it as the host's
+    /// list of installed music apps does.</summary>
+    private async Task<JsonNode?> LaunchMusicApp(Call c)
+    {
+        var id = MusicApp(c.Args);
+        var name = (await Host("media.apps", []) as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(app => Text(app["id"]) == id) is { } app ? Text(app["name"]) : null;
+        return Started(c, "media.launch", name, await Host("media.launch", new() { ["id"] = id }));
+    }
+
+    /// <summary>The music app "media.resume" starts when nothing plays: the one of the last track (the state's "mediaLast").</summary>
+    private string? LastMusicApp() => Text(Field(_hooks.Snapshot()["mediaLast"], "appName"));
+
     private static string MusicApp(JsonObject args)
     {
         var id = Arg.Str(args, "id");

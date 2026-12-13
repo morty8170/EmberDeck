@@ -121,7 +121,7 @@ public sealed class RemoteCommandsTests
             Watch = (holder, entities) => Leases.Add($"watch {holder} {string.Join(",", entities.Order(StringComparer.Ordinal))}"),
             Version = "9.9.9",
             SessionLocked = () => Locked,
-            LaunchGame = id => { Games.Add(id); return Task.CompletedTask; },
+            LaunchGame = id => { Games.Add(id); return Task.FromResult<string?>("Lantern Woods"); },
             Launched = (caller, method, label) => Notices.Add($"{caller.Device.Name}|{method}|{label}"),
         });
 
@@ -205,9 +205,27 @@ public sealed class RemoteCommandsTests
 
         // The same device over the USB link (loopback, secure) starts them.
         foreach (var (method, args) in Starts) await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), method, A(args));
-        Assert.Equal(["shortcut.run", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
+        Assert.Equal(["shortcut.run", "media.apps", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
         Assert.Equal(["steam:730"], host.Games);
         Assert.Equal(5, host.Notices.Count);
+    }
+
+    [Fact]
+    public async Task The_notice_names_what_started()
+    {
+        // Each notice on the PC names the device and what started: the tile, the game, the music app, Steam.
+        var host = new Host();
+        host.Answers["media.apps"] = _ => new[] { new { id = "spotify", name = "Spotify", icon = (string?)null, running = false } };
+        host.State = new JsonObject { ["mediaLast"] = new JsonObject { ["title"] = "Lied", ["app"] = "tidal", ["appName"] = "TIDAL" } };
+        var table = host.Table();
+        foreach (var (method, args) in Starts) await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), method, A(args));
+        Assert.Equal(
+            ["Testgerät|shortcut.start|Editor", "Testgerät|games.launch|Lantern Woods", "Testgerät|media.launch|Spotify", "Testgerät|media.resume|TIDAL", "Testgerät|steam.open|Steam"],
+            host.Notices);
+        // Nothing known about the last music app: the host words it itself ("Musikwiedergabe").
+        host.State = new JsonObject();
+        await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), "media.resume", A("{}"));
+        Assert.Equal("Testgerät|media.resume|", host.Notices[^1]);
     }
 
     [Fact]
@@ -310,7 +328,7 @@ public sealed class RemoteCommandsTests
                      ("steam.open", """{"action":"install"}"""), ("games.launch", """{"id":"C:\\Games\\x.exe"}"""), ("games.launch", "{}") })
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(usb, method, A(args)));
         Assert.Empty(host.Games);
-        Assert.Equal(3, host.Calls.Count);
+        Assert.Equal(["media.apps", "media.launch", "steam.open", "media.resume"], host.Calls.Select(c => c.Name));
 
         // A table without the quiet game start never starts a game (the host's own would ask on the PC).
         var quiet = RemoteCommandTable.Build(host.Commands(), () => host.Profile, new RemoteHostHooks

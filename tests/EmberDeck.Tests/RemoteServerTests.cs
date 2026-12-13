@@ -133,13 +133,23 @@ public sealed class RemoteServerTests : IAsyncDisposable
         MediaFolder = () => mediaFolder,
     });
 
+    /// <summary>The LAN listener of the tests: 127.0.0.1 standing in for a private LAN address (the test PC may have none),
+    /// bound as a LAN address – its sessions are not secure, its Host check is the LAN one.</summary>
+    private static readonly RemoteBinding Lan = new(IPAddress.Loopback, 0, false);
+
+    private static RemoteServer AsLan(RemoteServer server)
+    {
+        server.LanBindable = address => address.Equals(IPAddress.Loopback);
+        return server;
+    }
+
     private async Task<RemoteServer> Start(RemoteDeviceStore? devices = null, Func<PairRequest, Task<PairDecision?>>? confirm = null,
         TimeSpan? signIn = null, RemotePictures? pictures = null, RemoteStatic? files = null)
     {
-        var server = new RemoteServer(_hub, Commands(), devices ?? _devices, _ui.Run, files ?? RemoteStatic.Load(Wwwroot()), pictures ?? Pictures(), confirm);
+        var server = AsLan(new RemoteServer(_hub, Commands(), devices ?? _devices, _ui.Run, files ?? RemoteStatic.Load(Wwwroot()), pictures ?? Pictures(), confirm));
         if (signIn is { } time) server.SignInTimeout = time;
         _servers.Add(server);
-        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
         return server;
     }
 
@@ -757,8 +767,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var ready = (await SignIn(server)).Ready;
         Assert.Equal("view", ready["tier"]!.GetValue<string>());
         Assert.Equal(new[] { "system", "media", "weather", "games", "homeAssistant", "agents" }, ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
-        // Loopback (the USB mode) is a secure link.
-        Assert.True(ready["secure"]!.GetValue<bool>());
+        // The LAN listener never makes a secure session (SR-25); the USB mode's loopback does (Loopback_session_is_secure).
+        Assert.False(ready["secure"]!.GetValue<bool>());
+        Assert.False(Assert.Single(_hub.Sessions).Secure);
         Assert.Null(ready["layout"]);
         Assert.Equal(AppInfo.Version, ready["appVersion"]!.GetValue<string>());
         await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { "Testgerät" }); }, "SessionOpened");
@@ -971,12 +982,12 @@ public sealed class RemoteServerTests : IAsyncDisposable
         await Eventually(() => _hub.Count == 0, "hub empty");
 
         // Restartable; an update says so, any other host reason ("publicProfile" …) is "stopped".
-        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
         var next = await SignIn(server);
         var nextFrames = next.Client.UntilClosed();
         await server.StopAsync("update");
         Assert.Equal("update", Assert.Single(await nextFrames)["reason"]!.GetValue<string>());
-        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
         var third = await SignIn(server);
         var thirdFrames = third.Client.UntilClosed();
         await server.StopAsync("publicProfile");
@@ -989,9 +1000,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         using var other = new TcpListener(IPAddress.Loopback, 0);
         other.Start();
         var port = ((IPEndPoint)other.LocalEndpoint).Port;
-        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Empty, Pictures());
+        var server = AsLan(new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Empty, Pictures()));
         _servers.Add(server);
-        Assert.Equal(RemoteStartResult.PortInUse, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, port, true)));
+        Assert.Equal(RemoteStartResult.PortInUse, await server.StartAsync(Lan with { Port = port }));
         Assert.False(server.Listening);
     }
 
@@ -1036,6 +1047,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var main = await SignIn(server);
         var usb = await SignIn(server, host: usbHost);
         Assert.Equal(2, _hub.Count);
+        // Secure follows the listener the device came through, never anything the device sends.
+        Assert.False(main.Ready["secure"]!.GetValue<bool>());
+        Assert.True(usb.Ready["secure"]!.GetValue<bool>());
         server.Pairing.Start(DateTimeOffset.UtcNow);
 
         // The USB mode goes off: only its session gets bye and 4503; the other one and the pairing window stay.
@@ -1095,9 +1109,12 @@ public sealed class RemoteServerTests : IAsyncDisposable
                      new RemoteBinding(IPAddress.Any, 0, false), new RemoteBinding(IPAddress.IPv6Any, 0, false), new RemoteBinding(IPAddress.Parse("8.8.8.8"), 0, false),
                      new RemoteBinding(IPAddress.Parse("169.254.1.1"), 0, false), new RemoteBinding(IPAddress.Loopback, 0, false), new RemoteBinding(IPAddress.Parse("fd12:3456::1"), 0, true),
                      new RemoteBinding(IPAddress.Loopback, 80, true),
+                     // The LAN listener never takes the USB mode's loopback (its sessions would be secure in the wrong place).
+                     new RemoteBinding(IPAddress.Loopback, 0, true),
                  })
             await Assert.ThrowsAsync<ArgumentException>(() => server.StartAsync(binding));
         Assert.False(server.Listening);
+        Assert.Null(server.LoopbackBinding);
     }
 
 }

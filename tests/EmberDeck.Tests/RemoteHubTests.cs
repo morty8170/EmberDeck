@@ -481,6 +481,20 @@ public sealed class RemoteHubTests : IDisposable
     }
 
     [Fact]
+    public async Task Stop_of_one_listener_leaves_the_others()
+    {
+        // The USB mode's listener stops; the devices on the LAN listener stay connected.
+        var usbLink = new Link();
+        var lanLink = new Link();
+        var usb = Connect(usbLink);
+        var lan = Connect(lanLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"));
+        await _hub.StopAll("stopped", session => session == usb).WaitAsync(Patience);
+        Assert.Equal(["""{"t":"bye","reason":"stopped"}""", "close:4503"], usbLink.Log);
+        Assert.Empty(lanLink.Log);
+        Assert.Equal([lan], _hub.Sessions);
+    }
+
+    [Fact]
     public async Task Slow_session_is_closed_not_blocking()
     {
         var slowLink = new Link(hang: true);

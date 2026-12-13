@@ -77,7 +77,7 @@ public partial class MainWindow
         Ping = SetPing,
         Watch = WatchEntities,
         SessionLocked = () => _sessionLock.IsLocked,
-        LaunchGame = id => _games.LaunchAsync(id, RemoteRefused.PcOnly),
+        LaunchGame = async id => await _games.LaunchAsync(id, RemoteRefused.PcOnly),
         Launched = NoticeLaunch,
     };
 
@@ -251,16 +251,18 @@ public partial class MainWindow
     }
 
     /// <summary>A device started something (tier "Starten", over USB): a Windows notification with the device's stored
-    /// name and the tile's label; the log only notes which kind of start it was.</summary>
+    /// name and what started (the tile's label, the game's title, the music app, Steam; for "media.resume" without a last
+    /// app the music playback); the log only notes which kind of start it was.</summary>
     private void NoticeLaunch(IRemoteCaller caller, string method, string? label)
     {
         Log.Info("remote", "launch: " + method);
         if (_closed || _tray == null) return;
         var name = caller.Device.Name;
+        var what = !string.IsNullOrEmpty(label) ? label : method == "media.resume" ? Loc.T("Musikwiedergabe", "Music playback") : null;
         _tray.Notify(Loc.T("Vom Gerät gestartet", "Started from a device"),
-            string.IsNullOrEmpty(label)
+            what == null
                 ? Loc.T($"Gestartet von „{name}“.", $"Started from “{name}”.")
-                : Loc.T($"„{label}“ gestartet von „{name}“.", $"“{label}” started from “{name}”."),
+                : Loc.T($"„{what}“ gestartet von „{name}“.", $"“{what}” started from “{name}”."),
             () => OpenRemote("center"));
     }
 

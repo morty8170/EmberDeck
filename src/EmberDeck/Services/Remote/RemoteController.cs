@@ -742,11 +742,15 @@ public sealed class RemoteController : IDisposable
         finally { _turn.Release(); }
     }
 
+    /// <summary>EmberDeck's window is gone: no more events from here. The adb side is kept (only its events end), so a stop
+    /// that was started before (<see cref="StopAsync"/>) and runs on still removes its rules and ends its server.</summary>
     public void Dispose()
     {
         _network.Changed -= OnNetworkChanged;
         if (_server != null) _server.SessionOpened -= OnSessionOpened;
-        DropBridge();
+        IUsbBridge? bridge;
+        lock (_gate) bridge = _usb;
+        if (bridge != null) bridge.Changed -= Raise;
         _network.Watch(false);
     }
 }

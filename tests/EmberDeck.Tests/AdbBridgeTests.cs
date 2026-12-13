@@ -35,27 +35,44 @@ public sealed class AdbBridgeTests
         return env;
     }
 
+    private const string DaemonStarted = "* daemon not running; starting now at tcp:5037\n* daemon started successfully\n";
+
     /// <summary>The fake adb: answers "devices -l" with <see cref="Devices"/> (and <see cref="Error"/> on stderr, once),
-    /// every other call with exit code 0 unless <see cref="Fail"/> names it; records each call.</summary>
+    /// keeps the reverse rules per serial (<see cref="Rules"/>; "reverse --list" reads them back), answers every other
+    /// call with exit code 0 unless <see cref="Fail"/> names it, throws where <see cref="Throw"/> says, reports a freshly
+    /// started server where <see cref="StartsServer"/> says; records each call.</summary>
     private sealed class FakeAdb
     {
         public readonly List<string> Calls = [];
+        public readonly HashSet<string> Rules = [];
         public string Devices = "List of devices attached\n";
         public string? Error;
         public Func<string, bool> Fail = _ => false;
+        public Func<string, Exception?> Throw = _ => null;
+        public Func<string, bool> StartsServer = _ => false;
 
         public Task<AdbRun> Run(AdbTool tool, IReadOnlyList<string> args, CancellationToken cancel)
         {
             Assert.Equal(Path.Combine(Folder, "adb.exe"), tool.ExePath);
             var line = string.Join(' ', args);
             lock (Calls) Calls.Add(line);
+            if (Throw(line) is { } error) throw error;
+            var started = StartsServer(line) ? DaemonStarted : "";
+            if (started.Length > 0) Rules.Clear(); // a new server knows no rules
             if (line == "devices -l")
             {
-                var error = Error ?? "";
+                var stderr = started + (Error ?? "");
                 Error = null;
-                return Task.FromResult(new AdbRun(0, Devices, error));
+                return Task.FromResult(new AdbRun(0, Devices, stderr));
             }
-            return Task.FromResult(Fail(line) ? new AdbRun(1, "", "error: failed") : new AdbRun(0, "", ""));
+            if (Fail(line)) return Task.FromResult(new AdbRun(1, "", started + "error: failed"));
+            var serial = args.Count > 1 && args[0] == "-s" ? args[1] : null;
+            var output = "";
+            if (serial != null && line.EndsWith($" reverse tcp:{Port} tcp:{Port}", StringComparison.Ordinal)) Rules.Add(serial);
+            else if (serial != null && line.EndsWith($" reverse --remove tcp:{Port}", StringComparison.Ordinal)) Rules.Remove(serial);
+            else if (serial != null && line.EndsWith(" reverse --list", StringComparison.Ordinal))
+                output = Rules.Contains(serial) ? $"UsbFfs tcp:8081 tcp:8081\nUsbFfs tcp:{Port} tcp:{Port}\n" : "UsbFfs tcp:8081 tcp:8081\n";
+            return Task.FromResult(new AdbRun(0, output, started));
         }
 
         public List<string> Taken() { lock (Calls) return [.. Calls]; }
@@ -232,13 +249,103 @@ public sealed class AdbBridgeTests
     }
 
     [Fact]
-    public async Task Wireless_device_is_treated_the_same()
+    public async Task Wireless_device_is_listed_but_never_gets_a_rule()
     {
-        // A documentation address (TEST-NET-1) with the port "Wireless debugging" shows.
-        var adb = new FakeAdb { Devices = List(("192.0.2.20:37000", "device")) };
+        // Ruling R30: "adb tcpip" is plain text in the network (SR-25), so a device that is not on the cable never gets the
+        // rule that would make its link look secure. A documentation address (TEST-NET-1) with the port Wi-Fi debugging
+        // shows, the mDNS name of "Wireless debugging", an emulator; the phone on the cable still gets its rule.
+        const string Wifi = "192.0.2.20:37000", Mdns = "adb-TEST0002-AbCdEf._adb-tls-connect._tcp", Emulator = "emulator-5554";
+        var adb = new FakeAdb { Devices = List((Wifi, "device"), (Mdns, "device"), (Emulator, "device"), ("TEST0001", "device")) };
         var bridge = Bridge(adb);
         await bridge.PollAsync();
-        Assert.Equal(1, adb.Count(Reverse("192.0.2.20:37000")));
+        await bridge.PollAsync();
+        Assert.Equal(["devices -l", Reverse("TEST0001"), "devices -l"], adb.Taken());
+        Assert.Equal([new UsbDevice(Wifi, "wireless"), new UsbDevice(Mdns, "wireless"), new UsbDevice(Emulator, "wireless"), new UsbDevice("TEST0001", "device")], bridge.Status.Devices);
+        Assert.True(bridge.Status.Reverse);
+
+        // Only the wireless device: listed, no rule, nothing reaches EmberDeck.
+        var wireless = new FakeAdb { Devices = List((Wifi, "device")) };
+        var alone = Bridge(wireless);
+        await alone.PollAsync();
+        Assert.Equal(["devices -l"], wireless.Taken());
+        Assert.False(alone.Status.Reverse);
+        Assert.Equal("wireless", Assert.Single(alone.Status.Devices).State);
+        await alone.StopAsync();
+        Assert.Equal(["devices -l"], wireless.Taken());
+        Assert.True(AdbBridge.OnCable("R58M12345AB"));
+        Assert.False(AdbBridge.OnCable(Wifi));
+    }
+
+    [Fact]
+    public async Task Rules_gone_after_a_foreign_restart_are_set_again()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        Assert.Contains("TEST0001", adb.Rules);
+        // Another tool restarted the adb server between two rounds without EmberDeck seeing it: the rule is gone.
+        adb.Rules.Clear();
+        for (var i = 1; i < AdbBridge.VerifyEvery - 1; i++) await bridge.PollAsync();
+        Assert.Equal(0, adb.Count("-s TEST0001 reverse --list"));
+        // Every tenth round the rules are read back, and the missing one is set again.
+        await bridge.PollAsync();
+        Assert.Equal(1, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(2, adb.Count(Reverse("TEST0001")));
+        Assert.Contains("TEST0001", adb.Rules);
+        Assert.True(bridge.Status.Reverse);
+
+        // After an adb error they are read back in the next round that runs.
+        adb.Throw = line => line == "devices -l" ? new TimeoutException() : null;
+        await bridge.PollAsync();
+        Assert.Equal("failed", bridge.Status.Adb);
+        adb.Throw = _ => null;
+        adb.Rules.Clear();
+        _now += AdbBridge.RetryAfter;
+        await bridge.PollAsync();
+        Assert.Equal(2, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(3, adb.Count(Reverse("TEST0001")));
+        Assert.Equal("ok", bridge.Status.Adb);
+    }
+
+    [Fact]
+    public async Task A_server_started_by_a_reverse_call_counts_as_restarted()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        // The server died after the look at the list; the rule for the new device starts a new one (without TEST0001's rule).
+        adb.Devices = List(("TEST0001", "device"), ("TEST0002", "device"));
+        adb.StartsServer = line => line == Reverse("TEST0002");
+        await bridge.PollAsync();
+        adb.StartsServer = _ => false;
+        Assert.Equal(["TEST0002"], adb.Rules);
+        await bridge.PollAsync();
+        Assert.Equal(2, adb.Count(Reverse("TEST0001")));
+        Assert.Equal(["TEST0001", "TEST0002"], adb.Rules.Order());
+        // EmberDeck's call started it: the stop ends it.
+        await bridge.StopAsync();
+        Assert.Equal(1, adb.Count("kill-server"));
+        Assert.Empty(adb.Rules);
+    }
+
+    [Fact]
+    public async Task An_adb_error_keeps_the_rules_for_the_stop()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device"), ("TEST0002", "device")) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        Assert.Equal(2, adb.Rules.Count);
+        // adb hangs once: the status says so, but EmberDeck still knows which devices carry its rule.
+        adb.Throw = line => line == "devices -l" ? new TimeoutException() : null;
+        await bridge.PollAsync();
+        Assert.Equal("failed", bridge.Status.Adb);
+        Assert.False(bridge.Status.Reverse);
+        adb.Throw = _ => null;
+        await bridge.StopAsync();
+        Assert.Equal(1, adb.Count(Remove("TEST0001")));
+        Assert.Equal(1, adb.Count(Remove("TEST0002")));
+        Assert.Empty(adb.Rules);
+        Assert.Equal(0, adb.Count("kill-server"));
     }
 
     [Fact]
@@ -284,8 +391,9 @@ public sealed class AdbBridgeTests
     public void Parses_the_device_list()
     {
         var devices = AdbBridge.ParseDevices("* daemon started successfully\nList of devices attached\nA1\tdevice\nB2  unauthorized usb:1\nC3 offline\nD4 authorizing\nE5 no permissions (user in plugdev)\nA1 device\n" +
-            "adb: device unauthorized.\nwarning something happened\nF6 recovery\n\n");
-        Assert.Equal([new("A1", "device"), new("B2", "unauthorized"), new("C3", "offline"), new("D4", "unauthorized"), new("E5", "offline"), new("F6", "offline")], devices);
+            "adb: device unauthorized.\nwarning something happened\nF6 recovery\n192.0.2.5:5555 unauthorized\nemulator-5554 offline\n\n");
+        Assert.Equal([new("A1", "device"), new("B2", "unauthorized"), new("C3", "offline"), new("D4", "unauthorized"), new("E5", "offline"), new("F6", "offline"),
+            new("192.0.2.5:5555", "wireless"), new("emulator-5554", "wireless")], devices);
     }
 
     [Fact]
