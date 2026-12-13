@@ -383,8 +383,9 @@ export interface RemoteUsbStatus {
   adb: "ok" | "missing" | "hashChanged" | "versionMismatch" | "failed" | "unknown";
   /** Where adb was found: the chosen folder, PATH or the Android SDK. */
   source: "chosen" | "path" | "androidSdk" | null;
-  /** Devices adb lists with their state. "wireless": any transport other than the USB cable (Wi-Fi debugging, an mDNS
-   * service, an emulator) – listed, never forwarded, so it can never open a secure session ("Nur per USB-Kabel."). */
+  /** Devices adb lists with their state (an emulator on this PC counts like the cable). "wireless": a transport through
+   * the network (Wi-Fi debugging, an mDNS service) – listed, never forwarded, so it can never open a secure session
+   * ("Nur per USB-Kabel."). */
   devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless" }[];
   /** At least one device reaches EmberDeck (adb reverse holds). */
   reverse: boolean;

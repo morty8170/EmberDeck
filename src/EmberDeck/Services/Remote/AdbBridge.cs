@@ -7,8 +7,9 @@ namespace EmberDeck.Services.Remote;
 public sealed record AdbRun(int ExitCode, string Output, string Error);
 
 /// <summary>A device as "adb devices -l" lists it: its serial and "device", "unauthorized" (the phone has not allowed
-/// this PC yet), "offline", or "wireless" for every transport that is not the USB cable (ip:port of "adb tcpip" or
-/// "Wireless debugging", an mDNS service name, an emulator) – listed, never given a rule (Ruling R30).</summary>
+/// this PC yet), "offline", or "wireless" for every transport through the network (ip:port of "adb tcpip" or
+/// "Wireless debugging", an mDNS service name) – listed, never given a rule (Ruling R30). An emulator on this PC counts
+/// like the cable.</summary>
 public sealed record UsbDevice(string Serial, string State);
 
 /// <summary>The adb side of the USB mode as the status shows it (commands.ts: RemoteUsbStatus). <paramref name="Adb"/>:
@@ -45,9 +46,10 @@ public interface IUsbBridge
 /// Android over USB (E6, E15, SR-24): every <see cref="Interval"/> "adb devices -l"; each new device on the USB cable in
 /// state "device" gets "adb reverse tcp:&lt;port&gt; tcp:&lt;port&gt;", so the phone's browser reaches the server's
 /// 127.0.0.1 listener as http://localhost:&lt;port&gt;. A device that leaves (cable out, restart) loses its rule with it
-/// and gets it again when it is back. A device on any other transport (Wi-Fi: "adb tcpip" is plain text in the network,
-/// which SR-25 rules out; mDNS; an emulator) is listed as "wireless" and never gets a rule, so it can never open a
-/// secure session (Ruling R30). "unauthorized" and "offline" are only reported – nothing is retried for them. A rule that
+/// and gets it again when it is back. An emulator on this PC (its adb link is 127.0.0.1) is treated like the cable. A
+/// device reached through the network (Wi-Fi: "adb tcpip" is plain text in the network, which SR-25 rules out; mDNS of
+/// "Wireless debugging") is listed as "wireless" and never gets a rule, so it can never open a secure session
+/// (Ruling R30). "unauthorized" and "offline" are only reported – nothing is retried for them. A rule that
 /// failed is tried again after <see cref="RetryAfter"/>. Every <see cref="VerifyEvery"/>th round and after any adb error
 /// the rules are read back ("reverse --list") and set again where they are gone; any call that reports a freshly started
 /// adb server counts as "rules gone, server started by EmberDeck". Every call goes through <see cref="AdbLocator.Start"/>
@@ -366,12 +368,13 @@ public sealed partial class AdbBridge : IUsbBridge
         return devices;
     }
 
-    /// <summary>A device on the USB cable. adb names network transports by their address ("ip:port" of "adb connect" and
-    /// "adb tcpip"), by an mDNS service ("adb-…._adb-tls-connect._tcp" of "Wireless debugging") and
-    /// emulators "emulator-&lt;port&gt;" (a TCP link on this PC); a USB serial has none of these forms. Windows' adb does
-    /// not list the USB path for "-l", so the serial decides.</summary>
+    /// <summary>A device on the USB cable or local to this PC. adb names network transports by their address ("ip:port" of
+    /// "adb connect" and "adb tcpip") or by an mDNS service ("adb-…._adb-tls-connect._tcp" of "Wireless debugging"); those
+    /// cross the network and are excluded (SR-25). An emulator ("emulator-&lt;port&gt;") talks to adb over 127.0.0.1 on
+    /// this PC, never through the network, so it counts like the cable. Windows' adb does not list the USB path for "-l",
+    /// so the serial decides.</summary>
     public static bool OnCable(string serial) =>
-        !serial.Contains(':') && !serial.Contains("._adb", StringComparison.OrdinalIgnoreCase) && !serial.StartsWith("emulator-", StringComparison.OrdinalIgnoreCase);
+        !serial.Contains(':') && !serial.Contains("._adb", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The real adb: started by <see cref="AdbLocator.Start"/>, both outputs read, ended after
     /// <see cref="CallTimeout"/> (only this process; a server it started runs on by itself).</summary>

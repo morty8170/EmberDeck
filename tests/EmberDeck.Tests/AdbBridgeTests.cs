@@ -251,16 +251,16 @@ public sealed class AdbBridgeTests
     [Fact]
     public async Task Wireless_device_is_listed_but_never_gets_a_rule()
     {
-        // Ruling R30: "adb tcpip" is plain text in the network (SR-25), so a device that is not on the cable never gets the
-        // rule that would make its link look secure. A documentation address (TEST-NET-1) with the port Wi-Fi debugging
-        // shows, the mDNS name of "Wireless debugging", an emulator; the phone on the cable still gets its rule.
-        const string Wifi = "192.0.2.20:37000", Mdns = "adb-TEST0002-AbCdEf._adb-tls-connect._tcp", Emulator = "emulator-5554";
-        var adb = new FakeAdb { Devices = List((Wifi, "device"), (Mdns, "device"), (Emulator, "device"), ("TEST0001", "device")) };
+        // Ruling R30: "adb tcpip" is plain text in the network (SR-25), so a device reached through the network never gets
+        // the rule that would make its link look secure. A documentation address (TEST-NET-1) with the port Wi-Fi debugging
+        // shows and the mDNS name of "Wireless debugging"; the phone on the cable still gets its rule.
+        const string Wifi = "192.0.2.20:37000", Mdns = "adb-TEST0002-AbCdEf._adb-tls-connect._tcp";
+        var adb = new FakeAdb { Devices = List((Wifi, "device"), (Mdns, "device"), ("TEST0001", "device")) };
         var bridge = Bridge(adb);
         await bridge.PollAsync();
         await bridge.PollAsync();
         Assert.Equal(["devices -l", Reverse("TEST0001"), "devices -l"], adb.Taken());
-        Assert.Equal([new UsbDevice(Wifi, "wireless"), new UsbDevice(Mdns, "wireless"), new UsbDevice(Emulator, "wireless"), new UsbDevice("TEST0001", "device")], bridge.Status.Devices);
+        Assert.Equal([new UsbDevice(Wifi, "wireless"), new UsbDevice(Mdns, "wireless"), new UsbDevice("TEST0001", "device")], bridge.Status.Devices);
         Assert.True(bridge.Status.Reverse);
 
         // Only the wireless device: listed, no rule, nothing reaches EmberDeck.
@@ -274,6 +274,27 @@ public sealed class AdbBridgeTests
         Assert.Equal(["devices -l"], wireless.Taken());
         Assert.True(AdbBridge.OnCable("R58M12345AB"));
         Assert.False(AdbBridge.OnCable(Wifi));
+    }
+
+    [Fact]
+    public async Task Emulator_gets_the_rule_like_the_cable()
+    {
+        // The Android emulator's adb link is TCP on 127.0.0.1 of this PC and never crosses the network: it counts like the
+        // cable (and can be used to try the USB mode without a phone). Network transports stay excluded.
+        const string Emulator = "emulator-5554", Wifi = "192.0.2.10:5555", Mdns = "adb-TEST0003-XyZ123._adb-tls-connect._tcp";
+        var adb = new FakeAdb { Devices = List((Emulator, "device"), (Wifi, "device"), (Mdns, "device")) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        Assert.Equal(["devices -l", Reverse(Emulator)], adb.Taken());
+        Assert.Equal([new UsbDevice(Emulator, "device"), new UsbDevice(Wifi, "wireless"), new UsbDevice(Mdns, "wireless")], bridge.Status.Devices);
+        Assert.True(bridge.Status.Reverse);
+        Assert.Equal([Emulator], adb.Rules);
+        Assert.True(AdbBridge.OnCable(Emulator));
+        Assert.False(AdbBridge.OnCable(Wifi));
+        Assert.False(AdbBridge.OnCable(Mdns));
+        await bridge.StopAsync();
+        Assert.Equal(1, adb.Count(Remove(Emulator)));
+        Assert.Empty(adb.Rules);
     }
 
     [Fact]
@@ -393,7 +414,7 @@ public sealed class AdbBridgeTests
         var devices = AdbBridge.ParseDevices("* daemon started successfully\nList of devices attached\nA1\tdevice\nB2  unauthorized usb:1\nC3 offline\nD4 authorizing\nE5 no permissions (user in plugdev)\nA1 device\n" +
             "adb: device unauthorized.\nwarning something happened\nF6 recovery\n192.0.2.5:5555 unauthorized\nemulator-5554 offline\n\n");
         Assert.Equal([new("A1", "device"), new("B2", "unauthorized"), new("C3", "offline"), new("D4", "unauthorized"), new("E5", "offline"), new("F6", "offline"),
-            new("192.0.2.5:5555", "wireless"), new("emulator-5554", "wireless")], devices);
+            new("192.0.2.5:5555", "wireless"), new("emulator-5554", "offline")], devices);
     }
 
     [Fact]
