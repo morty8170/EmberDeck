@@ -12,7 +12,7 @@ Datenschutzerklärung.
 - Verbindungen nach außen entstehen durch Funktionen, die du einrichtest, durch Programme, die bereits installiert und
   angemeldet sind (Claude Code, Codex, Steam-Cover), durch die Latenzmessung des Netzwerks und durch die
   abschaltbare Update-Prüfung (Tabelle unten).
-- Zugangsdaten liegen nie im Profil oder in Exporten und erscheinen nicht in Logs oder Diagnoseberichten.
+- Zugangsdaten liegen nie im Profil oder in Exporten und erscheinen nicht in Logs, Diagnose- oder Problemberichten.
 
 ## Was lokal gespeichert wird
 
@@ -31,7 +31,8 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `pending-requests.json` | Offene und veraltete Freigaben von Codex/Claude: Agent, Sitzung, Projekt, Art der Anfrage, Zeit und eine kurze Zusammenfassung (Befehle und Dateipfade, höchstens etwa 2000 Zeichen). Die vollständige Anfrage (z. B. der Inhalt einer zu schreibenden Datei) bleibt nur im Arbeitsspeicher; nach einem Neustart nur noch als veraltet sichtbar | Benutzerprofil, Klartext |
 | `codex-managed.json` | Die letzten 50 aus EmberDeck gestarteten Codex-Aufgaben: Titel, Projektordner, Status, Plan, Token-Zahlen, Fehler und die letzte Ausgabe (bis 12 000 Zeichen), damit sie nach einem Neustart noch in der Liste stehen | Benutzerprofil, Klartext |
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Sicherung deiner Claude-Code-Einstellungen, angelegt bei jedem Eintragen oder Entfernen der EmberDeck-Hooks; nur die drei neuesten bleiben | Benutzerprofil |
-| `emberdeck.log` | Fehlertyp, Bereich, Zeit, die Stelle in EmberDecks eigenem Code (bis zu drei Methodennamen, ohne Dateipfade) und bei einem fehlgeschlagenen Befehl dessen Name; eine Stufe, eine zufällige Sitzungsnummer je Programmlauf, eine Startzeile mit Version, Installationsart und Windows-Build sowie die Anzahl von Wiederholungen; bei Fehlern der Oberfläche zusätzlich eine kurze Beschreibung (höchstens 120 Zeichen, ohne Pfade und fremde Adressen, höchstens zehn pro Minute), sonst höchstens ein kurzes technisches Detail (Pfade, Benutzername, E-Mail-Adressen und tokenartige Zeichenfolgen entfernt); keine Prompts, Befehle oder Zugangsdaten | Benutzerprofil |
+| `emberdeck.log` | Fehlertyp, Bereich, Zeit, die Stelle in EmberDecks eigenem Code (bis zu drei Methodennamen, ohne Dateipfade) und bei einem fehlgeschlagenen Befehl dessen Name; eine Stufe, eine zufällige Sitzungsnummer je Programmlauf, eine Startzeile mit Version, Installationsart und Windows-Build sowie die Anzahl von Wiederholungen; bei Fehlern der Oberfläche zusätzlich eine kurze Beschreibung (höchstens 120 Zeichen, ohne Pfade und fremde Adressen, höchstens zehn pro Minute), sonst höchstens ein kurzes technisches Detail (Pfade, Benutzername, E-Mail-Adressen und tokenartige Zeichenfolgen entfernt); keine Prompts, Befehle oder Zugangsdaten. Höchstens 20 Zeilen pro Bereich und Minute (weitere werden nur gezählt); Logdateien, die älter als 14 Tage sind, werden gelöscht. Nach einem schweren Fehler eine Zeile mit den letzten Schritten von EmberDecks eigener Arbeit (nur eigene Namen und Zustände). Mit **Ausführliches Protokoll für die nächste Sitzung** (Einstellungen → Problem melden) schreibt EmberDeck mehr eigene Schritte, ohne fremde Texte, bis diese Sitzung endet (höchstens 24 Stunden); das Log beginnt dann erst bei 10 MB statt 2 MB eine neue Datei | Benutzerprofil |
+| `verbose-log.json`, `running.marker` | Bis wann das ausführliche Protokoll an ist; Zufallsnummer, Startzeit und Version der laufenden Sitzung (damit der nächste Start ein normales von einem unerwarteten Ende unterscheiden kann) | Benutzerprofil |
 | `updates\` | Installer, Prüfsummenliste und Signatur eines von dir gestarteten Updates sowie `attempt.json` (welche Version installiert werden sollte); entfernt, sobald diese Version läuft, für eine Reparatur behalten, wenn sie nicht ankam | Benutzerprofil |
 | `backgrounds\`, `backgrounds.json`, `wallpaper-online.json` | Kopien gewählter Hintergrundbilder/-videos (bleiben, solange ein Profil, eine Tagessicherung oder ein aufbewahrtes unlesbares Profil sie nutzt, mindestens 24 Stunden), Pfad des Diashow-Ordners, IDs der Web-Wallpaper mit erlaubtem Online-Zugriff | Benutzerprofil |
 | `artwork\`, `discord-icons\`, `media-last.json` | Spielcover, Discord-Symbole, zuletzt gespielte Medienquelle (Cache) | Benutzerprofil |
@@ -126,8 +127,23 @@ das Update angekommen ist; davon wird nichts gesendet.
   Spielebibliothek-Einstellungen und eigenen Hintergrund; Webadressen in Baukasten-Widgets, Vorlagen und
   Lang-Drücken-Aktionen behalten nur Schema, Host und Pfad. Ausgeschaltet ist der Export eine vollständige Kopie des
   Profils mit all diesen Werten.
-- Diagnosebericht (Hilfe & Info, Sicherheit & Kompatibilität): nur Zustände und Anzahlen, keine Zugangsdaten, Inhalte,
-  Pfade oder Namen. Er enthält den Zustand des Windows-Schutzes (Intelligente App-Steuerung, SmartScreen, Code-Signatur,
+- **Problem melden** (Einstellungen, und **Problem melden** im Menü des Symbols im Infobereich): nur wenn du ihn
+  anforderst, als Textdatei in deinem Ordner **Downloads** gespeichert und im Explorer gezeigt; nichts wird hochgeladen
+  oder gesendet. Die Vorschau zeigt genau den Text der Datei. Er entsteht aus festen Feldern (Versionen, Zustände,
+  Anzahlen, Fehlertypen und -codes, EmberDecks eigene Fehler- und Einstellungsnamen), nie aus fremden Texten wie
+  Fehlermeldungen von Windows oder anderen Programmen, Texten der Ereignisanzeige oder Antworten von Home Assistant und
+  anderen Diensten. Dein Windows-Benutzername, der Name von PC und Domäne, deine Profil- und OneDrive-Pfade, die
+  Sicherheitskennung deines Kontos, die Home-Assistant-Adresse, Geräte-, Raum- und Entitätsnamen sowie Medien-, Spiele-
+  und Kontonamen werden in jeder Schreibweise ersetzt; Pfade, Web- und Netzwerkadressen, E-Mail-Adressen und
+  tokenartige Zeichenfolgen ebenso, und eine letzte Prüfung entfernt jede Zeile, die noch einen dieser Werte enthält
+  (die Vorschau nennt die Anzahl). Zeiten stehen relativ („vor 12 min“), der Erstellungszeitpunkt nur auf die Stunde.
+  Was du selbst eintippst, wird genauso geprüft. Der Bericht enthält außerdem die Verdachtsursachen, die EmberDeck
+  gefunden hat, deine letzten Schritte in EmberDeck (Bereich, Seitennummer, Ansicht, nie Seitennamen), Anzahlen von
+  EmberDecks Abstürzen und Hängern, die Windows aufgezeichnet hat (Anwendungs- und Systemprotokoll, nur für
+  EmberDeck.exe gelesen und nur beim Erstellen eines Berichts oder nach einem unerwarteten Ende: Fehlercode und Art des
+  fehlerhaften Moduls, nie Meldungen oder Pfade) und eine zweisekündige Messung von EmberDecks Prozessor- und
+  Speicherverbrauch. Keine Speicherabbilder, Rohlogs, Profile oder Einstellungsdateien.
+- Diagnosebericht (Sicherheit & Kompatibilität): derselbe Textbericht ohne Fragen. Er enthält den Zustand des Windows-Schutzes (Intelligente App-Steuerung, SmartScreen, Code-Signatur,
   welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen, und für Kompatibilitätsfragen
   Windows-Edition und -Build, Architektur, Hersteller von Prozessor und Grafikchip (nur Hersteller, keine Modelle oder
   Seriennummern) sowie ob Touch vorhanden und einem Monitor zugeordnet ist. Der Datenordner erscheint nur als Art

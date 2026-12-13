@@ -170,9 +170,12 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
   Nachrichten, Kurse, GitHub, Steam-Freunde und Spotify verbinden sich erst, wenn du sie einem Widget hinzufügst oder
   einrichtest, und nur solange sie gebraucht werden. Die vollständige Liste: [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in
-  Exporten, Logs oder Diagnoseberichten. Ein Profil-Export lässt Persönliches standardmäßig weg (**Persönliches
+  Exporten, Logs oder Berichten. Ein Profil-Export lässt Persönliches standardmäßig weg (**Persönliches
   weglassen**), und **Einstellungen → Hilfe & Info → EmberDeck vollständig entfernen** nimmt EmberDecks Änderungen an
   Windows zurück, bevor es deinstalliert.
+- **Einstellungen → Problem melden** sucht bekannte Ursachen und speichert, falls das nicht hilft, einen Textbericht
+  für eine Fehlermeldung: Namen, Pfade, Adressen und Tokens werden ersetzt, die Vorschau zeigt jede Zeile, und nichts
+  wird hochgeladen.
 - Jede Änderung durchläuft Secret-, Datenschutz-, Abhängigkeits- und statische Code-Prüfungen; Releases enthalten
   SHA-256-Prüfsummen, eine Signatur der Prüfsummenliste, die der Updater in der App prüft, und eine
   Software-Stückliste (SBOM). Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md).

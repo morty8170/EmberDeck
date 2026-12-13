@@ -69,7 +69,8 @@ installieren*) asks once more in a small dialog and then installs; whatever is n
   start failed. **Suspected** (*vermutet*) means it only fits a block, for example Windows blocked it earlier.
 - The state of **Smart App Control** and **SmartScreen**, the **code signature** of your copy and the Windows version.
 - **Check again** (*Erneut prüfen*), **Open Windows Security**, a short guide and **Save diagnostic report**
-  (*Diagnosebericht speichern*; states and times only, no program or folder names).
+  (*Diagnosebericht speichern*: the text report of **Report a problem** without questions, in your **Downloads** folder;
+  states and times only, no program or folder names).
 
 EmberDeck checks this about 30 seconds after starting, after a start Windows blocked, when Smart App Control changes and
 whenever you open the page. The test start creates the process suspended and ends it at once, so none of its code runs;

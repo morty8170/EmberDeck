@@ -168,8 +168,10 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
   News, market prices, GitHub, Steam friends and Spotify only connect once you add them to a widget or set them up,
   and only while needed. The full list is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,
-  logs or diagnostic reports. A profile export leaves out personal data by default (**Leave out personal data**), and
+  logs or reports. A profile export leaves out personal data by default (**Leave out personal data**), and
   **Settings → Help & info → Remove EmberDeck completely** takes back EmberDeck's Windows changes before uninstalling.
+- **Settings → Report a problem** looks for known causes and, if that does not help, saves a text report for a bug
+  report: names, paths, addresses and tokens are replaced, the preview shows every line, and nothing is uploaded.
 - Every change runs through secret, privacy, dependency and static-analysis scans; releases ship with SHA-256
   checksums, a signature of the checksum list that the in-app updater verifies, and a software bill of materials
   (SBOM). Please report vulnerabilities privately: [SECURITY.md](SECURITY.md).

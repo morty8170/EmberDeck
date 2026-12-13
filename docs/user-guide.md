@@ -518,6 +518,7 @@ The sections are grouped under five headings:
 | Connections | Weather | Location and unit |
 | Connections | Notifications | Sources, pop-ups, sound, do not disturb |
 | Help & security | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & security | Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, diagnostic report (save or copy), log, reset, data folder, licences, removing EmberDeck completely |
+| Help & security | Report a problem | Looks for known causes and creates a text report without personal data for the Discord bug forum ([how it works](troubleshooting.md#reporting-a-problem)), detailed log for the next session, system overview (installation, sensors, this PC's values, log) |
+| Help & security | Help & info | Tour, setup, community server on Discord, what's new (summary, every change and a tour of what's new), updates, connection check including the optional online services, reset, data folder, licences, removing EmberDeck completely |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

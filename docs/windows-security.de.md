@@ -73,8 +73,9 @@ funktioniert normal.
   gescheitert. **Vermutet** heißt, es passt nur zu einer Blockade, etwa weil Windows es früher blockiert hat.
 - Den Zustand der **Intelligenten App-Steuerung** und von **SmartScreen**, die **Code-Signatur** deiner Kopie und die
   Windows-Version.
-- **Erneut prüfen**, **Windows-Sicherheit öffnen**, eine kurze Anleitung und **Diagnosebericht speichern** (nur Zustände
-  und Zeitpunkte, keine Programm- oder Ordnernamen).
+- **Erneut prüfen**, **Windows-Sicherheit öffnen**, eine kurze Anleitung und **Diagnosebericht speichern** (der
+  Textbericht von **Problem melden** ohne Fragen, im Ordner **Downloads**; nur Zustände und Zeitpunkte, keine Programm-
+  oder Ordnernamen).
 
 EmberDeck prüft das etwa 30 Sekunden nach dem Start, nach einer Blockade, wenn sich die Intelligente App-Steuerung ändert,
 und jedes Mal, wenn du die Seite öffnest. Der Probestart legt den Prozess angehalten an und beendet ihn sofort, es läuft

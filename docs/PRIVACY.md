@@ -12,7 +12,8 @@ legal privacy policy.
 - Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
   Code, Codex, Steam covers), for the network latency check and for the update check, which you can switch off
   (table below).
-- Credentials are never stored in your profile or in exports, and never appear in logs or diagnostic reports.
+- Credentials are never stored in your profile or in exports, and never appear in logs, diagnostic reports or problem
+  reports.
 
 ## What is stored on your PC
 
@@ -30,7 +31,8 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | `pending-requests.json` | Open and outdated approvals from Codex or Claude Code: agent, session, project, kind of request, time and a short summary (commands and file paths, at most about 2,000 characters). The full request (for example the content of a file to be written) stays in memory only; after a restart a request is only shown as outdated | Your Windows user profile, plain text |
 | `codex-managed.json` | The last 50 Codex tasks started from EmberDeck: title, project folder, status, plan, token counts, errors and the last output (up to 12,000 characters), so they are still listed after a restart | Your Windows user profile, plain text |
 | `%USERPROFILE%\.claude\settings.json.emberdeck-*.bak` | Backup of your Claude Code settings, made each time EmberDeck adds or removes its hooks; only the three newest are kept | Your Windows user profile |
-| `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials | Your Windows user profile |
+| `emberdeck.log` | Error type, area and time, where in EmberDeck's own code it happened (up to three method names, no file paths) and, for a failed command, its name; a level, a random session number per run, a start line with version, kind of installation and Windows build, and a count of repeats; for interface errors also a short description (at most 120 characters, paths and foreign addresses removed, at most ten a minute), otherwise at most a short technical detail (paths, user name, e-mail addresses and token-like strings removed); no prompts, commands or credentials. At most 20 lines per area and minute (more are only counted); log files older than 14 days are deleted. After a serious error, one line with the last steps of EmberDeck's own work (own names and states only). With **Detailed log for the next session** (Settings → Report a problem) more of EmberDeck's own steps are written, without foreign texts, until that session ends (at most 24 hours); the log then starts a new file at 10 MB instead of 2 MB | Your Windows user profile |
+| `verbose-log.json`, `running.marker` | Until when the detailed log is on; the running session's random number, start time and version (to tell a normal end from an unexpected one at the next start) | Your Windows user profile |
 | `updates\` | The installer, checksum list and signature of an update you started and `attempt.json` (which version it was meant to install); removed once that version runs, kept for a repair if it did not arrive | Your Windows user profile |
 | `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds (kept as long as any profile, daily backup or kept unreadable profile still uses them, at least 24 hours), game covers, Discord icons, last played track (cache) | Your Windows user profile |
 | `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
@@ -119,8 +121,21 @@ The downloaded installer, its checksum list and a small note of which version an
   long-press actions), game library settings and an own background; web addresses in built widgets, templates and
   long-press actions keep only scheme, host and path. Switched off, the export is a complete copy of the profile with
   all of these.
-- **Diagnostic report** (Help & info, Security & compatibility): only states and counts, no credentials, contents,
-  paths or names. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
+- **Report a problem** (*Problem melden*, Settings, and **Report a problem** in the tray icon's menu): only when you
+  ask for it, saved as a text file in your **Downloads** folder and shown in Explorer; nothing is uploaded or sent.
+  The preview shows exactly the text of the file. It is built from fixed fields (versions, states, counts, error types
+  and codes, EmberDeck's own error and setting names), never from foreign texts such as error messages of Windows or
+  other programs, event log texts or answers of Home Assistant and other services. Your Windows user name, the PC's and
+  domain's name, your profile and OneDrive paths, your account's security id, the Home Assistant address, device, room
+  and entity names and media, game and account names are replaced in every spelling; paths, web and network addresses,
+  e-mail addresses and token-like strings are replaced as well, and a last check removes any line that still contains
+  one of these values (the preview says how many). Times are relative ("12 min ago"), the creation time only to the
+  hour. What you type yourself is checked the same way. The report also contains the suspected causes EmberDeck found,
+  your last steps in EmberDeck (section, page number, view, never page names), counts of EmberDeck's crashes and hangs
+  that Windows recorded (Application and System event logs, read only for EmberDeck.exe and only while a report is
+  made or after an unexpected end: error code and the kind of the failing module, never messages or paths) and a
+  two-second measurement of EmberDeck's processor and memory use. No memory dumps, raw logs, profiles or settings files.
+- **Diagnostic report** (Security & compatibility): the same text report without questions. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
   EmberDeck parts are blocked and when), without program or folder names, and for compatibility questions the Windows
   edition and build, the architecture, the makers of processor and graphics chip (makers only, no models or serial
   numbers) and whether touch is present and mapped to a monitor. The data folder appears only as its kind (default,

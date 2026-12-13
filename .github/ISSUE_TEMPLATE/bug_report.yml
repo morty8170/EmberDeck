@@ -12,8 +12,9 @@ body:
         > file paths with your name, e-mail addresses or screenshots with private content. Masked values like `abcd…`
         > are enough. Security problems: please report them privately (see SECURITY.md), not here.
 
-        Helpful: **Einstellungen → Hilfe & Info → Diagnosebericht speichern** (*Save diagnostic report*). It contains
-        only states and counts, no credentials or contents. Please look at it before attaching.
+        Helpful: **Einstellungen → Problem melden** (*Settings → Report a problem*). It looks for known causes first
+        and saves a text report to your Downloads folder, with names, paths, addresses and tokens replaced. Please look
+        at it before attaching.
   - type: input
     id: version
     attributes:
@@ -84,8 +85,8 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Diagnostic report or log excerpt (optional, cleaned)
-      description: The diagnostic report, or lines from `%LOCALAPPDATA%\EmberDeck\emberdeck.log`. Check them for personal data first.
+      label: Problem report or log excerpt (optional, cleaned)
+      description: The text of the report from Report a problem (or attach the file), or lines from `%LOCALAPPDATA%\EmberDeck\emberdeck.log`. Check them for personal data first.
       render: text
   - type: checkboxes
     id: privacy

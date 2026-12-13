@@ -12,6 +12,58 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.27.0", [
+    "Neu: Einstellungen → Problem melden sucht bekannte Ursachen und erstellt einen Bericht ohne persönliche Daten für das Discord-Forum. Hochgeladen wird nichts.",
+    "„Bewegung reduzieren“ ist jetzt standardmäßig an, und die Helligkeit des Panels kommt nach einer Ansicht mit eigener Helligkeit (z. B. Standby) zurück.",
+    "Claude Code (optional): Multiple-Choice-Fragen lassen sich am Panel beantworten; die Optionen aus dem KI-Center stehen auch unter Einstellungen → KI-Agenten.",
+  ], [
+    "New: Settings → Report a problem looks for known causes and creates a report without personal data for the Discord forum. Nothing is uploaded.",
+    "“Reduce motion” is now on by default, and the panel's brightness comes back after a view with its own brightness (for example Standby).",
+    "Claude Code (optional): multiple-choice questions can be answered on the panel; the AI Center's options are also under Settings → AI agents.",
+  ], {
+    de: {
+      added: [
+        "Problem melden (Einstellungen): Bereich wählen, in einer Zeile sagen, was passiert ist. EmberDeck prüft bekannte Ursachen (z. B. Intelligente App-Steuerung, abgelehnter Home-Assistant-Token, fehlender Bildschirm, veraltetes WebView2) und bietet die Lösung an.",
+        "Hilft das nicht, entsteht ein Textbericht für das Discord-Forum oder GitHub: oben eine Kurzfassung für eine Nachricht, darunter die Details, gespeichert in „Downloads“ und im Explorer gezeigt. Namen, Pfade, Adressen und Tokens werden ersetzt; die Vorschau zeigt jede Zeile.",
+        "„Problem melden“ im Menü des Symbols neben der Uhr speichert einen Bericht auch, wenn die Oberfläche nicht reagiert; Fehlermeldungen eigener Aktionen haben „Bericht erstellen“.",
+        "„Ausführliches Protokoll für die nächste Sitzung“ hilft bei seltenen Fehlern und schaltet sich danach selbst ab, spätestens nach 24 Stunden.",
+        "Nach einem unerwarteten Ende unterscheidet EmberDeck einen eigenen Absturz von einem Stromausfall. „Neu in EmberDeck“ schließt sich nach 25 Sekunden von selbst.",
+      ],
+      changed: [
+        "„Bewegung reduzieren“ ist standardmäßig an (einmalig auch für bestehende Profile); Knöpfe leuchten beim Drücken auf, statt zu schrumpfen.",
+        "Diagnosebericht, Systemübersicht und „Protokoll öffnen“ sind von Hilfe & Info nach „Problem melden“ umgezogen.",
+        "Automatische Modi öffnen deine Audioprofile, Integrationen die Spielebibliothek. Das Protokoll schreibt höchstens 20 Zeilen pro Bereich und Minute und löscht Dateien nach 14 Tagen.",
+      ],
+      fixed: [
+        "Die Tour zu 0.26 wird beim Update nachgeholt; die Tourkarte verdeckt hohe markierte Bereiche nicht mehr.",
+        "Die Helligkeit des Panels kommt nach Standby und anderen Ansichten mit eigener Helligkeit zurück, auch nach Beenden, Absturz oder Ruhezustand („Wie vorher“).",
+        "CPU-Temperatur: unmögliche Werte (z. B. 0 °C) erscheinen als fehlend mit Grund.",
+        "Einstellungen → KI-Agenten zeigt die Optionen aus dem KI-Center; die Suche findet Optionen einzelner Karten. Claude-Limits sagen, wenn die automatische Aktualisierung aus ist.",
+        "Codex (optional) erscheint pausiert als bereit; Multiple-Choice-Fragen von Claude Code (optional) lassen sich am Panel beantworten.",
+      ],
+    },
+    en: {
+      added: [
+        "Report a problem (Settings): pick what it is about and say in one line what happened. EmberDeck checks known causes (for example Smart App Control, a refused Home Assistant token, a missing screen, an outdated WebView2) and offers the fix.",
+        "If that does not help, it creates a text report for the Discord forum or GitHub: a summary for one message at the top, the details below, saved to “Downloads” and shown in Explorer. Names, paths, addresses and tokens are replaced; the preview shows every line.",
+        "“Report a problem” in the menu of the icon next to the clock saves a report even when the interface does not respond; error messages of your own actions have “Create report”.",
+        "“Detailed log for the next session” helps with rare errors and switches itself off afterwards, at the latest after 24 hours.",
+        "After an unexpected end, EmberDeck tells a crash of its own from a power cut. “New in EmberDeck” closes by itself after 25 seconds.",
+      ],
+      changed: [
+        "“Reduce motion” is on by default (once also for existing profiles); buttons light up while pressed instead of shrinking.",
+        "The diagnostic report, the system overview and “Open log” moved from Help & info to “Report a problem”.",
+        "Automatic modes open your audio profiles, Integrations the game library. The log writes at most 20 lines per area and minute and deletes files after 14 days.",
+      ],
+      fixed: [
+        "The tour of 0.26 is offered with the update; the tour card no longer covers tall highlighted areas.",
+        "The panel's brightness comes back after Standby and other views with their own brightness, also after quitting, a crash or sleep (“As before”).",
+        "CPU temperature: impossible values (for example 0 °C) show as missing with their reason.",
+        "Settings → AI agents shows the AI Center's options; the search finds options of single cards. Claude limits say when the automatic refresh is off.",
+        "A paused Codex (optional) shows as ready; multiple-choice questions from Claude Code (optional) can be answered on the panel.",
+      ],
+    },
+  }),
   release("0.26.0", [
     "Zuverlässiger: Änderungen kurz vor dem Beenden, beim Importieren oder beim Profilwechsel gehen nicht mehr verloren, und ein fehlerhaftes Widget legt nicht mehr das ganze Dashboard lahm.",
     "Neu: Audioprofile im Mixer, eigene Auslöser für automatische Ansichten (Programm oder Uhrzeit) und feinere Steuerung für Home Assistant (optional).",

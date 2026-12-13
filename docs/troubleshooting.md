@@ -61,7 +61,8 @@ message opens the overview.
   installation, antivirus quarantine): run the setup again, it repairs the installation and keeps your data. Its data
   folder cannot be written to (folder permissions, a portable copy in a read-only folder): check the folder named in
   the message. The message closes EmberDeck, so the next start tries again.
-- **Still nothing:** open the log (**Help & info → Open log**, or `%LOCALAPPDATA%\EmberDeck\emberdeck.log`). It
+- **Still nothing:** open the log (**Report a problem → System overview → Open log**, or
+  `%LOCALAPPDATA%\EmberDeck\emberdeck.log`). It
   contains only error types and areas, no personal content, and helps when you [report a problem](#reporting-a-problem).
 
 ## The second screen is not used or not found
@@ -114,7 +115,7 @@ Choose **Help & info → Assign touch to the screen** and follow Windows' instru
 | The processor is neither Intel nor AMD from Zen on (older AMD processors are not read) | None at the moment |
 | The PawnIO driver is missing | Run the setup again (for all users) and tick the PawnIO option, or install PawnIO from its official page |
 | EmberDeck is installed just for you, so there is no service | Reinstall for all users (uninstall first; your data stays) |
-| The CPU sensor service reports an impossible value (for example 0 °C), so the temperature stays empty | Save the diagnostic report (**Help & info**) and send it with a bug report, naming your processor |
+| The CPU sensor service reports an impossible value (for example 0 °C), so the temperature stays empty | Create a report under **Settings → Report a problem** and share it with a bug report, naming your processor |
 | FPS are missing and **Enable** is offered (installation just for you) | Choose **Enable**, read what it does, tap **Ask Windows**, confirm the Windows prompt and sign in to Windows again. "Not granted" means the prompt was declined; if Windows did not add the account (some Microsoft and work accounts), install for all users instead |
 | FPS are missing although a game runs (the game was not detected) | Add its process name in **Settings → Automatic modes** |
 
@@ -276,11 +277,25 @@ Click it to show or hide the deck. For a taskbar button as before, turn on **Als
 
 ## Reporting a problem
 
-1. **Help & info → Save diagnostic report** (or **Copy report** to paste it straight into the bug report). It contains
-   only states and counts: no credentials, contents, paths or names. Have a look before you share it.
-2. [Open a bug report](../../../issues/new/choose) and attach the report. Do not include tokens, addresses, personal
-   names or screenshots with private content.
+1. Open **Settings → Report a problem** (*Problem melden*). Pick what it is about, say in one line what happened and
+   how often, and tap **Check** (*Prüfen*). EmberDeck looks for known causes on your PC and in its own state, for
+   example Smart App Control blocking EmberDeck, a refused Home Assistant token, a missing screen or an outdated
+   WebView2, and shows each one with a fix button. **Did that help?** (*Hat das geholfen?*)
+2. If not, tap **No, show the report** (*Nein, Bericht ansehen*). The preview shows exactly the text that will be
+   saved: a short summary at the top (it fits one Discord message), then the details. User name, PC name, paths,
+   addresses, device and media names and tokens are replaced, and EmberDeck never copies error messages of Windows or
+   other programs into it ([what exactly is in it](PRIVACY.md#export-diagnostics-deletion)).
+   **Just create the report** (*Nur Bericht erstellen*) skips the questions. If the interface itself does not respond,
+   use **Report a problem** in the menu of EmberDeck's icon next to the clock.
+3. **Save report** (*Bericht speichern*) puts `EmberDeck-Report-<ID>.txt` into your **Downloads** folder and shows it in
+   Explorer; nothing is uploaded. Start a post in the bug forum on the
+   [EmberDeck Discord](https://discord.gg/pysEp7V2RD) (optional) or [open a bug report](../../../issues/new/choose),
+   attach the file and paste the summary (**Copy summary**, *Kurzfassung kopieren*) into your message. Do not add tokens,
+   addresses, personal names or screenshots with private content.
+   - A rare error? Switch on **Detailed log for the next session** (*Ausführliches Protokoll für die nächste Sitzung*)
+     under **Report a problem**, restart EmberDeck, wait for the error and create the report then. It switches itself
+     off after that session, at the latest after 24 hours.
    - If the setup itself fails, the Windows temp folder (`%TEMP%`) holds `EmberDeck-Setup-errors-<time>.log` (only
      steps and error codes, written only when a step failed) and Inno Setup's `Setup Log <date>.txt` (names the
      installation folder; have a look before you share it).
-3. Security problems go [through a private report](../SECURITY.md), not an issue.
+4. Security problems go [through a private report](../SECURITY.md), not an issue.

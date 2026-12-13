@@ -8,6 +8,19 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Added
 
+- **Settings → Report a problem** (*Problem melden*): pick what it is about and say in one line what happened.
+  EmberDeck checks known causes on your PC and in its own state (for example Smart App Control blocking it, a refused
+  Home Assistant token, a missing screen, an outdated WebView2, a crash after a graphics driver error) and offers the
+  fix. If that does not help, it creates a text report for the Discord bug forum or a GitHub issue: a short summary that
+  fits one Discord message, the details below, saved to **Downloads** and shown in Explorer. Nothing is uploaded.
+- The report contains no personal data: it is built from fixed fields, never from foreign error texts; user name, PC
+  name, paths, addresses, device, media and account names and tokens are replaced, and the preview shows every line.
+- **Report a problem** in the menu of EmberDeck's icon next to the clock saves a report even when the interface does not
+  respond. Error messages of actions you started have a **Create report** button.
+- **Detailed log for the next session** (*Ausführliches Protokoll für die nächste Sitzung*) under Report a problem helps
+  with rare errors and switches itself off after that session, at the latest after 24 hours.
+- After an unexpected end, EmberDeck tells a crash of its own from Windows going off (for example a power cut) and
+  points to Report a problem. It notices when its interface does not respond for 5 seconds or more.
 - **New in EmberDeck** closes by itself after 25 seconds, as with **Close**: a thin line along its bottom edge runs out
   instead of a countdown, and it waits while you point at or focus the card. With reduced motion the line jumps in steps.
 
@@ -20,6 +33,9 @@ behaviour; a patch version (0.x.y) only fixes things.
 - With reduced motion, buttons light up while pressed instead of shrinking, and Standby still moves its content a few
   pixels every minute against burn-in (it jumps instead of gliding).
 - **Settings → Automatic modes** opens your **Audio profiles**, and **Settings → Integrations** the **Game library**.
+- The diagnostic report, the system overview and **Open log** moved from **Help & info** to **Report a problem**;
+  **Save diagnostic report** (Security & compatibility) now saves the text report to **Downloads**.
+- The log keeps at most 20 lines per area and minute (more are counted) and deletes log files older than 14 days.
 
 ### Fixed
 
@@ -41,6 +57,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Claude Code (optional):** multiple-choice questions from Claude only showed that Claude was waiting. The panel now
   shows every question with all options and their descriptions and sends your choice back to Claude; terminal and IDE
   sessions can still be answered in the terminal.
+
+### Security
+
+- The self-test (`--self-test`) no longer keeps error messages of Windows or other programs, device ids, titles or
+  account details; failed checks keep only the error type and code.
 
 ## [0.26.0] - 2026-12-12
 
