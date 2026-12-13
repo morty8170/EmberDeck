@@ -4,6 +4,9 @@
 // the state cut to the device's data areas; it forwards the panel's live data (only changed keys) and answers the read
 // commands a device that may only look gets ("View"), with the leases under the holder "preview". Anything else is
 // refused with a preview text. Messages are accepted only from that frame and this origin, and sent only to it.
+// One preview at a time: every preview shares the host's lease holder "preview", so a second one would replace the
+// first one's Home Assistant set and end its leases when it closes. The host also gives back the preview's leases when
+// the page starts again ("init").
 import type { AppInfo } from "../DeckContext";
 import type { Command, InitResult } from "../commands";
 import { msg } from "../i18n";
@@ -38,6 +41,8 @@ export const previewReads: ReadonlySet<string> = new Set<Command>([
   "games.library", "games.cover", "media.apps", "weather.read", "feeds.read", "markets.quotes",
   "github.repos", "github.details", "github.stars", "spotify.read", "photos.list",
 ]);
+/** Read commands that need a data area of the device, as on the device itself. */
+const readScopes: Readonly<Partial<Record<string, PreviewScope>>> = { "photos.list": "photos" };
 /** Leases: forwarded with the preview's own holder, so they never replace the panel's. */
 const leaseCommands: ReadonlySet<string> = new Set<Command>(["demand.set", "audio.spectrum", "network.ping", "ha.watch"]);
 const HOLDER = "preview";
@@ -125,6 +130,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       return;
     }
     if (!previewReads.has(method)) { reply(id, undefined, msg("In der Vorschau nicht verfügbar.")); return; }
+    const scope = readScopes[method];
+    if (scope && !config.scopes.includes(scope)) { reply(id, undefined, msg("Für dieses Gerät nicht freigegeben.")); return; }
     const given = event.data.args && typeof event.data.args === "object" && !Array.isArray(event.data.args) ? event.data.args as Record<string, unknown> : {};
     const args = leaseCommands.has(method) ? { ...given, holder: HOLDER } : given;
     if (leaseCommands.has(method)) remember(method, given);

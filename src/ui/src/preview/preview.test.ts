@@ -192,6 +192,19 @@ describe("preview frame between panel and phone page", () => {
     expect(replies()).toEqual([]);
   });
 
+  it("lists pictures only with the device's photos area", async () => {
+    const off = setUp();
+    await off.ask("photos.list", { id: "album" });
+    expect(off.call).not.toHaveBeenCalled();
+    expect(off.replies()).toEqual([{ id: "r-photos.list", error: "Für dieses Gerät nicht freigegeben." }]);
+    off.host.dispose();
+    const on = setUp({ scopes: [...defaultPreviewScopes, "photos"] });
+    await on.ask("photos.list", { id: "album" });
+    expect(on.call).toHaveBeenCalledWith("photos.list", { id: "album" });
+    expect(on.replies()).toEqual([{ id: "r-photos.list", result: "ok" }]);
+    on.host.dispose();
+  });
+
   it("follows the chosen layout, scopes and spectrum", async () => {
     const { ask, replies, host, frame, config, spectrum } = setUp({ scopes: ["system"] });
     await ask("init");

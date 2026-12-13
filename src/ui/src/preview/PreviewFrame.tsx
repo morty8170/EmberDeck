@@ -2,6 +2,7 @@
 // exactly the device's CSS viewport, because its frame, dialogs, text size and grid follow media queries and the window
 // size (a scaled container would show something else), scaled into the free space with a CSS transform. The panel
 // feeds it (previewHost.ts). It is inert while nothing is edited in it: a tap or a key never operates the widgets shown.
+// Render one PreviewFrame at a time: all previews share the host's lease holder "preview" (see previewHost.ts).
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { call, subscribe } from "../bridge";
 import type { Command } from "../commands";
