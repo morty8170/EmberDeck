@@ -41,6 +41,7 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | `discord-moved.json` | Fensterkennung, Prozess-ID und Startzeit eines von EmberDeck verschobenen Discord-Fensters, bis es zurückgelegt ist (damit ein Absturz es nicht „immer im Vordergrund“ lässt) | Benutzerprofil |
 | `game-launch-confirmed.json` | Spiele, deren erratene Startdatei du bestätigt hast, mit dem Pfad dieser Datei | Benutzerprofil |
 | `sleep-volumes.json` | Nur während der Sleep-Timer die Musik ausblendet: die Lautstärke jeder spielenden App, geordnet nach der Audiositzungskennung von Windows (sie enthält den Programmpfad), damit die Lautstärken zurückgesetzt werden können. Nach dem Ausblenden gelöscht; bleibt nur liegen, wenn EmberDeck währenddessen endet, und wird dann beim nächsten Start genutzt und gelöscht | Benutzerprofil |
+| `view-brightness.json` | Nur solange eine Ansicht mit eigener Panel-Helligkeit zu sehen ist (etwa ein dunkler Standby): die Windows-Gerätekennung dieses Monitors, seine Helligkeit von vorher und die von EmberDeck gesetzte, damit die frühere Helligkeit zurückkommen kann. Gelöscht, sobald sie zurück ist; bleibt nur liegen, wenn EmberDeck in so einer Ansicht endet, und wird dann beim nächsten Start genutzt | Benutzerprofil |
 | `running.marker` | Die Prozessnummer des laufenden EmberDeck. Beim normalen Beenden gelöscht; liegt sie beim nächsten Start noch da, endete der letzte Lauf nicht normal | Benutzerprofil |
 
 Ist der Spiele-Launcher „Console“ installiert (Ordner `%LOCALAPPDATA%\io.local.consolelauncher`), liest EmberDeck

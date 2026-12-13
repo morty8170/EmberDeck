@@ -183,6 +183,9 @@ export type Commands = {
   "display.apply": { args: { id: string; fullscreen: boolean }; result: true };
   /** With `value` it sets the brightness (DDC/CI, 0–100), without it reads it; null = the monitor does not say. */
   "display.brightness": { args: { id: string; value?: number }; result: number | null };
+  /** The view's own brightness (0–100), or null for a view without one: the host then gives back the brightness from
+   * before (unless someone changed it meanwhile). Result: the brightness set, null when nothing was set. */
+  "display.viewBrightness": { args: { id: string; value: number | null }; result: number | null };
   /** Whether the black OLED cover is on afterwards. */
   "oled.toggle": { args: { id?: string; key?: number; exitOnInput?: boolean }; result: boolean };
   "autostart.set": { args: { enabled: boolean }; result: true };

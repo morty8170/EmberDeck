@@ -200,7 +200,7 @@ export function ProfileSlotsSettings() {
 
 /** What the fixed pages show, and the panel brightness per view. */
 export function PageSettings() {
-  const { update, run, toast } = useDeckActions();
+  const { update, toast } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("dashboardDeviceName", "monitors");
   const pages = profile.settings.pages ?? {};
@@ -246,17 +246,18 @@ export function PageSettings() {
     <Toggle label={t("Status (Mitteilungen, Musik, Gespräch)")} checked={pages.standbyStatus ?? true} onChange={(v) => set({ standbyStatus: v })} />
     <div className="section-divider" />
     <h3>{t("Panel-Helligkeit je Ansicht")}</h3>
-    <p className="muted">{t("Stellt die echte Helligkeit des Touch-Displays (DDC/CI) beim Wechsel der Ansicht um, z. B. Standby dunkel. Unterstützt das Display kein DDC/CI, erscheint ein Hinweis.")}</p>
+    <p className="muted">{t("Stellt die echte Helligkeit des Touch-Displays (DDC/CI) für einzelne Ansichten um, z. B. Standby dunkel. Endet so eine Ansicht, kommt die Helligkeit von vorher zurück (auch nach dem Beenden), außer du hast sie inzwischen selbst geändert. Unterstützt das Display kein DDC/CI, erscheint ein Hinweis.")}</p>
     {!monitor ? <p className="muted">{t("Dashboard-Monitor nicht erkannt.")}</p> : <div className="mode-theme-list">
       {modes.map((m) => <label key={m} className="mode-theme-row">
         <span>{m === "standard" ? t("Start") : modeLabels[m]}</span>
+        {/* The shown view applies a new value itself (useViewBrightness); setting it here as well would make the host
+            take the new value for the brightness to give back. */}
         <select value={brightness[m] ?? ""} onChange={(e) => update((p) => {
           const next = { ...(p.settings.viewBrightness ?? {}) };
           if (e.target.value === "") delete next[m]; else next[m] = Number(e.target.value);
           p.settings.viewBrightness = next;
-          if (e.target.value !== "" && m === "standard") void run("display.brightness", { id: monitor.id, value: Number(e.target.value) });
         })}>
-          <option value="">{t("Nicht ändern")}</option>
+          <option value="">{t("Wie vorher")}</option>
           {[10, 25, 40, 60, 80, 100].map((v) => <option key={v} value={v}>{v} %</option>)}
         </select>
       </label>)}

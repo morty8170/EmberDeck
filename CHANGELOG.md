@@ -6,6 +6,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Panel brightness per view:** a view with its own brightness (for example Standby at 40 %) left the panel that dark.
+  The brightness from before now comes back when such a view ends, also after quitting, a crash or the PC's sleep; a
+  brightness you changed yourself in the meantime stays. The choice **Do not change** is now called **As before**.
+
 ## [0.26.0] - 2026-12-12
 
 A quality release. Saving, importing, switching profiles and quitting are much safer, EmberDeck does far less work in
