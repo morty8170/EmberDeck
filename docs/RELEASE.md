@@ -4,20 +4,84 @@
 
 1. Änderungen unter `## [Unreleased]` in `CHANGELOG.md` (Englisch) beschreiben, Kurzfassung für Menschen in
    `src/ui/src/onboarding/whatsNew.ts` (Deutsch), betroffene Anleitungen in `docs/` und die READMEs anpassen; bei
-   sichtbaren UI-Änderungen Bilder erneuern (`scripts/showcase/Update-Showcase.ps1 -Only <Szenen>`).
+   sichtbaren UI-Änderungen Bilder erneuern (`scripts/showcase/Update-Showcase.ps1 -Only <Szenen>`) und eine
+   Neuigkeiten-Tour für die neue Minor-Version anlegen (`src/ui/src/onboarding/newsTour.ts`, `tours["x.y.0"]`; eine
+   Patch-Version zeigt die Tour ihrer Minor-Version). `Prepare-Release.ps1` bricht vor jeder Änderung ab, wenn sich die
+   Oberfläche seit dem letzten Tag sichtbar geändert hat (Stylesheets, Komponenten, Dock-/Raster-/Layout-Code: ab 100
+   Zeilen oder 8 Dateien, dasselbe Maß wie die Empfehlung des vollen Test-Fit) und die Minor-Version keine Tour hat.
+   Bewusst ohne Tour: `-NoTour "<Begründung>"`; die Begründung steht danach in
+   `artifacts/release-notes/v<x.y.z>.no-tour.txt`.
 2. `powershell -File scripts/release/Prepare-Release.ps1 -Version <x.y.z>`: Version setzen, Changelog-Abschnitt
-   anlegen, Release-Gate (Tests, Scanner, Installer, Artefaktprüfung, SBOM), Doku- und Medienprüfung, Release Notes
-   nach `artifacts/release-notes/v<x.y.z>.md`. Pusht nichts.
+   anlegen, Release-Gate (Tests, Scanner, Installer, Artefaktprüfung, SBOM), Doku-, Medien- und Bildschirmprüfung,
+   Release Notes nach `artifacts/release-notes/v<x.y.z>.md`, am Ende die Dauer jedes Schritts. Pusht nichts. Was davon
+   wiederverwendet wird, steht unten unter [Release-Gate: was wann läuft](#release-gate-was-wann-läuft); `-Fresh`
+   verwendet nichts wieder. Probelauf ohne Version: `Prepare-Release.ps1 -DryRun` (siehe dort).
 3. Diff, Release Notes und Dateien prüfen, `Release <x.y.z>` committen. `scripts/Test-UI.ps1` und
    `scripts/Build.ps1 -Installer -TestBuild` + `scripts/Test-Installer.ps1` müssen auf diesem Code erfolgreich gelaufen
    sein (davor oder danach): Jeder erfolgreiche Lauf hält in `artifacts/test-records/` fest, welchen Inhalt er geprüft
    hat (`scripts/release/TestRecord.ps1`). `Publish-Release.ps1` verweigert sonst; danach dürfen sich nur Changelog,
-   Markdown/Doku, `whatsNew.ts` und Versionsnummern geändert haben.
+   Markdown/Doku, `whatsNew.ts`, Versionsnummern und Dateien geändert haben, die der jeweilige Lauf nachweislich nicht
+   prüft (z. B. .NET-Tests und Installer für `Test-UI.ps1`, die Oberfläche für `Test-Installer.ps1`). `Prepare-Release.ps1`
+   sagt am Ende, welcher der beiden Läufe noch nötig ist.
 4. Nur nach ausdrücklicher Freigabe: `scripts/release/Publish-Release.ps1 -Version <x.y.z> -Approved` → Branch und Tag
    pushen und **Entwurf** auf GitHub mit allen Dateien anlegen. Der Tag `v<x.y.z>` entsteht erst beim Veröffentlichen;
    ein Entwurf lässt sich also löschen und neu anlegen. Veröffentlicht wird als normales „latest“-Release (auch vor 1.0,
    damit der Download-Link `releases/latest` funktioniert); `-PreRelease` nur für echte Vorabversionen.
 5. Entwurf auf GitHub ansehen; nur nach erneuter Freigabe: `... -Approved -MakePublic`.
+
+## Release-Gate: was wann läuft
+
+Ziel: ein normales Release in etwa 10 Minuten, kleine Nachbesserungen deutlich schneller, ohne eine Prüfung
+wegzulassen. Messung vorher/nachher am Stand 0.26.0 (gleicher PC):
+
+| Schritt | vorher | nachher |
+| --- | --- | --- |
+| Push-Gate (pre-push) | 58 s nacheinander | 18 s parallel; nur Doku geändert 7 s |
+| Full-Gate | 94 s | 26-37 s (Tests laufen); nur Doku geändert 7,5 s |
+| Release-Gate (Full + Installer-Build) | etwa 3,5 min | 2 min (Build 86 s statt 109 s) |
+| Bildschirmprüfung `Test-Fit -Quick` | etwa 9-10 min | 3,5 min mit Build (zwei Hosts, Warten bis das Layout steht); 0 s ohne Änderung an Oberfläche/Host |
+| `Prepare-Release.ps1` gesamt | etwa 13,5 min (0.26.0) | 5,6 min mit allem frisch (Trockenlauf) |
+| TruffleHog über die ganze Historie | 10-25 s (Temp-Klon) | 1,7 s (im Repository) |
+
+Was je nach Änderung seit dem letzten geprüften Stand läuft:
+
+| Änderung | Was läuft |
+| --- | --- |
+| nur Doku oder Bilder | Doku-Prüfung, Medien-Metadaten, Secret-Scans, Datenschutz, Abhängigkeiten, Richtlinien; Tests, Semgrep, Bildschirmprüfung und die Desktop-Läufe werden wiederverwendet |
+| nur Tests | die betroffene Testsuite (Vitest bzw. .NET), Semgrep, alle Scans; kein neuer Installer-Test, keine Bildschirmprüfung |
+| Oberflächen-Code | Vitest, .NET-Tests (sie lesen die UI-Quellen), Semgrep, alle Scans, Build, Bildschirmprüfung und `Test-UI.ps1`; kein neuer Installer-Test |
+| Host, Installer, Sicherheit | alles; Scanner und Tests parallel, Ergebnisse für nachweislich unveränderte Teile wiederverwendet |
+
+Regeln, die immer gelten:
+
+- Release-Dateien (Installer, Prüfsummen, Update-Signatur, SBOM, Artefaktprüfung) entstehen bei jedem Release frisch
+  aus `Build.ps1 -Installer`; ein Release braucht weiter ein PASSED-Gate auf genau dem gestagten Stand.
+- Kein Scanner wird abgeschaltet. gitleaks und TruffleHog prüfen immer die ganze Historie (zusammen etwa 3 s, seit
+  TruffleHog im Repository statt in einem Temp-Klon scannt), dazu Arbeitsbaum, Datenschutz aller Dateien,
+  Commit-Identitäten, OSV, npm audit, zizmor und die Build-/Laufzeit-Richtlinie. Diese Prüfungen verwenden nie etwas
+  wieder (OSV und npm audit hängen an täglich neuen Meldungen).
+- Wiederverwendet werden nur Testergebnisse (Vitest, .NET-Tests), Semgrep (höchstens 7 Tage, weil seine Regeln aus der
+  Registry kommen), die Bildschirmprüfung und die Desktop-Läufe `Test-UI.ps1`/`Test-Installer.ps1`, und nur, wenn git
+  beweist, dass sich nichts geändert hat, wovon die Prüfung abhängt: Jeder erfolgreiche Lauf hält den geprüften Inhalt
+  als git-Baum fest (`artifacts/test-records/<art>.json`), der nächste Lauf vergleicht mit `git diff`. Pro Prüfung
+  listet `scripts/security/GateScope.ps1` die Pfade, die ihr Ergebnis nachweislich nicht ändern können (sie liest sie
+  nie, sie gehören nicht zu dem, was sie baut oder startet); jede andere Änderung, auch eine neue oder unbekannte Datei,
+  lässt sie neu laufen. Versionsnummern zählen als unverändert, wenn sich sonst nichts geändert hat. Befehl und
+  Werkzeugversion (Node, .NET-SDK, Semgrep) gehören zum Eintrag; ändern sie sich, läuft die Prüfung neu.
+- Im Bericht (`artifacts/security/gate-*.md`) steht bei jedem wiederverwendeten Ergebnis, seit welchem Stand es gilt und
+  was sich seitdem geändert hat, dazu die Dauer jeder Prüfung. `-Fresh` (oder `EMBERDECK_GATE_FRESH=1`) lässt alles neu
+  laufen.
+- Scanner und Testsuiten laufen gleichzeitig als Hintergrundaufträge; der Installer-Build folgt danach, weil er
+  `node_modules` neu installiert und das Host-Projekt neu wiederherstellt, das die Tests benutzen.
+- Die Bildschirmprüfung verteilt Vorlagen und feste Ansichten auf zwei Hosts (`Test-Fit.ps1 -Shards`, zusammen genau
+  dieselben Prüfungen) und wartet nach jeder Größenänderung, bis das Layout steht (gewünschte Größe, zwei gezeichnete
+  Bilder, 150 ms unverändert, höchstens 3 s), statt fest 500 ms. Unter Last meldete die feste Pause falsche Funde.
+
+**Trockenlauf:** `powershell -File scripts/release/Prepare-Release.ps1 -DryRun` läuft wie eine Vorbereitung mit der
+aktuellen Version, setzt aber keine Version, verschiebt keinen Changelog, stagt und committet nichts, schreibt keinen
+Gate-Nachweis und keine Release Notes. Der Build landet in `artifacts/dry-run/release/<version>` ohne Update-Signatur
+(der Schlüssel signiert nur echte Releases), der Bericht heißt `gate-dryrun-*.md`, die Dauer je Schritt steht in
+`artifacts/dry-run/timing.txt`.
 
 Warum kein Release Drafter oder release-please: beide bauen auf Pull Requests mit Labels bzw. Conventional Commits auf.
 EmberDeck wird von einer Person meist direkt auf dem Hauptzweig entwickelt, und die Installer-Tests brauchen einen

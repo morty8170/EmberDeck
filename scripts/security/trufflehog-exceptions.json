@@ -1,0 +1,23 @@
+{
+  "description": "Reviewed TruffleHog false positives in the git history. The one list for the local gate (Invoke-SecurityAudit.ps1) and CI (security.yml), both through Invoke-TruffleHog.ps1. An entry drops a finding only when detector, file (regular expression on the repository path) and raw value (regular expression, case-insensitive like PowerShell -match) all match. Add an entry only with a reason; never to silence a real secret.",
+  "exceptions": [
+    {
+      "detector": "URI",
+      "file": "^tests/EmberDeck\\.Tests/SafetyTests\\.cs$",
+      "raw": "",
+      "reason": "SafetyTests feeds artificial user:password URLs to prove that unsafe Home Assistant URLs are rejected (see .gitleaks.toml)."
+    },
+    {
+      "detector": "URI",
+      "file": "\\.test\\.ts$|Tests\\.cs$",
+      "raw": "^https?://[^/@\\s]+@example\\.(com|org|net)(:\\d{1,5})?(/|$)",
+      "reason": "Test files that prove user:password URLs are refused use the documentation domains example.com/.org/.net (RFC 2606), which can never hold a real account. Only URI findings on exactly those hosts, with or without a port (the widget export test proves that user, password and port are handled separately)."
+    },
+    {
+      "detector": "URI",
+      "file": "^(src/ui/src/profileSafety\\.test\\.ts|scripts/security/Invoke-SecurityAudit\\.ps1)$",
+      "raw": "^https://user:PROBEPASS\\x40nas(:5001)?(/|$)",
+      "reason": "One earlier commit of the share-export test (profileSafety.test.ts) used an artificial address with user 'user' and password 'PROBEPASS' on the host 'nas' (port 5001) before it moved to example.com, and the first version of this exception in Invoke-SecurityAudit.ps1 quoted it. Only exactly that address, in those two files; the at sign is written as \\x40 so this list does not contain the address."
+    }
+  ]
+}

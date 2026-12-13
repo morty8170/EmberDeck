@@ -109,12 +109,24 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   the collector needs). CI attaches both, plus the test results, as the `test-results` artifact.
 - **Warnings** are errors in Release builds and in CI (`Directory.Build.props`); local Debug builds only warn.
 - `Test-UI.ps1` starts both hosts with their own temporary data folder; the dashboard tests set up the default
-  dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed. The
-  first-run host also gets `--no-agents`; the dashboard host keeps the agents, because two of its tests run real
-  turns through the installed Codex (optional) with your account.
-- After a successful run, `Test-UI.ps1` and `Test-Installer.ps1` record which code they tested
-  (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than the
-  changelog, documentation, "what's new" and version numbers.
+  dashboard there and refuse a host that uses the normal profile. Your own profile is never read or changed. Both
+  hosts get `--no-agents`: an automatic run never asks Codex or Claude with your accounts.
+- **Codex end-to-end tests (opt-in)**: two dashboard tests run real tasks through the installed Codex (optional) with
+  your account. They are skipped unless you ask for them: start a Debug host of your own with an empty data folder and
+  without `--no-agents`, then run them against its port:
+
+  ```powershell
+  $data = Join-Path $env:TEMP 'EmberDeckCodexE2E'
+  Start-Process .\src\EmberDeck\bin\Debug\net10.0-windows10.0.19041.0\EmberDeck.exe '--inspect-ui=9233', "--data-dir=$data"
+  $env:EMBERDECK_DASHBOARD_PORT = '9233'; $env:EMBERDECK_E2E_CODEX = '1'
+  Push-Location src/ui; npx playwright test e2e/dashboard.spec.ts -g Codex; Pop-Location
+  # close that copy, then: Remove-Item -Recurse -Force $data
+  ```
+
+- After a successful run, `Test-UI.ps1`, `Test-Installer.ps1` and a complete `Test-Fit.ps1` record which code they
+  tested (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than
+  the changelog, documentation, "what's new", version numbers and files that run provably does not test (listed per run
+  in `scripts/security/GateScope.ps1`, e.g. the .NET tests for the host UI run or the interface for the installer run).
 
 UI checks run against the real host and real Windows data, not a browser mock. Touch is tested on a real panel;
 multi-monitor and DPI behaviour still need more setups (see [BUGS.md](../BUGS.md)).
@@ -127,9 +139,13 @@ powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Quick     # 100, 150 
 powershell -File scripts/showcase/Test-Fit.ps1 -SkipBuild -Only gaming,views
 ```
 
-`Prepare-Release` runs the quick check. When much of the layout changed since the last release tag (stylesheets,
+`Prepare-Release` runs the quick check, or reuses the last complete run when neither the interface nor the host changed
+since (`artifacts/test-records/fit.json`). When much of the layout changed since the last release tag (stylesheets,
 components, dock or layout code: 100 changed lines or 8 files), it also prints a clear recommendation to run the full
-test with `-Language both` before publishing, because the quick check only covers English at 100/150/200 %.
+test with `-Language both` before publishing, because the quick check only covers English at 100/150/200 %. After each
+resize the check waits until the page has settled (the requested size, two drawn frames and an unchanged layout for
+150 ms, at most 3 s) instead of a fixed pause, and two hosts share the templates and views (`-Shards 2`, the default;
+`-Shards 1` runs one host).
 
 It starts the real Debug host with an empty data folder and demo data and checks 24 physical screens (small panels and
 bars, laptops, desktop and ultra-wide monitors, portrait screens up to 2160 × 3840) at each Windows scaling combined
@@ -186,7 +202,15 @@ powershell -File scripts/security/Invoke-SecurityAudit.ps1 -Mode Full
 
 The gate checks secrets (gitleaks, TruffleHog), personal data in files and commit identities, forbidden files,
 dependencies (OSV), static analysis (Semgrep), workflow security (zizmor) and the build policy. A missing scanner is a
-failure. Put your own identifiers (user name, e-mail, PC name, Home Assistant address) as regular expressions into
+failure. Reviewed TruffleHog false positives (artificial test addresses) are listed once, with their reason, in
+`scripts/security/trufflehog-exceptions.json`; the gate and CI both run TruffleHog through
+`scripts/security/Invoke-TruffleHog.ps1` and drop exactly those.
+
+The scanners and the two test suites run at the same time; the report in `artifacts/security/` shows the time of every
+check. Vitest, the .NET tests and Semgrep reuse their last pass when git proves that nothing they depend on changed
+since (`scripts/security/GateScope.ps1`; the report names the state it holds for); secret scans, privacy, dependency
+advisories and the release build never reuse anything. `-Fresh` runs everything again. Which check runs for which kind
+of change, and the measurements behind it, are in [docs/RELEASE.md](RELEASE.md#release-gate-was-wann-läuft). Put your own identifiers (user name, e-mail, PC name, Home Assistant address) as regular expressions into
 `.security-local/private-patterns.txt` (template: `scripts/security/private-patterns.example.txt`); that file is never
 committed.
 
@@ -225,9 +249,12 @@ project file. To prepare a release:
 powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0
 ```
 
-It updates the version, checks the changelog and the in-app "what's new", runs the tests and the release security
-gate, builds the installer, SBOM, checksums and the update signature, and writes the release notes to
-`artifacts/release-notes/v<version>.md`. Nothing is pushed. Publishing is a separate, explicit step
+Before it changes anything it stops when the interface changed visibly since the last tag (stylesheets, components,
+dock and layout code: 100 changed lines or 8 files) and the new minor version has no what's-new tour in
+`src/ui/src/onboarding/newsTour.ts`; `-NoTour "<reason>"` releases without one on purpose and keeps the reason in
+`artifacts/release-notes/`. It updates the version, checks the changelog and the in-app "what's new", runs the tests
+and the release security gate, builds the installer, SBOM, checksums and the update signature, and writes the release
+notes to `artifacts/release-notes/v<version>.md`. Nothing is pushed. Publishing is a separate, explicit step
 (`scripts/release/Publish-Release.ps1`) that creates a **draft** GitHub release; the version tag only appears when the
 draft is published. Details: [docs/RELEASE.md](RELEASE.md).
 

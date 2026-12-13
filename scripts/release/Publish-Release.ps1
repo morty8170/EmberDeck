@@ -70,7 +70,8 @@ else {
     if ($gate.tree -ne $headTree) { $problems += 'the committed content differs from what passed the release gate (run Prepare-Release.ps1 again)' }
 }
 # Host end-to-end and installer tests need a desktop and are not in the gate: each successful run leaves a record, and
-# the committed code must be what they tested (only changelog, docs, "what's new" and version numbers may differ).
+# the committed code must be what they tested (only changelog, docs, "what's new", version numbers and files the run
+# provably does not test may differ; scripts/security/GateScope.ps1).
 foreach ($kind in 'ui', 'installer') {
     $result = & (Join-Path $PSScriptRoot 'TestRecord.ps1') -Kind $kind -Check
     if ($LASTEXITCODE) { $problems += "test record ($kind): $($result -join ' ')" } else { Write-Host "OK  $($result -join ' ')" }

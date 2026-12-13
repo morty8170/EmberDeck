@@ -1,0 +1,100 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+namespace EmberDeck.Tests;
+
+/// <summary>scripts/release/ReleaseChecks.ps1: Prepare-Release.ps1 stops early when the interface changed visibly since
+/// the last tag and the new minor version has no what's-new tour (src/ui/src/onboarding/newsTour.ts), unless -NoTour
+/// gives a reason. Patch versions may show their minor version's tour.</summary>
+public sealed class ReleaseChecksTests
+{
+    private static readonly string Checks = Path.Combine(Repository.Root, "scripts", "release", "ReleaseChecks.ps1");
+
+    [Fact]
+    public void Finds_the_tours_of_newsTour_ts_including_a_fix_release_that_reuses_one()
+    {
+        var tours = Run("Get-TourVersions ([IO.File]::ReadAllText('" + Path.Combine(Repository.Root, "src", "ui", "src", "onboarding", "newsTour.ts") + "'))").AsArray()
+            .Select(v => v!.GetValue<string>()).ToArray();
+        Assert.Contains("0.25.0", tours);
+        Assert.Contains("0.25.1", tours); // tours["0.25.1"] = tours["0.25.0"]
+        Assert.Contains("0.23.0", tours);
+    }
+
+    [Theory]
+    [InlineData("0.25.2", "0.25.1")] // a patch shows the newest tour of its minor version
+    [InlineData("0.25.0", "0.25.0")]
+    [InlineData("0.24.3", "0.24.0")]
+    [InlineData("0.26.0", "")] // a new minor version needs its own
+    [InlineData("1.25.0", "")]
+    public void A_version_shows_the_newest_tour_of_its_minor_version(string version, string expected)
+    {
+        var found = RunOrNull($"Find-TourForVersion @('0.24.0', '0.25.0', '0.25.1', '0.25.3') '{version}'");
+        Assert.Equal(expected, found?.GetValue<string>() ?? "");
+    }
+
+    [Fact]
+    public void Counts_only_stylesheets_components_and_layout_code_of_the_interface()
+    {
+        var change = Run("""
+            Get-LayoutChange @(
+              "40`t10`tsrc/ui/src/widgets/Media.tsx",
+              "5`t5`tsrc/ui/src/styles/app.css",
+              "30`t0`tsrc/ui/src/gridCapacity.ts",
+              "300`t0`tsrc/ui/src/widgets/Media.test.tsx",
+              "200`t0`tsrc/ui/src/locales/en.ts",
+              "90`t0`tsrc/ui/src/onboarding/newsTour.ts",
+              "90`t0`tsrc/ui/src/onboarding/whatsNew.ts",
+              "50`t0`tsrc/ui/src/bridge.ts",
+              "-`t-`tsrc/ui/src/assets/art.tsx")
+            """);
+        Assert.Equal(4, change["files"]!.GetValue<int>());
+        Assert.Equal(90, change["lines"]!.GetValue<int>());
+        Assert.False(change["visible"]!.GetValue<bool>());
+        Assert.True(Run("(Get-LayoutChange @(1..8 | ForEach-Object { \"1`t0`tsrc/ui/src/w$_.tsx\" })).visible").GetValue<bool>());
+        Assert.True(Run("(Get-LayoutChange @(\"60`t40`tsrc/ui/src/shell/Dock.tsx\")).visible").GetValue<bool>());
+    }
+
+    [Fact]
+    public void A_visible_change_without_a_tour_stops_unless_a_reason_is_given()
+    {
+        const string visible = "([pscustomobject]@{ files = 9; lines = 240; visible = $true })";
+        var missing = Run($"Test-ReleaseTour '0.26.0' {visible} @('0.25.0', '0.25.1') '' 'v0.25.2'");
+        Assert.False(missing["ok"]!.GetValue<bool>());
+        Assert.Contains("newsTour.ts", missing["message"]!.GetValue<string>());
+        Assert.Contains("-NoTour", missing["message"]!.GetValue<string>());
+        Assert.Contains("v0.25.2", missing["message"]!.GetValue<string>());
+        var reason = Run($"Test-ReleaseTour '0.26.0' {visible} @('0.25.0') 'only colour fixes, nothing to find' 'v0.25.2'");
+        Assert.True(reason["ok"]!.GetValue<bool>());
+        Assert.Contains("only colour fixes", reason["message"]!.GetValue<string>());
+        // A patch release reuses the tour of its minor version; a small change needs none.
+        Assert.True(Run($"(Test-ReleaseTour '0.26.1' {visible} @('0.26.0') '' 'v0.26.0').ok").GetValue<bool>());
+        Assert.True(Run("(Test-ReleaseTour '0.27.0' ([pscustomobject]@{ files = 2; lines = 30; visible = $false }) @() '' 'v0.26.0').ok").GetValue<bool>());
+    }
+
+    [Fact]
+    public void Prepare_release_checks_the_tour_before_it_changes_anything()
+    {
+        var script = Repository.Read("scripts/release/Prepare-Release.ps1");
+        var check = script.IndexOf("Test-ReleaseTour $Version", StringComparison.Ordinal);
+        Assert.True(check > 0, "Prepare-Release.ps1 runs Test-ReleaseTour");
+        Assert.True(check < script.IndexOf("Step \"1/5 Version", StringComparison.Ordinal), "the tour check comes before the version is set");
+        Assert.Contains("[string]$NoTour", script);
+        Assert.Contains(".no-tour.txt", script);
+    }
+
+    private static JsonNode Run(string expression) => RunOrNull(expression) ?? throw new Xunit.Sdk.XunitException($"no result: {expression}");
+
+    private static JsonNode? RunOrNull(string expression)
+    {
+        var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+            $"$ErrorActionPreference = 'Stop'; . '{Checks}'; ConvertTo-Json -Compress -Depth 4 -InputObject ({expression})" }) start.ArgumentList.Add(arg);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+        Assert.True(process.WaitForExit(30_000), "PowerShell did not finish");
+        Assert.True(process.ExitCode == 0, errors.Result);
+        var text = output.Result.Trim();
+        return text.Length == 0 || text == "null" ? null : JsonNode.Parse(text);
+    }
+}

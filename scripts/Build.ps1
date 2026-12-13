@@ -8,7 +8,9 @@
 #                See docs/security/CODE_SIGNING.md.
 #   -AllowUnsigned  builds an unsigned installer although scripts/release/code-signing.json requires signed releases
 #                (only for CI checks without signing credentials; such files are never published)
-param([switch]$Installer, [switch]$TestBuild, [switch]$Sign, [switch]$SkipUi, [switch]$AllowUnsigned)
+#   -DryRun      the same build and checks, but into artifacts/dry-run/release/<version> and without the update
+#                signature (trial runs of the release gate: nothing a release or the updater can use)
+param([switch]$Installer, [switch]$TestBuild, [switch]$Sign, [switch]$SkipUi, [switch]$AllowUnsigned, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Push-Location -LiteralPath $projectRoot
@@ -126,7 +128,7 @@ try {
 
         # 3. Release folder: setup, engine (silent/IT installs and the in-app updater), checksums. No portable ZIP: the
         #    setup installs just for the user without administrator rights, and only installed copies update themselves.
-        $release = Join-Path $projectRoot "artifacts/release/$version$suffix"
+        $release = Join-Path $projectRoot "artifacts/$(if ($DryRun) { 'dry-run/release' } else { 'release' })/$version$suffix"
         if (Test-Path $release) { Remove-Item -Recurse -Force $release }
         New-Item -ItemType Directory -Force $release | Out-Null
         $setup = Join-Path $release "EmberDeck-Setup-$version$suffix.exe"
@@ -152,7 +154,8 @@ try {
         [IO.File]::WriteAllLines((Join-Path $release 'SHA256SUMS.txt'), $sums, (New-Object Text.UTF8Encoding($false)))
         # Update signature (in-app updater): signed with the release key kept on this PC (.security-local). Without the
         # key (CI, other PCs) the build still works; Publish-Release.ps1 refuses a release without a valid signature.
-        if (-not $TestBuild -and (Test-Path (Join-Path $projectRoot '.security-local/update-signing-key.bin'))) {
+        if ($DryRun) { Write-Host 'Trockenlauf: keine Update-Signatur (der Schlüssel signiert nur echte Releases).' }
+        elseif (-not $TestBuild -and (Test-Path (Join-Path $projectRoot '.security-local/update-signing-key.bin'))) {
             & (Join-Path $PSScriptRoot 'release/UpdateSigningKey.ps1') -Sign $release
             if ($LASTEXITCODE) { throw 'Update-Signatur fehlgeschlagen.' }
         } elseif (-not $TestBuild) { Write-Warning 'Kein Update-Signaturschlüssel auf diesem PC: SHA256SUMS.txt.sig fehlt (Veröffentlichen verlangt sie).' }

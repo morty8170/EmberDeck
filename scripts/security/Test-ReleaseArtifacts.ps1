@@ -21,6 +21,22 @@ try {
     $tools = Join-Path $Root '.tools/security'
     foreach ($t in 'gitleaks.exe', 'trufflehog.exe') { if (-not (Test-Path (Join-Path $tools $t))) { throw "Pflichtwerkzeug fehlt: $t (scripts/security/Install-SecurityTools.ps1)" } }
     $pub = (Resolve-Path $Publish).Path
+    # The two slow parts run in the background beside the rest (same checks, about 20 s less): the binary privacy scan
+    # of each setup (two files of about 90 MB) and reading the Authenticode signature of every program file.
+    $privacyScript = Join-Path $PSScriptRoot 'Test-Privacy.ps1'
+    $setupJobs = @(if ($Release -and (Test-Path $Release)) {
+        foreach ($setup in Get-ChildItem $Release -Filter '*.exe') { Start-Job -ScriptBlock { param($script, $path) & $script -Paths $path -Binary } -ArgumentList $privacyScript, $setup.FullName }
+    })
+    $binaryPaths = @(Get-ChildItem $pub -Recurse -File -Include *.exe, *.dll | ForEach-Object FullName)
+    if ($CpuPublish) { $binaryPaths += @(Get-ChildItem (Resolve-Path $CpuPublish).Path -Recurse -File -Include *.exe, *.dll | ForEach-Object FullName) }
+    if ($Release -and (Test-Path $Release)) { $binaryPaths += @(Get-ChildItem $Release -File -Filter *.exe | ForEach-Object FullName) }
+    $signatureJob = Start-Job -ScriptBlock {
+        param($paths)
+        foreach ($p in $paths) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $p
+            [pscustomobject]@{ name = Split-Path $p -Leaf; status = "$($sig.Status)"; timestamped = [bool]$sig.TimeStamperCertificate; subject = "$($sig.SignerCertificate.Subject)"; thumbprint = "$($sig.SignerCertificate.Thumbprint)" }
+        }
+    } -ArgumentList (, $binaryPaths)
 
     # 1. Allowlist: everything that may be in the program folder. Anything else fails the check.
     $allowed = @(
@@ -55,9 +71,7 @@ try {
         # Release folder: exactly the published deliverables, nothing else.
         $releaseAllowed = '^EmberDeck-Setup-\d+\.\d+\.\d+(-test)?(-silent)?\.exe$', '^EmberDeck-\d+\.\d+\.\d+(-test)?(-cpu-sensor)?-sbom\.cdx\.json$', '^CHANGELOG\.md$', '^SHA256SUMS\.txt$', '^SHA256SUMS\.txt\.sig$'
         foreach ($f in Get-ChildItem $Release -Recurse -File) { if (-not ($releaseAllowed | Where-Object { $f.Name -match $_ }) -or $f.DirectoryName -ne (Resolve-Path $Release).Path) { $problems.Add("Nicht erlaubte Datei im Release-Ordner: $($f.Name)") } }
-        $setups = Get-ChildItem $Release -Filter '*.exe'
-        $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ($setups.FullName) -Binary
-        foreach ($p in $privacy) { $problems.Add("Persönliche Kennung in Setup: $(Split-Path $p.file -Leaf) ($($p.rule), $($p.masked))") }
+        # The setups' binary privacy scan runs in the background (collected below).
         $texts = Get-ChildItem $Release -File | Where-Object Extension -in '.json', '.md', '.txt'
         $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ($texts.FullName)
         foreach ($p in $privacy) { $problems.Add("Persönliche Kennung in Release-Datei: $(Split-Path $p.file -Leaf) ($($p.rule), $($p.masked))") }
@@ -91,20 +105,26 @@ try {
     }
     # 6. Code signing (Authenticode). Smart App Control checks every EXE and DLL Windows loads, so with a certificate
     #    all of them must be signed and timestamped (Microsoft's runtime files already are).
-    $binaries = @(Get-ChildItem $pub -Recurse -File -Include *.exe, *.dll)
-    if ($CpuPublish) { $binaries += @(Get-ChildItem (Resolve-Path $CpuPublish).Path -Recurse -File -Include *.exe, *.dll) }
-    if ($Release) { $binaries += @(Get-ChildItem $Release -File -Filter *.exe) }
+    $signatures = @(Receive-Job (Wait-Job $signatureJob)); Remove-Job $signatureJob -Force
+    # Every program file must have an answer; a missing one (crashed job) is a failure, never a pass.
+    if ($signatures.Count -ne $binaryPaths.Count) { $problems.Add("Code-Signatur: $($signatures.Count) von $($binaryPaths.Count) Programmdateien geprüft") }
     $unsigned = 0
-    foreach ($b in $binaries) {
-        $sig = Get-AuthenticodeSignature -LiteralPath $b.FullName
-        if ($sig.Status -eq 'NotSigned') { $unsigned++; if ($ExpectSigned) { $problems.Add("Nicht signiert: $($b.Name)") }; continue }
+    foreach ($sig in $signatures) {
+        if ($sig.status -eq 'NotSigned') { $unsigned++; if ($ExpectSigned) { $problems.Add("Nicht signiert: $($sig.name)") }; continue }
         if (-not $ExpectSigned) { continue }
-        if ($sig.Status -ne 'Valid') { $problems.Add("Signatur ungültig ($($sig.Status)): $($b.Name)"); continue }
-        if (-not $sig.TimeStamperCertificate) { $problems.Add("Signatur ohne Zeitstempel: $($b.Name)") }
-        $ours = $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation|CN=\.NET'
-        if ($ours -and $SignThumbprint -and $sig.SignerCertificate.Thumbprint -ne $SignThumbprint.Replace(' ', '').ToUpperInvariant()) { $problems.Add("Mit fremdem Zertifikat signiert: $($b.Name)") }
+        if ($sig.status -ne 'Valid') { $problems.Add("Signatur ungültig ($($sig.status)): $($sig.name)"); continue }
+        if (-not $sig.timestamped) { $problems.Add("Signatur ohne Zeitstempel: $($sig.name)") }
+        $ours = $sig.subject -notmatch 'O=Microsoft Corporation|CN=\.NET'
+        if ($ours -and $SignThumbprint -and $sig.thumbprint -ne $SignThumbprint.Replace(' ', '').ToUpperInvariant()) { $problems.Add("Mit fremdem Zertifikat signiert: $($sig.name)") }
     }
-    if (-not $ExpectSigned) { Write-Host "INFO  Code-Signatur: $unsigned von $($binaries.Count) Programmdateien unsigniert (Signierung ist nicht eingeschaltet)" -ForegroundColor DarkGray }
+    if (-not $ExpectSigned) { Write-Host "INFO  Code-Signatur: $unsigned von $($binaryPaths.Count) Programmdateien unsigniert (Signierung ist nicht eingeschaltet)" -ForegroundColor DarkGray }
+    # The setups' binary privacy scan (background, one job per setup).
+    foreach ($job in $setupJobs) {
+        $null = Wait-Job $job
+        if ($job.State -ne 'Completed') { $problems.Add("Datenschutzprüfung eines Setups abgebrochen ($($job.State))") }
+        foreach ($p in @(Receive-Job $job)) { $problems.Add("Persönliche Kennung in Setup: $(Split-Path $p.file -Leaf) ($($p.rule), $($p.masked))") }
+        Remove-Job $job -Force
+    }
 } catch { $problems.Add("Prüfung abgebrochen: $($_.Exception.Message)") }
 finally { Pop-Location }
 

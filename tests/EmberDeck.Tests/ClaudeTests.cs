@@ -252,14 +252,16 @@ public sealed class ClaudeTests : IDisposable
         Assert.Single(notifications.Read());
         Assert.Equal("", await RunScript("Claude-Observe.ps1", ["-PipeName", "missing-" + pipe], payload.ToJsonString()));
     }
-    [Fact]
+    [ProcessPolicyFact]
     public async Task HookRunsUnderWindowsDefaultPolicyAndHeadlessHooksFailClosed()
     {
         var hook = Path.Combine(AppContext.BaseDirectory, "scripts", "Claude-Hook.ps1");
         var missing = "missing-" + Guid.NewGuid().ToString("N");
         var preToolUse = Payload("PreToolUse").ToJsonString();
-        // Process-wide "Restricted" (Windows' default on client editions) blocks a plain -File call ...
-        var (blockedExit, _) = await RunPowerShell(["-NoLogo", "-NoProfile", "-File", hook, "-PipeName", missing], preToolUse, restricted: true);
+        // Process-wide "Restricted" (Windows' default on client editions) blocks a plain -File call ... (no input: the
+        // blocked PowerShell ends before it would read any, and writing into its closed pipe would fail the test itself,
+        // as seen on the GitHub runner where PowerShell starts and stops faster)
+        var (blockedExit, _) = await RunPowerShell(["-NoLogo", "-NoProfile", "-File", hook, "-PipeName", missing], null, restricted: true);
         Assert.NotEqual(0, blockedExit);
         // ... EmberDeck's hook arguments still run, and a headless session gets "deny" without EmberDeck.
         var (exit, output) = await RunPowerShell(ClaudeAdapter.HookArguments(hook, missing, failClosed: true), preToolUse, restricted: true);
@@ -294,15 +296,15 @@ public sealed class ClaudeTests : IDisposable
         await Configure(path, true);
         Assert.DoesNotContain("powershell", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
     }
-    private static async Task<(int Exit, string Output)> RunPowerShell(string[] args, string input, bool restricted)
+    private static async Task<(int Exit, string Output)> RunPowerShell(string[] args, string? input, bool restricted)
     {
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8 };
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        // Process scope outranks the machine and user settings (only Group Policy is stronger).
+        // Process scope outranks the machine and user settings (only Group Policy is stronger, see ProcessPolicyFact).
         if (restricted) start.Environment["PSExecutionPolicyPreference"] = "Restricted";
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
-        await process.StandardInput.WriteAsync(input);
+        if (input != null) await process.StandardInput.WriteAsync(input);
         process.StandardInput.Close();
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
         await errors;

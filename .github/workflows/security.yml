@@ -27,11 +27,34 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git . --config .gitleaks.toml --log-opts="--all" --redact --no-banner --exit-code 1
-      - name: TruffleHog (pushed commits, no verification)
-        # The action adds --fail itself (a second --fail aborts the scan); gitleaks above covers the full history.
-        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
-        with:
-          extra_args: --no-verification
+      - name: TruffleHog (pinned, SHA-256 checked)
+        # The release binary instead of the TruffleHog action: the action runs its Docker image tagged "latest", and it
+        # cannot leave out reviewed false positives. Same version as scripts/security/Install-SecurityTools.ps1.
+        run: |
+          curl -sSfL -o trufflehog.tar.gz https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_amd64.tar.gz
+          echo "b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69  trufflehog.tar.gz" | sha256sum -c -
+          tar -xzf trufflehog.tar.gz trufflehog
+      - name: TruffleHog (pushed commits, no verification, reviewed exceptions)
+        # Pushes: the pushed commits; pull requests: the commits of the pull request; weekly and by hand: every branch
+        # and the whole history (gitleaks above covers the full history on every run). The reviewed false positives
+        # (artificial test addresses) are listed once in scripts/security/trufflehog-exceptions.json; the local gate
+        # uses the same list through the same script. Event values reach the script only as environment variables.
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $since = ''; $branch = ''
+          if ($env:EVENT_NAME -eq 'push') { $since = $env:PUSH_BEFORE; $branch = $env:PUSH_AFTER }
+          elseif ($env:EVENT_NAME -eq 'pull_request') { $since = $env:PR_BASE; $branch = $env:PR_HEAD }
+          # A new branch or tag (before = 000...) or a base that is not in the clone: the whole history of the commit.
+          if ($since -match '^0+$') { $since = '' }
+          if ($since) { git cat-file -e "$since^{commit}" 2>$null; if ($LASTEXITCODE) { $since = '' } }
+          ./scripts/security/Invoke-TruffleHog.ps1 -Executable ./trufflehog -Since $since -Branch $branch
+          exit $LASTEXITCODE
   privacy:
     # Same rules as the local hooks: forbidden file names (keys, profiles, tokens, logs) and personal data
     # (user paths, e-mail addresses) in every tracked file. Local identifiers (.security-local) stay local.
