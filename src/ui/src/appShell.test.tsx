@@ -26,6 +26,15 @@ vi.mock("./DeckContext", () => {
 });
 // The decoration clock steps real CSS animations, which happy-dom does not have.
 vi.mock("./decorThrottle", () => ({ startDecorThrottle: () => ({ setPaused: () => undefined, stop: () => undefined }) }));
+// The setup's file (loaded when first needed, lazyPart.tsx) arrives when the test lets it: its first moment is checked
+// before, the loaded setup after. A real load is asynchronous file work that could finish within the render on one run
+// and not on another (it did under parallel load), so the first moment is not left to that race.
+const setupFile = vi.hoisted(() => {
+  let release = () => undefined as void;
+  const ready = new Promise<void>((resolve) => { release = () => resolve(); });
+  return { ready, open: () => release() };
+});
+vi.mock("./onboarding/Setup", async (original) => { await setupFile.ready; return original(); });
 // happy-dom's inline style cannot be iterated (App clears old theme variables that way).
 const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterator]?: () => Iterator<string> };
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
@@ -143,6 +152,7 @@ describe("first-run setup", () => {
     expect(document.querySelector('.setup[role="dialog"]')?.getAttribute("aria-label")).toBe("Einrichtung von EmberDeck");
     expect(document.querySelector(".setup-pending.waiting")).not.toBeNull();
     expect(document.querySelector(".workspace")!.hasAttribute("inert")).toBe(true);
+    setupFile.open();
     for (let loads = partsLoading(); loads; loads = partsLoading()) await act(async () => { await loads; });
     expect(document.querySelector(".setup-pending")).toBeNull();
     expect(document.querySelector(".setup .setup-frame h1")?.textContent).toBeTruthy();
