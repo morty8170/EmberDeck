@@ -2,8 +2,8 @@ import { useSnapshotOf } from "../DeckContext";
 import { t } from "../i18n";
 import { num } from "../numberFormat";
 
-/** "Direkt von diesem PC" in Hilfe & Info: host memory and CPU time change with every update, so only this block
- * follows them (not the whole settings dialog). */
+/** "Direkt von diesem PC" in Problem melden → Systemübersicht (until 0.26 in Hilfe & Info): host memory and CPU time
+ * change with every update, so only this block follows them (not the whole settings dialog). */
 export function HostDiagnostics({ version }: { version: string }) {
   const snapshot = useSnapshotOf("claude", "codex", "haStatus", "monitors", "resources", "sensorError", "sensors");
   return (

@@ -1,8 +1,11 @@
 import { useDeckActions, useToastState } from "../DeckContext";
 import { t } from "../i18n";
+import { openReport } from "../report/launch";
 
 /** The short messages at the bottom (DeckContext toast, up to three, the same one with a counter); renders on its own
- * when a message comes or goes. */
+ * when a message comes or goes. An error of an action the person started (errorKey) offers "Bericht erstellen", which
+ * opens Einstellungen → Problem melden for that action; a message with its own button (e.g. "Details" after a start
+ * Windows blocked) keeps only that one, and plain notes get none. */
 export function ToastHost() {
   const { toasts } = useToastState();
   const { dismissToast } = useDeckActions();
@@ -10,9 +13,11 @@ export function ToastHost() {
   return (
     <div className="toast-stack" role="status">
       {toasts.map((item) => (
-        <div key={item.id} className={`toast glass ${item.action ? "with-action" : ""}`}>
+        <div key={item.id} className={`toast glass ${item.action || item.errorKey ? "with-action" : ""}`}>
           <span>{t(item.text)}{item.count > 1 && <small className="toast-count"> ×{item.count}</small>}</span>
-          {item.action && <button className="toast-action" onClick={() => { item.action!.run(); dismissToast(item.id); }}>{item.action.label}</button>}
+          {item.action ? <button className="toast-action" onClick={() => { item.action!.run(); dismissToast(item.id); }}>{item.action.label}</button>
+            : item.errorKey && <button className="toast-action" onClick={() => { openReport({ source: "toast", errorKey: item.errorKey }); dismissToast(item.id); }}>
+              {t("Bericht erstellen")}</button>}
         </div>
       ))}
     </div>

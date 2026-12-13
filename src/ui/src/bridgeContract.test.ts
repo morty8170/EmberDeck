@@ -72,6 +72,9 @@ const sent = texts.flatMap(({ file, src }) => [
 /** Host commands without a caller in the interface, each with its reason. */
 const hostOnly: Record<string, string> = {
   "codex.archive": "the host end-to-end tests (src/ui/e2e) archive their test sessions with it",
+  // 0.27: "Bericht kopieren" left Hilfe & Info; Problem melden copies its own summary (report.copySummary). The entry
+  // goes when the host drops the command.
+  "diagnostics.copy": "replaced in the interface by report.copySummary (Problem melden); still in the host's table",
 };
 
 describe("bridge commands between interface and host", () => {

@@ -1,6 +1,7 @@
 // The dialogs opened from the menu bar, a widget or an edge swipe: one at a time, chosen by `panel`. Each dialog reads
 // its own live data; this component only knows which one is open and what App has to do when a dialog asks for more
 // (another view, the layout editor, a page, an approval, quitting).
+import { useEffect } from "react";
 import { Activity, LayoutDashboard, Minimize2, Pencil, X, Zap } from "lucide-react";
 import { AgentCenter, AudioDialog, DiscordDialog, NotificationCenterDialog } from "../AgentDialogs";
 import { useDeckActions, useProfile } from "../DeckContext";
@@ -9,6 +10,7 @@ import { t } from "../i18n";
 import { mixerSelection } from "../mixer";
 import { MediaAppIcon } from "../NowPlaying";
 import { HelpPanel } from "../onboarding/HelpPanel";
+import { addBreadcrumb } from "../report/breadcrumbs";
 import { modeLabels, modes, type Mode, type Page } from "../types";
 import { MediaWidget, ShortcutsWidget } from "../widgets";
 import { HardwareDialog } from "./HardwareDialog";
@@ -44,6 +46,8 @@ export function PanelDialogs({
   const { run } = useDeckActions();
   const profile = useProfile();
   const close = () => onPanel(null);
+  // "Problem melden" remembers which dialog was opened (its id).
+  useEffect(() => { if (panel) addBreadcrumb("dialog", "open", panel); }, [panel]);
   return <>
     {panel === "views" && <Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={close}>
       <div className="view-choices">{modes.map((value) => {

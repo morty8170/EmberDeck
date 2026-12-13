@@ -39,6 +39,8 @@ import { detectLanguage, isLanguage, language as activeLanguage, locale, msg, se
 import { isAppControlMessage, openSecuritySettings } from "./security";
 import { pruneWidgetStorage } from "./widgetStorage";
 import { setAppRepository } from "./appRepository";
+import { addBreadcrumb } from "./report/breadcrumbs";
+import { errorKeyFor } from "./report/errorKey";
 
 // Language before the profile is there (splash, load errors): the last one used on this PC, else the Windows
 // language. Kept in localStorage only as a hint; the profile setting decides.
@@ -197,12 +199,14 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState("");
   const [initError, setInitError] = useState("");
   const lastSnapshot = useRef(0);
-  // An empty text clears all messages (as before 0.26, when there was only one).
-  const toast = useCallback((text: string, action?: ToastAction) => {
+  // An empty text clears all messages (as before 0.26, when there was only one). `errorKey` marks an error of an action
+  // the person started: the message offers "Bericht erstellen" (shell/ToastHost.tsx).
+  const showToast = useCallback((text: string, action?: ToastAction, errorKey?: string) => {
     if (!text) { setToasts([]); return; }
     const now = Date.now(), id = ++toastId.current;
-    setToasts((queue) => pushToast(activeToasts(queue, now), text, action ?? null, now, id));
+    setToasts((queue) => pushToast(activeToasts(queue, now), text, action ?? null, now, id, errorKey));
   }, []);
+  const toast = useCallback((text: string, action?: ToastAction) => showToast(text, action), [showToast]);
   const dismissToast = useCallback((id: number) => setToasts((queue) => queue.filter((item) => item.id !== id)), []);
   const run = useCallback(
     async (method: Command, args: unknown = {}, options?: RunOptions): Promise<unknown> => {
@@ -214,12 +218,16 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         // keeps its last values and says how old they are); an action the person started always answers.
         if (options?.quiet) return undefined;
         const text = error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
-        // Windows refused a start: one tap leads to what is blocked and what can be done.
-        toast(text, isAppControlMessage(text) ? { label: t("Details"), run: openSecuritySettings } : undefined);
+        // "Problem melden" remembers which action failed (the command's name, never the message).
+        addBreadcrumb("host", "failed", method);
+        // Windows refused a start: one tap leads to what is blocked and what can be done. Other errors offer a report,
+        // except in the browser preview, where every action fails because there is no host.
+        showToast(text, isAppControlMessage(text) ? { label: t("Details"), run: openSecuritySettings } : undefined,
+          nativeAvailable() ? errorKeyFor(method) : undefined);
         return undefined;
       }
     },
-    [toast],
+    [showToast],
   ) as Run;
   useEffect(() => {
     const cleanup = [
@@ -352,7 +360,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
           setSaving(msg("Gespeichert"));
         } catch (error) {
           setSaving(msg("Nicht gespeichert"));
-          if (!saveFailed.current) toast(profileErrorText(error instanceof Error ? error : new Error(msg("Speichern fehlgeschlagen."))));
+          if (!saveFailed.current) showToast(profileErrorText(error instanceof Error ? error : new Error(msg("Speichern fehlgeschlagen."))), undefined,
+            nativeAvailable() ? "profile.save" : undefined);
           saveFailed.current = true;
           retry = setTimeout(() => setSaveRetry((n) => n + 1), 30_000);
         }
@@ -360,7 +369,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       void save();
     }, 450);
     return () => { clearTimeout(timeout); clearTimeout(retry); };
-  }, [history.present, ready, toast, loadError, initError, saveRetry]);
+  }, [history.present, ready, showToast, loadError, initError, saveRetry]);
   useEffect(() => {
     if (!toasts.length) return;
     // Each message has its own time; the next one to run out is removed then.

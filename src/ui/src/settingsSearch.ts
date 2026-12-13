@@ -100,8 +100,12 @@ export const settingIndex: SettingEntry[] = [
   { tab: "security", label: msg("Intelligente App-Steuerung"), words: "Smart App Control SAC blockiert blocked Windows-Sicherheit Defender Schutz Anwendungssteuerung" },
   { tab: "security", label: msg("Code-Signatur"), words: "Signatur Zertifikat signiert signed certificate" },
   { tab: "security", label: msg("EmberDeck-Teile"), words: "blockiert startet nicht Dienst Deinstallation Update Kompatibilität" },
+  // "Problem melden" (0.27): report, detailed log and the system overview that used to be under Hilfe & Info.
+  { tab: "report", label: msg("Problem melden"), words: "Fehlerbericht Fehler melden Bericht Bug Diagnose Diagnosebericht Absturz abgestürzt Problem Discord Forum report crash error" },
+  { tab: "report", label: msg("Ausführliches Protokoll für die nächste Sitzung"), words: "Log Protokoll ausführlich Fehlersuche verbose debug logging" },
+  { tab: "report", label: msg("Systemübersicht"), words: "Diagnose System Version Installation Monitore Sensoren RAM Log Protokoll öffnen" },
   { tab: "help", label: msg("Updates"), words: "Update aktualisieren Version automatisch", keys: ["updateMode"] },
-  { tab: "help", label: msg("Hilfe & Info"), words: "Tour Einrichtung Diagnose Neuigkeiten Hilfe" },
+  { tab: "help", label: msg("Hilfe & Info"), words: "Tour Einrichtung Neuigkeiten Hilfe" },
   // Options of a single card (WidgetSettings.tsx, FeatureSettings.tsx): they stay with the card.
   { widget: "card", label: msg("Beschriftung"), words: "Titel Name Karte umbenennen Widget" },
   { widget: "card", label: msg("Titelzeile ausblenden"), words: "Titel Kopfzeile verstecken Karte Widget" },

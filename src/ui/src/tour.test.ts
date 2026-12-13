@@ -60,7 +60,7 @@ describe("0.25.1 repeats the 0.25 tour", () => {
     expect(hasNewsTour("0.25.2")).toBe(true);
     expect(newsTour(undefined, "0.25.2")!.steps.length).toBe(newsTour(undefined, "0.25.1")!.steps.length);
     expect(newsTour("0.25.1", "0.25.2")).toBeNull();
-    expect(hasNewsTour("0.27.0")).toBe(false); // a new minor version without a tour has none
+    expect(hasNewsTour("0.28.0")).toBe(false); // a new minor version without a tour has none
   });
   it("shows every step once when updating across several versions", () => {
     expect(newsVersions("0.24.0", "0.25.1")).toEqual(["0.25.0", "0.25.1"]);
@@ -84,7 +84,8 @@ describe("the 0.26 tour, offered by the next version (Discord bug thread: 0.26.0
   it("comes after an update from 0.26.0 or older to the next patch or minor version", () => {
     expect(titles("0.26.0", "0.26.1")).toEqual(tour026);
     expect(titles("0.25.2", "0.26.1")).toEqual(tour026); // 0.26.0 and 0.26.1 share the steps: each shown once
-    expect(titles("0.26.0", "0.27.0")).toEqual(tour026);
+    // Straight to 0.27: the 0.26 steps, then the one of 0.27, and "Später noch einmal" once at the end.
+    expect(titles("0.26.0", "0.27.0")).toEqual([...tour026.slice(0, -1), "Problem melden", "Später noch einmal"]);
     expect(newsTour("0.26.1", "0.26.2")).toBeNull(); // only once
   });
   it("stays in Hilfe & Info for 0.26.x", () => {
@@ -99,5 +100,19 @@ describe("the 0.26 tour, offered by the next version (Discord bug thread: 0.26.0
     expect(list.filter((title) => title === "Später noch einmal")).toHaveLength(1);
     expect(list.at(-1)).toBe("Später noch einmal");
     expect(list.at(-2)).toBe("EmberDeck vollständig entfernen");
+  });
+});
+
+describe("the 0.27 tour (the new section Problem melden)", () => {
+  const titles = (seen: string | undefined, current: string) => newsTour(seen, current)?.steps.map((s) => s.title) ?? [];
+  it("points at the section's entry in the settings and ends with Später noch einmal", () => {
+    const steps = newsTour("0.26.1", "0.27.0")!.steps;
+    expect(steps.map((s) => s.title)).toEqual(["Problem melden", "Später noch einmal"]);
+    expect(steps[0]).toMatchObject({ enter: "settings", target: '[data-tour="settings-tab-report"]' });
+  });
+  it("stays in Hilfe & Info for 0.27.x and comes only once", () => {
+    expect(hasNewsTour("0.27.2")).toBe(true);
+    expect(titles(undefined, "0.27.2")).toEqual(["Problem melden", "Später noch einmal"]);
+    expect(newsTour("0.27.0", "0.27.1")).toBeNull();
   });
 });

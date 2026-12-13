@@ -6,10 +6,13 @@ import { RootBoundary } from "./ErrorBoundary";
 import { call, nativeAvailable, setListenerErrorHandler } from "./bridge";
 import { createReporter } from "./errorReport";
 import { watchKeyboardFocus } from "./keyboardFocus";
+import { addBreadcrumb } from "./report/breadcrumbs";
 import "./styles/index";
 
 // Interface errors are written to the host's log ("ui.error", throttled); without the host only to the console.
+// "Problem melden" remembers only that one happened and its kind (render, error, promise, listener).
 const report = createReporter((entry) => {
+  addBreadcrumb("ui", "error", entry.kind);
   // A report that cannot be delivered cannot report itself either.
   if (nativeAvailable()) void call("ui.error", entry).catch(() => undefined);
   else console.error("EmberDeck", entry);
