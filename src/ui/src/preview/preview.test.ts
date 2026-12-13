@@ -213,7 +213,9 @@ describe("preview frame between panel and phone page", () => {
     const [profileEvent, snapshotEvent, scopesFrame] = replies();
     expect(scopesFrame).toEqual({ t: "scopes", scopes: ["system", "media"] });
     expect(profileEvent.event).toBe("profile");
-    expect((profileEvent.data as { deviceLayouts: DeviceLayout[] }).deviceLayouts.map((l) => l.id)).toEqual(["dl-tablet"]);
+    // Same shape as the host's device event (RemoteSession): the profile and the id of its layout.
+    expect((profileEvent.data as { profile: { deviceLayouts: DeviceLayout[] }; layout: string }).profile.deviceLayouts.map((l) => l.id)).toEqual(["dl-tablet"]);
+    expect((profileEvent.data as { layout: string }).layout).toBe("dl-tablet");
     expect(snapshotEvent.event).toBe("snapshot");
     expect((snapshotEvent.data as Partial<Snapshot>).media).toEqual({ title: "Testlied" });
     frame.posted.length = 0;

@@ -4,9 +4,12 @@
 // the shape the interface needs to draw anything is checked. The state of the agents arrives as status and counts.
 import type { Profile, Snapshot } from "../types";
 
-/** The profile as received, or null when it cannot be one (not an object, no Start pages, no settings). */
+/** The profile as received, or null when it cannot be one (not an object, no Start pages, no settings). The "profile"
+ * event carries it with the id of its layout ({ profile, layout }, RemoteSession and the preview); init carries it bare. */
 export function deviceProfile(value: unknown): Profile | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const wrapped = (value as { profile?: unknown; layouts?: unknown }).layouts === undefined ? (value as { profile?: unknown }).profile : undefined;
+  if (wrapped !== undefined) return deviceProfile(wrapped);
   const p = value as Partial<Profile>;
   const layouts = p.layouts as Partial<Profile["layouts"]> | undefined;
   if (!layouts || typeof layouts !== "object" || !Array.isArray(layouts.standard)) return null;

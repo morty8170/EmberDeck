@@ -7,6 +7,7 @@ import { useEditSession } from "./editSession";
 import { panelTarget, type LayoutTarget } from "./layoutTarget";
 import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
+import { DeviceModePage } from "./remote/DeviceViews";
 import { hostRole } from "./transport";
 import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
@@ -146,10 +147,11 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     : panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
   // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
   const session = useEditSession(editing, startTarget);
-  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
+  // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts). A device
+  // does both itself for every view (remote/Standby.tsx), so not twice here.
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
-  const shift = standbyShift(standbyTick, mode);
-  const dimmed = nightDim(standbyTick, mode);
+  const shift = device ? undefined : standbyShift(standbyTick, mode);
+  const dimmed = !device && nightDim(standbyTick, mode);
   // Background motion stepped at 24 frames per second, paused while gaming, in standby, with reduced motion, on
   // battery and without input (shell/useWallpaperPause.ts).
   const wallpaperPaused = useWallpaperPause(mode, gameRunning, profile.settings.reducedMotion);
@@ -312,7 +314,8 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
           onTouchEnd={pageSwipeHandlers.onTouchEnd}
           onClickCapture={pageSwipeHandlers.onClickCapture}
         >
-          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}><StableModePage mode={mode} onOpen={onOpenPanel} /></WidgetBoundary> : <>
+          {/* A device shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
+          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.

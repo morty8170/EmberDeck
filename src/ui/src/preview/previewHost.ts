@@ -155,7 +155,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       const before = config;
       config = next;
       if (!started || disposed) return;
-      if (next.profile !== before.profile || next.layoutId !== before.layoutId) post({ event: "profile", data: previewProfile(next.profile, next.layoutId) });
+      // Same shape as the host sends a device (RemoteSession: the projected profile and the id of its layout).
+      if (next.profile !== before.profile || next.layoutId !== before.layoutId) post({ event: "profile", data: { profile: previewProfile(next.profile, next.layoutId), layout: next.layoutId } });
       if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post({ t: "scopes", scopes: next.scopes }); }
     },
     dispose() {

@@ -14,7 +14,7 @@ import {
 import { flushSync } from "react-dom";
 import { call, nativeAvailable, onReconnectInit, subscribe } from "./bridge";
 import type { Command, CommandArgs, CommandResult, Exact, InitResult, OptionalArgsCommand, ResultOf } from "./commands";
-import { hostRole } from "./transport";
+import { getTransport, hostRole } from "./transport";
 import { deviceProfile, deviceSnapshot } from "./remote/deviceData";
 import { clearRefused, markRefused, refusalOf } from "./widgetContext";
 import { flushEvent } from "./exitFlush";
@@ -291,10 +291,18 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     };
     // Until the PC answers: asked again and again (the link may be down, the PC asleep); the screens around the
     // dashboard say what is going on (remote/ConnectionState.tsx). After a reconnect the bridge asks by itself.
+    // A pause between attempts ends early when the link opens, so the first init follows the connection at once.
+    const pause = (ms: number) => new Promise<void>((resolve) => {
+      let armed = false, off = () => undefined as void;
+      const done = () => { clearTimeout(timer); off(); resolve(); };
+      const timer = setTimeout(done, ms);
+      off = getTransport().onState((s) => { if (armed && s === "open") done(); }) as () => void;
+      armed = true;
+    });
     const loadDevice = async () => {
       for (let attempt = 0; active; attempt++) {
         try { applyDeviceInit(await call("init")); return; }
-        catch { await new Promise((resolve) => setTimeout(resolve, attempt < 3 ? 2000 : 10_000)); }
+        catch { await pause(attempt < 3 ? 2000 : 10_000); }
       }
     };
     if (device) {

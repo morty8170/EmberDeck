@@ -1,23 +1,33 @@
 /* Phone and tablet page (remote.html, remote/RemoteApp.tsx): the safe area of notched screens, the calm surfaces that
    stand in for widgets, the pairing screen, the connection state, standby and the device sheet. Content stays on calm
-   surfaces (DESIGN_SYSTEM.md); overlays are solid, no glass. Colours follow the theme like the global stylesheets. */
+   surfaces (DESIGN_SYSTEM.md); overlays are solid, no glass. Colours follow the theme like the global stylesheets.
+   Layers from the bottom: dashboard, banner and connection cards (--z-system), night dimming (+1), screen saver (+2),
+   "Identifizieren" (+3). */
 :root {
   /* Read by shell/useSwipes.ts (safeAreaInsets) for the rim and the edge zones. */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  /* The burn-in shift (Standby.tsx) moves the content by at most this much; the dashboard keeps that much room. */
+  --device-shift-room-x: 6px;
+  --device-shift-room-y: 4px;
 }
 html, body { height: 100%; background: #101114; overscroll-behavior: none; }
 body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 .remote-hold, .remote-standby { display: contents; }
 
-/* The dashboard inside the safe area; it shifts by a few pixels a minute against burn-in (Standby.tsx). */
-/* A narrow band at the top keeps the connection dot and chip off the cards. */
-.app[data-role="device"] { padding: calc(var(--safe-top) + 18px) var(--safe-right) var(--safe-bottom) var(--safe-left); }
-.app[data-role="device"] .workspace { translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
+/* The dashboard inside the safe area, with room for the burn-in shift on every side (it never pushes a card to the
+   edge); a narrow band at the top keeps the connection dot and chip off the cards. */
+.app[data-role="device"] {
+  padding: calc(var(--safe-top) + 18px) calc(var(--safe-right) + var(--device-shift-room-x))
+    calc(var(--safe-bottom) + var(--device-shift-room-y)) calc(var(--safe-left) + var(--device-shift-room-x));
+}
+.app[data-role="device"] .workspace { translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .3s; }
 .app[data-role="device"].reduce-motion .workspace { transition: none; }
 .app[data-role="device"] .page-dots { margin-bottom: 4px; }
+/* Old data while the link is checked or rebuilt ("Verbinde …"). */
+.remote-hold[data-stale] .app[data-role="device"] .workspace { opacity: .55; filter: saturate(.4); }
 
 /* A widget that stays on the PC or is not shared with this device: a calm surface, never an empty widget. */
 .remote-placeholder { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
@@ -31,8 +41,31 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-agent dd { margin: 0; font-size: calc(22px * var(--font-scale)); font-weight: 600; }
 .remote-agent[data-waiting] dl div:last-child dd { color: var(--accent); }
 .remote-discord { height: 100%; }
+/* Notes and lists on a device: readable, not editable. */
+.remote-readonly { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
+.grid-device-note { position: absolute; left: 50%; bottom: 6px; translate: -50% 0; z-index: 5; margin: 0; padding: 4px 12px; border-radius: 999px;
+  background: #000a; color: #c9ced8; font-size: calc(12px * var(--font-scale)); white-space: nowrap; pointer-events: none; }
 
-/* Connection: a small dot top right, the chip for an unencrypted link, and calm cards while the PC is away. */
+/* Half-width cards on a phone: the weather keeps its place, the music a small cover. */
+@container deck-widget (max-width: 200px) {
+  .app[data-role="device"] .widget .weather-now span { display: block; font-size: calc(12px * var(--font-scale)); line-height: 1.25; }
+}
+@container deck-widget (max-height: 240px) and (max-width: 229px) {
+  .app[data-role="device"] .media-player-small { grid-template-columns: 48px minmax(0, 1fr); column-gap: 10px; }
+  .app[data-role="device"] .media-player-small .media-art { display: grid; grid-column: 1; grid-row: 1; width: 48px; height: 48px; align-self: center; }
+  .app[data-role="device"] .media-player-small .media-title { grid-column: 2; grid-row: 1; }
+  .app[data-role="device"] .media-player-small .media-buttons { grid-column: 1 / -1; }
+}
+
+/* The automatic views on a device: cards of pseudo widgets (DeviceViews.tsx). */
+.device-view { height: 100%; display: grid; gap: var(--gap, 12px); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  grid-auto-rows: minmax(160px, 1fr); overflow: hidden; }
+.device-view-card { position: relative; display: flex; flex-direction: column; overflow: hidden; container-type: size; container-name: deck-widget; }
+.device-view-heading { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; }
+.device-view-card .mode-card-body { flex: 1; min-height: 0; }
+
+/* Connection: a small dot top right, the chip for an unencrypted link, "Verbinde …" over old data, and a calm card
+   while the PC is away (it takes part in the burn-in shift). */
 .remote-status { position: fixed; top: calc(var(--safe-top) + 2px); right: calc(var(--safe-right) + 10px); z-index: var(--z-banner);
   display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .remote-dot { width: 8px; height: 8px; border-radius: 50%; background: #4fbf7a; box-shadow: 0 0 0 2px #0006; }
@@ -40,9 +73,14 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-status[data-state="closed"] .remote-dot, .remote-status[data-state="unpaired"] .remote-dot { background: #8a8f9a; }
 .remote-status[data-state="outdated"] .remote-dot { background: var(--accent); }
 .remote-chip { padding: 0 7px; border-radius: 999px; background: #0008; color: #c9ced8; font-size: 10px; line-height: 14px; letter-spacing: .01em; }
+.remote-banner { position: fixed; top: calc(var(--safe-top) + 22px); left: 50%; translate: -50% 0; z-index: var(--z-system); margin: 0;
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #1b1c22; border: 1px solid #ffffff1f;
+  color: #e8eaef; font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 16px #0006; }
 .remote-overlay { position: fixed; inset: 0; z-index: var(--z-system); display: grid; place-items: center; padding: 24px; background: #101114; }
-.remote-overlay.over-dashboard { background: #101114d9; }
-.remote-card { max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; color: #f1f1f3; }
+.remote-overlay.over-dashboard { background: #0c0d10f2; }
+.remote-card { max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 26px 24px; border-radius: 22px;
+  background: #1b1c22; border: 1px solid #ffffff17; text-align: center; color: #f1f1f3; box-shadow: 0 12px 40px #0008;
+  translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
 .remote-card > svg { color: var(--accent); }
 .remote-card strong { font-size: calc(18px * var(--font-scale)); font-weight: 500; }
 .remote-card p { margin: 0; color: #a4a8b2; }
@@ -60,32 +98,37 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-pair .primary-button { justify-content: center; padding: 13px; font-size: 16px; }
 .remote-pair-qr, .remote-pair-problem, .remote-pair-error { display: flex; gap: 8px; align-items: flex-start; }
 .remote-pair-problem, .remote-pair-error { color: #f0b37e; }
-.remote-compare { font-size: 46px; font-weight: 600; letter-spacing: .12em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.remote-pair .remote-compare { max-width: none; font-size: 46px; font-weight: 600; letter-spacing: .12em; color: var(--accent); font-variant-numeric: tabular-nums; }
 .remote-guide ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; text-align: left; max-width: 360px; }
 .remote-guide li { display: flex; gap: 12px; align-items: center; color: #d8dce4; }
 .remote-guide li svg { flex-shrink: 0; color: var(--accent); }
 .remote-old-browser { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: #3a2618; color: #f6d2b3; text-align: left; }
 
-/* Standby: dimmed at night, the screen saver (a clock or black), "Identifizieren". */
-.remote-dim { position: fixed; inset: 0; z-index: var(--z-banner); background: #000; opacity: .45; pointer-events: none; }
-.remote-saver { position: fixed; inset: 0; z-index: var(--z-system); background: #000; display: grid; place-items: center; cursor: pointer; }
+/* Standby: dimmed at night, the screen saver (a clock or black), "Identifizieren". Pure black stays black in every
+   theme (OLED). */
+.remote-dim { position: fixed; inset: 0; z-index: calc(var(--z-system) + 1); background: #000 /* keep-color */; opacity: .45; pointer-events: none; }
+.remote-saver { position: fixed; inset: 0; z-index: calc(var(--z-system) + 2); background: #000 /* keep-color */; display: grid; place-items: center; cursor: pointer; }
 .remote-saver time { font-size: clamp(56px, 22vmin, 180px); font-weight: 300; color: #8d929c; font-variant-numeric: tabular-nums; transition: translate 2s ease-in-out; }
-.remote-identify { position: fixed; inset: 0; z-index: var(--z-system); display: flex; flex-direction: column; align-items: center; justify-content: center;
+.remote-identify { position: fixed; inset: 0; z-index: calc(var(--z-system) + 3); display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 18px; background: #101114f2; color: var(--accent); }
 .remote-identify strong { font-size: clamp(32px, 11vmin, 96px); font-weight: 600; color: #f6f6f8; text-align: center; padding: 0 20px; overflow-wrap: anywhere; }
 
-/* The device sheet (long press on the rim). */
+/* The device sheet (long press on the rim; the "Dieses Gerät" button appears only when reached with the keyboard). */
+.remote-sheet-open { position: fixed; top: calc(var(--safe-top) + 2px); left: calc(var(--safe-left) + 10px); z-index: var(--z-banner);
+  padding: 6px 12px; border-radius: 999px; background: #1b1c22; color: #f1f1f3; font-size: 13px; }
+.remote-sheet-open:not(:focus-visible) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .remote-sheet-backdrop { position: fixed; inset: 0; z-index: var(--z-dialog); background: #0009; display: flex; align-items: flex-end; justify-content: center; }
 .remote-sheet { width: min(100%, 560px); max-height: 85dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 18px;
   padding: 18px calc(var(--safe-right) + 18px) calc(var(--safe-bottom) + 18px) calc(var(--safe-left) + 18px);
   border-radius: 22px 22px 0 0; background: #1b1c22; color: #f1f1f3; box-shadow: 0 -8px 30px #0008; }
+.remote-sheet:focus { outline: none; }
 .remote-sheet header { display: flex; align-items: center; justify-content: space-between; }
 .remote-sheet h2 { margin: 0; font-size: 19px; font-weight: 500; }
 .remote-sheet h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: #a4a8b2; text-transform: none; }
+.remote-sheet h4 { margin: 12px 0 4px; font-size: 13px; font-weight: 500; color: #d8dce4; }
 .remote-sheet section { display: flex; flex-direction: column; }
 .remote-sheet-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .remote-sheet-choices button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.remote-sheet ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: #d8dce4; }
 .remote-keep-awake p { margin: 0; }
 .remote-forget p { margin: 0 0 8px; color: #d8dce4; }
 .remote-sheet-note { margin: 0; font-size: 12px; }

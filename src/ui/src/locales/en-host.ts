@@ -5,7 +5,7 @@
 export const enHost: Record<string, string> = {
   // Phone and tablet display (Services/Remote)
   "Nur am PC möglich.": "Only possible on the PC.",
-  "Für dieses Gerät nicht freigegeben.": "Not allowed for this device.",
+  "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",
   // Connection states
   "Nicht eingerichtet": "Not set up",
   "Nicht verbunden": "Not connected",

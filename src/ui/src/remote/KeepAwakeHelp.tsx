@@ -1,6 +1,7 @@
 // Keeping the phone's screen on. The Wake Lock API exists only in secure contexts (HTTPS, or 127.0.0.1 over USB); over
-// the home network's plain HTTP the page cannot do it itself (a known limit), so it explains the device's own settings.
-import { useEffect, useRef, useState } from "react";
+// the home network's plain HTTP the page cannot do it itself (a known limit), so it explains the device's own setting.
+// The lock lives with the page (RemoteApp.tsx), not with the device sheet: closing the sheet keeps the screen on.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Sun } from "lucide-react";
 import { t } from "../i18n";
 import type { Platform } from "./device";
@@ -11,45 +12,57 @@ type WakeLockNavigator = Navigator & { wakeLock?: { request(type: "screen"): Pro
 export const wakeLockAvailable = () =>
   typeof isSecureContext !== "undefined" && isSecureContext && typeof navigator !== "undefined" && !!(navigator as WakeLockNavigator).wakeLock;
 
-export function KeepAwakeHelp({ platform }: { platform: Platform }) {
+export interface WakeLock { available: boolean; held: boolean; toggle: () => void }
+
+/** The screen lock of this page: held until turned off; asked for again when the page comes back to the front (the
+ * browser lets go of it whenever the page is hidden). */
+export function useWakeLock(): WakeLock {
   const [held, setHeld] = useState(false);
   const sentinel = useRef<Sentinel | null>(null);
   const wanted = useRef(false);
-  const request = async () => {
+  const request = useCallback(async () => {
     try {
       const lock = await (navigator as WakeLockNavigator).wakeLock!.request("screen");
       sentinel.current = lock;
       setHeld(true);
       lock.addEventListener("release", () => { if (sentinel.current === lock) { sentinel.current = null; setHeld(false); } });
     } catch { setHeld(false); }
-  };
-  // The browser lets go of the lock when the page is hidden; it is asked again when the page is back.
+  }, []);
   useEffect(() => {
     const back = () => { if (wanted.current && document.visibilityState === "visible" && !sentinel.current) void request(); };
     document.addEventListener("visibilitychange", back);
     return () => {
-      document.removeEventListener("visibilitychange", back); wanted.current = false;
+      document.removeEventListener("visibilitychange", back);
+      wanted.current = false;
       // Already released by the browser (page hidden): nothing left to let go of.
       void sentinel.current?.release().catch(() => undefined);
     };
-  }, []);
-  if (wakeLockAvailable()) return <section className="remote-keep-awake">
-    <h3>{t("Bildschirm wach halten")}</h3>
-    <button className={held ? "secondary-button" : "primary-button"} aria-pressed={held} onClick={() => {
-      wanted.current = !held;
-      // A lock the browser already let go of cannot be released again; the button then shows the released state anyway.
-      if (held) void sentinel.current?.release().catch(() => undefined); else void request();
-    }}><Sun size={17} />{held ? t("Wach halten beenden") : t("Bildschirm wach halten")}</button>
+  }, [request]);
+  const toggle = useCallback(() => {
+    wanted.current = !sentinel.current;
+    // A lock the browser already let go of cannot be released again; the button then shows the released state anyway.
+    if (sentinel.current) void sentinel.current.release().catch(() => undefined); else void request();
+  }, [request]);
+  return { available: wakeLockAvailable(), held, toggle };
+}
+
+export function KeepAwakeHelp({ platform, wake }: { platform: Platform; wake: WakeLock }) {
+  if (wake.available) return <section className="remote-keep-awake">
+    <h3>{t("Bildschirm")}</h3>
+    <button className={wake.held ? "secondary-button" : "primary-button"} aria-pressed={wake.held} onClick={wake.toggle}>
+      <Sun size={17} />{wake.held ? t("Wach halten beenden") : t("Bildschirm wach halten")}</button>
   </section>;
+  const apple = platform === "iphone" || platform === "ipad";
   return <section className="remote-keep-awake">
     <h3>{t("Bildschirm wach halten")}</h3>
     <p className="muted">{t("Über das WLAN ohne HTTPS kann die Seite den Bildschirm nicht selbst wach halten. So geht es am Gerät:")}</p>
-    {platform === "iphone" || platform === "ipad" ? <ul>
-      <li>{t("Einstellungen → Anzeige & Helligkeit → Automatische Sperre: Nie.")}</li>
-      <li>{t("Oder „Geführter Zugriff“: Einstellungen → Bedienungshilfen → Geführter Zugriff, dann in EmberDeck dreimal die Seitentaste drücken.")}</li>
-    </ul> : platform === "android" ? <ul>
-      <li>{t("Entwickleroptionen → „Aktiv lassen“: Der Bildschirm bleibt beim Laden an.")}</li>
-      <li>{t("Oder „App fixieren“: Einstellungen → Sicherheit → App fixieren.")}</li>
-    </ul> : <ul><li>{t("In den Einstellungen des Geräts die automatische Bildschirmsperre ausschalten.")}</li></ul>}
+    <p>{apple ? t("Einstellungen → Anzeige & Helligkeit → Automatische Sperre: Nie.")
+      : platform === "android" ? t("Entwickleroptionen → „Aktiv lassen“: Der Bildschirm bleibt beim Laden an.")
+      : t("In den Einstellungen des Geräts die automatische Bildschirmsperre ausschalten.")}</p>
+    {(apple || platform === "android") && <>
+      <h4>{t("Zusätzlich: Gerät auf EmberDeck festhalten")}</h4>
+      <p className="muted">{apple ? t("„Geführter Zugriff“: Einstellungen → Bedienungshilfen → Geführter Zugriff, dann in EmberDeck dreimal die Seitentaste drücken. Der Bildschirm geht damit trotzdem aus.")
+        : t("„App fixieren“: Einstellungen → Sicherheit → App fixieren. Der Bildschirm geht damit trotzdem aus.")}</p>
+    </>}
   </section>;
 }

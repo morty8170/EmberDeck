@@ -18,11 +18,15 @@ const NAME_MAX = 40;
 /** The shape of the short code (four groups of four characters), the same in every language. */
 const codeShape = "XXXX-XXXX-XXXX-XXXX";
 
-export function PairScreen({ link, secret: qrSecret, device }: { link: RemoteLink; secret: string | null; device: DeviceInfo }) {
+export function PairScreen({ link, secret: qrSecret, device, onSecretUsed }: {
+  link: RemoteLink; secret: string | null; device: DeviceInfo;
+  /** The QR secret went to the PC: the page drops it (single-use; a new screen must not offer it again). */
+  onSecretUsed?: () => void;
+}) {
   const state = useLinkState();
   const [guideDone, setGuideDone] = useState(false);
   const [name, setName] = useState(() => defaultDeviceName(device) ?? t("Mein Gerät"));
-  // The QR secret is single-use: after a refused attempt only the short code remains.
+  // The QR secret is single-use: once sent, only the short code remains (for a refused or cancelled attempt).
   const [secret, setSecret] = useState(qrSecret);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -51,7 +55,7 @@ export function PairScreen({ link, secret: qrSecret, device }: { link: RemoteLin
       const bytes = decodeManualCode(code);
       if (!bytes) { setError(t("Der Code hat 16 Zeichen, zum Beispiel ABCD-EFGH-JKMN-PQRS.")); return; }
       pairSecret = b64u(bytes);
-    }
+    } else { setSecret(null); onSecretUsed?.(); }
     setError("");
     link.pair(pairSecret, shown);
   };

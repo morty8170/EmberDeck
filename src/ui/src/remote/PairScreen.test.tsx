@@ -14,8 +14,9 @@ function fakeLink(patch: Partial<LinkState> = {}) {
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
 }
 const android: DeviceInfo = { platform: "android", form: "phone", standalone: false };
+const used = vi.fn();
 const show = (link: ReturnType<typeof fakeLink>, secret: string | null, device = android) =>
-  render(<RemoteLinkContext.Provider value={link}><PairScreen link={link} secret={secret} device={device} /></RemoteLinkContext.Provider>);
+  render(<RemoteLinkContext.Provider value={link}><PairScreen link={link} secret={secret} device={device} onSecretUsed={used} /></RemoteLinkContext.Provider>);
 
 afterEach(() => cleanup());
 
@@ -40,12 +41,16 @@ describe("pairing screen", () => {
     expect(queryByRole("alert")?.textContent).toContain("16 Zeichen");
   });
 
-  it("uses the QR code's secret without asking for a code", async () => {
+  it("uses the QR code's secret once, without asking for a code", async () => {
     const link = fakeLink();
+    used.mockClear();
     await show(link, vector.secretS);
     expect(queryByRole("textbox", "Code vom PC")).toBeNull();
     await click(getByRole("button", "Koppeln"));
     expect(link.pair).toHaveBeenCalledWith(vector.secretS, "Android");
+    // Single-use: dropped at once, the next attempt needs the short code.
+    expect(used).toHaveBeenCalledTimes(1);
+    expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
   });
 
   it("shows the compare code while the PC asks, and can go back", async () => {
