@@ -56,6 +56,20 @@ export function installShim(demo: DemoBundle) {
     }
     return base;
   };
+  // "Handy & Tablet": the demo status with three paired devices. Every remote.* command is answered here (never
+  // forwarded), so the host's own server, firewall rule and device list stay untouched; the usage only changes what the
+  // page shows (device centre as the main view, settings). Changes are sent as the host does, as a "remote" event.
+  const remote = structuredClone(demo.remote) as any;
+  remote.devices.forEach((d: any) => { d.pairedAt = new Date(t0 - d.pairedDaysAgo * 86_400_000).toISOString(); d.lastSeen = new Date(t0 - d.seenMinutesAgo * 60_000).toISOString(); });
+  const remoteNow = () => {
+    const s = structuredClone(remote);
+    const on = s.usage !== "panel" && s.enabled;
+    s.listening = on; s.reason = on ? null : "off"; s.address = on ? s.address : null;
+    s.devices = s.devices.map(({ pairedDaysAgo: _p, seenMinutesAgo: _s, ...d }: any) => ({ ...d, connected: on && d.connected }));
+    delete s.demoPairing;
+    return s;
+  };
+  const remoteChanged = () => { const s = remoteNow(); setTimeout(() => emit({ event: "remote", data: structuredClone(s) }), 20); return s; };
   real.addEventListener("message", (e: MessageEvent) => {
     const m = e.data as Msg;
     // Every event the host pushes carries live data of this PC (snapshot, monitors, notifications, …): drop them all.
@@ -192,6 +206,29 @@ export function installShim(demo: DemoBundle) {
       case "sleep.resume": if (state.sleep?.paused != null) { state.sleep.endsAt = Date.now() + state.sleep.paused * 1000; state.sleep.paused = null; } return snapshot().sleepTimer ?? {};
       case "sleep.extend": if (state.sleep) state.sleep.endsAt += (args?.minutes ?? 10) * 60_000; return snapshot().sleepTimer ?? {};
       case "sleep.cancel": state.sleep = null; return {};
+      // "Handy & Tablet" (see remote above): demo answers in the shape of RemoteStatus.
+      case "remote.status": case "remote.adb.choose": return remoteNow();
+      case "remote.usage": if (["panel", "devices", "both"].includes(args?.usage)) remote.usage = args.usage; return remoteChanged();
+      case "remote.configure":
+        if (typeof args?.enabled === "boolean") remote.enabled = args.enabled;
+        if (typeof args?.startHidden === "boolean") remote.startHidden = args.startHidden;
+        if (typeof args?.port === "number") remote.port = args.port;
+        if (args && "interfaceId" in args) remote.interfaceId = args.interfaceId ?? null;
+        return remoteChanged();
+      case "remote.firewall": remote.firewall = args?.action === "remove" ? "missing" : "ok"; return remoteChanged();
+      case "remote.pair.start":
+        remote.pairing = { ...remote.demoPairing, expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() };
+        return remoteChanged();
+      case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
+      case "remote.device.set": {
+        const device = remote.devices.find((d: any) => d.id === args?.id);
+        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
+        return remoteChanged();
+      }
+      case "remote.device.identify": return true;
+      case "remote.device.remove": remote.devices = remote.devices.filter((d: any) => d.id !== args?.id); return remoteChanged();
+      case "remote.device.removeAll": remote.devices = []; return remoteChanged();
+      case "remote.usb": remote.usb.enabled = !!args?.enabled; return remoteChanged();
       default: return true;
     }
   };
@@ -224,4 +261,6 @@ export function installShim(demo: DemoBundle) {
   w.__showcaseSetMedia = (on: boolean) => { state.media = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Shows a copy without Home Assistant and Discord, or the fully connected demo again. */
   w.__showcaseSetFresh = (on: boolean) => { state.fresh = on; emit({ event: "snapshot", data: snapshot() }); };
+  /** Changes the demo "Handy & Tablet" status (for example the usage) and tells the page, as the host would. */
+  w.__showcaseSetRemote = (patch: Record<string, unknown>) => { Object.assign(remote, patch); remoteChanged(); };
 }

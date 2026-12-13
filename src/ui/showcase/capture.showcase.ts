@@ -1,7 +1,7 @@
 // Screenshots and clips of the real EmberDeck host for README and docs, with invented demo data (see shim.ts).
 // Run through scripts/showcase/Update-Showcase.ps1. Refuses to run against a host that uses the real profile, and
 // fails if any text from the host's own (real) data shows up in a captured view.
-import { test, expect, chromium, type Browser, type CDPSession, type Page } from "@playwright/test";
+import { test, expect, chromium, type Browser, type CDPSession, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -90,9 +90,20 @@ async function privateStrings(real: any): Promise<Guard[]> {
   });
 }
 
+/** Runs `read` in the page and in every frame inside it (the device centre's live preview is a frame of its own). A
+ *  frame that cannot be read fails the capture, unless it went away meanwhile. */
+async function inAllFrames<T>(read: () => T): Promise<T[]> {
+  const results: T[] = [];
+  for (const frame of page.frames()) {
+    try { results.push(await frame.evaluate(read)); }
+    catch (error) { if (!frame.isDetached()) throw error; }
+  }
+  return results;
+}
+
 async function assertNoPrivateText(name: string) {
-  const text = await page.evaluate(() => [document.body.innerText,
-    ...[...document.querySelectorAll("[title],[aria-label],img[alt]")].map((e) => `${e.getAttribute("title") ?? ""} ${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("alt") ?? ""}`)].join("\n"));
+  const text = (await inAllFrames(() => [document.body?.innerText ?? "",
+    ...[...document.querySelectorAll("[title],[aria-label],img[alt]")].map((e) => `${e.getAttribute("title") ?? ""} ${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("alt") ?? ""}`)].join("\n"))).join("\n");
   const hit = guard.find((g) => text.toLowerCase().includes(g.value.toLowerCase()));
   if (hit) throw new Error(`Capture "${name}" shows private text from the host (${hit.kind}: ${hit.value.slice(0, 2)}… ${hit.value.length} chars). Nothing was saved.`);
   const state = await page.evaluate(() => (window as any).__showcase);
@@ -105,8 +116,8 @@ const leftovers = new Map<string, Set<string>>();
 const germanWords = /\b(und|nicht|oder|mit|für|kein|keine|wird|werden|ist|sind|noch|jetzt|hier|alle|neu|einen?|der|die|das|den|dem|zum|zur|bei|von|vom|auf|unter|über|Seite|Einstellungen|öffnen|wählen|löschen|hinzufügen|Ansicht|Verbunden|Bereit|Läuft|Wetter|Mitteilungen|Uhr|Lautstärke|Spiele|Leistung)\b/;
 async function collectGerman(name: string) {
   if (lang !== "en") return;
-  const lines = await page.evaluate(() => [...document.body.innerText.split("\n"),
-    ...[...document.querySelectorAll("[title],[aria-label],img[alt],[placeholder]")].flatMap((e) => ["title", "aria-label", "alt", "placeholder"].map((a) => e.getAttribute(a) ?? ""))]);
+  const lines = (await inAllFrames(() => [...(document.body?.innerText ?? "").split("\n"),
+    ...[...document.querySelectorAll("[title],[aria-label],img[alt],[placeholder]")].flatMap((e) => ["title", "aria-label", "alt", "placeholder"].map((a) => e.getAttribute(a) ?? ""))])).flat();
   for (const line of lines.map((l) => l.trim()).filter(Boolean)) {
     if (!/[äöüÄÖÜß]/.test(line) && !germanWords.test(line)) continue;
     // Demo content that is German on purpose (host status texts are translated; names are not).
@@ -126,6 +137,19 @@ async function shot(name: string) {
   await collectGerman(name);
   await fs.mkdir(path.join(out, "shots"), { recursive: true });
   await page.screenshot({ path: path.join(out, "shots", `${name}.png`), animations: "allow" });
+}
+/** Screenshot of one element only (the drawn phone or tablet of the live preview), with the same checks. Taken over
+ *  DevTools at the device scale set in viewport() (twice its CSS size): a single device is much smaller than the
+ *  window, and Optimize-Media.ps1 never enlarges. */
+async function shotOf(name: string, target: Locator) {
+  await page.waitForTimeout(250);
+  await assertNoPrivateText(name);
+  await collectGerman(name);
+  const box = await target.boundingBox();
+  if (!box) throw new Error(`Capture "${name}": the element is not on screen.`);
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 } });
+  await fs.mkdir(path.join(out, "shots"), { recursive: true });
+  await fs.writeFile(path.join(out, "shots", `${name}.png`), Buffer.from(data, "base64"));
 }
 
 /** Records the view while `action` runs: frames + timestamps for ffmpeg (Update-Showcase.ps1 encodes GIF/MP4). */
@@ -267,15 +291,22 @@ test.afterAll(async () => { await browser?.close(); });
 const views: [string, string][] = [["Start", "overview"], ["Gaming", "gaming"], ["Medien", "media"], ["Development", "development"], ["Discord Stream", "discord"], ["Standby", "standby"]];
 
 test("first-run setup", async () => {
-  test.skip(!wanted("setup"), "not selected");
+  test.skip(!wanted("setup") && !wanted("setup-usage"), "not selected");
+  // "-Only setup" takes every setup picture, "-Only setup-usage" only the usage step.
+  const all = wanted("setup");
   await expect(page.locator(".setup")).toBeVisible({ timeout: 30_000 });
   // The language comes first on the welcome step; the host starts in the Windows language.
   await page.getByRole("radio", { name: lang === "en" ? "English" : "Deutsch", exact: true }).click();
   await expect(page.getByRole("heading", { name: t("Willkommen bei EmberDeck") })).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(1200);
-  await shot("setup-welcome");
+  if (all) await shot("setup-welcome");
   await page.getByRole("button", { name: exact("Selbst einrichten") }).click();
-  // The panel's way: the usage step comes first (with one monitor it preselects phones and tablets).
+  // The usage step comes first (with one monitor it preselects phones and tablets): its picture with "Handy & Tablet"
+  // marked, then the panel's way.
+  await page.getByRole("radio", { name: new RegExp(`^${t("Handy & Tablet")}`) }).click();
+  await page.waitForTimeout(700);
+  await shot("setup-usage");
+  if (!all) return;
   await page.getByRole("radio", { name: new RegExp(`^${t("Zweiter Bildschirm")}`) }).click();
   await page.locator(".setup-next").click();
   if (await page.locator(".display-step").count()) { await page.waitForTimeout(800); await shot("setup-display"); await page.locator(".setup-next").click(); }
@@ -367,6 +398,63 @@ test("report", async () => {
   await page.waitForTimeout(700);
   await shot("settings-report-preview");
   await closeDialogs();
+});
+
+// Phone and tablet (optional "Handy & Tablet"): the settings area with the pairing, the device centre and the phone page
+// itself in its live preview. The status, the three paired devices (neutral demo names), the documentation address
+// 192.0.2.10 and the QR code come from the shim's demo (demo-data.ts: demoRemote); the host's own server stays off.
+const remoteScenes = ["remote-settings", "device-center", "phone-portrait", "tablet-landscape"];
+test("phone and tablet", async () => {
+  test.skip(!remoteScenes.some(wanted), "not selected");
+  const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+  /** The live preview has started and drawn (PreviewFrame drops data-loading), and its graphs have a few values again
+   *  (a new size gives the page a new raster). */
+  const previewReady = async () => {
+    await expect(page.locator(".preview-device").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
+    await page.waitForTimeout(12_000);
+  };
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(5000);
+  if (wanted("remote-settings")) {
+    // "Beides": the panel stays as it is and the server runs; the settings show the address, the devices and the rule.
+    await setRemote({ usage: "both" });
+    await openSettings("remote");
+    await expect(page.locator(".remote-address")).toBeVisible({ timeout: 20_000 });
+    // From the status line down, so the paired devices are in the picture too (the switch above stays one line away).
+    await page.locator(".remote-status-row").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(900);
+    await shot("remote-settings");
+    // "Gerät koppeln": the QR code with its time, the address and the code for the iPhone's Home Screen app.
+    await page.getByRole("button", { name: t("Gerät koppeln"), exact: true }).first().click();
+    await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1200);
+    await shot("remote-settings-pair");
+    await closeDialogs();
+  }
+  if (wanted("device-center") || wanted("phone-portrait") || wanted("tablet-landscape")) {
+    // "Handy & Tablet" alone: the PC window is the device centre, with the first connected device chosen.
+    await setRemote({ usage: "devices" });
+    await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+    await previewReady();
+    if (wanted("device-center")) await shot("device-center");
+    // The phone page in its live preview, large enough that the drawing is not scaled down.
+    await viewport(1920, 1200);
+    if (wanted("phone-portrait")) {
+      await page.getByRole("radio", { name: /^iPhone,/ }).click();
+      await previewReady();
+      await shotOf("phone-portrait", page.locator(".preview-device").first());
+    }
+    if (wanted("tablet-landscape")) {
+      await page.getByRole("radio", { name: /^iPad,/ }).click();
+      await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+      await previewReady();
+      await shotOf("tablet-landscape", page.locator(".preview-device").first());
+    }
+    await viewport(1280, 720);
+  }
+  await setRemote({ usage: "panel" });
+  await page.waitForTimeout(1500);
 });
 
 test("customise", async () => {

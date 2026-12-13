@@ -78,6 +78,22 @@
 | ![The report preview: summary at the top with id, version, area, suspected cause and system, then save, copy and the Discord forum](media/settings-report-preview.webp) | |
 | The report preview, exactly the text of the file | |
 
+## Phone and tablet (optional)
+
+The phone and tablet pictures show the optional [phone and tablet display](phone-and-tablet.md) with invented devices
+(Demo-iPhone, Demo-iPad, Demo-Pixel) and the documentation address `192.0.2.10`; the QR code and the short code are
+demo values that open nothing. The phone and the tablet are the device centre's live preview: the real phone page in a
+generic drawn frame (no brand), not a photo of a real device.
+
+| | |
+| --- | --- |
+| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
+| Phone, portrait (automatic layout like the PC; PC-only widgets say **Available on the PC**) | Tablet, landscape |
+| ![Device centre with three demo devices, the live preview in a neutral frame and the settings of the chosen device](media/device-center.webp) | ![Settings area Phone and tablet: ready, the address for the device's browser, Pair device and the paired devices](media/remote-settings.webp) |
+| The device centre (**Phone & tablet** alone: the PC window) | **Settings → Phone & tablet** |
+| ![Pairing dialog with QR code, time left, address and the short code for the iPhone's Home Screen app](media/remote-settings-pair.webp) | ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) |
+| **Pair device** (demo QR code and code) | The setup's first question |
+
 ## Clips
 
 Short videos (MP4, no sound) of the same flows as the animated pictures in the README:
