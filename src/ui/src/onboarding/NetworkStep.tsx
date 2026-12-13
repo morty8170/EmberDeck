@@ -16,7 +16,8 @@ export function remoteReasonText(status: RemoteStatus): string {
     case "off": return t("Handy & Tablet ist ausgeschaltet.");
     case "publicProfile": return t("Wartet auf ein privates Netzwerk.");
     case "addressChanged": return t("Die Adresse des PCs hat sich geändert; EmberDeck verbindet sich gleich neu.");
-    case "noFirewallRule": return t("Wartet auf die Firewall-Freigabe.");
+    // The firewall line above already says what is missing; this one only says what follows.
+    case "noFirewallRule": return t("Startet nach der Freigabe.");
     case "portInUse": return t("Port {port} ist schon belegt. Unter Einstellungen → Handy & Tablet lässt sich ein anderer wählen.", { port: status.port });
     case "portReserved": return t("Port {port} ist von Windows reserviert. Unter Einstellungen → Handy & Tablet lässt sich ein anderer wählen.", { port: status.port });
     case "noAddress": return t("Wartet auf eine Netzwerkverbindung.");
@@ -74,6 +75,6 @@ export function NetworkStep({ status, onStatus, beforeNext }: {
       {status.firewall === "missing" && <small className="muted">{t("Windows fragt dafür einmal nach Administratorrechten. Die Freigabe gilt nur für EmberDeck und nur im privaten Netzwerk.")}</small>}
       <button className="link-button" disabled={busy === "check"} onClick={() => void check()}>{t("Erneut prüfen")}</button>
     </div>
-    <p className="setup-note"><ShieldCheck size={18} />{t("Die Verbindung im WLAN ist unverschlüsselt: nur im eigenen Heimnetz nutzen. Ohne Cloud und ohne Konto.")}</p>
+    <p className="setup-note one-line"><ShieldCheck size={18} aria-hidden="true" /><span>{t("Die Verbindung im WLAN ist unverschlüsselt: nur im eigenen Heimnetz nutzen. Ohne Cloud und ohne Konto.")}</span></p>
   </div>;
 }

@@ -1,9 +1,10 @@
 // The menu bar at the bottom: the chosen entries (dialogs and PC actions), or the layout editor's tools while editing.
 // It reads the save state and the undo history itself, so App does not render for every save.
 import { useRef, useState } from "react";
-import { Activity, Bell, Bot, Check, Gamepad2, LayoutDashboard, Music2, Plus, Redo2, RotateCcw, Settings2, Trash2, Undo2, Volume2 } from "lucide-react";
+import { Activity, Bell, Bot, Check, Gamepad2, LayoutDashboard, Music2, Plus, QrCode, Redo2, RotateCcw, Settings2, Trash2, Undo2, Volume2 } from "lucide-react";
 import { useDeckActions, useHistory, useInbox, useSaving } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
+import { openPairing } from "../devices/openDeviceCenter";
 import { useDockIconsOnly } from "../dockFit";
 import { GlassSurface } from "../GlassSurface";
 import { t } from "../i18n";
@@ -11,8 +12,10 @@ import { powerActions } from "../PowerWidget";
 import { dockLabels, dockPowerItems } from "../types";
 import type { Panel } from "./panels";
 
-export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, onRemovePage, confirmRemove, session, onPower, pending }: {
+export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, onRemovePage, confirmRemove, session, onPower, pending, center = false }: {
   editing: boolean;
+  /** The window is the device centre (usage "devices"): "Gerät koppeln" and "Einstellungen" instead of the entries. */
+  center?: boolean;
   /** The dialog open now (its entry is marked as expanded). */
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -38,7 +41,7 @@ export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, on
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   // Names only while all of them fit (dockFit.ts).
   const dockRef = useRef<HTMLDivElement>(null);
-  const dockCompact = useDockIconsOnly(dockRef, `${editing}|${pageCount}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
+  const dockCompact = useDockIconsOnly(dockRef, `${editing}|${center}|${pageCount}|${profile.settings.dockItems.join()}|${profile.settings.language}|${profile.settings.fontScale}|${profile.settings.uiScale}`);
   return <GlassSurface ref={dockRef} className={`top-actions deck-dock glass-container${dockCompact ? " icons-only" : ""}`} role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
     {editing ? <>
       <span className={`save-status ${saving==="Nicht gespeichert"?"error":""}`}>{t(saving)}</span>
@@ -54,6 +57,12 @@ export function Dock({ editing, panel, onPanel, onDone, pageCount, onAddPage, on
         onClick={onRemovePage}>
         <Trash2 size={22}/><span>{confirmRemove?t("Wirklich?"):t("Löschen")}</span></button>}
       <button className="touch-action primary-action" aria-label={t("Fertig")} onClick={onDone}><Check size={23}/><span>{t("Fertig")}</span></button>
+    </> : center ? <>
+      <button className="touch-action" aria-label={t("Gerät koppeln")} onClick={openPairing}><QrCode size={23}/><span>{t("Gerät koppeln")}</span></button>
+      <button className="touch-action" aria-label={dockLabels.settings} aria-expanded={panel === "settings"} onClick={() => onPanel("settings")}>
+        <Settings2 size={23}/><span>{dockLabels.settings}</span>
+        {saving === "Nicht gespeichert" && <span className="badge save-failed" role="status" title={t("Nicht gespeichert")} aria-label={t("Nicht gespeichert")}>!</span>}
+      </button>
     </> : profile.settings.dockItems.map(item => {
       const icons = { views: LayoutDashboard, audio: Volume2, agents: Bot, notifications: Bell,
         settings: Settings2, media: Music2, discord: DiscordLogo, hardware: Activity, shortcuts: Gamepad2,

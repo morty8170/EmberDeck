@@ -12,7 +12,7 @@ import { usages, type Usage } from "../types";
 
 export const usageLabels: Record<Usage, [string, string, LucideIcon]> = {
   panel: [msg("Zweiter Bildschirm"), msg("Ein kleiner Monitor oder Touch-Panel neben dem PC."), Monitor],
-  devices: [msg("Handy oder Tablet"), msg("iPhone, iPad oder Android im selben WLAN. Kein zweiter Monitor nötig."), Smartphone],
+  devices: [msg("Handy & Tablet"), msg("iPhone, iPad oder Android im selben WLAN. Kein zweiter Monitor nötig."), Smartphone],
   both: [msg("Beides"), msg("Ein Bildschirm am PC und dazu Handy oder Tablet."), MonitorSmartphone],
 };
 

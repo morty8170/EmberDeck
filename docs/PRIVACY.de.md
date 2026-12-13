@@ -115,7 +115,7 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
 - **Wo es lauscht:** an einer privaten Adresse deines Netzes und einem Port (Standard `47823`), nur solange Windows das
   Netzwerk als **Privat** führt; sonst stoppt es binnen 5 Sekunden. Eine Windows-Firewall-Regel **EmberDeck Remote
   Display** erlaubt TCP-Port `47823` nur für das private Profil und das lokale Subnetz, nur für EmberDecks Programm.
-  EmberDeck legt sie nach deiner Bestätigung an (oder der Installer bei „für alle Benutzer“, wenn du Handy oder Tablet
+  EmberDeck legt sie nach deiner Bestätigung an (oder der Installer bei „für alle Benutzer“, wenn du „Handy & Tablet“
   gewählt hast).
 - **Keine Verschlüsselung:** Die Verbindung ist einfaches HTTP im Heimnetz. Kopplung und jeder Befehl sind signiert, aber
   den Inhalt, den das Handy zeigt, kann mitlesen, wer deinen WLAN-Verkehr lesen kann.

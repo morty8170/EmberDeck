@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDeckActions, useSnapshotStore } from "../DeckContext";
 import { locale, t } from "../i18n";
 import { newsTour } from "../onboarding/newsTour";
+import { remoteOfferDone } from "../onboarding/remoteOffer";
 import { showWhatsNew } from "../onboarding/state";
 import type { TourRun } from "../onboarding/Tour";
 import type { TourChapter } from "../onboarding/tourChapters";
@@ -67,28 +68,39 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave }: 
 /** Running the setup again (help): the profile as it is now is saved as a profile slot first and kept in memory, so
  * "Abbrechen" can restore it. If saving the slot fails, the setup does not open. `closeSettings` closes the settings.
  * The usage (panel, phones and tablets, both) lives on the PC, not in the profile: the re-run starts with the PC's and
- * "Abbrechen" gives it back if the setup changed it. Paired devices stay paired. */
+ * "Abbrechen" gives it back if the setup changed it. Paired devices stay paired. `remote` (the update card,
+ * onboarding/remoteOffer.ts): only the phone and tablet part, starting at the usage with `remote.usage` preselected; the
+ * card counts as answered, also in the backup, so "Abbrechen" does not bring it back. */
 export function useSetupRerun(profile: Profile, closeSettings: () => void) {
   const { run, update, replace, toast } = useDeckActions();
   const rerunBackup = useRef<Profile | null>(null);
   const rerunUsage = useRef<{ usage: Usage; enabled: boolean } | null>(null);
-  const start = async () => {
+  const start = async (remote?: { usage: Usage }) => {
     closeSettings();
     const backup = setupBackup(profile);
+    if (remote) backup.settings.onboarding = { ...backup.settings.onboarding, remoteOffer: remoteOfferDone(backup.settings.onboarding?.remoteOffer) };
     const saved = await run("profiles.create", { name: t("Vor der Einrichtung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile: backup, auto: true });
     if (!saved) return;
     rerunBackup.current = backup;
     const status = await run("remote.status", {}, { quiet: true });
     const usage = (usages as readonly unknown[]).includes(status?.usage) ? status!.usage : undefined;
     rerunUsage.current = usage ? { usage, enabled: status!.enabled === true } : null;
-    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined, usage, devicePreset: undefined }; });
+    update((p) => {
+      const o = p.settings.onboarding;
+      p.settings.onboarding = remote
+        ? { ...o, setup: undefined, step: "usage", path: "remote", rerun: true, apply: undefined, usage: remote.usage, devicePreset: undefined, remoteOffer: remoteOfferDone(o?.remoteOffer) }
+        : { ...o, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined, usage, devicePreset: undefined };
+    });
   };
   const cancel = async () => {
-    const backup = rerunBackup.current, before = rerunUsage.current;
+    // The phone and tablet part always starts on the panel with remote access off (the update card only shows then):
+    // also after a restart in the middle, when nothing was kept in memory, "Abbrechen" goes back to exactly that.
+    const remotePath = profile.settings.onboarding?.path === "remote";
+    const backup = rerunBackup.current, before = rerunUsage.current ?? (remotePath ? { usage: "panel" as const, enabled: false } : null);
     rerunBackup.current = null;
     rerunUsage.current = null;
     if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
-    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined }; });
+    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, ...(remotePath ? { path: undefined } : {}) }; });
     // The usage step may have told the PC another usage already ("Weiter"): it gets the one from before the re-run, and
     // remote access as it was.
     if (before) {

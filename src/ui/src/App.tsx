@@ -8,6 +8,8 @@ import { panelTarget, type LayoutTarget } from "./layoutTarget";
 import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
 import { DeviceModePage } from "./remote/DeviceViews";
+import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
+import { useDeviceCenter } from "./devices/useDeviceCenter";
 import { hostRole } from "./transport";
 import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
@@ -47,8 +49,8 @@ import { useNotificationPopup, useRemoteOpen, useRequestQueue } from "./shell/us
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
-import { useCommunityOffer, useUpdateOffer } from "./shell/useOffers";
-import { CommunityCard, NewsCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
+import { useCommunityOffer, useRemoteOffer, useUpdateOffer } from "./shell/useOffers";
+import { CommunityCard, NewsCard, RemoteOfferCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
 import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { usePages } from "./shell/usePages";
@@ -63,8 +65,7 @@ const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
 // Parts most starts never show load when they are first needed (lazyPart.tsx), which keeps the start bundle within
-// its budget (bundleBudget.ts). The device centre (devices/) joins here the same way:
-// `const DeviceCenter = lazyPart(() => import("./devices/DeviceCenter").then((m) => m.DeviceCenter));`
+// its budget (bundleBudget.ts). The device centre and the pairing dialog do the same in devices/lazy.tsx.
 // The setup (first run, or run again from the help): its layer covers the dashboard from the first moment and shows
 // itself only for a slow load or a missing file.
 const Setup = lazyPart(() => import("./onboarding/Setup").then((m) => m.Setup), {
@@ -123,6 +124,15 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   // Settings opened on a given section (tour, help links); the dialog is re-created when it changes.
   const [settingsTab, setSettingsTab] = useState(reopen ?? "");
   const [widgetId, setWidgetId] = useState("");
+  // The device centre (devices/useDeviceCenter.ts): the window's main view with the usage "devices", else a dialog; its
+  // window events and the pairing work from anywhere on the PC.
+  const center = useDeviceCenter({ active: !device, openDialog: () => setPanel("devices"),
+    showMain: () => { setPanel(null); setWidgetId(""); setEditing(false); } });
+  const centerMain = center.main && !editing;
+  // The usage became "devices" while the device centre's dialog was open: the main view takes over in the same render
+  // (one preview at a time), and the dialog's state is cleared after it.
+  const shownPanel: Panel = center.main && panel === "devices" ? null : panel;
+  useEffect(() => { if (center.main && panel === "devices") setPanel(null); }, [center.main, panel]);
   // Live preview from the background sliders in the settings (shell/useWindowEvents.ts).
   const backgroundPreview = useBackgroundPreview();
   // Startup animation: once per app start; it waits for the dashboard and then dissolves into it.
@@ -174,7 +184,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   const showStartPage = useEffectEvent(() => { if (deviceLayout?.startPage) goToPage(deviceLayout.startPage); });
   useEffect(() => { if (device && ready) showStartPage(); }, [device, ready]);
   // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
-  const pageSwipeHandlers = usePageSwipe(!editing && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
+  const pageSwipeHandlers = usePageSwipe(!editing && !centerMain && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
   // A device has no PC dialogs to open: its sheet opens with a long press on the rim (remote/RemoteApp.tsx).
   const edgeSwipe = useEdgeSwipe(editing || !!panel || device, setPanel);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
@@ -222,8 +232,14 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
   // before the community invitation, which then waits for another session.
   const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && calm && !updates.autoUpdate && !updates.updateNotice);
+  // After the update that brought phone and tablet, until answered (shell/useOffers.ts): after what's new and the cards
+  // above, not in standby or with OLED protection on. "Einrichten" runs the phone and tablet part of the setup as a re-run.
+  const remoteOffer = useRemoteOffer(profile, { active: ready && !blocked && !device,
+    free: calm && !updates.autoUpdate && !updates.updateNotice && !limitsNotice.notice && mode !== "standby" && !oledActive,
+    start: (usage) => { Setup.preload(); return rerun.start({ usage }); } });
   const community = useCommunityOffer(profile.settings.onboarding, { ready: ready && !device, blocked: blocked || device, setupOpen, editing,
-    busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice, free: calm && !updates.autoUpdate && !updates.updateNotice });
+    busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice || remoteOffer.notice,
+    free: calm && !updates.autoUpdate && !updates.updateNotice && !remoteOffer.notice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
   // The notification area's "Handy & Tablet" entries: pairing, device centre or the settings area (shell/useHostEvents.ts).
@@ -328,8 +344,11 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
           onTouchEnd={pageSwipeHandlers.onTouchEnd}
           onClickCapture={pageSwipeHandlers.onClickCapture}
         >
-          {/* A device shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
-          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
+          {/* With the usage "devices" the window is the device centre, whatever view the automatic change chose; the
+              layout editor still edits the Start pages here (they are what the devices show automatically). A device
+              shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
+          {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} /></WidgetBoundary>
+          : mode !== "standard" && !editing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.
@@ -371,18 +390,19 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
         </main>
         {/* With more than one page: small dots between the dashboard and the dock (in the space of the dock's
             margin, so nothing moves). The current page is a short line. Swiping is the main way to switch. */}
-        {pages.length>1&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
+        {pages.length>1&&!centerMain&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
           {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
         </div>}
         {/* Menu bar, or the layout editor's tools while editing (shell/Dock.tsx). Not on a device: its quick actions
             and dialogs belong to the PC. */}
         {!device && <Dock editing={editing} panel={panel} onPanel={setPanel} onDone={() => setEditing(false)} pageCount={pages.length}
-          onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending} />}
+          onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending}
+          center={centerMain} />}
       </div>
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). */}
-      {profile.settings.audioIsland !== false && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
+      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
@@ -392,12 +412,15 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
       {/* The PC's dialogs: settings, panels, widget settings, approvals. Never on a device (set up and approved on the PC). */}
       {!device && <>
       {/* The dialog chosen by `panel` (menu bar, widget, edge swipe); dialogs render into the app root. */}
-      <PanelDialogs panel={panel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
+      <PanelDialogs panel={shownPanel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
         settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour}
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
         onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
-        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey} />
+        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
+        centerPrefer={center.prefer} centerOpenCount={center.openCount} />
+      {/* Pairing a phone or tablet, from the device centre, the settings or the notification area. */}
+      {center.pairing && <LazyPairDialog onClose={center.closePairing} onSetUp={(id) => { center.closePairing(); center.open(id); }} />}
       <StreamReturnButton />
       {widget && widgetPage && (
         <WidgetSettings
@@ -469,6 +492,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
       </div>}
       {updates.updateNotice && <UpdateNoticeCard state={updates.updateState!} mode={updates.updateMode} game={gameRunning}
         onSkip={updates.skip} onDetails={() => openSettings("help")} />}
+      {remoteOffer.notice && <RemoteOfferCard windowUse={remoteOffer.windowUse} onLater={remoteOffer.later} onDecline={remoteOffer.decline} onSetUp={remoteOffer.setUp} />}
       {community.notice && <CommunityCard lastChance={community.lastChance} onLater={community.later} onMember={community.member} onJoin={community.join} />}
       {limitsNotice.notice && <ClaudeLimitsCard onKeep={limitsNotice.keep} onEnable={limitsNotice.enable} />}
       {tour.tourRun && <Tour run={tour.tourRun} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}
