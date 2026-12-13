@@ -5,6 +5,7 @@
 export const enHost: Record<string, string> = {
   // Phone and tablet display (Services/Remote)
   "Es sind schon 32 Geräte gekoppelt. Entferne zuerst ein Gerät.": "32 devices are paired already. Remove a device first.",
+  "Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.": "Too many wrong pairing attempts. Please wait up to 15 minutes.",
   // Connection states
   "Nicht eingerichtet": "Not set up",
   "Nicht verbunden": "Not connected",
