@@ -70,7 +70,13 @@ public static class SelfRemoval
         public TimeSpan Grace { get; init; } = TimeSpan.FromSeconds(30);
         /// <summary>The longest wait for the uninstaller (a Windows prompt nobody answers).</summary>
         public TimeSpan UninstallerLimit { get; init; } = TimeSpan.FromHours(1);
+        /// <summary>The pairing secrets of the phone/tablet display (remote-devices.bin). Deleted whenever the program is gone,
+        /// whether or not the data folder stays; the same condition removes a per-user firewall rule of this exe. Null: untouched.</summary>
+        public string? RemoteDevicesFile { get; init; }
     }
+
+    /// <summary>The display names of the firewall rule (installed copy, isolated test copy).</summary>
+    private static readonly string[] FirewallRuleNames = ["EmberDeck Remote Display", "EmberDeck Remote Display (test copy)"];
 
     /// <summary>
     /// PowerShell for <see cref="Cleanup"/>: waits for this EmberDeck and the uninstaller, then either puts back what the
@@ -96,6 +102,22 @@ public static class SelfRemoval
         if (c.RestoreHooks is { Count: > 0 } hooks) lines.Add($"  & {Quote(hooks[0])} {string.Join(" ", hooks.Skip(1).Select(Quote))} > $null");
         lines.Add("  exit 1");
         lines.Add("}");
+        if (c.RemoteDevicesFile != null)
+        {
+            // Pairing secrets never outlive the program, even when the person keeps the rest of the data.
+            lines.Add($"try {{ [IO.File]::Delete({Quote(c.RemoteDevicesFile)}) }} catch {{ }}");
+            // A rule from a per-user installation needs admin rights to go: asked only when such a rule for this exe exists
+            // (an all-users uninstaller removed its own rule already). Best effort: a declined prompt leaves the rule, which
+            // only allows the private local subnet to reach a program that no longer exists.
+            var netsh = Quote(Path.Combine(Environment.SystemDirectory, "netsh.exe"));
+            var exe = Quote(c.ProgramFile);
+            foreach (var name in FirewallRuleNames)
+            {
+                lines.Add($"try {{ $shown = (& {netsh} advfirewall firewall show rule {Quote("name=" + name)} verbose) -join \"`n\"; " +
+                    $"if ($shown.IndexOf({exe}, [StringComparison]::OrdinalIgnoreCase) -ge 0) {{ " +
+                    $"Start-Process -FilePath {netsh} -ArgumentList {Quote($"advfirewall firewall delete rule name=\"{name}\" program=\"{c.ProgramFile}\"")} -Verb RunAs -WindowStyle Hidden -Wait }} }} catch {{ }}");
+            }
+        }
         if (c.DeleteData)
         {
             var cmdkey = Quote(Path.Combine(Environment.SystemDirectory, "cmdkey.exe"));

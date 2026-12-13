@@ -86,6 +86,28 @@
         </Grid>
       </Grid>
 
+      <!-- Usage (new installations only): second screen, phone or tablet, or both. Preselected from the monitor count. -->
+      <Grid x:Name="UsagePage" Grid.Column="1" Margin="16,8,0,0" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock x:Name="UsageTitle" Style="{StaticResource H1}" FontSize="24" Text="Wie möchtest du EmberDeck nutzen?"/>
+        <StackPanel Grid.Row="1" Margin="0,12,0,0">
+          <RadioButton x:Name="UsagePanel" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Zweiter Bildschirm">
+            <StackPanel><TextBlock x:Name="UsagePanelTitle" Text="Zweiter Bildschirm" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsagePanelText" Style="{StaticResource Body}" FontSize="13" Text="EmberDeck läuft auf einem zweiten oder kleinen Bildschirm an diesem PC."/></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="UsageDevices" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Handy oder Tablet">
+            <StackPanel><TextBlock x:Name="UsageDevicesTitle" Text="Handy oder Tablet" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageDevicesText" Style="{StaticResource Body}" FontSize="13" Text="Ein Handy oder Tablet im Heimnetz zeigt dein Dashboard."/></StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="UsageBoth" Style="{StaticResource Choice}" GroupName="Usage" Checked="OnUsage" AutomationProperties.Name="Beides">
+            <StackPanel><TextBlock x:Name="UsageBothTitle" Text="Beides" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageBothText" Style="{StaticResource Body}" FontSize="13" Text="Ein Bildschirm am PC und zusätzlich Handy oder Tablet."/></StackPanel>
+          </RadioButton>
+          <TextBlock x:Name="UsageNote" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+        <Grid Grid.Row="2">
+          <Button x:Name="UsageBackButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Zurück" Click="OnBack"/>
+          <Button x:Name="UsageInstallButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" Content="Installieren" Click="OnInstall"/>
+        </Grid>
+      </Grid>
+
       <!-- Windows protection, screen 1: the short note before installing (Smart App Control on or evaluating). -->
       <Grid x:Name="NoticePage" Grid.Column="1" Margin="16,8,0,0" Visibility="Collapsed">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

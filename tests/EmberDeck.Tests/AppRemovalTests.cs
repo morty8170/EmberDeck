@@ -83,6 +83,29 @@ public sealed class AppRemovalTests
         Assert.Contains("Set-ItemProperty", keep);
     }
 
+    /// <summary>The pairing secrets always go with the program (also when the data is kept); a rule a per-user installation
+    /// created is removed through one elevated netsh, only when a rule for this exe exists, and only after the program is gone.</summary>
+    [Fact]
+    public void Pairing_secrets_and_a_per_user_firewall_rule_go_with_the_program_even_when_the_data_stays()
+    {
+        var cleanup = new SelfRemoval.Cleanup(4242, 5151, @"C:\Users\x\AppData\Local\Programs\EmberDeck\EmberDeck.exe", @"C:\Users\x\AppData\Local\EmberDeck", false,
+            null, null, []) { RemoteDevicesFile = @"C:\Users\x\AppData\Local\EmberDeck\remote-devices.bin" };
+        var script = SelfRemoval.CleanupScript(cleanup);
+        var giveUp = script.IndexOf("exit 1", StringComparison.Ordinal);
+        var secrets = script.IndexOf("[IO.File]::Delete('C:\\Users\\x\\AppData\\Local\\EmberDeck\\remote-devices.bin')", StringComparison.Ordinal);
+        var show = script.IndexOf("advfirewall firewall show rule", StringComparison.Ordinal);
+        var delete = script.IndexOf("advfirewall firewall delete rule name=\"EmberDeck Remote Display\" program=\"C:\\Users\\x\\AppData\\Local\\Programs\\EmberDeck\\EmberDeck.exe\"", StringComparison.Ordinal);
+        Assert.True(giveUp >= 0 && giveUp < secrets, script);
+        Assert.True(giveUp < show && show < delete, script);
+        Assert.Contains("-Verb RunAs", script);
+        Assert.Contains("(test copy)", script);
+        Assert.Contains(Path.Combine(Environment.SystemDirectory, "netsh.exe"), script);
+        // The data folder itself stays.
+        Assert.DoesNotContain("[IO.Directory]::Delete(", script);
+        // Without a known data folder file (older callers) nothing about the remote display is touched.
+        Assert.DoesNotContain("netsh", SelfRemoval.CleanupScript(cleanup with { RemoteDevicesFile = null }));
+    }
+
     /// <summary>The clean-up script itself, run with a stand-in for the uninstaller (no autostart, hooks or credentials
     /// involved): declined, the data folder stays; uninstalled, it goes only after the uninstaller removed the program.</summary>
     [Theory]

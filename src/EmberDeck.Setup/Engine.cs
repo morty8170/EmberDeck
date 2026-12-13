@@ -58,6 +58,11 @@ public sealed class InstallOptions
 {
     public bool AllUsers = true, DesktopIcon = true, Autostart, StartAfter = true, Update, PawnIo;
     public string Directory = "";
+    /// <summary>How EmberDeck will be used: "panel" (second screen), "devices" (phone or tablet) or "both".</summary>
+    public string Usage = "panel";
+    /// <summary>The installer opens the Windows firewall for the phone/tablet display only for an all-users installation
+    /// that uses devices (the per-user case is handled in the app, which asks first).</summary>
+    public bool OpenRemotePort => AllUsers && Usage is "devices" or "both";
 }
 
 /// <summary>
@@ -351,17 +356,27 @@ public static class Engine
 
     /// <summary>The last "warning …" line of the progress file: something went wrong that did not stop the installation
     /// (e.g. the CPU sensor service did not start).</summary>
-    internal static string? WarningFrom(string progressFile)
+    internal static string? WarningFrom(string progressFile) => WarningLine(progressFile, remote: false);
+
+    /// <summary>The "warning remote …" line: the firewall rule for the phone/tablet display could not be created.
+    /// Kept apart from the service warning, whose follow-up text (no CPU temperature) would not fit.</summary>
+    internal static string? RemoteWarningFrom(string progressFile) => WarningLine(progressFile, remote: true);
+
+    private static string? WarningLine(string progressFile, bool remote)
     {
+        const string Prefix = "warning ", RemotePrefix = "remote ";
         try
         {
             if (!File.Exists(progressFile)) return null;
-            return File.ReadAllLines(progressFile).LastOrDefault(l => l.StartsWith("warning ", StringComparison.Ordinal))?.Substring(8);
+            var lines = File.ReadAllLines(progressFile).Where(l => l.StartsWith(Prefix, StringComparison.Ordinal)).Select(l => l.Substring(Prefix.Length))
+                .Where(text => text.StartsWith(RemotePrefix, StringComparison.Ordinal) == remote);
+            var line = lines.LastOrDefault();
+            return line == null ? null : remote ? line.Substring(RemotePrefix.Length) : line;
         }
         catch (IOException) { return null; }
     }
 
-    public sealed class Result { public int ExitCode; public string LogPath = ""; public string? Error; public bool Cancelled; public string? Warning; }
+    public sealed class Result { public int ExitCode; public string LogPath = ""; public string? Error; public bool Cancelled; public string? Warning, RemoteWarning; }
 
     /// <summary>Asks a running installation to stop: before copying it ends without changes; while a new installation
     /// copies, the engine rolls back what it copied (installer/EmberDeck.iss, CheckCancel).</summary>
@@ -451,6 +466,8 @@ public static class Engine
         if (!options.Update) args.Add($"/TASKS=\"{(options.DesktopIcon ? "desktopicon" : "")}\"");
         if (!payload.TestBuild) args.Add(options.AllUsers ? "/ALLUSERS" : "/CURRENTUSER");
         if (pawnIo != null) args.Add($"/PAWNIO=\"{pawnIo}\"");
+        // Firewall rule for the phone/tablet display (the elevated engine creates it; see EmberDeck.iss).
+        if (!payload.TestBuild && !options.Update && options.OpenRemotePort) args.Add("/REMOTE=1");
         if (!options.Update) args.Add("/ALLOWCANCEL=1");
         var start = new ProcessStartInfo(engine, string.Join(" ", args)) { UseShellExecute = true, WorkingDirectory = folder };
         if (options.AllUsers && !payload.TestBuild) start.Verb = "runas";
@@ -474,7 +491,7 @@ public static class Engine
         }
         ReadProgress(progressFile, read, progress);
         var log = FindInnoLog(Path.GetTempPath(), started);
-        var result = new Result { ExitCode = process.ExitCode, LogPath = log, Warning = WarningFrom(progressFile) };
+        var result = new Result { ExitCode = process.ExitCode, LogPath = log, Warning = WarningFrom(progressFile), RemoteWarning = RemoteWarningFrom(progressFile) };
         if (result.ExitCode != 0 && IsCancelExit(result.ExitCode, cancel.Requested)) { result.Cancelled = true; result.Error = CancelledText(options.Update); }
         else if (result.ExitCode != 0) result.Error = ErrorText(result.ExitCode, progressFile, log);
         return result;
@@ -540,6 +557,19 @@ public static class Engine
         }
         // Not written: EmberDeck then starts with its default (automatic updates), changeable in its settings.
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("update-mode", ex); }
+    }
+
+    /// <summary>How the person wants to use EmberDeck (panel, devices, both), for the app's first start; written like the update mode.</summary>
+    public static void SetUsage(string usage)
+    {
+        if (usage is not ("panel" or "devices" or "both")) return;
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(@"Software\EmberDeck");
+            key?.SetValue("Usage", usage);
+        }
+        // Not written: EmberDeck then asks in its own setup as before.
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { SetupLog.Failed("usage", ex); }
     }
 
     /// <summary>Downloads Microsoft's WebView2 Evergreen bootstrapper and installs the runtime (only when missing and asked for).</summary>

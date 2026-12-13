@@ -21,7 +21,7 @@ namespace EmberDeck.Setup;
 /// The branded front of the installer: welcome with checks, options, progress, done/error. The EmberDeck mark is
 /// the progress indicator (tiles light up along the E, as in the in-app setup), so installer and first run read
 /// as one flow. German or English (L); the language switch sits top right on the first pages.
-/// Arguments: --page=welcome|options|progress|done|error|cancelled shows a page for screenshots (no install),
+/// Arguments: --page=welcome|options|usage|progress|done|error|cancelled shows a page for screenshots (no install),
 /// --language=de|en preselects the language.
 /// </summary>
 public partial class MainWindow : Window
@@ -41,6 +41,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _existing = Engine.FindExisting(_payload.AppId);
+        // Preselected from the monitor count: more than one monitor most likely means a second screen, otherwise a phone or tablet.
+        (MonitorCount() > 1 ? UsagePanel : UsageDevices).IsChecked = true;
         BuildMark();
         ApplyTexts();
         PrepareWelcome();
@@ -73,8 +75,21 @@ public partial class MainWindow : Window
             AutomationProperties.SetItemStatus(button, active ? L.T("ausgewählt", "selected") : "");
         }
         WelcomeTitle.Text = L.T("EmberDeck installieren", "Install EmberDeck");
-        WelcomeText.Text = L.T("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home. Nach der Installation führt dich EmberDeck in wenigen Schritten durch die Einrichtung.",
-            "Your touch dashboard for performance, music, games and smart home. After installation, EmberDeck guides you through the setup in a few steps.");
+        WelcomeText.Text = L.T("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home, auf einem zweiten Bildschirm, Handy oder Tablet. Nach der Installation führt dich EmberDeck in wenigen Schritten durch die Einrichtung.",
+            "Your touch dashboard for performance, music, games and smart home, on a second screen, phone or tablet. After installation, EmberDeck guides you through the setup in a few steps.");
+        UsageTitle.Text = L.T("Wie möchtest du EmberDeck nutzen?", "How do you want to use EmberDeck?");
+        UsagePanelTitle.Text = L.T("Zweiter Bildschirm", "Second screen");
+        AutomationProperties.SetName(UsagePanel, UsagePanelTitle.Text);
+        UsagePanelText.Text = L.T("EmberDeck läuft auf einem zweiten oder kleinen Bildschirm an diesem PC.", "EmberDeck runs on a second or small screen connected to this PC.");
+        UsageDevicesTitle.Text = L.T("Handy oder Tablet", "Phone or tablet");
+        AutomationProperties.SetName(UsageDevices, UsageDevicesTitle.Text);
+        UsageDevicesText.Text = L.T("Ein Handy oder Tablet in deinem Heimnetz zeigt das Dashboard.", "A phone or tablet on your home network shows the dashboard.");
+        UsageBothTitle.Text = L.T("Beides", "Both");
+        AutomationProperties.SetName(UsageBoth, UsageBothTitle.Text);
+        UsageBothText.Text = L.T("Ein Bildschirm am PC und zusätzlich Handy oder Tablet.", "A screen on the PC and a phone or tablet as well.");
+        UsageBackButton.Content = L.T("Zurück", "Back");
+        UsageInstallButton.Content = L.T("Installieren", "Install");
+        RefreshUsageNote();
         OptionsButton.Content = L.T("Optionen", "Options");
         InstallButton.Content = InstallButton2.Content = L.T("Installieren", "Install");
         OptionsTitle.Text = L.T("Optionen", "Options");
@@ -97,7 +112,7 @@ public partial class MainWindow : Window
         BrowseButton.Content = L.T("Ändern …", "Change …");
         DesktopBox.Content = L.T("Desktop-Verknüpfung", "Desktop shortcut");
         AutostartBox.Content = L.T("Mit Windows starten", "Start with Windows");
-        AutostartBox.ToolTip = L.T("Startet nur, wenn der Dashboard-Bildschirm angeschlossen ist.", "Only starts when the dashboard screen is connected.");
+        AutostartBox.ToolTip = L.T("Mit einem zweiten Bildschirm startet EmberDeck nur, wenn dieser angeschlossen ist.", "With a second screen, EmberDeck only starts when that screen is connected.");
         UpdatesBox.Content = L.T("Updates automatisch installieren", "Install updates automatically");
         UpdatesBox.ToolTip = L.T("Neue Versionen von GitHub werden nach einem kurzen Hinweis selbst installiert, nur mit gültiger Signatur. Ohne Haken meldet EmberDeck sie nur. Änderbar unter Einstellungen → Hilfe & Info.", "New versions from GitHub are installed by themselves after a short notice, only with a valid signature. Without the tick EmberDeck only reports them. Can be changed under Settings → Help & info.");
         StartBox.Content = L.T("Danach starten und einrichten", "Start and set up afterwards");
@@ -105,7 +120,7 @@ public partial class MainWindow : Window
         ProgressTitle.Text = L.T("Wird installiert …", "Installing …");
         StageText.Text = L.T("Wird vorbereitet …", "Preparing …");
         DoneTitle.Text = L.T("EmberDeck ist bereit", "EmberDeck is ready");
-        DoneText.Text = L.T("Gleich startet die Einrichtung: Bildschirm, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen, dashboard and design in a few steps.");
+        DoneText.Text = L.T("Gleich startet die Einrichtung: Bildschirm oder Handy, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen or phone, dashboard and design in a few steps.");
         DoneCloseButton.Content = L.T("Schließen", "Close");
         LaunchButton.Content = L.T("Jetzt einrichten", "Set up now");
         ErrorTitle.Text = L.T("Das hat nicht geklappt", "That did not work");
@@ -177,9 +192,9 @@ public partial class MainWindow : Window
     /* ---------------- pages ---------------- */
     private void Show(FrameworkElement page)
     {
-        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, NoticePage, GuidePage, ProgressPage, DonePage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, UsagePage, NoticePage, GuidePage, ProgressPage, DonePage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         // The language is chosen before installing; afterwards the switch would only change half the texts.
-        LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage || page == NoticePage || page == GuidePage ? Visibility.Visible : Visibility.Collapsed;
+        LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage || page == UsagePage || page == NoticePage || page == GuidePage ? Visibility.Visible : Visibility.Collapsed;
         if (_reducedMotion) return;
         page.Opacity = 0;
         page.RenderTransform = new TranslateTransform(14, 0);
@@ -233,7 +248,7 @@ public partial class MainWindow : Window
                 "The existing installation is outside “Program Files” and cannot be updated like this: please uninstall it under Settings → Apps → Installed apps (your settings stay) and install again.")
             : L.T("Für alle Benutzer nur unter „Programme“: in anderen Ordnern könnten alle Konten die Programmdateien verändern.",
                 "For all users only under “Program Files”: in other folders every account could change the program files."));
-        InstallButton.IsEnabled = InstallButton2.IsEnabled = SecurityInstallButton.IsEnabled = NoticeInstallButton.IsEnabled = supported && enough && _payload.Present && placeOk;
+        InstallButton.IsEnabled = InstallButton2.IsEnabled = UsageInstallButton.IsEnabled = SecurityInstallButton.IsEnabled = NoticeInstallButton.IsEnabled = supported && enough && _payload.Present && placeOk;
         // Smart App Control: a note with the way to the details, never a reason to refuse the installation.
         if (ProtectionNoteNeeded) AddCheck(false, _sac!.State == SmartAppControlState.On
                 ? L.T("Intelligente App-Steuerung ist eingeschaltet: Windows kann einzelne Teile blockieren", "Smart App Control is on: Windows may block some parts")
@@ -299,10 +314,31 @@ public partial class MainWindow : Window
         CloseButton.IsEnabled = !_installing || CanCancel;
     }
     private void OnOptions(object sender, RoutedEventArgs e) { Show(OptionsPage); AllUsers.Focus(); }
+
+    /* ---------------- usage (new installations) ---------------- */
+    private static int MonitorCount()
+    {
+        try { return System.Windows.Forms.Screen.AllScreens.Length; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return 1; }
+    }
+    private string Usage => UsageBoth.IsChecked == true ? "both" : UsageDevices.IsChecked == true ? "devices" : "panel";
+    private void OnUsage(object sender, RoutedEventArgs e) { if (IsLoaded) RefreshUsageNote(); }
+    /// <summary>What the choice means for the Windows firewall, in the current language (nothing for a second screen alone).</summary>
+    private void RefreshUsageNote()
+    {
+        var devices = Usage is "devices" or "both";
+        UsageNote.Text = !devices ? ""
+            : CurrentUser.IsChecked == true
+                ? L.T("Ohne Adminrechte öffnet Setup keine Firewall-Regel. EmberDeck fragt bei der Einrichtung, ob Windows den Zugriff aus deinem Heimnetz erlauben soll.",
+                    "Without admin rights Setup adds no firewall rule. EmberDeck asks during its setup whether Windows should allow access from your home network.")
+                : L.T("Windows fragt einmal nach Adminrechten: Setup erlaubt EmberDeck dafür in der Firewall nur Zugriffe aus deinem privaten Heimnetz.",
+                    "Windows asks for admin rights once: Setup allows EmberDeck in the firewall only for access from your private home network.");
+    }
     private void OnBack(object sender, RoutedEventArgs e) { RefreshChecks(); Show(WelcomePage); }
     private void OnScope(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || _existing != null) return;
+        RefreshUsageNote();
         if (!_directoryTouched) FolderBox.Text = Engine.DefaultDirectory(AllUsers.IsChecked == true, _payload.Title);
         RefreshChecks();
     }
@@ -327,6 +363,9 @@ public partial class MainWindow : Window
     /// there (or in the guide) asks once more in a small dialog. After that yes, installing goes on without asking again.</summary>
     private void OnInstall(object sender, RoutedEventArgs e)
     {
+        // A new installation asks how EmberDeck will be used first; an update keeps what was chosen. The notice and guide
+        // buttons only appear after this page, so they go straight on.
+        if (_existing == null && (sender == InstallButton || sender == InstallButton2)) { RefreshUsageNote(); Show(UsagePage); (UsagePanel.IsChecked == true ? UsagePanel : UsageDevices.IsChecked == true ? UsageDevices : UsageBoth).Focus(); return; }
         if (ProtectionNoteNeeded && !_protectionConfirmed)
         {
             if (sender == NoticeInstallButton || sender == SecurityInstallButton) ShowConfirm();
@@ -354,6 +393,7 @@ public partial class MainWindow : Window
             AllUsers = allUsers, Directory = FolderBox.Text.Trim().TrimEnd('\\'), DesktopIcon = DesktopBox.IsChecked == true,
             Autostart = AutostartBox.IsChecked == true, StartAfter = StartBox.IsChecked == true, Update = _existing != null,
             PawnIo = allUsers && PawnIoBox.Visibility == Visibility.Visible && PawnIoBox.IsChecked == true,
+            Usage = Usage,
         };
         if (allUsers) StageText.Text = L.T("Windows fragt gleich nach Adminrechten …", "Windows will ask for admin rights …");
         _cts = new CancellationTokenSource();
@@ -376,9 +416,11 @@ public partial class MainWindow : Window
             LightTiles(9, animate: true);
             DoneTitle.Text = _existing != null ? L.T("EmberDeck ist aktualisiert", "EmberDeck is updated") : L.T("EmberDeck ist bereit", "EmberDeck is ready");
             DoneText.Text = _existing != null ? L.T("Deine Einstellungen und Dashboards sind geblieben. In „Hilfe & Info“ siehst du, was neu ist.", "Your settings and dashboards stayed. “Help & info” shows what is new.")
-                : L.T("Gleich startet die Einrichtung: Bildschirm, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen, dashboard and design in a few steps.");
+                : L.T("Gleich startet die Einrichtung: Bildschirm oder Handy, Dashboard und Design in wenigen Schritten.", "The setup starts in a moment: screen or phone, dashboard and design in a few steps.");
             // Installed, but a part did not start (e.g. the CPU sensor service): EmberDeck runs, the value is missing.
             if (result.Warning != null) DoneText.Text += " " + L.T("Hinweis: ", "Note: ") + result.Warning + " " + L.T("CPU-Temperatur und FPS über den Dienst fehlen; alles andere funktioniert.", "CPU temperature and FPS through the service are missing; everything else works.");
+            // The firewall rule for the phone/tablet display failed: everything else works, the app can ask again in its setup.
+            if (result.RemoteWarning != null) DoneText.Text += " " + L.T("Hinweis: ", "Note: ") + result.RemoteWarning;
             LaunchButton.Content = _existing != null ? L.T("EmberDeck starten", "Start EmberDeck") : L.T("Jetzt einrichten", "Set up now");
             Show(DonePage);
             _installedDirectory = options.Directory;
@@ -386,7 +428,7 @@ public partial class MainWindow : Window
             // which could run under another administrator's account.
             if (options.Autostart && !_payload.TestBuild) Engine.SetAutostart(options.Directory);
             // The update choice is handed to EmberDeck's next start the same way (signed-in user, read once).
-            if (_existing == null && !_payload.TestBuild) Engine.SetUpdateMode(UpdatesBox.IsChecked == true);
+            if (_existing == null && !_payload.TestBuild) { Engine.SetUpdateMode(UpdatesBox.IsChecked == true); Engine.SetUsage(options.Usage); }
             if (options.StartAfter) { await Task.Delay(_reducedMotion ? 400 : 1300); Launch(); }
         }
         else if (result.Cancelled)
@@ -673,6 +715,7 @@ public partial class MainWindow : Window
         switch (page)
         {
             case "options": Show(OptionsPage); break;
+            case "usage": RefreshUsageNote(); Show(UsagePage); break;
             // Screenshots of the note: shows the page as with Smart App Control on, without reading this PC's state.
             case "security": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); ShowNotice(); break;
             case "security-guide": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); FillSecurityPage(); Show(GuidePage); break;

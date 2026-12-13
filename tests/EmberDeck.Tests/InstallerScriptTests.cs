@@ -217,6 +217,42 @@ public sealed class InstallerScriptTests
     }
 
     [Fact]
+    public void The_firewall_rule_is_created_only_for_admin_installs_that_ask_for_it_and_removed_at_every_admin_uninstall()
+    {
+        var add = Body("AddRemoteRule");
+        foreach (var part in new[] { "name=\"EmberDeck Remote Display\"", "dir=in", "action=allow", "protocol=TCP", "localport=47823", "profile=private", "remoteip=localsubnet", "program=\"' + ExpandConstant('{app}\\EmberDeck.exe')" })
+            Assert.Contains(part, add);
+        Assert.Contains("{sys}\\netsh.exe", Body("NetshExe"));
+        Assert.Contains("Report('warning remote ' + CustomMessage('RemoteRuleFailed'));", add);
+        // Only inside the admin block, only when asked (front end: /REMOTE=1, IT: task "remote").
+        var step = Body("CurStepChanged");
+        Assert.Matches(@"if IsAdminInstallMode then begin[\s\S]*if RemoteRuleWanted\(\) then AddRemoteRule\(\);\s*end;", step);
+        Assert.Contains("{param:REMOTE|0}", Body("RemoteRuleWanted"));
+        Assert.Contains("Name: \"remote\"; Description: \"{cm:RemoteTask}\"; Flags: unchecked; Check: IsAdminInstallMode", Script);
+        var uninstall = Body("CurUninstallStepChanged");
+        Assert.Matches(@"if IsAdminInstallMode then begin\s*RemoveRemoteRule\(\);", uninstall);
+        // The pairing secrets go at every uninstall, not tied to the question about the data nor to /USERDONE.
+        var secrets = uninstall.IndexOf("remote-devices.bin", StringComparison.Ordinal);
+        Assert.True(secrets > uninstall.IndexOf("CloseApp()", StringComparison.Ordinal) && secrets < uninstall.IndexOf("if not UserDone then begin", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_usage_choice_and_the_remote_switch_reach_the_engine_only_for_new_all_users_installs()
+    {
+        var all = new InstallOptions { AllUsers = true, Usage = "devices" };
+        Assert.True(all.OpenRemotePort);
+        Assert.True(new InstallOptions { AllUsers = true, Usage = "both" }.OpenRemotePort);
+        Assert.False(new InstallOptions { AllUsers = true, Usage = "panel" }.OpenRemotePort);
+        Assert.False(new InstallOptions { AllUsers = false, Usage = "devices" }.OpenRemotePort);
+        var file = Path.Combine(TestDataFolder.Root, "progress-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllText(file, "stage service\r\nwarning The sensor service could not be started (1275).\r\nwarning remote The rule failed.\r\ndone\r\n");
+        Assert.Equal("The sensor service could not be started (1275).", Engine.WarningFrom(file));
+        Assert.Equal("The rule failed.", Engine.RemoteWarningFrom(file));
+        File.WriteAllText(file, "warning remote Only the rule.\r\n");
+        Assert.Null(Engine.WarningFrom(file));
+    }
+
+    [Fact]
     public void An_elevated_setup_starts_EmberDeck_through_the_desktop_shell()
     {
         var folder = Path.Combine(TestDataFolder.Root, "app-" + Guid.NewGuid().ToString("N"));
