@@ -162,7 +162,10 @@ describe("what a phone never loads (R36)", () => {
       }
     }
     const listed = notOnPhoneParts.map((p) => p.module).filter((module) => !module.endsWith("/"));
-    expect([...guarded.keys()].sort()).toEqual([...listed].sort());
+    const folders = notOnPhoneParts.map((p) => p.module).filter((module) => module.endsWith("/"));
+    expect([...guarded.keys()].filter((module) => !folders.some((folder) => module.startsWith(folder))).sort()).toEqual([...listed].sort());
+    // A folder entry has its guarded loader too (remote/preview-edit/: remoteMain.tsx, Task 19b).
+    for (const folder of folders) expect([...guarded.keys()].some((module) => module.startsWith(folder)), folder).toBe(true);
     for (const { why } of notOnPhoneParts) expect(why.length).toBeGreaterThan(10);
   });
 });

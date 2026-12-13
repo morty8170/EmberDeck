@@ -69,13 +69,18 @@ function checkedSize(profile: Profile): Profile {
   return profile;
 }
 
+/** Who records the undo history: the panel's layout editor or the device centre's (devices/useDeviceLayoutEditor.ts). */
+export type EditorOwner = "panel" | "device";
+
 /** What changes the profile or talks to the host. Stable for the whole session (never causes a render by itself). */
 export interface DeckActions {
   /** Changes the profile. An undo step only in the layout editor (see setEditing) or with `history: true`; `history:
    * false` keeps even an editor change out of it (automatic changes). */
   update: (change: (p: Profile) => void, options?: { history?: boolean }) => void;
-  /** The layout editor opened or closed: its undo history starts over and records only while it is open. */
-  setEditing: (editing: boolean) => void;
+  /** A layout editor opened or closed: the undo history starts over and records only while it is open. `owner`: the
+   * panel's editor (default) or the device centre's; only one records at a time. False: refused (the device centre's
+   * while the panel's records). */
+  setEditing: (editing: boolean, owner?: EditorOwner) => boolean;
   /** Replaces the whole profile (one undo step); false when it did not pass the check (a toast says why). */
   replace: (p: Profile) => boolean;
   undo: () => void;
@@ -436,19 +441,28 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     const timeout = setTimeout(() => setToasts((queue) => activeToasts(queue, Date.now())), Math.max(0, next - Date.now()) + 20);
     return () => clearTimeout(timeout);
   }, [toasts]);
-  // Undo steps only while the layout editor is open (profileHistory.ts).
-  const recording = useRef(false);
-  const setEditing = useCallback((editing: boolean) => {
-    if (recording.current === editing) return;
-    recording.current = editing;
+  // Undo steps only while a layout editor is open (profileHistory.ts): the panel's or the device centre's, never both.
+  // The panel's takes over (it starts only once the device centre is closed); the device centre's is refused while the
+  // panel's records, and ending it never drops the panel's history.
+  const recording = useRef<EditorOwner | null>(null);
+  const setEditing = useCallback((editing: boolean, owner: EditorOwner = "panel") => {
+    if (editing) {
+      if (recording.current === owner) return true;
+      if (recording.current === "panel" && owner === "device") return false;
+      recording.current = owner;
+    } else {
+      if (recording.current !== owner) return true;
+      recording.current = null;
+    }
     setHistory(startOver);
+    return true;
   }, []);
   const update = useCallback(
     (change: (p: Profile) => void, options?: { history?: boolean }) => {
       // A device never edits: everything is set up on the PC (a change here would only vanish with the next profile).
       if (device) return;
       // Decided when the change is made (the editor may close before React applies it).
-      const record = options?.history ?? recording.current;
+      const record = options?.history ?? recording.current !== null;
       setHistory((state) => {
         const next = structuredClone(state.present);
         change(next);

@@ -3,22 +3,27 @@
 // the lease holder "preview") and the settings of that device beside it. With the usage "devices" it is the PC window's
 // main view, otherwise the content of a large dialog (lazy.tsx: LazyDeviceCenterDialog). Everything is stored on the PC:
 // the layout in the profile, the device's own values in the device list (deviceLayoutEdit.ts); a connected device takes
-// the change from the host within its next update. Only one device centre is shown at a time (one preview, one lease
-// holder). Loaded when first needed (lazy.tsx).
+// the change from the host within its next update. A device's own layout is edited right in the preview
+// (useDeviceLayoutEditor.ts, DeviceEditTools.tsx, CustomLayoutPart.tsx). Only one device centre is shown at a time (one
+// preview, one lease holder). Loaded when first needed (lazy.tsx).
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { EyeOff, Maximize2, Radar, RotateCw, X } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allWidgets } from "../deviceLayouts";
 import { t } from "../i18n";
+import type { Raster } from "../layoutEdit";
+import { resolveOrientation } from "../portrait";
 import { deviceSizeLabel, deviceSizes, fromDevice, oriented, type DeviceSize, type DeviceSizeId, type PreviewOrientation } from "../preview/deviceSizes";
 import { PreviewFrame } from "../preview/PreviewFrame";
 import { defaultPreviewScopes } from "../preview/previewHost";
 import { useRadioGroup } from "../radioGroup";
 import { CenterHints } from "./CenterHints";
 import { DeviceBar, type CenterChoice } from "./DeviceBar";
+import { DeviceEditTools } from "./DeviceEditTools";
 import { useDeviceEdit, withHidden } from "./deviceLayoutEdit";
 import { DevicePanel, PreviewOnlyPanel } from "./DevicePanel";
+import { useDeviceLayoutEditor } from "./useDeviceLayoutEditor";
 import { widgetName } from "./HiddenWidgets";
 import { widgetAtPoint } from "./previewPick";
 import { useRemoteStatus } from "./useRemoteStatus";
@@ -123,6 +128,12 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   const sizeForm = choice.kind === "size" ? deviceSizes[choice.id].form : null;
   const previewLayoutId = device ? layout?.id ?? null
     : profile.deviceLayouts?.some((l) => l.id === previewLayout && l.form === sizeForm) ? previewLayout : null;
+  const shown = oriented(size, current.orientation);
+  // Editing the device's own layout in the preview, in the raster of the device size shown (as the page in the frame
+  // computes it), never the window's. Another device ends the session (useDeviceLayoutEditor.ts).
+  const raster: Raster = { portrait: resolveOrientation(layout?.orientation ?? profile.settings.orientation, shown.width, shown.height) === "portrait",
+    columns: layout?.columns ?? profile.settings.columns };
+  const editor = useDeviceLayoutEditor(keyOf(choice), device ? layout : null, raster);
 
   // Tapping a widget in the preview: only for a device with an automatic layout (hiding is per device).
   const stage = useRef<HTMLDivElement>(null);
@@ -153,14 +164,15 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
       <button className="secondary-button" onClick={() => void remote.read()}>{t("Erneut lesen")}</button></div>
     : <p className="device-bar-note">{t("Der Stand von Handy & Tablet wird gelesen …")}</p>;
   const paused = !!status && (status.usage === "panel" || !status.enabled);
-  const shown = oriented(size, current.orientation);
   return <section ref={root} className="device-center" aria-label={t("Geräte & Layouts")} tabIndex={-1}>
     <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={choose} paused={paused} note={note}
       hint={status && <CenterHints status={status} />} />
     <div className="device-center-body">
-      <div className="device-preview">
+      <div className={`device-preview${editor.editing ? " editing" : ""}`}>
+        {editor.editing && <DeviceEditTools editor={editor} />}
         <div ref={stage} className="device-preview-stage">
-          <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes} />
+          <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes}
+            editable={editor.editing} editPage={editor.pageRequest} onEdit={editor.onFrame} />
           {pickable && <div className="device-preview-pick" aria-hidden="true" title={t("Widget antippen, um es auf diesem Gerät auszublenden")} onClick={onPick} />}
           {picked && pickedWidget && <PickMenu name={widgetName(pickedWidget)} at={picked} onHide={() => hide(picked.id)} onClose={() => setPicked(null)} />}
         </div>
@@ -180,7 +192,7 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
       </div>
       <div className="device-center-side">
         {device && status
-          ? <DevicePanel key={device.id} device={device} status={status} take={remote.take} edit={edit} />
+          ? <DevicePanel key={device.id} device={device} status={status} take={remote.take} edit={edit} editor={editor} />
           : choice.kind === "size" && <PreviewOnlyPanel sizeId={choice.id} size={deviceSizes[choice.id]} layoutId={previewLayoutId} onLayout={setPreviewLayout} />}
       </div>
     </div>

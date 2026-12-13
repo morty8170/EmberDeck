@@ -21,6 +21,7 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 const emit = () => { for (const listener of listeners) listener(); };
 const setHistory = (next: History<Profile>) => { history = next; emit(); };
 let store = createSnapshotStore(emptySnapshot);
+let recorder: "panel" | "device" | null = null;
 
 function createActions() {
   const toast = vi.fn<Toast>();
@@ -40,7 +41,14 @@ function createActions() {
     undo: vi.fn(() => setHistory(undo(history))),
     redo: vi.fn(() => setHistory(redo(history))),
     restartHistory: vi.fn(() => setHistory({ past: [], present: history.present, future: [] })),
-    setEditing: vi.fn(),
+    // Who records, as DeckContext keeps it (the history itself is not started over here, so tests can undo freely).
+    setEditing: vi.fn((editing: boolean, owner: "panel" | "device" = "panel") => {
+      if (editing) {
+        if (recorder === "panel" && owner === "device") return false;
+        recorder = owner;
+      } else if (recorder === owner) recorder = null;
+      return true;
+    }),
     clearLoadError: vi.fn(),
     dismissToast: vi.fn(),
     setSnapshot: vi.fn((snapshot: Snapshot) => store.set(snapshot)),
@@ -58,12 +66,15 @@ export const fakeDeck = {
     history = { past: [], present: validateProfile(profile), future: [] };
     saving = "";
     store = createSnapshotStore(snapshot);
+    recorder = null;
     actions = createActions();
     emit();
   },
   get profile() { return history.present; },
   get history() { return history; },
   get actions() { return actions; },
+  /** Which layout editor records the history now (DeckActions.setEditing). */
+  get recorder() { return recorder; },
   setSaving(text: string) { saving = text; emit(); },
 };
 

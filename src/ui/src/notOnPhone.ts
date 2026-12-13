@@ -1,5 +1,5 @@
 // Lazy parts of the shared interface that a phone or tablet never loads: the PC's setup, its "Handy & Tablet" settings,
-// the device centre and the pairing dialog (and, reserved, the preview's editor). The phone page's start budget leaves
+// the device centre and the pairing dialog, and the editor of the device centre's preview (remoteMain.tsx). The phone page's start budget leaves
 // their files out (bundleBudget.ts, notOnPhoneParts: the same module paths), so their loaders refuse on a phone: if the
 // device ever tried to load one, it would fail loudly here instead of the budget hiding code a phone runs.
 import { hostRole } from "./transport";
