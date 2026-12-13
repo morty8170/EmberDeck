@@ -37,9 +37,9 @@ says so and offers the full glass again). Sensors are read every 2 seconds only 
 every 15 seconds for the warnings), and while the deck is hidden or the screens are off EmberDeck updates every
 10 seconds. Graphics events for the FPS are only counted while a game runs or a program is in full screen. How much it
 costs depends on your PC, your theme and the background (a
-video wallpaper costs more than a drawn scene). If you notice an impact, choose a calm theme, reduce animations in
-**Appearance**, or use a drawn background. A systematic measurement of the effect on frame rates has not been
-published yet.
+video wallpaper costs more than a drawn scene). If you notice an impact, choose a calm theme, keep **Reduce motion**
+on in **Appearance** (the default), or use a drawn background. A systematic measurement of the effect on frame rates
+has not been published yet.
 
 **Why does the view not change by itself any more?**
 Since 0.20.0 the automatic view switch (for example to Gaming while a game runs) is off by default, also for existing

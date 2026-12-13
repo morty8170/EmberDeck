@@ -112,7 +112,11 @@ function StyleOptions() {
     <div className="theme-actions">
       <button className="secondary-button" onClick={() => update((p) => applyStyle(p.settings, d.pack.id, d.scheme))}><RotateCcw size={18} />{t("„{name}“ zurücksetzen", { name: d.pack.name })}</button>
     </div>
-    {profile.settings.reducedMotion && <p className="info-box">{t("„Bewegung reduzieren“ ist an: Partikel, Feedback und Animationen bleiben aus.")}</p>}
+    {/* On by default: particles, animations and feedback chosen above only show once the motion is switched on. */}
+    {profile.settings.reducedMotion && <div className="info-box">
+      <p>{t("„Bewegung reduzieren“ ist an: Partikel, Feedback und Animationen bleiben aus.")}</p>
+      <button className="secondary-button" onClick={() => update((p) => { p.settings.reducedMotion = false; })}>{t("Bewegung einschalten")}</button>
+    </div>}
     {!profile.settings.reducedMotion && <p className="muted">{t("Die Bewegung pausiert von selbst im Akkubetrieb, nach {minutes} Minuten ohne Eingabe am PC, während ein Spiel läuft und solange das Fenster verborgen ist. „Bewegung reduzieren“ (Darstellung) spart dauerhaft: Mit Demodaten gemessen braucht die Oberfläche dann etwa {share} der Rechenzeit.", { minutes: DECOR_IDLE_MINUTES, share: t("ein Achtel") })}</p>}
     <GlassQualityNote />
   </>;

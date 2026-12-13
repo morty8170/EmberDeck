@@ -1,33 +1,33 @@
 // First-run setup state. The setup only opens for a profile that started as a first run (it carries
 // `onboarding.step`); profiles from before 0.14 have no onboarding field and are never sent through it.
-import { defaultProfile } from "../profile";
+import { defaultProfile, profileSchema } from "../profile";
 import { setupSteps, type Profile, type SetupStep } from "../types";
 import type { Language } from "../i18n";
 
 export { setupSteps };
 
-/** What Windows says about motion and the clock, read once for a new profile (later the settings decide). */
+/** What Windows says about the clock, read once for a new profile (later the settings decide). Reduced motion is on
+ * in every new profile anyway (profile.ts), whatever Windows' "Animation effects" say. */
 export interface SystemPreferences {
-  /** Windows "Animation effects" off (reported as prefers-reduced-motion). */
-  reducedMotion?: boolean;
   /** The region's usual clock: true for 12 hours (am/pm). */
   hour12?: boolean;
 }
 
 export function systemPreferences(): SystemPreferences {
-  const reducedMotion = typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : undefined;
   let hour12: boolean | undefined;
   try { hour12 = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12; } catch { hour12 = undefined; }
-  return { reducedMotion, hour12 };
+  return { hour12 };
 }
 
-/** Default profile for a PC without a saved profile: same defaults, plus the setup at its first step. Reduced motion
- * and the 12/24-hour clock start as Windows has them; existing profiles are never changed by this. */
+/** Default profile for a PC without a saved profile, and for "Alles zurücksetzen" and "Neu einrichten": same defaults
+ * (reduced motion on), plus the setup at its first step. The 12/24-hour clock starts as Windows has it; existing
+ * profiles are never changed by this. The profile starts at the current migration state: the one-time migrations are
+ * for older profiles and must not undo what is chosen in the setup (for example the animations). */
 export function firstRunProfile(language: Language = "de", system: SystemPreferences = systemPreferences()): Profile {
   const profile = defaultProfile();
   profile.settings.language = language;
   profile.settings.onboarding = { step: "welcome" };
-  if (system.reducedMotion) profile.settings.reducedMotion = true;
+  profile.settings.schema = profileSchema;
   if (system.hour12 !== undefined) profile.settings.clock24 = !system.hour12;
   return profile;
 }

@@ -193,6 +193,14 @@
 @media (prefers-reduced-motion: reduce) { .app :is(button, [role=button], summary, .chip):active { scale: 1; } .app :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: none; } }
 .app.reduce-motion :is(button, [role=button], summary, .chip):active { scale: 1; }
 .app.reduce-motion :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: none; }
+/* Reduced motion (on by default) keeps a press feedback that does not move: the control lights up while it is held
+   (dims on light themes) instead of shrinking. */
+.app.reduce-motion :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(1.2); }
+.app.reduce-motion[data-scheme=light] :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(.9); }
+@media (prefers-reduced-motion: reduce) {
+  .app :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(1.2); }
+  .app[data-scheme=light] :is(button, [role=button], summary, .chip):not(:disabled):active { filter: brightness(.9); }
+}
 
 /* ---------------- card decoration per style ---------------- */
 .surface-decor { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; display: none; z-index: -1; }

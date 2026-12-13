@@ -22,6 +22,11 @@ export function shouldShowSplash() {
 export function rememberSplashChoices(enabled: boolean, reducedMotion: boolean) {
   safe(() => { localStorage.setItem(PREF_KEY, enabled ? "on" : "off"); localStorage.setItem(MOTION_KEY, reducedMotion ? "1" : "0"); }, undefined);
 }
+/** Only the finished logo: Windows' "Animation effects" are off, or the last start had "Bewegung reduzieren" on. With
+ * nothing remembered (a new installation) the profile default counts, which is reduced motion. */
+export function splashReduced() {
+  return safe(() => matchMedia("(prefers-reduced-motion: reduce)").matches, false) || safe(() => localStorage.getItem(MOTION_KEY) !== "0", true);
+}
 
 /* The brand mark: 3 x 3 rounded tiles, the middle-right one dark; colours run from ember orange to magenta. */
 export const brandCells = Array.from({ length: 9 }, (_, i) => {
@@ -53,7 +58,7 @@ export function Splash({ ready, enabled, onDone }: { ready: boolean; enabled: bo
   const root = useRef<HTMLDivElement>(null), mark = useRef<HTMLDivElement>(null), wait = useRef<HTMLParagraphElement>(null);
   const state = useRef({ start: 0, exitAt: Infinity, exitLength: EXIT, ready, enabled, skipped: false });
   state.current.ready = ready; state.current.enabled = enabled;
-  const [reduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches || safe(() => localStorage.getItem(MOTION_KEY) === "1", false));
+  const [reduced] = useState(splashReduced);
   const done = useRef(onDone); done.current = onDone;
   const resume = useRef<() => void>(() => undefined);
 

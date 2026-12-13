@@ -118,6 +118,21 @@ describe("quit", () => {
   });
 });
 
+describe("reduced motion by default", () => {
+  it("starts without particles, but Standby still shifts its content against burn-in", async () => {
+    expect(defaultProfile().settings.reducedMotion).toBe(true);
+    await render(<App />);
+    expect(document.querySelector(".app")!.classList.contains("reduce-motion")).toBe(true);
+    expect(document.querySelector(".theme-front .particles")).toBeNull();
+    await click("Ansichten");
+    await click("Standby");
+    const workspace = document.querySelector<HTMLElement>(".workspace")!;
+    expect(workspace.dataset.view).toBe("standby");
+    // The minute pixel shift is burn-in care, not decoration: it only stops gliding with reduced motion (CSS).
+    expect(workspace.style.getPropertyValue("--shift-x")).toMatch(/^-?\d+px$/);
+  });
+});
+
 describe("hint cards", () => {
   it("are announced regions, not dialogs without focus, and Escape inside answers like their quiet button", async () => {
     setDeck("0.25.2", "0.25.1");

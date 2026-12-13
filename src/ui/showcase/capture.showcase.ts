@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { installShim } from "./shim";
 import { demoBundle } from "./demo-data";
-import { defaultProfile } from "../src/profile";
+import { defaultProfile, profileSchema } from "../src/profile";
 import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
 import type { Profile, Shortcut } from "../src/types";
 import { createElement } from "react";
@@ -200,6 +200,12 @@ function demoProfile(presetId: string, tweak?: (p: Profile) => void): Profile {
   p.settings.weather = { enabled: true, name: "Berlin", latitude: 52.52, longitude: 13.405, unit: "celsius" };
   p.settings.autoMode = false;
   p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, seenVersion: version };
+  // On purpose with motion: "Bewegung reduzieren" is on by default, but the pictures and clips show each theme's full
+  // look (particles, theme logo, wallpaper and touch feedback), which is one switch away. The current schema keeps the
+  // one-time migration from switching it on again when the host loads this profile. The setup pictures stay as a new
+  // installation starts (animations off).
+  p.settings.reducedMotion = false;
+  p.settings.schema = profileSchema;
   tweak?.(p);
   return p;
 }

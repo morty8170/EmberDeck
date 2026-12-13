@@ -220,7 +220,9 @@ export function defaultProfile(): Profile {
       gap: 12,
       transparency: 0.78,
       reducedTransparency: false,
-      reducedMotion: false,
+      // On by default after 0.26.0 (Discord request "Reduce motion on by default"): a new profile starts calm; the setup
+      // ("Animationen") and Settings → Appearance switch the motion on. Existing profiles: migration 3 below.
+      reducedMotion: true,
       displayId: "",
       fullscreen: false,
       weather: {
@@ -311,12 +313,16 @@ export function withMinimumSizes(value: unknown): unknown {
 /** Migration state written to settings.schema. A new migration gets the next number in `migrations`; each runs once,
  * in order, for every profile below its number (missing = 0) – at start, on a switch, a restore and an import alike,
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
- * number) is not migrated backwards. */
-export const profileSchema = 2;
+ * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
+ * so its first reload does not run these against choices already made in the setup. */
+export const profileSchema = 3;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
   [2, (profile) => { const w = profile.settings.weather; if (w.enabled && !placeChosen(w)) w.enabled = false; }],
+  // Reduced motion became the default after 0.26.0: switched on once for every existing profile; switched off
+  // afterwards, it stays off (the schema number is the marker).
+  [3, (profile) => { profile.settings.reducedMotion = true; }],
 ];
 /** A weather place has been chosen (search or coordinates); 0/0 is the default of a profile that has none. */
 export const placeChosen = (w: { latitude: number; longitude: number }) => w.latitude !== 0 || w.longitude !== 0;

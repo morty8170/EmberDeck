@@ -101,7 +101,7 @@ export default function App() {
   const session = useEditSession(editing);
   // Standby burn-in care: shift the content by a few pixels every minute and dim at night (shell/display.ts).
   const standbyTick = useStandbyClock(mode, !!profile.settings.evening?.enabled);
-  const shift = standbyShift(standbyTick, mode, profile.settings.reducedMotion);
+  const shift = standbyShift(standbyTick, mode);
   const dimmed = nightDim(standbyTick, mode);
   // Background motion stepped at 24 frames per second, paused while gaming, in standby, with reduced motion, on
   // battery and without input (shell/useWallpaperPause.ts).

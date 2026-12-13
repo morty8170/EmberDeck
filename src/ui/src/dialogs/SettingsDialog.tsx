@@ -294,6 +294,7 @@ export function SettingsDialog({
                 checked={profile.settings.reducedMotion}
                 onChange={(value) => setting("reducedMotion", value)}
                 label={t("Bewegung reduzieren")}
+                detail={t("Partikel, Tipp-Feedback und Animationen bleiben aus, der Hintergrund steht still. Spart Rechenzeit; standardmäßig an.")}
               />
               <Toggle
                 checked={profile.settings.splash !== false}

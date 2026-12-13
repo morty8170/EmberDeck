@@ -11,6 +11,15 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **New in EmberDeck** closes by itself after 25 seconds, as with **Close**: a thin line along its bottom edge runs out
   instead of a countdown, and it waits while you point at or focus the card. With reduced motion the line jumps in steps.
 
+### Changed
+
+- **Reduce motion is on by default:** new installations, **Reset everything and set up again** and the setup start
+  without particles, touch feedback and animations; this update switches it on once for existing profiles. To get the
+  motion back, switch off **Settings → Appearance → Reduce motion**, tap **Turn motion on** under **Settings →
+  Themes**, or pick a level under **Animations** in the setup. Switched off, it stays off.
+- With reduced motion, buttons light up while pressed instead of shrinking, and Standby still moves its content a few
+  pixels every minute against burn-in (it jumps instead of gliding).
+
 ### Fixed
 
 - 0.26.0 came without a tour of what's new. Updating from 0.26.0 or older now offers it, and **Help & info** repeats it:

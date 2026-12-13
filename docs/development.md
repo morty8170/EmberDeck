@@ -231,7 +231,9 @@ The script builds the Debug host, starts it with an empty temporary data folder,
 shows the demo data from `demo-data.ts` instead, and answers every command that would change something (volume,
 programs, Home Assistant, AI agents) locally; only profile and backup commands reach the isolated host. The capture
 stops if a name, path or other string from this PC's real data appears in the view. This check is a safety net, not a
-proof: review every image before committing it.
+proof: review every image before committing it. The demo profiles switch **Reduce motion** off on purpose (with the
+current `settings.schema`, so the one-time migration leaves them alone): the pictures and clips show each theme's
+full look. The first-run setup pictures start from a fresh profile and show the default (animations off).
 
 The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if
 that is set up; none of it reaches the pictures. It is started with `--no-agents`, so it connects no AI agent (no

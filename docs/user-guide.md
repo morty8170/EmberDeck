@@ -189,6 +189,8 @@ accent, a black background and no glass, particles or decoration.
 
 Each theme can be adjusted: accent colour (**Keep this colour** adds a colour from the colour wheel to the dots),
 background picture, kind and amount of particles, animation strength, touch feedback, mascot and card decoration.
+Particles, animations and touch feedback only show with **Reduce motion** switched off (see below); while it is on,
+the theme settings say so and **Turn motion on** (**Bewegung einschalten**) switches it off.
 
 **Own theme** (**Eigenes Theme**) adds your own colours on top of any theme: the card colour, windows and menu bar, the
 particle colour and the tint and colour strength of the whole interface. Switch **Use own colours** off to return to
@@ -203,6 +205,16 @@ you open the choice. Web wallpapers may not fetch data from the internet or your
 data (weather, news), tick **Allow online access for this web background**. Brightness, tint,
 dimming and blur are adjustable. **Appearance** sets the language, display size, text size, spacing, corner radius,
 card style (glass, solid, no fill or outline only), fonts and reduced motion or transparency.
+
+**Reduce motion** (**Bewegung reduzieren**, under **Appearance**) is **on by default**: in a new installation, after
+**Reset everything and set up again** (**Alles zurücksetzen und neu einrichten**), and once for existing profiles
+with the update after 0.26.0. It turns off particles, touch feedback and the animations of themes, backgrounds and
+windows, and pauses video wallpapers; the start animation shows only the logo. What you need to see stays: buttons
+light up while pressed instead of shrinking, and Standby still moves its content a few pixels every minute against
+burn-in (it jumps instead of gliding). To get the motion back, switch **Reduce motion** off, tap **Turn motion on**
+under **Settings → Themes**, or choose **Calm**, **Gentle** or **Lively** under **Animations** in the setup. Once
+switched off, it stays off; the theme's motion still pauses by itself while a game runs, in Standby, on battery and
+after a few minutes without input at the PC.
 
 ## Automatic views
 

@@ -79,7 +79,8 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
    <p align="center"><img src="media/setup-preset.webp" width="80%" alt="Setup step Your dashboard with a list of templates and a live preview of the gaming page"></p>
 
 4. **Design**: theme, light or dark, spacing, animations and text size (and **Orientation** when there is only one
-   screen, so no display step). Changes are visible immediately.
+   screen, so no display step). Changes are visible immediately. **Animations** start at **Off** (**Aus**, reduced
+   motion is on by default); **Calm**, **Gentle** or **Lively** bring particles and motion.
 5. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
    Everything here is optional and can be done later. Home Assistant and Discord each have a folded step-by-step
    guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see

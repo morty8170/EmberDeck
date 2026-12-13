@@ -5,7 +5,8 @@
 > data**: the songs, games, people, devices, appointments and AI tasks do not exist, and the album and game art was
 > drawn for the demo. Sensor values move like on a real PC but are simulated. The pictures show the English interface
 > (German is one tap away). They are produced by `scripts/showcase/Update-Showcase.ps1`
-> ([how it works](development.md#screenshots-and-clips)).
+> ([how it works](development.md#screenshots-and-clips)). Apart from the setup, they show **Reduce motion** switched
+> off, so particles and animations are visible; in a new installation it is on until you switch it off.
 
 ## Views
 
