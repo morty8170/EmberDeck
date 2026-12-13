@@ -99,6 +99,15 @@ public sealed class HelpActionTests
         }
         finally { TestDataFolder.Isolate(); Directory.Delete(empty, true); }
     }
+
+    [Fact]
+    public void The_setup_can_open_the_network_status_for_a_public_network()
+    {
+        // "In Windows auf Privat stellen" in the setup's network check: a fixed Windows page, never a value from the interface.
+        Assert.Equal("ms-settings:network-status", LauncherService.SettingsTarget("network"));
+        Assert.Equal("ms-settings:sound", LauncherService.SettingsTarget("audio"));
+        Assert.Null(LauncherService.SettingsTarget("ms-settings:privacy"));
+    }
 }
 
 public sealed class DiagnosticReportTests

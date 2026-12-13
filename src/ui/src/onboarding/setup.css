@@ -155,6 +155,49 @@
 .summary-step dd { margin: 0; font-weight: 600; font-size: calc(15px * var(--font-scale)); min-width: 0; overflow-wrap: anywhere; }
 .summary-step .toggle-row, .summary-step label { margin-top: 10px; }
 
+/* Usage: three large choices (panel, phone or tablet, both) */
+.usage-step { display: flex; flex-direction: column; min-height: 0; }
+.usage-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; align-content: start; }
+.usage-choices button { display: grid; justify-items: start; align-content: start; gap: 8px; min-height: 150px; padding: 18px 20px; border-radius: 22px; text-align: left; background: #ffffff09; border: 1px solid #ffffff1e; }
+.usage-choices button svg { color: #d7ced4; }
+.usage-choices strong { font-size: calc(18px * var(--font-scale)); }
+.usage-choices small { color: #c3bac0; font-size: calc(14px * var(--font-scale)); line-height: 1.4; }
+.usage-choices button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.usage-choices button.active svg { color: var(--accent); }
+
+/* Network check and pairing */
+.network-step, .pair-step, .keepawake-step { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.network-step .integration-card { max-width: 720px; }
+.network-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-height: 48px; }
+.network-line .secondary-button { min-height: 48px; }
+.network-step .link-button { align-self: flex-start; }
+.pair-step { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: clamp(16px, 2.4vw, 36px); }
+.pair-code { flex: none; display: grid; place-items: center; width: 280px; aspect-ratio: 1; padding: 10px; border-radius: 22px; background: #fff; }
+.pairing-qr { display: block; width: 100%; height: auto; }
+.pair-renew { min-height: 56px; color: #21160d; }
+.pair-text { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.pair-lead { display: flex; align-items: center; gap: 10px; margin: 0; font-size: calc(18px * var(--font-scale)); font-weight: 600; }
+.pair-facts { margin: 0; display: grid; gap: 6px; }
+.pair-facts > div { display: grid; grid-template-columns: minmax(80px, 110px) minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 10px 14px; border-radius: 14px; background: #ffffff09; }
+.pair-facts dt { color: #b7aeb4; font-size: calc(14px * var(--font-scale)); }
+.pair-facts dd { margin: 0; font-weight: 600; font-size: calc(16px * var(--font-scale)); overflow-wrap: anywhere; user-select: all; }
+.pair-facts dd.pair-manual { font-family: "Cascadia Mono", Consolas, monospace; font-size: calc(22px * var(--font-scale)); letter-spacing: 1px; }
+.pair-done { display: flex; align-items: flex-start; gap: 14px; padding: 18px 20px; border-radius: 22px; background: #ffffff09; border: 1px solid #ffffff1e; max-width: 720px; }
+.pair-done > svg { flex: none; color: #7bd88f; }
+.pair-done p { display: grid; gap: 6px; margin: 0; }
+.pair-done strong { font-size: calc(18px * var(--font-scale)); }
+.pair-done span { color: #cfc6cc; font-size: calc(14px * var(--font-scale)); line-height: 1.45; }
+
+/* Device layout: choices beside the live preview in the device's frame */
+.devicelayout-step { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, .85fr) minmax(0, 1.4fr); gap: 16px; }
+.devicelayout-choices { min-height: 0; display: flex; flex-direction: column; }
+.devicelayout-choices .preset-list button { grid-template-columns: minmax(0, 1fr); padding: 10px 14px; }
+.devicelayout-preview { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.devicelayout-preview .preview-frame { flex: 1; min-height: 200px; }
+.devicelayout-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: #bdb4ba; font-size: calc(13.5px * var(--font-scale)); }
+.devicelayout-bar .secondary-button { min-height: 48px; display: inline-flex; align-items: center; gap: 8px; }
+.keepawake-step .integration-card h3 small { font-weight: 500; }
+
 /* Small landscape panels (7", 800 × 480 / 1024 × 600): same two columns, tighter type and controls. */
 @media (max-height: 620px) and (orientation: landscape) {
   .setup { padding: 8px 12px; }
@@ -190,11 +233,18 @@
   .theme-chips { gap: 6px; }
   .theme-chips button { font-size: calc(12px * var(--font-scale)); padding: 4px 4px 6px; gap: 4px; }
   .setup-seg button { min-height: 44px; font-size: calc(13px * var(--font-scale)); }
+  .usage-choices button { min-height: 110px; padding: 12px 14px; gap: 4px; }
+  .pair-code { width: 200px; }
+  .setup-body.step-devicelayout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+  .setup-body.step-devicelayout .setup-text { flex-direction: row; align-items: baseline; gap: 12px; min-width: 0; }
+  .setup-body.step-devicelayout .setup-text h1 { flex: none; font-size: calc(19px * var(--font-scale)); }
+  .setup-body.step-devicelayout .setup-text p { min-width: 0; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 }
 @media (max-width: 720px), (orientation: portrait) {
   .setup-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
   .setup-text { padding-top: 0; }
   .preset-step, .design-step { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(140px, .9fr) minmax(0, 1.2fr); }
+  .devicelayout-step { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .9fr) minmax(220px, 1.2fr); }
   .welcome-art { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .setup-next { min-width: 0; flex: 1; }
 }

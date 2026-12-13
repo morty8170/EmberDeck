@@ -57,7 +57,8 @@ let root: Root;
 let run: ReturnType<typeof vi.fn>;
 function setDeck(step: SetupStep, monitors: Monitor[], tweak?: (p: Profile) => void) {
   const profile = firstRunProfile("de", {});
-  profile.settings.onboarding = { step, path: "custom" };
+  // The panel's way (phones and tablets: onboardingUsage.test.tsx); with one monitor the setup would preselect those.
+  profile.settings.onboarding = { step, path: "custom", usage: "panel" };
   tweak?.(profile);
   run = vi.fn(async (method: string) => method === "display.apply" ? true : undefined);
   deck.value = {

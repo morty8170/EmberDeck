@@ -267,9 +267,19 @@ public static class LauncherService
             return;
         }
         // "network": Windows' network page, where the network profile is set to "Private" (Einstellungen → Handy & Tablet).
-        var target = WebTarget(name) ?? name switch { "audio" => "ms-settings:sound", "display" => "ms-settings:display", "network" => "ms-settings:network-status", "discord" => "discord://-/", _ => throw new InvalidOperationException("Unbekanntes Windows-Ziel.") };
+        var target = WebTarget(name) ?? SettingsTarget(name) ?? throw new InvalidOperationException("Unbekanntes Windows-Ziel.");
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
+    /// <summary>Fixed Windows pages and apps: sound, display, the network status (where the network profile is set to
+    /// "Private" for phones and tablets) and Discord.</summary>
+    internal static string? SettingsTarget(string name) => name switch
+    {
+        "audio" => "ms-settings:sound",
+        "display" => "ms-settings:display",
+        "network" => "ms-settings:network-status",
+        "discord" => "discord://-/",
+        _ => null,
+    };
     /// <summary>Fixed web pages the interface may open in the default browser: the setup guides for the optional
     /// integrations (English or German), the Discord Developer Portal and the invite to the EmberDeck community server.
     /// Only these names, never a URL from the interface.</summary>
