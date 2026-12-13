@@ -38,17 +38,24 @@ public sealed class RemoteHubTests : IDisposable
     private static RemoteDevice Device(string id = "dev-AAAAAAAAAAAAAAAAAAAA", RemoteScopes scopes = RemoteScopes.Default, string? layout = null) =>
         new(id, "Testgerät", "phone", RemoteTier.View, scopes, false, layout, new Viewport(390, 844, 3), Enumerable.Repeat((byte)0x42, 32).ToArray(), T0, T0);
 
-    /// <summary>The socket side of a session: records every frame and the close, in order; optionally never finishes a send
-    /// (a device that does not read).</summary>
-    private sealed class Link(bool hang = false)
+    /// <summary>The socket side of a session: records every frame and the close, in order. Optionally a send never finishes
+    /// (a device that does not read), the first send waits for <paramref name="hold"/>, or the close never finishes (a peer
+    /// that does not answer the close handshake).</summary>
+    private sealed class Link(bool hang = false, Task? hold = null, bool closeHangs = false)
     {
         private readonly List<string> _log = [];
+        private int _held;
         public Func<string, CancellationToken, Task> Send => async (text, cancel) =>
         {
             lock (_log) _log.Add(text);
-            if (hang) await Task.Delay(Timeout.Infinite, cancel);
+            if (hold != null && Interlocked.Exchange(ref _held, 1) == 0) await hold.WaitAsync(cancel);
+            else if (hang) await Task.Delay(Timeout.Infinite, cancel);
         };
-        public Func<int, Task> Close => code => { lock (_log) _log.Add("close:" + code); return Task.CompletedTask; };
+        public Func<int, Task> Close => code =>
+        {
+            lock (_log) _log.Add("close:" + code);
+            return closeHangs ? new TaskCompletionSource().Task : Task.CompletedTask;
+        };
         public List<string> Log { get { lock (_log) return [.. _log]; } }
         public List<JsonObject> Frames => Log.Where(l => l.StartsWith('{')).Select(l => JsonNode.Parse(l)!.AsObject()).ToList();
         public List<JsonObject> Events(string name) => Frames.Where(f => f["event"]?.GetValue<string>() == name).ToList();
@@ -71,14 +78,14 @@ public sealed class RemoteHubTests : IDisposable
         }
     }
 
-    /// <summary>A frame every device gets: once it arrived, everything sent before it has arrived as well (frames keep
-    /// their order).</summary>
+    /// <summary>A frame every device gets (an update: its snapshot or a delta): once it arrived, everything sent before it
+    /// has arrived as well (frames keep their order).</summary>
     private async Task Marker(params Link[] links)
     {
         var key = "m" + Guid.NewGuid().ToString("N")[..8];
-        _hub.PublishPatch(new JsonObject { ["time"] = key });
+        _hub.PublishState(new JsonObject { ["time"] = key });
         foreach (var link in links)
-            await Eventually(() => link.Events("patch").Any(p => p["data"]?["time"]?.GetValue<string>() == key), "marker frame");
+            await Eventually(() => link.Frames.Any(f => f["event"]?.GetValue<string>() is "snapshot" or "delta" && f["data"]?["time"]?.GetValue<string>() == key), "marker frame");
     }
 
     private static JsonObject Profile() => JsonNode.Parse("""
@@ -216,7 +223,22 @@ public sealed class RemoteHubTests : IDisposable
         var bare = Assert.Single(bareLink.Events("snapshot"))["data"]!.AsObject();
         Assert.Equal(["time"], bare.Select(p => p.Key));
         await Marker(bareLink);
-        Assert.Single(bareLink.Events("patch"));            // only the marker
+        Assert.Empty(bareLink.Events("patch"));
+    }
+
+    [Fact]
+    public async Task Patch_waits_for_the_first_snapshot()
+    {
+        var link = new Link();
+        Connect(link);
+        // Before its first snapshot a device gets no patch: the next update carries the pushed value anyway.
+        _hub.PublishPatch(new JsonObject { ["time"] = "early" });
+        _hub.PublishState(new JsonObject { ["time"] = "state" });
+        _hub.PublishPatch(new JsonObject { ["time"] = "pushed" });
+        await Eventually(() => link.Events("patch").Count == 1, "patch after the snapshot");
+        Assert.Equal(["snapshot", "patch"], link.Frames.Select(f => f["event"]!.GetValue<string>()));
+        Assert.Equal("state", link.Events("snapshot")[0]["data"]!["time"]!.GetValue<string>());
+        Assert.Equal("pushed", link.Events("patch")[0]["data"]!["time"]!.GetValue<string>());
     }
 
     [Fact]
@@ -229,7 +251,7 @@ public sealed class RemoteHubTests : IDisposable
         // The spectrum only while the device holds the spectrum lease.
         _hub.PublishEvent("spectrum", new float[] { 0.5f });
         await Marker(link);
-        Assert.Equal(["patch"], link.Frames.Select(f => f["event"]?.GetValue<string>()));
+        Assert.Equal(["snapshot"], link.Frames.Select(f => f["event"]?.GetValue<string>()));
 
         _spectrum.Set(Holders.Remote(session.SessionId), true);
         _hub.PublishEvent("spectrum", new float[] { 0.25f });
@@ -295,6 +317,7 @@ public sealed class RemoteHubTests : IDisposable
 
         // The same when the server drops a session whose socket is gone.
         Assert.True(_hub.Remove(b));
+        Assert.True(b.IsClosed);                              // its commands are refused from now on
         Assert.False(_hub.Remove(b));
         Assert.False(_demand.Active("sensors"));
         Assert.False(_spectrum.Leased(holderB));
@@ -315,7 +338,8 @@ public sealed class RemoteHubTests : IDisposable
         var session = Connect(link);
         var stuck = Connect(stuckLink);
         var other = Connect(otherLink, Device("dev-BBBBBBBBBBBBBBBBBBBB"));
-        _hub.PublishPatch(new JsonObject { ["time"] = "x" });   // the stuck device hangs in this send
+        _hub.PublishState(new JsonObject { ["time"] = "x" });   // the stuck device hangs in this send
+        await Eventually(() => stuckLink.Log.Count == 1, "stuck device in its send");
 
         var watch = Stopwatch.StartNew();
         Assert.Equal(2, _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA"));
@@ -329,6 +353,101 @@ public sealed class RemoteHubTests : IDisposable
         await Eventually(() => _hub.Count == 1, "revoked sessions removed");
         Assert.False(other.IsClosed);
         Assert.DoesNotContain(otherLink.Log, l => l.Contains("bye"));
+    }
+
+    [Fact]
+    public async Task Revoke_of_a_backlogged_device_still_says_bye()
+    {
+        var hold = new TaskCompletionSource();
+        var link = new Link(hold: hold.Task);
+        var session = Connect(link);
+        _spectrum.Set(Holders.Remote(session.SessionId), true);
+        // One frame in the send, a full queue behind it (not over the limit yet).
+        _hub.PublishEvent("spectrum", new float[] { -1 });
+        await Eventually(() => link.Log.Count == 1, "first frame in its send");
+        for (var i = 0; i < RemoteSession.QueueLimit; i++) _hub.PublishEvent("spectrum", new float[] { i });
+        Assert.False(session.IsClosed);
+
+        _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
+        // Nothing slips in between the bye and the close.
+        _hub.PublishState(new JsonObject { ["time"] = "late" });
+        session.SendEvent("spectrum", new float[] { 9 });
+        hold.SetResult();
+
+        // The backlog is dropped: the device hears why (revoked, not "too slow") and gets 4403.
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(Patience));
+        Assert.Equal(3, link.Log.Count);
+        Assert.Contains("\"spectrum\"", link.Log[0]);
+        Assert.Equal("""{"t":"bye","reason":"revoked"}""", link.Log[1]);
+        Assert.Equal("close:4403", link.Log[2]);
+    }
+
+    [Fact]
+    public async Task Close_that_never_completes_still_ends_the_session()
+    {
+        var link = new Link(closeHangs: true);
+        var session = Connect(link, id: "sessionC");
+        var holder = Holders.Remote(session.SessionId);
+        _ha.Set(holder, ["light.kitchen"]);
+        _demand.Set(holder, "batteries", true);
+
+        var watch = Stopwatch.StartNew();
+        _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
+        // The peer never answers the close handshake: the session ends anyway.
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"ended after {watch.Elapsed}");
+        Assert.Equal("close:4403", link.Log[^1]);
+        Assert.Equal(0, _hub.Count);
+        Assert.Empty(_hub.Sessions);
+        Assert.False(_hub.TryFindByCap(session.ImageCap, out _));
+        Assert.Null(_ha.Union());
+        Assert.False(_demand.Active("batteries"));
+    }
+
+    [Fact]
+    public async Task Closing_sessions_are_not_listed_or_found_by_cap()
+    {
+        var stuckLink = new Link(hang: true);
+        var stuck = Connect(stuckLink);
+        var live = Connect(new Link(), Device("dev-BBBBBBBBBBBBBBBBBBBB"));
+        _hub.PublishState(new JsonObject { ["time"] = "x" });   // the stuck device hangs in this send
+        await Eventually(() => stuckLink.Log.Count == 1, "stuck device in its send");
+        Assert.True(_hub.TryFindByCap(stuck.ImageCap, out var found));
+        Assert.Same(stuck, found);
+
+        // Closing (still waiting out its grace): its capability is dead, it is no longer listed or counted.
+        stuck.Close(RemoteSession.Normal);
+        Assert.False(_hub.TryFindByCap(stuck.ImageCap, out _));
+        Assert.Equal([live], _hub.Sessions);
+        Assert.Equal([live.SessionId], _hub.Status().Select(s => s.SessionId));
+        Assert.Equal(1, _hub.Count);
+        Assert.True(_hub.TryFindByCap(live.ImageCap, out var other));
+        Assert.Same(live, other);
+        Assert.False(_hub.TryFindByCap("", out _));
+        Assert.False(_hub.TryFindByCap(null, out _));
+        Assert.False(_hub.TryFindByCap("not-a-capability-AAAAA", out _));
+        Assert.Equal(RemoteSession.Normal, await stuck.Closed.WaitAsync(Patience));
+    }
+
+    [Fact]
+    public async Task Self_ended_session_is_removed_through_the_ui_queue()
+    {
+        var queued = new List<Action>();
+        var hub = new RemoteHub(_demand, _spectrum, _network, _ha, () => null, action => { lock (queued) queued.Add(action); });
+        var link = new Link();
+        var session = new RemoteSession("sessionQ", Device(), link.Send, link.Close);
+        hub.Add(session);
+        _ha.Set(Holders.Remote(session.SessionId), ["light.kitchen"]);
+
+        session.Close(RemoteSession.Normal);
+        await session.Closed.WaitAsync(Patience);
+        Assert.Equal(0, hub.Count);
+        // Released behind the commands already queued on the UI thread, not from the socket's thread.
+        Assert.NotNull(_ha.Union());
+        Action[] pending;
+        lock (queued) pending = [.. queued];
+        foreach (var action in pending) action();
+        Assert.Null(_ha.Union());
     }
 
     [Fact]
@@ -352,7 +471,8 @@ public sealed class RemoteHubTests : IDisposable
         // A device asleep in a send still gets closed, without holding up the end.
         var stuckLink = new Link(hang: true);
         var stuck = Connect(stuckLink);
-        _hub.PublishPatch(new JsonObject { ["time"] = "x" });
+        _hub.PublishState(new JsonObject { ["time"] = "x" });
+        await Eventually(() => stuckLink.Log.Count == 1, "stuck device in its send");
         var watch = Stopwatch.StartNew();
         await _hub.StopAll("stopped").WaitAsync(Patience);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"stopped after {watch.Elapsed}");
