@@ -10,8 +10,10 @@
 //   ws(s)://<host>/ws, with the key kept on the device; the QR code's secret is taken from #pair= and removed at once.
 //   It never falls back to the WebView2 transport.
 // - Editing a layout in the preview (preview-edit/) is loaded only in the preview role, before the interface starts so
-//   it hears the panel's first `{t:"edit"}`; a phone or tablet never loads it (rulings R35/R36, previewOnly.test.tsx).
+//   it hears the panel's first `{t:"edit"}`; a phone or tablet never loads it, and its loader refuses there
+//   (notOnPhone.ts, rulings R35/R36, previewOnly.test.tsx).
 import { blockLocalWrites } from "./localWrites";
+import { notOnPhone } from "./notOnPhone";
 import { setTransport } from "./transport";
 import { currentDevice } from "./remote/device";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
@@ -28,8 +30,10 @@ let editing: Promise<PreviewEditing | undefined> | undefined;
 if (role === "preview") {
   const preview = createPreviewLink(window);
   link = preview;
-  // Without it the preview still shows, only not editable.
-  editing = import("./remote/preview-edit/previewEditing").then((m) => m.attachPreviewEditing(preview.transport), () => undefined);
+  // The role first: the guarded loader below checks it. Without the editing the preview still shows, only not editable.
+  setTransport(preview.transport, role);
+  editing = notOnPhone("remote/preview-edit/previewEditing.tsx", () => import("./remote/preview-edit/previewEditing"))()
+    .then((m) => m.attachPreviewEditing(preview.transport), () => undefined);
 } else if (role === "remote") {
   pairSecret = takePairSecret(window);
   link = createSocketLink({ url: socketUrl(location), form: currentDevice().form });

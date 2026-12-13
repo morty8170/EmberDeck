@@ -3,7 +3,8 @@
 // BridgeDispatcher.Admit). This answers "init" with the panel's own profile, holding only the chosen device layout, and
 // the state cut to the device's data areas; it forwards the panel's live data (only changed keys) and answers the read
 // commands a device that may only look gets ("View"), with the leases under the holder "preview". Anything else is
-// refused with a preview text. Messages are accepted only from that frame and this origin, and sent only to it.
+// refused with a preview text. It also tells the page the safe area of the device frame drawn around it (bezel.ts).
+// Messages are accepted only from that frame and this origin, and sent only to it.
 // One preview at a time: every preview shares the host's lease holder "preview", so a second one would replace the
 // first one's Home Assistant set and end its leases when it closes. The host also gives back the preview's leases when
 // the page starts again ("init").
@@ -15,6 +16,7 @@ import type { AppInfo } from "../DeckContext";
 import type { Command, InitResult } from "../commands";
 import { msg } from "../i18n";
 import { parseEditEvent, type PreviewEditEvent, type PreviewEditState } from "../remote/previewEdit";
+import type { Insets } from "../shell/useSwipes";
 import type { SnapshotStore } from "../snapshotStore";
 import type { Profile, Snapshot } from "../types";
 
@@ -79,6 +81,9 @@ export interface PreviewConfig {
   app: AppInfo | null;
   /** Missing: not editing. */
   edit?: PreviewEditState;
+  /** The safe area of the frame drawn around the page (bezel.ts): the page keeps its content clear of the drawn camera
+   * cut-out and bars ({t:"insets"}, remote/previewInsets.ts). None: no frame. */
+  insets?: Insets;
 }
 export interface PreviewHostDeps {
   /** The preview frame's window, null while it is not there. */
@@ -109,6 +114,8 @@ type Request = { id: string; method: string; args: unknown };
 const isRequest = (data: unknown): data is Request =>
   !!data && typeof data === "object" && typeof (data as Request).id === "string" && typeof (data as Request).method === "string";
 const sameScopes = (a: readonly PreviewScope[], b: readonly PreviewScope[]) => a.length === b.length && a.every((scope) => b.includes(scope));
+const noInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+const sameInsets = (a: Insets = noInsets, b: Insets = noInsets) => a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left;
 
 export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig): PreviewHost {
   let config = initial;
@@ -145,6 +152,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
     if (method === "init") {
       sent = cut();
       started = true;
+      // Before the answer, so the dashboard's first frame already keeps clear of the drawn cut-out and bars.
+      if (config.insets) post({ t: "insets", insets: config.insets });
       const result: InitResult & { layoutId: string | null } = {
         profile: previewProfile(config.profile, config.layoutId) as unknown as InitResult["profile"],
         snapshot: sent as unknown as Snapshot, requests: [], notifications: [], version: config.version,
@@ -191,6 +200,7 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       if (!started || disposed) return;
       if (next.profile !== before.profile || next.layoutId !== before.layoutId) postProfile();
       if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post({ t: "scopes", scopes: next.scopes }); }
+      if (!sameInsets(next.insets, before.insets)) post({ t: "insets", insets: next.insets ?? noInsets });
       // After the profile, so a page asked for (a page just added) is already there.
       const was = before.edit ?? { on: false, page: null }, now = next.edit ?? { on: false, page: null };
       if (now.on !== was.on || (now.on && now.page && now.page.seq !== was.page?.seq)) post(editFrame(now.on ? now : { on: false, page: null }));

@@ -202,7 +202,11 @@ Server startet, das PC-Fenster wird zur Gerätezentrale“).
 - **Zweiter Bildschirm:** wie bisher; der Server ist aus, gekoppelte Geräte sind pausiert.
 - **Handy & Tablet:** Der Server ist an, das PC-Fenster ist die Gerätezentrale, EmberDeck startet unsichtbar im
   Infobereich. Die Panel-Pflege für einen zweiten Monitor (Deck auf dem Panel halten, Taskleiste) ist aus.
-- **Beides:** Das Panel arbeitet wie bisher und der Server ist an; die Gerätezentrale ist ein Dialog.
+  Das PC-Fenster hat die normale Windows-Titelleiste; ihr Schließen-Knopf blendet es nur aus, der Server läuft weiter
+  (beim ersten Mal sagt das eine Windows-Mitteilung). Beenden mit **EmberDeck beenden** im Menü des Symbols im
+  Infobereich.
+- **Beides:** Das Panel arbeitet wie bisher und der Server ist an; die Gerätezentrale ist ein Dialog. Im Fenstermodus
+  (Vollbild aus) blendet der Schließen-Knopf das Fenster ebenfalls nur aus.
 
 Es geht nichts verloren, wenn du zu **Zweiter Bildschirm** zurückwechselst: Gekoppelte Geräte bleiben (pausiert) mit
 ihren Layouts.

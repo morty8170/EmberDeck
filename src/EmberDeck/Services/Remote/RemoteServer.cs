@@ -34,19 +34,25 @@ public sealed record PairRequest(string Name, string Compare, string Via, string
 public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
 
 /// <summary>
-/// The local server for phones and tablets (E4–E6, E9, E12; protocol v1): Kestrel on one private LAN address (or
-/// 127.0.0.1 for the USB mode), plain HTTP/1.1, set up without the ASP.NET host (no configuration files, environment
+/// The local server for phones and tablets (E4–E6, E9, E12; protocol v1): Kestrel on one private LAN address
+/// (<see cref="StartAsync"/>) and, for the USB mode, beside it on 127.0.0.1 of the same port
+/// (<see cref="StartLoopbackAsync"/>, no firewall rule needed; adb reverse brings the phone's localhost there). Each
+/// listener runs and stops on its own; sessions over loopback are secure (<c>ready.secure</c>, RemoteSession.Secure),
+/// those over the LAN never. Plain HTTP/1.1, set up without the ASP.NET host (no configuration files, environment
 /// variables or logging of addresses). Endpoints: <c>GET /</c> (remote.html), the build files, manifest and icons of
 /// <see cref="RemoteStatic"/>, <c>GET /m/&lt;cap&gt;/&lt;art&gt;/&lt;key&gt;</c> (pictures of a live session, see
-/// <see cref="RemotePictures"/>) and <c>GET /ws</c> (the WebSocket); everything else 404, other methods 405 without any
-/// CORS header.
-/// <para>Every request first passes the Host check (exactly the bound address and port: missing 400, other 421, against
-/// DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them (403); the WebSocket also needs the exact
+/// <see cref="RemotePictures"/>), <c>GET /ws</c> (the WebSocket) and the HTTP fallback <c>POST /api/*</c> for Safari's
+/// stuck WebSockets (RemoteServer.Http.cs; its sessions belong to their listener like the WebSocket's); everything else
+/// 404, other methods 405 without any CORS header.
+/// <para>Every request first passes the Host check (exactly the bound address and port, on loopback also localhost and
+/// [::1]: missing 400, other 421, against DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them
+/// (403); the WebSocket and /api/* also need the exact
 /// Origin and, when sent, Sec-Fetch-Site "same-origin". Browsers send Sec-Fetch-* only to secure origins (localhost,
 /// HTTPS), so over WLAN-HTTP the Host and Origin checks carry the protection. The security headers
 /// (<see cref="RemoteSecurity.Headers"/>) go on every answer the server writes, with the checked Host or, before it
 /// passed, the server's own address; there is no Server header.</para>
-/// <para>Limits: 16 WebSockets, of them at most 8 not signed in yet (32 further HTTP connections, short keep-alive),
+/// <para>Limits (for both listeners together): 16 WebSockets, of them at most 8 not signed in yet (32 further HTTP
+/// connections per listener, short keep-alive),
 /// 2 sessions per device, request line ≤ 2 KB, headers ≤ 8 KB, request head within 5 s, frames ≤ 64 KB (else close
 /// 1009), sign-in or pairing within 5 s (else close 4408; before that only the challenge goes out), ≤ 20 commands per
 /// second and session (more are dropped, lasting load closes 4429), no permessage-deflate, exclusive use of the port.</para>
@@ -56,9 +62,9 @@ public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
 /// signs in again with the new ones), a session that is closing runs nothing. Logs hold the area, the error's type and
 /// codes only – never an address, host, origin, device name, code or nonce.</para>
 /// </summary>
-public sealed class RemoteServer : IAsyncDisposable
+public sealed partial class RemoteServer : IAsyncDisposable
 {
-    /// <summary>WebSocket connections at most (signed in, signing in or pairing).</summary>
+    /// <summary>WebSocket connections (signed in, signing in or pairing) and HTTP sessions together at most.</summary>
     public const int MaxConnections = 16;
     /// <summary>Of those, connections not signed in yet (signing in or pairing) at most, so strangers in the network
     /// cannot take every place from the paired devices.</summary>
@@ -110,7 +116,8 @@ public sealed class RemoteServer : IAsyncDisposable
     private readonly Func<PairRequest, Task<PairDecision?>>? _confirm;
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _sessionGate = new();
-    private volatile Running? _running;
+    // The LAN listener (StartAsync) and the USB mode's loopback listener (StartLoopbackAsync), each on its own.
+    private volatile Running? _running, _loopback;
     private int _sockets, _unsigned;
 
     /// <param name="hub">The connected sessions (shared with the host, which publishes to it).</param>
@@ -134,11 +141,15 @@ public sealed class RemoteServer : IAsyncDisposable
         FindDevice = devices.Find;
     }
 
-    /// <summary>The server accepts connections.</summary>
+    /// <summary>The listener of <see cref="StartAsync"/> accepts connections.</summary>
     public bool Listening => _running != null;
 
-    /// <summary>The address and port it listens on (the real port when 0 was asked for); null while stopped.</summary>
+    /// <summary>The address and port the listener of <see cref="StartAsync"/> listens on (the real port when 0 was asked
+    /// for); null while stopped.</summary>
     public RemoteBinding? Binding => _running?.Binding;
+
+    /// <summary>The USB mode's 127.0.0.1 listener (<see cref="StartLoopbackAsync"/>); null while stopped.</summary>
+    public RemoteBinding? LoopbackBinding => _loopback?.Binding;
 
     /// <summary>The pairing window of this server (opened on the PC with Start, used by the devices' pair frames). Kept
     /// across restarts, so a lock after wrong proofs holds.</summary>
@@ -153,6 +164,10 @@ public sealed class RemoteServer : IAsyncDisposable
     /// <summary>Reads a device from the device list before each command (tests: a list that cannot be read).</summary>
     internal Func<string, RemoteDevice?> FindDevice { get; set; }
 
+    /// <summary>The addresses the LAN listener may bind (<see cref="RemoteSecurity.IsLanBindable"/>). Tests only let
+    /// 127.0.0.1 count as such a LAN address, to run the LAN listener (sessions not secure) on a PC without one.</summary>
+    internal Func<IPAddress, bool> LanBindable { get; set; } = RemoteSecurity.IsLanBindable;
+
     /* ---------------- start and stop ---------------- */
 
     /// <summary>One run of the listener. <see cref="Binding"/> is set as soon as the port is bound, before Kestrel
@@ -165,6 +180,9 @@ public sealed class RemoteServer : IAsyncDisposable
         public RemoteBinding? Binding { get => _binding; set => _binding = value; }
         public CancellationTokenSource Stop { get; } = new();
         public ConcurrentDictionary<Connection, byte> Connections { get; } = new();
+        /// <summary>The sessions signed in through this listener, over the WebSocket or HTTP (they end with it).</summary>
+        public ConcurrentDictionary<RemoteSession, byte> Sessions { get; } = new();
+        public HttpState Http { get; } = new();
 
         public void Dispose()
         {
@@ -173,92 +191,132 @@ public sealed class RemoteServer : IAsyncDisposable
         }
     }
 
-    /// <summary>Binds to <paramref name="binding"/> and starts listening. Only a private LAN address or, with
-    /// <c>Loopback</c>, 127.0.0.1 (never a wildcard, public or link-local address). Port 0 picks a free port (tests).</summary>
-    /// <exception cref="ArgumentException">Not a bindable address or port.</exception>
+    /// <summary>The LAN listener: binds to <paramref name="binding"/> and starts listening. Only a private LAN address
+    /// (never a wildcard, loopback, public or link-local address; the USB mode's 127.0.0.1 is
+    /// <see cref="StartLoopbackAsync"/>). Port 0 picks a free port (tests).</summary>
+    /// <exception cref="ArgumentException">Not a bindable address or port, or a loopback binding.</exception>
     /// <exception cref="InvalidOperationException">The server runs already.</exception>
     public async Task<RemoteStartResult> StartAsync(RemoteBinding binding)
     {
         ArgumentNullException.ThrowIfNull(binding);
-        var address = binding.Address.IsIPv4MappedToIPv6 ? binding.Address.MapToIPv4() : binding.Address;
-        if (binding.Loopback ? !address.Equals(IPAddress.Loopback) : !RemoteSecurity.IsLanBindable(address))
-            throw new ArgumentException("The remote server binds to a private LAN address or, for USB, 127.0.0.1 only.", nameof(binding));
-        if (binding.Port != 0 && !RemoteConfig.ValidPort(binding.Port)) throw new ArgumentException("Invalid port.", nameof(binding));
-
+        // Its sessions are never secure: a loopback binding here would be the USB listener in the wrong place.
+        if (binding.Loopback) throw new ArgumentException("The LAN listener never binds loopback; the USB mode uses StartLoopbackAsync.", nameof(binding));
+        var address = Bindable(binding);
         await _lifecycle.WaitAsync().ConfigureAwait(false);
         try
         {
             // German like every host message the interface shows; English in src/ui/src/locales/en-host.ts.
             if (_running != null) throw new InvalidOperationException("Der lokale Server läuft schon.");
-            var running = new Running();
-            SocketError? bindError = null;
-            var transport = new SocketTransportFactory(Options.Create(new SocketTransportOptions
-            {
-                // No port sharing: another program cannot bind the same address and port beside or over EmberDeck.
-                CreateBoundListenSocket = endpoint =>
-                {
-                    var socket = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
-                    try
-                    {
-                        socket.ExclusiveAddressUse = true;
-                        if (endpoint.AddressFamily == AddressFamily.InterNetworkV6) socket.DualMode = false;
-                        socket.Bind(endpoint);
-                        running.Binding = binding with { Address = address, Port = ((IPEndPoint)socket.LocalEndPoint!).Port };
-                        return socket;
-                    }
-                    catch (SocketException ex)
-                    {
-                        bindError = ex.SocketErrorCode;
-                        socket.Dispose();
-                        throw;
-                    }
-                },
-            }), NullLoggerFactory.Instance);
-            var options = new KestrelServerOptions
-            {
-                AddServerHeader = false,
-                AllowSynchronousIO = false,
-                ApplicationServices = running.Services,
-            };
-            options.Limits.MaxConcurrentConnections = MaxHttpConnections;
-            // Kestrel's own count as a second line behind the server's (SocketAsync), which answers 503 first.
-            options.Limits.MaxConcurrentUpgradedConnections = MaxConnections;
-            options.Limits.MaxRequestHeadersTotalSize = HeaderLimit;
-            options.Limits.MaxRequestLineSize = RequestLineLimit;
-            options.Limits.MaxRequestHeaderCount = 64;
-            options.Limits.RequestHeadersTimeout = HeaderTimeout;
-            options.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(10);
-            options.Limits.MaxRequestBodySize = 0;
-            options.Listen(new IPEndPoint(address, binding.Port), listen => listen.Protocols = HttpProtocols.Http1);
-
-            var kestrel = running.Server = new KestrelServer(Options.Create(options), transport, NullLoggerFactory.Instance);
-            var sockets = new WebSocketMiddleware(context => HandleAsync(context, running), Options.Create(new WebSocketOptions { KeepAliveInterval = KeepAlive }),
-                NullLoggerFactory.Instance);
-            try
-            {
-                await kestrel.StartAsync(new Application(sockets.Invoke), CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception) when (bindError is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
-            {
-                Log.Info(Area, "bind: " + bindError);
-                running.Dispose();
-                return bindError == SocketError.AccessDenied ? RemoteStartResult.PortReserved : RemoteStartResult.PortInUse;
-            }
-            catch
-            {
-                running.Dispose();
-                throw;
-            }
+            var (result, running) = await ListenAsync(binding, address).ConfigureAwait(false);
             _running = running;
-            Log.Info(Area, "started" + (binding.Loopback ? " (loopback)" : ""));
-            return RemoteStartResult.Ok;
+            return result;
         }
         finally { _lifecycle.Release(); }
     }
 
-    /// <summary>Stops: the pairing window closes, every session gets <c>{"t":"bye","reason":…}</c> ("update" for an
-    /// update, otherwise "stopped" – the reasons protocol v1 knows) and is closed with 4503, connections still signing in
-    /// or pairing are closed with 4503, then the listener is released. Safe to call when stopped.</summary>
+    /// <summary>The USB mode: a second listener on 127.0.0.1 with <paramref name="port"/> (the LAN listener's port; 0
+    /// picks a free one in tests), beside the LAN listener or alone. No firewall rule is involved; only programs on this PC
+    /// and, through adb reverse, the phone on the cable reach it. Its sessions are secure.</summary>
+    /// <exception cref="ArgumentException">Not a valid port.</exception>
+    /// <exception cref="InvalidOperationException">The loopback listener runs already.</exception>
+    public async Task<RemoteStartResult> StartLoopbackAsync(int port)
+    {
+        var binding = new RemoteBinding(IPAddress.Loopback, port, true);
+        var address = Bindable(binding);
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_loopback != null) throw new InvalidOperationException("Der lokale Server läuft schon.");
+            var (result, running) = await ListenAsync(binding, address).ConfigureAwait(false);
+            _loopback = running;
+            return result;
+        }
+        finally { _lifecycle.Release(); }
+    }
+
+    /// <summary>The address to bind for <paramref name="binding"/>; throws for anything but a private LAN address or, with
+    /// <c>Loopback</c>, 127.0.0.1, and for a port outside 1024–65535 (0 picks a free port).</summary>
+    private IPAddress Bindable(RemoteBinding binding)
+    {
+        ArgumentNullException.ThrowIfNull(binding);
+        var address = binding.Address.IsIPv4MappedToIPv6 ? binding.Address.MapToIPv4() : binding.Address;
+        if (binding.Loopback ? !address.Equals(IPAddress.Loopback) : !LanBindable(address))
+            throw new ArgumentException("The remote server binds to a private LAN address or, for USB, 127.0.0.1 only.", nameof(binding));
+        if (binding.Port != 0 && !RemoteConfig.ValidPort(binding.Port)) throw new ArgumentException("Invalid port.", nameof(binding));
+        return address;
+    }
+
+    /// <summary>One listener on <paramref name="address"/>: the running listener, or null with the reason it did not
+    /// start. Inside the lifecycle lock.</summary>
+    private async Task<(RemoteStartResult Result, Running? Running)> ListenAsync(RemoteBinding binding, IPAddress address)
+    {
+        var running = new Running();
+        SocketError? bindError = null;
+        var transport = new SocketTransportFactory(Options.Create(new SocketTransportOptions
+        {
+            // No port sharing: another program cannot bind the same address and port beside or over EmberDeck.
+            CreateBoundListenSocket = endpoint =>
+            {
+                var socket = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                try
+                {
+                    socket.ExclusiveAddressUse = true;
+                    if (endpoint.AddressFamily == AddressFamily.InterNetworkV6) socket.DualMode = false;
+                    socket.Bind(endpoint);
+                    running.Binding = binding with { Address = address, Port = ((IPEndPoint)socket.LocalEndPoint!).Port };
+                    return socket;
+                }
+                catch (SocketException ex)
+                {
+                    bindError = ex.SocketErrorCode;
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        }), NullLoggerFactory.Instance);
+        var options = new KestrelServerOptions
+        {
+            AddServerHeader = false,
+            AllowSynchronousIO = false,
+            ApplicationServices = running.Services,
+        };
+        options.Limits.MaxConcurrentConnections = MaxHttpConnections;
+        // Kestrel's own count as a second line behind the server's (SocketAsync), which answers 503 first.
+        options.Limits.MaxConcurrentUpgradedConnections = MaxConnections;
+        options.Limits.MaxRequestHeadersTotalSize = HeaderLimit;
+        options.Limits.MaxRequestLineSize = RequestLineLimit;
+        options.Limits.MaxRequestHeaderCount = 64;
+        options.Limits.RequestHeadersTimeout = HeaderTimeout;
+        options.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(10);
+        options.Limits.MaxRequestBodySize = 0;
+        options.Listen(new IPEndPoint(address, binding.Port), listen => listen.Protocols = HttpProtocols.Http1);
+
+        var kestrel = running.Server = new KestrelServer(Options.Create(options), transport, NullLoggerFactory.Instance);
+        var sockets = new WebSocketMiddleware(context => HandleAsync(context, running), Options.Create(new WebSocketOptions { KeepAliveInterval = KeepAlive }),
+            NullLoggerFactory.Instance);
+        try
+        {
+            await kestrel.StartAsync(new Application(sockets.Invoke), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception) when (bindError is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+        {
+            Log.Info(Area, "bind: " + bindError);
+            running.Dispose();
+            return (bindError == SocketError.AccessDenied ? RemoteStartResult.PortReserved : RemoteStartResult.PortInUse, null);
+        }
+        catch
+        {
+            running.Dispose();
+            throw;
+        }
+        Log.Info(Area, "started" + (binding.Loopback ? " (loopback)" : ""));
+        return (RemoteStartResult.Ok, running);
+    }
+
+    /// <summary>Stops the listener of <see cref="StartAsync"/>: its sessions get <c>{"t":"bye","reason":…}</c> ("update"
+    /// for an update, otherwise "stopped" – the reasons protocol v1 knows) and are closed with 4503, its connections still
+    /// signing in or pairing are closed with 4503, then it is released; the pairing window closes when no listener is
+    /// left. The loopback listener runs on. Safe to call when stopped.</summary>
     /// <param name="reason">"update", "stopped" or a host reason such as "publicProfile" (sent as "stopped").</param>
     public async Task StopAsync(string reason)
     {
@@ -266,25 +324,48 @@ public sealed class RemoteServer : IAsyncDisposable
         try
         {
             var running = _running;
-            if (running == null) return;
             _running = null;
-            Pairing.Cancel();
-            // Under the session gate: a sign-in either joined the hub before (StopAll ends it) or sees the stop.
-            lock (_sessionGate) running.Stop.Cancel();
-            await _hub.StopAll(reason == "update" ? "update" : "stopped").ConfigureAwait(false);
-            using (var patience = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
-            {
-                try { await running.Server!.StopAsync(patience.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { Log.Info(Area, "stop: connections aborted"); }
-            }
-            foreach (var connection in running.Connections.Keys) connection.Abort();
-            running.Dispose();
-            Log.Info(Area, "stopped");
+            await StopListenerAsync(running, reason).ConfigureAwait(false);
         }
         finally { _lifecycle.Release(); }
     }
 
-    public async ValueTask DisposeAsync() => await StopAsync("stopped").ConfigureAwait(false);
+    /// <summary>Stops the USB mode's loopback listener like <see cref="StopAsync"/> stops the LAN listener (which runs on).</summary>
+    public async Task StopLoopbackAsync(string reason)
+    {
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var running = _loopback;
+            _loopback = null;
+            await StopListenerAsync(running, reason).ConfigureAwait(false);
+        }
+        finally { _lifecycle.Release(); }
+    }
+
+    /// <summary>One listener's stop, inside the lifecycle lock (the field is cleared already).</summary>
+    private async Task StopListenerAsync(Running? running, string reason)
+    {
+        if (running == null) return;
+        if (_running == null && _loopback == null) Pairing.Cancel();
+        // Under the session gate: a sign-in either joined this listener's sessions before (ended below) or sees the stop.
+        lock (_sessionGate) running.Stop.Cancel();
+        await _hub.StopAll(reason == "update" ? "update" : "stopped", running.Sessions.ContainsKey).ConfigureAwait(false);
+        using (var patience = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
+        {
+            try { await running.Server!.StopAsync(patience.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { Log.Info(Area, "stop: connections aborted"); }
+        }
+        foreach (var connection in running.Connections.Keys) connection.Abort();
+        running.Dispose();
+        Log.Info(Area, "stopped" + (running.Binding?.Loopback == true ? " (loopback)" : ""));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopLoopbackAsync("stopped").ConfigureAwait(false);
+        await StopAsync("stopped").ConfigureAwait(false);
+    }
 
     /// <summary>Kestrel's request loop without the ASP.NET host.</summary>
     private sealed class Application(RequestDelegate run) : IHttpApplication<HttpContext>
@@ -336,6 +417,16 @@ public sealed class RemoteServer : IAsyncDisposable
         var origins = request.Headers.Origin;
         if (origins.Count > 1 || (origins.Count == 1 && !RemoteSecurity.IsAllowedOrigin(origins[0], host!))) { Status(response, StatusCodes.Status403Forbidden); return; }
 
+        // The request target exactly as sent (Kestrel's Path is decoded and normalised): never decoded here.
+        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
+        var query = raw.IndexOf('?');
+        var path = query < 0 ? raw : raw[..query];
+        if (path.StartsWith("/api/", StringComparison.Ordinal))
+        {
+            await ApiAsync(context, running, binding, path).ConfigureAwait(false);
+            return;
+        }
+
         var get = HttpMethods.IsGet(request.Method);
         if (!get && !HttpMethods.IsHead(request.Method))
         {
@@ -343,11 +434,6 @@ public sealed class RemoteServer : IAsyncDisposable
             Status(response, StatusCodes.Status405MethodNotAllowed);
             return;
         }
-
-        // The request target exactly as sent (Kestrel's Path is decoded and normalised): never decoded here.
-        var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
-        var query = raw.IndexOf('?');
-        var path = query < 0 ? raw : raw[..query];
         if (!path.StartsWith('/')) { Status(response, StatusCodes.Status404NotFound); return; }
 
         if (path == "/ws")
@@ -501,7 +587,11 @@ public sealed class RemoteServer : IAsyncDisposable
 
     private readonly record struct Frame(FrameKind Kind, string? Text = null);
 
-    /// <summary>Allows <c>perSecond</c> on average and bursts up to <c>burst</c> (one reader thread only).</summary>
+    /// <summary>Share of the rate limits' refill (tests: 0, so exactly the burst passes).</summary>
+    internal double RateRefill { get; set; } = 1;
+
+    /// <summary>Allows <c>perSecond</c> on average and bursts up to <c>burst</c> (not thread-safe: one reader thread, or
+    /// under the caller's lock).</summary>
     private sealed class RateGate(double perSecond, double burst)
     {
         private readonly double _burst = burst;
@@ -519,6 +609,90 @@ public sealed class RemoteServer : IAsyncDisposable
         }
     }
 
+    /// <summary>What becomes of a command whose MAC and seq passed.</summary>
+    private enum CommandAdmission { Run, Drop, DropAndClose }
+
+    /// <summary>The command limits of one session, the same on the WebSocket and over HTTP: <see cref="CommandsPerSecond"/>
+    /// with bursts of <see cref="CommandBurst"/>, at most <see cref="MaxCommandsInFlight"/> running, and
+    /// <see cref="DropsToClose"/> dropped within <see cref="DropWindow"/> count as lasting load (close 4429, done by the
+    /// caller). Thread-safe (HTTP requests run in parallel).</summary>
+    private sealed class CommandGate(double refill)
+    {
+        private readonly object _gate = new();
+        private readonly RateGate _rate = new(CommandsPerSecond * refill, CommandBurst);
+        private readonly Stopwatch _window = Stopwatch.StartNew();
+        private int _drops, _running;
+
+        public CommandAdmission TryStart()
+        {
+            lock (_gate)
+            {
+                if (_rate.TryTake() && _running < MaxCommandsInFlight)
+                {
+                    _running++;
+                    return CommandAdmission.Run;
+                }
+                if (_window.Elapsed > DropWindow) { _window.Restart(); _drops = 0; }
+                return ++_drops >= DropsToClose ? CommandAdmission.DropAndClose : CommandAdmission.Drop;
+            }
+        }
+
+        public void Done()
+        {
+            lock (_gate) _running--;
+        }
+    }
+
+    /// <summary>One command on the UI thread, for a WebSocket and an HTTP session alike: nothing for a closing session;
+    /// the device's rights read again from the device list; the answer reduced by the command table.</summary>
+    private async Task RunCommandAsync(RemoteSession session, string? id, string method, string a)
+    {
+        try
+        {
+            await _runOnUi(async () =>
+            {
+                if (session.IsClosed) return;
+                RemoteDevice? stored;
+                try { stored = FindDevice(session.Device.Id); }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                {
+                    // Not readable right now: close without the revoke code, the device signs in again.
+                    Log.Info(Area, "rights: " + ex.GetType().Name);
+                    session.Close(RemoteSession.Failed);
+                    return;
+                }
+                if (stored == null)
+                {
+                    session.End(new JsonObject { ["t"] = "bye", ["reason"] = "revoked" }, RemoteCloseCodes.Revoked);
+                    return;
+                }
+                if (stored.Tier != session.Tier || stored.Scopes != session.Scopes || stored.HaScripts != session.Device.HaScripts)
+                {
+                    // Never with the old rights: the device signs in again and gets the new ones.
+                    session.Close(RemoteSession.Normal);
+                    return;
+                }
+                if (stored.LayoutId != session.LayoutId) _hub.Reassign(stored.Id, stored.LayoutId);
+
+                var name = RemoteCommandTable.Names.Contains(method, StringComparer.Ordinal) ? method : "unbekannt";
+                try
+                {
+                    JsonNode? args;
+                    try { args = JsonNode.Parse(a, documentOptions: ArgsJson); }
+                    catch (JsonException) { throw Arg.Invalid("args"); }
+                    var result = await _commands.RunAsync(session, method, args);
+                    session.Respond(id, result, null);
+                }
+                catch (Exception ex)
+                {
+                    if (ex is not RemoteRefused) Log.Error("remote-command", ex, name);
+                    session.Respond(id, null, CommandErrors.Describe(ex, name));
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) { Log.Info(Area, "command: " + ex.GetType().Name); }
+    }
+
     /// <summary>One WebSocket: challenge, sign-in or pairing, then the session's frames.</summary>
     private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned)
     {
@@ -529,7 +703,6 @@ public sealed class RemoteServer : IAsyncDisposable
         private Viewport? _viewport;
         private string _form = "phone";
         private bool _hello;
-        private int _inFlight;
 
         public void Abort()
         {
@@ -697,10 +870,7 @@ public sealed class RemoteServer : IAsyncDisposable
         {
             if (_hello) return;
             _hello = true;
-            static int? Side(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var side) && side is > 0 and <= 10_000 ? side : null;
-            var dpr = hello["dpr"] is JsonValue r && r.TryGetValue<double>(out var ratio) && double.IsFinite(ratio) && ratio is > 0 and <= 10 ? ratio : 1;
-            if (Side(hello["w"]) is { } w && Side(hello["h"]) is { } h) _viewport = new Viewport(w, h, dpr);
-            if (Text(hello["form"]) is "phone" or "tablet" or "desktop") _form = Text(hello["form"])!;
+            (_viewport, _form) = ReadHello(hello);
         }
 
         private async Task<RemoteDevice?> AuthAsync(JsonObject frame)
@@ -824,23 +994,15 @@ public sealed class RemoteServer : IAsyncDisposable
             var stopping = false;
             lock (server._sessionGate)
             {
-                // StopAsync cancels under this gate: a session either joins before (and StopAll ends it) or not at all.
+                // A stop cancels under this gate: a session either joins its listener before (and the stop ends it) or not at all.
                 if (running.Stop.IsCancellationRequested) stopping = true;
                 else if (server._hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice)
                 {
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback);
                     // Ready goes first: whatever the hub publishes comes after it.
-                    admitted.SendControl(new JsonObject
-                    {
-                        ["t"] = "ready",
-                        ["tier"] = RemoteStatusView.TierText(device.Tier),
-                        ["scopes"] = new JsonArray(RemoteStatusView.ScopeTexts(device.Scopes).Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
-                        ["cap"] = admitted.ImageCap,
-                        ["secure"] = admitted.Secure,
-                        ["layout"] = device.LayoutId,
-                        ["appVersion"] = AppInfo.Version,
-                    });
+                    admitted.SendControl(ReadyFrame(device, admitted));
+                    running.Sessions.TryAdd(admitted, 0);
                     server._hub.Add(admitted);
                 }
             }
@@ -853,10 +1015,8 @@ public sealed class RemoteServer : IAsyncDisposable
             var name = device.Name;
             server.Post(() => server.SessionOpened?.Invoke(name), "opened");
 
-            var frames = new RateGate(FramesPerSecond, FrameBurst);
-            var commands = new RateGate(CommandsPerSecond, CommandBurst);
-            var drops = 0;
-            var dropWindow = Stopwatch.StartNew();
+            var frames = new RateGate(FramesPerSecond * server.RateRefill, FrameBurst);
+            var commands = new CommandGate(server.RateRefill);
             try
             {
                 while (true)
@@ -876,15 +1036,13 @@ public sealed class RemoteServer : IAsyncDisposable
                         case CommandCheck.Ok: break;
                         default: session.Close((int)WebSocketCloseStatus.PolicyViolation); continue;
                     }
-                    if (!commands.TryTake() || Volatile.Read(ref _inFlight) >= MaxCommandsInFlight)
+                    switch (commands.TryStart())
                     {
-                        if (dropWindow.Elapsed > DropWindow) { dropWindow.Restart(); drops = 0; }
-                        if (++drops >= DropsToClose) session.Close(RemoteCloseCodes.TooManyAttempts);
-                        continue;
+                        case CommandAdmission.Drop: continue;
+                        case CommandAdmission.DropAndClose: session.Close(RemoteCloseCodes.TooManyAttempts); continue;
                     }
                     var id = Text(json["id"]) is { Length: <= 64 } given ? given : null;
-                    Interlocked.Increment(ref _inFlight);
-                    _ = CommandAsync(session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => Interlocked.Decrement(ref _inFlight),
+                    _ = server.RunCommandAsync(session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => commands.Done(),
                         CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
             }
@@ -896,6 +1054,7 @@ public sealed class RemoteServer : IAsyncDisposable
             {
                 session.Close(RemoteSession.Normal);
                 _readerDone.TrySetResult();
+                running.Sessions.TryRemove(session, out _);
                 // Only on the UI thread, behind the commands already queued there (no lease after the release).
                 server.Post(() => server._hub.Remove(session), "remove");
                 await WaitClosedAsync(session).ConfigureAwait(false);
@@ -914,55 +1073,5 @@ public sealed class RemoteServer : IAsyncDisposable
         /// <summary>The session's close: the close frame, a short wait for the device's answer, then abort – it never
         /// takes longer than RemoteSession.SocketCloseWait.</summary>
         private Task SessionCloseAsync(int code) => CloseAsync(code, _readerDone.Task);
-
-        /// <summary>One command on the UI thread: nothing for a closing session; the device's rights read again from the
-        /// device list; the answer reduced by the command table.</summary>
-        private async Task CommandAsync(RemoteSession session, string? id, string method, string a)
-        {
-            try
-            {
-                await server._runOnUi(async () =>
-                {
-                    if (session.IsClosed) return;
-                    RemoteDevice? stored;
-                    try { stored = server.FindDevice(session.Device.Id); }
-                    catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
-                    {
-                        // Not readable right now: close without the revoke code, the device signs in again.
-                        Log.Info(Area, "rights: " + ex.GetType().Name);
-                        session.Close(RemoteSession.Failed);
-                        return;
-                    }
-                    if (stored == null)
-                    {
-                        session.End(new JsonObject { ["t"] = "bye", ["reason"] = "revoked" }, RemoteCloseCodes.Revoked);
-                        return;
-                    }
-                    if (stored.Tier != session.Tier || stored.Scopes != session.Scopes || stored.HaScripts != session.Device.HaScripts)
-                    {
-                        // Never with the old rights: the device signs in again and gets the new ones.
-                        session.Close(RemoteSession.Normal);
-                        return;
-                    }
-                    if (stored.LayoutId != session.LayoutId) server._hub.Reassign(stored.Id, stored.LayoutId);
-
-                    var name = RemoteCommandTable.Names.Contains(method, StringComparer.Ordinal) ? method : "unbekannt";
-                    try
-                    {
-                        JsonNode? args;
-                        try { args = JsonNode.Parse(a, documentOptions: ArgsJson); }
-                        catch (JsonException) { throw Arg.Invalid("args"); }
-                        var result = await server._commands.RunAsync(session, method, args);
-                        session.Respond(id, result, null);
-                    }
-                    catch (Exception ex)
-                    {
-                        if (ex is not RemoteRefused) Log.Error("remote-command", ex, name);
-                        session.Respond(id, null, CommandErrors.Describe(ex, name));
-                    }
-                }).ConfigureAwait(false);
-            }
-            catch (Exception ex) { Log.Info(Area, "command: " + ex.GetType().Name); }
-        }
     }
 }

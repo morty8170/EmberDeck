@@ -1,9 +1,10 @@
 // The start budget (bundleBudget.ts): what counts as loaded at start, when a build fails, and that every build checks it.
 // The budget itself is measured; see the comment in bundleBudget.ts.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { entryBudgets, entryProblems, overBudget, remoteBudget, startBudget, startBudgetPlugin, startBytes, type BuiltFile } from "./bundleBudget";
+import { entryBudgets, entryProblems, notOnPhoneModule, notOnPhoneParts, overBudget, remoteBudget, startBudget, startBudgetPlugin, startBytes,
+  type BuiltFile } from "./bundleBudget";
 
 const chunk = (fileName: string, bytes: number, imports: string[] = [], isEntry = false): BuiltFile =>
   ({ type: "chunk", fileName, code: "x".repeat(bytes), isEntry, imports });
@@ -86,5 +87,85 @@ describe("start budget", () => {
     const config = readFileSync(join(__dirname, "..", "vite.config.ts"), "utf8");
     expect(config).toMatch(/import \{ startBudgetPlugin \} from "\.\/src\/bundleBudget\.ts";/);
     expect(config).toMatch(/plugins: \[[^\]]*startBudgetPlugin\(\)[^\]]*\]/);
+  });
+});
+
+describe("what a phone never loads (R36)", () => {
+  const src = "C:/build/emberdeck/src/ui/src/";
+  const part = (fileName: string, bytes: number, facade: string | null, imports: string[] = [], dynamicImports: string[] = [], css: string[] = []): BuiltFile =>
+    ({ type: "chunk", fileName, name: fileName === "assets/remote.js" ? "remote" : fileName, code: "x".repeat(bytes), isEntry: fileName === "assets/remote.js", imports, dynamicImports,
+      facadeModuleId: facade, viteMetadata: { importedCss: new Set(css) } });
+
+  it("leaves out exactly the listed loaders' own chunks; a chunk shared with device code still counts", () => {
+    const built = bundle(
+      part("assets/remote.js", 30, src + "remoteMain.tsx", [], ["assets/RemoteApp.js"]),
+      part("assets/RemoteApp.js", 40, src + "remote/RemoteApp.tsx", ["assets/shared.js"],
+        ["assets/Setup.js", "assets/Center.js", "assets/Weather.js", "assets/LookAlike.js"]),
+      part("assets/shared.js", 1000, null, ["assets/both.js"]),
+      // The setup: its own chunk, a library only it uses (left out with it), one the device code imports too (counts).
+      part("assets/Setup.js", 5000, src + "onboarding/Setup.tsx", ["assets/qr.js", "assets/both.js", "assets/shared.js"], [], ["assets/setup.css"]),
+      part("assets/qr.js", 700, null),
+      part("assets/both.js", 90, null),
+      part("assets/Center.js", 3000, src + "devices/DeviceCenter.tsx"),
+      // A dynamic import the phone may load: counts, also when its chunk is named like a listed one (never by name).
+      part("assets/Weather.js", 300, src + "widgets/Weather.tsx"),
+      part("assets/LookAlike.js", 200, src + "widgets/Setup.tsx"),
+      asset("assets/setup.css", 400),
+    );
+    const counted = startBytes(built, "remote", true, notOnPhoneModule);
+    expect(counted.files.sort()).toEqual(["assets/LookAlike.js", "assets/RemoteApp.js", "assets/Weather.js", "assets/both.js", "assets/remote.js", "assets/shared.js"]);
+    expect(counted).toMatchObject({ js: 30 + 40 + 1000 + 90 + 300 + 200, css: 0 });
+    // Without the rule everything counts, and the panel's start (no dynamic imports) is not touched by it.
+    expect(startBytes(built, "remote", true).js).toBe(30 + 40 + 1000 + 90 + 300 + 200 + 5000 + 700 + 3000);
+    expect(entryBudgets.remote.skip).toBe(notOnPhoneModule);
+    expect(entryBudgets.index).toBe(startBudget);
+  });
+
+  it("still counts a listed part that device code imports statically", () => {
+    const built = bundle(
+      part("assets/remote.js", 30, src + "remoteMain.tsx", ["assets/Setup.js"], ["assets/Setup.js"]),
+      part("assets/Setup.js", 5000, src + "onboarding/Setup.tsx"),
+    );
+    expect(startBytes(built, "remote", true, notOnPhoneModule).js).toBe(5030);
+  });
+
+  it("names modules by path below src, never by a part of a name", () => {
+    expect(notOnPhoneModule("C:\\build\\emberdeck\\src\\ui\\src\\onboarding\\Setup.tsx")).toBe(true);
+    expect(notOnPhoneModule(src + "devices/PairDialog.tsx")).toBe(true);
+    expect(notOnPhoneModule(src + "remote/preview-edit/Editor.tsx")).toBe(true);
+    for (const other of ["onboarding/SetupSteps.tsx", "xonboarding/Setup.tsx", "devices/DeviceCenter.css", "remote/preview-editor.tsx", "remote/RemoteApp.tsx"])
+      expect(notOnPhoneModule(src + other)).toBe(false);
+  });
+
+  it("every listed part loads only through notOnPhone, with its own path", () => {
+    const root = __dirname;
+    const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "test" ? [] : sources(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+    const resolveModule = (from: string, spec: string) => {
+      const base = resolve(dirname(from), spec);
+      const found = [".tsx", ".ts", "/index.tsx", "/index.ts"].map((ext) => base + ext).find((file) => existsSync(file));
+      return found ? relative(root, found).replace(/\\/g, "/") : null;
+    };
+    const guarded = new Map<string, number>();
+    for (const file of sources(root)) {
+      const text = readFileSync(file, "utf8");
+      for (const match of text.matchAll(/import\(\s*["'](\.[^"']+)["']\s*\)/g)) {
+        const module = resolveModule(file, match[1]);
+        if (!module || !notOnPhoneModule("/src/" + module)) continue;
+        // The loader is the second argument of notOnPhone(<the same path>, () => import(...)) on the same line.
+        const line = text.slice(text.lastIndexOf("\n", match.index) + 1, match.index);
+        expect(line, `${relative(root, file)}: import("${match[1]}") without notOnPhone`).toContain(`notOnPhone("${module}", () => `);
+        guarded.set(module, (guarded.get(module) ?? 0) + 1);
+      }
+    }
+    const listed = notOnPhoneParts.map((p) => p.module).filter((module) => !module.endsWith("/"));
+    const folders = notOnPhoneParts.map((p) => p.module).filter((module) => module.endsWith("/"));
+    expect([...guarded.keys()].filter((module) => !folders.some((folder) => module.startsWith(folder))).sort()).toEqual([...listed].sort());
+    // A folder entry has its guarded loader too (remote/preview-edit/: remoteMain.tsx, Task 19b).
+    for (const folder of folders) expect([...guarded.keys()].some((module) => module.startsWith(folder)), folder).toBe(true);
+    for (const { why } of notOnPhoneParts) expect(why.length).toBeGreaterThan(10);
   });
 });

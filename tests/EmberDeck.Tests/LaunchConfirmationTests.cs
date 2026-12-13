@@ -70,4 +70,17 @@ public sealed class LaunchConfirmationTests
         games.ConfirmImported(imported, _ => throw new InvalidOperationException("asked again"));
         games.ConfirmImported(own, _ => throw new InvalidOperationException("own game asked"));
     }
+
+    [Fact]
+    public async Task An_imported_game_is_refused_instead_of_asking_when_a_device_starts_it()
+    {
+        // A start from a phone over USB never shows the question on the PC: the game stays for a tap on the PC.
+        using var games = new GameService();
+        games.SetManual(JsonNode.Parse("""{"settings":{"games":{"manual":[{"id":"manual:00000000000000aa","title":"Lantern Woods","path":"C:\\Windows\\notepad.exe","confirm":true}]}}}"""));
+        var refused = await Assert.ThrowsAsync<EmberDeck.Services.Remote.RemoteRefused>(() => games.LaunchAsync("manual:00000000000000aa", EmberDeck.Services.Remote.RemoteRefused.PcOnly));
+        Assert.Equal("Nur am PC möglich.", refused.Message);
+        // Still unconfirmed: the PC asks on its own next start.
+        Assert.Throws<OperationCanceledException>(() => games.ConfirmImported(
+            new GameEntry("manual:00000000000000aa", "Lantern Woods", "Manuell", "C:\\Windows", "[\"C:\\\\Windows\\\\notepad.exe\"]", ""), _ => false));
+    }
 }

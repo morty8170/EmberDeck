@@ -78,4 +78,20 @@ describe("loading the phone page (ruling R35)", () => {
     expect(loaded.attachedBeforeStart).toBe(true);
     expect(loaded.started).toEqual([{ marker: "editing" }]);
   });
+
+  it("its loader is the guarded one of the R36 list: refused in the device role, allowed in the preview", async () => {
+    const entry = readFileSync(join(src, "remoteMain.tsx"), "utf8");
+    expect(entry).toContain('notOnPhone("remote/preview-edit/previewEditing.tsx", () => import("./remote/preview-edit/previewEditing"))');
+    const { notOnPhoneModule } = await import("../../bundleBudget");
+    expect(notOnPhoneModule("C:/x/src/ui/src/remote/preview-edit/previewEditing.tsx")).toBe(true);
+    for (const [hostRole, allowed] of [["remote", false], ["preview", true]] as const) {
+      vi.resetModules();
+      (await import("../../transport")).setTransport({ kind: hostRole === "remote" ? "socket" : "preview", send: () => undefined, onMessage: () => undefined,
+        ready: () => true, onState: () => () => undefined }, hostRole);
+      const { notOnPhone } = await import("../../notOnPhone");
+      const load = notOnPhone("remote/preview-edit/previewEditing.tsx", async () => "editor");
+      if (allowed) await expect(load()).resolves.toBe("editor");
+      else await expect(load()).rejects.toThrow("is not part of the phone page");
+    }
+  });
 });

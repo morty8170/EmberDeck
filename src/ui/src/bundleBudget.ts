@@ -11,7 +11,9 @@
 //
 // Two pages are built (vite.config.ts): the panel ("index", budget above) and the phone and tablet page ("remote",
 // remote.html). The phone page loads its interface right after choosing the transport (a dynamic import, so nothing of
-// the interface runs before its role is known); that import is part of its start and counts, too.
+// the interface runs before its role is known); that import is part of its start and counts, too. So do the interface's
+// own dynamic imports – except the lazy parts a phone never loads (notOnPhoneParts below, ruling R36): the budget
+// measures what a phone really loads.
 
 /** Bytes allowed at start: about 10 % above the build of December 2026 (JS 1,428,577, CSS 474,308). */
 export const startBudget = { js: 1_570_000, css: 525_000 };
@@ -19,31 +21,58 @@ export const startBudget = { js: 1_570_000, css: 525_000 };
  * above its first build (December 2026: JS 1,548,386, CSS 495,080; the panel's start then: JS 1,510,794). It loads
  * over the home network, once per visit. */
 export const remoteBudget = { js: 1_700_000, css: 545_000 };
-/** Budget per entry (the input names in vite.config.ts); a page without one fails the build. */
-export const entryBudgets: Record<string, { js: number; css: number; withDynamic?: boolean }> = {
+
+/**
+ * Lazy parts of the shared interface that a phone or tablet never loads, by the module its dynamic import loads (path
+ * below src/ui/src; an entry ending in "/" stands for every module in that folder). Reviewed list: each loader goes
+ * through notOnPhone.ts, which refuses on a phone (role "remote"), and a test checks that no other dynamic import of
+ * these modules exists. Their chunks, and chunks reached only through them, do not count to the phone page's start;
+ * a chunk the phone also reaches otherwise (a static import, or another dynamic import) still counts. Chunks are never
+ * left out by name or size. New preview-only or panel-only parts join here after review (with their notOnPhone loader).
+ */
+export const notOnPhoneParts: readonly { module: string; why: string }[] = [
+  { module: "onboarding/Setup.tsx", why: "the setup: App shows it on the PC only" },
+  { module: "dialogs/RemoteSettings.tsx", why: "the settings area \"Handy & Tablet\": a device never opens the settings" },
+  { module: "devices/DeviceCenter.tsx", why: "the device centre: the PC's" },
+  { module: "devices/PairDialog.tsx", why: "the pairing dialog: the PC's" },
+  { module: "remote/preview-edit/", why: "the preview's editor (Task 19b): remoteMain.tsx loads it in the preview frame only" },
+];
+
+/** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */
+export function notOnPhoneModule(moduleId: string): boolean {
+  const path = moduleId.replace(/\\/g, "/");
+  return notOnPhoneParts.some(({ module }) => module.endsWith("/") ? path.includes("/src/" + module) : path.endsWith("/src/" + module));
+}
+
+/** Budget per entry (the input names in vite.config.ts); a page without one fails the build. `withDynamic`: the page's
+ * dynamic imports count too; `skip`: dynamic imports of these modules do not (notOnPhoneParts). */
+export const entryBudgets: Record<string, { js: number; css: number; withDynamic?: boolean; skip?: (moduleId: string) => boolean }> = {
   index: startBudget,
-  remote: { ...remoteBudget, withDynamic: true },
+  remote: { ...remoteBudget, withDynamic: true, skip: notOnPhoneModule },
 };
 
 /** The part of Rollup's output bundle the budget reads (chunks and assets). */
 export type BuiltFile =
   | { type: "chunk"; fileName: string; code: string; isEntry: boolean; imports: string[]; name?: string; dynamicImports?: string[];
-    viteMetadata?: { importedCss?: Set<string> } }
+    facadeModuleId?: string | null; viteMetadata?: { importedCss?: Set<string> } }
   | { type: "asset"; fileName: string; source: string | Uint8Array };
 
 const size = (text: string | Uint8Array) => typeof text === "string" ? new TextEncoder().encode(text).length : text.length;
 
 /** What a page loads at start: its entry chunk (all entries without `entry`) with everything it imports statically (not
- * dynamic imports, they load when needed, unless `withDynamic`), and its stylesheets: the ones its chunks name
- * (Vite's importedCss) or, where the chunks do not say, all of them. */
-export function startBytes(bundle: Record<string, BuiltFile>, entry?: string, withDynamic = false): { js: number; css: number; files: string[] } {
+ * dynamic imports, they load when needed, unless `withDynamic`; then a dynamic import whose chunk is one of the modules
+ * `skip` names is left out, with what only it reaches), and its stylesheets: the ones its chunks name (Vite's
+ * importedCss) or, where the chunks do not say, all of them. */
+export function startBytes(bundle: Record<string, BuiltFile>, entry?: string, withDynamic = false, skip?: (moduleId: string) => boolean): { js: number; css: number; files: string[] } {
   const files = new Set<string>();
-  const visit = (name: string) => {
+  const visit = (name: string, dynamic = false) => {
     const file = bundle[name];
     if (!file || file.type !== "chunk" || files.has(name)) return;
+    // Only the dynamic import itself is skipped: the same chunk reached statically still counts.
+    if (dynamic && skip && file.facadeModuleId && skip(file.facadeModuleId)) return;
     files.add(name);
-    file.imports.forEach(visit);
-    if (withDynamic) (file.dynamicImports ?? []).forEach(visit);
+    file.imports.forEach((next) => visit(next));
+    if (withDynamic) (file.dynamicImports ?? []).forEach((next) => visit(next, true));
   };
   Object.values(bundle).forEach((file) => { if (file.type === "chunk" && file.isEntry && (entry === undefined || file.name === entry)) visit(file.fileName); });
   let js = 0;
@@ -76,7 +105,7 @@ export function entryProblems(bundle: Record<string, BuiltFile>): string[] {
   return entries.flatMap((name) => {
     const budget = name ? entryBudgets[name] : undefined;
     if (!budget) return [`page "${name ?? "?"}" has no budget (src/bundleBudget.ts: entryBudgets)`];
-    return overBudget(startBytes(bundle, name, budget.withDynamic), budget, name === "index" ? "start" : name);
+    return overBudget(startBytes(bundle, name, budget.withDynamic, budget.skip), budget, name === "index" ? "start" : name);
   });
 }
 

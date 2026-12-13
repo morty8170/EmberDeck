@@ -51,6 +51,9 @@ public sealed class UsageModeTests
     /// <summary>The window as the switches leave it: what MainWindow.ApplyUsage does with each change.</summary>
     private sealed class Window(bool fullscreenSetting, bool hideTaskbarSetting)
     {
+        // The settings as fields: the parameters only initialise (CS9124, a parameter both captured and used for a field).
+        private readonly bool _fullscreenSetting = fullscreenSetting;
+        private readonly bool _hideTaskbarSetting = hideTaskbarSetting;
         public RemoteUsage Usage { get; private set; } = RemoteUsage.Panel;
         public bool Fullscreen { get; private set; } = fullscreenSetting;
         public bool TaskbarHidden { get; private set; } = fullscreenSetting && hideTaskbarSetting;
@@ -58,10 +61,10 @@ public sealed class UsageModeTests
 
         public void Switch(RemoteUsage usage)
         {
-            var change = UsageMode.Switch(Usage, usage, fullscreenSetting);
+            var change = UsageMode.Switch(Usage, usage, _fullscreenSetting);
             Usage = usage;
             if (change != WindowChange.None) Moves++;
-            var plan = UsageMode.Window(usage, fullscreenSetting, hideTaskbarSetting, panelMissing: false);
+            var plan = UsageMode.Window(usage, _fullscreenSetting, _hideTaskbarSetting, panelMissing: false);
             if (change == WindowChange.Normal) Fullscreen = false;
             if (change == WindowChange.Panel) Fullscreen = plan.Fullscreen;
             TaskbarHidden = plan.HideTaskbar;
@@ -169,7 +172,8 @@ public sealed class UsageModeTests
         var restore = window[window.IndexOf("private void RestoreDisplay()", StringComparison.Ordinal)..];
         restore = restore[..restore.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("if (!PanelFullscreen) { ApplyTaskbar(); return; }", restore, StringComparison.Ordinal);
-        Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
+        // The borderless frame comes before the reveal (WindowFrameTests): no title bar flashes on the way to the panel.
+        Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); UpdateFrame(); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
         Assert.Contains("_oled.Stop(); RestoreDisplay();", window, StringComparison.Ordinal); // DisplayChanged looks again
         // "devices" has no panel: PanelFullscreen is false there, so nothing counts as missing.
         Assert.False(UsageMode.PanelFullscreen(RemoteUsage.Devices, fullscreenSetting: true));
@@ -200,7 +204,7 @@ public sealed class UsageModeTests
             if (_panelMissing) { _panelMissing = false; Reveal(); }
             OnPanel = true; OffScreen = false;
         }
-        public void ShowDeck() { Reveal(); RestoreDisplay(panelThere: OnPanel || panelFullscreen); }
+        public void ShowDeck() { if (_panelMissing) RestoreDisplay(panelThere: OnPanel || panelFullscreen); Reveal(); RestoreDisplay(panelThere: OnPanel || panelFullscreen); }
         public void ToggleWindow() { if (DeckHidden) ShowDeck(); else Hide(); }
         public void BrowserRuns() { if (_hidden.EndByBrowser()) { Hide(); OffScreen = false; TaskbarButton = true; } }
     }
@@ -262,7 +266,8 @@ public sealed class UsageModeTests
         hide = hide[..hide.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("if (!_hiddenStart.EndByBrowser()) return;", hide, StringComparison.Ordinal);
         Assert.Contains("_hiddenStart.Begin();", window, StringComparison.Ordinal);
-        Assert.Contains("public void ShowDeck(bool activate)\n    {\n        ShowActivated = activate; Reveal(); RestoreDisplay();", window, StringComparison.Ordinal);
+        // A panel that counted as missing is looked for before the reveal (WindowFrameTests: no title bar on the way back).
+        Assert.Contains("public void ShowDeck(bool activate)\n    {\n        ShowActivated = activate; if (_panelMissing) RestoreDisplay(); Reveal(); RestoreDisplay();", window, StringComparison.Ordinal);
         Assert.Contains("private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }", window, StringComparison.Ordinal);
 
         // The shared decision itself: each end only once.

@@ -207,7 +207,11 @@ centre").
 - **Second screen:** as before; the server is off and paired devices are paused.
 - **Phone & tablet:** the server is on, the PC window is the device centre, and EmberDeck starts hidden in the
   notification area. The panel care for a second monitor (keeping the deck on the panel, taskbar handling) is off.
-- **Both:** the panel works as before and the server is on; the device centre is a dialog.
+  The PC window has the normal Windows title bar; its close button only hides it, the server keeps running (a
+  Windows notification says so the first time). Quit with **EmberDeck beenden** (*Quit EmberDeck*) in the menu of the
+  notification area icon.
+- **Both:** the panel works as before and the server is on; the device centre is a dialog. In window mode (full screen
+  off) the close button hides the window as well.
 
 Nothing is lost when you switch back to **Second screen**: paired devices stay (paused) with their layouts.
 

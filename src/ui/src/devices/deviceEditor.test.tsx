@@ -36,6 +36,7 @@ const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
 const statusOf = (devices: RemoteDeviceInfo[]): RemoteStatus => ({
   usage: "devices", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null, firewall: "ok", category: "private",
   isolated: false, startHidden: false, pairing: null, devices, interfaces: [], interfaceId: null, addressChangedAt: null,
+  usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false },
 });
 const widget = (id: string, kind: Widget["kind"], x: number, y: number): Widget => ({ ...newWidget(kind, x, y), id, w: 4, h: 3 });
 const ownPages = (): Page[] => [{ id: "own-1", name: "Eigene", widgets: [widget("own-clock", "clock", 0, 0), widget("own-timer", "timer", 4, 0)] }];

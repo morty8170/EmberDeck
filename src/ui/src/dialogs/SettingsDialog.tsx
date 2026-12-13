@@ -42,10 +42,11 @@ import { reportStartEvent } from "../report/launch";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { lazyPart } from "../lazyPart";
+import { notOnPhone } from "../notOnPhone";
 
 // "Handy & Tablet" and its switch at the top of "Anzeige & Geräte" load with the settings window, not with the start
-// (lazyPart.tsx); the window starts loading them as it opens.
-const remoteSettings = () => import("./RemoteSettings");
+// (lazyPart.tsx); the window starts loading them as it opens. The PC's only: they refuse on a phone (notOnPhone.ts).
+const remoteSettings = notOnPhone("dialogs/RemoteSettings.tsx", () => import("./RemoteSettings"));
 const RemoteSettings = lazyPart(() => remoteSettings().then((m) => m.RemoteSettings));
 const RemoteUsageSettings = lazyPart(() => remoteSettings().then((m) => m.RemoteUsageSettings));
 

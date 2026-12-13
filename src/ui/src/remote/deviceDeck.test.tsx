@@ -46,13 +46,15 @@ function initResult(profile: unknown): InitResult {
     requests: [], notifications: [], version: "9.9.9", app: null as unknown as InitResult["app"], profileError: null, profileRecovered: null };
 }
 
-let seen: { ready: boolean; page: string; gaming: boolean; codex: unknown; update?: ReturnType<typeof useDeckActions>["update"]; replace?: ReturnType<typeof useDeckActions>["replace"] } = { ready: false, page: "", gaming: false, codex: null };
+let seen: { ready: boolean; page: string; gaming: boolean; codex: unknown; media?: string; update?: ReturnType<typeof useDeckActions>["update"]; replace?: ReturnType<typeof useDeckActions>["replace"] } = { ready: false, page: "", gaming: false, codex: null };
 function Probe() {
   const { ready } = useDeckStatus();
   const profile = useProfile();
   const { update, replace } = useDeckActions();
   const codex = useSnapshot((s) => s.codex);
-  seen = { ready, page: profile.layouts.standard[0]?.name ?? "", gaming: "gaming" in profile.layouts, codex, update, replace };
+  const background = profile.settings.backgroundMedia;
+  const media = background && "url" in background ? background.url : undefined;
+  seen = { ready, page: profile.layouts.standard[0]?.name ?? "", gaming: "gaming" in profile.layouts, codex, media, update, replace };
   return null;
 }
 
@@ -114,5 +116,20 @@ describe("DeckContext on a device", () => {
     expect(seen.page).toBe("Mit Layout-Kennung");
     await act(async () => { for (const l of host.reinit) l(initResult(projected("Nach dem Aufwachen"))); });
     expect(seen.page).toBe("Nach dem Aufwachen");
+  });
+
+  it("takes the new session's picture addresses from the init asked after a switch", async () => {
+    const withPicture = (cap: string) => {
+      const p = projected();
+      p.settings.backgroundMedia = { type: "image", url: `/m/${cap}/media/Strand.png`, name: "Strand.png" };
+      return p;
+    };
+    host.answer = async () => initResult(withPicture("OLDCAP"));
+    await render(<DeckProvider><Probe /></DeckProvider>);
+    await settle();
+    expect(seen.media).toBe("/m/OLDCAP/media/Strand.png");
+    // The transport moved to a new session (socket instead of HTTP): the old capability is dead on the PC.
+    await act(async () => { for (const l of host.reinit) l(initResult(withPicture("NEWCAP"))); });
+    expect(seen.media).toBe("/m/NEWCAP/media/Strand.png");
   });
 });

@@ -34,6 +34,8 @@ public partial class MainWindow
         { "remote.device.identify", args => RemoteIdentify(args) },
         { "remote.device.remove", args => RemoteDeviceRemove(args) },
         { "remote.device.removeAll", _ => RemoteDeviceRemoveAll() },
+        { "remote.usb", async args => await RemoteUsb(args) },
+        { "remote.adb.choose", async _ => await RemoteAdbChoose() },
         { "project.pick", _ => PickProject() },
         { "icon.pick", args => PickIcon(args) },
         { "file.pick", args => PickFile(args) },
@@ -77,6 +79,8 @@ public partial class MainWindow
         { "weather.search", async args => await _weather.SearchAsync(Arg.Str(args, "name", ""), Loc.English ? "en" : "de") },
         { "weather.read", async args => await _weather.ReadAsync(args) },
         { "shortcut.run", async args => await RunShortcutAsync(args) },
+        // A saved shortcut by its id only (target, arguments and start folder from the saved profile).
+        { "shortcut.start", async args => await StartShortcutAsync(args) },
         { "codex.connect", async _ => await ConnectCodexAsync() },
         { "codex.start", async args => await _codex.StartAsync(args) },
         { "codex.interrupt", async args => await InterruptAsync(args) },
