@@ -1,5 +1,5 @@
 # Turns the raw showcase captures into the files that go into docs/media, with ffmpeg only:
-#   shots/<name>.png          -> docs/media/<name>.webp   (1920 px wide, WebP quality 90, no metadata)
+#   shots/<name>.png          -> docs/media/<name>.webp   (at most 1920 px wide, WebP quality 90, no metadata)
 #   frames/<clip>/frames.txt  -> docs/media/<clip>.mp4    (H.264, 1280x720, real frame timing, no metadata)
 #                             -> docs/media/<clip>.webp   (animated, 960 px, 12 fps; for the README; far smaller than GIF)
 #                             -> docs/media/<clip>-poster.webp
@@ -75,7 +75,8 @@ $noMeta = @('-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexac
 if ($Part -ne 'brand') {
 foreach ($shot in Get-ChildItem (Join-Path $Raw 'shots') -Filter *.png -ErrorAction SilentlyContinue) {
     $target = Join-Path $Out ($shot.BaseName + '.webp')
-    & $ffmpeg @common -i $shot.FullName -vf 'scale=1920:-2:flags=lanczos' -c:v libwebp -quality 90 -compression_level 6 @noMeta $target
+    # At most 1920 px wide, never enlarged (single-element shots such as the drawn phone are narrower).
+    & $ffmpeg @common -i $shot.FullName -vf "scale='min(1920,iw)':-2:flags=lanczos" -c:v libwebp -quality 90 -compression_level 6 @noMeta $target
     if ($LASTEXITCODE) { throw "ffmpeg failed for $($shot.Name)" }
     Write-Host ("{0,-34} {1,7:N0} KB" -f ($shot.BaseName + '.webp'), ((Get-Item $target).Length / 1KB))
 }

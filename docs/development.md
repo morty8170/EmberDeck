@@ -123,6 +123,13 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   # close that copy, then: Remove-Item -Recurse -Force $data
   ```
 
+- **Phone and tablet end-to-end test (opt-in)**: `powershell -File scripts/Test-UI.ps1 -Remote` starts a Debug host of
+  its own with a temporary data folder and `--no-agents` and runs only `src/ui/e2e/remote.spec.ts` against it: settings,
+  device centre, pairing through the QR address, the phone page in Chromium (the installed Microsoft Edge with a phone
+  profile) and, if Playwright's WebKit is installed (`npx playwright install webkit`), in WebKit with an iPhone profile;
+  rights, hiding a widget and removing a device. The host's phone server runs only on the loopback address through a
+  test switch that exists in Debug builds only; no firewall rule, no LAN address. The normal `Test-UI.ps1` run skips
+  this test. It does not replace a test on real phones and tablets ([BUGS.md](../BUGS.md)).
 - After a successful run, `Test-UI.ps1`, `Test-Installer.ps1` and a complete `Test-Fit.ps1` record which code they
   tested (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than
   the changelog, documentation, "what's new", version numbers and files that run provably does not test (listed per run
@@ -234,6 +241,14 @@ stops if a name, path or other string from this PC's real data appears in the vi
 proof: review every image before committing it. The demo profiles switch **Reduce motion** off on purpose (with the
 current `settings.schema`, so the one-time migrations leave them alone): the pictures and clips show each theme's
 full look. The first-run setup pictures start from a fresh profile and show the default (animations off).
+
+The phone and tablet pictures (`-Only setup-usage,remote-settings,device-center,phone-portrait,tablet-landscape`) use the
+shim's demo status for **Phone & tablet**: three paired devices with neutral names (Demo-iPhone, Demo-iPad, Demo-Pixel),
+the documentation address `192.0.2.10` and an invented pairing code. Every `remote.*` command is answered by the shim,
+so the host's own server, firewall rule and device list stay untouched. The phone and tablet themselves are taken from
+the device centre's live preview, the real phone page in its drawn frame (`phone-portrait`, `tablet-landscape`); the
+privacy check covers that frame too. Single-element pictures are taken at twice their size, and
+`Optimize-Media.ps1` scales pictures down to at most 1920 pixels but never up.
 
 The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if
 that is set up; none of it reaches the pictures. It is started with `--no-agents`, so it connects no AI agent (no

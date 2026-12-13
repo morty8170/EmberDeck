@@ -264,11 +264,36 @@ export function demoFeatures() {
   };
 }
 
+/** "Handy & Tablet" as on a PC with three paired devices (neutral demo names, no household behind them). The address is
+ *  a documentation address (RFC 5737), the pairing secret and the manual code are invented and open nothing. The shim
+ *  answers every remote.* command from this; nothing reaches the host's own server, firewall or device list. Times are
+ *  set by the shim relative to the start of the capture. */
+const defaultScopes = ["system", "media", "weather", "games", "homeAssistant", "agents"];
+export const demoRemote = () => ({
+  usage: "panel", enabled: true, listening: false, address: "192.0.2.10", port: 47823, interfaceId: null as string | null,
+  reason: null as string | null, firewall: "ok", category: "private", isolated: false, startHidden: true,
+  pairing: null as null | { url: string; code: string; expires: string; manualExpires: string },
+  // What remote.pair.start shows (QR fragment: base64url of "demo-showcase-12", not a real secret).
+  demoPairing: { url: "http://192.0.2.10:47823/#pair=ZGVtby1zaG93Y2FzZS0xMg", code: "K7QF-2M9D-X4TB-H8RW" },
+  devices: [
+    { id: "demo-device-iphone", name: "Demo-iPhone", form: "phone", tier: "control", scopes: defaultScopes, haScripts: false, layoutId: null as string | null,
+      viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 12, seenMinutesAgo: 0 },
+    { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], haScripts: false, layoutId: null as string | null,
+      viewport: { w: 1180, h: 820, dpr: 2 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0 },
+    { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, layoutId: null as string | null,
+      viewport: { w: 412, h: 915, dpr: 2.625 }, connected: false, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 26 * 60 },
+  ],
+  interfaces: [{ id: "demo-adapter", name: "Wi-Fi", address: "192.0.2.10" }],
+  addressChangedAt: null as string | null,
+  usb: { enabled: false, listening: false, reason: null as string | null, adb: "unknown", source: null as string | null, devices: [] as unknown[], reverse: false },
+});
+
 /** Everything the shim needs, as plain JSON (it runs inside the page). */
 export function demoBundle() {
   return {
     features: demoFeatures(),
     security: demoSecurity(),
+    remote: demoRemote(),
     snapshot: demoSnapshot(false),
     gamingSnapshot: demoSnapshot(true),
     wobble: Object.fromEntries(sensorBase.map((s) => [s.id, s.wobble])),

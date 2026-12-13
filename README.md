@@ -93,7 +93,7 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 | **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
 | **Personalisation** | Eleven dashboard templates, ten themes with light and dark variants (among them a flat dark one without glass), a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. It starts calm: **Reduce motion** is on by default, and one switch brings particles and animations. |
 | **Comfort** | English or German interface, a forgiving search in the settings and the widget library, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour (and a short one of what's new after an update), global hotkeys, runs from the notification area instead of the taskbar, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
-| **Phone and tablet** (optional, off by default) | An iPhone, iPad or Android phone or tablet in your home network can show the dashboard instead of a second monitor, paired once with a QR code and a comparison code. Set up and previewed on the PC; a new device may only look, operating is granted per device. The Wi-Fi connection is not encrypted, and the screen is not kept awake automatically over Wi-Fi. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits. |
+| **Phone & tablet** (optional, off by default) | An iPhone, iPad or Android phone or tablet in your home network can show the dashboard instead of or next to a second monitor (on a PC with one monitor the installer preselects **Phone & tablet**), paired once with a QR code (or a short code) and a comparison code you confirm on the PC. Set up on the PC in a device centre with a live preview: automatic like your PC dashboard, with widgets hidden per device, or an own layout per device. A new device may only look; **Control** is granted per device, and calendar, notes, photos and notifications stay off unless you allow them. The Wi-Fi connection is not encrypted, the screen is not kept awake automatically over Wi-Fi, and it has not been tried on real phones and tablets yet. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits. |
 | **Updates** | Installs new releases from GitHub by itself after a short countdown (or only reports them, if you prefer), only with a valid release signature, with an update screen on the panel instead of a setup window; settings and dashboards stay. |
 
 ### Optional integrations
@@ -198,9 +198,10 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   Steam, Spotify and Discord text channels still need checks with real accounts (see [BUGS.md](BUGS.md)).
 - Releases are not code-signed yet (a publicly trusted certificate is being worked on, no date yet). With Smart App
   Control on, Windows may block EmberDeck; [Windows security and EmberDeck](docs/windows-security.md) explains it.
-- Phone and tablet display (optional): the Wi-Fi connection is unencrypted (plain HTTP in your home network); no
-  automatic keep-awake over Wi-Fi; no full screen on the iPhone; programs cannot be started from a phone over Wi-Fi;
-  needs iOS or iPadOS 17, or Chrome 122 on Android 10. Details: [Limits](docs/phone-and-tablet.md#limits).
+- Phone and tablet display (optional): not yet tried on real phones and tablets (automated tests only); the Wi-Fi
+  connection is unencrypted (plain HTTP in your home network); no automatic keep-awake over Wi-Fi; no full screen on
+  the iPhone; programs cannot be started from a phone over Wi-Fi; needs iOS or iPadOS 17, or Chrome 122 on Android 10.
+  Details: [Limits](docs/phone-and-tablet.md#limits).
 
 The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 
@@ -211,7 +212,7 @@ The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 | [Getting started](docs/getting-started.md) | Download, install, first setup |
 | [User guide](docs/user-guide.md) | Views, widgets, editing, themes, settings, touch |
 | [Integrations](docs/integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games, sensors, GitHub, news, markets, Steam friends, Spotify |
-| [Phone and tablet](docs/phone-and-tablet.md) · [Deutsch](docs/phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, rights, limits |
+| [Phone and tablet](docs/phone-and-tablet.md) · [Deutsch](docs/phone-and-tablet.de.md) | Optional display on an iPhone, iPad or Android device: setup, pairing, device centre, rights, limits |
 | [Troubleshooting](docs/troubleshooting.md) | Common problems and how to fix them |
 | [FAQ](docs/faq.md) | Short answers |
 | [Development](docs/development.md) | Build, test, architecture and releases |
