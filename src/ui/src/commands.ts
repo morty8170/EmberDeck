@@ -341,3 +341,13 @@ export type Events = {
   "discordText": { evt: string; message: DiscordMessage };
 };
 export type EventName = keyof Events;
+
+/** Host → phone or tablet only: RemoteHub sends them straight to the sessions, never through Emit (no panel event).
+ * A device also gets its own projected "snapshot", "delta" and "patch" and, while it holds the spectrum lease,
+ * "spectrum" of Events; never "requests", "notifications", "flush", "hotkey", "monitors" or "discordText". */
+export type RemoteEvents = {
+  /** The saved profile as this device may see it, after a change on the PC or another layout assignment; `layout` is the
+   * id of the device layout it carries (null: none assigned, or it is gone). */
+  "profile": { profile: SavedProfile; layout: string | null };
+};
+export type RemoteEventName = keyof RemoteEvents;
