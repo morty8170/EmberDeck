@@ -60,6 +60,11 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
 /// devices do not know it: the status says so (<see cref="RemoteStatus.AddressChangedAt"/>) until the next pairing.
 /// Copies with their own data folder get the firewall rule only through the button, under their own name. Start, stop and
 /// the network run one after the other on the thread pool; the device changes run on the host's UI thread (RemoteHub).
+/// <para>The USB mode (remote.json "usbEnabled", with the same usage and switch) runs beside the LAN listener and on its
+/// own: a second listener on 127.0.0.1 of the same port (no firewall rule, no private network needed) and, only once
+/// that listener holds the port, the adb side (<see cref="IUsbBridge"/>: adb reverse for each Android device on the
+/// cable). It stops with the switch, the usage, an update or the end of EmberDeck – the devices get bye over the cable
+/// first, then the rule goes – and restarts with a new port or adb folder. A network change never touches it.</para>
 /// No WPF.
 /// </summary>
 public sealed class RemoteController : IDisposable
@@ -90,14 +95,22 @@ public sealed class RemoteController : IDisposable
     private PairingOffer? _offer;
     // Stopped for an update or the end of EmberDeck: nothing starts the server again until Restart or a change by hand.
     private bool _halted;
+    // The USB mode: makes the adb side for a port and adb folder; the current one (kept while both stay); why its
+    // loopback listener does not run.
+    private readonly Func<int, AdbChoice?, IUsbBridge>? _usbFactory;
+    private IUsbBridge? _usb;
+    private string? _usbReason;
 
     /// <param name="server">The local server; null where it cannot run (status "notAvailable").</param>
     /// <param name="exe">This EmberDeck.exe (the firewall rule names it).</param>
     /// <param name="isolated">A copy with its own data folder: its firewall rule is "… (test copy)".</param>
     /// <param name="configPath">remote.json (default: in the data folder).</param>
+    /// <param name="usb">Makes the USB mode's adb side for the server's port and the chosen adb folder (AdbBridge);
+    /// null: no USB mode.</param>
     public RemoteController(IRemoteServer? server, RemoteHub hub, RemoteDeviceStore devices, INetworkWatch network, IFirewallRule firewall,
-        string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null)
+        string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null, Func<int, AdbChoice?, IUsbBridge>? usb = null)
     {
+        _usbFactory = usb;
         _server = server;
         _hub = hub ?? throw new ArgumentNullException(nameof(hub));
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
@@ -178,21 +191,37 @@ public sealed class RemoteController : IDisposable
         var moved = next.Port != before.Port || next.InterfaceId != before.InterfaceId;
         if (next.Port != before.Port) lock (_gate) _rule = null; // the rule names the port: read again
         if (moved && Listening) await StopServer("stopped", null).ConfigureAwait(false);
+        // The USB mode listens on the same port and adb forwards exactly that one.
+        if (next.Port != before.Port)
+        {
+            await StopUsb("stopped").ConfigureAwait(false);
+            DropBridge();
+        }
         if (moved || next.Enabled != before.Enabled) { _halted = false; await Reconcile().ConfigureAwait(false); }
         else Raise();
     });
 
     /// <summary>EmberDeck ends ("stopped") or installs an update ("update"): every device gets bye with the reason, the
-    /// server stops, and nothing starts it again until <see cref="Restart"/> (an update that did not happen).</summary>
+    /// server stops (both listeners, adb's rules go), and nothing starts it again until <see cref="Restart"/> (an update
+    /// that did not happen).</summary>
     public Task StopAsync(string reason) => Turn(async () =>
     {
         _halted = true;
         _network.Watch(false);
         await StopServer(reason, RemoteReasons.Off).ConfigureAwait(false);
+        await StopUsb(reason).ConfigureAwait(false);
+        Raise();
     });
 
-    /// <summary>Starts or stops so the server runs exactly when it should. Inside a turn.</summary>
+    /// <summary>Starts or stops so both listeners run exactly when they should. Inside a turn.</summary>
     private async Task Reconcile()
+    {
+        await ReconcileLan().ConfigureAwait(false);
+        await ReconcileUsb().ConfigureAwait(false);
+    }
+
+    /// <summary>The LAN listener. Inside a turn.</summary>
+    private async Task ReconcileLan()
     {
         var config = Config;
         var wanted = UsageMode.ServerWanted(config.Usage, config.Enabled) && !_halted;
@@ -280,22 +309,152 @@ public sealed class RemoteController : IDisposable
         }, category);
     }
 
-    /// <summary>Stops a running server (bye with <paramref name="bye"/>: "update" or "stopped") and ends an open pairing
-    /// window. Inside a turn.</summary>
+    /// <summary>Stops a running LAN listener (bye with <paramref name="bye"/>: "update" or "stopped") and ends an open
+    /// pairing window unless the USB mode's listener runs on. Inside a turn.</summary>
     private async Task StopServer(string bye, string? reason, NetworkCategory? category = null)
     {
+        var usbRuns = _server?.LoopbackBinding != null;
         if (_server?.Listening == true)
         {
-            _server.Pairing.Cancel();
+            if (!usbRuns) _server.Pairing.Cancel();
             try { await _server.StopAsync(bye).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-stop", ex); }
         }
         lock (_gate)
         {
-            _offer = null;
+            if (!usbRuns) _offer = null;
             _boundInterface = null;
         }
         Set(reason, category);
+    }
+
+    /* ---------------- USB mode ---------------- */
+
+    /// <summary>"remote.usb": the USB mode on or off (remote.json). It runs with a usage that includes devices and the
+    /// switch on, whatever the network and the firewall rule say. A change by hand like the switch.</summary>
+    public Task SetUsb(bool enabled) => Turn(() =>
+    {
+        Save(Config with { UsbEnabled = enabled });
+        _halted = false;
+        return Reconcile();
+    });
+
+    /// <summary>"remote.adb.choose": the platform-tools folder the person chose, with its hashes (AdbLocator.Choose); a
+    /// running adb side restarts with it.</summary>
+    public Task SetAdb(AdbChoice choice)
+    {
+        ArgumentNullException.ThrowIfNull(choice);
+        return Turn(async () =>
+        {
+            Save(Config with { Adb = choice });
+            await StopBridge().ConfigureAwait(false);
+            DropBridge();
+            await ReconcileUsb().ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>Starts or stops the USB mode so it runs exactly when it should: the loopback listener first, adb only once
+    /// the listener holds the port (never a rule that would bring the phone to another program). Inside a turn.</summary>
+    private async Task ReconcileUsb()
+    {
+        var config = Config;
+        var wanted = _usbFactory != null && _server != null && !_halted && config.UsbEnabled && UsageMode.ServerWanted(config.Usage, config.Enabled);
+        if (!wanted)
+        {
+            await StopUsb("stopped").ConfigureAwait(false);
+            lock (_gate) _usbReason = null;
+            CheckAdb(config);
+            Raise();
+            return;
+        }
+        if (_server!.LoopbackBinding == null)
+        {
+            string? reason;
+            try
+            {
+                var result = await _server.StartLoopbackAsync(config.Port).ConfigureAwait(false);
+                reason = result switch
+                {
+                    RemoteStartResult.Ok => null,
+                    RemoteStartResult.PortInUse => RemoteReasons.PortInUse,
+                    RemoteStartResult.PortReserved => RemoteReasons.PortReserved,
+                    _ => RemoteReasons.NotAvailable,
+                };
+                if (reason != null) Log.Info("remote", "usb start: " + result);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Log.Error("remote-usb-start", ex);
+                reason = RemoteReasons.NotAvailable;
+            }
+            lock (_gate) _usbReason = reason;
+            if (reason != null)
+            {
+                await StopBridge().ConfigureAwait(false);
+                CheckAdb(config);
+                Raise();
+                return;
+            }
+        }
+        lock (_gate) _usbReason = null;
+        var bridge = Bridge(config);
+        if (!bridge.Running) bridge.Start();
+        Raise();
+    }
+
+    /// <summary>Stops the USB mode: the loopback listener first (its devices get bye over the cable), then adb (its rules
+    /// go). The pairing window ends when the LAN listener does not run either. Inside a turn.</summary>
+    private async Task StopUsb(string bye)
+    {
+        if (_server?.LoopbackBinding != null)
+        {
+            if (!_server.Listening)
+            {
+                _server.Pairing.Cancel();
+                lock (_gate) _offer = null;
+            }
+            try { await _server.StopLoopbackAsync(bye).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-usb-stop", ex); }
+        }
+        await StopBridge().ConfigureAwait(false);
+    }
+
+    private async Task StopBridge()
+    {
+        IUsbBridge? bridge;
+        lock (_gate) bridge = _usb;
+        if (bridge is not { Running: true }) return;
+        try { await bridge.StopAsync().ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-usb-stop", ex); }
+    }
+
+    /// <summary>The adb side for the current port and adb folder (made on first use; a new port or folder drops it).</summary>
+    private IUsbBridge Bridge(RemoteConfig config)
+    {
+        IUsbBridge bridge;
+        lock (_gate)
+        {
+            if (_usb != null) return _usb;
+            bridge = _usb = _usbFactory!(config.Port, config.Adb);
+        }
+        bridge.Changed += Raise;
+        return bridge;
+    }
+
+    /// <summary>Forgets the (stopped) adb side, so the next one uses the new port or adb folder.</summary>
+    private void DropBridge()
+    {
+        IUsbBridge? old;
+        lock (_gate) (old, _usb) = (_usb, null);
+        if (old != null) old.Changed -= Raise;
+    }
+
+    /// <summary>While the USB mode does not run: whether adb is there (the settings say so before it is switched on).</summary>
+    private void CheckAdb(RemoteConfig config)
+    {
+        if (_usbFactory == null || _server == null || config.Usage == RemoteUsage.Panel) return;
+        try { Bridge(config).Check(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote", "adb check: " + ex.GetType().Name); }
     }
 
     /* ---------------- network ---------------- */
@@ -369,10 +528,12 @@ public sealed class RemoteController : IDisposable
 
     /* ---------------- pairing ---------------- */
 
-    /// <summary>Opens the pairing window of the running server ("remote.pair.start"); the status then carries it.</summary>
+    /// <summary>Opens the pairing window of the running server ("remote.pair.start"), on the LAN or, without it, over the
+    /// cable (USB mode); the status then carries it.</summary>
     public RemoteStatus StartPairing()
     {
-        if (_server is not { Listening: true }) throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.");
+        if (_server is null || (!_server.Listening && _server.LoopbackBinding == null))
+            throw new InvalidOperationException("Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.");
         var offer = _server.Pairing.Start(_now());
         lock (_gate)
         {
@@ -394,16 +555,17 @@ public sealed class RemoteController : IDisposable
     public void CancelPairing()
     {
         // A server that does not listen has no open window (stopping closed it).
-        if (_server?.Listening == true) _server.Pairing.Cancel();
+        if (_server is { } server && (server.Listening || server.LoopbackBinding != null)) server.Pairing.Cancel();
         lock (_gate) _offer = null;
         Raise();
     }
 
     /// <summary>The address a phone opens: the server's address and port, the QR secret in the fragment (never sent to
-    /// the server).</summary>
+    /// the server). Over the cable (loopback) the phone opens its own localhost, which adb reverse brings to the PC.</summary>
     internal static string PairUrl(RemoteBinding binding, string secret)
     {
-        var host = binding.Address.AddressFamily == AddressFamily.InterNetworkV6 ? "[" + binding.Address + "]" : binding.Address.ToString();
+        var host = binding.Loopback ? "localhost"
+            : binding.Address.AddressFamily == AddressFamily.InterNetworkV6 ? "[" + binding.Address + "]" : binding.Address.ToString();
         return "http://" + host + ":" + binding.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/#pair=" + secret;
     }
 
@@ -473,10 +635,19 @@ public sealed class RemoteController : IDisposable
         NetworkCategory category;
         PairingOffer? offer;
         DateTimeOffset? addressChangedAt;
-        lock (_gate) (config, reason, rule, category, offer, addressChangedAt) = (_config, _reason, _rule, _category, _offer, _addressChangedAt);
+        IUsbBridge? usb;
+        string? usbReason;
+        lock (_gate)
+        {
+            (config, reason, rule, category, offer, addressChangedAt) = (_config, _reason, _rule, _category, _offer, _addressChangedAt);
+            (usb, usbReason) = (_usb, _usbReason);
+        }
         var binding = _server is { Listening: true } server ? server.Binding : null;
-        var pairing = offer != null && binding != null && _server!.Pairing.IsOpen(_now())
-            ? new RemotePairingInfo(PairUrl(binding, offer.QrSecretB64), offer.ManualCode, offer.Expires, offer.ManualExpires)
+        var loopback = _server?.LoopbackBinding;
+        // The pairing address on the LAN; over the cable when only the USB mode runs.
+        var pairAt = binding ?? loopback;
+        var pairing = offer != null && pairAt != null && _server!.Pairing.IsOpen(_now())
+            ? new RemotePairingInfo(PairUrl(pairAt, offer.QrSecretB64), offer.ManualCode, offer.Expires, offer.ManualExpires)
             : null;
         var sessions = _hub.Sessions;
         var devices = _devices.All.Select(d =>
@@ -487,7 +658,8 @@ public sealed class RemoteController : IDisposable
         var interfaces = _network.LanAddresses().Select(a => new RemoteInterfaceInfo(a.Id, a.Name, a.Address.ToString())).ToArray();
         return new RemoteStatus(RemoteConfig.UsageText(config.Usage), config.Enabled, binding != null, binding?.Address.ToString(), config.Port,
             config.InterfaceId, binding != null ? null : reason, RemoteStatusView.FirewallText(rule), RemoteStatusView.CategoryText(category), _isolated,
-            config.StartHidden, pairing, devices, interfaces, addressChangedAt);
+            config.StartHidden, pairing, devices, interfaces, addressChangedAt,
+            RemoteUsbInfo.Of(config.UsbEnabled, loopback != null, loopback != null ? null : usbReason, usb?.Status ?? UsbStatus.Unknown));
     }
 
     /// <summary>"port": a whole number within 1024–65535, checked before it is cast (null when not given).</summary>
@@ -547,6 +719,7 @@ public sealed class RemoteController : IDisposable
     {
         _network.Changed -= OnNetworkChanged;
         if (_server != null) _server.SessionOpened -= OnSessionOpened;
+        DropBridge();
         _network.Watch(false);
     }
 }

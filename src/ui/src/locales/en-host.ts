@@ -12,6 +12,8 @@ export const enHost: Record<string, string> = {
   "Nur am PC möglich.": "Only possible on the PC.",
   // Same text as the preview's refusal in en-remote.ts; keep the English in step.
   "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",
+  "Der PC ist gesperrt.": "The PC is locked.",
+  "Diesen Shortcut gibt es nicht mehr.": "This shortcut no longer exists.",
   "Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.": "Phone & tablet is not ready right now. The status under “Phone & tablet” shows why.",
   "Das Gerät ist gerade nicht verbunden.": "The device is not connected right now.",
   "Dieses Gerät ist nicht mehr gekoppelt.": "This device is no longer paired.",

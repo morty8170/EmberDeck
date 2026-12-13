@@ -48,6 +48,10 @@ public static class LauncherService
         }
         await ExecuteAsync(action);
     }
+    /// <summary>The saved shortcut with this id (profile.shortcuts), as a copy; null when the profile has none. "shortcut.start"
+    /// runs exactly this entry, never what the sender would add to it.</summary>
+    public static JsonObject? SavedShortcut(JsonNode? profile, string id) =>
+        ((profile as JsonObject)?["shortcuts"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(s => Str(s["id"]) == id)?.DeepClone() as JsonObject;
     private static bool IsAudioStep(JsonNode step) => Str(step["type"]) == "audio";
     private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     /// <summary>The saved profiles of the chain's audio steps by id, each checked like "audio.profile" checks it. A step

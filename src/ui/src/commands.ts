@@ -121,6 +121,10 @@ export type Commands = {
   "remote.device.identify": { args: { id: string }; result: true };
   "remote.device.remove": { args: { id: string }; result: RemoteStatus };
   "remote.device.removeAll": { args: None; result: RemoteStatus };
+  /** "Per USB (Android)": the USB mode (127.0.0.1 listener and adb reverse) on or off. */
+  "remote.usb": { args: { enabled: boolean }; result: RemoteStatus };
+  /** "adb-Ordner wählen": the host's folder dialog, then the files' hashes; unchanged status when cancelled. */
+  "remote.adb.choose": { args: None; result: RemoteStatus };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
@@ -175,6 +179,9 @@ export type Commands = {
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
+  /** A saved shortcut by its id only: the host reads target, arguments and start folder from the saved profile. The
+   * panel may use it; a phone or tablet only over USB with the tier "Starten" (widgets/shortcutStart.ts). */
+  "shortcut.start": { args: { id: string }; result: true };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */
@@ -362,6 +369,24 @@ export interface RemoteStatus {
   /** When the server came back on another address than before (ISO time): paired devices still look for the old one,
    * so they need pairing again. Null again after the next `remote.pair.start` or pairing. */
   addressChangedAt: string | null;
+  usb: RemoteUsbStatus;
+}
+/** The USB mode (Android over the cable): a second listener on 127.0.0.1 and adb reverse (host: AdbBridge). */
+export interface RemoteUsbStatus {
+  /** Switched on in remote.json ("Per USB (Android)"). */
+  enabled: boolean;
+  /** The 127.0.0.1 listener runs; otherwise `reason`: "portInUse" | "portReserved" | "notAvailable" | null (off). */
+  listening: boolean;
+  reason: string | null;
+  /** "unknown" until adb was looked for; "hashChanged": the chosen folder's files changed (choose it again);
+   * "versionMismatch": an adb of another version runs its server (e.g. Android Studio's); "failed": adb did not start. */
+  adb: "ok" | "missing" | "hashChanged" | "versionMismatch" | "failed" | "unknown";
+  /** Where adb was found: the chosen folder, PATH or the Android SDK. */
+  source: "chosen" | "path" | "androidSdk" | null;
+  /** Devices adb lists (also wirelessly paired ones, serial ip:port) with their state. */
+  devices: { serial: string; state: "device" | "unauthorized" | "offline" }[];
+  /** At least one device reaches EmberDeck (adb reverse holds). */
+  reverse: boolean;
 }
 
 /** Host → interface events (MainWindow Emit, StatePublisher). */

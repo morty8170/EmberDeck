@@ -26,7 +26,8 @@ public sealed class RemoteCommandsTests
           ] },
           { "id": "p2", "name": "Mehr", "widgets": [
             { "id": "w-imported", "kind": "news", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "newsFeeds": [{ "id": "f2", "url": "https://news.example.com/b.xml" }, { "id": "f3", "url": "http://nas.local/feed", "confirm": true }] } },
-            { "id": "w-calendar", "kind": "calendar", "x": 3, "y": 0, "w": 3, "h": 2, "config": {} }
+            { "id": "w-calendar", "kind": "calendar", "x": 3, "y": 0, "w": 3, "h": 2, "config": {} },
+            { "id": "w-shortcuts", "kind": "shortcuts", "x": 6, "y": 0, "w": 3, "h": 2, "config": { "shortcutGroup": "Spiele" } }
           ] }
         ],
         "gaming": [ { "id": "g1", "name": "Gaming", "widgets": [ { "id": "w-gaming", "kind": "homecontrols", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "haEntities": ["light.gaming"] } } ] } ]
@@ -37,7 +38,22 @@ public sealed class RemoteCommandsTests
           { "id": "c1", "name": "Küche", "widgets": [ { "id": "w-kitchen", "kind": "homecontrols", "x": 0, "y": 0, "w": 3, "h": 2, "config": { "haEntities": ["light.kitchen"] } } ] }
         ] }
       ],
-      "shortcuts": [ { "id": "sc1", "label": "Editor", "type": "app", "target": "C:\\Tools\\editor.exe" } ],
+      "shortcuts": [
+        { "id": "sc1", "label": "Editor", "type": "app", "target": "C:\\Tools\\editor.exe", "icon": "data:image/png;base64,AAAA", "group": "Werkzeuge" },
+        { "id": "sc-same-folder", "label": "Editor im eigenen Ordner", "type": "app", "target": "C:\\Tools\\editor.exe", "workingDirectory": "C:\\Tools", "arguments": "" },
+        { "id": "sc-web", "label": "Seite", "type": "url", "target": "https://example.com/" },
+        { "id": "sc-docs", "label": "Dokumente", "type": "folder", "target": "C:\\Docs" },
+        { "id": "sc-args", "label": "Mit Argumenten", "type": "app", "target": "C:\\Tools\\editor.exe", "arguments": "--evil" },
+        { "id": "sc-script", "label": "Skript", "type": "script", "target": "C:\\Tools\\run.ps1" },
+        { "id": "sc-keys", "label": "Tasten", "type": "hotkey", "target": "CTRL+ALT+T" },
+        { "id": "sc-chain", "label": "Kette", "type": "url", "target": "https://example.com/", "steps": [ { "type": "url", "target": "https://example.com/" } ] },
+        { "id": "sc-imported", "label": "Importiert", "type": "url", "target": "https://example.com/", "confirm": true },
+        { "id": "sc-other-folder", "label": "Anderer Startordner", "type": "app", "target": "C:\\Tools\\editor.exe", "workingDirectory": "C:\\Other" },
+        { "id": "sc-system", "label": "Ton", "type": "system", "target": "audio" },
+        { "id": "sc-share", "label": "Freigabe", "type": "folder", "target": "\\\\nas\\share" },
+        { "id": "sc-odd", "label": "Kaputt", "type": "app", "target": "C:\\Tools\\editor.exe", "arguments": 5 },
+        { "id": "sc-empty", "label": "Leer", "type": "app", "target": "" }
+      ],
       "settings": { "language": "de", "weather": { "enabled": true, "name": "Testort", "latitude": 52.123456, "longitude": 13.654321, "unit": "celsius" } }
     }
     """;
@@ -75,6 +91,11 @@ public sealed class RemoteCommandsTests
         public readonly List<(string Name, JsonObject Args)> Calls = [];
         public readonly Dictionary<string, Func<JsonNode, object?>> Answers = [];
         public readonly List<string> Leases = [];
+        /// <summary>Games started through the hook that never asks on the PC.</summary>
+        public readonly List<string> Games = [];
+        /// <summary>The notices "gestartet von …" on the PC.</summary>
+        public readonly List<string> Notices = [];
+        public bool Locked;
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
         public JsonObject State = new();
 
@@ -99,6 +120,9 @@ public sealed class RemoteCommandsTests
             Ping = (holder, enabled) => Leases.Add($"ping {holder} {enabled}"),
             Watch = (holder, entities) => Leases.Add($"watch {holder} {string.Join(",", entities.Order(StringComparer.Ordinal))}"),
             Version = "9.9.9",
+            SessionLocked = () => Locked,
+            LaunchGame = id => { Games.Add(id); return Task.CompletedTask; },
+            Launched = (caller, method, label) => Notices.Add($"{caller.Device.Name}|{method}|{label}"),
         });
 
         public (string Name, JsonObject Args) Only(string name) => Assert.Single(Calls, c => c.Name == name);
@@ -111,6 +135,7 @@ public sealed class RemoteCommandsTests
 
     private const string PcOnly = "Nur am PC möglich.";
     private const string NotGranted = "Für dieses Gerät nicht freigegeben.";
+    private const string LockedText = "Der PC ist gesperrt.";
 
     /* ---------------- the brief's cases ---------------- */
 
@@ -143,15 +168,158 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
-    public async Task Shortcut_run_is_never_remote_in_phase1()
+    public async Task Shortcut_run_and_other_starts_stay_on_the_pc()
+    {
+        // "shortcut.run" takes a whole action from the sender: never from a device, which starts saved tiles by id only.
+        var host = new Host();
+        var table = host.Table();
+        Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, RemoteScopes.Default, secure: true), "shortcut.run", """{"id":"sc1","type":"app","target":"C:\\Tools\\editor.exe"}""")).Message);
+        foreach (var start in new[] { "system.open", "games.install", "claude.launch", "codex.start" })
+            Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, secure: true), start, """{"id":"x","name":"audio","appId":"1"}""")).Message);
+        Assert.Empty(host.Calls);
+        Assert.DoesNotContain("shortcut.run", RemoteCommandTable.Names);
+    }
+
+    /* ---------------- Launch ("Starten"): Task 21a ---------------- */
+
+    private static readonly (string Method, string Args)[] Starts =
+    [
+        ("shortcut.start", """{"id":"sc1"}"""),
+        ("games.launch", """{"id":"steam:730"}"""),
+        ("media.launch", """{"id":"spotify"}"""),
+        ("media.resume", "{}"),
+        ("steam.open", """{"action":"friends"}"""),
+    ];
+
+    [Fact]
+    public async Task Launch_refused_over_lan()
+    {
+        // SR-25: plain HTTP in the home network is never secure enough to start programs, whatever the device's tier.
+        var host = new Host();
+        var table = host.Table();
+        foreach (var (method, args) in Starts)
+            Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, secure: false), method, args)).Message);
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Games);
+        Assert.Empty(host.Notices);
+
+        // The same device over the USB link (loopback, secure) starts them.
+        foreach (var (method, args) in Starts) await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), method, A(args));
+        Assert.Equal(["shortcut.run", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
+        Assert.Equal(["steam:730"], host.Games);
+        Assert.Equal(5, host.Notices.Count);
+    }
+
+    [Fact]
+    public async Task Launch_refused_without_launch_tier()
     {
         var host = new Host();
         var table = host.Table();
-        Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, RemoteScopes.Default, secure: true), "shortcut.run", """{"id":"sc1"}""")).Message);
-        foreach (var start in new[] { "games.launch", "media.launch", "media.resume", "system.open", "steam.open", "games.install" })
-            Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, secure: true), start, """{"id":"x"}""")).Message);
+        foreach (var tier in new[] { RemoteTier.View, RemoteTier.Control })
+            foreach (var (method, args) in Starts)
+                Assert.Equal(NotGranted, (await Refused(table, new Caller(tier, secure: true), method, args)).Message);
         Assert.Empty(host.Calls);
-        Assert.DoesNotContain("shortcut.run", RemoteCommandTable.Names);
+        Assert.Empty(host.Games);
+        // And each start needs its data area: games and Steam the games, music apps the media.
+        foreach (var (method, args, area) in new[] { ("games.launch", """{"id":"steam:730"}""", RemoteScopes.Games), ("steam.open", """{"action":"friends"}""", RemoteScopes.Games),
+                     ("media.launch", """{"id":"spotify"}""", RemoteScopes.Media), ("media.resume", "{}", RemoteScopes.Media) })
+            Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, RemoteScopes.Default & ~area, secure: true), method, args)).Message);
+        Assert.Empty(host.Calls);
+    }
+
+    [Fact]
+    public async Task Shortcut_with_arguments_refused_remote()
+    {
+        // SR-17: only entries the PC would start without asking. Arguments, scripts, keys, chains, another start folder,
+        // an imported entry ("confirm"), Windows settings and network folders stay on the PC.
+        var host = new Host();
+        var table = host.Table();
+        var usb = new Caller(RemoteTier.Launch, secure: true);
+        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-system", "sc-share", "sc-odd", "sc-empty" })
+            Assert.Equal(PcOnly, (await Refused(table, usb, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Notices);
+
+        // An app with an empty argument and its own folder as start folder, a web page and a local folder start.
+        foreach (var id in new[] { "sc-same-folder", "sc-web", "sc-docs" })
+            await table.RunAsync(usb, "shortcut.start", A($$"""{"id":"{{id}}"}"""));
+        Assert.Equal(
+            ["""{"id":"sc-same-folder","label":"Editor im eigenen Ordner","type":"app","target":"C:\\Tools\\editor.exe","workingDirectory":"C:\\Tools"}""",
+             """{"id":"sc-web","label":"Seite","type":"url","target":"https://example.com/"}""",
+             """{"id":"sc-docs","label":"Dokumente","type":"folder","target":"C:\\Docs"}"""],
+            host.Calls.Select(c => c.Args.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })));
+    }
+
+    [Fact]
+    public async Task Shortcut_start_resolves_target_from_profile()
+    {
+        var host = new Host();
+        var table = host.Table();
+        var usb = new Caller(RemoteTier.Launch, secure: true);
+        await table.RunAsync(usb, "shortcut.start", A("""{"id":"sc1","target":"C:\\Windows\\System32\\cmd.exe","type":"script","arguments":"/c evil","workingDirectory":"C:\\Windows"}"""));
+        var run = host.Only("shortcut.run").Args;
+        Assert.Equal("""{"id":"sc1","label":"Editor","type":"app","target":"C:\\Tools\\editor.exe"}""", run.ToJsonString());
+        Assert.DoesNotContain("cmd.exe", run.ToJsonString());
+        Assert.Equal(["Testgerät|shortcut.start|Editor"], host.Notices);
+
+        // An id the profile does not have, or none: nothing starts.
+        Assert.Equal(NotGranted, (await Refused(table, usb, "shortcut.start", """{"id":"gone"}""")).Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(usb, "shortcut.start", A("""{"target":"C:\\Windows\\System32\\cmd.exe"}""")));
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(usb, "shortcut.start", A($$"""{"id":"{{new string('x', 200)}}"}""")));
+        // Only with shortcut tiles on the device's dashboard (the tablet's own layout has none).
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, layoutId: "custom-1", secure: true), "shortcut.start", """{"id":"sc1"}""")).Message);
+        // No saved profile yet: nothing to start.
+        host.Profile = null;
+        Assert.Equal(NotGranted, (await Refused(table, usb, "shortcut.start", """{"id":"sc1"}""")).Message);
+        Assert.Single(host.Calls);
+    }
+
+    [Fact]
+    public async Task Launch_refused_while_session_locked()
+    {
+        var host = new Host { Locked = true };
+        var table = host.Table();
+        foreach (var (method, args) in Starts)
+            Assert.Equal(LockedText, (await Refused(table, new Caller(RemoteTier.Launch, secure: true), method, args)).Message);
+        Assert.Empty(host.Calls);
+        Assert.Empty(host.Games);
+        // Controlling (media, Home Assistant) still works on a locked PC.
+        await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), "media.control", A("""{"action":"toggle"}"""));
+
+        // A table built without the lock check never starts anything (it counts as locked).
+        var bare = RemoteCommandTable.Build(host.Commands(), () => host.Profile, new RemoteHostHooks
+        {
+            Snapshot = () => [], ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
+        });
+        Assert.Equal(LockedText, (await Refused(bare, new Caller(RemoteTier.Launch, secure: true), "shortcut.start", """{"id":"sc1"}""")).Message);
+    }
+
+    [Fact]
+    public async Task Launch_arguments_are_checked_and_rebuilt()
+    {
+        var host = new Host();
+        var table = host.Table();
+        var usb = new Caller(RemoteTier.Launch, secure: true);
+        await table.RunAsync(usb, "media.launch", A("""{"id":"spotify","path":"C:\\evil.exe"}"""));
+        Assert.Equal("""{"id":"spotify"}""", host.Only("media.launch").Args.ToJsonString());
+        await table.RunAsync(usb, "steam.open", A("""{"action":"chat","id":"76561190000000000","url":"steam://evil"}"""));
+        Assert.Equal("""{"action":"chat","id":"76561190000000000"}""", host.Only("steam.open").Args.ToJsonString());
+        await table.RunAsync(usb, "media.resume", A("""{"app":"x"}"""));
+        Assert.Equal("{}", host.Only("media.resume").Args.ToJsonString());
+        foreach (var (method, args) in new[] { ("media.launch", """{"id":"C:\\evil.exe"}"""), ("media.launch", "{}"), ("steam.open", """{"action":"chat","id":"abc"}"""),
+                     ("steam.open", """{"action":"install"}"""), ("games.launch", """{"id":"C:\\Games\\x.exe"}"""), ("games.launch", "{}") })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(usb, method, A(args)));
+        Assert.Empty(host.Games);
+        Assert.Equal(3, host.Calls.Count);
+
+        // A table without the quiet game start never starts a game (the host's own would ask on the PC).
+        var quiet = RemoteCommandTable.Build(host.Commands(), () => host.Profile, new RemoteHostHooks
+        {
+            Snapshot = () => [], ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
+            SessionLocked = () => false,
+        });
+        Assert.Equal(PcOnly, (await Refused(quiet, usb, "games.launch", """{"id":"steam:730"}""")).Message);
+        Assert.DoesNotContain(host.Calls, c => c.Name == "games.launch");
     }
 
     [Fact]
@@ -335,6 +503,12 @@ public sealed class RemoteCommandsTests
             ["sleep.extend"] = (RemoteTier.Control, RemoteScopes.Media),
             ["sleep.cancel"] = (RemoteTier.Control, RemoteScopes.Media),
             ["power.action"] = (RemoteTier.Control, RemoteScopes.System),
+            // Launch: only over a secure link and not while Windows is locked (RunAsync), saved tiles by id only.
+            ["shortcut.start"] = (RemoteTier.Launch, RemoteScopes.None),
+            ["games.launch"] = (RemoteTier.Launch, RemoteScopes.Games),
+            ["media.launch"] = (RemoteTier.Launch, RemoteScopes.Media),
+            ["media.resume"] = (RemoteTier.Launch, RemoteScopes.Media),
+            ["steam.open"] = (RemoteTier.Launch, RemoteScopes.Games),
         };
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.Names.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value, (RemoteCommandTable.TierOf(entry.Key), RemoteCommandTable.ScopesOf(entry.Key))));
@@ -369,6 +543,7 @@ public sealed class RemoteCommandsTests
         var english = Repository.Read("src/ui/src/locales/en-host.ts");
         Assert.Contains($"\"{PcOnly}\":", english);
         Assert.Contains($"\"{NotGranted}\":", english);
+        Assert.Contains($"\"{LockedText}\":", english);
         // The interface shows them as they are (CommandErrors passes EmberDeck's own texts).
         var table = new Host().Table();
         var refused = await Refused(table, new Caller(RemoteTier.View), "profile.save");
@@ -633,10 +808,10 @@ public sealed class RemoteCommandsTests
     }
 
     [Theory]
-    [InlineData("auto-1", "w-home,w-news,w-markets,w-github,w-photos,w-imported,w-calendar")]
+    [InlineData("auto-1", "w-home,w-news,w-markets,w-github,w-photos,w-imported,w-calendar,w-shortcuts")]
     [InlineData("custom-1", "w-kitchen")]
-    [InlineData(null, "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported,w-calendar")]
-    [InlineData("gone", "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported,w-calendar")]
+    [InlineData(null, "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported,w-calendar,w-shortcuts")]
+    [InlineData("gone", "w-home,w-news,w-markets,w-github,w-photos,w-hidden,w-imported,w-calendar,w-shortcuts")]
     public void The_dashboard_comes_from_the_saved_profile(string? layoutId, string widgets)
     {
         var profile = JsonNode.Parse(ProfileJson);

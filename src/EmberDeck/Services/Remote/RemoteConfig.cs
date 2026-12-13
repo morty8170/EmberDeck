@@ -12,7 +12,9 @@ namespace EmberDeck.Services.Remote;
 /// <param name="InterfaceId">The chosen network adapter (Windows interface id); null = choose automatically.</param>
 /// <param name="StartHidden">Autostart without a panel starts hidden in the notification area.</param>
 /// <param name="UsbEnabled">The USB mode (adb reverse to 127.0.0.1) is allowed.</param>
-public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, string? InterfaceId, bool StartHidden, bool UsbEnabled)
+/// <param name="Adb">The platform-tools folder the person chose for the USB mode, with the SHA-256 of its files at that
+/// moment (AdbLocator.Choose); null: adb from PATH or the Android SDK.</param>
+public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, string? InterfaceId, bool StartHidden, bool UsbEnabled, AdbChoice? Adb = null)
 {
     public const string FileName = "remote.json";
     /// <summary>Not assigned in the IANA registry and outside the dynamic range 49152–65535 (E5).</summary>
@@ -42,7 +44,8 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             Number(json, "port") is { } port && ValidPort(port) ? port : Default.Port,
             Text(json, "interfaceId") is { } id && ValidInterfaceId(id) ? id : null,
             Flag(json, "startHidden") ?? Default.StartHidden,
-            Flag(json, "usbEnabled") ?? Default.UsbEnabled);
+            Flag(json, "usbEnabled") ?? Default.UsbEnabled,
+            ReadAdb(json["adb"]));
     }
 
     /// <summary>Writes remote.json completely or not at all. A port outside 1024–65535 is refused.</summary>
@@ -60,9 +63,38 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
             ["interfaceId"] = InterfaceId != null && ValidInterfaceId(InterfaceId) ? InterfaceId : null,
             ["startHidden"] = StartHidden,
             ["usbEnabled"] = UsbEnabled,
+            ["adb"] = Adb is { } adb && ValidAdb(adb)
+                ? new JsonObject
+                {
+                    ["folder"] = adb.Folder,
+                    ["sha256"] = new JsonObject(adb.Sha256.OrderBy(h => h.Key, StringComparer.OrdinalIgnoreCase).Select(h => KeyValuePair.Create(h.Key, (JsonNode?)h.Value))),
+                }
+                : null,
         };
         AtomicFile.WriteAllText(path, json.ToJsonString(JsonOptions.Pretty));
     }
+
+    /// <summary>"adb": { "folder", "sha256": { file: hash } } as <see cref="Save(string)"/> writes it; anything else (a
+    /// network or relative folder, a file that is not one of adb's, a hash that is not 64 hex digits, no adb.exe) is no
+    /// choice.</summary>
+    private static AdbChoice? ReadAdb(JsonNode? node)
+    {
+        if (node is not JsonObject adb || Text(adb, "folder") is not { } folder || adb["sha256"] is not JsonObject hashes) return null;
+        var read = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in hashes)
+        {
+            if (value is not JsonValue text || !text.TryGetValue<string>(out var hash)) return null;
+            read[name] = hash;
+        }
+        var choice = new AdbChoice(folder, read);
+        return ValidAdb(choice) ? choice : null;
+    }
+
+    private static bool ValidAdb(AdbChoice choice) =>
+        choice.Folder.Length is >= 3 and <= 260 && char.IsAsciiLetter(choice.Folder[0]) && choice.Folder[1] == ':' && choice.Folder[2] is '\\' or '/'
+        && Path.IsPathFullyQualified(choice.Folder) && !LauncherService.IsNetworkPath(choice.Folder)
+        && choice.Sha256.ContainsKey(AdbLocator.ExeName)
+        && choice.Sha256.All(h => AdbLocator.Files.Contains(h.Key, StringComparer.OrdinalIgnoreCase) && h.Value.Length == 64 && h.Value.All(char.IsAsciiHexDigit));
 
     /// <summary>"panel", "devices" or "both" (the words of remote.json, the installer and the interface).</summary>
     public static string UsageText(RemoteUsage usage) => usage switch

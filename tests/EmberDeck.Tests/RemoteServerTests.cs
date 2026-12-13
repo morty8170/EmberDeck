@@ -148,10 +148,12 @@ public sealed class RemoteServerTests : IAsyncDisposable
     private sealed record RawResponse(int Status, Dictionary<string, string> Headers, string Body);
 
     /// <summary>Sends a request exactly as written (no client normalises the path or adds a Host) and reads the answer.</summary>
-    private static async Task<RawResponse> Raw(RemoteServer server, string head)
+    private static Task<RawResponse> Raw(RemoteServer server, string head) => Raw(server.Binding!.Port, head);
+
+    private static async Task<RawResponse> Raw(int port, string head)
     {
         using var tcp = new TcpClient();
-        await tcp.ConnectAsync(IPAddress.Loopback, server.Binding!.Port);
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
         var stream = tcp.GetStream();
         var bytes = Encoding.ASCII.GetBytes(head.Replace("\n", "\r\n") + "\r\n");
         await stream.WriteAsync(bytes);
@@ -241,14 +243,15 @@ public sealed class RemoteServerTests : IAsyncDisposable
         public void Dispose() => Socket.Dispose();
     }
 
-    private async Task<Client> Connect(RemoteServer server, string? origin = "", string? fetchSite = null)
+    private async Task<Client> Connect(RemoteServer server, string? origin = "", string? fetchSite = null, string? host = null)
     {
+        host ??= HostOf(server);
         var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = true;
-        if (origin != null) socket.Options.SetRequestHeader("Origin", origin == "" ? "http://" + HostOf(server) : origin);
+        if (origin != null) socket.Options.SetRequestHeader("Origin", origin == "" ? "http://" + host : origin);
         if (fetchSite != null) socket.Options.SetRequestHeader("Sec-Fetch-Site", fetchSite);
         using var timeout = new CancellationTokenSource(Patience);
-        await socket.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), timeout.Token);
+        await socket.ConnectAsync(new Uri($"ws://{host}/ws"), timeout.Token);
         var client = new Client(socket);
         _disposables.Add(client);
         return client;
@@ -280,18 +283,18 @@ public sealed class RemoteServerTests : IAsyncDisposable
         return (client, challenge["nonceS"]!.GetValue<string>());
     }
 
-    private async Task<(Client Client, string NonceS, string NonceC)> SendAuth(RemoteServer server, byte[]? key = null, string device = DeviceId)
+    private async Task<(Client Client, string NonceS, string NonceC)> SendAuth(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
     {
-        var (client, nonceS) = await Challenge(Connect(server));
+        var (client, nonceS) = await Challenge(Connect(server, host: host));
         var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
         await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" });
         await client.Send(new JsonObject { ["t"] = "auth", ["device"] = device, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "auth", nonceS, nonceC)) });
         return (client, nonceS, nonceC);
     }
 
-    private async Task<SignedIn> SignIn(RemoteServer server, byte[]? key = null, string device = DeviceId)
+    private async Task<SignedIn> SignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
     {
-        var (client, nonceS, nonceC) = await SendAuth(server, key, device);
+        var (client, nonceS, nonceC) = await SendAuth(server, key, device, host);
         var ready = (await client.Next())!;
         Assert.Equal("ready", ready["t"]!.GetValue<string>());
         return new SignedIn(client, ready, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
@@ -990,6 +993,96 @@ public sealed class RemoteServerTests : IAsyncDisposable
         _servers.Add(server);
         Assert.Equal(RemoteStartResult.PortInUse, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, port, true)));
         Assert.False(server.Listening);
+    }
+
+    /* ---------------- the USB mode's loopback listener (Task 21a) ---------------- */
+
+    private RemoteServer Unstarted()
+    {
+        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Load(Wwwroot()), Pictures());
+        _servers.Add(server);
+        return server;
+    }
+
+    [Fact]
+    public async Task Loopback_session_is_secure()
+    {
+        // The USB mode alone (no LAN listener: a public network, no firewall rule): 127.0.0.1, no firewall rule needed.
+        var server = Unstarted();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        Assert.False(server.Listening);
+        var binding = server.LoopbackBinding!;
+        Assert.True(binding.Loopback);
+        Assert.Equal(IPAddress.Loopback, binding.Address);
+        // The phone's browser opens http://localhost:<port> (adb reverse); the host allowlist of a loopback listener.
+        var host = "localhost:" + binding.Port;
+        var signedIn = await SignIn(server, host: host);
+        Assert.True(signedIn.Ready["secure"]!.GetValue<bool>());
+        Assert.True(Assert.Single(_hub.Sessions).Secure);
+        foreach (var name in new[] { "localhost", "127.0.0.1", "[::1]" })
+            Assert.Equal(200, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {name}:{binding.Port}\nConnection: close\n")).Status);
+        // Anything else is still refused, as on the LAN (DNS rebinding).
+        Assert.Equal(421, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: evil.example:{binding.Port}\nConnection: close\n")).Status);
+        Assert.Equal(403, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {host}\nOrigin: http://evil.example\nConnection: close\n")).Status);
+    }
+
+    [Fact]
+    public async Task Loopback_listener_runs_beside_the_other_and_stops_on_its_own()
+    {
+        var server = await Start();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usbHost = "127.0.0.1:" + server.LoopbackBinding!.Port;
+        Assert.NotEqual(HostOf(server), usbHost);
+        var main = await SignIn(server);
+        var usb = await SignIn(server, host: usbHost);
+        Assert.Equal(2, _hub.Count);
+        server.Pairing.Start(DateTimeOffset.UtcNow);
+
+        // The USB mode goes off: only its session gets bye and 4503; the other one and the pairing window stay.
+        var usbFrames = usb.Client.UntilClosed();
+        await server.StopLoopbackAsync("stopped");
+        Assert.Null(server.LoopbackBinding);
+        Assert.True(server.Listening);
+        Assert.Equal("stopped", Assert.Single(await usbFrames)["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, (int)usb.Client.CloseStatus!);
+        await Eventually(() => _hub.Count == 1, "only the USB session gone");
+        Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        await main.Command("c1", "media.apps");
+        Assert.Equal("c1", (await main.Client.Next())!["id"]!.GetValue<string>());
+
+        // And the other way round: the LAN listener stops (a public network), the USB mode runs on.
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var again = await SignIn(server, host: "127.0.0.1:" + server.LoopbackBinding!.Port);
+        var mainFrames = main.Client.UntilClosed();
+        await server.StopAsync("stopped");
+        Assert.Equal("stopped", Assert.Single(await mainFrames)["reason"]!.GetValue<string>());
+        Assert.NotNull(server.LoopbackBinding);
+        Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        await again.Command("c2", "media.apps");
+        Assert.Equal("c2", (await again.Client.Next())!["id"]!.GetValue<string>());
+
+        // The last listener closes the pairing window; the end of EmberDeck stops both.
+        var lastFrames = again.Client.UntilClosed();
+        await server.DisposeAsync();
+        Assert.Equal("stopped", Assert.Single(await lastFrames)["reason"]!.GetValue<string>());
+        Assert.False(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        Assert.Null(server.LoopbackBinding);
+    }
+
+    [Fact]
+    public async Task Loopback_listener_starts_once_and_reports_a_busy_port()
+    {
+        var server = Unstarted();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => server.StartLoopbackAsync(0));
+        await server.StopLoopbackAsync("stopped");
+        await server.StopLoopbackAsync("stopped");
+
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        Assert.Equal(RemoteStartResult.PortInUse, await server.StartLoopbackAsync(((IPEndPoint)other.LocalEndpoint).Port));
+        Assert.Null(server.LoopbackBinding);
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartLoopbackAsync(80));
     }
 
     [Fact]

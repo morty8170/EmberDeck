@@ -4,13 +4,19 @@ namespace EmberDeck.Services.Remote;
 /// <see cref="LazyRemoteServer"/>; tests use a fake).</summary>
 public interface IRemoteServer
 {
-    /// <summary>Listens on <paramref name="binding"/> (a private LAN address or, for USB, loopback).</summary>
+    /// <summary>Listens on <paramref name="binding"/> (the private LAN address).</summary>
     Task<RemoteStartResult> StartAsync(RemoteBinding binding);
-    /// <summary>Sends every session <c>bye</c> with <paramref name="reason"/> ("update" or "stopped"), closes them and
-    /// stops listening.</summary>
+    /// <summary>Sends every session of that listener <c>bye</c> with <paramref name="reason"/> ("update" or "stopped"),
+    /// closes them and stops listening there (the loopback listener runs on).</summary>
     Task StopAsync(string reason);
     bool Listening { get; }
     RemoteBinding? Binding { get; }
+    /// <summary>The USB mode's second listener on 127.0.0.1 of <paramref name="port"/>, beside the LAN listener or alone.</summary>
+    Task<RemoteStartResult> StartLoopbackAsync(int port);
+    /// <summary>Stops the loopback listener like <see cref="StopAsync"/> stops the LAN listener.</summary>
+    Task StopLoopbackAsync(string reason);
+    /// <summary>The loopback listener's address and port; null while it does not run.</summary>
+    RemoteBinding? LoopbackBinding { get; }
     /// <summary>The pairing window of this server.</summary>
     RemotePairing Pairing { get; }
     /// <summary>A device signed in (its stored name, for the notice on the PC; never logged).</summary>
@@ -49,6 +55,9 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
     public Task StopAsync(string reason) => Built?.StopAsync(reason) ?? Task.CompletedTask;
     public bool Listening => Built?.Listening == true;
     public RemoteBinding? Binding => Built?.Binding;
+    public Task<RemoteStartResult> StartLoopbackAsync(int port) => Server.StartLoopbackAsync(port);
+    public Task StopLoopbackAsync(string reason) => Built?.StopLoopbackAsync(reason) ?? Task.CompletedTask;
+    public RemoteBinding? LoopbackBinding => Built?.LoopbackBinding;
     public RemotePairing Pairing => Server.Pairing;
     public event Action<string>? SessionOpened;
 }

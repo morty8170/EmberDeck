@@ -126,4 +126,12 @@ public partial class MainWindow
     private async Task<T> AudioWorkAsync<T>(Func<T> work) { var result = await Task.Run(work); PushAudio(); return result; }
     // A chain step "Audioprofil" names the profile by its id; the host takes it from the saved profile.
     private async Task<object> RunShortcutAsync(JsonNode args) { await LauncherService.RunAsync(args, new LauncherService.AudioSteps(id => AudioProfile.Saved(_profile, id), ApplyAudioStepAsync)); return true; }
+    /// <summary>"shortcut.start": the saved shortcut with this id, exactly as the saved profile holds it (whatever else the
+    /// sender adds), with the same questions as a tap on its tile; a Windows target opens like "system.open".</summary>
+    private async Task<object> StartShortcutAsync(JsonNode args)
+    {
+        var shortcut = LauncherService.SavedShortcut(_profile, Arg.Str(args, "id")) ?? throw new InvalidOperationException("Diesen Shortcut gibt es nicht mehr.");
+        if (Arg.OptStr(shortcut, "type") == "system" && shortcut["steps"] == null) { LauncherService.OpenSystem(Arg.Str(shortcut, "target")); return true; }
+        return await RunShortcutAsync(shortcut);
+    }
 }

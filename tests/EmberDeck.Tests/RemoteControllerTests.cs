@@ -22,7 +22,10 @@ public sealed class RemoteControllerTests : IDisposable
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "emberdeck-remote-controller-" + Guid.NewGuid().ToString("N"));
     private readonly FakeNetwork _network = new();
-    private readonly FakeServer _server = new();
+    // What the server and the adb side did, in order (USB mode).
+    private readonly List<string> _order = [];
+    private readonly FakeServer _server;
+    private readonly List<FakeUsb> _bridges = [];
     private readonly FakeFirewall _firewall = new();
     private readonly DemandService _demand = new();
     private readonly AudioSpectrum _spectrum = new();
@@ -36,6 +39,7 @@ public sealed class RemoteControllerTests : IDisposable
 
     public RemoteControllerTests()
     {
+        _server = new FakeServer(_order);
         Directory.CreateDirectory(_folder);
         _devices = new RemoteDeviceStore(Path.Combine(_folder, RemoteDeviceStore.FileName));
         _hub = new RemoteHub(_demand, _spectrum, _ping, _ha, () => _profile);
@@ -51,12 +55,24 @@ public sealed class RemoteControllerTests : IDisposable
 
     private string ConfigPath => Path.Combine(_folder, RemoteConfig.FileName);
 
-    private RemoteController Controller(RemoteUsage usage = RemoteUsage.Devices, bool enabled = true, bool isolated = false, IRemoteServer? server = null, bool noServer = false)
+    private RemoteController Controller(RemoteUsage usage = RemoteUsage.Devices, bool enabled = true, bool isolated = false, IRemoteServer? server = null, bool noServer = false,
+        bool usbEnabled = false)
     {
-        new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, false).Save(ConfigPath);
-        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock);
+        new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, usbEnabled).Save(ConfigPath);
+        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge);
         return _controller;
     }
+
+    private IUsbBridge Bridge(int port, AdbChoice? choice)
+    {
+        var usb = new FakeUsb(port, choice, _order);
+        lock (_bridges) _bridges.Add(usb);
+        return usb;
+    }
+
+    private FakeUsb LastBridge { get { lock (_bridges) return _bridges[^1]; } }
+
+    private List<string> Order() { lock (_order) return [.. _order]; }
 
     private static async Task Eventually(Func<bool> condition, string what, TimeSpan? within = null)
     {
@@ -436,6 +452,157 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.True(_server.Listening);
     }
 
+    /* ---------------- USB mode (Task 21a) ---------------- */
+
+    [Fact]
+    public async Task Usb_mode_listens_on_loopback_beside_the_lan_and_starts_adb()
+    {
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        Assert.True(_server.Listening);
+        Assert.Equal([RemoteConfig.DefaultPort], _server.LoopbackStarts);
+        Assert.Equal(new RemoteBinding(IPAddress.Loopback, RemoteConfig.DefaultPort, true), _server.LoopbackBinding);
+        var bridge = LastBridge;
+        Assert.True(bridge.Running);
+        Assert.Equal((RemoteConfig.DefaultPort, (AdbChoice?)null), (bridge.Port, bridge.Choice));
+        // The listener first, then adb (no rule to a port nobody listens on).
+        Assert.True(Order().IndexOf("loopback-start") < Order().IndexOf("bridge-start"));
+
+        bridge.Status = new UsbStatus("ok", "chosen", [new UsbDevice("TEST0001", "device"), new UsbDevice("TEST0002", "unauthorized")], true);
+        var usb = controller.Status().Usb!;
+        Assert.Equal((true, true, null, "ok", "chosen", true), (usb.Enabled, usb.Listening, usb.Reason, usb.Adb, usb.Source, usb.Reverse));
+        Assert.Equal(["TEST0001 device", "TEST0002 unauthorized"], usb.Devices.Select(d => d.Serial + " " + d.State));
+        var json = System.Text.Json.JsonSerializer.Serialize(controller.Status(), JsonOptions.Default);
+        Assert.Contains("\"usb\":{\"enabled\":true,\"listening\":true,\"reason\":null,\"adb\":\"ok\",\"source\":\"chosen\",\"devices\":[{\"serial\":\"TEST0001\",\"state\":\"device\"}", json, StringComparison.Ordinal);
+
+        // What adb reports reaches the interface.
+        var changed = 0;
+        controller.Changed += () => Interlocked.Increment(ref changed);
+        bridge.Raise();
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
+    public async Task Usb_mode_needs_no_firewall_rule_or_private_network()
+    {
+        _firewall.Rule = false;
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        Assert.False(_server.Listening);
+        Assert.Equal(RemoteReasons.NoFirewallRule, controller.Status().Reason);
+        Assert.NotNull(_server.LoopbackBinding);
+        Assert.True(LastBridge.Running);
+        Assert.True(controller.Status().Usb!.Listening);
+
+        // A network that turns public stops the LAN listener only.
+        _firewall.Rule = true;
+        await controller.Restart();
+        Assert.True(_server.Listening);
+        _network.SetCategory(Home, NetworkCategory.Public);
+        _network.Raise();
+        await Eventually(() => !_server.Listening, "LAN stop on a public network");
+        Assert.Empty(_server.LoopbackStops);
+        Assert.NotNull(_server.LoopbackBinding);
+        Assert.True(LastBridge.Running);
+
+        // Pairing over the cable works without the LAN listener: the phone opens localhost.
+        var pairing = controller.StartPairing().Pairing!;
+        Assert.StartsWith("http://localhost:47823/#pair=", pairing.Url);
+    }
+
+    [Fact]
+    public async Task Usb_mode_follows_its_switch_the_usage_and_the_emergency_stop()
+    {
+        var controller = Controller();
+        await controller.Start();
+        Assert.Empty(_server.LoopbackStarts);
+        Assert.False(controller.Status().Usb!.Enabled);
+        // Off, adb is only looked for (the settings say whether it is there).
+        Assert.True(LastBridge.Checks > 0);
+        Assert.False(LastBridge.Running);
+
+        await controller.SetUsb(true);
+        Assert.True(RemoteConfig.Load(ConfigPath).UsbEnabled);
+        Assert.NotNull(_server.LoopbackBinding);
+        Assert.True(LastBridge.Running);
+        Assert.True(_server.Listening); // the LAN listener was not touched
+        Assert.Single(_server.Starts);
+
+        _order.Clear();
+        await controller.SetUsb(false);
+        Assert.False(RemoteConfig.Load(ConfigPath).UsbEnabled);
+        Assert.Null(_server.LoopbackBinding);
+        Assert.False(LastBridge.Running);
+        // The devices get bye over the cable first, then the rule goes.
+        Assert.Equal(["loopback-stop", "bridge-stop"], Order());
+        Assert.True(_server.Listening);
+
+        await controller.SetUsb(true);
+        await controller.SetEnabled(false);
+        Assert.Null(_server.LoopbackBinding);
+        Assert.False(LastBridge.Running);
+        await controller.SetEnabled(true);
+        Assert.NotNull(_server.LoopbackBinding);
+        await controller.ApplyUsage(RemoteUsage.Panel);
+        Assert.Null(_server.LoopbackBinding);
+        Assert.False(LastBridge.Running);
+        Assert.True(RemoteConfig.Load(ConfigPath).UsbEnabled); // the panel alone pauses it, the switch stays
+    }
+
+    [Fact]
+    public async Task Busy_loopback_port_is_a_usb_reason_and_starts_no_adb()
+    {
+        // Another program on 127.0.0.1 with this port: no rule would ever send the phone to it.
+        _server.NextLoopback = RemoteStartResult.PortInUse;
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        var usb = controller.Status().Usb!;
+        Assert.Equal((false, RemoteReasons.PortInUse), (usb.Listening, usb.Reason));
+        Assert.All(_bridges, b => Assert.Equal(0, b.Starts));
+        Assert.True(_server.Listening);
+
+        _server.NextLoopback = RemoteStartResult.Ok;
+        await controller.Restart();
+        Assert.Null(controller.Status().Usb!.Reason);
+        Assert.True(LastBridge.Running);
+    }
+
+    [Fact]
+    public async Task A_new_adb_folder_or_port_restarts_the_usb_mode_with_it()
+    {
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        var first = LastBridge;
+        var choice = new AdbChoice(@"C:\Tools\platform-tools", new Dictionary<string, string> { ["adb.exe"] = new('a', 64) });
+        await controller.SetAdb(choice);
+        Assert.Equal(choice, RemoteConfig.Load(ConfigPath).Adb);
+        Assert.False(first.Running);
+        Assert.NotSame(first, LastBridge);
+        Assert.Equal(choice, LastBridge.Choice);
+        Assert.True(LastBridge.Running);
+        Assert.Single(_server.LoopbackStarts); // the listener stays, only adb restarts
+
+        await controller.Configure(47900, false, null, null, null);
+        Assert.Equal([RemoteConfig.DefaultPort, 47900], _server.LoopbackStarts);
+        Assert.Equal(47900, LastBridge.Port);
+        Assert.True(LastBridge.Running);
+        Assert.Equal(choice, LastBridge.Choice);
+    }
+
+    [Fact]
+    public async Task Stopping_for_an_update_ends_the_usb_mode_too()
+    {
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        await controller.StopAsync("update");
+        Assert.Equal(["update"], _server.LoopbackStops);
+        Assert.False(LastBridge.Running);
+        Assert.False(controller.Status().Usb!.Listening);
+        await controller.Restart();
+        Assert.NotNull(_server.LoopbackBinding);
+        Assert.True(LastBridge.Running);
+    }
+
     /* ---------------- devices ---------------- */
 
     [Fact]
@@ -687,18 +854,44 @@ public sealed class RemoteControllerTests : IDisposable
         public void Watch(bool on) => _watching = on;
     }
 
-    private sealed class FakeServer : IRemoteServer
+    private sealed class FakeServer(List<string> order) : IRemoteServer
     {
         private readonly object _gate = new();
         private readonly List<RemoteBinding> _starts = [];
         private readonly List<string> _stops = [];
+        private readonly List<int> _loopbackStarts = [];
+        private readonly List<string> _loopbackStops = [];
         public RemoteStartResult Next { get; set; } = RemoteStartResult.Ok;
+        public RemoteStartResult NextLoopback { get; set; } = RemoteStartResult.Ok;
         public List<RemoteBinding> Starts { get { lock (_gate) return [.. _starts]; } }
         public List<string> Stops { get { lock (_gate) return [.. _stops]; } }
+        public List<int> LoopbackStarts { get { lock (_gate) return [.. _loopbackStarts]; } }
+        public List<string> LoopbackStops { get { lock (_gate) return [.. _loopbackStops]; } }
         public bool Listening { get; private set; }
         public RemoteBinding? Binding { get; private set; }
+        public RemoteBinding? LoopbackBinding { get; private set; }
         public RemotePairing Pairing { get; } = new();
         public event Action<string>? SessionOpened;
+
+        public Task<RemoteStartResult> StartLoopbackAsync(int port)
+        {
+            lock (_gate)
+            {
+                if (LoopbackBinding != null) throw new InvalidOperationException("already listening on loopback");
+                _loopbackStarts.Add(port);
+                if (NextLoopback == RemoteStartResult.Ok) LoopbackBinding = new RemoteBinding(IPAddress.Loopback, port, true);
+                lock (order) order.Add("loopback-start");
+            }
+            return Task.FromResult(NextLoopback);
+        }
+
+        public Task StopLoopbackAsync(string reason)
+        {
+            Assert.True(RemoteHub.StopReasons.Contains(reason), reason);
+            lock (_gate) { _loopbackStops.Add(reason); LoopbackBinding = null; }
+            lock (order) order.Add("loopback-stop");
+            return Task.CompletedTask;
+        }
 
         public Task<RemoteStartResult> StartAsync(RemoteBinding binding)
         {
@@ -719,6 +912,32 @@ public sealed class RemoteControllerTests : IDisposable
         }
 
         public void Open(string name) => SessionOpened?.Invoke(name);
+    }
+
+    /// <summary>The adb side of the USB mode: records its port, choice, checks, starts and stops.</summary>
+    private sealed class FakeUsb(int port, AdbChoice? choice, List<string> order) : IUsbBridge
+    {
+        public int Port { get; } = port;
+        public AdbChoice? Choice { get; } = choice;
+        public UsbStatus Status { get; set; } = new("ok", "path", [], false);
+        public bool Running { get; private set; }
+        public int Checks, Starts, Stops;
+        public event Action? Changed;
+        public void Check() => Interlocked.Increment(ref Checks);
+        public void Start()
+        {
+            Interlocked.Increment(ref Starts);
+            Running = true;
+            lock (order) order.Add("bridge-start");
+        }
+        public Task StopAsync()
+        {
+            Interlocked.Increment(ref Stops);
+            Running = false;
+            lock (order) order.Add("bridge-stop");
+            return Task.CompletedTask;
+        }
+        public void Raise() => Changed?.Invoke();
     }
 
     private sealed class FakeFirewall : IFirewallRule

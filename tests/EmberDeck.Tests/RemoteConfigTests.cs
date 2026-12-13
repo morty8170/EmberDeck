@@ -39,12 +39,48 @@ public sealed class RemoteConfigTests : IDisposable
     [Fact]
     public void Config_roundtrip_keeps_every_value()
     {
-        var config = new RemoteConfig(RemoteUsage.Both, true, 47900, "{4D36E972-E325-11CE-BFC1-08002BE10318}", false, true);
+        var config = new RemoteConfig(RemoteUsage.Both, true, 47900, "{4D36E972-E325-11CE-BFC1-08002BE10318}", false, true,
+            new AdbChoice(@"D:\Android\platform-tools", new Dictionary<string, string> { ["adb.exe"] = new('c', 64) }));
         config.Save(File_);
         Assert.Equal(config, RemoteConfig.Load(File_));
         var text = File.ReadAllText(File_);
         Assert.Contains("\"usage\": \"both\"", text);
         Assert.Contains("\"port\": 47900", text);
+    }
+
+    private static readonly string Hash = new('a', 64);
+
+    [Fact]
+    public void Adb_choice_is_kept_with_its_hashes()
+    {
+        var choice = new AdbChoice(@"C:\Tools\platform-tools", new Dictionary<string, string> { ["adb.exe"] = Hash, ["AdbWinApi.dll"] = new string('b', 64) });
+        var config = RemoteConfig.Default with { UsbEnabled = true, Adb = choice };
+        config.Save(File_);
+        var loaded = RemoteConfig.Load(File_);
+        Assert.Equal(config, loaded);
+        Assert.Equal(choice.Folder, loaded.Adb!.Folder);
+        Assert.Equal(new string('b', 64), loaded.Adb.Sha256["AdbWinApi.dll"]);
+        Assert.Contains("\"sha256\"", File.ReadAllText(File_));
+        // No choice: null in the file, null again when read.
+        RemoteConfig.Default.Save(File_);
+        Assert.Null(RemoteConfig.Load(File_).Adb);
+    }
+
+    [Theory]
+    [InlineData("""{"adb":{"folder":"\\\\server\\share\\tools","sha256":{"adb.exe":"HASH"}}}""")]
+    [InlineData("""{"adb":{"folder":"tools","sha256":{"adb.exe":"HASH"}}}""")]
+    [InlineData("""{"adb":{"folder":"C:\\Tools","sha256":{"AdbWinApi.dll":"HASH"}}}""")]
+    [InlineData("""{"adb":{"folder":"C:\\Tools","sha256":{"adb.exe":"short"}}}""")]
+    [InlineData("""{"adb":{"folder":"C:\\Tools","sha256":{"adb.exe":"HASH","evil.dll":"HASH"}}}""")]
+    [InlineData("""{"adb":{"folder":"C:\\Tools","sha256":["HASH"]}}""")]
+    [InlineData("""{"adb":{"folder":5,"sha256":{"adb.exe":"HASH"}}}""")]
+    [InlineData("""{"adb":"C:\\Tools"}""")]
+    public void A_damaged_adb_choice_is_no_choice(string json)
+    {
+        File.WriteAllText(File_, json.Replace("HASH", Hash, StringComparison.Ordinal));
+        var config = RemoteConfig.Load(File_);
+        Assert.Null(config.Adb);
+        Assert.Equal(RemoteConfig.Default, config);
     }
 
     [Fact]

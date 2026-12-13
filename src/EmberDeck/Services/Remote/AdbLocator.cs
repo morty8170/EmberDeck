@@ -4,8 +4,16 @@ using System.Security.Cryptography;
 namespace EmberDeck.Services.Remote;
 
 /// <summary>The platform-tools folder the user picked plus the SHA-256 (lower-case hex) of each file at that moment.
-/// A caller persists this (remote.json, "adb": { folder, sha256 }) and hands it back to <see cref="AdbLocator.Find"/>.</summary>
-public sealed record AdbChoice(string Folder, IReadOnlyDictionary<string, string> Sha256);
+/// A caller persists this (remote.json, "adb": { folder, sha256 }) and hands it back to <see cref="AdbLocator.Find"/>.
+/// Equal when folder (ignoring case) and every hash are equal.</summary>
+public sealed record AdbChoice(string Folder, IReadOnlyDictionary<string, string> Sha256)
+{
+    public bool Equals(AdbChoice? other) =>
+        other is not null && string.Equals(Folder, other.Folder, StringComparison.OrdinalIgnoreCase) && Sha256.Count == other.Sha256.Count
+        && Sha256.All(h => other.Sha256.TryGetValue(h.Key, out var hash) && string.Equals(h.Value, hash, StringComparison.OrdinalIgnoreCase));
+
+    public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Folder);
+}
 
 /// <summary>A usable adb: the full path of adb.exe and where it came from.</summary>
 public sealed record AdbTool(string ExePath, string Folder, AdbSource Source);
