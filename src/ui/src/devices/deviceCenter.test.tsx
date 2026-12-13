@@ -466,7 +466,7 @@ describe("pairing dialog", () => {
     pairingHost(statusOf([], { address: "fd00::20" }), { url: "http://[fd00::20]:47823/#pair=TESTSECRET" });
     await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
     await settle();
-    expect(document.querySelector(".pair-address")!.textContent).toBe("http://[fd00::20]:47823");
+    expect(document.querySelector(".device-pair-address")!.textContent).toBe("http://[fd00::20]:47823");
   });
 
   it("says why pairing cannot start while the server does not listen", async () => {

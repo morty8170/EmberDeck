@@ -80,8 +80,8 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
   let body;
   if (paired) {
     const Icon = paired.form === "tablet" ? Tablet : Smartphone;
-    body = <div className="pair-done" role="status">
-      <span className="pair-done-icon" aria-hidden="true"><Icon size={34} /><CheckCircle2 size={20} /></span>
+    body = <div className="device-pair-done" role="status">
+      <span className="device-pair-done-icon" aria-hidden="true"><Icon size={34} /><CheckCircle2 size={20} /></span>
       <strong>{t("„{name}“ ist gekoppelt.", { name: paired.name })}</strong>
       <p>{t("Erkannt: {form}", { form: formLabel(paired.form) })}</p>
       <p className="muted">{t("Es darf erst nur ansehen. Rechte, Layout und Datenbereiche stellst du in der Gerätezentrale ein.")}</p>
@@ -106,11 +106,11 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
         <button className="secondary-button" onClick={start}><RefreshCw size={16} aria-hidden="true" />{t("Neu starten")}</button></div>;
   } else {
     const until = new Date(pairing.manualExpires);
-    body = <div className="pair-body">
-      <div className="pair-qr">
+    body = <div className="device-pair-body">
+      <div className="device-pair-qr">
         {qrLeft > 0 ? <>
           <PairingQr value={pairing.url} size={220} label={t("QR-Code zum Koppeln")} />
-          <div className="pair-expiry" role="progressbar" aria-label={t("QR-Code gültig")} aria-valuemin={0} aria-valuemax={QR_SECONDS}
+          <div className="device-pair-expiry" role="progressbar" aria-label={t("QR-Code gültig")} aria-valuemin={0} aria-valuemax={QR_SECONDS}
             aria-valuenow={qrLeft} aria-valuetext={t("noch {s} s", { s: qrLeft })}>
             <span style={{ width: `${(qrLeft / QR_SECONDS) * 100}%` }} />
           </div>
@@ -118,15 +118,15 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
         </> : <div className="info-box" role="note"><p>{t("Der QR-Code ist abgelaufen.")}</p>
           <button className="secondary-button" onClick={start} disabled={asking}><RefreshCw size={16} aria-hidden="true" />{t("Neuen Code zeigen")}</button></div>}
       </div>
-      <div className="pair-text">
+      <div className="device-pair-text">
         <p>{t("Mit der Handy-Kamera scannen und den Link öffnen.")}</p>
         <p className="muted">{t("iPhone und iPad: erst „Zum Home-Bildschirm“, dann dort mit diesem Code koppeln.")}</p>
-        {origin && <p className="pair-address">{origin}</p>}
-        <p className="pair-code">{pairing.code}</p>
+        {origin && <p className="device-pair-address">{origin}</p>}
+        <p className="device-pair-code">{pairing.code}</p>
         <small>{codeLeft > 0 && !Number.isNaN(until.getTime())
           ? t("Der Code gilt bis {time}.", { time: until.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
           : t("Der Code ist abgelaufen.")}</small>
-        <p className="pair-wait" role="status">{t("Warte auf das Gerät … Zeigt es einen Vergleichscode, bestätige ihn am PC.")}</p>
+        <p className="device-pair-wait" role="status">{t("Warte auf das Gerät … Zeigt es einen Vergleichscode, bestätige ihn am PC.")}</p>
       </div>
     </div>;
   }

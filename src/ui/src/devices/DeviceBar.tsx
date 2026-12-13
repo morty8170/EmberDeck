@@ -58,10 +58,12 @@ export function DeviceBar({ devices, profile, choice, onChoose, paused, note, hi
       {deviceSizeIds.map((id, index) => {
         const checked = choice.kind === "size" && choice.id === id;
         const size = deviceSizes[id];
+        // The size itself in the name and the tooltip; once chosen it stands under the preview (one row for all seven).
+        const dimensions = `${size.width} × ${size.height}`;
         return <button key={id} role="radio" aria-checked={checked} tabIndex={sizeRadios.tabIndex(index)}
-          className={`device-size${checked ? " active" : ""}`} aria-label={`${deviceSizeLabel(id)}, ${size.width} × ${size.height}`}
+          className={`device-size${checked ? " active" : ""}`} aria-label={`${deviceSizeLabel(id)}, ${dimensions}`} title={dimensions}
           onClick={() => onChoose({ kind: "size", id })}>
-          {deviceSizeLabel(id)}<small>{`${size.width} × ${size.height}`}</small>
+          {deviceSizeLabel(id)}
         </button>;
       })}
     </div>
