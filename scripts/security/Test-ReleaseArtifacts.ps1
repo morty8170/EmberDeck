@@ -44,11 +44,14 @@ try {
         '^LICENSE$', '^THIRD_PARTY_NOTICES\.md$', '^EmberDeck\.portable$',
         '^[a-z]{2}(-[A-Za-z]{2,4})?/[^/]+\.resources\.dll$', '^amd64/(KernelTraceControl|msdia140)\.dll$', '^runtimes/win-x64/native/WebView2Loader\.dll$',
         '^licenses/[^/]+\.txt$', '^scripts/(Claude-Hook|Claude-Observe|Claude-Approve|Configure-Claude)\.ps1$',
-        '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]+\.(js|css)$',
-        # Phone and tablet page (remote.html): its entry, the chunks and stylesheets shared with the panel, the home-screen
-        # manifest and its four icons (vite.config.ts names them).
-        '^wwwroot/remote\.html$', '^wwwroot/assets/(remote|shared)-[A-Za-z0-9_-]+\.(js|css)$', '^wwwroot/manifest\.webmanifest$',
-        '^wwwroot/icons/(icon-192|icon-512|icon-maskable-512|apple-touch-icon-180)\.png$'
+        # The panel (index.html) and the phone and tablet page (remote.html).
+        '^wwwroot/index\.html$', '^wwwroot/remote\.html$',
+        # Their scripts and stylesheets as vite.config.ts names them, directly in wwwroot/assets: the two entries (index-…,
+        # remote-…) and every other chunk as shared-…: code both pages use and the parts loaded when first needed
+        # (src/ui/src/lazyPart.tsx). Exactly Vite's 8-character hash; no subfolders, no other names or extensions.
+        '^wwwroot/assets/(index|remote|shared)-[A-Za-z0-9_-]{8}\.(js|css)$',
+        # The phone page's home-screen manifest and its four icons.
+        '^wwwroot/manifest\.webmanifest$', '^wwwroot/icons/(icon-192|icon-512|icon-maskable-512|apple-touch-icon-180)\.png$'
     )
     $files = Get-ChildItem $pub -Recurse -File | ForEach-Object { $_.FullName.Substring($pub.Length + 1).Replace('\', '/') }
     foreach ($f in $files) { if (-not ($allowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Programmordner: $f") } }
