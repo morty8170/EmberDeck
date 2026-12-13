@@ -53,7 +53,7 @@ public sealed class RemoteHostHooks
 /// The host's own commands run unchanged, on the thread that calls <see cref="RunAsync"/> (the server hands every
 /// command to the UI thread).
 /// </summary>
-public sealed class RemoteCommandTable
+public sealed partial class RemoteCommandTable
 {
     private readonly record struct Call(IRemoteCaller Caller, JsonObject Args)
     {
@@ -79,7 +79,23 @@ public sealed class RemoteCommandTable
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> PowerActions = new[] { "lock", "displayoff" }.ToFrozenSet(StringComparer.Ordinal);
-    private static readonly FrozenSet<string> DiscordActions = new[] { "mute", "deafen" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>Home Assistant domains a device may switch ("ha.toggle"), checked here before the host's own rules
+    /// (SR-15); scripts and scenes in addition with the device's grant. Locks, alarm panels, cameras, thermostats (no
+    /// plain on/off) and every other domain stay on the PC.</summary>
+    private static readonly FrozenSet<string> HaToggleDomains = new[] { "light", "switch", "input_boolean", "fan", "cover", "media_player" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> HaScriptDomains = new[] { "script", "scene" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>The finer controls per domain a device may use ("ha.call"), mirrored from
+    /// HomeAssistantService.ControlCall (a test compares both); the host still checks each value against the device.</summary>
+    private static readonly FrozenDictionary<string, FrozenSet<string>> HaCallActions = new Dictionary<string, FrozenSet<string>>
+    {
+        ["light"] = new[] { "off", "brightness", "colorTemp" }.ToFrozenSet(StringComparer.Ordinal),
+        ["fan"] = new[] { "percentage" }.ToFrozenSet(StringComparer.Ordinal),
+        ["cover"] = new[] { "open", "close", "stop", "position" }.ToFrozenSet(StringComparer.Ordinal),
+        ["climate"] = new[] { "temperature", "hvacMode" }.ToFrozenSet(StringComparer.Ordinal),
+        ["media_player"] = new[] { "playPause", "next", "previous", "volume" }.ToFrozenSet(StringComparer.Ordinal),
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+    /// <summary>At most this many news pictures per "feeds.images".</summary>
+    private const int MaxFeedImages = 50;
     private static readonly FrozenSet<string> MediaActions = new[] { "toggle", "next", "previous", "seek", "shuffle", "repeat" }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> SpotifyParts = new[] { "player", "queue", "playlists", "liked", "recent", "devices", "search", "playlist" }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly FrozenSet<string> SpotifyActions = new[] { "play", "queue", "like", "unlike", "device" }.ToFrozenSet(StringComparer.Ordinal);
@@ -106,19 +122,22 @@ public sealed class RemoteCommandTable
         ["media.apps"] = View(RemoteScopes.Media, async (t, _) => MusicApps(await t.Host("media.apps", []))),
         ["weather.read"] = View(RemoteScopes.Weather, async (t, _) => Weather(await t.Host("weather.read", t.SavedPlace()))),
         ["feeds.read"] = View(RemoteScopes.None, async (t, c) => await t.Host("feeds.read", t.FeedArgs(c))),
+        ["feeds.images"] = View(RemoteScopes.None, async (t, c) => t.FeedImageIds(c) is { Count: > 0 } ids ? await t.Host("feeds.images", new() { ["ids"] = ids }) : new JsonObject()),
         ["markets.quotes"] = View(RemoteScopes.None, async (t, c) => await t.Host("markets.quotes", t.QuoteArgs(c))),
         ["github.repos"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.repos", t.RepoArgs(c))),
         ["github.details"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.details", t.DetailArgs(c))),
         ["github.stars"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.stars", new() { ["repo"] = t.SavedRepo(c) })),
         ["spotify.read"] = View(RemoteScopes.Media, async (t, c) => await t.Host("spotify.read", SpotifyRead(c.Args))),
         ["photos.list"] = View(RemoteScopes.Photos, async (t, c) => await t.Host("photos.list", new() { ["id"] = t.PhotoSource(c) })),
+        // Appointments of the Home Assistant calendars: both data areas.
+        ["ha.events"] = View(RemoteScopes.HomeAssistant | RemoteScopes.Calendar, async (t, c) => await t.Host("ha.events", t.CalendarArgs(c))),
         // ---- Control ("Bedienen"): granted per device ----
         ["media.control"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.control", MediaControl(c.Args))),
         ["media.source"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.source", MediaSource(c))),
         ["spotify.act"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("spotify.act", SpotifyAct(c.Args))),
         ["audio.set"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("audio.set", AudioSet(c))),
         ["audio.default"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("audio.default", new() { ["deviceId"] = Resolve(c, RemoteHandles.AudioDevice, "deviceId") })),
-        ["ha.toggle"] = Control(RemoteScopes.HomeAssistant, async (t, c) => await t.Host("ha.toggle", new() { ["entity"] = t.Entity(c) })),
+        ["ha.toggle"] = Control(RemoteScopes.HomeAssistant, async (t, c) => await t.Host("ha.toggle", new() { ["entity"] = t.ToggleEntity(c) })),
         ["ha.call"] = Control(RemoteScopes.HomeAssistant, async (t, c) => await t.Host("ha.call", t.HaCall(c))),
         ["sleep.start"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.start", SleepStart(c.Args))),
         ["sleep.pause"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.pause", [])),
@@ -127,8 +146,7 @@ public sealed class RemoteCommandTable
         ["sleep.cancel"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.cancel", [])),
         // Locking and switching the screens off; sleeping, restarting, shutting down or signing out stay on the PC.
         ["power.action"] = Control(RemoteScopes.System, async (t, c) => await t.Host("power.action", new() { ["action"] = PcOnlyOtherwise(c.Args, "action", PowerActions) })),
-        // Microphone and sound on or off; channels, servers, text and volumes of others stay on the PC.
-        ["discord.action"] = Control(RemoteScopes.DiscordVoice, async (t, c) => DiscordVoice(await t.Host("discord.action", new() { ["action"] = PcOnlyOtherwise(c.Args, "action", DiscordActions) }))),
+        // Not "discord.action": the host's mute and deafen switch over, so a device could turn the PC's microphone on.
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly BridgeCommands _host;
@@ -154,7 +172,9 @@ public sealed class RemoteCommandTable
     /// <summary>The commands a device may send at all (each still needs its tier and data area).</summary>
     public static IEnumerable<string> Names => Entries.Keys;
     internal static RemoteTier TierOf(string name) => Entries[name].Tier;
+    internal static RemoteScopes ScopesOf(string name) => Entries[name].Scopes;
     internal static IEnumerable<string> DemandTopics => DemandScopes.Keys;
+    internal static IReadOnlyDictionary<string, FrozenSet<string>> HaActions => HaCallActions;
 
     /// <summary>Runs <paramref name="method"/> for <paramref name="caller"/>, or throws <see cref="RemoteRefused"/>
     /// (not on the allowlist, or not for this device) or an invalid request (<see cref="Arg.Invalid"/>). The answer is
@@ -237,10 +257,12 @@ public sealed class RemoteCommandTable
         return kept;
     });
 
-    /// <summary>The weather place as saved on the PC (exact; the device only knows it rounded).</summary>
+    /// <summary>The weather place as saved on the PC (exact; the device only knows it rounded). Weather switched off on
+    /// the PC means no weather request for a device either.</summary>
     private JsonObject SavedPlace()
     {
         var place = Field(Field(_savedProfile(), "settings"), "weather") as JsonObject ?? throw new InvalidDataException("Wetterstandort fehlt.");
+        if (Flag(place["enabled"]) != true) throw RemoteRefused.NotGranted();
         return new JsonObject { ["latitude"] = Number(place["latitude"]), ["longitude"] = Number(place["longitude"]), ["unit"] = Text(place["unit"]) };
     }
 
@@ -269,20 +291,47 @@ public sealed class RemoteCommandTable
 
     private static JsonObject Config(JsonObject widget) => widget["config"] as JsonObject ?? [];
 
+    /// <summary>The feeds of a news widget that may be fetched. Like the panel: none while one came from an imported
+    /// file ("confirm") and the person has not allowed it there.</summary>
+    private static List<JsonObject> FetchedFeeds(JsonObject config)
+    {
+        var saved = (config["newsFeeds"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        return saved.Any(f => f["confirm"] is not null && Flag(f["confirm"]) != false) ? [] : saved;
+    }
+
     private JsonObject FeedArgs(Call c)
     {
         var config = Config(WidgetOf(c, "news"));
-        var saved = (config["newsFeeds"] as JsonArray ?? []).OfType<JsonObject>().ToList();
-        // Like the panel: feeds from an imported file ("confirm") are fetched only after the person allowed them there.
-        var waiting = saved.Any(f => f["confirm"] is not null && Flag(f["confirm"]) != false);
         var feeds = new JsonArray();
-        if (!waiting)
-            foreach (var feed in saved)
-                if (Text(feed["id"]) is { } id && Text(feed["url"]) is { } url) feeds.Add(new JsonObject { ["id"] = id, ["url"] = url });
+        foreach (var feed in FetchedFeeds(config))
+            if (Text(feed["id"]) is { } id && Text(feed["url"]) is { } url) feeds.Add(new JsonObject { ["id"] = id, ["url"] = url });
         // Never "force": the saved refresh interval holds for a device (at least 5 minutes, FeedService).
         var args = new JsonObject { ["feeds"] = feeds, ["images"] = Flag(config["newsImages"]) ?? true };
         if (Number(config["newsRefresh"]) is { } minutes) args["refresh"] = minutes;
         return args;
+    }
+
+    /// <summary>Item ids of "feeds.read" answers ("&lt;feed id&gt;:&lt;item&gt;") whose feed belongs to a news widget on
+    /// the device's dashboard; others are left out. At most <see cref="MaxFeedImages"/>.</summary>
+    private JsonArray FeedImageIds(Call c)
+    {
+        var asked = c.Args["ids"] switch { null => new JsonArray(), JsonArray list => list, _ => throw Arg.Invalid("ids") };
+        var feeds = RemoteDashboard.Widgets(_savedProfile(), c.LayoutId).Where(w => Text(w["kind"]) == "news")
+            .SelectMany(w => FetchedFeeds(Config(w))).Select(f => Text(f["id"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var ids = new JsonArray();
+        foreach (var id in asked.Select(Text).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            if (ids.Count == MaxFeedImages) break;
+            if (FeedItemPattern().Match(id) is { Success: true } item && feeds.Contains(item.Groups[1].Value)) ids.Add(id);
+        }
+        return ids;
+    }
+
+    /// <summary>The calendar widget keeps no range of its own: like the panel, the next seven days.</summary>
+    private JsonObject CalendarArgs(Call c)
+    {
+        WidgetOf(c, "calendar");
+        return new JsonObject { ["days"] = 7 };
     }
 
     private JsonObject QuoteArgs(Call c)
@@ -394,14 +443,27 @@ public sealed class RemoteCommandTable
     {
         var entity = Arg.Str(c.Args, "entity");
         if (!RemoteDashboard.HaEntities(_savedProfile(), c.LayoutId).Contains(entity)) throw RemoteRefused.NotGranted();
-        if (!c.Caller.Device.HaScripts && (entity.StartsWith("script.", StringComparison.Ordinal) || entity.StartsWith("scene.", StringComparison.Ordinal)))
-            throw RemoteRefused.NotGranted();
+        if (!c.Caller.Device.HaScripts && HaScriptDomains.Contains(Domain(entity))) throw RemoteRefused.NotGranted();
         return entity;
+    }
+
+    /// <summary>The domain of an entity id (checked by <see cref="RemoteDashboard.HaEntities"/>: "domain.object").</summary>
+    private static string Domain(string entity) => entity[..entity.IndexOf('.')];
+
+    /// <summary>An entity of the dashboard in a domain a device may switch (scripts and scenes with the grant).</summary>
+    private string ToggleEntity(Call c)
+    {
+        var entity = Entity(c);
+        var domain = Domain(entity);
+        return HaToggleDomains.Contains(domain) || HaScriptDomains.Contains(domain) ? entity : throw RemoteRefused.PcOnly();
     }
 
     private JsonObject HaCall(Call c)
     {
-        var call = new JsonObject { ["entity"] = Entity(c), ["action"] = Arg.Str(c.Args, "action") };
+        var entity = Entity(c);
+        var action = Arg.Str(c.Args, "action");
+        if (!HaCallActions.TryGetValue(Domain(entity), out var actions) || !actions.Contains(action)) throw RemoteRefused.PcOnly();
+        var call = new JsonObject { ["entity"] = entity, ["action"] = action };
         switch (c.Args["value"])
         {
             case null: break;
@@ -418,9 +480,6 @@ public sealed class RemoteCommandTable
         ["minutes"] = Arg.Number(args, "minutes", 0),
         ["fade"] = Arg.Int(args, "fade", 0),
     };
-
-    /// <summary>Discord's whole voice settings name the PC's audio devices: the device gets the two switches.</summary>
-    private static JsonNode? DiscordVoice(JsonNode? answer) => answer is JsonObject settings ? Pick(settings, "mute", "deaf") : null;
 
     /* ---------------- helpers ---------------- */
 
@@ -466,6 +525,10 @@ public sealed class RemoteCommandTable
             if (project(item) is { } projected) output.Add(projected);
         return output;
     }
+
+    /// <summary>A news item id as FeedService builds it: the feed's id (profile rule [\w-]{1,64}), a colon, the item.</summary>
+    [GeneratedRegex(@"^([\w-]{1,64}):[\w-]{1,40}$")]
+    private static partial Regex FeedItemPattern();
 }
 
 /// <summary>
