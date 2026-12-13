@@ -9,7 +9,8 @@ import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render } from "../test/dom";
 import { PreviewFrame } from "./PreviewFrame";
 import { deviceSizes } from "./deviceSizes";
-import { defaultPreviewScopes } from "./previewHost";
+import { act } from "react";
+import { defaultPreviewScopes, PREVIEW_ORIGIN } from "./previewHost";
 
 beforeEach(() => {
   fakeDeck.reset();
@@ -37,6 +38,23 @@ describe("live preview frame", () => {
     expect(device.style.height).toBe("422px");
     expect(device.getAttribute("role")).toBe("img");
     expect(device.getAttribute("aria-label")).toBe("Live-Vorschau (390 × 844)");
+  });
+
+  it("shows a calm loading surface instead of a black frame until the page has started", async () => {
+    const shown = await render(<PreviewFrame layoutId="dl-1" size={deviceSizes.iphone} orientation="portrait" scopes={defaultPreviewScopes} />, { detached: true });
+    const device = shown.querySelector<HTMLElement>(".preview-device")!;
+    expect(device.hasAttribute("data-loading")).toBe(true);
+    expect(shown.querySelector(".preview-loading")?.textContent).toBe("Vorschau wird geladen …");
+    // The page asks for its start ("init"), the panel answers: from then on the frame itself is shown.
+    const page = { postMessage: vi.fn() };
+    Object.defineProperty(shown.querySelector("iframe")!, "contentWindow", { value: page, configurable: true });
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { id: "1", method: "init" }, origin: PREVIEW_ORIGIN, source: page as unknown as Window }));
+      await new Promise((resolve) => window.requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(page.postMessage).toHaveBeenCalled();
+    expect(shown.querySelector(".preview-loading")).toBeNull();
+    expect(device.hasAttribute("data-loading")).toBe(false);
   });
 
   it("turns with the orientation and takes input only while editing", async () => {

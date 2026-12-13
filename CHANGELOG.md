@@ -15,8 +15,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   that you confirm on the PC. A new device may only look; operating is granted per device. Calendar, notes, photos and
   notifications are off per device by default. The Wi-Fi connection is not encrypted. See
   [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits.
-- **The setup asks how you want to use EmberDeck:** **Second screen** (*Zweiter Bildschirm*), **Phone or tablet**
-  (*Handy oder Tablet*) or **Both** (*Beides*); for all users, the installer also creates the firewall rule if you
+- **The setup asks how you want to use EmberDeck:** **Second screen** (*Zweiter Bildschirm*), **Phone & tablet**
+  (*Handy & Tablet*) or **Both** (*Beides*); for all users, the installer also creates the firewall rule if you
   choose a phone or tablet. The first-run setup has matching steps (network check, pairing, preview, keeping the
   screen awake).
 - **Device centre on the PC:** live preview of what a phone or tablet shows, in a device frame with the real size;

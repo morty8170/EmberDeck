@@ -4,22 +4,24 @@
 // code (for the iPhone's home-screen app) for ten minutes; an expired code is renewed with one tap. Leaving the step
 // without a device ends the open pairing.
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Check, LoaderCircle, RefreshCw, Smartphone } from "lucide-react";
+import { Check, LoaderCircle, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
 import type { RemoteStatus } from "../commands";
 import { useDeckActions } from "../DeckContext";
 import { locale, t } from "../i18n";
 import { PairingQr } from "../remote/PairingQr";
-import { remoteReady } from "./NetworkStep";
+import { remoteReady, remoteReasonText } from "./NetworkStep";
 
 /** The address without its fragment: the secret after "#" is only in the QR code, never shown as text. */
 const visibleAddress = (url: string) => url.split("#")[0].replace(/\/$/, "");
 
-export function PairStep({ status, onStatus, pairedId, onPaired, beforeNext }: {
+export function PairStep({ status, onStatus, pairedId, onPaired, onNetwork, beforeNext }: {
   status: RemoteStatus | null;
   onStatus: (status: RemoteStatus) => void;
   /** The device paired in this run of the setup (null until one is). */
   pairedId: string | null;
   onPaired: (id: string) => void;
+  /** Back to the network check (the way out while the PC cannot be reached). */
+  onNetwork?: () => void;
   beforeNext: RefObject<(() => Promise<void | false>) | null>;
 }) {
   const { run } = useDeckActions();
@@ -30,6 +32,14 @@ export function PairStep({ status, onStatus, pairedId, onPaired, beforeNext }: {
   const started = useRef(false);
   const ended = useRef(false);
   const [now, setNow] = useState(() => Date.now());
+  const [allowing, setAllowing] = useState(false);
+  // The firewall rule from here (Windows asks once for administrator rights); a reachable PC then starts the pairing.
+  const allow = async () => {
+    setAllowing(true);
+    const next = await run("remote.firewall", { action: "add" });
+    setAllowing(false);
+    if (next) onStatus(next);
+  };
 
   const start = async () => {
     started.current = true;
@@ -91,9 +101,21 @@ export function PairStep({ status, onStatus, pairedId, onPaired, beforeNext }: {
     </div>
   </div>;
   if (!status) return <div className="pair-step"><p className="setup-note" role="status"><LoaderCircle className="spin" size={18} />{t("Netzwerk wird geprüft …")}</p></div>;
-  if (!ready) return <div className="pair-step">
-    <p className="setup-note" role="status">{t("Koppeln geht, sobald die Netzwerkprüfung grün ist.")}</p>
-  </div>;
+  if (!ready) {
+    // Nothing to scan yet: the concrete reason and the direct way (the firewall rule here, else back to the network check).
+    const firewall = status.reason === "noFirewallRule" || status.firewall === "missing";
+    return <div className="pair-step">
+      <div className="integration-card pair-blocked" role="status">
+        <h3><ShieldCheck size={20} aria-hidden="true" />{t("Koppeln ist noch nicht möglich")}</h3>
+        {firewall
+          ? <p>{t("Die Firewall-Freigabe fehlt.")} {t("Ohne sie erreicht kein Gerät den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für private Netzwerke im eigenen Subnetz.")}</p>
+          : <p>{remoteReasonText(status)}</p>}
+        {firewall
+          ? <button className="secondary-button" disabled={allowing} onClick={() => void allow()}>{allowing ? t("Wird freigegeben …") : t("Freigeben")}</button>
+          : onNetwork && <button className="secondary-button" onClick={onNetwork}>{t("Zur Netzwerkprüfung")}</button>}
+      </div>
+    </div>;
+  }
 
   const qrValid = Number.isFinite(qrUntil) && qrUntil > now;
   const codeValid = Number.isFinite(codeUntil) && codeUntil > now;

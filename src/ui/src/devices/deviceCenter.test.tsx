@@ -432,7 +432,8 @@ describe("why the devices cannot connect", () => {
   it("names the reason of a stopped server with the way to the settings", async () => {
     const shown = await renderCenter(statusOf([device({ connected: false })], { listening: false, reason: "publicProfile", category: "public" }));
     const hint = getByRole("status", undefined, shown.querySelector(".device-hints")!);
-    expect(hint.textContent).toContain("Aus. Das Netzwerk ist in Windows „Öffentlich“.");
+    // The settings' wording (devices/statusLine.ts): switched on, not reachable, and why.
+    expect(hint.textContent).toContain("Eingeschaltet, aber noch nicht erreichbar: Das Netzwerk ist in Windows „Öffentlich“.");
     const asked = vi.fn();
     window.addEventListener("emberdeck:open-settings", asked);
     await click(getByRole("button", "Handy & Tablet öffnen", hint));

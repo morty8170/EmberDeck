@@ -57,10 +57,10 @@ A new installation shows the page **Wie möchtest du EmberDeck nutzen?** (*How d
 three cards:
 
 - **Zweiter Bildschirm** (*Second screen*): a small monitor or touch panel next to the PC.
-- **Handy oder Tablet** (*Phone or tablet*): iPhone, iPad or Android in the same Wi-Fi. No second monitor needed.
+- **Handy & Tablet** (*Phone & tablet*): iPhone, iPad or Android in the same Wi-Fi. No second monitor needed.
 - **Beides** (*Both*).
 
-It is preselected as **Zweiter Bildschirm** if Windows reports more than one monitor, otherwise as **Handy oder
+It is preselected as **Zweiter Bildschirm** if Windows reports more than one monitor, otherwise as **Handy &
 Tablet**. You can change it any time under **Settings → Display & devices** (**Einstellungen → Anzeige & Geräte**).
 With **For all users** and a phone or tablet choice, the installer also creates the firewall rule (it has
 administrator rights anyway). With **Just for me**, EmberDeck asks later through a Windows prompt, once. Updates do not
@@ -69,7 +69,7 @@ ask again. The silent installer takes `/REMOTE=1` for the same effect.
 ### First start
 
 The first-run setup takes over the choice (you can change it in its first step, also with only one monitor). For
-**Handy oder Tablet** it adds these steps:
+**Handy & Tablet** it adds these steps:
 
 1. **Wie nutzen?** (*How to use it?*): the choice from the installer.
 2. **Netzwerk prüfen** (*Check network*): green ticks, or clear help: the network is **Öffentlich** (*Public*) with a

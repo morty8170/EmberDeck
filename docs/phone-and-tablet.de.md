@@ -58,10 +58,10 @@ Es braucht kein Konto, keinen Cloud-Dienst und keine App aus einem Store auf dem
 Eine Neuinstallation zeigt die Seite **Wie möchtest du EmberDeck nutzen?** mit drei Karten:
 
 - **Zweiter Bildschirm**: ein kleiner Monitor oder Touch-Panel neben dem PC.
-- **Handy oder Tablet**: iPhone, iPad oder Android im selben WLAN. Kein zweiter Monitor nötig.
+- **Handy & Tablet**: iPhone, iPad oder Android im selben WLAN. Kein zweiter Monitor nötig.
 - **Beides**.
 
-Vorbelegt ist **Zweiter Bildschirm**, wenn Windows mehr als einen Monitor meldet, sonst **Handy oder Tablet**. Du kannst
+Vorbelegt ist **Zweiter Bildschirm**, wenn Windows mehr als einen Monitor meldet, sonst **Handy & Tablet**. Du kannst
 das jederzeit unter **Einstellungen → Anzeige & Geräte** ändern. Bei **Für alle Benutzer** und einer Handy-Wahl legt der
 Installer die Firewall-Freigabe gleich mit an (er hat dann ohnehin Administratorrechte). Bei **Nur für mich** fragt
 EmberDeck später einmal per Windows-Abfrage. Updates fragen nichts neu. Der stille Installer nimmt `/REMOTE=1` für
@@ -69,7 +69,7 @@ dieselbe Wirkung.
 
 ### Erster Start
 
-Die Einrichtung übernimmt die Wahl (im ersten Schritt änderbar, auch bei nur einem Monitor). Für **Handy oder Tablet**
+Die Einrichtung übernimmt die Wahl (im ersten Schritt änderbar, auch bei nur einem Monitor). Für **Handy & Tablet**
 kommen diese Schritte dazu:
 
 1. **Wie nutzen?**: die Wahl aus dem Installer.
