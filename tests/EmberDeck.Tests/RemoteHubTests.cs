@@ -329,9 +329,13 @@ public sealed class RemoteHubTests : IDisposable
 
     /* ---------------- closing ---------------- */
 
+    /// <summary>A revoke closes even a session stuck in its send. By design within about a second (the close grace plus the
+    /// socket's close wait); measured with room for a busy machine (finding A3-5: the measured 1 s left 100 ms).</summary>
     [Fact]
-    public async Task Revoke_closes_within_1s()
+    public async Task Revoke_closes_within_about_a_second()
     {
+        Assert.True(RemoteSession.CloseGrace + RemoteSession.SocketCloseWait <= TimeSpan.FromSeconds(1));
+        var bound = TimeSpan.FromSeconds(3);
         var link = new Link();
         var stuckLink = new Link(hang: true);
         var otherLink = new Link();
@@ -343,9 +347,9 @@ public sealed class RemoteHubTests : IDisposable
 
         var watch = Stopwatch.StartNew();
         Assert.Equal(2, _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA"));
-        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(1)));
-        Assert.Equal(RemoteCloseCodes.Revoked, await stuck.Closed.WaitAsync(TimeSpan.FromSeconds(1)));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"closed after {watch.Elapsed}");
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(bound));
+        Assert.Equal(RemoteCloseCodes.Revoked, await stuck.Closed.WaitAsync(bound));
+        Assert.True(watch.Elapsed < bound, $"closed after {watch.Elapsed}");
 
         Assert.Equal("""{"t":"bye","reason":"revoked"}""", link.Log[^2]);
         Assert.Equal("close:4403", link.Log[^1]);
@@ -534,7 +538,8 @@ public sealed class RemoteHubTests : IDisposable
 
         var watch = Stopwatch.StartNew();
         for (var i = 0; i < RemoteSession.QueueLimit + 50; i++) _hub.PublishEvent("spectrum", new float[] { i });
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"publishing took {watch.Elapsed}");
+        // Not blocked by the hanging send (that one never returns); room for a busy machine (finding A3-5).
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"publishing took {watch.Elapsed}");
 
         Assert.Equal(RemoteSession.TooSlow, await slow.Closed.WaitAsync(Patience));
         Assert.Equal("close:1008", slowLink.Log[^1]);

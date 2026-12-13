@@ -90,8 +90,8 @@ public sealed class AdbBridgeTests
         new(new AdbLocator(env ?? OnPath()), choice, Port, adb.Run, () => _now);
 
     private static string Reverse(string serial) => $"-s {serial} reverse tcp:{Port} tcp:{Port}";
-    /// <summary>A device as <see cref="List"/> lists it (adb's "model:Testgeraet").</summary>
-    private static UsbDevice D(string serial, string state) => new(serial, state, "Testgeraet");
+    /// <summary>A device as <see cref="List"/> lists it (adb's "model:Testgeraet"), with EmberDeck's rule or without.</summary>
+    private static UsbDevice D(string serial, string state, bool reversed = false) => new(serial, state, "Testgeraet", reversed);
     private static string Remove(string serial) => $"-s {serial} reverse --remove tcp:{Port}";
 
     /* ---------------- the brief's cases ---------------- */
@@ -107,7 +107,7 @@ public sealed class AdbBridgeTests
         Assert.Equal("ok", status.Adb);
         Assert.Equal("path", status.Source);
         Assert.True(status.Reverse);
-        Assert.Equal([D("TEST0001", "device")], status.Devices);
+        Assert.Equal([D("TEST0001", "device", reversed: true)], status.Devices);
 
         // Once per connection: the next rounds only look.
         await bridge.PollAsync();
@@ -264,7 +264,7 @@ public sealed class AdbBridgeTests
         await bridge.PollAsync();
         await bridge.PollAsync();
         Assert.Equal(["devices -l", Reverse("TEST0001"), "devices -l"], adb.Taken());
-        Assert.Equal([D(Wifi, "wireless"), D(Mdns, "wireless"), D("TEST0001", "device")], bridge.Status.Devices);
+        Assert.Equal([D(Wifi, "wireless"), D(Mdns, "wireless"), D("TEST0001", "device", reversed: true)], bridge.Status.Devices);
         Assert.True(bridge.Status.Reverse);
 
         // Only the wireless device: listed, no rule, nothing reaches EmberDeck.
@@ -290,7 +290,7 @@ public sealed class AdbBridgeTests
         var bridge = Bridge(adb);
         await bridge.PollAsync();
         Assert.Equal(["devices -l", Reverse(Emulator)], adb.Taken());
-        Assert.Equal([D(Emulator, "device"), D(Wifi, "wireless"), D(Mdns, "wireless")], bridge.Status.Devices);
+        Assert.Equal([D(Emulator, "device", reversed: true), D(Wifi, "wireless"), D(Mdns, "wireless")], bridge.Status.Devices);
         Assert.True(bridge.Status.Reverse);
         Assert.Equal([Emulator], adb.Rules);
         Assert.True(AdbBridge.OnCable(Emulator));
@@ -604,5 +604,144 @@ public sealed class AdbBridgeTests
         env.Files[Path.Combine(Folder, "adb.exe")] = "swapped";
         // AdbLocator.Start checks the pinned hashes from the held files whatever the source: a swap is refused.
         Assert.Throws<InvalidOperationException>(() => locator.Start(tool, ["devices"], pin));
+    }
+
+    /* ---------------- final review: the real locator, the pin across failures, the rule per device ---------------- */
+
+    /// <summary>adb on PATH behind the real <see cref="AdbLocator.Start"/> and the bridge's own runner: only the program is
+    /// a stand-in – cmd.exe (by its full path) prints what adb would ("devices -l": <see cref="Devices"/>; "am start": a
+    /// started intent) and exits with 0. Records each argument list adb was started with.</summary>
+    private sealed class CmdEnv : IAdbEnvironment
+    {
+        public readonly Dictionary<string, string> Vars = new(StringComparer.OrdinalIgnoreCase) { ["PATH"] = Folder };
+        public readonly Dictionary<string, string> Files = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _started = [];
+        public string Devices = "List of devices attached\n";
+        public CmdEnv() { foreach (var file in AdbLocator.Files) Files[Path.Combine(Folder, file)] = "content-" + file; }
+        public string? GetVariable(string name) => Vars.GetValueOrDefault(name);
+        public bool FileExists(string path) => Files.ContainsKey(path);
+        public Stream OpenRead(string path) => new MemoryStream(Encoding.UTF8.GetBytes(Files[path]));
+        public IEnumerable<KeyValuePair<string, string?>> Variables() => Vars.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value));
+        public List<string> Taken() { lock (_started) return [.. _started]; }
+        public Process? Start(ProcessStartInfo info)
+        {
+            Assert.Equal(Path.Combine(Folder, "adb.exe"), info.FileName);
+            var line = string.Join(' ', info.ArgumentList);
+            lock (_started) _started.Add(line);
+            var output = line == "devices -l" ? Devices : line.Contains(" am start ", StringComparison.Ordinal) ? "Starting: Intent" : "";
+            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            // Plain letters, digits, spaces, colons and dashes only: nothing cmd would read as its own.
+            Assert.All(lines, l => Assert.Matches("^[A-Za-z0-9 :_.-]+$", l));
+            var cmd = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                Arguments = lines.Length == 0 ? "/d /c exit 0" : "/d /c \"" + string.Join("&", lines.Select(l => "echo " + l)) + "\"",
+            };
+            return Process.Start(cmd);
+        }
+    }
+
+    [Fact]
+    public async Task The_page_opens_through_the_real_locator_and_its_argument_check()
+    {
+        // Finding A1-1: the "-a" of the VIEW intent belongs to "am start", not to adb. With the real AdbLocator.Start (no
+        // fake runner) the call goes through, and nothing counts as a broken adb.
+        var env = new CmdEnv { Devices = "List of devices attached\nTEST0001 device usb:1-1 model:Testgeraet\n" };
+        var bridge = new AdbBridge(new AdbLocator(env), null, Port, now: () => _now);
+        await bridge.PollAsync();
+        Assert.Equal(("ok", true), (bridge.Status.Adb, bridge.Status.Reverse));
+        const string Url = "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv";
+        Assert.True(await bridge.OpenAsync("TEST0001", Url));
+        Assert.Equal($"-s TEST0001 shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d {Url}", env.Taken()[^1]);
+        Assert.Equal("ok", bridge.Status.Adb);
+        Assert.Equal(new UsbDevice("TEST0001", "device", "Testgeraet", true), Assert.Single(bridge.Status.Devices));
+        // The next round runs right away (no "failed", no 30-second pause).
+        await bridge.PollAsync();
+        Assert.Equal(2, env.Taken().Count(c => c == "devices -l"));
+    }
+
+    [Fact]
+    public async Task An_argument_adb_must_never_get_is_refused_without_breaking_the_adb()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.Throw = line => line.EndsWith(" am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv", StringComparison.Ordinal)
+            ? new AdbArgumentException("refused") : null;
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        Assert.False(await bridge.OpenAsync("TEST0001", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"));
+        // Refused, but adb is not taken for broken: still "ok", the next round asks adb again at once.
+        Assert.Equal("ok", bridge.Status.Adb);
+        await bridge.PollAsync();
+        Assert.Equal(2, adb.Count("devices -l"));
+    }
+
+    [Fact]
+    public async Task After_an_adb_error_only_the_pinned_adb_runs_again()
+    {
+        // Finding A1-2: adb from PATH, pinned in the first round. adb hangs once …
+        var env = OnPath();
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        var bridge = Bridge(adb, env);
+        await bridge.PollAsync();
+        adb.Throw = line => line == "devices -l" ? new TimeoutException() : null;
+        await bridge.PollAsync();
+        Assert.Equal("failed", bridge.Status.Adb);
+        adb.Throw = _ => null;
+
+        // … meanwhile another adb turns up earlier in the search order (the Android SDK): never taken behind the person's
+        // back (FakeAdb.Run asserts the pinned path).
+        env.Vars["ANDROID_HOME"] = @"D:\Android";
+        env.Files[@"D:\Android\platform-tools\adb.exe"] = "other";
+        _now += AdbBridge.RetryAfter;
+        await bridge.PollAsync();
+        Assert.Equal("ok", bridge.Status.Adb);
+        Assert.Equal(3, adb.Count("devices -l"));
+
+        // The pinned adb's files change after the next error: "hashChanged", and nothing runs again – also not once the
+        // files are back – until the USB mode starts again.
+        adb.Throw = line => line == "devices -l" ? new TimeoutException() : null;
+        await bridge.PollAsync();
+        adb.Throw = _ => null;
+        env.Files[Path.Combine(Folder, "adb.exe")] = "swapped";
+        _now += AdbBridge.RetryAfter;
+        await bridge.PollAsync();
+        Assert.Equal("hashChanged", bridge.Status.Adb);
+        var calls = adb.Taken().Count;
+        env.Files[Path.Combine(Folder, "adb.exe")] = "content-adb.exe";
+        _now += AdbBridge.RetryAfter;
+        await bridge.PollAsync();
+        Assert.Equal("hashChanged", bridge.Status.Adb);
+        // The stop does not run the changed adb either.
+        await bridge.StopAsync();
+        Assert.Equal(calls, adb.Taken().Count);
+
+        // The USB mode starts again: adb is looked for and pinned afresh.
+        env.Vars.Remove("ANDROID_HOME");
+        bridge.Start();
+        var watch = Stopwatch.StartNew();
+        while (bridge.Status.Adb != "ok")
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "restart");
+            await Task.Delay(10);
+        }
+        await bridge.StopAsync();
+    }
+
+    [Fact]
+    public async Task The_page_opens_only_on_a_device_with_its_own_rule()
+    {
+        // Finding A1-4: ready ("device") is not enough – without EmberDeck's rule the phone's localhost may be another app's.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")), Fail = line => line.EndsWith($" reverse tcp:{Port} tcp:{Port}", StringComparison.Ordinal) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        Assert.Equal(D("TEST0001", "device"), Assert.Single(bridge.Status.Devices));
+        var before = adb.Taken().Count;
+        Assert.False(await bridge.OpenAsync("TEST0001", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"));
+        Assert.Equal(before, adb.Taken().Count);
+        adb.Fail = _ => false;
+        _now += AdbBridge.RetryAfter;
+        await bridge.PollAsync();
+        Assert.Equal(D("TEST0001", "device", reversed: true), Assert.Single(bridge.Status.Devices));
+        Assert.True(await bridge.OpenAsync("TEST0001", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"));
     }
 }

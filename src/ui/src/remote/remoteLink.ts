@@ -34,8 +34,11 @@ export interface LinkState {
   lastConnected: number | null;
   /** The link was open at least once since the page loaded. */
   everOpen: boolean;
-  /** Connection attempts that failed since the link was last open (0: still trying the first time, or open). */
+  /** Connection attempts that failed since the link was last open (0: still trying the first time, or open). The check of
+   * a link that was open (back from the lock screen) does not count when it fails: only the attempts after it. */
   attemptsFailed: number;
+  /** Since when the link is not open (ms since 1970; null while open or unpaired). */
+  awaySince: number | null;
   /** "Identifizieren" on the PC: the name to show large for a few seconds. */
   identify: { name: string; at: number } | null;
 }
@@ -91,9 +94,12 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const credentials = loadCredentials();
   const s = store({
     role: "remote", state: credentials ? "connecting" : "unpaired", paired: !!credentials, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, identify: null,
+    scopes: null, secure: null, tier: null, lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: credentials ? now() : null, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
+  // The transport checks a link that says it is open ("connecting" from "open", socketTransport's probe): a check that
+  // fails is no failed attempt of a PC that is away (it fails after every lock screen); the attempts after it count.
+  let checking = false;
   const transport = createDeviceTransport(options.url, credentials, {
     form: options.form,
     WebSocketImpl: options.WebSocketImpl,
@@ -113,10 +119,14 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   });
   transport.onState((state) => {
     const before = s.get().state;
-    const failed = before === "connecting" && state === "closed";
+    if (before === "open" && state === "connecting") checking = true;
+    const failed = before === "connecting" && state === "closed" && !checking;
+    if (state !== "connecting") checking = false;
+    const away = state === "connecting" || state === "closed";
     s.set({
       state,
       attemptsFailed: state === "open" ? 0 : s.get().attemptsFailed + (failed ? 1 : 0),
+      awaySince: away ? s.get().awaySince ?? now() : null,
       ...(before === "open" && state !== "open" ? { lastConnected: seen() } : {}),
     });
   });
@@ -145,7 +155,7 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
   const open = transport.ready();
   const s = store({
     role: "preview", state: open ? "open" : "closed", paired: true, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, lastConnected: null, everOpen: open, attemptsFailed: 0, identify: null,
+    scopes: null, secure: null, tier: null, lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
   });
   transport.onMessage((data) => {
     const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; secure?: unknown; tier?: unknown } | null;

@@ -25,6 +25,7 @@ vi.mock("./DeckContext", () => {
 });
 
 import { defaultProfile, newWidget } from "./profile";
+import { setTransport, webviewTransport } from "./transport";
 import { MediaWidget, WidgetContent } from "./widgets";
 import { AnalogClock } from "./AnalogClock";
 import { CustomWidgetView } from "./CustomWidget";
@@ -172,6 +173,23 @@ describe("media widget", () => {
     expect(text()).toContain("Medienwiedergabe nicht verfügbar.");
   });
 
+  it("offers the weather side only at the PC, never on a phone, tablet or in the preview", async () => {
+    // Finding B-7: the button changes the profile; a device shows the dashboard and never edits it.
+    const widget = newWidget("media");
+    setDeck({ snapshot: { ...emptySnapshot(), media: { available: false } } as Snapshot });
+    await render(<MediaWidget widget={widget} />);
+    expect(text()).toContain("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.");
+    for (const role of ["remote", "preview"] as const) {
+      setTransport(webviewTransport(), role);
+      try {
+        await render(<MediaWidget widget={{ ...widget }} />);
+        expect(text()).toContain("Keine Wiedergabe");
+        expect(text()).not.toContain("Wetter");
+        expect(container.querySelector(".media-weather-on")).toBeNull();
+      } finally { setTransport(webviewTransport(), "panel"); }
+    }
+  });
+
   it("disables the controls the player does not offer", async () => {
     setDeck({ snapshot: mediaSnapshot({ play: true, next: false, previous: true, seek: false, shuffle: false, repeat: false }) });
     await render(<MediaWidget />);
@@ -218,6 +236,15 @@ describe("picture frame", () => {
     await render(<WidgetContent widget={frame()} />);
     expect(text()).toContain("wurde verschoben, umbenannt");
   });
+  it("chooses no pictures on a phone: it says where that is done (finding E-2)", async () => {
+    setTransport(webviewTransport(), "remote");
+    try {
+      setDeck({ run: async () => undefined });
+      await render(<WidgetContent widget={widget("photos")} />);
+      expect(text()).toContain("Am PC einrichten.");
+      expect([...container.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Ordner wählen");
+    } finally { setTransport(webviewTransport(), "panel"); }
+  });
 });
 
 describe("news widget", () => {
@@ -236,6 +263,48 @@ describe("news widget", () => {
     const allow = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Abrufen erlauben"))!;
     await act(async () => { allow.click(); });
     expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it("on a phone sets nothing up and opens links in the phone's own browser", async () => {
+    // Findings E-1 and E-2: the set-up buttons ran into nothing on a device, and a tapped headline sent "shortcut.run",
+    // which the host refuses for every device.
+    const run = vi.fn(async (method: string) => method === "feeds.read"
+      ? { feeds: [{ id: "f1", ok: true, fetchedAt: 1 }], items: [{ id: "i1", feedId: "f1", title: "Schlagzeile", link: "https://example.com/a", published: Date.now() }] }
+      : undefined);
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    setTransport(webviewTransport(), "remote");
+    try {
+      setDeck({ run });
+      await render(<WidgetContent widget={widget("news")} />);
+      // No feeds: the empty state says where it is set up, without a button that does nothing.
+      expect(text()).toContain("Noch keine Feeds");
+      expect(text()).toContain("Am PC einrichten.");
+      expect([...container.querySelectorAll("button")].some((b) => b.textContent?.includes("Feed hinzufügen"))).toBe(false);
+      // An imported home network feed: nothing to allow on the phone.
+      await render(<WidgetContent widget={widget("news", { newsFeeds: [{ id: "f2", url: "http://router.local/status", confirm: true }] })} />);
+      expect([...container.querySelectorAll("button")].some((b) => b.textContent?.includes("Abrufen erlauben"))).toBe(false);
+      // Feeds there: no "+" in the bar; a headline opens in the phone's browser.
+      await render(<WidgetContent widget={widget("news", { newsFeeds: [{ id: "f1", url: "https://example.com/feed.xml" }] })} />);
+      await act(async () => { await Promise.resolve(); });
+      expect(container.querySelector('button[aria-label="Feed hinzufügen"]')).toBeNull();
+      const headline = [...container.querySelectorAll<HTMLButtonElement>(".news-item")].find((b) => b.textContent?.includes("Schlagzeile"))!;
+      await act(async () => { headline.click(); });
+      expect(opened).toHaveBeenCalledWith("https://example.com/a", "_blank", "noopener,noreferrer");
+      expect(run).not.toHaveBeenCalledWith("shortcut.run", expect.anything());
+      // The preview opens nothing at all.
+      setTransport(webviewTransport(), "preview");
+      opened.mockClear();
+      await render(<WidgetContent widget={widget("news", { newsFeeds: [{ id: "f1", url: "https://example.com/feed.xml" }] })} />);
+      await act(async () => { await Promise.resolve(); });
+      const again = [...container.querySelectorAll<HTMLButtonElement>(".news-item")].find((b) => b.textContent?.includes("Schlagzeile"));
+      if (again) await act(async () => { again.click(); });
+      expect(opened).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalledWith("shortcut.run", expect.anything());
+    } finally {
+      setTransport(webviewTransport(), "panel");
+      vi.unstubAllGlobals();
+    }
   });
 });
 

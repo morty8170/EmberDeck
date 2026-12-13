@@ -79,6 +79,10 @@ public static class SelfRemoval
         public string? AdbToolsFolder { get; init; }
     }
 
+    /// <summary>remote-devices.bin, the damaged copy RemoteDeviceStore sets aside (".broken") and its unfinished write
+    /// (".tmp"): all three hold pairing secrets.</summary>
+    internal static string[] RemoteDevicesFiles(string file) => [file, file + ".broken", file + ".tmp"];
+
     /// <summary>The display names of the firewall rule (installed copy, isolated test copy).</summary>
     private static readonly string[] FirewallRuleNames = ["EmberDeck Remote Display", "EmberDeck Remote Display (test copy)"];
 
@@ -108,11 +112,33 @@ public static class SelfRemoval
         lines.Add("}");
         if (c.RemoteDevicesFile != null)
         {
-            // Pairing secrets never outlive the program, even when the person keeps the rest of the data.
-            lines.Add($"try {{ [IO.File]::Delete({Quote(c.RemoteDevicesFile)}) }} catch {{ }}");
-            // A rule from a per-user installation needs admin rights to go: asked only when such a rule for this exe exists
-            // (an all-users uninstaller removed its own rule already). Best effort: a declined prompt leaves the rule, which
-            // only allows the private local subnet to reach a program that no longer exists.
+            // Pairing secrets never outlive the program, even when the person keeps the rest of the data: the file, a
+            // damaged copy set aside and an unfinished write.
+            foreach (var file in RemoteDevicesFiles(c.RemoteDevicesFile)) lines.Add($"try {{ [IO.File]::Delete({Quote(file)}) }} catch {{ }}");
+        }
+        // EmberDeck's download of Google's platform-tools goes with the program (a link inside is removed, not followed).
+        // An adb server EmberDeck started from there may still run (the app's stop had only a moment): ended first, as
+        // the signed-in user – only programs from that very folder.
+        if (c.AdbToolsFolder != null)
+        {
+            var tools = Quote(Path.TrimEndingDirectorySeparator(c.AdbToolsFolder) + Path.DirectorySeparatorChar);
+            lines.Add($"try {{ Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.StartsWith({tools}, [StringComparison]::OrdinalIgnoreCase) }} | " +
+                "ForEach-Object { Stop-Process -Id $_.ProcessId -Force } } catch { }");
+            lines.Add($"try {{ [IO.Directory]::Delete({Quote(c.AdbToolsFolder)}, $true) }} catch {{ }}");
+        }
+        if (c.DeleteData)
+        {
+            var cmdkey = Quote(Path.Combine(Environment.SystemDirectory, "cmdkey.exe"));
+            foreach (var target in c.CredentialTargets) lines.Add($"& {cmdkey} {Quote("/delete:" + target)} > $null");
+            var data = Quote(c.DataFolder);
+            lines.Add($"for ($i = 0; $i -lt 15 -and (Test-Path -LiteralPath {data}); $i++) {{ try {{ [IO.Directory]::Delete({data}, $true) }} catch {{ Start-Sleep -Seconds 2 }} }}");
+        }
+        if (c.RemoteDevicesFile != null)
+        {
+            // Last, after everything that needs no answer: a rule from a per-user installation needs admin rights to go,
+            // asked only when such a rule for this exe exists (an all-users uninstaller removed its own rule already). The
+            // prompt waits for the person, so nothing else may wait behind it. Best effort: a declined prompt leaves the
+            // rule, which only allows the private local subnet to reach a program that no longer exists.
             var netsh = Quote(Path.Combine(Environment.SystemDirectory, "netsh.exe"));
             var exe = Quote(c.ProgramFile);
             foreach (var name in FirewallRuleNames)
@@ -121,15 +147,6 @@ public static class SelfRemoval
                     $"if ($shown.IndexOf({exe}, [StringComparison]::OrdinalIgnoreCase) -ge 0) {{ " +
                     $"Start-Process -FilePath {netsh} -ArgumentList {Quote($"advfirewall firewall delete rule name=\"{name}\" program=\"{c.ProgramFile}\"")} -Verb RunAs -WindowStyle Hidden -Wait }} }} catch {{ }}");
             }
-        }
-        // EmberDeck's download of Google's platform-tools goes with the program (a link inside is removed, not followed).
-        if (c.AdbToolsFolder != null) lines.Add($"try {{ [IO.Directory]::Delete({Quote(c.AdbToolsFolder)}, $true) }} catch {{ }}");
-        if (c.DeleteData)
-        {
-            var cmdkey = Quote(Path.Combine(Environment.SystemDirectory, "cmdkey.exe"));
-            foreach (var target in c.CredentialTargets) lines.Add($"& {cmdkey} {Quote("/delete:" + target)} > $null");
-            var data = Quote(c.DataFolder);
-            lines.Add($"for ($i = 0; $i -lt 15 -and (Test-Path -LiteralPath {data}); $i++) {{ try {{ [IO.Directory]::Delete({data}, $true) }} catch {{ Start-Sleep -Seconds 2 }} }}");
         }
         return string.Join("\n", lines);
     }

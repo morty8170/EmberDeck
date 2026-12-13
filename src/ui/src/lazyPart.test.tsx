@@ -88,6 +88,21 @@ describe("parts that load when first needed", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("offers the given way out beside the retry, with the icon hidden from screen readers", async () => {
+    // Findings C2-4 (a missing setup file locked the dashboard, also over restarts) and C1-9.
+    vi.stubGlobal("reportError", vi.fn());
+    const giveUp = vi.fn();
+    const Part = lazyPart(() => Promise.reject(new Error("missing")), { failedActions: () => <button onClick={giveUp}>Später einrichten</button> });
+    await show(<Part />);
+    await arrive();
+    const alert = container.querySelector("[role=alert]")!;
+    const buttons = [...alert.querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Erneut versuchen", "Später einrichten"]);
+    expect(buttons[0].querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    await act(async () => { buttons[1].click(); });
+    expect(giveUp).toHaveBeenCalledTimes(1);
+  });
+
   it("puts the loading line and the error message into the given frame", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("reportError", vi.fn());

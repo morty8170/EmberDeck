@@ -37,32 +37,38 @@ export function useStandbyClock(mode: Mode, evening: boolean) {
 
 /** Panel brightness per view (DDC/CI), told to the host once when the view, its value or the dashboard's monitor
  * changes. A view without its own value ("Wie vorher") sends null: the host gives back the brightness from before a view
- * with its own value (for example a dark Standby), unless someone changed it meanwhile (ViewBrightness.cs). */
-export function useViewBrightness(ready: boolean, mode: Mode, viewBrightness: number | undefined) {
+ * with its own value (for example a dark Standby), unless someone changed it meanwhile (ViewBrightness.cs).
+ * `onPanel` false (the usage "devices": the window is the device centre on the main monitor): no view sets a brightness
+ * there; one set on the panel before is given back once (null). */
+export function useViewBrightness(ready: boolean, mode: Mode, viewBrightness: number | undefined, onPanel = true) {
   const { toast } = useDeckActions();
   const brightnessKey = useRef("");
   const dashboardMonitor = useSnapshot((s) => s.monitors.find((m) => m.deviceName === s.dashboardDeviceName)?.id);
   useEffect(() => {
     // The PC's monitor, from the panel only: a phone or the preview never sets it (DDC/CI never acts from a device).
     if (!ready || !dashboardMonitor || !nativeAvailable() || hostRole() !== "panel") return;
-    const key = `${mode}:${viewBrightness ?? "before"}:${dashboardMonitor}`;
+    const key = onPanel ? `${mode}:${viewBrightness ?? "before"}:${dashboardMonitor}` : `off:${dashboardMonitor}`;
     if (brightnessKey.current === key) return;
+    const nothingSet = brightnessKey.current === "";
     brightnessKey.current = key;
-    void call("display.viewBrightness", { id: dashboardMonitor, value: viewBrightness ?? null })
-      .catch(() => { if (viewBrightness !== undefined) toast(t("Das Display nimmt keine Helligkeit per DDC/CI an.")); });
-  }, [ready, mode, viewBrightness, dashboardMonitor, toast]);
+    if (!onPanel && nothingSet) return;
+    const value = onPanel ? viewBrightness ?? null : null;
+    void call("display.viewBrightness", { id: dashboardMonitor, value })
+      .catch(() => { if (value !== null) toast(t("Das Display nimmt keine Helligkeit per DDC/CI an.")); });
+  }, [ready, mode, viewBrightness, dashboardMonitor, toast, onPanel]);
 }
 
 /** Standby option "Auch OLED-Schutz einschalten": once per standby phase, and only while nothing plays or runs full
  * screen (oled.ts). Any input ends it (exitOnInput), which also ends the idle time and so the standby phase. Checked on
- * every host update without rendering the caller. */
-export function useStandbyOled(mode: Mode, profile: Profile) {
+ * every host update without rendering the caller. `onPanel` false (the usage "devices"): never – there is no panel
+ * showing Standby, only the device centre on the main monitor. */
+export function useStandbyOled(mode: Mode, profile: Profile, onPanel = true) {
   const { run } = useDeckActions();
   const store = useSnapshotStore();
   const standbyOled = useRef(false);
   useEffect(() => {
     // OLED protection covers the PC's monitors: only the panel switches it on, never a phone or the preview.
-    if (mode !== "standby" || hostRole() !== "panel") { standbyOled.current = false; return; }
+    if (mode !== "standby" || !onPanel || hostRole() !== "panel") { standbyOled.current = false; return; }
     const check = () => {
       const snapshot = store.get();
       if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
@@ -73,7 +79,7 @@ export function useStandbyOled(mode: Mode, profile: Profile) {
     };
     check();
     return store.subscribe(check);
-  }, [mode, store, profile, run]);
+  }, [mode, store, profile, run, onPanel]);
 }
 
 /** Glass quality (glass.ts): a PC that keeps a low frame rate with the refraction gets simple glass, measured once a

@@ -56,14 +56,71 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
         Assert.Equal(NetworkCategory.Unknown, NetworkWatch.Map(7));
     }
 
-    [Fact]
-    public void A_change_is_reported_well_within_five_seconds()
+    /// <summary>A watch on stand-ins (finding A3-5/A3-6: independent of the PC's real network): the fingerprint the checks
+    /// compare, and the handler Windows' address-change event would call.</summary>
+    private sealed class FakeNetwork
     {
-        // A profile change is seen by the next check, then settled (a stream of changes at most SettleAtMost after the
-        // first); the controller then stops the server (at most about 1.5 s for the sessions' bye and close). Together
-        // within the five seconds of E6.
+        private string _now = "{eth}|address|Private";
+        public int Reads;
+        public Action? Handler;
+        public int Subscriptions;
+        public void Change(string now) => Volatile.Write(ref _now, now);
+        public NetworkWatch Watch() => new(() => { Interlocked.Increment(ref Reads); return Volatile.Read(ref _now); },
+            handler => { Handler = handler; if (handler != null) Subscriptions++; });
+    }
+
+    private static async Task<TimeSpan> TimeToChanged(NetworkWatch watch, Action change)
+    {
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        watch.Changed += () => changed.TrySetResult();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        change();
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        return clock.Elapsed;
+    }
+
+    [Fact]
+    public async Task A_profile_change_is_reported_well_within_five_seconds()
+    {
+        // A profile change ("Privat" → "Öffentlich") comes without an address change: the next check sees it, then it is
+        // settled; the controller then stops the server (about 1.5 s for the sessions' bye and close). Together within the
+        // five seconds of E6.
         Assert.True(NetworkWatch.Check + NetworkWatch.SettleAtMost + TimeSpan.FromSeconds(1.5) <= TimeSpan.FromSeconds(5));
-        Assert.True(NetworkWatch.Settle <= NetworkWatch.SettleAtMost);
+        var network = new FakeNetwork();
+        using var watch = network.Watch();
+        watch.Watch(true);
+        await WaitFor(() => Volatile.Read(ref network.Reads) >= 1);
+        var took = await TimeToChanged(watch, () => network.Change("{eth}|address|Public"));
+        // By design at most Check + Settle (3 s); measured with room for a busy machine.
+        Assert.True(took < NetworkWatch.Check + NetworkWatch.Settle + TimeSpan.FromSeconds(1.5), $"reported after {took}");
+    }
+
+    [Fact]
+    public async Task A_burst_of_address_changes_is_reported_once_within_the_settle_limit()
+    {
+        var network = new FakeNetwork();
+        using var watch = network.Watch();
+        var raised = 0;
+        watch.Changed += () => Interlocked.Increment(ref raised);
+        watch.Watch(true);
+        Assert.NotNull(network.Handler);
+        // An adapter flapping: a change every 200 ms keeps resetting the settle time, the signal still comes at the limit.
+        var took = await TimeToChanged(watch, () => _ = Task.Run(async () =>
+        {
+            for (var i = 0; i < 15; i++) { network.Handler?.Invoke(); await Task.Delay(200); }
+        }));
+        Assert.True(took < NetworkWatch.SettleAtMost + TimeSpan.FromSeconds(1.5), $"reported after {took}");
+        Assert.Equal(1, Volatile.Read(ref raised));
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), "timed out");
+            await Task.Delay(10);
+        }
     }
 
     [Fact]
@@ -86,14 +143,24 @@ public sealed class NetworkWatchTests(ITestOutputHelper output)
     [Fact]
     public void Watching_can_be_switched_on_and_off_and_raises_nothing_while_quiet()
     {
-        using var watch = new NetworkWatch();
+        // On stand-ins (finding A3-5): the real network of the test machine may change at any time.
+        var network = new FakeNetwork();
+        using var watch = network.Watch();
         var raised = 0;
         watch.Changed += () => Interlocked.Increment(ref raised);
         watch.Watch(true);
         watch.Watch(true);
+        Assert.Equal(1, network.Subscriptions);
+        var handler = network.Handler;
+        Assert.NotNull(handler);
         Thread.Sleep(300);
         watch.Watch(false);
         watch.Watch(false);
+        Assert.Null(network.Handler);
+        Assert.Equal(0, Volatile.Read(ref raised));
+        // A late event after the end does nothing.
+        handler!();
+        Thread.Sleep(NetworkWatch.Settle + TimeSpan.FromMilliseconds(300));
         Assert.Equal(0, Volatile.Read(ref raised));
     }
 

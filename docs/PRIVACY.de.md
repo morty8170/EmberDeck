@@ -22,8 +22,10 @@ Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--d
 | Datei / Ordner | Inhalt | Schutz |
 | --- | --- | --- |
 | `profile.json`, `backups\`, `profiles\` | Layouts, Darstellung, Shortcuts (Pfade, Argumente), Widget-Einstellungen, Sicherungen | Benutzerprofil (NTFS-Rechte des Kontos) |
-| `remote.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: wie du EmberDeck nutzt (zweiter Bildschirm, Handy und Tablet, beides), ob der Server an ist, sein Port, der gewählte Netzwerkadapter (seine Windows-Kennung, nur wenn du einen gewählt hast), ob es unsichtbar startet, ob die USB-Verbindung erlaubt ist und, falls du einen Ordner für `adb` gewählt hast, dieser Ordner mit den Prüfsummen seiner Dateien. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
+| `remote.json` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: wie du EmberDeck nutzt (zweiter Bildschirm, Handy und Tablet, beides), ob der Server an ist, sein Port, der gewählte Netzwerkadapter (seine Windows-Kennung, nur wenn du einen gewählt hast), ob es unsichtbar startet, ob die USB-Verbindung erlaubt ist und welches `adb` EmberDeck nutzt: der von dir gewählte Ordner oder der seines eigenen Downloads (`tools\platform-tools`), mit den SHA-256-Prüfsummen von `adb.exe` und seinen zwei DLLs. Nie Teil von `profile.json`, Exporten, Sicherungen oder Berichten | Benutzerprofil |
 | `remote-devices.bin` | Nur mit der freiwilligen Handy- und Tablet-Anzeige: die gekoppelten Geräte mit Name, Art (Handy oder Tablet), Schlüssel, Rechten, Datenbereichen, dem Schalter für Home-Assistant-Skripte, Layout-Zuordnung, der zuletzt gemeldeten Bildschirmgröße und wann sie gekoppelt und zuletzt gesehen wurden | Windows DPAPI (nur dieses Konto auf diesem PC) |
+| `tools\` | Nur nachdem du **USB-Verbindung erlauben** eingeschaltet hast und kein `adb` gefunden wurde: Googles Android SDK Platform-Tools für den USB-Modus (`tools\platform-tools`: `adb.exe`, seine zwei DLLs und Googles Hinweisdatei), geprüft und festgehalten wie [unten](#handy-und-tablet-freiwilliger-lokaler-server) beschrieben. Wird beim Deinstallieren entfernt | Benutzerprofil |
+| `tray-hint.txt` | Nur das Wort „shown“: Die einmalige Windows-Mitteilung, dass EmberDeck im Infobereich weiterläuft (Fenster geschlossen, während Handys und Tablets bedient werden), wurde gezeigt | Benutzerprofil |
 | `home-assistant.json` | Adresse, gewählte Entitäten, Zustandsregeln und, falls du eines bestätigt hast, der SHA-256-Fingerabdruck des Zertifikats deines Home Assistant mit dessen Adresse | Benutzerprofil |
 | `ha-token.bin` | Home-Assistant-Token, an die Adresse gebunden | Windows DPAPI (nur dieses Konto auf diesem PC) |
 | Windows-Anmeldeinformationsverwaltung `EmberDeck/discord-id`, `discord-secret`, `discord-rpc-token`, `steamgriddb-key` | Discord-Anwendung und -Zugang, SteamGridDB-Schlüssel | Windows Credential Manager |
@@ -80,6 +82,11 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 - Installation für alle Benutzer: EmberDeck-Dienst (`EmberDeck CPU-Sensor`, LocalSystem). Er liest die CPU-Temperatur und
   zählt, solange EmberDeck danach fragt, die Bilder pro Sekunde laufender Programme (Grafik-Ereignisse von Windows). Er gibt
   nur Prozessnummern und Bildzahlen über eine lokale Verbindung an angemeldete Benutzer weiter; nichts verlässt den PC.
+- Nur mit der freiwilligen Handy- und Tablet-Anzeige: die Windows-Firewall-Regel **EmberDeck Remote Display**
+  (TCP-Port `47823` oder der eingestellte Port, privates Profil, nur lokales Subnetz, nur EmberDecks Programm). EmberDeck
+  legt sie nach **Freigeben** und einer Windows-Abfrage an; der Installer legt sie an, wenn du für alle Benutzer
+  installierst und ein Handy oder Tablet wählst. Das Deinstallieren entfernt sie (siehe
+  [unten](#handy-und-tablet-freiwilliger-lokaler-server)).
 
 ## Verbindungen nach außen
 
@@ -104,6 +111,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | Discord Desktop (lokale Pipe) | **Discord-Textkanäle** eingeschaltet und die Karte offen | Abfragen von Servern, Kanälen und Nachrichten; an Discords Server sendet EmberDeck dafür nichts außer dem Zugangsabruf wie oben |
 | `dl.google.com` (Googles Android-SDK-Repository) | nur, wenn du unter **Einstellungen → Handy & Tablet → Per USB (Android)** **USB-Verbindung erlauben** einschaltest und kein `adb` gefunden wird, oder, solange er an ist, auf **Android-Werkzeug laden** bzw. **Werkzeug aktualisieren** tippst; nie von selbst, nie bei ausgeschaltetem Schalter | Download von Googles Repository-Liste und der Android SDK Platform-Tools für Windows (ca. 8 MB; Größe, Prüfsumme und Googles Signatur geprüft). Wie jede Verbindung zeigt sie deine IP-Adresse; über dich oder deine Geräte wird nichts gesendet |
 | **Eingehend:** gekoppelte Handys und Tablets im eigenen Netz, an TCP-Port `47823` dieses PCs | nur mit eingeschalteter freiwilliger Handy- und Tablet-Anzeige, solange das Netzwerk Privat ist | die Daten, die das Gerät zeigen darf, und die Befehle, die es geben darf, wie [unten](#handy-und-tablet-freiwilliger-lokaler-server) beschrieben; unverschlüsselt (HTTP). Nichts geht ins Internet |
+| **Nur lokal:** `127.0.0.1:47823` (USB-Modus) und der `adb`-Server unter `127.0.0.1:5037` | nur mit eingeschaltetem **USB-Verbindung erlauben**: ein zweiter Listener an der eigenen Loopback-Adresse dieses PCs für das Handy am Kabel (über `adb reverse`), egal wie Windows das Netzwerk führt, und der `adb`-Server, den EmberDeck startet, wenn keiner läuft | Nichts verlässt den PC: Die Anfragen des Handys kommen über das USB-Kabel. Andere Programme auf diesem PC erreichen beide Adressen; der Listener verlangt trotzdem den Schlüssel eines gekoppelten Geräts oder eine am PC bestätigte Kopplung |
 | `go.microsoft.com` | nur im Setup, wenn WebView2 fehlt und du „Jetzt installieren“ wählst | Download des Microsoft-Installers |
 | `github.com` (Release von `namazso/PawnIO.Setup`) | nur im Setup „Für alle Benutzer“ auf PCs mit Intel- oder AMD-Ryzen-Prozessor, wenn der Treiber für die CPU-Temperatur fehlt (vorausgewählt, abwählbar unter „Optionen“) | Download des offiziellen PawnIO-Installers (Version 2.2.0, Prüfsumme und Signatur geprüft) |
 
@@ -130,10 +138,14 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   kommen über Adressen, die nur diese Sitzung nutzen kann. **Kalender, Notizen, Fotos, Mitteilungen und der
   Discord-Sprachkanal sind je Gerät standardmäßig aus.** Videos und Web-Wallpaper werden nicht gesendet.
 - **Was ein Gerät darf:** Ein neues Gerät darf nur ansehen (**Nur ansehen**). Mit **Bedienen**, je Gerät freigegeben,
-  kann es Musik und Lautstärke steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren,
-  Abdeckungen und Mediaplayer schalten (Skripte und Szenen nur mit dem zusätzlichen Schalter
-  **Home-Assistant-Skripte**). Nie Einstellungen, Zugangsdaten, Freigaben, Updates, Dateien, Fenster oder Schlösser,
-  Alarmanlagen und Kameras. Discord zeigt ein Gerät nur an; Stummschalten und die anderen Knöpfe gehen nur am PC.
+  kann es Musik (auch Spotify und die Wahl des Players), Lautstärke und Stummschalten, das Audiogerät und den
+  Sleep-Timer steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und
+  Mediaplayer bedienen (Skripte und Szenen nur mit dem zusätzlichen Schalter **Home-Assistant-Skripte**). Mit
+  **Programme starten (nur per USB)**, und nur über das USB-Kabel, kann es außerdem gespeicherte Verknüpfungskacheln
+  und Spiele starten, eine Musik-App starten oder fortsetzen und das Steam-Fenster öffnen. Nie Einstellungen,
+  Zugangsdaten, Freigaben, Updates, Dateien, Fenster, die Steuerung des PCs selbst (sperren, Bildschirme aus, Energie,
+  Energiesparplan, Helligkeit, OLED-Schutz, Nicht stören), Thermostate, Schlösser, Alarmanlagen oder Kameras. Discord
+  zeigt ein Gerät nur an; Stummschalten und die anderen Knöpfe gehen nur am PC.
 - **Was wo liegt:** die Servereinstellungen in `remote.json` und die gekoppelten Geräte in `remote-devices.bin` (Windows
   DPAPI, siehe Tabelle oben); beides nur in deinem Datenordner. Layouts je Gerät (ausgeblendete Widgets, Anordnung,
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem
@@ -149,11 +161,18 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
 - **Router:** Leite den Port nie im Router weiter. EmberDeck öffnet selbst nie Ports am Router (kein UPnP).
 - **Per USB (Android):** Mit eingeschaltetem **USB-Verbindung erlauben** nutzt EmberDeck `adb` (Googles Werkzeug), um
   `localhost` des Handys über das Kabel an diesen PC weiterzuleiten, und öffnet dort die Kopplungsseite mit einem
-  Einmal-Code. Wird kein `adb` gefunden, lädt das Einschalten Googles Platform-Tools in den Datenordner
-  (`tools\platform-tools`), geprüft und mit ihren Prüfsummen festgehalten. Seriennummern und Modelle der Geräte
-  bleiben auf diesem PC (in den Einstellungen sichtbar, nie protokolliert oder gesendet).
-- **Deinstallation:** Firewall-Regel, Kopplungsdaten (`remote-devices.bin`) und der ganze Ordner der geladenen
-  Android-Werkzeuge (`tools`) werden immer entfernt; Layouts nur, wenn du auch die Daten löschen lässt.
+  Einmal-Code. Dafür lauscht EmberDeck ein zweites Mal, an `127.0.0.1` und demselben Port, egal wie Windows das
+  Netzwerk führt (dafür ist keine Firewall-Regel nötig), und startet den `adb`-Server an `127.0.0.1:5037`, wenn keiner
+  läuft. Endet der USB-Modus, wird die Weiterleitung entfernt, der Listener stoppt und ein von EmberDeck gestarteter
+  `adb`-Server wird beendet (der eines anderen Werkzeugs läuft weiter). Wird kein `adb` gefunden, lädt das Einschalten
+  Googles Platform-Tools in den Datenordner (`tools\platform-tools`), geprüft und mit ihren SHA-256-Prüfsummen in
+  `remote.json` festgehalten. Seriennummern und Modelle der Geräte bleiben auf diesem PC (in den Einstellungen
+  sichtbar, nie protokolliert oder gesendet).
+- **Deinstallation:** Kopplungsdaten (`remote-devices.bin`, auch eine beiseitegelegte beschädigte Kopie und ein
+  unfertiger Schreibvorgang) und der ganze Ordner der geladenen Android-Werkzeuge (`tools`) werden immer entfernt;
+  Layouts nur, wenn du auch die Daten löschen lässt. Auch die Firewall-Regel wird entfernt; bei einer Installation
+  **Nur für mich** fragt Windows vorher nach der Erlaubnis, und lehnst du ab, sagt eine Meldung, dass die Regel bleibt
+  und wo du sie entfernst.
 
 ## Update-Prüfung
 

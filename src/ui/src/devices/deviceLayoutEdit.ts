@@ -6,15 +6,20 @@
 //
 // No layout is left behind, and none is lost silently (ruling R31): until the host confirms an assignment, the new
 // layout counts as the device's (a second change goes into it instead of creating another one); a refused assignment
-// takes the new layout out of the profile again; a layout this centre made for a device goes when that device leaves it
-// and no other uses it; any other layout stays until it is deleted on purpose ("Layout löschen", only unused ones).
+// takes the new layout out of the profile again; a layout this centre made for a device goes when that device leaves it,
+// no other uses it and it is still automatic; any other layout – also one given its own pages – stays until it is
+// deleted on purpose ("Layout löschen", only unused ones).
 // Every removal says so with "Rückgängig". One instance per device center (it holds the assignments on their way and
 // the layouts it made), handed to the parts that change a device.
 import { useCallback, useLayoutEffect, useReducer, useRef } from "react";
 import type { CommandArgs, RemoteDeviceInfo, RemoteStatus } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { maxDeviceLayouts, newDeviceLayout } from "../deviceLayouts";
-import { t } from "../i18n";
+import { msg, t } from "../i18n";
+
+/** At the limit of 8 layouts: with the way out (DevicePanel lists every unused layout for deleting then, also those of
+ * the other form). */
+export const layoutLimitText = msg("Höchstens 8 Geräte-Layouts sind möglich. Ein ungenutztes Layout löschst du in der Gerätezentrale unter „Layout“.");
 import type { DeviceLayout, Profile } from "../types";
 
 /** What remote.device.set changes besides the device's id. */
@@ -101,7 +106,7 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
       run: () => {
         const layouts = latest.current.profile.deviceLayouts ?? [];
         if (layouts.some((l) => l.id === removed.id)) return;
-        if (layouts.length >= maxDeviceLayouts) { toast(t("Höchstens 8 Geräte-Layouts sind möglich.")); return; }
+        if (layouts.length >= maxDeviceLayouts) { toast(t(layoutLimitText)); return; }
         update((p) => {
           const now = [...(p.deviceLayouts ?? [])];
           now.splice(Math.min(index, now.length), 0, removed);
@@ -121,7 +126,7 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
 
   /** Adds `created` to the profile and assigns it to the device; null at the limit of 8 layouts. */
   const addAndAssign = (target: RemoteDeviceInfo, created: DeviceLayout): string | null => {
-    if ((latest.current.profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts) { toast(t("Höchstens 8 Geräte-Layouts sind möglich.")); return null; }
+    if ((latest.current.profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts) { toast(t(layoutLimitText)); return null; }
     // The profile first: the host then assigns a layout the next profile it sends already holds.
     update((p) => { p.deviceLayouts = [...(p.deviceLayouts ?? []), created]; });
     madeHere.current.set(created.id, target.id);
@@ -155,7 +160,8 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     addAndAssign(device, newDeviceLayout(device.form, layoutName(device, latest.current.profile), layout));
   };
 
-  /** "Layout verwenden": another layout, or none. The one it had stays, unless this centre made it for this device and no
+  /** "Layout verwenden": another layout, or none. The one it had stays, unless this centre made it for this device, it is
+   * still automatic (own pages are work the person did: an adjusted layout stays until it is deleted on purpose) and no
    * other device uses it (then it goes, with "Rückgängig"). */
   const chooseLayout = async (next: string | null) => {
     if (!device) return;
@@ -163,7 +169,8 @@ export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly
     if (before === next) return;
     if (!await assign(device.id, next)) return;
     const others = latest.current.devices.filter((d) => d.id !== device.id);
-    if (before && madeHere.current.get(before) === device.id && !others.some((d) => layoutIdOf(d) === before)) removeWithUndo(before, { deviceId: device.id, now: next });
+    const adjusted = latest.current.profile.deviceLayouts?.find((l) => l.id === before)?.mode === "custom";
+    if (before && !adjusted && madeHere.current.get(before) === device.id && !others.some((d) => layoutIdOf(d) === before)) removeWithUndo(before, { deviceId: device.id, now: next });
   };
 
   /** "Layout löschen": a layout no device uses (layouts of removed devices stay, decision A9), with "Rückgängig". */

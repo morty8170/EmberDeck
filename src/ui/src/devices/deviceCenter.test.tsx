@@ -168,9 +168,27 @@ describe("device center", () => {
     await click(getByRole("button", "Identifizieren", shown));
     expect(calls("remote.device.identify")).toEqual([{ id: "dev-phone-0001" }]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("„Testgerät“ zeigt jetzt 5 Sekunden lang seinen Namen.");
-    // A device that is not connected cannot show its name.
+    // A device that is not connected cannot show its name; why is said to screen readers as well (finding C1-9).
     await click(getByRole("radio", /^Küchentablet/, shown));
-    expect((getByRole("button", "Identifizieren", shown) as HTMLButtonElement).disabled).toBe(true);
+    const identify = getByRole("button", "Identifizieren", shown) as HTMLButtonElement;
+    expect(identify.disabled).toBe(true);
+    expect(shown.querySelector(`[id="${identify.getAttribute("aria-describedby")}"]`)?.textContent).toBe("Nur wenn das Gerät verbunden ist.");
+  });
+
+  it("gives the focus back to the size button when a size is chosen or the list is closed", async () => {
+    // Finding C1-9 (the centre renders outside the document here: the focus calls are watched instead).
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
+    const shown = await renderCenter(statusOf([device()]));
+    const opener = getByRole("button", "Größe: wie Gerät", shown);
+    await click(opener);
+    focused.mockClear();
+    await click(getByRole("radio", "Großes iPhone, 430 × 932", getByRole("radiogroup", "Größe", shown)));
+    expect(focused.mock.contexts).toContain(getByRole("button", "Größe: Großes iPhone", shown));
+    await click(getByRole("button", "Größe: Großes iPhone", shown));
+    focused.mockClear();
+    await key(getByRole("radiogroup", "Größe", shown), "Escape");
+    expect(queryByRole("radiogroup", "Größe", shown)).toBeNull();
+    expect(focused.mock.contexts).toContain(getByRole("button", "Größe: Großes iPhone", shown));
   });
 
   it("text size, orientation and standby go into the device's layout", async () => {
@@ -391,6 +409,41 @@ describe("leaving and deleting layouts (ruling R31)", () => {
     expect(lastPreview().layoutId).toBe(made.id);
   });
 
+  it("a layout made in this session and given its own pages stays when its device leaves it", async () => {
+    // Finding C1-7: own pages are work the person did; only a still automatic layout made here goes by itself.
+    const shown = await renderCenter(statusOf([device()]));
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    const [made] = layouts();
+    await act(async () => { fakeDeck.actions.update((p) => { const own = p.deviceLayouts!.find((l) => l.id === made.id)!; own.mode = "custom"; own.pages = custom.pages; }); });
+    await settle();
+    fakeDeck.actions.toast.mockClear();
+    await useLayout(shown, /^Ohne eigenes Layout/);
+    await settle();
+    expect(status.devices[0].layoutId).toBeNull();
+    expect(layouts().map((l) => l.id)).toEqual([made.id]);
+    expect(fakeDeck.actions.toast.mock.calls.map(([text]) => text)).not.toContain("Layout „Testgerät“ entfernt.");
+  });
+
+  it("at the limit of 8 every unused layout can be deleted, also those of the other form", async () => {
+    // Finding C1-5: seven tablet layouts and a phone: from the phone's panel the way out did not exist.
+    const tablets = Array.from({ length: 7 }, (_, i) => layout({ id: `dl-tablet-${i}`, name: `Tablet ${i + 1}`, form: "tablet" }));
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout(), ...tablets]));
+    expect(layouts()).toHaveLength(8);
+    expect(shown.textContent).toContain("Höchstens 8 Geräte-Layouts sind möglich. Ein ungenutztes Layout lässt sich hier löschen.");
+    const unused = shown.querySelector<HTMLElement>(".device-layout-unused")!;
+    expect(unused.textContent).toContain("Ungenutzte Layouts für Tablets");
+    await click(getByRole("button", "Layout „Tablet 3“ löschen", unused));
+    const ask = getByRole("dialog", "Layout „Tablet 3“ löschen?");
+    await new Promise((resolve) => setTimeout(resolve, 950));
+    await click(getByRole("button", "Löschen", ask));
+    expect(layouts()).toHaveLength(7);
+    expect(layouts().some((l) => l.id === "dl-tablet-2")).toBe(false);
+    // Below the limit the list goes again.
+    await settle();
+    expect(shown.querySelector(".device-layout-unused")).toBeNull();
+  });
+
   it("A leaves the layout made for it while B uses it: the layout stays", async () => {
     const shown = await renderCenter(statusOf([device(), device({ id: "dev-phone-0002", name: "Zweites Handy", connected: false })]));
     await click(getByRole("switch", "Wetter", shown));
@@ -483,7 +536,7 @@ describe("leaving and deleting layouts (ruling R31)", () => {
     expect(layouts()).toHaveLength(8);
     await act(async () => { action!.run(); });
     expect(layouts()).toHaveLength(8);
-    expect(fakeDeck.actions.toast.mock.calls.at(-1)![0]).toBe("Höchstens 8 Geräte-Layouts sind möglich.");
+    expect(fakeDeck.actions.toast.mock.calls.at(-1)![0]).toBe("Höchstens 8 Geräte-Layouts sind möglich. Ein ungenutztes Layout löschst du in der Gerätezentrale unter „Layout“.");
   });
 });
 
@@ -501,6 +554,18 @@ describe("why the devices cannot connect", () => {
     // Ready again: the line goes.
     await emitStatus(statusOf([device()]));
     expect(shown.querySelector(".device-hints")).toBeNull();
+  });
+
+  it("says that devices on the USB cable go on working while only the Wi-Fi does not reach the PC", async () => {
+    // Finding C1-8.
+    const usbOn: RemoteStatus["usb"] = { enabled: true, listening: true, reason: null, adb: "ok", source: "path", devices: [], reverse: true };
+    const shown = await renderCenter(statusOf([device({ connected: false })], { listening: false, reason: "publicProfile", category: "public", usb: usbOn }));
+    const hint = getByRole("status", undefined, shown.querySelector(".device-hints")!);
+    expect(hint.textContent).toContain("Eingeschaltet, aber noch nicht erreichbar: Das Netzwerk ist in Windows „Öffentlich“.");
+    expect(hint.textContent).toContain("Per USB-Kabel verbundene Geräte funktionieren weiter.");
+    // Without the cable listener: not said.
+    await emitStatus(statusOf([device({ connected: false })], { listening: false, reason: "publicProfile", category: "public" }));
+    expect(shown.querySelector(".device-hints")!.textContent).not.toContain("Per USB-Kabel");
   });
 
   it("keeps the hint after the PC's address changed until the next pairing", async () => {

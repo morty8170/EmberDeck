@@ -145,7 +145,7 @@ export function Setup({ onFinish, onCancelRerun }: {
   };
   const skip = () => {
     if (o.rerun) { onCancelRerun(); return; }
-    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: o.rerun ? "done" : "skipped", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, seenVersion: version || undefined }; });
+    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: o.rerun ? "done" : "skipped", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, rerunBefore: undefined, seenVersion: version || undefined }; });
     if (!o.rerun) toast(t("Einrichtung übersprungen. Du findest sie jederzeit unter Einstellungen → Hilfe & Info."));
     // A phone or tablet chosen in the installer (or in the usage step) still takes effect; pairing waits for the settings.
     const chosenUsage = o.usage;

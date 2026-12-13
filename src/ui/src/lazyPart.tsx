@@ -32,6 +32,9 @@ export interface LazyPart<P> {
 export interface LazyPartOptions {
   /** Surrounds the loading line and the error message, e.g. the setup's full-screen layer; default: in place. */
   frame?: (content: ReactNode, state: PartState) => ReactNode;
+  /** More ways out beside "Erneut versuchen" when the file is missing (the setup: put it off or cancel the re-run, so a
+   * missing file never locks the dashboard). */
+  failedActions?: () => ReactNode;
 }
 
 /** Loads in flight, for the component tests: they wait for a part like a person waits for it (test/dom.tsx). */
@@ -67,7 +70,7 @@ export function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>
       return () => { live = false; window.clearTimeout(timer); };
     }, [shown]);
     if (!shown) return slow ? frame(<PartLoading />, "loading") : frame(null, "waiting");
-    if ("failed" in shown) return frame(<PartFailed onRetry={() => { outcome = pending = null; setSlow(false); setShown(null); }} />, "failed");
+    if ("failed" in shown) return frame(<PartFailed onRetry={() => { outcome = pending = null; setSlow(false); setShown(null); }} actions={options.failedActions} />, "failed");
     const Loaded = shown.part;
     return <Loaded {...props} />;
   }
@@ -80,10 +83,11 @@ function PartLoading() {
   return <p className="muted part-loading" role="status"><LoaderCircle className="spin" size={15} aria-hidden="true" /> {t("Wird geladen …")}</p>;
 }
 
-function PartFailed({ onRetry }: { onRetry: () => void }) {
+function PartFailed({ onRetry, actions }: { onRetry: () => void; actions?: () => ReactNode }) {
   return <div className="info-box widget-error part-failed" role="alert">
     <AlertTriangle size={20} aria-hidden="true" />
     <span>{t("Dieser Teil von EmberDeck konnte nicht geladen werden. Starte EmberDeck neu; hilft das nicht, installiere es erneut.")}</span>
-    <button className="secondary-button" onClick={onRetry}><RotateCcw size={16} />{t("Erneut versuchen")}</button>
+    <button className="secondary-button" onClick={onRetry}><RotateCcw size={16} aria-hidden="true" />{t("Erneut versuchen")}</button>
+    {actions?.()}
   </div>;
 }

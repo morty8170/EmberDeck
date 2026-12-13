@@ -39,6 +39,19 @@ describe("host reader leases (ping, drives, batteries, power plans)", () => {
     expect(sent).toEqual([true, false, true, true]);
   });
 
+  it("renews at once on request while in use (a phone's new session), never when not in use", () => {
+    const l = lease();
+    l.renewNow();
+    expect(sent).toEqual([]);
+    l.acquire();
+    l.renewNow();
+    expect(sent).toEqual([true, true]);
+    l.release();
+    vi.advanceTimersByTime(1500);
+    l.renewNow();
+    expect(sent).toEqual([true, true, false]);
+  });
+
   it("does not start for a widget mounted while hidden until the page shows, nor after its user left", () => {
     const l = lease(false);
     l.acquire();

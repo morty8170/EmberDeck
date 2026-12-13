@@ -60,6 +60,10 @@ export function useRemoteOffer(profile: Profile, { active, free, start }: { acti
   const notice = free && open && pc?.usage === "panel" && pc.enabled === false && remoteOfferDue(offer, Date.now());
   const setOffer = (change: (offer: RemoteOffer | undefined) => RemoteOffer) =>
     update((p) => { p.settings.onboarding = { ...p.settings.onboarding, remoteOffer: change(p.settings.onboarding?.remoteOffer) }; });
+  // Switched on elsewhere (the settings, the device centre): the card is answered for good, it never comes back.
+  const switchedOn = open && !!pc && (pc.usage === "devices" || pc.usage === "both" || pc.enabled === true);
+  const answered = useEffectEvent(() => setOffer(remoteOfferDone));
+  useEffect(() => { if (switchedOn) answered(); }, [switchedOn]);
   return {
     notice,
     windowUse: windowUse(profile.settings),

@@ -286,6 +286,7 @@ export function SpotifyLibrary({ onClose }: { onClose: () => void }) {
     </>}
     </>}
     <p className="muted sp-note"><Info size={14} /> {t("Abspielen, Warteschlange und Gerätewechsel brauchen Spotify Premium.")}{" "}
-      <button className="text-button" onClick={() => { onClose(); openSettings("integrations"); }}>{t("Spotify-Einstellungen")}</button></p>
+      {/* The settings are the PC's: a phone, a tablet or the preview has none to open. */}
+      {hostRole() === "panel" && <button className="text-button" onClick={() => { onClose(); openSettings("integrations"); }}>{t("Spotify-Einstellungen")}</button>}</p>
   </Dialog>;
 }

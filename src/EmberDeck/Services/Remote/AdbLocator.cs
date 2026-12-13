@@ -15,6 +15,10 @@ public sealed record AdbChoice(string Folder, IReadOnlyDictionary<string, string
     public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Folder);
 }
 
+/// <summary>An argument adb must never get (<see cref="AdbLocator.CheckArguments"/>): refused before anything starts. Not a
+/// sign of a broken or changed adb.</summary>
+public sealed class AdbArgumentException(string message) : ArgumentException(message);
+
 /// <summary>A usable adb: the full path of adb.exe and where it came from.</summary>
 public sealed record AdbTool(string ExePath, string Folder, AdbSource Source);
 
@@ -188,17 +192,18 @@ public sealed class AdbLocator(IAdbEnvironment? env = null, string? downloaded =
     }
 
     /// <summary>The only way to start adb. adb.exe and the DLLs next to it are opened with FileShare.Read (no write, rename
-    /// or delete by anyone else), an adb with pinned hashes (<paramref name="chosen"/> for its folder: chosen, downloaded or
-    /// pinned for the session) is verified against them from those very handles, the process is started, and the handles
-    /// are released only afterwards. A swap between check and start is therefore not possible for the same user either.
-    /// Throws InvalidOperationException when a pinned adb changed, or a chosen or downloaded one comes without its pin.</summary>
+    /// or delete by anyone else), verified against the pinned hashes (<paramref name="chosen"/> for its folder: chosen,
+    /// downloaded or pinned for the session – whatever the source, an adb without its pin never starts) from those very
+    /// handles, the process is started, and the handles are released only afterwards. A swap between check and start is
+    /// therefore not possible for the same user either. Throws InvalidOperationException when the adb changed or comes
+    /// without its pin, and <see cref="AdbArgumentException"/> for arguments adb must never get (<see cref="CheckArguments"/>).</summary>
     public Process? Start(AdbTool tool, IEnumerable<string> arguments, AdbChoice? chosen = null)
     {
         var args = arguments.ToList();
-        if (args.Any(IsListenAllFlag)) throw new InvalidDataException("adb darf nicht mit -a gestartet werden.");
+        CheckArguments(args);
         var changed = new InvalidOperationException("adb hat sich geändert und muss neu bestätigt werden.");
         var isChosen = chosen is not null && SamePath(chosen.Folder, tool.Folder) && SamePath(Path.Combine(chosen.Folder, ExeName), tool.ExePath);
-        if ((tool.Source is AdbSource.Chosen or AdbSource.Downloaded) && !isChosen) throw changed;
+        if (!isChosen) throw changed;
         var info = BuildStartInfo(tool, args);
         var handles = new List<Stream>();
         try
@@ -207,18 +212,50 @@ public sealed class AdbLocator(IAdbEnvironment? env = null, string? downloaded =
             {
                 var path = Path.Combine(tool.Folder, name);
                 var exists = _env.FileExists(path);
-                if (isChosen && exists != chosen!.Sha256.ContainsKey(name)) throw changed;
+                if (exists != chosen!.Sha256.ContainsKey(name)) throw changed;
                 if (!exists) continue;
                 Stream handle;
                 try { handle = _env.OpenRead(path); }
                 catch (IOException) { throw changed; }
                 handles.Add(handle);
-                if (isChosen && !string.Equals(Convert.ToHexStringLower(SHA256.HashData(handle)), chosen!.Sha256[name], StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(handle)), chosen.Sha256[name], StringComparison.OrdinalIgnoreCase))
                     throw changed;
             }
             return _env.Start(info);
         }
         finally { foreach (var h in handles) h.Dispose(); }
+    }
+
+    /// <summary>adb's global options take these values as the next argument (or attached: "-sSERIAL").</summary>
+    private static readonly string[] ValueOptions = ["-s", "-t", "-H", "-P"];
+
+    /// <summary>
+    /// adb reads its global options before the sub-command ("adb [-d|-e|-s SERIAL|-t ID|-H HOST|-P PORT|-a|-L SOCKET]
+    /// COMMAND …"); everything after the first word that is no option belongs to the sub-command (so "shell am start -a
+    /// android.intent.action.VIEW" passes: that -a is the intent's action). Before the sub-command never: "-a" (the
+    /// server would listen on every interface), anything else written as one dash and letters with an "a" in it, "-L"
+    /// (the server's listen socket, which could name the network as well), the server modes "server", "nodaemon" and
+    /// "fork-server" (adb keeps reading global options after them) and "--reply-fd"; a value of -s/-t/-H/-P that reads as
+    /// an option is refused too (fail-closed). Throws <see cref="AdbArgumentException"/>.
+    /// </summary>
+    public static void CheckArguments(IReadOnlyList<string> args)
+    {
+        for (var i = 0; i < args.Count; i++)
+        {
+            var a = args[i];
+            if (a is "server" or "nodaemon" or "fork-server" or "--reply-fd")
+                throw new AdbArgumentException("adb darf nicht als Server gestartet werden.");
+            if (!a.StartsWith('-')) return; // the sub-command: its own arguments follow
+            if (Array.IndexOf(ValueOptions, a) >= 0)
+            {
+                if (i + 1 >= args.Count || args[i + 1].StartsWith('-')) throw new AdbArgumentException("adb-Option ohne gültigen Wert.");
+                i++;
+                continue;
+            }
+            if (a.Length > 2 && Array.IndexOf(ValueOptions, a[..2]) >= 0) continue; // "-sSERIAL": the value is attached
+            if (a.StartsWith("-L", StringComparison.Ordinal)) throw new AdbArgumentException("adb darf keinen eigenen Server-Socket bekommen.");
+            if (IsListenAllFlag(a)) throw new AdbArgumentException("adb darf nicht mit -a gestartet werden.");
+        }
     }
 
     private static bool SamePath(string a, string b) =>

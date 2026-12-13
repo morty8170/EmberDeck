@@ -74,7 +74,6 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave }: 
 export function useSetupRerun(profile: Profile, closeSettings: () => void) {
   const { run, update, replace, toast } = useDeckActions();
   const rerunBackup = useRef<Profile | null>(null);
-  const rerunUsage = useRef<{ usage: Usage; enabled: boolean } | null>(null);
   const start = async (remote?: { usage: Usage }) => {
     closeSettings();
     const backup = setupBackup(profile);
@@ -84,32 +83,39 @@ export function useSetupRerun(profile: Profile, closeSettings: () => void) {
     rerunBackup.current = backup;
     const status = await run("remote.status", {}, { quiet: true });
     const usage = (usages as readonly unknown[]).includes(status?.usage) ? status!.usage : undefined;
-    rerunUsage.current = usage ? { usage, enabled: status!.enabled === true } : null;
+    // Kept in the setup's own memory in the profile (not only here), so "Abbrechen" after a restart in the middle gives
+    // back exactly this; removed when the setup ends.
+    const rerunBefore = usage ? { usage, enabled: status!.enabled === true, startHidden: status!.startHidden === true } : undefined;
     update((p) => {
       const o = p.settings.onboarding;
       p.settings.onboarding = remote
-        ? { ...o, setup: undefined, step: "usage", path: "remote", rerun: true, apply: undefined, usage: remote.usage, devicePreset: undefined, remoteOffer: remoteOfferDone(o?.remoteOffer) }
-        : { ...o, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined, usage, devicePreset: undefined };
+        ? { ...o, setup: undefined, step: "usage", path: "remote", rerun: true, apply: undefined, usage: remote.usage, devicePreset: undefined, remoteOffer: remoteOfferDone(o?.remoteOffer), rerunBefore }
+        : { ...o, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined, usage, devicePreset: undefined, rerunBefore };
     });
   };
   const cancel = async () => {
     // The phone and tablet part always starts on the panel with remote access off (the update card only shows then):
-    // also after a restart in the middle, when nothing was kept in memory, "Abbrechen" goes back to exactly that.
-    const remotePath = profile.settings.onboarding?.path === "remote";
-    const backup = rerunBackup.current, before = rerunUsage.current ?? (remotePath ? { usage: "panel" as const, enabled: false } : null);
+    // also without a kept state (a profile from before it was kept), "Abbrechen" goes back to exactly that.
+    const o = profile.settings.onboarding;
+    const remotePath = o?.path === "remote";
+    const backup = rerunBackup.current;
+    const before = o?.rerunBefore ?? (remotePath ? { usage: "panel" as const, enabled: false } : null);
     rerunBackup.current = null;
-    rerunUsage.current = null;
     if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
-    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, ...(remotePath ? { path: undefined } : {}) }; });
+    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, rerunBefore: undefined, ...(remotePath ? { path: undefined } : {}) }; });
     // The usage step may have told the PC another usage already ("Weiter"): it gets the one from before the re-run, and
-    // remote access as it was.
+    // remote access and the hidden start as they were. Judged by the PC's answer to the usage (a usage for devices can
+    // switch remote access on by itself), and sent anyway when the PC's state is not known.
     if (before) {
-      const now = await run("remote.status", {}, { quiet: true });
-      if (now?.usage !== before.usage) await run("remote.usage", { usage: before.usage });
-      if (now && now.enabled !== before.enabled) await run("remote.configure", { enabled: before.enabled });
+      let now = await run("remote.status", {}, { quiet: true }) ?? null;
+      if (now?.usage !== before.usage) now = await run("remote.usage", { usage: before.usage }) ?? null;
+      const change: { enabled?: boolean; startHidden?: boolean } = {};
+      if (!now || now.enabled !== before.enabled) change.enabled = before.enabled;
+      if (before.startHidden !== undefined && (!now || now.startHidden !== before.startHidden)) change.startHidden = before.startHidden;
+      if (change.enabled !== undefined || change.startHidden !== undefined) await run("remote.configure", change);
     }
   };
-  /** The setup finished: the kept profile is no longer needed. */
-  const finish = () => { rerunBackup.current = null; rerunUsage.current = null; };
+  /** The setup finished: the kept profile is no longer needed (the setup's end writes its memory away, rerunBefore too). */
+  const finish = () => { rerunBackup.current = null; };
   return { start, cancel, finish };
 }

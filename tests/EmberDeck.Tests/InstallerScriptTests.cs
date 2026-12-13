@@ -238,6 +238,46 @@ public sealed class InstallerScriptTests
         // left behind, an interrupted download included).
         var tools = uninstall.IndexOf(@"DelTree(ExpandConstant('{localappdata}\EmberDeck\tools'), True, True, True);", StringComparison.Ordinal);
         Assert.True(tools > uninstall.IndexOf("CloseApp()", StringComparison.Ordinal) && tools < uninstall.IndexOf("if not UserDone then begin", StringComparison.Ordinal));
+        // Finding A2-4: also the damaged copy RemoteDeviceStore sets aside and an unfinished write hold pairing secrets.
+        foreach (var file in new[] { "remote-devices.bin.broken", "remote-devices.bin.tmp" })
+        {
+            var at = uninstall.IndexOf(@"DeleteFile(ExpandConstant('{localappdata}\EmberDeck\" + file + "'));", StringComparison.Ordinal);
+            Assert.True(at > uninstall.IndexOf("CloseApp()", StringComparison.Ordinal) && at < uninstall.IndexOf("if not UserDone then begin", StringComparison.Ordinal), file);
+        }
+    }
+
+    [Fact]
+    public void A_per_user_uninstall_asks_windows_once_for_the_rule_the_app_added_and_says_so_honestly()
+    {
+        // Finding A2-2: "Nur für mich" runs the uninstaller without admin rights. The rule the app added ("Freigeben") is
+        // looked for read-only (exactly this program), then removed with one elevated netsh; a declined prompt is said.
+        var uninstall = Body("CurUninstallStepChanged");
+        Assert.Matches(@"end\s+else if not UninstallSilent and not RemoveUserRemoteRule\(\) then\s+MsgBox\(CustomMessage\('RemoteRuleKept'\), mbInformation, MB_OK\);", uninstall);
+        var exists = Body("UserRemoteRuleExists");
+        Assert.Contains("ExpandConstant('{sys}\\cmd.exe')", exists);
+        Assert.Contains("advfirewall firewall show rule name=\"EmberDeck Remote Display\" verbose", exists);
+        Assert.Contains("Pos(Lowercase(ExpandConstant('{app}\\EmberDeck.exe')), Lowercase(String(Output))) > 0", exists);
+        var remove = Body("RemoveUserRemoteRule");
+        Assert.True(remove.IndexOf("if not UserRemoteRuleExists() then Exit;", StringComparison.Ordinal) < remove.IndexOf("ShellExec('runas', NetshExe()", StringComparison.Ordinal));
+        Assert.Contains("advfirewall firewall delete rule name=\"EmberDeck Remote Display\" dir=in program=\"' + ExpandConstant('{app}\\EmberDeck.exe')", remove);
+        foreach (var language in new[] { "english", "german" })
+        {
+            Assert.Contains(language + ".RemoteRuleKept=", Script);
+            // The final message no longer claims the rule went whatever happened.
+            var final = Regex.Match(Script, "^" + language + @"\.UninstalledAll=(.*)$", RegexOptions.Multiline).Groups[1].Value;
+            Assert.DoesNotContain("together with the firewall rule and the pairing data", final);
+            Assert.DoesNotContain("ebenso die Firewall-Regel und die Kopplungsdaten", final);
+        }
+    }
+
+    [Fact]
+    public void An_update_never_brings_back_a_firewall_rule_from_the_tasks_of_an_earlier_run()
+    {
+        // Finding A2-8: Inno restores the previous run's tasks for an update; "remote" counts only when chosen for this run
+        // (/REMOTE=1, /TASKS="remote" on this command line) or in a new installation.
+        var wanted = Body("RemoteRuleWanted");
+        Assert.Contains("(WizardIsTaskSelected('remote') and ((WizardForm.PrevAppDir = '') or (Pos('remote', Lowercase(ExpandConstant('{param:TASKS|}'))) > 0)))", wanted);
+        Assert.DoesNotMatch(@"or WizardIsTaskSelected\('remote'\);", wanted);
     }
 
     [Fact]

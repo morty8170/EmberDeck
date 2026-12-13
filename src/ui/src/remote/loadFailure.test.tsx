@@ -1,0 +1,49 @@
+// The phone page whose interface file does not load (finding E-6): it reloads once for the current files, never in a
+// loop, and otherwise shows a plain notice with "Neu laden" instead of an empty page. The entry (remoteMain.tsx) wires
+// it to its dynamic import.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { handleLoadFailure } from "./loadFailure";
+import { RELOAD_KEY } from "./reloadGuard";
+
+vi.mock("./RemoteApp", () => { throw new Error("Failed to fetch dynamically imported module: ./RemoteApp-AbCdEfGh.js"); });
+
+function memory(): Pick<Storage, "getItem" | "setItem"> {
+  const data = new Map<string, string>();
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } };
+}
+const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
+
+beforeEach(() => { document.body.innerHTML = '<div id="root"></div>'; sessionStorage.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe("the phone page's interface does not load", () => {
+  it("reloads once, then shows the notice with the way to reload by hand", () => {
+    const storage = memory();
+    const reload = vi.fn();
+    const root = document.getElementById("root");
+    expect(handleLoadFailure({ root, storage, reload, language: "de-DE", now: 1_000 })).toBe("reloaded");
+    expect(handleLoadFailure({ root, storage, reload, language: "de-DE", now: 2_000 })).toBe("reloaded");
+    expect(reload).toHaveBeenCalledTimes(2);
+    // A third failure within the minute: no loop, the notice instead.
+    expect(handleLoadFailure({ root, storage, reload, language: "de-DE", now: 3_000 })).toBe("notice");
+    expect(reload).toHaveBeenCalledTimes(2);
+    const notice = root!.querySelector("[role=alert]")!;
+    expect(notice.textContent).toContain("EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.");
+    notice.querySelector("button")!.click();
+    expect(reload).toHaveBeenCalledTimes(3);
+    // In English, and without a usable storage (it cannot count): the notice at once.
+    expect(handleLoadFailure({ root, storage: undefined, reload, language: "en-GB", now: 4_000 })).toBe("notice");
+    expect(root!.textContent).toContain("EmberDeck could not be loaded. Please reload the page.");
+  });
+
+  it("the entry shows the notice when its interface file is missing (after the reloads it was allowed)", async () => {
+    (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL("http://192.0.2.10:47823/remote.html");
+    document.body.innerHTML = '<div id="root"></div>';
+    sessionStorage.setItem(RELOAD_KEY, JSON.stringify([Date.now() - 2_000, Date.now() - 1_000]));
+    vi.stubGlobal("reportError", vi.fn());
+    vi.resetModules();
+    await import("../remoteMain");
+    await flush();
+    expect(document.querySelector("#root [role=alert]")?.querySelector("button")).not.toBeNull();
+  });
+});

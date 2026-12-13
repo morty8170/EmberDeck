@@ -77,8 +77,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 [Messages]
 ; The uninstaller's final message also names the two changes that stay on purpose and how to undo them.
-english.UninstalledAll=%1 was removed from your computer, together with the firewall rule and the pairing data for phones and tablets, if there were any.%n%nStays on purpose: the PawnIO driver for the CPU temperature, if it was installed (other hardware tools use it too; remove it under Settings > Apps if you no longer need it). If you unlocked FPS for your account, it also stays in the Windows group "Performance Log Users": remove it under Computer Management > Local Users and Groups, or in PowerShell as administrator with Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>.
-german.UninstalledAll=%1 wurde von diesem Computer entfernt, ebenso die Firewall-Regel und die Kopplungsdaten für Handys und Tablets, falls es welche gab.%n%nBewusst erhalten bleibt der PawnIO-Treiber für die CPU-Temperatur, falls er installiert wurde (auch andere Hardware-Programme nutzen ihn; bei Bedarf unter Einstellungen > Apps entfernen). Wenn du FPS für dein Konto freigeschaltet hast, bleibt es außerdem in der Windows-Gruppe "Leistungsprotokollbenutzer": in der Computerverwaltung > Lokale Benutzer und Gruppen entfernen oder in PowerShell als Administrator mit Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>.
+english.UninstalledAll=%1 was removed from your computer, together with the pairing data for phones and tablets and their firewall rule, if there was one (without admin rights, Windows asked for it once; a declined confirmation keeps the rule, as said before).%n%nStays on purpose: the PawnIO driver for the CPU temperature, if it was installed (other hardware tools use it too; remove it under Settings > Apps if you no longer need it). If you unlocked FPS for your account, it also stays in the Windows group "Performance Log Users": remove it under Computer Management > Local Users and Groups, or in PowerShell as administrator with Remove-LocalGroupMember -SID S-1-5-32-559 -Member <your account>.
+german.UninstalledAll=%1 wurde von diesem Computer entfernt, ebenso die Kopplungsdaten für Handys und Tablets und ihre Firewall-Regel, falls es eine gab (ohne Adminrechte hat Windows einmal danach gefragt; eine abgelehnte Bestätigung lässt die Regel bestehen, wie zuvor gemeldet).%n%nBewusst erhalten bleibt der PawnIO-Treiber für die CPU-Temperatur, falls er installiert wurde (auch andere Hardware-Programme nutzen ihn; bei Bedarf unter Einstellungen > Apps entfernen). Wenn du FPS für dein Konto freigeschaltet hast, bleibt es außerdem in der Windows-Gruppe "Leistungsprotokollbenutzer": in der Computerverwaltung > Lokale Benutzer und Gruppen entfernen oder in PowerShell als Administrator mit Remove-LocalGroupMember -SID S-1-5-32-559 -Member <dein Konto>.
 [CustomMessages]
 ; LangCode goes to EmberDeck's first start (--language), so its own setup opens in the same language.
 english.LangCode=en
@@ -91,6 +91,8 @@ english.RemoteTask=Allow phones and tablets on the home network to show EmberDec
 german.RemoteTask=Handys und Tablets im Heimnetz dürfen EmberDeck anzeigen (Windows-Firewall-Regel, nur privates Netzwerk)
 english.RemoteRuleFailed=The Windows Firewall rule for phones and tablets could not be created. EmberDeck asks again in its setup.
 german.RemoteRuleFailed=Die Windows-Firewall-Regel für Handys und Tablets konnte nicht angelegt werden. EmberDeck fragt in seiner Einrichtung erneut.
+english.RemoteRuleKept=The Windows Firewall rule "EmberDeck Remote Display" stays, because Windows did not allow removing it. It only lets devices on your private local network reach a program that is gone. To remove it: Windows Defender Firewall > Advanced settings > Inbound Rules.
+german.RemoteRuleKept=Die Windows-Firewall-Regel "EmberDeck Remote Display" bleibt bestehen, weil Windows das Entfernen nicht erlaubt hat. Sie lässt nur Geräte aus deinem privaten Heimnetz zu einem Programm, das nicht mehr da ist. Entfernen: Windows Defender Firewall > Erweiterte Einstellungen > Eingehende Regeln.
 english.StartTest=Start EmberDeck Test
 german.StartTest=EmberDeck Test starten
 english.StartApp=Start and set up EmberDeck
@@ -526,6 +528,31 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
+{ "Nur für mich": the app added the rule through its own Windows confirmation ("Freigeben"), and this uninstaller runs
+  without admin rights. Reading the rules needs none: only when a rule of that name for exactly this program exists,
+  Windows is asked once to remove it (never in silent mode). True when nothing is left behind. }
+function UserRemoteRuleExists(): Boolean;
+var Output: AnsiString; OutFile: String; Code: Integer;
+begin
+  Result := False;
+  OutFile := ExpandConstant('{tmp}\remote-rule.txt');
+  if not Exec(ExpandConstant('{sys}\cmd.exe'), '/d /c ""' + NetshExe() + '" advfirewall firewall show rule name="EmberDeck Remote Display" verbose > "' + OutFile + '""',
+       '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then Exit;
+  if LoadStringFromFile(OutFile, Output) then
+    Result := Pos(Lowercase(ExpandConstant('{app}\EmberDeck.exe')), Lowercase(String(Output))) > 0;
+  DeleteFile(OutFile);
+end;
+
+function RemoveUserRemoteRule(): Boolean;
+var Code: Integer;
+begin
+  Result := True;
+  if not UserRemoteRuleExists() then Exit;
+  Result := ShellExec('runas', NetshExe(), 'advfirewall firewall delete rule name="EmberDeck Remote Display" dir=in program="' + ExpandConstant('{app}\EmberDeck.exe') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  if not Result then Log(Format('Firewall rule for the remote display: not removed (%d).', [Code]));
+end;
+
 procedure AddRemoteRule();
 var Code: Integer;
 begin
@@ -540,10 +567,14 @@ begin
   end;
 end;
 
+{ /REMOTE=1 from the front end (new installations only), or the task chosen for THIS run: /TASKS="remote" on the command
+  line, or ticked in a new installation. Inno restores the tasks of the previous run for an update; that alone never
+  brings back a rule the person removed in the app. }
 function RemoteRuleWanted(): Boolean;
 begin
 #ifndef TestBuild
-  Result := (ExpandConstant('{param:REMOTE|0}') = '1') or WizardIsTaskSelected('remote');
+  Result := (ExpandConstant('{param:REMOTE|0}') = '1') or
+    (WizardIsTaskSelected('remote') and ((WizardForm.PrevAppDir = '') or (Pos('remote', Lowercase(ExpandConstant('{param:TASKS|}'))) > 0)));
 #else
   Result := False;
 #endif
@@ -655,8 +686,11 @@ begin
       Abort;
     end;
     RemoveClaudeHooks();
-    { Pairing secrets of phones and tablets never stay, whatever is asked about the other data (EmberDeck is closed). }
+    { Pairing secrets of phones and tablets never stay, whatever is asked about the other data (EmberDeck is closed): the
+      file, a damaged copy set aside and an unfinished write. }
     DeleteFile(ExpandConstant('{localappdata}\EmberDeck\remote-devices.bin'));
+    DeleteFile(ExpandConstant('{localappdata}\EmberDeck\remote-devices.bin.broken'));
+    DeleteFile(ExpandConstant('{localappdata}\EmberDeck\remote-devices.bin.tmp'));
     { Google's Android tools that EmberDeck loaded for the USB mode go with the program (never shipped, never kept):
       the whole tools folder, so an interrupted download or an older copy set aside goes as well. }
     DelTree(ExpandConstant('{localappdata}\EmberDeck\tools'), True, True, True);
@@ -672,7 +706,9 @@ begin
       StopReader();
       if RegKeyExists(HKLM, ServiceKey) then RequireControl('delete ' + CpuService);
       RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\EmberDeck.CpuSensor');
-    end;
+    end
+    else if not UninstallSilent and not RemoveUserRemoteRule() then
+      MsgBox(CustomMessage('RemoteRuleKept'), mbInformation, MB_OK);
     if not UserDone and RegQueryStringValue(HKCU, RunKey, 'EmberDeck', StartEntry) then
       { The entry may carry --autostart after the quoted path. }
       if Pos(Lowercase(ExpandConstant('{app}\EmberDeck.exe')), Lowercase(StartEntry)) > 0 then

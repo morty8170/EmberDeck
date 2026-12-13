@@ -101,6 +101,7 @@
             <StackPanel><TextBlock x:Name="UsageBothTitle" Text="Beides" FontWeight="SemiBold" FontSize="15"/><TextBlock x:Name="UsageBothText" Style="{StaticResource Body}" FontSize="13" Text="Ein Bildschirm am PC und zusätzlich Handy oder Tablet."/></StackPanel>
           </RadioButton>
           <TextBlock x:Name="UsageNote" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,6,0,0" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="UsageLater" Style="{StaticResource Body}" FontSize="13" TextWrapping="Wrap" Margin="4,6,0,0" Text="Du kannst das später jederzeit ändern (Einstellungen → Anzeige &amp; Geräte)."/>
         </StackPanel>
         <Grid Grid.Row="2">
           <Button x:Name="UsageBackButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Content="Zurück" Click="OnBack"/>

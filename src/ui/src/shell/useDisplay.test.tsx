@@ -112,6 +112,23 @@ describe("useViewBrightness", () => {
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Das Display nimmt keine Helligkeit per DDC/CI an.");
   });
 
+  it("never sets the main monitor's brightness with the usage devices, and gives back the panel's on the switch", async () => {
+    // Finding C2-2: with the device centre as the window there is no panel; a view's brightness would hit the main monitor.
+    function Usage({ mode, value, onPanel }: { mode: Mode; value?: number; onPanel: boolean }) { useViewBrightness(true, mode, value, onPanel); return null; }
+    await render(<Usage mode="standby" value={40} onPanel={false} />);
+    await render(<Usage mode="media" value={30} onPanel={false} />);
+    expect(brightness()).toEqual([]);
+    cleanup();
+    host.calls = [];
+    await render(<Usage mode="standby" value={40} onPanel />);
+    await render(<Usage mode="standby" value={40} onPanel={false} />);
+    await render(<Usage mode="media" value={30} onPanel={false} />);
+    expect(brightness()).toEqual([
+      ["display.viewBrightness", { id: "deck", value: 40 }],
+      ["display.viewBrightness", { id: "deck", value: null }],
+    ]);
+  });
+
   it("does nothing without the Windows host or without a known dashboard monitor", async () => {
     host.native = false;
     await render(<Probe mode="standard" value={70} />);
@@ -138,6 +155,14 @@ describe("useStandbyOled", () => {
     await render(<Probe mode="standard" profile={profile} />);
     await render(<Probe mode="standby" profile={profile} />);
     expect(oled()).toHaveLength(2);
+  });
+
+  it("never blacks out a monitor with the usage devices (no panel shows Standby)", async () => {
+    // Finding C2-2.
+    function Usage({ mode }: { mode: Mode }) { useStandbyOled(mode, defaultProfile(), false); return null; }
+    await render(<Usage mode="standby" />);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ oledActive: false }); });
+    expect(oled()).toEqual([]);
   });
 
   it("waits until it is allowed, then starts on the next host update", async () => {

@@ -118,7 +118,7 @@ export function GitHubWidget({ widget }: { widget: Widget }) {
       <small>{limited ? t("GitHub-Limit erreicht, neue Werte ab {time}", { time: new Date((data.rate.reset ?? 0) * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
         : t("Stand {time}", { time: new Date(data.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}</small>
       <span className="gh-footer-actions">
-        <button className="icon-button small" aria-label={t("Repository hinzufügen")} onClick={() => setSetup(true)}><Plus size={17} /></button>
+        {hostRole() === "panel" && <button className="icon-button small" aria-label={t("Repository hinzufügen")} onClick={() => setSetup(true)}><Plus size={17} /></button>}
         <button className="icon-button small" aria-label={t("Aktualisieren")} disabled={loading} onClick={() => void load(true)}><RefreshCw size={16} className={loading ? "spin" : ""} /></button>
       </span>
     </div>}
@@ -178,8 +178,8 @@ function RepoDetail({ summary, authenticated, onClose }: { summary: RepoSummary;
   const [tab, setTab] = useState<Tab>("overview");
   const open = useOpenLink();
   const all: [Tab, string][] = [["overview", t("Übersicht")], ["issues", t("Issues")], ["pulls", t("Pull Requests")], ["runs", t("Builds")], ["releases", t("Releases")], ["new", t("Neu melden")]];
-  // Writing an issue stays on the PC: a phone only reads.
-  const tabs = hostRole() === "remote" ? all.filter(([id]) => id !== "new") : all;
+  // Writing an issue stays on the PC: a phone, a tablet and the preview (which shows the device) only read.
+  const tabs = hostRole() !== "panel" ? all.filter(([id]) => id !== "new") : all;
   return <Dialog wide title={summary.name ?? summary.repo} subtitle={summary.repo} icon={summary.avatar ? <img src={summary.avatar} alt="" className="gh-dialog-avatar" /> : <GitBranch size={22} />} onClose={onClose}>
     <div className="settings-strip" role="tablist" aria-label={t("Bereiche")}>
       {tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>{label}</button>)}

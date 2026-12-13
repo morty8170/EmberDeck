@@ -23,7 +23,7 @@ import { act } from "react";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render } from "../test/dom";
 import { widgetAtPoint } from "../devices/previewPick";
-import { PreviewFrame } from "./PreviewFrame";
+import { PREVIEW_START_MS, PreviewFrame } from "./PreviewFrame";
 import { bezelGeometry } from "./bezel";
 import { deviceSizes, fromDevice } from "./deviceSizes";
 import { defaultPreviewScopes, PREVIEW_ORIGIN } from "./previewHost";
@@ -128,6 +128,34 @@ describe("live preview frame", () => {
     expect(page.postMessage).toHaveBeenCalled();
     expect(shown.querySelector(".preview-loading")).toBeNull();
     expect(device.hasAttribute("data-loading")).toBe(false);
+  });
+
+  it("says when the page does not start and loads a fresh frame on request", async () => {
+    // Finding C1-3: a page that never starts (its file missing, a script error) left the loading surface forever.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    try {
+      const shown = await render(<PreviewFrame layoutId="dl-1" size={deviceSizes.iphone} orientation="portrait" scopes={defaultPreviewScopes} />, { detached: true });
+      const first = shown.querySelector("iframe")!;
+      await act(async () => { vi.advanceTimersByTime(PREVIEW_START_MS - 1); });
+      expect(shown.querySelector(".preview-failed")).toBeNull();
+      await act(async () => { vi.advanceTimersByTime(1); });
+      const failed = shown.querySelector(".preview-failed")!;
+      expect(failed.getAttribute("role")).toBe("alert");
+      expect(failed.textContent).toContain("Die Vorschau ließ sich nicht starten.");
+      expect(reported).toHaveBeenCalledTimes(1);
+      // Reachable: outside the drawing, which is an image for assistive technology.
+      expect(failed.closest("[role='img']")).toBeNull();
+      const button = [...failed.querySelectorAll("button")].find((b) => b.textContent?.includes("Neu laden"))!;
+      await act(async () => { button.click(); });
+      expect(shown.querySelector("iframe")).not.toBe(first);
+      expect(shown.querySelector(".preview-failed")).toBeNull();
+      expect(shown.querySelector(".preview-loading")?.textContent).toBe("Vorschau wird geladen …");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it("turns with the orientation and takes input only while editing", async () => {

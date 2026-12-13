@@ -18,6 +18,7 @@ import { loadTimer, saveTimer, subscribeTimers, type TimerState } from "./timerA
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
 import { overflowSplit, useGridCapacity } from "./gridCapacity";
+import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
 
@@ -33,8 +34,8 @@ export function AudioDevicesWidget(_props: { widget: Widget }) {
 }
 
 /* ---------- Home Assistant switches and scenes ---------- */
-/** What a phone or tablet may switch (RemoteCommands in the host; scenes and scripts only with the device's grant). */
-const remoteHaDomains = new Set(["light", "switch", "input_boolean", "fan", "cover", "media_player", "scene", "script"]);
+/** What a phone or tablet may switch: remoteHaDomains (remote/haDomains.ts, compared with RemoteCommands in the host;
+ * scenes and scripts only with the device's grant). */
 const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow, cover: Blinds, climate: Thermometer, media_player: Speaker };
 /** State line of a tile: covers, thermostats and players say what they do; switches say on or off. */
 function controlState(c: HaControl): string {
@@ -53,8 +54,8 @@ function HomeControlTile({ control, pending, onToggle, onOpen }: { control: HaCo
   const action = control.domain === "scene" || control.domain === "script";
   const on = control.state === "on" || control.state === "open" || control.state === "playing" || (control.domain === "climate" && control.state !== "off");
   // A phone switches only lights, switches, fans, covers and players (scenes and scripts with the device's grant, the
-  // host decides); everything else it shows read-only.
-  const readOnly = hostRole() === "remote" && !remoteHaDomains.has(control.domain);
+  // host decides); everything else it shows read-only – the preview too, as it shows the device.
+  const readOnly = hostRole() !== "panel" && !remoteHaDomains.has(control.domain);
   const fine = !readOnly && (!!fineControls(control) || opensOnTap(control.domain));
   const hold = useHold(() => { if (fine) onOpen(); });
   return <button className={`home-control ${on ? "on" : ""} ${pending ? "pending" : ""}`} aria-pressed={action || opensOnTap(control.domain) ? undefined : control.state === "on"}

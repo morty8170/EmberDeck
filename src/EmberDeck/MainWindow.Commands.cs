@@ -186,8 +186,10 @@ public partial class MainWindow
             { RemoteDevicesFile = Path.Combine(AppPaths.Root, "remote-devices.bin"), AdbToolsFolder = MainWindow.AdbToolsFolder });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("uninstall-cleanup", ex); }
-        // The uninstaller closes this window anyway; closing now lets it go on at once (Closed gives the taskbar back).
-        _ = Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
+        // The uninstaller closes this window anyway; closing now lets it go on at once (Closed gives the taskbar back). The
+        // devices get bye and adb loses EmberDeck's rules and server first (at most RemoteStopWait): Shutdown would cut
+        // that stop off, and the elevated uninstaller never starts adb itself.
+        _ = Dispatcher.BeginInvoke(async () => { await RemoteStoppedAsync(); Close(); Application.Current.Shutdown(); });
         return new { started = true };
     }
 }

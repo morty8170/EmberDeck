@@ -23,6 +23,8 @@ const allowed: [string, RegExp][] = [
   ["security.ts", /^(Windows hat den Programmstart|Update nicht installiert)/], // host texts compared as they are
   ["agentStatus.ts", /^Bereit \(pausiert\)$/], // Codex status as the host sends it (compared, shown through t())
   ["tourChapters.ts", /aria-label=/], // tour targets select German aria-labels (the tour translates them)
+  // The phone page's notice when its interface file did not load: no catalog is loaded then, so it brings both languages.
+  ["remote/loadFailure.ts", /^EmberDeck ließ sich nicht laden\. Bitte die Seite neu laden\.$/],
 ];
 
 function literals(file: string): string[] {

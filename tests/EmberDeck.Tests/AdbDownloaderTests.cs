@@ -13,9 +13,14 @@ namespace EmberDeck.Tests;
 /// archive contents; nothing is downloaded.</summary>
 public sealed class AdbDownloaderTests : IDisposable
 {
-    private readonly string _tools = Path.Combine(Path.GetTempPath(), "emberdeck-adb-download-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "emberdeck-adb-download-" + Guid.NewGuid().ToString("N"));
+    /// <summary>Two levels inside the test's own folder: a file that escaped the staging folder by up to three levels still
+    /// lands where the test can see it.</summary>
+    private readonly string _tools;
 
-    public void Dispose() { try { Directory.Delete(_tools, true); } catch (DirectoryNotFoundException) { /* never created */ } }
+    public AdbDownloaderTests() => _tools = Path.Combine(_root, "data", "tools");
+
+    public void Dispose() { try { Directory.Delete(_root, true); } catch (DirectoryNotFoundException) { /* never created */ } }
 
     private const string ArchiveName = "platform-tools_r99.0.0-win.zip";
 
@@ -159,7 +164,11 @@ public sealed class AdbDownloaderTests : IDisposable
     {
         var archive = Zip(("platform-tools/adb.exe", "adb"), ("platform-tools/AdbWinApi.dll", "api"), ("platform-tools/AdbWinUsbApi.dll", "usb"), (entry, "escape"));
         Assert.Equal("archive", await Refused(Downloader(Server(archive))));
-        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(_tools)!, "adb.exe")) && File.ReadAllText(Path.Combine(Path.GetDirectoryName(_tools)!, "adb.exe")) == "escape");
+        // Finding A3-6: no file anywhere in the test's own folders (the staging folder sits three levels inside), and none
+        // where an absolute name points.
+        Assert.Empty(Directory.Exists(_root) ? Directory.GetFiles(_root, "*", SearchOption.AllDirectories) : []);
+        foreach (var target in new[] { Path.GetFullPath("/platform-tools/adb.exe"), Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "Windows", "adb.exe") })
+            Assert.False(File.Exists(target) && File.ReadAllText(target) == "escape", target);
     }
 
     [Fact]
@@ -233,6 +242,29 @@ public sealed class AdbDownloaderTests : IDisposable
         // While the manifest streams in.
         var manifestDrop = new FakeHttp(_ => Dropping(Encoding.UTF8.GetBytes(Manifest(archive)), Failure()));
         Assert.Equal("offline", await Refused(Downloader(manifestDrop)));
+    }
+
+    /// <summary>Finding A3-7: a zip bomb. A taken file that unpacks to one byte more than the limit (a small archive of
+    /// zeros) is stopped while it unpacks (the bytes are counted, a stated size is not trusted), and nothing stays.</summary>
+    [Fact]
+    public async Task A_file_that_unpacks_beyond_the_limit_refuses_the_archive()
+    {
+        using var memory = new MemoryStream();
+        using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, true))
+        {
+            foreach (var (name, content) in new[] { ("platform-tools/AdbWinApi.dll", "api"), ("platform-tools/AdbWinUsbApi.dll", "usb") })
+            {
+                using var small = zip.CreateEntry(name).Open();
+                small.Write(Encoding.UTF8.GetBytes(content));
+            }
+            using var stream = zip.CreateEntry("platform-tools/adb.exe", CompressionLevel.SmallestSize).Open();
+            var zeros = new byte[1024 * 1024];
+            for (var i = 0; i < AdbDownloader.MaxFileBytes / zeros.Length; i++) stream.Write(zeros);
+            stream.Write(zeros, 0, 1);
+        }
+        var bomb = memory.ToArray();
+        Assert.True(bomb.Length < 1024 * 1024, $"{bomb.Length} bytes");
+        Assert.Equal("archive", await Refused(Downloader(Server(bomb))));
     }
 
     [Fact]

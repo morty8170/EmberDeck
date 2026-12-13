@@ -23,8 +23,10 @@ Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `-
 | File or folder | Contents | Protection |
 | --- | --- | --- |
 | `profile.json`, `backups\`, `profiles\` | Layouts, appearance, shortcuts (paths, arguments), widget settings, backups | Your Windows user profile |
-| `remote.json` | Only with the optional phone and tablet display: how you use EmberDeck (second screen, phone and tablet, both), whether the server is on, its port, the network adapter you chose (its Windows id, only if you chose one), whether it starts hidden, whether the USB connection is allowed and, if you chose a folder for `adb`, that folder with the checksums of its files. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
+| `remote.json` | Only with the optional phone and tablet display: how you use EmberDeck (second screen, phone and tablet, both), whether the server is on, its port, the network adapter you chose (its Windows id, only if you chose one), whether it starts hidden, whether the USB connection is allowed and the `adb` EmberDeck uses: the folder you chose or that of its own download (`tools\platform-tools`), with the SHA-256 checksums of `adb.exe` and its two DLLs. Never part of `profile.json`, exports, backups or reports | Your Windows user profile |
 | `remote-devices.bin` | Only with the optional phone and tablet display: the paired devices with name, kind (phone or tablet), key, rights, data areas, the Home Assistant scripts switch, layout assignment, the screen size the device last reported, and when it was paired and last seen | Windows DPAPI (only this account on this PC) |
+| `tools\` | Only after you switched on **Allow the USB connection** (**USB-Verbindung erlauben**) and no `adb` was found: Google's Android SDK Platform-Tools for the USB mode (`tools\platform-tools`: `adb.exe`, its two DLLs and Google's notice file), checked and pinned as described [below](#phone-and-tablet-optional-local-server). Removed when EmberDeck is uninstalled | Your Windows user profile |
+| `tray-hint.txt` | Only the word "shown": the one-time Windows notification that EmberDeck keeps running in the notification area (its window closed while phones and tablets are served) was shown | Your Windows user profile |
 | `home-assistant.json` | Address, chosen entities, state rules and, if you confirmed one, the SHA-256 fingerprint of your Home Assistant's certificate with its address | Your Windows user profile |
 | `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
 | Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key, and only if you set them up: GitHub token, CoinGecko and Twelve Data keys, Steam Web API key, Spotify refresh token | Windows Credential Manager |
@@ -75,6 +77,10 @@ Only with your consent does EmberDeck write outside its folder:
 - Installation for all users: the EmberDeck service (LocalSystem). It reads the CPU temperature and, while EmberDeck
   asks for it, counts the frames per second of running programs from Windows graphics events. It passes only process
   numbers and frame counts to signed-in users over a local connection; nothing leaves the PC.
+- Only with the optional phone and tablet display: the Windows Firewall rule **EmberDeck Remote Display** (TCP port
+  `47823` or the port you set, private profile, local subnet only, EmberDeck's program only). EmberDeck creates it
+  after **Allow** (**Freigeben**) and a Windows prompt; the installer creates it when you install for all users and
+  choose a phone or tablet. Uninstalling removes it (see [below](#phone-and-tablet-optional-local-server)).
 
 ## Connections to the outside
 
@@ -97,8 +103,9 @@ Only with your consent does EmberDeck write outside its folder:
 | `api.steampowered.com`, Steam's avatar servers | A **Steam friends** widget is shown, or the game library with a Steam key | Your Web API key and SteamID, to read your friends list and owned games |
 | `accounts.spotify.com`, `api.spotify.com`, Spotify's image servers | Spotify connected and the Spotify library open | Sign-in (PKCE), your access token and the requests for the library, queue, search or device you use. During sign-in only, EmberDeck listens on `127.0.0.1:43819` on your PC |
 | Discord desktop app (local pipe) | **Discord text channels** switched on and the card open | Requests for servers, channels and messages; nothing is sent to Discord's servers by EmberDeck except getting access as above |
-| `dl.google.com` (Google's Android SDK repository) | Only when you switch on **Allow the USB connection** (**USB-Verbindung erlauben**) under **Settings → Phone & tablet → Over USB (Android)** and no `adb` is found, or, while it is on, tap **Load the Android tool** (**Android-Werkzeug laden**) or **Update the tool** (**Werkzeug aktualisieren**); never by itself, never while the switch is off | Download of Google's repository list and the Android SDK Platform-Tools for Windows (about 8 MB; size, checksum and Google's signature checked). Like every connection it shows your IP address; nothing about you or your devices is sent |
-| **Incoming:** paired phones and tablets in your own network, to TCP port `47823` on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [above](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
+| `dl.google.com` (Google's Android SDK repository) | Only when you switch on **Allow the USB connection** (**USB-Verbindung erlauben**) under **Settings → Phone & tablet → Over USB (Android)** (**Einstellungen → Handy & Tablet → Per USB (Android)**) and no `adb` is found, or, while it is on, tap **Load the Android tool** (**Android-Werkzeug laden**) or **Update the tool** (**Werkzeug aktualisieren**); never by itself, never while the switch is off | Download of Google's repository list and the Android SDK Platform-Tools for Windows (about 8 MB; size, checksum and Google's signature checked). Like every connection it shows your IP address; nothing about you or your devices is sent |
+| **Incoming:** paired phones and tablets in your own network, to TCP port `47823` on this PC | Only with the optional phone and tablet display turned on, while the network is Private | The data the device is allowed to show and the commands it is allowed to give, as described [below](#phone-and-tablet-optional-local-server); unencrypted (HTTP). Nothing goes to the internet |
+| **Local only:** `127.0.0.1:47823` (USB mode) and the `adb` server at `127.0.0.1:5037` | Only with **Allow the USB connection** on: a second listener on this PC's own loopback address for the phone on the cable (through `adb reverse`), whatever Windows calls the network, and the `adb` server that EmberDeck starts if none runs | Nothing leaves the PC: the phone's requests come through the USB cable. Other programs on this PC can reach both addresses; the listener still needs a paired device's key or a pairing you confirm on the PC |
 | `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
 | `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
 
@@ -123,11 +130,15 @@ for connections from your own home network. It is described in [Phone and tablet
   number of their sessions. Pictures such as album covers and game art are served through addresses that only that
   session can use. **Calendar, notes, photos, notifications and the Discord voice channel are off for each device by
   default.** Videos and web wallpapers are not sent.
-- **What a device may do:** a new device may only look (**View only**). With **Control** (**Bedienen**), granted per
-  device, it can control music and volume and switch lights, switches, input switches, fans, covers and media players
-  in Home Assistant (scripts and scenes only with the extra switch **Home Assistant scripts**). Never settings,
-  credentials, approvals, updates, files, windows or locks, alarms and cameras. Discord is display only on a device;
-  muting and its other buttons work only on the PC.
+- **What a device may do:** a new device may only look (**View only**, **Nur ansehen**). With **Control**
+  (**Bedienen**), granted per device, it can control music (including Spotify and choosing the player), volume and
+  mute, the audio device and the sleep timer, and operate lights, switches, input switches, fans, covers and media
+  players in Home Assistant (scripts and scenes only with the extra switch **Home Assistant scripts**,
+  **Home-Assistant-Skripte**). With **Launch programs (USB only)** (**Programme starten (nur per USB)**), and only over
+  the USB cable, it can also start saved shortcut tiles and games, start or resume a music app and open Steam's
+  window. Never settings, credentials, approvals, updates, files, windows, the PC's own controls (lock, screens off,
+  power, power plan, brightness, OLED protection, do not disturb), thermostats, locks, alarms or cameras. Discord is
+  display only on a device; muting and its other buttons work only on the PC.
 - **What is stored where:** the server's settings in `remote.json` and the paired devices in `remote-devices.bin`
   (Windows DPAPI, see the table above); both are only in your data folder. Layouts per device (hidden widgets,
   arrangement, own pages, text size and standby settings; no secrets) are part of `profile.json` and may appear in a
@@ -141,13 +152,18 @@ for connections from your own home network. It is described in [Phone and tablet
   devices per right, connected devices (secure and insecure) and automatic and customised layouts; never addresses,
   ports, adapter or device names, serial numbers, pairing codes or layout names.
 - **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
-- **Over USB (Android):** with **Allow the USB connection** (**USB-Verbindung erlauben**) on, EmberDeck runs `adb` (Google's tool) to forward the
-  phone's `localhost` to this PC over the cable; it opens the pairing page on the phone with a one-time code. If no
-  `adb` is found, switching it on loads Google's Platform-Tools into the data folder (`tools\platform-tools`), checked
-  and pinned by their checksums. Device serial numbers and models stay on this PC (they are shown in the settings,
-  never logged or sent anywhere).
-- **Uninstalling:** the firewall rule, the pairing data (`remote-devices.bin`) and the whole folder of the downloaded
-  Android tools (`tools`) are always removed; layouts only if you also choose to delete the data.
+- **Over USB (Android):** with **Allow the USB connection** (**USB-Verbindung erlauben**) on, EmberDeck runs `adb`
+  (Google's tool) to forward the phone's `localhost` to this PC over the cable; it opens the pairing page on the phone
+  with a one-time code. For this EmberDeck listens a second time, on `127.0.0.1` and the same port, whatever Windows
+  calls the network (no firewall rule is needed for it), and starts the `adb` server on `127.0.0.1:5037` if none runs.
+  When the USB mode ends, the forwarding is removed, the listener stops and an `adb` server EmberDeck started is ended
+  (one of another tool keeps running). If no `adb` is found, switching it on loads Google's Platform-Tools into the
+  data folder (`tools\platform-tools`), checked and pinned by their SHA-256 checksums in `remote.json`. Device serial
+  numbers and models stay on this PC (they are shown in the settings, never logged or sent anywhere).
+- **Uninstalling:** the pairing data (`remote-devices.bin`, also a damaged copy set aside and an unfinished write) and
+  the whole folder of the downloaded Android tools (`tools`) are always removed; layouts only if you also choose to
+  delete the data. The firewall rule is removed as well; for an installation **Just for me** Windows asks for
+  permission first, and if you decline, a message says that the rule stays and where to remove it.
 
 ## Update check
 

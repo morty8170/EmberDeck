@@ -109,6 +109,34 @@ describe("socket link", () => {
     expect(link.get()).toMatchObject({ state: "open", attemptsFailed: 0 });
   });
 
+  it("does not count the check after the lock screen as a failed attempt, and knows since when the link is away", async () => {
+    // Finding B-1: back in front, the transport checks the open link ("connecting"); a check that fails used to count as
+    // a failed attempt, so "PC schläft oder ist aus" came after every unlock.
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("document", {
+      visibilityState: "visible",
+      addEventListener: (name: string, fn: () => void) => { if (name === "visibilitychange") listeners.add(fn); },
+      removeEventListener: (_name: string, fn: () => void) => { listeners.delete(fn); },
+    });
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    let time = 1_000;
+    const link = createSocketLink({ ...options, now: () => time });
+    expect(link.get().awaySince).toBe(1_000);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", secure: false, layout: null, appVersion: "9.9.9" });
+    expect(link.get()).toMatchObject({ state: "open", awaySince: null });
+    time = 5_000;
+    for (const fn of [...listeners]) fn(); // the phone is unlocked: the open link is checked
+    expect(link.get()).toMatchObject({ state: "connecting", awaySince: 5_000 });
+    vi.advanceTimersByTime(3000); // no answer: the check fails and the link is built again at once
+    expect(link.get()).toMatchObject({ state: "closed", attemptsFailed: 0, awaySince: 5_000 });
+    vi.advanceTimersByTime(1);
+    expect(link.get().state).toBe("connecting");
+    last().serverClose(1006); // a real attempt that fails counts
+    expect(link.get()).toMatchObject({ state: "closed", attemptsFailed: 1, awaySince: 5_000 });
+  });
+
   it("takes the tier and the secure link (USB) from ready, nothing it does not know", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const link = createSocketLink(options);

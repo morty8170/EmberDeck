@@ -24,14 +24,21 @@ export const customizedPages = (profile: Profile, layout: DeviceLayout): Page[] 
 /** The raster columns a device shows a layout in: its own, else the PC's setting (App.tsx does the same). */
 export const layoutColumns = (layout: Pick<DeviceLayout, "columns">, settingsColumns: 6 | 12): 6 | 12 => layout.columns ?? settingsColumns;
 
-/** Makes a layout custom with these pages; `seen`: the PC widgets not to offer as new. Pages with half cells get the fine
- * raster when the layout would be shown in the coarse one (its own columns or, without, the PC's `settingsColumns`), as
- * the setup does for templates. */
+/** Makes a layout custom with these pages; `seen`: the PC widgets not to offer as new. Its raster is written into it now
+ * (its own columns or, without, the PC's `settingsColumns`), so a later change of the PC's raster never leaves its own
+ * pages in a raster they were not made for; pages with half cells get the fine raster when that would be the coarse
+ * one, as the setup does for templates. */
 export function makeCustom(layout: DeviceLayout, pages: Page[], seen: string[], settingsColumns: 6 | 12) {
   layout.mode = "custom";
   layout.pages = structuredClone(pages);
   layout.seenPanelWidgets = [...seen];
-  if (layoutColumns(layout, settingsColumns) === 6 && notCoarse(pages).length) layout.columns = 12;
+  layout.columns = layoutColumns(layout, settingsColumns) === 6 && notCoarse(pages).length ? 12 : layoutColumns(layout, settingsColumns);
+}
+
+/** Before the PC's raster changes: an own layout without a raster of its own (made before it was kept with it) keeps the
+ * one it was shown in until now, so its pages are never judged by the new one. */
+export function keepOwnRasters(profile: Profile) {
+  for (const layout of profile.deviceLayouts ?? []) if (layout.mode === "custom" && layout.columns === undefined) layout.columns = profile.settings.columns;
 }
 
 /** The PC widgets offered once to an own layout ("Neu vom PC"): Start widgets it has not seen yet. An automatic layout
@@ -98,7 +105,9 @@ export function checkFrameLayout(profile: Profile, layoutId: string, pages: unkn
       const item = placed.get(widget.id) as (Widget & Geometry) | undefined;
       if (!item || item.kind !== widget.kind || !sameConfig(widget, item)) return null;
       if (![item.x, item.y, item.w, item.h].every((n) => typeof n === "number" && Number.isInteger(n))) return null;
-      if (coarse && (item.x % 2 !== 0 || item.w % 2 !== 0)) return null;
+      // The coarse raster's rule for what was moved or resized only: a card on a half cell from before (an own layout from
+      // before its raster was kept with it) stays editable around it.
+      if (coarse && (item.x !== widget.x || item.w !== widget.w) && (item.x % 2 !== 0 || item.w % 2 !== 0)) return null;
       const moved: Widget = { ...widget, x: item.x, y: item.y, w: item.w, h: item.h };
       if (item.portrait === undefined) delete moved.portrait;
       else if (validPlacement(item.portrait, widget)) moved.portrait = { x: item.portrait.x, y: item.portrait.y, w: item.portrait.w, h: item.portrait.h };

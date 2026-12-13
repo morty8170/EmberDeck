@@ -394,8 +394,9 @@ export interface RemoteUsbStatus {
   source: "chosen" | "emberdeck" | "androidSdk" | "installed" | "path" | null;
   /** Devices adb lists with their state (an emulator on this PC counts like the cable). "wireless": a transport through
    * the network (Wi-Fi debugging, an mDNS service) – listed, never forwarded, so it can never open a secure session
-   * ("Nur per USB-Kabel."). `model`: adb's model name, cleaned (the name suggested for the pairing). */
-  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null }[];
+   * ("Nur per USB-Kabel."). `model`: adb's model name, cleaned (the name suggested for the pairing). `reversed`:
+   * EmberDeck's adb reverse rule stands for exactly this device (only then is the pairing page opened on it). */
+  devices: { serial: string; state: "device" | "unauthorized" | "offline" | "wireless"; model?: string | null; reversed?: boolean }[];
   /** At least one device reaches EmberDeck (adb reverse holds). */
   reverse: boolean;
   /** The download of Google's platform-tools: running (bytes so far / in all), failed with its reason ("offline",

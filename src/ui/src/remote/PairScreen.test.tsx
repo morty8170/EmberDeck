@@ -94,6 +94,22 @@ describe("pairing screen", () => {
     expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
   });
 
+  it("never spins forever while pairing: says why the PC does not answer, or asks for a reload after an update", async () => {
+    // Finding B-8.
+    await show(fakeLink({ pairing: true, state: "connecting", attemptsFailed: 0 }), null);
+    expect(document.body.textContent).toContain("Verbinde mit dem PC …");
+    expect(queryByRole("alert")).toBeNull();
+    cleanup();
+    await show(fakeLink({ pairing: true, state: "closed", attemptsFailed: 1 }), null);
+    expect(queryByRole("alert")?.textContent).toBe("Der PC antwortet gerade nicht. Ist er wach, läuft EmberDeck dort und ist das Koppeln noch geöffnet?");
+    expect(getByRole("button", "Abbrechen")).toBeTruthy();
+    cleanup();
+    await show(fakeLink({ pairing: true, state: "outdated" }), null);
+    expect(queryByRole("alert")?.textContent).toBe("EmberDeck auf dem PC wurde aktualisiert. Bitte diese Seite neu laden und dann koppeln.");
+    expect(getByRole("button", "Neu laden")).toBeTruthy();
+    expect(document.querySelector(".spin")).toBeNull();
+  });
+
   it("says when the PC no longer knows this device", async () => {
     await show(fakeLink({ problem: "removed" }), null);
     expect(queryByRole("alert")?.textContent).toBe("Gerät wurde entfernt – neu koppeln");

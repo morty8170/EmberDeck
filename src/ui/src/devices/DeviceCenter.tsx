@@ -68,18 +68,21 @@ function SizeChooser({ value, reported, onChange }: { value: SizeChoice; reporte
   const radios = useRadioGroup(options, value);
   const name = (size: SizeChoice) => size === "device" ? t("wie Gerät") : deviceSizeLabel(size);
   const listId = useId();
+  // The list goes (a size chosen, Escape): the focus goes back to the button that opened it.
+  const opener = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); opener.current?.focus({ preventScroll: true }); };
   return <div className="device-size-chooser">
-    <button className="secondary-button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+    <button ref={opener} className="secondary-button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
       <Maximize2 size={18} aria-hidden="true" />{t("Größe: {size}", { size: name(value) })}</button>
     {open && <div id={listId} className="device-size-list" role="radiogroup" aria-label={t("Größe")} onKeyDown={(event) => {
-      if (event.key === "Escape") { event.stopPropagation(); setOpen(false); return; }
+      if (event.key === "Escape") { event.stopPropagation(); close(); return; }
       radios.onKeyDown(event);
     }}>
       {options.map((size, index) => {
         const shown = size === "device" ? reported! : deviceSizes[size];
         return <button key={size} role="radio" aria-checked={size === value} tabIndex={radios.tabIndex(index)} className={size === value ? "active" : ""}
           aria-label={`${name(size)}, ${shown.width} × ${shown.height}`}
-          onClick={() => { onChange(size); setOpen(false); }}>{name(size)}<small>{`${shown.width} × ${shown.height}`}</small></button>;
+          onClick={() => { onChange(size); close(); }}>{name(size)}<small>{`${shown.width} × ${shown.height}`}</small></button>;
       })}
     </div>}
   </div>;
@@ -164,6 +167,7 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
       <button className="secondary-button" onClick={() => void remote.read()}>{t("Erneut lesen")}</button></div>
     : <p className="device-bar-note">{t("Der Stand von Handy & Tablet wird gelesen …")}</p>;
   const paused = !!status && (status.usage === "panel" || !status.enabled);
+  const identifyWhy = useId();
   return <section ref={root} className="device-center" aria-label={t("Geräte & Layouts")} tabIndex={-1}>
     <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={choose} paused={paused} note={note}
       hint={status && <CenterHints status={status} />} />
@@ -184,10 +188,13 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
             onChange={(next) => setView({ ...current, size: next })} />
           {device && <button className="secondary-button" disabled={!device.connected || paused}
             title={device.connected && !paused ? undefined : t("Nur wenn das Gerät verbunden ist.")}
+            aria-describedby={device.connected && !paused ? undefined : identifyWhy}
             onClick={() => void run("remote.device.identify", { id: device.id }).then((done) => {
               if (done) toast(t("„{name}“ zeigt jetzt 5 Sekunden lang seinen Namen.", { name: device.name }));
             })}>
             <Radar size={18} aria-hidden="true" />{t("Identifizieren")}</button>}
+          {/* Why it is off, for screen readers too (a title alone is read by few). */}
+          {device && !(device.connected && !paused) && <span id={identifyWhy} className="sr-only">{t("Nur wenn das Gerät verbunden ist.")}</span>}
           <span className="device-preview-size" aria-hidden="true">{`${shown.width} × ${shown.height}`}</span>
         </div>
       </div>

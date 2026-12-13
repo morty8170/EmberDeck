@@ -429,6 +429,9 @@ export interface Onboarding {
   devicePreset?: string;
   /** Opened again from Hilfe & Info: the current profile is saved as a profile slot before anything is replaced. */
   rerun?: boolean;
+  /** A re-run: the PC's usage, remote access and hidden start from before it, so "Abbrechen" gives them back – also after
+   *  a restart in the middle. Only the setup's own memory: removed when the setup ends (the PC keeps them in remote.json). */
+  rerunBefore?: { usage: Usage; enabled: boolean; startHidden?: boolean };
   /** Re-run: the chosen preset replaces the Start pages or is added as new pages. */
   apply?: "replace" | "add";
   interests?: Interest[];

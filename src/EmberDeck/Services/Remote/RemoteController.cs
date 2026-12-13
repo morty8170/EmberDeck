@@ -220,8 +220,9 @@ public sealed class RemoteController : IDisposable
     {
         _halted = true;
         _network.Watch(false);
-        await StopServer(reason, RemoteReasons.Off).ConfigureAwait(false);
+        // The USB mode first: adb's rules must be gone before EmberDeck ends (the close waits only a moment for this turn).
         await StopUsb(reason).ConfigureAwait(false);
+        await StopServer(reason, RemoteReasons.Off).ConfigureAwait(false);
         Raise();
     });
 
@@ -471,7 +472,8 @@ public sealed class RemoteController : IDisposable
         var loopback = _server?.LoopbackBinding;
         if (_server is null || loopback is null || bridge is not { Running: true })
             throw new InvalidOperationException("Per USB ist gerade nichts bereit. Den Grund zeigt der Abschnitt „Per USB (Android)“.");
-        var device = bridge.Status.Devices.FirstOrDefault(d => d.Serial == serial && d.State == "device")
+        // Ready and forwarded: EmberDeck's own rule stands for exactly this device (else its localhost may be another app's).
+        var device = bridge.Status.Devices.FirstOrDefault(d => d.Serial == serial && d.State == "device" && d.Reversed)
             ?? throw new InvalidOperationException("Dieses Gerät ist gerade nicht per USB bereit.");
         var offer = _server.Pairing.Start(_now(), cable: true, cableName: device.Model);
         lock (_gate)
@@ -548,21 +550,28 @@ public sealed class RemoteController : IDisposable
         Raise();
     }
 
-    /// <summary>Stops the USB mode: the loopback listener first (its devices get bye over the cable), then adb (its rules
-    /// go). The pairing window ends when the LAN listener does not run either. Inside a turn.</summary>
+    /// <summary>Stops the USB mode: its devices get bye over the cable first (the listener still holds the port), then adb's
+    /// rules go, and only then the loopback listener releases the port – so no rule ever points at a free port another
+    /// program could take. The pairing window ends when the LAN listener does not run either. Inside a turn.</summary>
     private async Task StopUsb(string bye)
     {
-        if (_server?.LoopbackBinding != null)
+        var loopback = _server?.LoopbackBinding != null;
+        if (loopback)
         {
-            if (!_server.Listening)
+            if (!_server!.Listening)
             {
                 _server.Pairing.Cancel();
                 lock (_gate) _offer = null;
             }
-            try { await _server.StopLoopbackAsync(bye).ConfigureAwait(false); }
+            try { await _server.ByeLoopbackAsync(bye).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-usb-stop", ex); }
         }
         await StopBridge().ConfigureAwait(false);
+        if (loopback)
+        {
+            try { await _server!.StopLoopbackAsync(bye).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-usb-stop", ex); }
+        }
     }
 
     private async Task StopBridge()

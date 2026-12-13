@@ -424,6 +424,11 @@ export interface DeviceTransportOptions extends SocketOptions {
 
 /** After a switch to HTTP the socket is tried once more in the background after this long. */
 export const SOCKET_PROBE_MS = 60_000;
+/** A socket session that ends within this time after it opened counts like a failed connect (sockets that open and drop
+ * again at once never reach FAILED_CONNECTS otherwise); a session that held starts the count afresh. */
+export const SHORT_SESSION_MS = 10_000;
+/** Calls that wait for a link at most (the oldest goes first; the bridge rejects it on its own timeout anyway). */
+export const MAX_QUEUED = 64;
 /** A transport that was replaced still delivers the answers to calls it carried, at most this long. */
 const DRAIN_MS = 20_000;
 const LINK_LOST = msg("Verbindung zum PC getrennt.");
@@ -448,8 +453,8 @@ function answerId(data: unknown): string | null {
 /**
  * The transport of the phone page (remoteLink.ts): the WebSocket (socketTransport), with HTTP (httpTransport) as the
  * workaround for Safari's stuck sockets, not as a lasting mode. The page sees one link (`kind`: which one carries it):
- * - Socket in charge: after FAILED_CONNECTS failed connects in a row or more than CONNECT_LIMIT_MS CONNECTING, HTTP is
- *   tried beside it. Only an HTTP link that opens takes over; when HTTP does not reach the PC either, the PC is simply
+ * - Socket in charge: after FAILED_CONNECTS failed connects in a row (a session that ended within SHORT_SESSION_MS
+ *   counts as one) or more than CONNECT_LIMIT_MS CONNECTING, HTTP is tried beside it. Only an HTTP link that opens takes over; when HTTP does not reach the PC either, the PC is simply
  *   away and the socket keeps trying. Pairing never leaves the socket (HTTP cannot pair).
  * - HTTP in charge: SOCKET_PROBE_MS after the switch, and on every return to the front, one socket attempt runs beside
  *   the open HTTP link. A socket that opens takes over; one that fails or hangs in CONNECTING (the Safari symptom) is
@@ -480,6 +485,8 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
   /** Failed socket connects in a row; HTTP tries that found no PC either (each waits longer for the next). */
   let failures = 0, misses = 0;
   let connecting = false;
+  /** When the socket in charge opened its session (0: none open). */
+  let openedAt = 0;
   /** The socket was tried while on HTTP and did not open: no further try until the next return to the front. */
   let socketTried = false;
   let closed = false;
@@ -631,17 +638,21 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     setState(s);
   }
 
-  /** Socket in charge: counts failed connects and times CONNECTING; then HTTP is tried beside it. */
+  /** Socket in charge: counts failed connects and sessions that ended soon after they opened, and times CONNECTING; then
+   * HTTP is tried beside it. The check of an open link ("connecting" from "open") keeps its session's start. */
   function watchSocket(s: TransportState) {
     clearTimeout(connectTimer);
     if (s === "connecting") { connecting = true; armHttpTry(); return; }
-    if (s === "open") { failures = 0; misses = 0; connecting = false; drop(candidate); return; }
-    if (s === "closed" && connecting) {
-      connecting = false;
+    if (s === "open") { if (!openedAt) openedAt = Date.now(); misses = 0; connecting = false; drop(candidate); return; }
+    const lasted = openedAt ? Date.now() - openedAt : -1;
+    openedAt = 0;
+    if (lasted >= SHORT_SESSION_MS) failures = 0;
+    const failed = s === "closed" && (connecting || (lasted >= 0 && lasted < SHORT_SESSION_MS));
+    connecting = false;
+    if (failed) {
       if (++failures >= FAILED_CONNECTS) tryHttp();
       return;
     }
-    connecting = false;
     if (down(s)) drop(candidate);
   }
 
@@ -694,6 +705,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     clearTimeout(candidateTimer); clearTimeout(connectTimer); clearTimeout(probeTimer);
     primary = slot;
     failures = 0; misses = 0; connecting = false;
+    openedAt = slot.kind === "socket" ? Date.now() : 0;
     if (slot.kind === "http") socketTried = false;
     if (old) retire(old);
     setState("open");
@@ -725,7 +737,7 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     for (const slot of [primary, candidate, ...draining]) if (slot) closeSlot(slot);
     primary = candidate = null;
     queue = [];
-    failures = 0; misses = 0; connecting = false; socketTried = false;
+    failures = 0; misses = 0; connecting = false; socketTried = false; openedAt = 0;
   }
 
   listen();
@@ -735,7 +747,14 @@ export function createDeviceTransport(url: string, initial: SocketCredentials, o
     get kind() { return primary?.kind ?? "socket"; },
     send(r) {
       if (state === "open" && primary) sendOver(primary, r);
-      else if (!closed && credentials) queue.push({ r, until: givesUpAt(r) }); // goes out over the next link that opens; the bridge rejects it if the link goes down first
+      else if (!closed && credentials) {
+        // Goes out over the next link that opens; the bridge rejects it if the link goes down first. What the bridge
+        // gave up on meanwhile goes now, and the queue never grows past MAX_QUEUED (the oldest goes first).
+        const now = Date.now();
+        queue = queue.filter((w) => w.until > now);
+        if (queue.length >= MAX_QUEUED) queue.shift();
+        queue.push({ r, until: givesUpAt(r) });
+      }
     },
     onMessage(handler) { messageHandler = handler; },
     ready: () => credentials !== null,

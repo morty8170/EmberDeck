@@ -16,6 +16,7 @@ import { blockLocalWrites } from "./localWrites";
 import { notOnPhone } from "./notOnPhone";
 import { setTransport } from "./transport";
 import { currentDevice } from "./remote/device";
+import { handleLoadFailure } from "./remote/loadFailure";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
 import { socketUrl, takePairSecret } from "./remote/pairing";
 import type { PreviewEditing } from "./remote/previewEdit";
@@ -42,5 +43,12 @@ if (link && role !== "inert") {
   setTransport(link.transport, role);
   const chosen = link;
   void Promise.all([import("./remote/RemoteApp"), editing])
-    .then(([{ startRemote }, edits]) => startRemote(document.getElementById("root")!, chosen, pairSecret, edits));
+    .then(([{ startRemote }, edits]) => startRemote(document.getElementById("root")!, chosen, pairSecret, edits))
+    // The interface's file did not load: reload once for the current files, never in a loop (remote/loadFailure.ts).
+    .catch((error: unknown) => {
+      if (typeof reportError === "function") reportError(error);
+      let storage: Storage | undefined;
+      try { storage = sessionStorage; } catch { storage = undefined; }
+      handleLoadFailure({ root: document.getElementById("root"), storage, reload: () => location.reload(), language: navigator.language ?? "", now: Date.now() });
+    });
 }

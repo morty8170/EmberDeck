@@ -24,7 +24,7 @@ import { cablePage } from "./pairing";
 import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
-import { Standby, type StandbySettings } from "./Standby";
+import { cleanStandby, Standby, type StandbySettings } from "./Standby";
 import { RemoteLinkContext, useLinkState } from "./useLink";
 
 /** Mounts the interface (remoteMain.tsx, after the transport is chosen). `editing`: in the device centre's preview only,
@@ -77,8 +77,9 @@ const standbyKey = () => { try { return `emberdeck.remote.standby.${location.ori
 /** The standby settings of the device's layout; while the profile is not there (the PC asleep at start) the ones it had
  * last time on this device, so a phone at night does not stay bright and still. */
 function useStandbySettings(ready: boolean, current: StandbySettings | undefined): StandbySettings | undefined {
+  // Checked field by field: the stored value is this device's own and could be anything (saverMinutes 1 to 720).
   const [stored] = useState<StandbySettings | undefined>(() => {
-    try { const v = JSON.parse(localStorage.getItem(standbyKey()) ?? "null") as StandbySettings | null; return v && typeof v === "object" ? v : undefined; }
+    try { return cleanStandby(JSON.parse(localStorage.getItem(standbyKey()) ?? "null")); }
     catch { return undefined; }
   });
   const text = ready ? JSON.stringify(current ?? null) : null;
@@ -87,7 +88,7 @@ function useStandbySettings(ready: boolean, current: StandbySettings | undefined
     try { if (text === "null") localStorage.removeItem(standbyKey()); else localStorage.setItem(standbyKey(), text); }
     catch { /* storage unavailable: the defaults apply until the PC answers */ }
   }, [text]);
-  return ready ? current : stored;
+  return ready ? cleanStandby(current) : stored;
 }
 
 function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: DeviceInfo; editing?: PreviewEditing }) {
@@ -107,6 +108,8 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   }, []);
   const closeSheet = useCallback(() => { setSheet(false); opener.current?.focus?.({ preventScroll: true }); }, []);
   const hold = useRimHold(openSheet);
+  // A connection card covers the dashboard: nothing under it can be reached (keyboard, screen reader) meanwhile.
+  const [covered, setCovered] = useState(false);
   // A link that was there and is being checked or rebuilt: the data shown is old (ConnectionState says "Verbinde …").
   const stale = phone && !!state?.everOpen && state.state !== "open";
   // The device centre edits an own layout in its preview: the grid takes moves and sends them there (previewEdit.ts).
@@ -116,11 +119,11 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
     {/* No screen saver in the preview: the device center shows it live. */}
     <Standby settings={standby} enabled={phone}>
       {phone && <button className="remote-sheet-open" onClick={openSheet}>{t("Dieses Gerät")}</button>}
-      <div className="remote-hold" data-stale={stale || undefined} {...(previewEdit?.on ? {} : hold)}>
+      <div className="remote-hold" data-stale={stale || undefined} inert={(phone && covered) || undefined} {...(previewEdit?.on ? {} : hold)}>
         <App previewEdit={previewEdit} sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
       </div>
-      {phone && <ConnectionState />}
+      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;

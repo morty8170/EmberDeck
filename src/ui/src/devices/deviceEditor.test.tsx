@@ -257,7 +257,11 @@ describe("editing a device layout in the preview", () => {
     await click(getByRole("button", "Layout übernehmen von …", shown));
     const list = getByRole("group", "Layout übernehmen von", shown);
     expect(allByRole("button", list).map(nameOf)).toEqual(["Anderes Layout, Angepasst"]);
+    // The list goes: the focus goes back to its button (finding C1-9; watched, the centre renders outside the document).
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
     await click(getByRole("button", /^Anderes Layout/, list));
+    expect(focused.mock.contexts).toContain(getByRole("button", "Layout übernehmen von …", shown));
+    focused.mockRestore();
     const copied = layoutOf("dl-custom");
     expect(copied.pages!.map((page) => page.name)).toEqual(["Küche", "Musik"]);
     expect(copied.pages!.map((page) => page.widgets.map((w) => w.kind))).toEqual([["weather"], ["timer"]]);

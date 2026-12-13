@@ -377,8 +377,9 @@ tablet** or **Both**; the change takes effect at once and says what happens.
 
 - **Phone and tablet (optional):** **Settings → Phone & tablet** (**Handy & Tablet**) turns on a local server in your
   home network so that an iPhone, iPad or Android device can show the dashboard: switch, status with its reason,
-  address, **Pair device** (**Gerät koppeln**), paired devices, firewall rule, starting hidden and, folded away, port and
-  network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the device centre with the live
+  address, **Pair device** (**Gerät koppeln**), paired devices, firewall rule, **Over USB (Android)** (**Per USB
+  (Android)**, an Android device on a USB cable instead of the Wi-Fi, see
+  [Android over USB](phone-and-tablet.md#android-over-usb)), starting hidden and, folded away, port and network adapter. **Open devices & layouts** (**Geräte & Layouts öffnen**) opens the device centre with the live
   preview of each device, its layout (automatic like the PC, with widgets hidden per device, or its own pages edited in
   the preview), its rights and data areas. It is off by default, the Wi-Fi connection is not encrypted, and a new
   device may only look. Pairing, the device centre, rights and limits: [Phone and tablet display](phone-and-tablet.md).
@@ -526,7 +527,7 @@ The sections are grouped under five headings:
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
 | Dashboard | Shortcuts | Programs, folders, websites, scripts |
 | System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
-| System | Phone & tablet | Optional, off by default: on/off, status with its reason, address, pairing, paired devices, device centre, firewall rule, start hidden, port and network adapter (under **Advanced**) ([guide](phone-and-tablet.md)) |
+| System | Phone & tablet | Optional, off by default: on/off, status with its reason, address, pairing, paired devices, device centre, firewall rule, **Over USB (Android)** (**Per USB (Android)**, [guide](phone-and-tablet.md#android-over-usb)), start hidden, port and network adapter (under **Advanced**) ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services |

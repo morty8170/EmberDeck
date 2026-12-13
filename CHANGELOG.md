@@ -14,15 +14,24 @@ behaviour; a patch version (0.x.y) only fixes things.
   a Windows Firewall rule (**EmberDeck Remote Display**) limited to the local subnet; when the PC's address changes, the
   server moves to the new one and says that paired devices need pairing again. Pairing uses a QR code (or a short code
   for the iPhone's Home Screen app) and a comparison code that you confirm in a Windows dialog on the PC. A new device
-  may only look (**View only**, *Nur ansehen*); **Control** (*Bedienen*) is granted per device. Data areas per device:
-  calendar, notes, photos, notifications and the Discord voice channel are off by default, and a widget of an area that
-  is off says so instead of showing empty values. If Safari leaves the live connection hanging, the page switches to a
-  slower HTTP connection by itself. The Wi-Fi connection is not encrypted, and the feature has not been tried on real
-  phones and tablets yet. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits.
+  may only look (**View only**, *Nur ansehen*); **Control** (*Bedienen*), granted per device, allows music, volume,
+  the audio device, the sleep timer and Home Assistant lights, switches, input switches, fans, covers and media players
+  (scripts and scenes only with **Home Assistant scripts**, *Home-Assistant-Skripte*). The PC's own controls (lock,
+  screens off, power, brightness, OLED protection, do not disturb) and thermostats are never operated from a device.
+  Data areas per device: calendar, notes, photos, notifications and the Discord voice channel are off by default, and
+  a widget of an area that is off says so instead of showing empty values. If Safari leaves the live connection
+  hanging, the page switches to a slower HTTP connection by itself. Links in widgets open in the phone's own browser;
+  nothing is set up on a device (empty widgets say **Set up on the PC.**, *Am PC einrichten.*). The Wi-Fi connection
+  is not encrypted, and the feature has not been tried on real phones and tablets yet. See
+  [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits.
 - **The setup asks how you want to use EmberDeck:** **Second screen** (*Zweiter Bildschirm*), **Phone & tablet**
   (*Handy & Tablet*) or **Both** (*Beides*), in the installer and as the first step of the first-run setup; for all
-  users, the installer also creates the firewall rule if you choose a phone or tablet. The first-run setup has matching
-  steps (network check, pairing, preview in a device frame, keeping the screen awake).
+  users, the installer also creates the firewall rule if you choose a phone or tablet. The page says that the choice
+  can be changed any time under **Settings → Display & devices**, and every way through the installer, also past a
+  Smart App Control notice, shows it on a new installation. The first-run setup has matching steps (network check,
+  pairing, preview in a device frame, keeping the screen awake). Uninstalling always removes the pairing data and the
+  downloaded Android tools, and the firewall rule (for **Just for me** after a Windows prompt; if you decline, a message
+  says that it stays and where to remove it).
 - **Existing users decide for themselves:** after the update, a card **New: EmberDeck on a phone or tablet** (*Neu:
   EmberDeck auf Handy oder Tablet*) explains the feature until you answer it; nothing switches on by itself.
   **Set up** (*Einrichten*) runs only the phone and tablet steps of the setup (your profile is saved first, **Cancel**

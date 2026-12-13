@@ -13,6 +13,9 @@ public interface IRemoteServer
     RemoteBinding? Binding { get; }
     /// <summary>The USB mode's second listener on 127.0.0.1 of <paramref name="port"/>, beside the LAN listener or alone.</summary>
     Task<RemoteStartResult> StartLoopbackAsync(int port);
+    /// <summary>Sends every session of the loopback listener <c>bye</c> with <paramref name="reason"/> and closes them; the
+    /// listener keeps its port (the USB mode removes adb's rules before <see cref="StopLoopbackAsync"/> releases it).</summary>
+    Task ByeLoopbackAsync(string reason);
     /// <summary>Stops the loopback listener like <see cref="StopAsync"/> stops the LAN listener.</summary>
     Task StopLoopbackAsync(string reason);
     /// <summary>The loopback listener's address and port; null while it does not run.</summary>
@@ -60,6 +63,7 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
     public bool Listening => Built?.Listening == true;
     public RemoteBinding? Binding => Built?.Binding;
     public Task<RemoteStartResult> StartLoopbackAsync(int port) => Server.StartLoopbackAsync(port);
+    public Task ByeLoopbackAsync(string reason) => Built?.ByeLoopbackAsync(reason) ?? Task.CompletedTask;
     public Task StopLoopbackAsync(string reason) => Built?.StopLoopbackAsync(reason) ?? Task.CompletedTask;
     public RemoteBinding? LoopbackBinding => Built?.LoopbackBinding;
     public RemotePairing Pairing => Server.Pairing;

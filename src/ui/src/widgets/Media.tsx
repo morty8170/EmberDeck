@@ -11,6 +11,7 @@ import { PlaybackTimes, usePlaybackPosition } from "../playbackTime";
 import type { Media, Widget } from "../types";
 import type { MediaAction } from "../commands";
 import { t } from "../i18n";
+import { hostRole } from "../transport";
 import { Slider } from "./Basics";
 import { WeatherWidget } from "./Weather";
 
@@ -64,7 +65,8 @@ export function MediaWidget({ expanded = false, widget, size }: { expanded?: boo
     </div>;
   if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>
     <strong>{t("Keine Wiedergabe")}</strong>{mediaError ? <span>{t(mediaError)}</span>
-      : widget && !widget.config.idleWeather && <>
+      // Switching the weather side on changes the profile: only at the PC, never on a phone, tablet or in the preview.
+      : widget && !widget.config.idleWeather && hostRole() === "panel" && <>
         <span>{t("Diese Karte kann das Wetter zeigen, solange keine Musik läuft.")}</span>
         <button className="secondary-button media-weather-on" onClick={() => {
           if (!profile.settings.weather.enabled) { window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "weather" })); return; }

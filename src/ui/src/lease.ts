@@ -8,6 +8,8 @@ export interface Lease {
   release(): void;
   /** Hidden page: the reader is switched off until the page shows again (and only then if it is still in use). */
   setVisible(visible: boolean): void;
+  /** Renews at once when in use (a phone's new session on the PC knows none of the readers yet). */
+  renewNow(): void;
 }
 
 export function createLease(send: (enabled: boolean) => void, renewMs: number, releaseMs: number, available: () => boolean = () => true, visible = true): Lease {
@@ -44,6 +46,7 @@ export function createLease(send: (enabled: boolean) => void, renewMs: number, r
       if (!next) { if (releasing !== undefined) { clearTimeout(releasing); releasing = undefined; } stop(); }
       else if (users > 0) start();
     },
+    renewNow() { if (renew !== undefined) send(true); },
   };
 }
 

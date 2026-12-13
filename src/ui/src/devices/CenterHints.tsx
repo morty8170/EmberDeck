@@ -14,10 +14,14 @@ export function CenterHints({ status }: { status: RemoteStatus }) {
   const line = remoteStatusLine(status);
   // Switched off or EmberDeck on the second screen only: the devices wait, nothing of them is lost.
   const paused = (status.usage === "panel" || !status.enabled) && status.devices.length > 0;
+  // Only the Wi-Fi does not reach the PC: a device on the USB cable goes on working (its own listener runs).
+  const cable = !paused && status.usb.listening;
+  const text = paused ? `${line.text} ${t("Gekoppelte Geräte sind pausiert und bleiben gekoppelt.")}`
+    : cable ? `${line.text} ${t("Per USB-Kabel verbundene Geräte funktionieren weiter.")}` : line.text;
   return <div className="device-hints">
     {!status.listening && <div className={`device-hint ${line.tone}`} role="status">
       <span className="device-hint-dot" aria-hidden="true" />
-      <span className="device-hint-text">{paused ? `${line.text} ${t("Gekoppelte Geräte sind pausiert und bleiben gekoppelt.")}` : line.text}</span>
+      <span className="device-hint-text">{text}</span>
       <button className="secondary-button" onClick={() => openSettingsTab("remote")}>{t("Handy & Tablet öffnen")}</button>
     </div>}
     {changed && <div className="device-hint warn" role="note">

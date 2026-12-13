@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { BookOpen, Minus, Plus, Radio, type LucideIcon } from "lucide-react";
 import { t } from "../i18n";
+import { hostRole } from "../transport";
 
 export function Empty({
   icon: Icon = Radio,
@@ -18,16 +19,19 @@ export function Empty({
   actionLabel?: string;
   actionIcon?: LucideIcon;
 }) {
+  // A phone, a tablet or the preview sets nothing up (decision A6): the action belongs to the PC, the device says where.
+  const device = hostRole() !== "panel";
   return (
     <div className="empty-state">
       <Icon size={30} strokeWidth={1.4} />
       <strong>{title}</strong>
       {detail && <span>{detail}</span>}
-      {action && (
+      {action && !device && (
         <button className="primary-button setup-cta" onClick={action}>
           <ActionIcon size={18} />{actionLabel ?? t("Anleitung und Einrichtung")}
         </button>
       )}
+      {action && device && <small className="empty-state-pc">{t("Am PC einrichten.")}</small>}
     </div>
   );
 }
