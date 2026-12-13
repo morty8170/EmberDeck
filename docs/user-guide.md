@@ -369,13 +369,14 @@ opens them.
 
 **Settings → Display & devices** (**Anzeige & Geräte**, formerly *Windows & monitor*) chooses the screen, full
 screen, autostart, the hardware brightness of the panel (DDC/CI, also per view) and whether the Windows taskbar is
-hidden on the panel. It also has **EmberDeck zeigen auf** (*Show EmberDeck on*): **Zweiter Bildschirm** (*second
-screen*), **Handy & Tablet** (*phone and tablet*) or **Beides** (*both*).
+hidden on the panel. At its top, **Show EmberDeck on** (**EmberDeck zeigen auf**) picks **Second screen**, **Phone &
+tablet** or **Both**; the change takes effect at once and says what happens.
 
-- **Phone and tablet (optional):** **Settings → Phone & tablet** turns on a local server in your home network so that an
-  iPhone, iPad or Android device can show the dashboard, and manages the paired devices. It is off by default, the Wi-Fi
-  connection is not encrypted, and a new device may only look. Pairing, the device centre with its live preview,
-  rights and limits: [Phone and tablet display](phone-and-tablet.md).
+- **Phone and tablet (optional):** **Settings → Phone & tablet** (**Handy & Tablet**) turns on a local server in your
+  home network so that an iPhone, iPad or Android device can show the dashboard: switch, status with its reason,
+  address, pairing, paired devices and firewall rule. It is off by default, the Wi-Fi connection is not encrypted, and
+  a new device may only look. Pairing, the device centre with its live preview, rights and limits:
+  [Phone and tablet display](phone-and-tablet.md).
 
 - **Panel brightness per view:** **Settings → Fixed pages → Panel brightness per view** (**Feste Seiten →
   Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such
@@ -516,8 +517,8 @@ The sections are grouped under five headings:
 | Dashboard | Fixed pages | What the Gaming, Media, Discord and Standby views show |
 | Dashboard | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
 | Dashboard | Shortcuts | Programs, folders, websites, scripts |
-| System | Display & devices | Show EmberDeck on a second screen, phone and tablet or both; screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
-| System | Phone & tablet | Optional local server for phones and tablets: on/off and state, paired devices, pairing, device centre, firewall rule ([guide](phone-and-tablet.md)) |
+| System | Display & devices | Where EmberDeck shows (second screen, phone & tablet, or both), screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
+| System | Phone & tablet | Optional, off by default: on/off, status with its reason, address, pairing, paired devices, device centre, firewall rule, start hidden, port and network adapter (under **Advanced**) ([guide](phone-and-tablet.md)) |
 | System | Hotkeys | Global key combinations |
 | System | Automatic modes | When which view appears; [audio profiles](#audio-profiles) (the same list as in the mixer) |
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services |

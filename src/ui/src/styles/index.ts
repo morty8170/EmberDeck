@@ -1,7 +1,7 @@
 // The app's global stylesheets in cascade order. Later files override earlier rules of the same specificity, so the
 // order is part of the design: the parts of the former single stylesheet (base … additions) keep the order in which
-// their rules grew, followed by theme decoration, splash, media page, feature widgets, "Problem melden" and the device
-// center's live preview. Every literal colour in these
+// their rules grew, followed by theme decoration, splash, media page, feature widgets, "Problem melden", the device
+// center's live preview and the "Handy & Tablet" settings. Every literal colour in these
 // files follows the active theme through the build step (themableColors.ts; themefx.css opts out). Tests read the
 // files in this order (src/test/styles.ts).
 import "./base.css";
@@ -34,3 +34,4 @@ import "./nowplaying.css";
 import "./features.css";
 import "./report.css";
 import "./preview.css";
+import "./remote-settings.css";

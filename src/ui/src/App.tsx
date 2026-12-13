@@ -39,7 +39,7 @@ import { useThemeVars } from "./shell/useThemeVars";
 import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyShift } from "./shell/display";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
-import { useNotificationPopup, useRequestQueue } from "./shell/useHostEvents";
+import { useNotificationPopup, useRemoteOpen, useRequestQueue } from "./shell/useHostEvents";
 import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
@@ -167,6 +167,8 @@ export default function App() {
     busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice, free: calm && !updates.autoUpdate && !updates.updateNotice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
+  // The notification area's "Handy & Tablet" entries: pairing, device centre or the settings area (shell/useHostEvents.ts).
+  useRemoteOpen(openSettings);
   // An option of one card chosen in the settings search: that card's settings on the Start pages. Its page comes into
   // view when Start is shown; from another view EmberDeck switches to Start first.
   useWidgetSettingsRequest((id, focus) => {
@@ -187,6 +189,8 @@ export default function App() {
     if (action === "settings-integrations") { setEditing(false); openSettings("integrations"); }
     if (action === "settings-automation") { setEditing(false); openSettings("automation"); }
     if (action === "settings-layouts") { setEditing(false); openSettings("layouts"); }
+    if (action === "settings-display") { setEditing(false); openSettings("display"); }
+    if (action === "settings-remote") { setEditing(false); openSettings("remote"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
     if (action === "views") setPanel("views");
     if (action === "mixer") { setEditing(false); setSettingsTab(""); setAudioFrom(null); setPanel("audio"); }

@@ -208,7 +208,7 @@ Windows setting (EmberDeck applies it again when it starts).
 Since 0.21.0 EmberDeck runs from the notification area next to the clock instead of the taskbar. Windows may put new
 icons under **Show hidden icons** (the small arrow); drag the EmberDeck icon next to the clock to keep it visible.
 Click it to show or hide the deck. For a taskbar button as before, turn on **Also show in the taskbar**
-(**Auch in der Taskleiste anzeigen**) under **Settings → Display & devices**.
+(**Auch in der Taskleiste anzeigen**) under **Settings → Display & devices** (**Anzeige & Geräte**).
 
 ## Updating does not work
 
