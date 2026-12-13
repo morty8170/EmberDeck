@@ -73,6 +73,12 @@ public sealed class AudioSpectrum : IDisposable
     /// <summary>The holder is gone (session ended): its lease ends at once; the capture stops with the last one.</summary>
     public void Release(string holder) => Set(holder, false);
 
+    /// <summary>True while <paramref name="holder"/>'s lease runs: a phone or tablet gets the bands only then.</summary>
+    public bool Leased(string holder)
+    {
+        lock (_gate) return _leases.TryGetValue(holder, out var until) && until > _now();
+    }
+
     private bool LeasedLocked() { var now = _now(); return _leases.Values.Any(until => until > now); }
 
     private void StartLocked(string? device)

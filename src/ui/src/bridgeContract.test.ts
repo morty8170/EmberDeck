@@ -121,6 +121,27 @@ describe("bridge commands between interface and host", () => {
     expect(compareLists(sent, map.names)).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
   });
 
+  it("types exactly the device-only events the hub sends (commands.ts: RemoteEvents)", () => {
+    // RemoteHub/RemoteSession send them straight to the phones and tablets (SendEvent("name", …)), never through Emit:
+    // they need no host Emit, no Events entry and no caller in the panel.
+    const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
+    const remote = ["RemoteHub.cs", "RemoteSession.cs"].map((f) => readFileSync(join(remoteDir, f), "utf8")).join("\n");
+    const sent = [...new Set([...remote.matchAll(/\bSendEvent\("([A-Za-z.]+)"/g)].map((m) => m[1]))];
+    expect(sent).toContain("profile");
+    const map = mapEntries(commandsFile, "RemoteEvents");
+    expect(map.strays).toEqual([]);
+    expect(compareLists(sent, map.names)).toEqual({ missingInMap: [], notOnHost: [], duplicates: [] });
+    const events = mapEntries(commandsFile, "Events").names;
+    expect(map.names.filter((name) => events.includes(name))).toEqual([]);
+    expect(map.names.filter((name) => hostFile.includes(`Emit("${name}"`))).toEqual([]);
+    // Of the host's own events only allowlisted ones reach a device (RemoteHub.ForwardedEvents), never PC-only ones.
+    const forwarded = /ForwardedEvents\s*=\s*new\[\]\s*\{([^}]*)\}/.exec(remote)?.[1] ?? "";
+    const names = [...forwarded.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((name) => !events.includes(name))).toEqual([]);
+    expect(names.filter((name) => ["hotkey", "flush", "monitors", "requests", "notifications", "discordText"].includes(name))).toEqual([]);
+  });
+
   it("notices a missing, an extra and a doubled entry (the comparison itself)", () => {
     expect(compareLists(["init", "profile.save"], ["init"]).missingInMap).toEqual(["profile.save"]);
     expect(compareLists(["init"], ["init", "profile.sav"]).notOnHost).toEqual(["profile.sav"]);

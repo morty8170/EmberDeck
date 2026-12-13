@@ -69,12 +69,15 @@ public partial class MainWindow : Window
     private DateTimeOffset _lastAgentProbe;
     // What the interface sees and what goes out for it (snapshot, delta, patch).
     private readonly StatePublisher _publisher;
+    // Connected phones and tablets: the same stream, projected per device, and the profile on every save (RemoteHub).
+    private readonly Services.Remote.RemoteHub _remoteHub;
     // Commands from the interface: the allowlist (Commands) and its checks.
     private readonly BridgeDispatcher _bridge;
     private JsonNode? _profile;
     public MainWindow(string[] args)
     {
-        _publisher = new(Emit); _bridge = new(Commands(), Respond);
+        _remoteHub = new(_demand, _spectrum, _network, _haInterest, () => _profile);
+        _publisher = new((name, data) => { Emit(name, data); FanOut(name, data); }); _bridge = new(Commands(), Respond);
         InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
         _media = new(_covers); _music = new(_covers);
@@ -91,7 +94,7 @@ public partial class MainWindow : Window
         AppControl.Recorded += () => _security.RunAsync().Forget("security-check");
         _media.Changed += () => Dispatcher.BeginInvoke(() => PushMediaAsync().Forget("media-push"));
         // Visualizer bands (~20/s) go straight to the dashboard as a small event, not into the snapshot.
-        _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => Emit("spectrum", bands));
+        _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => { Emit("spectrum", bands); _remoteHub.PublishEvent("spectrum", bands); });
         // Audio changes reported by Windows (volume keys, another default device, an app starting) go out at once; the
         // regular update then reads audio only every 30 s as a safety net (AudioService.Current).
         _audio.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) PushAudio(); });
