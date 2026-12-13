@@ -4,7 +4,13 @@
 
 1. Änderungen unter `## [Unreleased]` in `CHANGELOG.md` (Englisch) beschreiben, Kurzfassung für Menschen in
    `src/ui/src/onboarding/whatsNew.ts` (Deutsch), betroffene Anleitungen in `docs/` und die READMEs anpassen; bei
-   sichtbaren UI-Änderungen Bilder erneuern (`scripts/showcase/Update-Showcase.ps1 -Only <Szenen>`).
+   sichtbaren UI-Änderungen Bilder erneuern (`scripts/showcase/Update-Showcase.ps1 -Only <Szenen>`) und eine
+   Neuigkeiten-Tour für die neue Minor-Version anlegen (`src/ui/src/onboarding/newsTour.ts`, `tours["x.y.0"]`; eine
+   Patch-Version zeigt die Tour ihrer Minor-Version). `Prepare-Release.ps1` bricht vor jeder Änderung ab, wenn sich die
+   Oberfläche seit dem letzten Tag sichtbar geändert hat (Stylesheets, Komponenten, Dock-/Raster-/Layout-Code: ab 100
+   Zeilen oder 8 Dateien, dasselbe Maß wie die Empfehlung des vollen Test-Fit) und die Minor-Version keine Tour hat.
+   Bewusst ohne Tour: `-NoTour "<Begründung>"`; die Begründung steht danach in
+   `artifacts/release-notes/v<x.y.z>.no-tour.txt`.
 2. `powershell -File scripts/release/Prepare-Release.ps1 -Version <x.y.z>`: Version setzen, Changelog-Abschnitt
    anlegen, Release-Gate (Tests, Scanner, Installer, Artefaktprüfung, SBOM), Doku- und Medienprüfung, Release Notes
    nach `artifacts/release-notes/v<x.y.z>.md`. Pusht nichts.

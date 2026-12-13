@@ -122,6 +122,7 @@ powershell -File scripts/Test-Installer.ps1                # … installed, repa
   Push-Location src/ui; npx playwright test e2e/dashboard.spec.ts -g Codex; Pop-Location
   # close that copy, then: Remove-Item -Recurse -Force $data
   ```
+
 - After a successful run, `Test-UI.ps1` and `Test-Installer.ps1` record which code they tested
   (`artifacts/test-records/`). `Publish-Release.ps1` refuses to publish code that differs from it in more than the
   changelog, documentation, "what's new" and version numbers.
@@ -237,9 +238,12 @@ project file. To prepare a release:
 powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0
 ```
 
-It updates the version, checks the changelog and the in-app "what's new", runs the tests and the release security
-gate, builds the installer, SBOM, checksums and the update signature, and writes the release notes to
-`artifacts/release-notes/v<version>.md`. Nothing is pushed. Publishing is a separate, explicit step
+Before it changes anything it stops when the interface changed visibly since the last tag (stylesheets, components,
+dock and layout code: 100 changed lines or 8 files) and the new minor version has no what's-new tour in
+`src/ui/src/onboarding/newsTour.ts`; `-NoTour "<reason>"` releases without one on purpose and keeps the reason in
+`artifacts/release-notes/`. It updates the version, checks the changelog and the in-app "what's new", runs the tests
+and the release security gate, builds the installer, SBOM, checksums and the update signature, and writes the release
+notes to `artifacts/release-notes/v<version>.md`. Nothing is pushed. Publishing is a separate, explicit step
 (`scripts/release/Publish-Release.ps1`) that creates a **draft** GitHub release; the version tag only appears when the
 draft is published. Details: [docs/RELEASE.md](RELEASE.md).
 

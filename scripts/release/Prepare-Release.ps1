@@ -1,7 +1,9 @@
 # Prepares a new EmberDeck version locally. Nothing is pushed, tagged or uploaded.
 #   1. sets the version (src/EmberDeck/EmberDeck.csproj, src/ui/package.json, package-lock.json)
 #   2. moves CHANGELOG.md "## [Unreleased]" into "## [<version>] - <date>" (or uses an existing section) and checks
-#      that src/ui/src/onboarding/whatsNew.ts has an entry for the version (German and English, for people; by hand)
+#      that src/ui/src/onboarding/whatsNew.ts has an entry for the version (German and English, for people; by hand);
+#      before anything changes: an interface that changed visibly since the last tag needs a what's-new tour for the
+#      minor version (src/ui/src/onboarding/newsTour.ts) or a reason with -NoTour
 #   3. runs the release security gate: secrets, privacy, history, dependencies, SAST, tests and the installer build
 #      with artifact checks and SBOM (scripts/security/Invoke-SecurityAudit.ps1 -Mode Release)
 #   4. checks docs (markdownlint, links) and media metadata
@@ -11,6 +13,7 @@
 #         -NotesOnly   only (re)write the release notes for an existing build
 #         -RecordGate  only record that the gate passed for the current (committed or staged) content
 #         -SkipGate    skip step 3 (only for trying the script; a release must not be published without the gate)
+#         -NoTour "<reason>"   release without a what's-new tour although the interface changed visibly (step 2)
 # The gate blocks on purpose while the history contains private commit identities. See docs/RELEASE.md.
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
@@ -18,12 +21,16 @@ param(
     [switch]$RecordGate,
     [switch]$SkipGate,
     # Leaves out the screen-fit check (scripts/showcase/Test-Fit.ps1 -Quick); only for an urgent fix, with a warning.
-    [switch]$SkipFit
+    [switch]$SkipFit,
+    # Why this release has no what's-new tour although its interface changed visibly; kept in
+    # artifacts/release-notes/v<version>.no-tour.txt.
+    [string]$NoTour
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $utf8 = New-Object Text.UTF8Encoding($false)
 Set-Location $root
+. (Join-Path $PSScriptRoot 'ReleaseChecks.ps1')
 function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
 function Read-Text([string]$path) { [IO.File]::ReadAllText((Join-Path $root $path), $utf8) }
 function Write-Text([string]$path, [string]$text) { [IO.File]::WriteAllText((Join-Path $root $path), $text, $utf8) }
@@ -89,6 +96,19 @@ function Write-GateRecord([string]$v) {
 if ($NotesOnly) { Write-Host "Release notes: $(Write-ReleaseNotes $Version)"; exit 0 }
 if ($RecordGate) { Write-GateRecord $Version; Write-Host "Gate record written for $Version."; exit 0 }
 
+# What's-new tour, checked before anything changes: an interface that changed visibly since the last tag (the same
+# measure as the full screen-fit advice in step 4) needs a tour for the new minor version in newsTour.ts, or a reason
+# (-NoTour). A patch version may show its minor version's tour.
+$lastTag = git describe --tags --abbrev=0 --match 'v*' 2>$null
+$layoutChange = if ($lastTag) { Get-LayoutChange @(git diff --numstat $lastTag -- src/ui/src) } else { [pscustomobject]@{ files = 0; lines = 0; visible = $false } }
+$tour = Test-ReleaseTour $Version $layoutChange (Get-TourVersions (Read-Text 'src/ui/src/onboarding/newsTour.ts')) $NoTour $(if ($lastTag) { $lastTag } else { 'the start' })
+if (-not $tour.ok) { throw $tour.message }
+if ($NoTour -and $tour.needed -and -not $tour.tour) {
+    Write-Warning "Released without a what's-new tour: $NoTour"
+    $dir = Join-Path $root 'artifacts/release-notes'; New-Item -ItemType Directory -Force $dir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-tour.txt"), "version=$Version`nsince=$lastTag`nlayoutFiles=$($layoutChange.files)`nlayoutLines=$($layoutChange.lines)`nreason=$NoTour`n", $utf8)
+} elseif ($NoTour) { Write-Host "-NoTour is not needed: $($tour.message)" }
+
 Step "1/5 Version $Version"
 $csproj = Read-Text 'src/EmberDeck/EmberDeck.csproj'
 $current = [regex]::Match($csproj, '<Version>([^<]+)</Version>').Groups[1].Value
@@ -119,6 +139,7 @@ if ((Read-Text 'src/ui/src/onboarding/whatsNew.ts') -notmatch "release\(`"$([reg
     throw "src/ui/src/onboarding/whatsNew.ts has no entry for $Version. Add a short summary for people in German and English (1-3 items), then run again."
 }
 Write-Host 'whatsNew.ts: entry present'
+Write-Host "newsTour.ts: $($tour.message)"
 
 Step '3/5 Release security gate (tests, scans, installer build, artifact checks, SBOM)'
 if ($SkipGate) { Write-Warning 'Gate skipped (-SkipGate). Do not publish this build.' }
@@ -148,17 +169,11 @@ else {
 # The quick check covers English at 100/150/200 % only (a few minutes); the full one (all scalings, English and
 # German) takes over 20 minutes. Recommend it explicitly when much of the layout changed since the last release.
 $fitAdvice = $null
-$lastTag = git describe --tags --abbrev=0 --match 'v*' 2>$null
 if ($lastTag) {
-    $layout = '^src/ui/src/(?!locales/|onboarding/(whatsNew|newsTour)\.ts$).*(\.css|\.tsx|(dock|grid|layout|preset)[^/]*\.ts)$'
-    $files = 0; $lines = 0
-    foreach ($row in (git diff --numstat $lastTag -- src/ui/src)) {
-        $added, $removed, $path = $row -split "`t", 3
-        if ($path -notmatch $layout -or $path -match '\.test\.tsx?$') { continue }
-        $files++; $lines += [int]("0$added" -replace '\D') + [int]("0$removed" -replace '\D')
-    }
-    if ($lines -ge 100 -or $files -ge 8) {
-        $fitAdvice = "Much layout changed since ${lastTag} ($files files, $lines lines): please also run the full screen test " +
+    # The measure of a visible interface change (scripts/release/ReleaseChecks.ps1), the same as for the tour above.
+    $layoutChange = Get-LayoutChange @(git diff --numstat $lastTag -- src/ui/src)
+    if ($layoutChange.visible) {
+        $fitAdvice = "Much layout changed since ${lastTag} ($($layoutChange.files) files, $($layoutChange.lines) lines): please also run the full screen test " +
             "(scripts/showcase/Test-Fit.ps1 -Language both, over 20 minutes) - the quick check only covers English at " +
             "100/150/200 % and can miss content cut off at other scalings or by longer German texts."
         Write-Warning $fitAdvice
