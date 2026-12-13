@@ -130,7 +130,8 @@ async function collectGerman(name: string) {
 }
 
 const wanted = (name: string) => !only || only.some((o) => name.startsWith(o));
-/** Screenshot of the whole view (PNG, device scale 2). */
+/** Screenshot of the whole view (PNG). Playwright takes it at the CSS size (1×), whatever device scale viewport() sets;
+ *  Optimize-Media.ps1 keeps that size. */
 async function shot(name: string) {
   await page.waitForTimeout(250);
   await assertNoPrivateText(name);
@@ -416,45 +417,50 @@ test("phone and tablet", async () => {
   };
   await useProfile(demoProfile("balanced"));
   await page.waitForTimeout(5000);
-  if (wanted("remote-settings")) {
-    // "Beides": the panel stays as it is and the server runs; the settings show the address, the devices and the rule.
-    await setRemote({ usage: "both" });
-    await openSettings("remote");
-    await expect(page.locator(".remote-address")).toBeVisible({ timeout: 20_000 });
-    // From the status line down, so the paired devices are in the picture too (the switch above stays one line away).
-    await page.locator(".remote-status-row").evaluate((el) => el.scrollIntoView({ block: "start" }));
-    await page.waitForTimeout(900);
-    await shot("remote-settings");
-    // "Gerät koppeln": the QR code with its time, the address and the code for the iPhone's Home Screen app.
-    await page.getByRole("button", { name: t("Gerät koppeln"), exact: true }).first().click();
-    await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(1200);
-    await shot("remote-settings-pair");
-    await closeDialogs();
-  }
-  if (wanted("device-center") || wanted("phone-portrait") || wanted("tablet-landscape")) {
-    // "Handy & Tablet" alone: the PC window is the device centre, with the first connected device chosen.
-    await setRemote({ usage: "devices" });
-    await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
-    await previewReady();
-    if (wanted("device-center")) await shot("device-center");
-    // The phone page in its live preview, large enough that the drawing is not scaled down.
-    await viewport(1920, 1200);
-    if (wanted("phone-portrait")) {
-      await page.getByRole("radio", { name: /^iPhone,/ }).click();
-      await previewReady();
-      await shotOf("phone-portrait", page.locator(".preview-device").first());
+  try {
+    if (wanted("remote-settings")) {
+      // "Beides": the panel stays as it is and the server runs; the settings show the address, the devices and the rule.
+      await setRemote({ usage: "both" });
+      await openSettings("remote");
+      await expect(page.locator(".remote-address")).toBeVisible({ timeout: 20_000 });
+      // From the status line down, so the paired devices are in the picture too (the switch above stays one line away).
+      await page.locator(".remote-status-row").evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await page.waitForTimeout(900);
+      await shot("remote-settings");
+      // "Gerät koppeln": the QR code with its time, the address and the code for the iPhone's Home Screen app.
+      await page.getByRole("button", { name: t("Gerät koppeln"), exact: true }).first().click();
+      await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
+      await page.waitForTimeout(1200);
+      await shot("remote-settings-pair");
+      await closeDialogs();
     }
-    if (wanted("tablet-landscape")) {
-      await page.getByRole("radio", { name: /^iPad,/ }).click();
-      await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+    if (wanted("device-center") || wanted("phone-portrait") || wanted("tablet-landscape")) {
+      // "Handy & Tablet" alone: the PC window is the device centre, with the first connected device chosen.
+      await setRemote({ usage: "devices" });
+      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
       await previewReady();
-      await shotOf("tablet-landscape", page.locator(".preview-device").first());
+      if (wanted("device-center")) await shot("device-center");
+      // The phone page in its live preview, large enough that the drawing is not scaled down.
+      await viewport(1920, 1200);
+      if (wanted("phone-portrait")) {
+        await page.getByRole("radio", { name: /^iPhone,/ }).click();
+        await previewReady();
+        await shotOf("phone-portrait", page.locator(".preview-device").first());
+      }
+      if (wanted("tablet-landscape")) {
+        await page.getByRole("radio", { name: /^iPad,/ }).click();
+        await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+        await previewReady();
+        await shotOf("tablet-landscape", page.locator(".preview-device").first());
+      }
     }
-    await viewport(1280, 720);
+  } finally {
+    // Also after a failure: the following scenes start on the panel at the normal size. A failure here must not hide
+    // the first one, so it is only ignored.
+    await viewport(1280, 720).catch(() => undefined);
+    await setRemote({ usage: "panel" }).catch(() => undefined);
+    await page.waitForTimeout(1500);
   }
-  await setRemote({ usage: "panel" });
-  await page.waitForTimeout(1500);
 });
 
 test("customise", async () => {

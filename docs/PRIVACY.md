@@ -125,16 +125,19 @@ for connections from your own home network. It is described in [Phone and tablet
 - **What a device may do:** a new device may only look (**View only**). With **Control** (**Bedienen**), granted per
   device, it can control music and volume and switch lights, switches, input switches, fans, covers and media players
   in Home Assistant (scripts and scenes only with the extra switch **Home Assistant scripts**). Never settings,
-  credentials, approvals, updates, files, windows or locks, alarms and cameras. Discord can only be muted on the PC.
+  credentials, approvals, updates, files, windows or locks, alarms and cameras. Discord is display only on a device;
+  muting and its other buttons work only on the PC.
 - **What is stored where:** the server's settings in `remote.json` and the paired devices in `remote-devices.bin`
   (Windows DPAPI, see the table above); both are only in your data folder. Layouts per device (hidden widgets,
   arrangement, own pages, text size and standby settings; no secrets) are part of `profile.json` and may appear in a
   profile export. The phone itself keeps the key of its own pairing in the browser storage of that page so that it can
   reconnect (anyone who uses that phone can use the pairing until you remove the device on the PC); your PC's settings
   are not stored there. Nothing about this is sent to the internet.
-- **Problem report:** its section **Phone & tablet** holds only fixed words and counts (usage, state and reason,
-  firewall rule, network category, devices per right, connected devices, automatic and customised layouts); never
-  addresses, ports, adapter or device names, pairing codes or layout names.
+- **Problem report:** its section **Phone & tablet** holds only fixed words and counts, for example the usage, on or
+  off, the kind of binding (none, home network, loopback), state and reason, firewall rule, network category, whether
+  the address changed, the USB and `adb` state, USB devices per state, devices per right, connected devices (secure and
+  insecure) and automatic and customised layouts; never addresses, ports, adapter or device names, serial numbers,
+  pairing codes or layout names.
 - **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
 - **Uninstalling:** the firewall rule and the pairing data (`remote-devices.bin`) are always removed; layouts only if
   you also choose to delete the data.

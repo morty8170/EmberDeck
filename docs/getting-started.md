@@ -77,8 +77,8 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
    tablet** or **Both**. The installer asked the same and the choice is taken over; change it here. With a phone or
    tablet the setup then checks the network (**Check the network**), pairs the device (**Pair device**), shows a live
    preview in a device frame (**This is how it looks**) and tips for keeping its screen on (**Keep awake**, left out by
-   **Quick setup** for **Phone & tablet** alone): see [Phone and tablet display](phone-and-tablet.md#first-start). Phone and tablet is optional and
-   off unless you choose it. The steps below are the ones for a screen next to the PC.
+   **Quick setup** for **Phone & tablet** alone): see [Phone and tablet display](phone-and-tablet.md#first-start).
+   Phone and tablet is optional and off unless you choose it. The steps below are the ones for a screen next to the PC.
 
    <p align="center"><img src="media/setup-usage.webp" width="80%" alt="Setup step How do you want to use EmberDeck with the three cards Second screen, Phone and tablet and Both"></p>
 

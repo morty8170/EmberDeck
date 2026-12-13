@@ -132,16 +132,18 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   kann es Musik und Lautstärke steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren,
   Abdeckungen und Mediaplayer schalten (Skripte und Szenen nur mit dem zusätzlichen Schalter
   **Home-Assistant-Skripte**). Nie Einstellungen, Zugangsdaten, Freigaben, Updates, Dateien, Fenster oder Schlösser,
-  Alarmanlagen und Kameras. Discord lässt sich nur am PC stummschalten.
+  Alarmanlagen und Kameras. Discord zeigt ein Gerät nur an; Stummschalten und die anderen Knöpfe gehen nur am PC.
 - **Was wo liegt:** die Servereinstellungen in `remote.json` und die gekoppelten Geräte in `remote-devices.bin` (Windows
   DPAPI, siehe Tabelle oben); beides nur in deinem Datenordner. Layouts je Gerät (ausgeblendete Widgets, Anordnung,
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem
   Profil-Export stehen. Das Handy selbst behält den Schlüssel seiner eigenen Kopplung im Browserspeicher dieser Seite,
   um sich neu zu verbinden (wer das Handy benutzt, kann die Kopplung nutzen, bis du das Gerät am PC entfernst); die
   Einstellungen deines PCs liegen dort nicht. Nichts davon geht ins Internet.
-- **Problembericht:** Sein Abschnitt **Handy & Tablet** enthält nur feste Wörter und Zahlen (Nutzungsart, Zustand und
-  Grund, Firewall-Regel, Netzwerkkategorie, Geräte je Recht, verbundene Geräte, automatische und angepasste Layouts);
-  nie Adressen, Ports, Adapter- oder Gerätenamen, Kopplungscodes oder Layoutnamen.
+- **Problembericht:** Sein Abschnitt **Handy & Tablet** enthält nur feste Wörter und Zahlen, zum Beispiel Nutzungsart,
+  an oder aus, die Art der Bindung (keine, Heimnetz, Loopback), Zustand und Grund, Firewall-Regel, Netzwerkkategorie, ob
+  die Adresse gewechselt hat, den Zustand von USB und `adb`, USB-Geräte je Zustand, Geräte je Recht, verbundene Geräte
+  (sicher und unsicher) und automatische und angepasste Layouts; nie Adressen, Ports, Adapter- oder Gerätenamen,
+  Seriennummern, Kopplungscodes oder Layoutnamen.
 - **Router:** Leite den Port nie im Router weiter. EmberDeck öffnet selbst nie Ports am Router (kein UPnP).
 - **Deinstallation:** Firewall-Regel und Kopplungsdaten (`remote-devices.bin`) werden immer entfernt; Layouts nur, wenn
   du auch die Daten löschen lässt.

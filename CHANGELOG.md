@@ -45,8 +45,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   added on the PC once (**add** · **ignore**); **Copy layout from …** (*Layout übernehmen von …*) copies the pages of
   another device layout; a layout no device uses can be deleted (with undo).
 - **Problem report:** with the phone and tablet display, a report has a section **Phone & tablet** with fixed words
-  and counts only (usage, state and reason, firewall rule, network category, devices per right, connected devices,
-  automatic and customised layouts), never addresses, ports, adapter or device names, codes or layout names.
+  and counts only (for example usage, kind of binding, state and reason, firewall rule, network category, USB and `adb`
+  state, devices per right, connected devices and layouts), never addresses, ports, adapter or device names, serial
+  numbers, codes or layout names.
 
 ### Changed
 

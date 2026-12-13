@@ -12,7 +12,7 @@ am PC.
 > vertraust. Lies [Rechte und Datenschutz](#rechte-und-datenschutz) und [Grenzen](#grenzen), bevor du sie nutzt. Die
 > Funktion ist bisher nur mit automatischen Tests geprüft, noch nicht auf echten Handys und Tablets.
 
-<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem neutral gezeichneten Geräterahmen: Uhr, Wetter, Musik und Systemwerte aus erfundenen Demodaten (englische Oberfläche)"></p>
+<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen ohne Marke: Uhr, Wetter, Musik und Systemwerte aus erfundenen Demodaten (englische Oberfläche)"></p>
 
 - [So funktioniert es](#so-funktioniert-es)
 - [Voraussetzungen](#voraussetzungen)
@@ -92,10 +92,9 @@ Für **Handy & Tablet** folgen diese Schritte:
 3. **So sieht es aus**: eine Live-Vorschau in einem gezeichneten Geräterahmen. Wähle **Wie mein PC-Dashboard
    (automatisch)** oder eine Vorlage und drehe die Vorschau mit **Drehen**.
 4. **Wach halten** (**Schnell einrichten** lässt es bei **Handy & Tablet** allein weg): Hinweise für das gekoppelte
-   Gerät, siehe
-   [Bildschirm wach halten](#bildschirm-wach-halten). EmberDeck erfährt die Plattform des Geräts nicht; es schließt aus
-   dem Namen, den sich das Gerät gegeben hat, auf iPhone und iPad oder Android und zeigt beides, wenn der Name nichts
-   verrät.
+   Gerät, siehe [Bildschirm wach halten](#bildschirm-wach-halten). EmberDeck erfährt die Plattform des Geräts nicht; es
+   schließt aus dem Namen, den sich das Gerät gegeben hat, auf iPhone und iPad oder Android und zeigt beides, wenn der
+   Name nichts verrät.
 5. **Alles bereit**: eine Zusammenfassung. EmberDeck läuft jetzt im Infobereich; mit dem Schalter **Mit Windows starten
    (unsichtbar im Infobereich)** startet es mit Windows, ohne Fenster.
 
@@ -148,15 +147,15 @@ In der Gerätezentrale richtest du Handys und Tablets ein, **am PC**. Im Modus n
 EmberDeck-Fenster am PC zur Gerätezentrale; bei **Beides** öffnet sie sich als großer Dialog
 (**Einstellungen → Handy & Tablet → Geräte & Layouts öffnen** oder **Geräte & Layouts…** im Infobereich-Menü).
 
-<p align="center"><img src="media/device-center.webp" width="88%" alt="Gerätezentrale am PC: Geräteleiste mit Demo-iPhone, Demo-iPad und Demo-Pixel, Live-Vorschau der Handy-Seite in einem neutralen Geräterahmen und die Einstellungen des gewählten Geräts (englische Oberfläche)"></p>
+<p align="center"><img src="media/device-center.webp" width="88%" alt="Gerätezentrale am PC: Geräteleiste mit Demo-iPhone, Demo-iPad und Demo-Pixel, Live-Vorschau der Handy-Seite im neutralen Rahmen eines gekoppelten Geräts sowie Name, Layout und ausgeblendete Widgets des gewählten Geräts (englische Oberfläche)"></p>
 
 - **Geräteleiste:** jedes gekoppelte Gerät mit Name, Symbol (Handy oder Tablet), Verbindungspunkt und Abzeichen
   **Automatisch** oder **Angepasst**. Dazu **Gerät koppeln** und **Vorschau ohne Gerät**: Sie zeigt ein typisches
   iPhone, großes iPhone, Android-Handy, kleines Android-Handy, iPad, großes iPad oder Android-Tablet, damit du planen
   kannst, bevor ein Gerät gekoppelt ist.
 - **Live-Vorschau:** die echte Handy-Seite mit echten Daten in echter Größe, in einem gezeichneten Geräterahmen. Der
-  Rahmen ist neutral gezeichnet (ohne Marke); eine typische Größe zeigt ihn im Stil ihrer Plattform, ein gekoppeltes
-  Gerät neutral, weil EmberDeck dessen Plattform nicht kennt. **Größe: wie Gerät** nutzt die vom Gerät gemeldete Größe;
+  Rahmen ist allgemein gezeichnet (ohne Marke); eine typische Größe zeigt ihn im Stil ihrer Plattform, ein gekoppeltes
+  Gerät in einem neutralen Rahmen, weil EmberDeck dessen Plattform nicht kennt. **Größe: wie Gerät** nutzt die vom Gerät gemeldete Größe;
   **Drehen** dreht die Vorschau, und **Identifizieren** lässt ein verbundenes Gerät 5 Sekunden lang seinen Namen
   zeigen.
 - **Layout, je Gerät:**
@@ -192,7 +191,7 @@ EmberDeck-Fenster am PC zur Gerätezentrale; bei **Beides** öffnet sie sich als
 Ausgeblendete Widgets und Geräte-Layouts gehören zum Profil (ohne Geheimnisse) und können deshalb in einem
 Profil-Export stehen; die Kopplungsschlüssel nie.
 
-<p align="center"><img src="media/tablet-landscape.webp" width="80%" alt="Das EmberDeck-Dashboard auf einem Tablet im Querformat in einem neutral gezeichneten Rahmen, mit erfundenen Demodaten (englische Oberfläche)"></p>
+<p align="center"><img src="media/tablet-landscape.webp" width="80%" alt="Das EmberDeck-Dashboard auf einem Tablet im Querformat in einem allgemein gezeichneten Tablet-Rahmen ohne Marke, mit erfundenen Demodaten (englische Oberfläche)"></p>
 
 ## Rechte und Datenschutz
 
@@ -252,7 +251,7 @@ Bildschirm**, **Handy & Tablet** oder **Beides**. Der Wechsel wirkt sofort und s
 Es geht nichts verloren, wenn du zu **Zweiter Bildschirm** zurückwechselst: Gekoppelte Geräte bleiben (pausiert) mit
 ihren Layouts.
 
-<p align="center"><img src="media/remote-settings.webp" width="80%" alt="Einstellungen, Bereich Handy & Tablet: bereit, Adresse für den Browser des Geräts, Hinweis auf das unverschlüsselte WLAN, Gerät koppeln, drei gekoppelte Geräte (Demowerte, englische Oberfläche)"></p>
+<p align="center"><img src="media/remote-settings.webp" width="80%" alt="Einstellungen, Bereich Handy & Tablet: bereit, Adresse für den Browser des Geräts, Hinweis auf das unverschlüsselte WLAN, Gerät koppeln, Geräte & Layouts öffnen und die ersten zwei gekoppelten Geräte (Demowerte, englische Oberfläche)"></p>
 
 **Einstellungen → Handy & Tablet** hat: den Schalter **Handy & Tablet** mit Status und Grund, die **Adresse für den
 Browser des Geräts**, **Gerät koppeln**, **Geräte & Layouts öffnen**, die gekoppelten Geräte (Name, Art, verbunden oder

@@ -93,9 +93,8 @@ For **Phone & tablet** the setup then has these steps:
    (automatic)** (**Wie mein PC-Dashboard (automatisch)**) or a template and turn the preview with **Rotate**
    (**Drehen**).
 4. **Keep awake** (**Wach halten**; **Quick setup** leaves it out for **Phone & tablet** alone): tips for the paired
-   device, see
-   [Keeping the screen awake](#keeping-the-screen-awake). EmberDeck is not told the device's platform; it judges iPhone
-   and iPad or Android by the name the device gave itself and shows both when the name says nothing.
+   device, see [Keeping the screen awake](#keeping-the-screen-awake). EmberDeck is not told the device's platform; it
+   judges iPhone and iPad or Android by the name the device gave itself and shows both when the name says nothing.
 5. **All set** (**Alles bereit**): a summary. EmberDeck now runs in the notification area; the switch **Start with
    Windows (hidden in the notification area)** (**Mit Windows starten (unsichtbar im Infobereich)**) starts it with
    Windows, without a window.
@@ -150,7 +149,7 @@ EmberDeck window on the PC becomes the device centre; with **Both** it opens as 
 tablet → Open devices & layouts**, **Geräte & Layouts öffnen**, or **Devices & layouts…** in the notification area
 menu).
 
-<p align="center"><img src="media/device-center.webp" width="88%" alt="Device centre on the PC: the device bar with Demo-iPhone, Demo-iPad and Demo-Pixel, the live preview of the phone page in a neutral device frame, and the settings of the chosen device with layout, display, standby and rights"></p>
+<p align="center"><img src="media/device-center.webp" width="88%" alt="Device centre on the PC: the device bar with Demo-iPhone, Demo-iPad and Demo-Pixel, the live preview of the phone page in the neutral frame of a paired device, and the chosen device's name, layout and hidden widgets"></p>
 
 - **Device bar:** every paired device with name, phone or tablet symbol, a connection dot and a badge **Automatic**
   (**Automatisch**) or **Customised** (**Angepasst**). Next to it **Pair device** and **Preview without a device**
@@ -254,7 +253,7 @@ what happens (for example **Phone & tablet set. The server starts and the PC win
 
 Nothing is lost when you switch back to **Second screen**: paired devices stay (paused) with their layouts.
 
-<p align="center"><img src="media/remote-settings.webp" width="80%" alt="Settings, area Phone and tablet: switched on and ready, the address for the device's browser, the note that Wi-Fi is unencrypted, Pair device, three paired devices and the firewall rule (demo values)"></p>
+<p align="center"><img src="media/remote-settings.webp" width="80%" alt="Settings, area Phone and tablet: ready, the address for the device's browser, the note that Wi-Fi is unencrypted, Pair device, Open devices and layouts, and the first two paired devices (demo values)"></p>
 
 **Settings → Phone & tablet** (**Handy & Tablet**) has: the switch **Phone & tablet** with the state and its reason,
 the **Address for the device's browser** (**Adresse für den Browser des Geräts**), **Pair device**, **Open devices &
@@ -326,7 +325,7 @@ Please note:
 | Symptom | Cause and fix |
 | --- | --- |
 | The phone cannot reach the PC | The PC must be on and awake, and EmberDeck must run. **Settings → Phone & tablet** shows the state and names the reason. |
-| **The network is “Public” in Windows** | EmberDeck only serves a **Private** network and switches the server off within 5 seconds when the network turns public. Use **Open network in Windows** (**Netzwerk in Windows öffnen**), or in Windows open **Settings → Network & internet**, your Wi-Fi or Ethernet, and set **Network profile type** to **Private network**. EmberDeck then starts by itself. A company network (domain) is never served. |
+| **The network is “Public” in Windows** (**Das Netzwerk ist in Windows „Öffentlich“**) | EmberDeck only serves a **Private** network and switches the server off within 5 seconds when the network turns public. Use **Open network in Windows** (**Netzwerk in Windows öffnen**), or in Windows open **Settings → Network & internet**, your Wi-Fi or Ethernet, and set **Network profile type** to **Private network**. EmberDeck then starts by itself. A company network (domain) is never served. |
 | **Firewall rule missing** (**Firewall-Freigabe fehlt**) | Use **Allow** (**Freigeben**) in the setup or in **Settings → Phone & tablet**; Windows asks for administrator rights once. The rule is named **EmberDeck Remote Display**. Another security program's firewall may need its own rule for TCP port `47823`. A Windows Firewall rule that **blocks** the port (made by you or another program) is not detected: EmberDeck then shows the server as ready, but no device gets through. |
 | A VPN is on | A VPN on the PC or the phone often sends local traffic elsewhere. Turn it off on both, or allow local network access. EmberDeck never uses a VPN adapter's address. |
 | Guest network, "AP isolation" | Guest networks and routers with client isolation stop devices from talking to each other. Put both in the main network or turn the isolation off. |
