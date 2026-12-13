@@ -657,8 +657,9 @@ begin
     RemoveClaudeHooks();
     { Pairing secrets of phones and tablets never stay, whatever is asked about the other data (EmberDeck is closed). }
     DeleteFile(ExpandConstant('{localappdata}\EmberDeck\remote-devices.bin'));
-    { Google's Android tools that EmberDeck loaded for the USB mode go with the program (never shipped, never kept). }
-    DelTree(ExpandConstant('{localappdata}\EmberDeck\tools\platform-tools'), True, True, True);
+    { Google's Android tools that EmberDeck loaded for the USB mode go with the program (never shipped, never kept):
+      the whole tools folder, so an interrupted download or an older copy set aside goes as well. }
+    DelTree(ExpandConstant('{localappdata}\EmberDeck\tools'), True, True, True);
     if not UserDone then begin
       { Settings, dashboards and saved tokens stay unless the person explicitly removes them (never in silent mode). }
       DeleteUserData := not UninstallSilent and DirExists(ExpandConstant('{localappdata}\EmberDeck')) and

@@ -11,10 +11,11 @@ namespace EmberDeck.Services.Remote;
 /// <summary>How far the download is: bytes of the archive so far and in all (0 while not known).</summary>
 public sealed record AdbDownloadProgress(long Done, long Total);
 
-/// <summary>A download that was refused or failed. <see cref="Code"/> (for the interface): "offline" (no connection),
-/// "manifest" (Google's list unreadable or without a Windows platform-tools), "redirect" (sent to another place),
-/// "size", "checksum", "archive" (broken, unexpected or escaping paths), "signature" (adb.exe not signed by Google LLC),
-/// "disk" (could not write) or "cancelled". Never carries addresses or paths.</summary>
+/// <summary>A download that was refused or failed. <see cref="Code"/> (for the interface): "offline" (no connection, or
+/// it dropped while loading), "manifest" (Google's list unreadable or without a Windows platform-tools), "redirect" (sent
+/// to another place), "size", "checksum", "archive" (broken, unexpected or escaping paths, a file listed twice),
+/// "signature" (adb.exe not signed by Google LLC), "disk" (could not write or move locally) or "cancelled". Never
+/// carries addresses or paths.</summary>
 public sealed class AdbDownloadException(string code, Exception? inner = null) : Exception("adb download: " + code, inner)
 {
     public string Code { get; } = code;
@@ -79,11 +80,19 @@ public sealed partial class AdbDownloader
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new AdbDownloadException("disk", ex); }
             await LoadArchiveAsync(package, archive, progress, cancel).ConfigureAwait(false);
             Extract(archive, staging);
-            if (!_signedByGoogle(Path.Combine(staging, AdbLocator.ExeName))) throw new AdbDownloadException("signature");
+            if (AdbLocator.Files.Any(f => !File.Exists(Path.Combine(staging, f)))) throw new AdbDownloadException("archive");
+            var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var exe = Path.Combine(staging, AdbLocator.ExeName);
+            // adb.exe stays open for reading only while its signature is checked and it is hashed: what is pinned is
+            // what was checked (nobody can write or replace it in between).
+            using (var held = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (!_signedByGoogle(exe)) throw new AdbDownloadException("signature");
+                hashes[AdbLocator.ExeName] = Convert.ToHexStringLower(SHA256.HashData(held));
+            }
             cancel.ThrowIfCancellationRequested();
-            var hashes = AdbLocator.Files.Where(f => File.Exists(Path.Combine(staging, f)))
-                .ToDictionary(f => f, f => Hash(Path.Combine(staging, f)), StringComparer.OrdinalIgnoreCase);
-            if (hashes.Count != AdbLocator.Files.Count) throw new AdbDownloadException("archive");
+            foreach (var file in AdbLocator.Files.Where(f => !string.Equals(f, AdbLocator.ExeName, StringComparison.OrdinalIgnoreCase)))
+                hashes[file] = Hash(Path.Combine(staging, file));
             Install(staging);
             return new AdbChoice(Folder, hashes);
         }
@@ -91,6 +100,7 @@ public sealed partial class AdbDownloader
         // A request or the archive that took too long.
         catch (OperationCanceledException ex) { throw new AdbDownloadException("offline", ex); }
         catch (HttpRequestException ex) { throw new AdbDownloadException("offline", ex); }
+        // Only local work is left here (reading from the network says "offline" where it reads): writing, moving.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new AdbDownloadException("disk", ex); }
         finally
         {
@@ -103,8 +113,9 @@ public sealed partial class AdbDownloader
 
     internal sealed record PackageInfo(Uri Url, long Size, string Algorithm, string Checksum);
 
-    /// <summary>The Windows archive of the stable platform-tools package in Google's repository manifest (no DTD, no
-    /// external entities): its file name (only a plain *.zip name below the repository), size and checksum (SHA-1 or
+    /// <summary>The Windows archive of the stable platform-tools package (channel-0; the manifest also lists a preview
+    /// package under the same path, often first) in Google's repository manifest (no DTD, no external entities): its
+    /// file name (only a plain *.zip name below the repository), size and checksum (SHA-1 or
     /// SHA-256 in hex, as Google lists it).</summary>
     internal static PackageInfo Package(byte[] manifest)
     {
@@ -119,8 +130,12 @@ public sealed partial class AdbDownloader
         var package = doc.Descendants().Where(e => Local(e) == "remotePackage" && (string?)e.Attribute("path") == "platform-tools")
             .FirstOrDefault(e => e.Elements().Any(c => Local(c) == "channelRef" && (string?)c.Attribute("ref") == "channel-0"))
             ?? throw new AdbDownloadException("manifest");
+        // For Windows, without a host architecture or for x64 (which Windows on Arm runs as well); one only for another
+        // architecture is none for this PC.
+        static string? Arch(XElement a) => a.Elements().FirstOrDefault(c => Local(c) == "host-arch")?.Value.Trim();
         var archive = package.Descendants().Where(e => Local(e) == "archive")
-            .FirstOrDefault(a => a.Elements().Any(c => Local(c) == "host-os" && c.Value.Trim() == "windows"))
+            .Where(a => a.Elements().Any(c => Local(c) == "host-os" && c.Value.Trim() == "windows"))
+            .FirstOrDefault(a => Arch(a) is null or "x64")
             ?? throw new AdbDownloadException("manifest");
         var complete = archive.Elements().FirstOrDefault(e => Local(e) == "complete") ?? throw new AdbDownloadException("manifest");
         var name = complete.Elements().FirstOrDefault(e => Local(e) == "url")?.Value.Trim() ?? "";
@@ -178,6 +193,22 @@ public sealed partial class AdbDownloader
         using var response = await GetAsync(uri, cancel).ConfigureAwait(false);
         try { return await SafeHttp.ReadLimitedAsync(response.Content, max, cancel).ConfigureAwait(false); }
         catch (InvalidDataException ex) { throw new AdbDownloadException("manifest", ex); }
+        // The connection dropped while the answer came in (HttpIOException, or an IOException around a SocketException).
+        catch (IOException ex) { throw new AdbDownloadException("offline", ex); }
+    }
+
+    /// <summary>Reads from the response: a dropped connection is "offline", never a disk problem.</summary>
+    private static async ValueTask<int> ReadNetworkAsync(Stream source, byte[] buffer, CancellationToken cancel)
+    {
+        try { return await source.ReadAsync(buffer, cancel).ConfigureAwait(false); }
+        catch (IOException ex) { throw new AdbDownloadException("offline", ex); }
+    }
+
+    /// <summary>Writes the archive: only this (and opening the file) is a disk problem.</summary>
+    private static async ValueTask WriteDiskAsync(FileStream file, ReadOnlyMemory<byte> data, CancellationToken cancel)
+    {
+        try { await file.WriteAsync(data, cancel).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new AdbDownloadException("disk", ex); }
     }
 
     /// <summary>Streams the archive to a new file, counting and hashing on the way: more bytes than the manifest says,
@@ -190,17 +221,20 @@ public sealed partial class AdbDownloader
         if (response.Content.Headers.ContentLength is { } announced && announced != package.Size) throw new AdbDownloadException("size");
         using var hash = IncrementalHash.CreateHash(package.Algorithm == "sha256" ? HashAlgorithmName.SHA256 : HashAlgorithmName.SHA1);
         long done = 0, reported = 0;
-        await using (var source = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false))
+        Stream body;
+        try { body = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false); }
+        catch (IOException ex) { throw new AdbDownloadException("offline", ex); }
+        await using (var source = body)
         await using (var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             var buffer = new byte[81920];
             int read;
-            while ((read = await source.ReadAsync(buffer, limit.Token).ConfigureAwait(false)) > 0)
+            while ((read = await ReadNetworkAsync(source, buffer, limit.Token).ConfigureAwait(false)) > 0)
             {
                 done += read;
                 if (done > package.Size) throw new AdbDownloadException("size");
                 hash.AppendData(buffer, 0, read);
-                await file.WriteAsync(buffer.AsMemory(0, read), limit.Token).ConfigureAwait(false);
+                await WriteDiskAsync(file, buffer.AsMemory(0, read), limit.Token).ConfigureAwait(false);
                 if (done - reported >= package.Size / 50 || done == package.Size) { reported = done; progress?.Report(new AdbDownloadProgress(done, package.Size)); }
             }
         }
@@ -211,8 +245,8 @@ public sealed partial class AdbDownloader
     /* ---------------- archive ---------------- */
 
     /// <summary>Takes exactly platform-tools/&lt;name&gt; of <see cref="Taken"/> into <paramref name="staging"/>; an entry
-    /// whose path is absolute, holds a drive, ".." or a backslash refuses the whole archive. Sizes are counted while
-    /// copying (a stated size is not trusted).</summary>
+    /// whose path is absolute, holds a drive, ".." or a backslash refuses the whole archive, and so does a taken file
+    /// listed twice. Sizes are counted while copying (a stated size is not trusted).</summary>
     internal static void Extract(string archive, string staging)
     {
         Directory.CreateDirectory(staging);
@@ -220,6 +254,7 @@ public sealed partial class AdbDownloader
         {
             using var zip = ZipFile.OpenRead(archive);
             long total = 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in zip.Entries)
             {
                 var name = entry.FullName;
@@ -227,9 +262,10 @@ public sealed partial class AdbDownloader
                     throw new AdbDownloadException("archive");
                 var file = Taken.FirstOrDefault(t => name == "platform-tools/" + t);
                 if (file == null) continue;
+                if (!seen.Add(file)) throw new AdbDownloadException("archive");
                 var path = Path.Combine(staging, file);
                 using var input = entry.Open();
-                using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                using var output = CreateTaken(path);
                 var buffer = new byte[81920];
                 long written = 0;
                 int read;
@@ -264,6 +300,13 @@ public sealed partial class AdbDownloader
             throw;
         }
         if (old != null) TryDeleteFolder(old);
+    }
+
+    /// <summary>A new file in the new staging folder: one that is already there came from this archive ("archive").</summary>
+    private static FileStream CreateTaken(string path)
+    {
+        try { return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+        catch (IOException) when (File.Exists(path)) { throw new AdbDownloadException("archive"); }
     }
 
     private static string Hash(string path)

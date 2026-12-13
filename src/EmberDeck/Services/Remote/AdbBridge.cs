@@ -277,12 +277,14 @@ public sealed partial class AdbBridge : IUsbBridge
     }
 
     /// <summary>The localhost address of a pairing over the cable: exactly EmberDeck's own form, so nothing but these
-    /// characters ever reaches the device's shell (adb joins "shell" arguments into one command line there).</summary>
-    [GeneratedRegex(@"^http://localhost:[0-9]{4,5}/#pair=[A-Za-z0-9_-]{22}$")]
+    /// characters ever reaches the device's shell (adb joins "shell" arguments into one command line there). "\z", not
+    /// "$": "$" also matches before a final line break.</summary>
+    [GeneratedRegex(@"^http://localhost:[0-9]{4,5}/#pair=[A-Za-z0-9_-]{22}\z")]
     internal static partial Regex PairUrlPattern();
 
     /// <summary>Opens the pairing address in the browser of a device on the cable that is ready ("device"): adb's VIEW
-    /// intent ("shell am start -a android.intent.action.VIEW -d &lt;url&gt;"), the serial only as listed and checked, the
+    /// intent as a link tapped in a browser ("shell am start -a android.intent.action.VIEW -c
+    /// android.intent.category.BROWSABLE -d &lt;url&gt;", so only apps that take web links answer), the serial only as listed and checked, the
     /// address only in EmberDeck's own form (<see cref="PairUrlPattern"/>). False when the device is not ready, the call
     /// failed or the device said it could not (no browser: "Error: …"). Never logged with serial or address.</summary>
     public async Task<bool> OpenAsync(string serial, string url)
@@ -292,7 +294,7 @@ public sealed partial class AdbBridge : IUsbBridge
         try
         {
             if (_tool is not { } tool || !_status.Devices.Any(d => d.Serial == serial && d.State == "device")) return false;
-            var run = await CallAsync(tool, ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", url], CancellationToken.None).ConfigureAwait(false);
+            var run = await CallAsync(tool, ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url], CancellationToken.None).ConfigureAwait(false);
             var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
             Log.Info(Area, "open on device: " + (opened ? "ok" : "failed"));
             return opened;
@@ -483,7 +485,8 @@ public sealed partial class AdbBridge : IUsbBridge
         return new AdbRun(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
     };
 
-    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}$")]
+    /// <summary>"\z", not "$": "$" also matches before a final line break.</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}\z")]
     private static partial Regex SerialPattern();
 
     [GeneratedRegex(@"server version.{0,40}doesn'?t match", RegexOptions.IgnoreCase)]

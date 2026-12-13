@@ -566,13 +566,17 @@ public sealed class AdbBridgeTests
         await bridge.PollAsync();
         const string Url = "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv";
         Assert.True(await bridge.OpenAsync("TEST0001", Url));
-        Assert.Equal($"-s TEST0001 shell am start -a android.intent.action.VIEW -d {Url}", adb.Taken()[^1]);
+        // As a link tapped in a browser (category BROWSABLE): only apps that take web links may answer.
+        Assert.Equal($"-s TEST0001 shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d {Url}", adb.Taken()[^1]);
 
         // Never anything else into the device's shell: another address, a shell word, an unready or unlisted device.
         var before = adb.Taken().Count;
         foreach (var (serial, url) in new[]
         {
             ("TEST0001", "http://localhost:47823/#pair=AbCdEfGhIjKlMnOpQrStUv;reboot"),
+            // A line break at the end ("$" would let it through; adb would hand it to the device's shell).
+            ("TEST0001", Url + "\n"),
+            ("TEST0001\n", Url),
             ("TEST0001", "http://localhost:47823/#pair=AbCd EfGhIjKlMnOpQrSt"),
             ("TEST0001", "http://192.0.2.20:47823/#pair=AbCdEfGhIjKlMnOpQrStUv"),
             ("TEST0001", "https://example.com/"),

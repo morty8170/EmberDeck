@@ -65,9 +65,11 @@ public sealed class RemoteControllerTests : IDisposable
 
     /// <summary>The adb sides start with no adb found (Check and the first round say "missing").</summary>
     private bool _adbMissing;
+    /// <summary>When set, the adb sides made from now on wait in Start until it is set.</summary>
+    private ManualResetEventSlim? _holdStart;
     private IUsbBridge Bridge(int port, AdbChoice? choice)
     {
-        var usb = new FakeUsb(port, choice, _order);
+        var usb = new FakeUsb(port, choice, _order) { Hold = _holdStart };
         if (_adbMissing && choice == null) usb.Status = new UsbStatus("missing", null, [], false);
         lock (_bridges) _bridges.Add(usb);
         return usb;
@@ -699,6 +701,30 @@ public sealed class RemoteControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_switch_is_the_consent_on_and_off_quickly_or_a_retry_while_off_loads_nothing()
+    {
+        _adbMissing = true;
+        var loads = 0;
+        var controller = Controller(download: (_, _) => { Interlocked.Increment(ref loads); return Task.FromResult(Downloaded); });
+        await controller.Start();
+        // "On" is still in its turn (the adb side starting) when "off" follows.
+        using var hold = _holdStart = new ManualResetEventSlim(false);
+        lock (_bridges) foreach (var made in _bridges) made.Hold = hold;
+        var on = controller.SetUsb(true);
+        await Eventually(() => { lock (_bridges) return _bridges.Count > 0 && _bridges[^1].Starts > 0; }, "on is starting the adb side");
+        var off = controller.SetUsb(false);
+        hold.Set();
+        await Task.WhenAll(on, off);
+        Assert.False(controller.Config.UsbEnabled);
+        Assert.Equal(0, Volatile.Read(ref loads));
+        Assert.Null(controller.Status().Usb?.Download);
+        // "remote.adb.download" with the switch off: no request either.
+        controller.StartDownload();
+        Assert.Equal(0, Volatile.Read(ref loads));
+        Assert.Null(controller.Status().Usb?.Download);
+    }
+
+    [Fact]
     public async Task Opening_on_the_phone_opens_a_cable_pairing_once_with_the_models_name()
     {
         var controller = Controller(usbEnabled: true);
@@ -1115,9 +1141,12 @@ public sealed class RemoteControllerTests : IDisposable
         public int Checks, Starts, Stops;
         public event Action? Changed;
         public void Check() => Interlocked.Increment(ref Checks);
+        /// <summary>When set, Start waits for it (a turn that is still running).</summary>
+        public ManualResetEventSlim? Hold;
         public void Start()
         {
             Interlocked.Increment(ref Starts);
+            Hold?.Wait(StopWithin);
             Running = true;
             lock (order) order.Add("bridge-start");
         }

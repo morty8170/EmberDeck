@@ -73,9 +73,9 @@ public static class SelfRemoval
         /// <summary>The pairing secrets of the phone/tablet display (remote-devices.bin). Deleted whenever the program is gone,
         /// whether or not the data folder stays; the same condition removes a per-user firewall rule of this exe. Null: untouched.</summary>
         public string? RemoteDevicesFile { get; init; }
-        /// <summary>Google's Android tools EmberDeck loaded for the USB mode (data folder, tools\platform-tools): deleted
-        /// whenever the program is gone, like the pairing secrets – they belong to EmberDeck, not to the person's data.
-        /// Null: untouched.</summary>
+        /// <summary>The folder of Google's Android tools EmberDeck loaded for the USB mode (data folder, tools – the whole
+        /// folder, so an interrupted download or an older copy set aside goes as well): deleted whenever the program is
+        /// gone, like the pairing secrets – they belong to EmberDeck, not to the person's data. Null: untouched.</summary>
         public string? AdbToolsFolder { get; init; }
     }
 

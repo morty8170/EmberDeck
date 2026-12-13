@@ -187,6 +187,127 @@ public sealed class AdbDownloaderTests : IDisposable
         Assert.Empty(Left());
     }
 
+    /// <summary>A response body that hands out the first bytes and then fails as a dropped connection does.</summary>
+    private sealed class DroppingStream(byte[] data, int before, Exception failure) : Stream
+    {
+        private int _at;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _at; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_at >= before) throw failure;
+            var n = Math.Min(count, before - _at);
+            Array.Copy(data, _at, buffer, offset, n);
+            _at += n;
+            return n;
+        }
+    }
+
+    private static HttpResponseMessage Dropping(byte[] body, Exception failure)
+    {
+        var content = new StreamContent(new DroppingStream(body, body.Length / 2, failure));
+        content.Headers.ContentLength = body.Length;
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+    }
+
+    public static TheoryData<string> Drops => ["reset", "ended"];
+
+    [Theory]
+    [MemberData(nameof(Drops))]
+    public async Task A_connection_that_drops_midway_is_offline_not_disk(string kind)
+    {
+        Exception Failure() => kind == "reset"
+            ? new IOException("connection reset", new System.Net.Sockets.SocketException(10054))
+            : new HttpIOException(HttpRequestError.ResponseEnded);
+        var archive = Good();
+        // While the archive streams in.
+        var archiveDrop = new FakeHttp(uri => uri == AdbDownloader.ManifestUri ? Ok(Encoding.UTF8.GetBytes(Manifest(archive))) : Dropping(archive, Failure()));
+        Assert.Equal("offline", await Refused(Downloader(archiveDrop)));
+        // While the manifest streams in.
+        var manifestDrop = new FakeHttp(_ => Dropping(Encoding.UTF8.GetBytes(Manifest(archive)), Failure()));
+        Assert.Equal("offline", await Refused(Downloader(manifestDrop)));
+    }
+
+    [Fact]
+    public async Task A_file_twice_in_the_archive_refuses_it()
+    {
+        var twice = Zip(("platform-tools/adb.exe", "adb"), ("platform-tools/AdbWinApi.dll", "api"), ("platform-tools/AdbWinUsbApi.dll", "usb"), ("platform-tools/adb.exe", "adb"));
+        Assert.Equal("archive", await Refused(Downloader(Server(twice))));
+    }
+
+    [Fact]
+    public async Task Adb_cannot_be_swapped_while_its_signature_is_checked_and_the_pin_is_of_what_was_checked()
+    {
+        var archive = Good();
+        var swapped = false;
+        var downloader = new AdbDownloader(new HttpClient(Server(archive)), path =>
+        {
+            // Another program tries to put a different adb.exe in place during the check.
+            try { File.WriteAllText(path, "swapped"); swapped = true; }
+            catch (IOException) { /* held: refused */ }
+            return File.ReadAllText(path) == "adb";
+        }, _tools);
+        var choice = await downloader.DownloadAsync(null, CancellationToken.None);
+        Assert.False(swapped);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("adb"))), choice.Sha256["adb.exe"]);
+    }
+
+    /// <summary>The shape of Google's live repository2-3.xml: two platform-tools packages, the preview (channel-2, preview
+    /// licence) listed before the stable one (channel-0); each archive may name a host architecture.</summary>
+    private static byte[] LiveShape(string stableArchives) => Encoding.UTF8.GetBytes($"""
+        <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+        <sdk:sdk-repository xmlns:common="http://schemas.android.com/repository/android/common/02" xmlns:generic="http://schemas.android.com/repository/android/generic/02" xmlns:sdk="http://schemas.android.com/sdk/android/repo/repository2/03" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <license id="android-sdk-license" type="text">Terms</license>
+          <license id="android-sdk-preview-license" type="text">Preview terms</license>
+          <channel id="channel-0">stable</channel>
+          <channel id="channel-1">beta</channel>
+          <channel id="channel-2">dev</channel>
+          <channel id="channel-3">canary</channel>
+          <remotePackage path="platform-tools">
+            <type-details xsi:type="generic:genericDetailsType"/>
+            <revision><major>99</major><minor>1</minor><micro>0</micro><preview>1</preview></revision>
+            <display-name>Android SDK Platform-Tools</display-name>
+            <uses-license ref="android-sdk-preview-license"/>
+            <channelRef ref="channel-2"/>
+            <archives><archive><complete><size>8200000</size><checksum type="sha1">{new string('2', 40)}</checksum><url>platform-tools_r99.1.0-rc1-win.zip</url></complete><host-os>windows</host-os></archive></archives>
+          </remotePackage>
+          <remotePackage path="platform-tools">
+            <type-details xsi:type="generic:genericDetailsType"/>
+            <revision><major>99</major><minor>0</minor><micro>0</micro></revision>
+            <display-name>Android SDK Platform-Tools</display-name>
+            <uses-license ref="android-sdk-license"/>
+            <channelRef ref="channel-0"/>
+            <archives>{stableArchives}</archives>
+          </remotePackage>
+        </sdk:sdk-repository>
+        """);
+
+    private static string Archive(string url, string? arch, char checksum = '0') =>
+        $"<archive><complete><size>8188601</size><checksum type=\"sha1\">{new string(checksum, 40)}</checksum><url>{url}</url></complete><host-os>windows</host-os>{(arch == null ? "" : $"<host-arch>{arch}</host-arch>")}</archive>";
+
+    [Fact]
+    public void The_stable_package_is_chosen_over_a_preview_listed_first_and_x64_or_no_architecture_over_arm()
+    {
+        var stable = AdbDownloader.Package(LiveShape(Archive("platform-tools_r99.0.0-win.zip", null)));
+        Assert.Equal(AdbDownloader.RepositoryBase + "platform-tools_r99.0.0-win.zip", stable.Url.AbsoluteUri);
+        Assert.Equal(8_188_601, stable.Size);
+        Assert.Equal(new string('0', 40), stable.Checksum);
+
+        var x64 = AdbDownloader.Package(LiveShape(Archive("platform-tools_r99.0.0-win-arm64.zip", "aarch64", 'a') + Archive("platform-tools_r99.0.0-win-x64.zip", "x64", 'b')));
+        Assert.Equal(AdbDownloader.RepositoryBase + "platform-tools_r99.0.0-win-x64.zip", x64.Url.AbsoluteUri);
+        var plain = AdbDownloader.Package(LiveShape(Archive("platform-tools_r99.0.0-win-arm64.zip", "aarch64", 'a') + Archive("platform-tools_r99.0.0-win.zip", null, 'b')));
+        Assert.Equal(AdbDownloader.RepositoryBase + "platform-tools_r99.0.0-win.zip", plain.Url.AbsoluteUri);
+        // Only an archive for another architecture: none for this PC.
+        Assert.Equal("manifest", Assert.Throws<AdbDownloadException>(() => AdbDownloader.Package(LiveShape(Archive("platform-tools_r99.0.0-win-arm64.zip", "aarch64")))).Code);
+    }
+
     private sealed class Recorder(List<AdbDownloadProgress> into) : IProgress<AdbDownloadProgress>
     {
         public void Report(AdbDownloadProgress value) => into.Add(value);

@@ -105,6 +105,8 @@ public sealed class RemoteController : IDisposable
     private readonly Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? _download;
     private CancellationTokenSource? _downloading;
     private RemoteAdbDownload? _downloadState;
+    /// <summary>SetUsb calls so far: a turn starts the download only for the newest one.</summary>
+    private int _usbAsks;
     private RemoteUsbOpened? _opened;
 
     /// <param name="server">The local server; null where it cannot run (status "notAvailable").</param>
@@ -343,17 +345,22 @@ public sealed class RemoteController : IDisposable
     /// <summary>"remote.usb": the USB mode on or off (remote.json). It runs with a usage that includes devices and the
     /// switch on, whatever the network and the firewall rule say. A change by hand like the switch. Switching it on is
     /// also the person's consent to load the Android tools when none are found (R37): the download starts then, and
-    /// switching it off cancels a running one.</summary>
+    /// switching it off cancels a running one. Only the newest switch decides: "on, off" in quick succession loads
+    /// nothing, and a download never starts while the switch is off.</summary>
     public async Task SetUsb(bool enabled)
     {
-        await Turn(() =>
+        int ask = Interlocked.Increment(ref _usbAsks);
+        // Switching off withdraws the consent at once, before waiting for a turn that may still run.
+        if (!enabled) CancelDownload();
+        await Turn(async () =>
         {
             Save(Config with { UsbEnabled = enabled });
             _halted = false;
-            return Reconcile();
+            // A retry ("remote.adb.download") that started before the switch was saved ends here as well.
+            if (!enabled) CancelDownload();
+            await Reconcile().ConfigureAwait(false);
+            if (enabled && ask == Volatile.Read(ref _usbAsks) && AdbMissing()) StartDownload();
         }).ConfigureAwait(false);
-        if (!enabled) { CancelDownload(); return; }
-        if (AdbMissing()) StartDownload();
     }
 
     /// <summary>No usable adb was found (looked up now, without starting it).</summary>
@@ -371,13 +378,15 @@ public sealed class RemoteController : IDisposable
     }
 
     /// <summary>"remote.adb.download": loads Google's platform-tools (again) – the retry after a failure and "Werkzeug
-    /// aktualisieren" when EmberDeck's own copy conflicts with a newer adb server. Never while one runs.</summary>
+    /// aktualisieren" when EmberDeck's own copy conflicts with a newer adb server. Never while one runs, and never while
+    /// the USB switch is off: the switch is the consent (R37), not the button that shows it.</summary>
     public void StartDownload()
     {
         if (_download == null) throw new InvalidOperationException("Das Android-Werkzeug lässt sich hier nicht laden.");
         CancellationTokenSource cancel;
         lock (_gate)
         {
+            if (!_config.UsbEnabled) { Log.Info("remote-usb", "adb download: usb off"); return; }
             if (_downloading != null) return;
             cancel = _downloading = new CancellationTokenSource();
             _downloadState = new RemoteAdbDownload("running", 0, 0, null);
@@ -403,6 +412,10 @@ public sealed class RemoteController : IDisposable
         });
         try
         {
+            // Asked again right before the first request goes out: switched off meanwhile, nothing is loaded.
+            bool allowed;
+            lock (_gate) allowed = _config.UsbEnabled && _downloading == cancel && !cancel.IsCancellationRequested;
+            if (!allowed) { lock (_gate) _downloadState = null; return; }
             var choice = await _download!(progress, cancel.Token).ConfigureAwait(false);
             lock (_gate) _downloadState = new RemoteAdbDownload("done", 0, 0, null);
             Log.Info("remote-usb", "adb download: done");
