@@ -3,6 +3,7 @@
 import { enAgents } from "./en-agents";
 import { enFeatures } from "./en-features";
 import { enReport } from "./en-report";
+import { enRemote } from "./en-remote";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2029,4 +2030,6 @@ export const en: Record<string, string> = {
   ...enAgents,
   // "Problem melden": the guided report (0.27).
   ...enReport,
+  // Phone and tablet display.
+  ...enRemote,
 };

@@ -1,0 +1,54 @@
+// Remote display protocol v1 (client side). Every proof is HMAC-SHA256 over its parts joined with a single LF and
+// UTF-8 encoded; keys and proofs travel as base64url without padding. The host side is RemoteAuth/RemotePairing; the
+// shared vector (protocol-vector-v1.json) pins both.
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+
+export const PROTOCOL_VERSION = 1;
+
+/** Close codes of the host (see the protocol). */
+export const CloseCode = {
+  Paired: 4000,
+  BadAuth: 4401,
+  Revoked: 4403,
+  NoAuthInTime: 4408,
+  PairingClosed: 4409,
+  TooManyTries: 4429,
+  HostStopping: 4503,
+  TooBig: 1009,
+} as const;
+
+const enc = new TextEncoder();
+
+export function b64u(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function fromB64u(text: string): Uint8Array {
+  const std = text.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(std + "=".repeat((4 - (std.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+export function hmacParts(key: Uint8Array, ...parts: (string | number)[]): Uint8Array {
+  return hmac(sha256, key, enc.encode(parts.join("\n")));
+}
+
+export const pairProof = (S: Uint8Array, nonceS: string, nonceC: string, name: string) => b64u(hmacParts(S, "pair", nonceS, nonceC, name));
+export const deviceKey = (S: Uint8Array, nonceS: string, nonceC: string) => hmacParts(S, "key", nonceS, nonceC);
+export const authMac = (K: Uint8Array, nonceS: string, nonceC: string) => b64u(hmacParts(K, "auth", nonceS, nonceC));
+export const sessionKey = (K: Uint8Array, nonceS: string, nonceC: string) => hmacParts(K, "sess", nonceS, nonceC);
+export const commandMac = (Ks: Uint8Array, seq: number, method: string, a: string) => b64u(hmacParts(Ks, seq, method, a));
+
+/** The six digits both screens show while pairing: first 4 bytes of Hmac(S,"cmp",nonceS,nonceC), big-endian, mod 10^6. */
+export function compareCode(S: Uint8Array, nonceS: string, nonceC: string): string {
+  const m = hmacParts(S, "cmp", nonceS, nonceC);
+  const n = ((m[0] << 24) | (m[1] << 16) | (m[2] << 8) | m[3]) >>> 0;
+  return String(n % 1_000_000).padStart(6, "0");
+}
+
+export function randomBytes(length: number): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(length));
+}

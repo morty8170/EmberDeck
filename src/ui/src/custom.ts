@@ -6,6 +6,7 @@ import { microphones } from "./mixer";
 import type { Notification, Snapshot } from "./types";
 import { labels, locale, msg, t } from "./i18n";
 import { en } from "./locales/en";
+import { newId } from "./ids";
 
 export const blockTypes = ["text", "value", "ring", "bar", "graph", "image", "button", "toggle"] as const;
 export type BlockType = (typeof blockTypes)[number];
@@ -81,9 +82,9 @@ export function usesPing(custom: CustomWidget) {
 export interface WidgetTemplate { id: string; name: string; custom: CustomWidget }
 /** Starting point of a new built widget: CPU ring with a warning colour, ping and a mute button. */
 export const sampleCustom = (): CustomWidget => ({ layout: "row", blocks: [
-  { id: crypto.randomUUID(), type: "ring", label: "CPU", source: { kind: "sensor", id: "windows/cpu/load" }, unit: "%", min: 0, max: 100, rules: [{ op: ">", value: "80", color: "#ff9b8f" }] },
-  { id: crypto.randomUUID(), type: "value", label: "Ping", source: { kind: "network", field: "ping" }, unit: "ms" },
-  { id: crypto.randomUUID(), type: "button", label: t("Mikro stumm"), action: { kind: "deck", action: "micMute" } },
+  { id: newId(), type: "ring", label: "CPU", source: { kind: "sensor", id: "windows/cpu/load" }, unit: "%", min: 0, max: 100, rules: [{ op: ">", value: "80", color: "#ff9b8f" }] },
+  { id: newId(), type: "value", label: "Ping", source: { kind: "network", field: "ping" }, unit: "ms" },
+  { id: newId(), type: "button", label: t("Mikro stumm"), action: { kind: "deck", action: "micMute" } },
 ] });
 
 /* ---------- reading data ---------- */

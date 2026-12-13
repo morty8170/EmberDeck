@@ -28,6 +28,7 @@ import {markImportedFeeds, validFeatureConfig} from "./featureConfig";
 import {appRepository} from "./appRepository";
 import {validGameSettings} from "./gameLibrary";
 import {compareVersions} from "./onboarding/newsTour";
+import {newId} from "./ids";
 
 export const widgetCatalog: Record<
   WidgetKind,
@@ -167,7 +168,7 @@ export const widgetCatalog: Record<
   friends: { name: msg("Steam-Freunde"), description: msg("Wer online ist und was gerade gespielt wird."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("kostenloser Steam-Schlüssel") },
 };
 for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description", "needs"]);
-export const uid = () => crypto.randomUUID();
+export const uid = () => newId();
 export function newWidget(kind: WidgetKind, x = 0, y = 0): Widget {
   const spec = widgetCatalog[kind];
   // A new GitHub widget starts with EmberDeck's own repository (public, works without an account; known from the host,

@@ -11,6 +11,7 @@ the packages themselves and from [`licenses/`](licenses) in this repository).
 | .NET runtime and Windows Desktop runtime (self-contained) | 10.0.x, see `global.json` | MIT, with the included third-party notices |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT |
 | GridStack | 14.1.1 | MIT |
+| @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.4.0 | MIT |
 | Lucide React (icons) | 1.88.0 | ISC |
 | Microsoft.Web.WebView2 (SDK loader) | 1.0.4370.26 | [Microsoft WebView2 SDK licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License) |
 | NAudio | 3.3.0 | MIT |
