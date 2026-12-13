@@ -13,6 +13,8 @@ import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
 import { MediaAppIcon } from "./NowPlaying";
 import { WidgetBoundary } from "./ErrorBoundary";
 import { t } from "./i18n";
+import { hostRole } from "./transport";
+import { WidgetFrame } from "./widgetContext";
 
 /** Landscape or portrait raster for Home pages: follows the window shape unless the setting forces one. */
 export function useOrientation(setting: Orientation | undefined) {
@@ -48,6 +50,7 @@ export function WidgetGrid({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const grid = useRef<GridStack | null>(null);
+  const device = hostRole() !== "panel";
   const layoutCallback = useRef(onLayout);
   layoutCallback.current = onLayout;
   const pageRef = useRef(page);
@@ -336,7 +339,8 @@ export function WidgetGrid({
             <GlassSurface className={`grid-stack-item-content widget ${widget.config.hideTitle ? "no-title" : ""}`} role="article" aria-label={label}
               data-card={widget.config.cardStyle} style={widget.config.accent ? { "--accent": widget.config.accent } as CSSProperties : undefined}>
               <header className="widget-drag-handle" onContextMenu={event => event.preventDefault()}>
-                {!editing && ["media", "mixer", "discord", "agents", "notifications", "limits"].includes(widget.kind) ? (
+                {/* A phone or the preview has no large panels to open (they belong to the PC): a plain title there. */}
+                {!editing && !device && ["media", "mixer", "discord", "agents", "notifications", "limits"].includes(widget.kind) ? (
                   <button className="widget-heading widget-open" aria-label={widget.kind === "discord" ? t("Discord-Fenster öffnen") : t("{name} öffnen", { name: label })} onClick={() => onOpenWidget(widget)}>
                     {widget.kind === "media" ? <MediaAppIcon size={18}/> : widget.kind === "discord" ? <DiscordServerIcon size={18}/> : <WidgetIcon kind={widget.kind}/>}<span className="widget-heading-text">{label}</span>
                   </button>
@@ -353,7 +357,7 @@ export function WidgetGrid({
                       <Settings2 size={17} />
                     </button>
                   </>
-                ) : widget.kind === "mixer" ? (
+                ) : widget.kind === "mixer" && !device ? (
                   // Options right on the card (the apps in the mixer), without a trip into the settings.
                   <button className="icon-button small widget-options" aria-label={t("Apps im Mixer wählen")}
                     onClick={() => window.dispatchEvent(new CustomEvent("emberdeck:widget-options", { detail: widget.id }))}><Settings2 size={17} /></button>
@@ -362,7 +366,7 @@ export function WidgetGrid({
                 )}
               </header>
               <div className="widget-body">
-                <WidgetBoundary><WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} /></WidgetBoundary>
+                <WidgetBoundary><WidgetFrame widget={widget}><WidgetContent widget={widget} onOpen={()=>onOpenWidget(widget)} /></WidgetFrame></WidgetBoundary>
               </div>
             </GlassSurface>
           </div>

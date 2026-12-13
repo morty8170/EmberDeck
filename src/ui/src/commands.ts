@@ -380,3 +380,6 @@ export type Events = {
   "remote.open": { target: "pair" | "center" | "settings" };
 };
 export type EventName = keyof Events;
+
+/** Host → device events: sent only to phones and tablets (RemoteHub) and by the panel to its preview, never by Emit. */
+export interface RemoteEvents { profile: Profile }

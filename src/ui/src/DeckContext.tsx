@@ -12,8 +12,11 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { call, nativeAvailable, subscribe } from "./bridge";
-import type { Command, CommandArgs, CommandResult, Exact, OptionalArgsCommand, ResultOf } from "./commands";
+import { call, nativeAvailable, onReconnectInit, subscribe } from "./bridge";
+import type { Command, CommandArgs, CommandResult, Exact, InitResult, OptionalArgsCommand, ResultOf } from "./commands";
+import { hostRole } from "./transport";
+import { deviceProfile, deviceSnapshot } from "./remote/deviceData";
+import { clearRefused, markRefused, refusalOf } from "./widgetContext";
 import { flushEvent } from "./exitFlush";
 import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
 import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
@@ -178,6 +181,9 @@ export function useDeck(): Deck {
   return { ...actions, ...status, ...inbox, ...toastState, profile: history.present, history, saving, snapshot };
 }
 export function DeckProvider({ children }: { children: ReactNode }) {
+  // A phone, a tablet or the device center's preview (hostRole, chosen by the page's entry before the interface loads):
+  // the profile comes only from the host and is never edited, saved or replaced by a browser preview.
+  const [device] = useState(() => hostRole() !== "panel");
   const [history, setHistory] = useState<History<Profile>>(() => ({
     past: [],
     present: defaultProfile(),
@@ -214,6 +220,11 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         // The typed overloads of Run check method and arguments at every caller; here they are passed on as they are.
         return await (call as (method: Command, args: unknown) => Promise<unknown>)(method, args);
       } catch (error) {
+        // Phone, tablet: the host refused a widget's data command (not on this device's dashboard, data area off, PC
+        // only). The widget gives way to a calm surface instead of a message on every reload (widgetContext.ts).
+        const refusal = device && error instanceof Error ? refusalOf(error.message) : null;
+        const widget = (args as { widget?: unknown } | null)?.widget;
+        if (refusal && typeof widget === "string") { markRefused(widget, refusal); return undefined; }
         // A reload in the background must not put up a message every few seconds while a service is down (the widget
         // keeps its last values and says how old they are); an action the person started always answers.
         if (options?.quiet) return undefined;
@@ -223,28 +234,30 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         // Windows refused a start: one tap leads to what is blocked and what can be done. Other errors offer a report,
         // except in the browser preview, where every action fails because there is no host.
         showToast(text, isAppControlMessage(text) ? { label: t("Details"), run: openSecuritySettings } : undefined,
-          nativeAvailable() ? errorKeyFor(method) : undefined);
+          nativeAvailable() && !device ? errorKeyFor(method) : undefined);
         return undefined;
       }
     },
-    [showToast],
+    [showToast, device],
   ) as Run;
   useEffect(() => {
+    // A device gets the agents as status and counts (remote/deviceData.ts); elsewhere the state passes as it is.
+    const fromHost = <T,>(value: T): T => (device ? deviceSnapshot(value) as T : value);
     const cleanup = [
       subscribe("snapshot", (s) => {
-        store.set(normalizeSnapshot(s));
+        store.set(normalizeSnapshot(fromHost(s)));
         lastSnapshot.current = Date.now();
         setConnected(true);
       }),
       // Partial updates pushed right after media/Discord changes (no full snapshot needed).
       subscribe("patch", (patch) => {
-        store.set(applyPatch(store.get(), patch));
+        store.set(applyPatch(store.get(), fromHost(patch)));
         lastSnapshot.current = Date.now();
         setConnected(true);
       }),
       // Regular 2-second update with only the changed keys; null removes a key (e.g. no game running any more).
       subscribe("delta", (delta) => {
-        store.set(applyDelta(store.get(), delta));
+        store.set(applyDelta(store.get(), fromHost(delta)));
         lastSnapshot.current = Date.now();
         // Data flows again after a gap: the "out of date" banner goes away (until 0.23 it stayed for good, because
         // only the very first full snapshot set the connection back).
@@ -254,6 +267,40 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       subscribe("notifications", setNotifications),
     ];
     let active = true;
+    // Phone, tablet, preview: the profile as the host projected it, never checked, repaired or migrated here (that would
+    // fill what the host left out with default widgets); one that cannot be drawn at all is ignored.
+    const applyDeviceProfile = (value: unknown) => {
+      const profile = deviceProfile(value);
+      if (!profile) return false;
+      setLanguage(profile.settings.language ?? "de");
+      setHistory({ past: [], present: profile, future: [] });
+      setLoadError("");
+      return true;
+    };
+    const applyDeviceInit = (result: InitResult) => {
+      if (!active) return;
+      // A new session may bring other rights or another layout: refused widgets try again.
+      clearRefused();
+      setApp(result.app ?? null);
+      if (!applyDeviceProfile(result.profile)) setLoadError(msg("EmberDeck ist am PC noch nicht eingerichtet."));
+      store.set(normalizeSnapshot(deviceSnapshot(result.snapshot)));
+      setVersion(result.version ?? "");
+      lastSnapshot.current = Date.now();
+      setConnected(true);
+      setReady(true);
+    };
+    // Until the PC answers: asked again and again (the link may be down, the PC asleep); the screens around the
+    // dashboard say what is going on (remote/ConnectionState.tsx). After a reconnect the bridge asks by itself.
+    const loadDevice = async () => {
+      for (let attempt = 0; active; attempt++) {
+        try { applyDeviceInit(await call("init")); return; }
+        catch { await new Promise((resolve) => setTimeout(resolve, attempt < 3 ? 2000 : 10_000)); }
+      }
+    };
+    if (device) {
+      cleanup.push(subscribe("profile", (profile) => { applyDeviceProfile(profile); }), onReconnectInit(applyDeviceInit));
+      void loadDevice();
+    }
     const load = async () => {
       let repaired = 0;
       const notices: string[] = [];
@@ -326,7 +373,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       if (repaired) notices.push(t("Profil geladen: {count} ungültige Einträge wurden ausgelassen oder auf den Standard gesetzt. Das Original liegt als „profile.unreadable-…json“ im Datenordner.", { count: repaired }));
       if (notices.length) toast(notices.join(" "));
     };
-    void load();
+    if (!device) void load();
     const health = setInterval(() => {
       if (nativeAvailable() && Date.now() - lastSnapshot.current > 12_000)
         setConnected(false);
@@ -336,13 +383,14 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       cleanup.forEach((fn) => fn());
       clearInterval(health);
     };
-  }, [toast, store]);
+  }, [toast, store, device]);
   // The newest profile and the last one saved, for the save right before closing (see the "flush" handler below).
   const present = useRef(history.present);
   useLayoutEffect(() => { present.current = history.present; }, [history.present]);
   const saved = useRef<Profile | null>(null);
   useEffect(() => {
-    if (!autosaveAllowed({ ready, loadError, initError })) return;
+    // A device shows the PC's profile; it is saved only on the PC.
+    if (device || !autosaveAllowed({ ready, loadError, initError })) return;
     if (!saveFailed.current) setSaving(msg("Speichert …"));
     let retry: ReturnType<typeof setTimeout> | undefined;
     const timeout = setTimeout(() => {
@@ -369,7 +417,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       void save();
     }, 450);
     return () => { clearTimeout(timeout); clearTimeout(retry); };
-  }, [history.present, ready, showToast, loadError, initError, saveRetry]);
+  }, [history.present, ready, showToast, loadError, initError, saveRetry, device]);
   useEffect(() => {
     if (!toasts.length) return;
     // Each message has its own time; the next one to run out is removed then.
@@ -386,6 +434,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   }, []);
   const update = useCallback(
     (change: (p: Profile) => void, options?: { history?: boolean }) => {
+      // A device never edits: everything is set up on the PC (a change here would only vanish with the next profile).
+      if (device) return;
       // Decided when the change is made (the editor may close before React applies it).
       const record = options?.history ?? recording.current;
       setHistory((state) => {
@@ -400,10 +450,11 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         }
       });
     },
-    [toast],
+    [toast, device],
   );
   const replace = useCallback(
     (p: Profile) => {
+      if (device) return false;
       try {
         const next = checkedSize(validateProfile(p));
         setHistory((state) => commit(state, next));
@@ -413,7 +464,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [toast],
+    [toast, device],
   );
   // Interface language: the profile's once it is loaded (missing = German), before that the remembered one. A change
   // remounts the interface below, so every text, including memoised ones, is rendered again in the new language.
@@ -426,7 +477,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   // the interface answers ("profile.flushed", at most 1.5 s later). Widgets with their own short delay write first,
   // synchronously, then the newest profile is saved at once instead of after the autosave delay. With autosave off
   // (a profile that could not be read) nothing is saved; the answer still comes, so closing is not held up.
-  useEffect(() => subscribe("flush", () => {
+  // Only the PC window closes this way; a device has nothing to save.
+  useEffect(() => device ? undefined : subscribe("flush", () => {
     void (async () => {
       try {
         flushSync(() => { window.dispatchEvent(new Event(flushEvent)); });
@@ -440,7 +492,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       // Unanswered, the host stops waiting after 1.5 s anyway (CloseFlush).
       await call("profile.flushed").catch(() => undefined);
     })();
-  }), [loaded]);
+  }), [loaded, device]);
   const undoStep = useCallback(() => setHistory(undo), []);
   const restartStep = useCallback(() => setHistory(restartHistory), []);
   const redoStep = useCallback(() => setHistory(redo), []);

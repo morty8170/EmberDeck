@@ -1,0 +1,76 @@
+// The pairing screen: the short code or the QR code's secret goes to the transport with the device's name, the compare
+// code shows while the PC asks, iPhone and iPad in Safari first get the home-screen guide. Invented names and codes.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import vector from "./protocol-vector-v1.json";
+import { cleanup, click, getByRole, queryByRole, render, type } from "../test/dom";
+import type { DeviceInfo } from "./device";
+import type { LinkState, RemoteLink } from "./remoteLink";
+import { PairScreen } from "./PairScreen";
+import { RemoteLinkContext } from "./useLink";
+
+function fakeLink(patch: Partial<LinkState> = {}) {
+  const state = { role: "remote", state: "unpaired", paired: false, pairing: false, compare: null, problem: null, scopes: null, secure: null,
+    lastConnected: null, everOpen: false, identify: null, ...patch } as LinkState;
+  return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
+}
+const android: DeviceInfo = { platform: "android", form: "phone", standalone: false };
+const show = (link: ReturnType<typeof fakeLink>, secret: string | null, device = android) =>
+  render(<RemoteLinkContext.Provider value={link}><PairScreen link={link} secret={secret} device={device} /></RemoteLinkContext.Provider>);
+
+afterEach(() => cleanup());
+
+describe("pairing screen", () => {
+  it("pairs with the short code and the device's name", async () => {
+    const link = fakeLink();
+    await show(link, null);
+    const name = getByRole("textbox", "Name dieses Geräts") as HTMLInputElement;
+    expect(name.value).toBe("Android");
+    await type(name, "Testgerät");
+    await type(getByRole("textbox", "Code vom PC"), vector.manualCode.toLowerCase());
+    await click(getByRole("button", "Koppeln"));
+    expect(link.pair).toHaveBeenCalledWith(vector.manualCodeBytes, "Testgerät");
+  });
+
+  it("says what is wrong with a short code instead of sending it", async () => {
+    const link = fakeLink();
+    await show(link, null);
+    await type(getByRole("textbox", "Code vom PC"), "ABCD");
+    await click(getByRole("button", "Koppeln"));
+    expect(link.pair).not.toHaveBeenCalled();
+    expect(queryByRole("alert")?.textContent).toContain("16 Zeichen");
+  });
+
+  it("uses the QR code's secret without asking for a code", async () => {
+    const link = fakeLink();
+    await show(link, vector.secretS);
+    expect(queryByRole("textbox", "Code vom PC")).toBeNull();
+    await click(getByRole("button", "Koppeln"));
+    expect(link.pair).toHaveBeenCalledWith(vector.secretS, "Android");
+  });
+
+  it("shows the compare code while the PC asks, and can go back", async () => {
+    const link = fakeLink({ pairing: true, compare: "690690" });
+    await show(link, null);
+    expect(document.querySelector(".remote-compare")?.textContent).toBe("690 690");
+    await click(getByRole("button", "Abbrechen"));
+    expect(link.forget).toHaveBeenCalled();
+  });
+
+  it("asks iPhone users in Safari to add the page to the home screen first", async () => {
+    const link = fakeLink();
+    await show(link, vector.secretS, { platform: "iphone", form: "phone", standalone: false });
+    expect(getByRole("heading", "Erst zum Home-Bildschirm")).toBeTruthy();
+    expect(queryByRole("button", "Koppeln")).toBeNull();
+    await click(getByRole("button", "Im Browser fortfahren"));
+    expect(getByRole("button", "Koppeln")).toBeTruthy();
+    cleanup();
+    // Opened from the home screen: straight to pairing.
+    await show(fakeLink(), null, { platform: "iphone", form: "phone", standalone: true });
+    expect(getByRole("textbox", "Code vom PC")).toBeTruthy();
+  });
+
+  it("says when the PC no longer knows this device", async () => {
+    await show(fakeLink({ problem: "removed" }), null);
+    expect(queryByRole("alert")?.textContent).toBe("Gerät wurde entfernt – neu koppeln");
+  });
+});

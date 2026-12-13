@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent } from "react";
 import { call, nativeAvailable, subscribe } from "../bridge";
 import { useDeckActions, useSnapshotStore } from "../DeckContext";
 import { setHotkeyStatus } from "../hotkeys";
+import { hostRole } from "../transport";
 import type { Mode, Profile } from "../types";
 import { runHotkeyAction } from "./hotkeyActions";
 
@@ -21,7 +22,8 @@ export function useHotkeys({ ready, profile, mode, selectMode, startPower }: {
   const hotkeySettings = profile.settings.hotkeys;
   const hotkeyKey = JSON.stringify(hotkeySettings?.enabled ? hotkeySettings.bindings : {});
   useEffect(() => {
-    if (!ready || !nativeAvailable()) return;
+    // Global hotkeys are the PC's keyboard: registered by the panel only, never by a phone or the preview.
+    if (!ready || !nativeAvailable() || hostRole() !== "panel") return;
     // A refusal is logged by the host ("command"); the shortcut settings then keep the last status they know.
     void call("hotkeys.set", { bindings: JSON.parse(hotkeyKey) }).then(setHotkeyStatus).catch(() => undefined);
   }, [ready, hotkeyKey]);
@@ -29,6 +31,8 @@ export function useHotkeys({ ready, profile, mode, selectMode, startPower }: {
   const onLock = useEffectEvent(() => startPower("lock"));
   useEffect(() => subscribe("hotkey", ({ action }) => onAction(action)), []);
   useEffect(() => {
+    // Builder buttons and hold actions run PC actions; a device never gets them (pc-only, remote/remoteSupport.ts).
+    if (hostRole() !== "panel") return;
     const listener = (event: Event) => {
       const action = (event as CustomEvent<string>).detail;
       if (action === "lock") onLock(); else onAction(action);

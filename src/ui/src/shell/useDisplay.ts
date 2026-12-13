@@ -1,5 +1,6 @@
 // The dashboard and its screen: text size from the window, the minute clock of Standby and the evening profile, the
-// panel's brightness per view, OLED protection in Standby and the glass quality measurement.
+// panel's brightness per view, OLED protection in Standby and the glass quality measurement. Brightness and OLED
+// protection act on the PC's monitors and come only from the panel (hostRole "panel").
 import { useEffect, useRef, useState } from "react";
 import { call, nativeAvailable } from "../bridge";
 import { useDeckActions, useSnapshot, useSnapshotStore } from "../DeckContext";
@@ -7,6 +8,7 @@ import { measureGlassQuality } from "../glass";
 import { t } from "../i18n";
 import { oledTarget, standbyOledAllowed } from "../oled";
 import { autoTextScale } from "../profile";
+import { hostRole } from "../transport";
 import type { Mode, Profile } from "../types";
 
 /** Text grows with the window's pixel size (see autoTextScale); the user's font size multiplies on top. */
@@ -41,7 +43,8 @@ export function useViewBrightness(ready: boolean, mode: Mode, viewBrightness: nu
   const brightnessKey = useRef("");
   const dashboardMonitor = useSnapshot((s) => s.monitors.find((m) => m.deviceName === s.dashboardDeviceName)?.id);
   useEffect(() => {
-    if (!ready || !dashboardMonitor || !nativeAvailable()) return;
+    // The PC's monitor, from the panel only: a phone or the preview never sets it (DDC/CI never acts from a device).
+    if (!ready || !dashboardMonitor || !nativeAvailable() || hostRole() !== "panel") return;
     const key = `${mode}:${viewBrightness ?? "before"}:${dashboardMonitor}`;
     if (brightnessKey.current === key) return;
     brightnessKey.current = key;
@@ -58,7 +61,8 @@ export function useStandbyOled(mode: Mode, profile: Profile) {
   const store = useSnapshotStore();
   const standbyOled = useRef(false);
   useEffect(() => {
-    if (mode !== "standby") { standbyOled.current = false; return; }
+    // OLED protection covers the PC's monitors: only the panel switches it on, never a phone or the preview.
+    if (mode !== "standby" || hostRole() !== "panel") { standbyOled.current = false; return; }
     const check = () => {
       const snapshot = store.get();
       if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
