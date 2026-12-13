@@ -11,4 +11,6 @@ export const enRemote: Record<string, string> = {
   "Auch die Geräte-Layouts zurücksetzen?": "Reset the device layouts too?",
   "Die Layouts für Handy und Tablet werden entfernt; die Geräte zeigen danach wieder das Start-Dashboard.": "The layouts for phone and tablet are removed; the devices show the Start dashboard again afterwards.",
   "Die Layouts für Handy und Tablet bleiben erhalten.": "The layouts for phone and tablet are kept.",
+  // ---- Connection to the PC ----
+  "Verbindung zum PC getrennt.": "The connection to the PC was lost.",
 };

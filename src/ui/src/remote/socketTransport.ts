@@ -1,0 +1,291 @@
+// Transport of a phone or tablet: one WebSocket to the PC, protocol v1 (protocol.ts). The first frame is the host's
+// challenge; the device answers with hello and then either auth (paired) or pair (first connection). Commands are
+// signed with a session key, so a command frame that is not from the paired device is dropped by the host.
+import type { HostRequest, HostTransport, TransportState } from "../transportTypes";
+import { authMac, b64u, commandMac, compareCode, deviceKey, fromB64u, pairProof, randomBytes, sessionKey, CloseCode, PROTOCOL_VERSION } from "./protocol";
+import type { Credentials } from "./credentials";
+
+/** Either a paired device (device id + key) or the secret of a pairing offer (QR code or manual code). */
+export type SocketCredentials = Credentials | { pairSecret: string; name: string } | null;
+
+export interface SocketOptions {
+  /** Version of the loaded page; "outdated" when the PC reports another one. Empty/undefined: not checked. */
+  pageVersion?: string;
+  form?: "phone" | "tablet" | "desktop";
+  /** WebSocket constructor (tests inject a fake). */
+  WebSocketImpl?: new (url: string) => SocketLike;
+  /** Delay before reconnect attempt n (0-based) in ms. Default: 1 s doubling to 15 s, with +-20 % jitter. */
+  backoff?: (attempt: number) => number;
+  /** The six digits to show while the PC asks for confirmation; computed here and equal to the host's. */
+  onPairWait?: (compare: string) => void;
+  onPaired?: (credentials: Credentials) => void;
+  /** The host ended the pairing, no longer knows this device, or the key/secret on this device is unusable. */
+  onUnpaired?: () => void;
+  onReady?: (info: ReadyInfo) => void;
+  /** Control frames the transport does not act on itself: `identify` and `bye`. */
+  onControl?: (frame: { t: string; [key: string]: unknown }) => void;
+}
+
+export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string }
+
+export interface SocketLike {
+  onopen: ((e: unknown) => void) | null;
+  onmessage: ((e: { data: unknown }) => void) | null;
+  onclose: ((e: { code: number }) => void) | null;
+  onerror: ((e: unknown) => void) | null;
+  send(data: string): void;
+  close(code?: number): void;
+}
+
+export type SocketTransport = HostTransport & { close(): void; setCredentials(c: SocketCredentials): void };
+
+const PING_MS = 15_000;
+const PONG_WAIT_MS = 10_000;
+/** After the page comes back to the front a silent link is given this long before it counts as dead. */
+const PROBE_WAIT_MS = 3_000;
+/** Version of the loaded page (see vite.config.ts); empty where unknown. */
+export const buildVersion = (): string => (typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "");
+/** 1 s, 2 s, 4 s ... at most 15 s, each +-20 % (so many phones do not reconnect in the same instant). */
+export const backoffMs = (attempt: number, random: () => number = Math.random) => Math.min(1000 * 2 ** attempt, 15_000) * (0.8 + 0.4 * random());
+
+type Env = {
+  document?: { visibilityState?: string; addEventListener?: (n: string, h: () => void) => void; removeEventListener?: (n: string, h: () => void) => void };
+  addEventListener?: (n: string, h: () => void) => void;
+  removeEventListener?: (n: string, h: () => void) => void;
+  innerWidth?: number; innerHeight?: number; devicePixelRatio?: number;
+};
+
+export function socketTransport(url: string, initial: SocketCredentials, options: SocketOptions = {}): SocketTransport {
+  const env = globalThis as unknown as Env;
+  const backoff = options.backoff ?? ((n: number) => backoffMs(n));
+  let credentials = initial;
+  let state: TransportState | undefined = credentials ? "connecting" : "unpaired";
+  const stateListeners = new Set<(s: TransportState) => void>();
+  let messageHandler: (data: unknown) => void = () => undefined;
+  let ws: SocketLike | null = null;
+  let attempt = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let pingTimer: ReturnType<typeof setInterval> | undefined;
+  let pongTimer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  let open = false;
+  let seq = 0;
+  let Ks: Uint8Array | null = null;
+  let outbox: HostRequest[] = [];
+  let pairedNow: Credentials | null = null;
+  let localCompare = "";
+  let pairedFrameSeen = false;
+
+  const setState = (s: TransportState) => {
+    if (state === s) return;
+    state = s;
+    for (const fn of [...stateListeners]) fn(s);
+  };
+  const clearLinkTimers = () => { clearInterval(pingTimer); clearTimeout(pongTimer); pingTimer = pongTimer = undefined; };
+  const sendFrame = (frame: unknown) => { try { ws?.send(JSON.stringify(frame)); } catch { /* socket gone: onclose follows */ } };
+  const sendVis = () => {
+    if (!open) return;
+    sendFrame({ t: "vis", visible: env.document?.visibilityState !== "hidden", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0 });
+  };
+  const sendCommand = (r: HostRequest) => {
+    if (!Ks) return;
+    const a = JSON.stringify(r.args ?? {});
+    seq += 1;
+    sendFrame({ id: r.id, seq, method: r.method, a, mac: commandMac(Ks, seq, r.method, a) });
+  };
+  const flush = () => {
+    const queued = outbox; outbox = [];
+    for (const r of queued) sendCommand(r);
+  };
+
+  const scheduleRetry = (immediate = false) => {
+    if (stopped) return;
+    setState("closed");
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, immediate ? 0 : backoff(attempt++));
+  };
+
+  /** The link is gone or not trusted any more, whatever the socket still says: detach it and handle it as closed. */
+  function dropLink() {
+    const s = ws;
+    ws = null;
+    try { s?.close(1000); } catch { /* already closed */ }
+    onClose(1006);
+  }
+  const probe = () => {
+    sendFrame({ t: "ping" });
+    clearTimeout(pongTimer);
+    pongTimer = setTimeout(dropLink, PROBE_WAIT_MS);
+  };
+
+  /** A key or secret that cannot be used is the same as no pairing: stop and tell the page. */
+  function giveUp() {
+    stopped = true;
+    clearLinkTimers(); clearTimeout(retryTimer);
+    open = false; Ks = null; outbox = [];
+    const s = ws; ws = null;
+    try { s?.close(1000); } catch { /* already closed */ }
+    setState("unpaired");
+    options.onUnpaired?.();
+  }
+
+  function connect() {
+    if (stopped) return;
+    if (!credentials) { setState("unpaired"); return; }
+    const Impl = options.WebSocketImpl ?? (globalThis.WebSocket as unknown as new (u: string) => SocketLike);
+    setState("connecting");
+    open = false; seq = 0; Ks = null; pairedNow = null; pairedFrameSeen = false;
+    let socket: SocketLike;
+    try { socket = new Impl(url); } catch { scheduleRetry(); return; }
+    ws = socket;
+    socket.onmessage = (e) => { if (ws === socket) onFrame(e.data); };
+    socket.onclose = (e) => { if (ws === socket) onClose(e.code); };
+    socket.onerror = () => undefined; // onclose follows and decides
+  }
+
+  function onFrame(data: unknown) {
+    if (typeof data !== "string") return;
+    let f: Record<string, unknown>;
+    try { f = JSON.parse(data) as Record<string, unknown>; } catch { return; }
+    if (!f || typeof f !== "object") return;
+    switch (f.t) {
+      case "challenge": return onChallenge(f);
+      case "ready": return onReady(f);
+      case "pairWait": return onPairWait(f);
+      case "paired": return onPaired(f);
+      case "pong": clearTimeout(pongTimer); return;
+      case "identify":
+      case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close with its own code
+      case undefined:
+        // {id,result,error} / {event,data}: only after sign-in
+        if (open) messageHandler(f);
+        return;
+      default: return;
+    }
+  }
+
+  function onChallenge(f: Record<string, unknown>) {
+    if (typeof f.nonceS !== "string" || !credentials) return;
+    if (f.v !== PROTOCOL_VERSION) { stopped = true; setState("outdated"); dropLink(); return; }
+    const nonceS = f.nonceS;
+    const nonceC = b64u(randomBytes(16));
+    sendFrame({ t: "hello", w: env.innerWidth ?? 0, h: env.innerHeight ?? 0, dpr: env.devicePixelRatio ?? 1, form: options.form ?? "phone" });
+    try {
+      if ("key" in credentials) {
+        const K = fromB64u(credentials.key);
+        const session = sessionKey(K, nonceS, nonceC);
+        const mac = authMac(K, nonceS, nonceC);
+        Ks = session;
+        sendFrame({ t: "auth", device: credentials.device, nonceC, mac });
+      } else {
+        const S = fromB64u(credentials.pairSecret);
+        pairedNow = { device: "", key: b64u(deviceKey(S, nonceS, nonceC)) };
+        localCompare = compareCode(S, nonceS, nonceC);
+        sendFrame({ t: "pair", nonceC, name: credentials.name, proof: pairProof(S, nonceS, nonceC, credentials.name) });
+      }
+    } catch { giveUp(); }
+  }
+
+  function onPairWait(f: Record<string, unknown>) {
+    if (!localCompare || f.compare !== localCompare) { giveUp(); return; } // not the PC we hold the secret of
+    options.onPairWait?.(localCompare);
+  }
+
+  function onReady(f: Record<string, unknown>) {
+    const info = f as ReadyInfo;
+    const pageVersion = options.pageVersion ?? buildVersion();
+    if (pageVersion && info.appVersion !== pageVersion) {
+      stopped = true; // a reload loads the matching page; reconnecting would only repeat this
+      setState("outdated");
+      dropLink();
+      return;
+    }
+    open = true; attempt = 0;
+    setState("open");
+    options.onReady?.(info);
+    sendVis();
+    clearLinkTimers();
+    pingTimer = setInterval(() => {
+      sendFrame({ t: "ping" });
+      clearTimeout(pongTimer);
+      pongTimer = setTimeout(dropLink, PONG_WAIT_MS);
+    }, PING_MS);
+    flush();
+  }
+
+  function onPaired(f: Record<string, unknown>) {
+    if (typeof f.device === "string" && pairedNow) {
+      const c = { device: f.device, key: pairedNow.key };
+      credentials = c; // the close 4000 that follows reconnects with these
+      pairedFrameSeen = true;
+      options.onPaired?.(c);
+    }
+  }
+
+  function onClose(code: number) {
+    clearLinkTimers();
+    open = false; Ks = null; ws = null; outbox = [];
+    if (stopped) return;
+    if (code === CloseCode.Paired && pairedFrameSeen) { pairedFrameSeen = false; scheduleRetry(true); return; }
+    if (code === CloseCode.BadAuth || code === CloseCode.Revoked || code === CloseCode.PairingClosed) {
+      stopped = true;
+      setState("unpaired");
+      options.onUnpaired?.();
+      return;
+    }
+    scheduleRetry();
+  }
+
+  /** The page came back to the front (iOS lock screen, app switch): do not wait out a backoff or a dead link. */
+  const onVisibility = () => {
+    if (stopped) return;
+    if (env.document?.visibilityState === "hidden") { sendVis(); return; }
+    if (open) { sendVis(); probe(); return; }
+    clearTimeout(retryTimer);
+    attempt = 0;
+    const s = ws; ws = null;
+    try { s?.close(1000); } catch { /* already closed */ }
+    connect();
+  };
+  env.document?.addEventListener?.("visibilitychange", onVisibility);
+  env.addEventListener?.("resize", sendVis);
+
+  // Start on the next turn so the caller can register its state listener first.
+  queueMicrotask(connect);
+
+  return {
+    kind: "socket",
+    send(r) {
+      if (open) sendCommand(r);
+      else if (!stopped && credentials) outbox.push(r); // sent after sign-in; dropped if the link goes down first
+    },
+    onMessage(handler) { messageHandler = handler; },
+    ready: () => credentials !== null,
+    onState(fn) {
+      stateListeners.add(fn);
+      if (state) fn(state);
+      return () => { stateListeners.delete(fn); };
+    },
+    close() {
+      stopped = true;
+      clearTimeout(retryTimer);
+      clearLinkTimers();
+      env.document?.removeEventListener?.("visibilitychange", onVisibility);
+      env.removeEventListener?.("resize", sendVis);
+      const s = ws; ws = null; open = false; Ks = null; outbox = [];
+      try { s?.close(1000); } catch { /* already closed */ }
+      setState("closed");
+    },
+    setCredentials(c) {
+      credentials = c;
+      stopped = false; attempt = 0;
+      clearTimeout(retryTimer);
+      clearLinkTimers();
+      const old = ws;
+      ws = null; open = false; Ks = null; outbox = [];
+      try { old?.close(1000); } catch { /* already closed */ }
+      setState("closed");
+      connect();
+    },
+  };
+}
