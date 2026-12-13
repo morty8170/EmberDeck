@@ -95,6 +95,26 @@ describe("layout targets", () => {
     expect(s.profile).toEqual(before);
   });
 
+  it("a refused write with a note neither throws nor changes anything (the device centre's editor)", async () => {
+    const s = store(profileWithDevices());
+    const before = structuredClone(s.profile);
+    const refused = vi.fn();
+    // Automatic or gone: the note at once, no change.
+    deviceTarget(s.profile, s.update, "a1", raster, 8, refused).write((pages) => pages.slice(1));
+    deviceTarget(s.profile, s.update, "missing", raster, 8, refused).write((pages) => pages);
+    expect(refused).toHaveBeenCalledTimes(2);
+    expect(s.update).not.toHaveBeenCalled();
+    // Custom when the target was made, automatic when the write arrives: dropped, the note once (after the change).
+    const late = deviceTarget(s.profile, s.update, "c1", raster, 8, refused);
+    s.update((p) => { p.deviceLayouts![1].mode = "auto"; });
+    const automatic = structuredClone(s.profile);
+    late.write((pages) => pages.slice(0, 1));
+    await Promise.resolve();
+    expect(refused).toHaveBeenCalledTimes(3);
+    expect(s.profile).toEqual(automatic);
+    expect(s.profile.layouts).toEqual(before.layouts);
+  });
+
   it("discard restores the target's pages", () => {
     const s = store(profileWithDevices());
     const start = structuredClone(s.profile.deviceLayouts![1].pages!);

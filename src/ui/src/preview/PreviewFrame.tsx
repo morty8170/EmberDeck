@@ -13,7 +13,8 @@ import { t } from "../i18n";
 import { PREVIEW_MARKER } from "../remote/pageRole";
 import type { Profile } from "../types";
 import { fitScale, oriented, type DeviceSize, type PreviewOrientation } from "./deviceSizes";
-import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewHost, type PreviewScope } from "./previewHost";
+import type { PreviewEditEvent } from "../remote/previewEdit";
+import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewEditState, type PreviewHost, type PreviewScope } from "./previewHost";
 
 export interface PreviewFrameProps {
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
@@ -23,8 +24,12 @@ export interface PreviewFrameProps {
   orientation: PreviewOrientation;
   /** The device's data areas: the preview gets the state cut like the device's. */
   scopes: readonly PreviewScope[];
-  /** Editing in the preview: only then does it take taps and keys. */
+  /** Editing in the preview: only then does it take taps and keys, and the page edits its grid (remote/previewEdit.ts). */
   editable?: boolean;
+  /** While editing: the page to show (a new `seq` asks again). */
+  editPage?: PreviewEditState["page"];
+  /** While editing: what the page sends; true when it was taken (devices/useDeviceLayoutEditor.ts). */
+  onEdit?: (event: PreviewEditEvent) => boolean;
   /** The profile to show instead of the saved one: the setup previews the Start dashboard it will create at the end. */
   profile?: Profile;
 }
@@ -32,7 +37,7 @@ export interface PreviewFrameProps {
 // The typed overloads of call check each caller; the preview forwards commands it checked itself (previewReads).
 const hostCall = call as unknown as (method: Command, args: unknown) => Promise<unknown>;
 
-export function PreviewFrame({ layoutId, size, orientation, scopes, editable = false, profile: override }: PreviewFrameProps) {
+export function PreviewFrame({ layoutId, size, orientation, scopes, editable = false, editPage = null, onEdit, profile: override }: PreviewFrameProps) {
   const saved = useProfile();
   const profile = override ?? saved;
   const store = useSnapshotStore();
@@ -40,10 +45,12 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
   const space = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const host = useRef<PreviewHost | null>(null);
-  const latest = useRef<PreviewConfig>({ profile, layoutId, scopes, version, app });
+  const config = (): PreviewConfig => ({ profile, layoutId, scopes, version, app, edit: { on: editable, page: editable ? editPage : null } });
+  const latest = useRef<PreviewConfig>(config());
+  const edits = useRef(onEdit);
   // Until the page has started and had a moment to draw, a calm surface stands in for the black frame.
   const [ready, setReady] = useState(false);
-  useLayoutEffect(() => { latest.current = { profile, layoutId, scopes, version, app }; });
+  useLayoutEffect(() => { latest.current = config(); edits.current = onEdit; });
   useEffect(() => {
     let paint = 0;
     setReady(false);
@@ -54,12 +61,13 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
       call: hostCall,
       onSpectrum: (listener) => subscribe("spectrum", listener),
       onStarted: () => { paint = window.requestAnimationFrame(() => setReady(true)); },
+      onEdit: (event) => edits.current?.(event) ?? false,
     }, latest.current);
     host.current = created;
     return () => { window.cancelAnimationFrame(paint); created.dispose(); host.current = null; };
   }, [store]);
   const scopeKey = scopes.join(",");
-  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, version, app]);
+  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, version, app, editable, editPage?.seq]);
 
   const box = useElementSize(space);
   const shown = oriented(size, orientation);

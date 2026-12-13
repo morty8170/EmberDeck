@@ -5,6 +5,7 @@ import { call, nativeAvailable } from "./bridge";
 import { useOrientation, WidgetGrid } from "./Grid";
 import { useEditSession } from "./editSession";
 import { panelTarget, type LayoutTarget } from "./layoutTarget";
+import type { PreviewEdit } from "./remote/previewEdit";
 import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
 import { DeviceModePage } from "./remote/DeviceViews";
@@ -91,9 +92,11 @@ const emptyPage: Page = { id: "empty", name: "", widgets: [] };
  * The dashboard. On a phone, a tablet or in the device center's preview (hostRole "remote"/"preview") it is the same
  * dashboard with the pages of the device's layout (resolveDeviceLayout) and nothing that sets up, edits or acts on the
  * PC: no setup, tour, update or hint cards, no recovery dialogs, no layout editor, no menu bar or PC dialogs (set up on
- * the PC, decisions A6/E13). `sheet` draws the device sheet over it (remote/RemoteApp.tsx).
+ * the PC, decisions A6/E13). `sheet` draws the device sheet over it (remote/RemoteApp.tsx). `previewEdit`: the device
+ * centre edits this own layout in its preview; the grid then takes moves and sizes and sends them there, with the gear
+ * of a widget, the page shown and Ctrl+Z/Ctrl+Y (remote/previewEdit.ts). The page itself still writes nothing.
  */
-export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode } = {}) {
+export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) => ReactNode; previewEdit?: PreviewEdit } = {}) {
   const { run, toast, update, setEditing: setEditingHistory } = useDeckActions();
   const profile = useProfile();
   const { requests, notifications } = useInbox();
@@ -113,11 +116,16 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   const [editing, setEditing] = useState(false);
   // Undo and Redo belong to the layout editor: its history starts when it opens and is dropped when it closes.
   useEffect(() => { setEditingHistory(editing); }, [editing, setEditingHistory]);
+  // The device centre edits this layout in its preview: the grid is in edit mode, the history stays on the panel.
+  const editHere = device && !!previewEdit?.on;
+  const gridEditing = editing || editHere;
+  const edit = useRef(previewEdit);
+  edit.current = previewEdit;
   // The view shown and the automatic change between views, also by time window (shell/useAutoMode.ts). A device layout
   // can turn the automatic views off for its device.
   const autoViews = deviceLayout?.autoViews !== false;
   const viewSettings = useMemo(() => autoViews ? profile.settings : { ...profile.settings, autoMode: false }, [profile.settings, autoViews]);
-  const { mode, selectMode: showMode } = useAutoMode(viewSettings, editing);
+  const { mode, selectMode: showMode } = useAutoMode(viewSettings, gridEditing);
   // After a language change the interface is mounted again; the settings section it was made in stays open.
   const [reopen] = useState(takeReopen);
   const [panel, setPanel] = useState<Panel>(reopen ? "settings" : null);
@@ -162,8 +170,11 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     const pages = resolveDeviceLayout(profile, shownDeviceLayout(profile, form));
     return pages.length ? pages : [emptyPage];
   }, [device, profile, form]);
+  // In the device centre's preview while it edits: a move goes there as the whole layout (it checks and saves it).
+  const layoutId = deviceLayout?.id ?? "";
   const target: LayoutTarget = devicePages
-    ? { pages: devicePages, write: ignoreWrite, raster: gridRaster, gap: profile.settings.gap, label: deviceLayout?.name ?? "" }
+    ? { pages: devicePages, raster: gridRaster, gap: profile.settings.gap, label: deviceLayout?.name ?? "",
+      write: editHere ? (change) => edit.current?.send({ t: "layout", layoutId, pages: change(devicePages) }) : ignoreWrite }
     : panelTarget(profile, update, gridRaster, profile.settings.gap, mode);
   // Editing session: undo begins with it, and "Verwerfen" restores the Start pages from its beginning (editSession.ts).
   const session = useEditSession(editing, startTarget);
@@ -184,7 +195,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   const showStartPage = useEffectEvent(() => { if (deviceLayout?.startPage) goToPage(deviceLayout.startPage); });
   useEffect(() => { if (device && ready) showStartPage(); }, [device, ready]);
   // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
-  const pageSwipeHandlers = usePageSwipe(!editing && !centerMain && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
+  const pageSwipeHandlers = usePageSwipe(!gridEditing && !centerMain && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
   // A device has no PC dialogs to open: its sheet opens with a long press on the rim (remote/RemoteApp.tsx).
   const edgeSwipe = useEdgeSwipe(editing || !!panel || device, setPanel);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
@@ -199,7 +210,11 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
   }, [device]);
   const onOpenPanel = useCallback((next: string) => { if (!device) setPanel(next as Panel); }, [device]);
-  const onConfigure = useCallback((id: string) => { if (!device) setWidgetId(id); }, [device]);
+  // The gear of a widget: its settings, on the PC; in the device centre's preview they open there.
+  const onConfigure = useCallback((id: string) => {
+    if (!device) setWidgetId(id);
+    else if (edit.current?.on) edit.current.send({ t: "configure", widgetId: id });
+  }, [device]);
   // The card being configured: normally on the page shown; from the settings search it can be on another Start page.
   const widgetPage = page.widgets.some((w) => w.id === widgetId) ? page : pages.find((pg) => pg.widgets.some((w) => w.id === widgetId));
   const widget = widgetPage?.widgets.find((w) => w.id === widgetId);
@@ -348,13 +363,13 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
               layout editor still edits the Start pages here (they are what the devices show automatically). A device
               shows the views as gated cards (remote/DeviceViews.tsx): the PC's view pages reach PC actions. */}
           {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} /></WidgetBoundary>
-          : mode !== "standard" && !editing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
+          : mode !== "standard" && !gridEditing ? <WidgetBoundary key={mode}>{device ? <DeviceModePage mode={mode} /> : <StableModePage mode={mode} onOpen={onOpenPanel} />}</WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.
             key={`${mode}:${page.id}:${orientation}`}
             page={page}
-            editing={editing}
+            editing={gridEditing}
             gap={profile.settings.gap}
             columns={columns}
             orientation={orientation}
@@ -390,7 +405,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
         </main>
         {/* With more than one page: small dots between the dashboard and the dock (in the space of the dock's
             margin, so nothing moves). The current page is a short line. Swiping is the main way to switch. */}
-        {pages.length>1&&!centerMain&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
+        {pages.length>1&&!centerMain&&(mode==="standard"||gridEditing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
           {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
         </div>}
         {/* Menu bar, or the layout editor's tools while editing (shell/Dock.tsx). Not on a device: its quick actions
@@ -402,7 +417,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). */}
-      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
+      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !gridEditing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
@@ -501,6 +516,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
       {initError && !loadError && <InitErrorDialog reason={initError} />}
       </>}
       {device && sheet?.({ pages, pageIndex: safePageIndex, goToPage, mode, selectMode, views: autoViews ? modes : ["standard"] })}
+      {editHere && previewEdit && <previewEdit.Bridge page={previewEdit.page} index={safePageIndex} count={pages.length} goToPage={goToPage} send={previewEdit.send} />}
     </div>
     {splashLayer}
   </>);

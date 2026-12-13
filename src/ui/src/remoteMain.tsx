@@ -9,11 +9,14 @@
 // - Elsewhere (the PC's network address, or 127.0.0.1 over USB) it is a phone or tablet: the socket transport to
 //   ws(s)://<host>/ws, with the key kept on the device; the QR code's secret is taken from #pair= and removed at once.
 //   It never falls back to the WebView2 transport.
+// - Editing a layout in the preview (preview-edit/) is loaded only in the preview role, before the interface starts so
+//   it hears the panel's first `{t:"edit"}`; a phone or tablet never loads it (rulings R35/R36, previewOnly.test.tsx).
 import { blockLocalWrites } from "./localWrites";
 import { setTransport } from "./transport";
 import { currentDevice } from "./remote/device";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
 import { socketUrl, takePairSecret } from "./remote/pairing";
+import type { PreviewEditing } from "./remote/previewEdit";
 import { createPreviewLink, createSocketLink, type RemoteLink } from "./remote/remoteLink";
 
 const role = pageRole(window);
@@ -21,13 +24,19 @@ if (location.origin === PANEL_ORIGIN) blockLocalWrites(window);
 
 let link: RemoteLink | null = null;
 let pairSecret: string | null = null;
-if (role === "preview") link = createPreviewLink(window);
-else if (role === "remote") {
+let editing: Promise<PreviewEditing | undefined> | undefined;
+if (role === "preview") {
+  const preview = createPreviewLink(window);
+  link = preview;
+  // Without it the preview still shows, only not editable.
+  editing = import("./remote/preview-edit/previewEditing").then((m) => m.attachPreviewEditing(preview.transport), () => undefined);
+} else if (role === "remote") {
   pairSecret = takePairSecret(window);
   link = createSocketLink({ url: socketUrl(location), form: currentDevice().form });
 }
 if (link && role !== "inert") {
   setTransport(link.transport, role);
   const chosen = link;
-  void import("./remote/RemoteApp").then(({ startRemote }) => startRemote(document.getElementById("root")!, chosen, pairSecret));
+  void Promise.all([import("./remote/RemoteApp"), editing])
+    .then(([{ startRemote }, edits]) => startRemote(document.getElementById("root")!, chosen, pairSecret, edits));
 }

@@ -140,9 +140,21 @@ tablet → Geräte & Layouts öffnen**, *Open devices and layouts*, or the same 
   - When several devices use the same layout, it says **gilt für 2 Geräte** (*applies to 2 devices*); **Eigenes Layout
     für dieses Gerät** (*Own layout for this device*) separates it with a copy. **Layout verwenden** (*Use layout*)
     chooses which layout a device uses.
-  - **Eigenes Layout** (*Own layout*): a copy of the current arrangement that you can move, resize and extend for this
-    device only, directly in the preview. This is planned for a later version; until then only automatic layouts with
-    hiding are available.
+  - **Anpassen** (*Customise*, for a paired device): copies the current arrangement into pages of the device's own
+    (**Angepasst**, *Customised*), and the preview becomes editable: move and resize widgets right there, open a
+    widget's settings with its gear, and use the tools above the preview: **Rückgängig** / **Wiederholen** (*Undo* /
+    *Redo*, also Ctrl+Z and Ctrl+Y), **Verwerfen** (*Discard*, back to the start of this editing), **Widget
+    hinzufügen** (*Add widget*, for this layout only), **Seite hinzufügen** / **Seite löschen** (*Add page* / *Delete
+    page*) and **Fertig** (*Done*). **In der Vorschau bearbeiten** (*Edit in the preview*) starts editing again later.
+    Your PC dashboard never changes.
+  - **Wieder automatisch** (*Automatic again*): first saves your profile as a profile slot (named after the layout,
+    "… eigene Seiten …"), then the device follows the PC's start dashboard again; the message right after it offers
+    **Rückgängig** (*Undo*), and the slot keeps the own pages.
+  - **Neu vom PC** (*New from the PC*): a widget you add to the PC's start dashboard later is offered once to a
+    customised layout: **hinzufügen** (*add*) puts a copy on the device's pages, **ignorieren** (*ignore*) leaves it
+    out for good.
+  - **Layout übernehmen von …** (*Copy layout from …*): copies the pages of another device layout into this one
+    (with **Rückgängig** right after it).
 - **More per device:** name, text size, orientation (automatic, portrait, landscape), automatic views on or off, start
   page, **Nacht abdunkeln** (*Dim at night*), screensaver (off, clock or black) after a number of minutes, pixel shift,
   rights and data areas.

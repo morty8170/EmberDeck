@@ -139,9 +139,19 @@ Tablet → Geräte & Layouts öffnen** oder derselbe Eintrag im Infobereich-Men�
     automatisch.
   - Nutzen mehrere Geräte dasselbe Layout, steht dort **gilt für 2 Geräte**; **Eigenes Layout für dieses Gerät** trennt
     es mit einer Kopie. Unter **Layout verwenden** wählst du, welches Layout ein Gerät nutzt.
-  - **Eigenes Layout**: eine Kopie der aktuellen Anordnung, die du nur für dieses Gerät verschieben, vergrößern und
-    ergänzen kannst, direkt in der Vorschau. Das ist für eine spätere Version geplant; bis dahin gibt es nur
-    automatische Layouts mit Ausblenden.
+  - **Anpassen** (bei einem gekoppelten Gerät): kopiert die aktuelle Anordnung in eigene Seiten des Geräts
+    (**Angepasst**), und die Vorschau wird bearbeitbar: Widgets direkt dort verschieben und in der Größe ändern, über das
+    Zahnrad die Einstellungen eines Widgets öffnen und die Werkzeuge über der Vorschau nutzen: **Rückgängig** /
+    **Wiederholen** (auch Strg+Z und Strg+Y), **Verwerfen** (zurück zum Anfang dieser Bearbeitung), **Widget
+    hinzufügen** (nur für dieses Layout), **Seite hinzufügen** / **Seite löschen** und **Fertig**. **In der Vorschau
+    bearbeiten** startet das Bearbeiten später wieder. Dein PC-Dashboard ändert sich dabei nie.
+  - **Wieder automatisch**: sichert dein Profil zuerst als Profil (benannt nach dem Layout, „… eigene Seiten …“),
+    danach folgt das Gerät wieder dem Start-Dashboard des PCs; die Meldung gleich danach bietet **Rückgängig**, und die
+    Sicherung behält die eigenen Seiten.
+  - **Neu vom PC**: Ein Widget, das du später zum Start-Dashboard des PCs hinzufügst, wird einem angepassten Layout
+    einmal angeboten: **hinzufügen** legt eine Kopie auf die Seiten des Geräts, **ignorieren** lässt es dauerhaft weg.
+  - **Layout übernehmen von …**: kopiert die Seiten eines anderen Geräte-Layouts in dieses (mit **Rückgängig** gleich
+    danach).
 - **Weiteres je Gerät:** Name, Textgröße, Ausrichtung (automatisch, hoch, quer), automatische Ansichten an oder aus,
   Startseite, **Nacht abdunkeln**, Bildschirmschoner (aus, Uhr oder Schwarz) nach einer Anzahl Minuten,
   Pixelverschiebung, Rechte und Datenbereiche.

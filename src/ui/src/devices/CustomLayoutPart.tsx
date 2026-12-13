@@ -1,0 +1,133 @@
+// The own layout of a device in the device centre's side panel (decision A5, task 19b), always reversible: "Anpassen"
+// copies the arrangement shown (an automatic layout) into own pages and starts editing them in the preview; "In der
+// Vorschau bearbeiten" edits them again; "Wieder automatisch" saves the profile as a profile slot first, then follows the
+// Start dashboard again (and offers "Rückgängig"); "Neu vom PC" offers widgets added on the PC once ("hinzufügen" puts a
+// copy on this layout, "ignorieren" remembers them); "Layout übernehmen von …" copies another layout's pages (new ids,
+// "Rückgängig"). The panel's own pages never change; everything goes into the device layout (deviceLayoutEdit.ts).
+import { useId, useState } from "react";
+import { Copy, LayoutTemplate, PencilRuler, RotateCcw } from "lucide-react";
+import type { RemoteDeviceInfo } from "../commands";
+import { useDeckActions, useProfile } from "../DeckContext";
+import { resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
+import { locale, t } from "../i18n";
+import { setupBackup } from "../shell/tourRuns";
+import type { DeviceLayout, Widget } from "../types";
+import { WidgetIcon } from "../widgets";
+import { addPanelWidget, copyPages, customizedPages, makeCustom, newPanelWidgets, standardWidgetIds, withSeen } from "./customLayout";
+import type { DeviceEdit } from "./deviceLayoutEdit";
+import { widgetName } from "./HiddenWidgets";
+import type { DeviceEditor } from "./useDeviceLayoutEditor";
+
+/** What "Layout übernehmen" and "Wieder automatisch" change of a layout, to put back with "Rückgängig". */
+type Own = Pick<DeviceLayout, "mode" | "pages" | "seenPanelWidgets" | "columns">;
+const ownOf = (layout: DeviceLayout | null): Own | null => layout && structuredClone({ mode: layout.mode, pages: layout.pages, seenPanelWidgets: layout.seenPanelWidgets, columns: layout.columns });
+function putBack(layout: DeviceLayout, own: Own | null) {
+  layout.mode = own?.mode ?? "auto";
+  for (const key of ["pages", "seenPanelWidgets", "columns"] as const) {
+    const value = own?.[key];
+    if (value === undefined) delete layout[key]; else (layout as unknown as Record<string, unknown>)[key] = structuredClone(value);
+  }
+}
+
+export function CustomLayoutPart({ device, layout, edit, editor }: {
+  device: RemoteDeviceInfo; layout: DeviceLayout | null; edit: DeviceEdit; editor: DeviceEditor;
+}) {
+  const profile = useProfile();
+  const { run, toast } = useDeckActions();
+  const [copying, setCopying] = useState(false);
+  const listId = useId();
+  const custom = layout?.mode === "custom";
+  const others = (profile.deviceLayouts ?? []).filter((l) => l.id !== layout?.id);
+  const fresh = newPanelWidgets(profile, layout);
+
+  const customize = () => {
+    const shown = layout ?? shownDeviceLayout({ ...profile, deviceLayouts: [] }, device.form);
+    const pages = customizedPages(profile, shown);
+    const id = edit.changeLayout((l) => makeCustom(l, pages, standardWidgetIds(profile)));
+    if (id) editor.begin(id, pages);
+  };
+
+  const backToAuto = async () => {
+    if (!layout || !custom) return;
+    const { id, name } = layout;
+    const kept = ownOf(layout);
+    editor.end();
+    // The backup first, like before the setup runs again; without it nothing changes (run says why).
+    const saved = await run("profiles.create", { name: t("{name}: eigene Seiten {value}", { name, value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }),
+      profile: setupBackup(profile), auto: true });
+    if (!saved) return;
+    edit.editLayout(id, (l) => { if (l.mode === "custom") putBack(l, { mode: "auto", columns: l.columns }); });
+    toast(t("„{name}“ folgt wieder dem Start-Dashboard. Die eigenen Seiten sind als Profil gesichert.", { name }),
+      { label: t("Rückgängig"), run: () => edit.editLayout(id, (l) => { if (l.mode === "auto") putBack(l, kept); }) });
+  };
+
+  const copyFrom = (source: DeviceLayout) => {
+    setCopying(false);
+    const pages = copyPages(resolveDeviceLayout(profile, source));
+    // The PC widgets the copied pages already took into account.
+    const seen = source.mode === "custom" && source.seenPanelWidgets ? withSeen(profile, source.seenPanelWidgets, []) : standardWidgetIds(profile);
+    const before = ownOf(layout);
+    const id = edit.changeLayout((l) => makeCustom(l, pages, seen));
+    if (!id) return;
+    if (editor.editing) editor.showPage(0);
+    toast(t("Seiten von „{name}“ übernommen.", { name: source.name }), { label: t("Rückgängig"), run: () => edit.editLayout(id, (l) => putBack(l, before)) });
+  };
+
+  const addNew = (widget: Widget) => {
+    if (!layout || !custom) return;
+    const prefer = editor.editing ? editor.page : 0;
+    const placed = addPanelWidget(resolveDeviceLayout(profile, layout), widget, editor.raster, prefer);
+    if (!placed) { toast(t("Kein Platz: Alle 12 Seiten sind voll.")); return; }
+    edit.editLayout(layout.id, (l) => {
+      const again = l.mode === "custom" ? addPanelWidget(l.pages ?? [], widget, editor.raster, prefer) : null;
+      if (!again) return;
+      l.pages = again.pages;
+      l.seenPanelWidgets = withSeen(profile, l.seenPanelWidgets, [widget.id]);
+    });
+    if (editor.editing && placed.page !== editor.page) editor.showPage(placed.page);
+  };
+  const ignoreNew = (widget: Widget) => {
+    if (layout) edit.editLayout(layout.id, (l) => { l.seenPanelWidgets = withSeen(profile, l.seenPanelWidgets, [widget.id]); });
+  };
+
+  return <>
+    {/* First, so it is seen: widgets added on the PC since, offered once. */}
+    {fresh.length > 0 && <div className="device-new-from-pc" role="group" aria-label={t("Neu vom PC")}>
+      <strong>{t("Neu vom PC")}</strong>
+      <small>{t("Am PC kamen Widgets dazu. Dieses Layout hat eigene Seiten und nimmt sie nur auf, wenn du willst.")}</small>
+      <ul>
+        {fresh.map((widget) => {
+          const name = widgetName(widget);
+          return <li key={widget.id}>
+            <span className="device-new-name"><WidgetIcon kind={widget.kind} />{name}</span>
+            <button className="secondary-button" aria-label={t("„{widget}“ hinzufügen", { widget: name })} onClick={() => addNew(widget)}>{t("hinzufügen")}</button>
+            <button className="secondary-button" aria-label={t("„{widget}“ ignorieren", { widget: name })} onClick={() => ignoreNew(widget)}>{t("ignorieren")}</button>
+          </li>;
+        })}
+      </ul>
+    </div>}
+    {!custom
+      ? <div className="device-custom-row">
+        <button className="secondary-button" onClick={customize}><PencilRuler size={18} aria-hidden="true" />{t("Anpassen")}</button>
+        <small>{t("Eigene Anordnung nur für dieses Layout, direkt in der Vorschau.")}</small>
+      </div>
+      : <div className="device-custom-row">
+        {editor.editing
+          ? <small role="status">{t("Du bearbeitest die Vorschau. „Fertig“ beendet das Bearbeiten.")}</small>
+          : <button className="secondary-button" onClick={() => editor.begin(layout!.id)}><PencilRuler size={18} aria-hidden="true" />{t("In der Vorschau bearbeiten")}</button>}
+        <button className="secondary-button" onClick={() => void backToAuto()}><RotateCcw size={18} aria-hidden="true" />{t("Wieder automatisch")}</button>
+      </div>}
+    {others.length > 0 && <div className="device-copy-from">
+      <button className="secondary-button" aria-expanded={copying} aria-controls={listId} onClick={() => setCopying(!copying)}>
+        <Copy size={18} aria-hidden="true" />{t("Layout übernehmen von …")}</button>
+      {copying && <div id={listId} className="device-copy-list" role="group" aria-label={t("Layout übernehmen von")}>
+        <small>{t("Kopiert die Seiten in dieses Layout; gleich danach lässt es sich rückgängig machen.")}</small>
+        {others.map((other) => {
+          const mode = other.mode === "custom" ? t("Angepasst") : t("Automatisch");
+          return <button key={other.id} className="secondary-button" aria-label={`${other.name}, ${mode}`} onClick={() => copyFrom(other)}>
+            <LayoutTemplate size={18} aria-hidden="true" /><span><strong>{other.name}</strong><small>{mode}</small></span></button>;
+        })}
+      </div>}
+    </div>}
+  </>;
+}
