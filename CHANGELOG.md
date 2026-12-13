@@ -6,6 +6,32 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Phone and tablet display (optional, off by default):** an iPhone, iPad or Android phone or tablet in your home
+  network can show the EmberDeck dashboard, instead of or next to a second monitor. EmberDeck runs a small local
+  server only on one private address of a network that Windows calls Private, behind a Windows Firewall rule limited
+  to the local subnet. Pairing uses a QR code (or a short code for the iPhone's Home Screen app) and a comparison code
+  that you confirm on the PC. A new device may only look; operating is granted per device. Calendar, notes, photos and
+  notifications are off per device by default. The Wi-Fi connection is not encrypted. See
+  [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits.
+- **The setup asks how you want to use EmberDeck:** **Second screen** (*Zweiter Bildschirm*), **Phone or tablet**
+  (*Handy oder Tablet*) or **Both** (*Beides*); for all users, the installer also creates the firewall rule if you
+  choose a phone or tablet. The first-run setup has matching steps (network check, pairing, preview, keeping the
+  screen awake).
+- **Device centre on the PC:** live preview of what a phone or tablet shows, in a device frame with the real size;
+  an automatic layout that follows your PC dashboard, with widgets you can hide per device; text size, orientation,
+  dimming at night, a screensaver and the rights and data areas per device. Everything is stored on the PC.
+
+### Changed
+
+- The settings area **Windows & monitor** is now **Display & devices** (**Anzeige & Geräte**) and has the choice
+  **EmberDeck zeigen auf** (*Show EmberDeck on*): second screen, phone and tablet, or both. The new area **Phone &
+  tablet** manages the server and paired devices.
+- **Privacy:** the statement "There is no EmberDeck server" now reads "no EmberDeck server on the internet; an
+  optional local server in your own network, off by default". Nothing about it is stored in the profile, exports,
+  backups or reports.
+
 ### Fixed
 
 - **Claude Code (optional), approvals of external sessions:** an answer given on the panel right after the card

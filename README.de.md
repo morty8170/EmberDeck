@@ -93,6 +93,7 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 | **Alltag** | Notizen und Checklisten direkt auf dem Dashboard (im Profil und in den Sicherungen gespeichert), ein Bilderrahmen für einen Ordner oder ausgewählte Bilder, Nachrichten aus eigenen Feeds. |
 | **Individualisierung** | Elf Dashboard-Vorlagen, zehn Themes in Hell und Dunkel (darunter ein schlichtes, flaches ohne Glas), ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. Der Start ist ruhig: „Bewegung reduzieren“ ist standardmäßig an, ein Schalter bringt Partikel und Animationen. |
 | **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour (und eine kurze zu den Neuheiten nach einem Update), globale Tastenkürzel, läuft im Infobereich statt in der Taskleiste, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
+| **Handy und Tablet** (freiwillig, standardmäßig aus) | Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz kann das Dashboard statt eines zweiten Monitors zeigen, einmal per QR-Code und Vergleichscode gekoppelt. Eingerichtet und in der Vorschau geprüft wird am PC; ein neues Gerät darf nur ansehen, Bedienen schaltest du je Gerät frei. Die WLAN-Verbindung ist nicht verschlüsselt, und der Bildschirm lässt sich über WLAN nicht wach halten. Voraussetzungen und Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md). |
 | **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur, mit Update-Bildschirm auf dem Panel statt Setup-Fenster; Einstellungen und Dashboards bleiben. |
 
 ### Freiwillige Integrationen
@@ -161,7 +162,9 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
 
 ## Datenschutz und Sicherheit
 
-- Alles läuft auf deinem PC. Es gibt keinen EmberDeck-Server, kein Konto, keine Telemetrie und keine Werbung.
+- Alles läuft auf deinem PC. Es gibt keinen EmberDeck-Server im Internet, kein Konto, keine Telemetrie und keine
+  Werbung. Die freiwillige [Handy- und Tablet-Anzeige](docs/phone-and-tablet.de.md) ist ein lokaler Server in deinem
+  eigenen Netz, standardmäßig aus.
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
   (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, nur geprüft, solange sie zu sehen ist; eine
   winzige Claude-Anfrage bei **Aktualisieren** oder, wenn du es einschaltest, alle 15 Minuten; Cover deiner
@@ -202,6 +205,10 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
 - Releases sind noch nicht signiert (ein öffentlich vertrauenswürdiges Zertifikat ist in Arbeit, noch ohne Termin). Mit
   eingeschalteter Intelligenter App-Steuerung kann Windows EmberDeck blockieren; das erklärt
   [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
+- Handy- und Tablet-Anzeige (freiwillig): Die WLAN-Verbindung ist unverschlüsselt (einfaches HTTP im Heimnetz); kein
+  automatisches Wachhalten über WLAN; kein Vollbild auf dem iPhone; Programme lassen sich vom Handy über WLAN nicht
+  starten; braucht iOS bzw. iPadOS 17 oder Chrome 122 unter Android 10. Details:
+  [Grenzen](docs/phone-and-tablet.de.md#grenzen).
 
 Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (Englisch).
 
@@ -212,6 +219,7 @@ Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (
 | [Erste Schritte](docs/getting-started.md) | Herunterladen, installieren, Einrichtung |
 | [Benutzerhandbuch](docs/user-guide.md) | Ansichten, Widgets, Bearbeiten, Themes, Einstellungen, Touch |
 | [Integrationen](docs/integrations.de.md) | Home Assistant, Discord, SteamGridDB, GitHub, Nachrichten, Kurse, Steam-Freunde, Spotify; Wetter, KI-Agenten, Spiele und Sensoren [auf Englisch](docs/integrations.md) |
+| [Handy und Tablet](docs/phone-and-tablet.de.md) | Freiwillige Anzeige auf iPhone, iPad oder Android: Einrichtung, Koppeln, Rechte, Grenzen |
 | [Fehlerbehebung](docs/troubleshooting.md) | Häufige Probleme und Lösungen |
 | [FAQ](docs/faq.md) | Kurze Antworten |
 | [Entwicklung](docs/development.md) | Bauen, testen, Architektur, Releases |

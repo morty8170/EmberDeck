@@ -12,7 +12,7 @@ tools, Git or a GitHub account.
 | | |
 | --- | --- |
 | **Windows** | Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). ARM devices are not supported; the setup's check list says so before anything starts and does not install there. |
-| **Screen** | A second screen of any size. EmberDeck is designed for 7- to 10-inch touch panels (800 × 480 to 1920 × 1200) but works on any monitor. You can also try it on your main screen. |
+| **Screen** | A second screen of any size. EmberDeck is designed for 7- to 10-inch touch panels (800 × 480 to 1920 × 1200) but works on any monitor. You can also try it on your main screen, or use an iPhone, iPad or Android device instead of a second monitor (optional, see [Phone and tablet display](phone-and-tablet.md)). |
 | **Touch** | Optional. Mouse and keyboard work everywhere. |
 | **WebView2** | The Microsoft Edge WebView2 Runtime. It is part of Windows 11 and most Windows 10 installations; the setup offers to install it if it is missing. |
 | **Disk space** | About 350 MB (the setup checks this). |
@@ -55,6 +55,11 @@ automatically** if EmberDeck should only report new versions (see [Updating](#up
 installed, the setup keeps its type and folder (and the shortcuts and update mode); to switch between **For all users**
 and **Just for me**, uninstall first (your settings and dashboards stay) and install again.
 
+A new installation also asks **Wie möchtest du EmberDeck nutzen?** (*How do you want to use EmberDeck?*): **Zweiter
+Bildschirm** (*second screen*), **Handy oder Tablet** (*phone or tablet*) or **Beides** (*both*). With **For all users**
+and a phone or tablet choice, the setup also creates the Windows Firewall rule for the optional phone display. See
+[Phone and tablet display](phone-and-tablet.md).
+
 While it installs, **Cancel** (**Abbrechen**) stops the setup. A new installation can be cancelled until all files are
 copied, and the files copied so far are removed again. An update or repair can be cancelled until it starts replacing
 files, so the installed version stays complete. If something goes wrong, the setup ends on an error page with the reason,
@@ -67,28 +72,32 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 <p align="center"><img src="media/setup-welcome.webp" width="80%" alt="EmberDeck first-run welcome screen with the language choice and the options to set up quickly, set up step by step or later"></p>
 
-1. **Display**: pick the screen EmberDeck should use. The recommended screen is marked; tap another one on the map to
+1. **How to use EmberDeck** (**Wie nutzen?**): second screen, phone or tablet, or both. The installer asked the same
+   (**Wie möchtest du EmberDeck nutzen?**) and the choice is taken over; change it here. With a phone or tablet the
+   setup also checks the network, pairs the device and shows a live preview: see
+   [Phone and tablet display](phone-and-tablet.md). Phone and tablet is optional and off unless you choose it.
+2. **Display**: pick the screen EmberDeck should use. The recommended screen is marked; tap another one on the map to
    choose it. **Next** moves EmberDeck to the marked screen in full screen (a note says so when it moves); with
    **Use as a window** on, it runs as a normal window on the main screen instead. **Orientation** is set here too. If
    touching the panel moves the pointer on another screen, use **Assign touch to the screen**.
-2. **Interests**: gaming, system monitoring, music, smart home, AI, communication, productivity, clock and weather.
+3. **Interests**: gaming, system monitoring, music, smart home, AI, communication, productivity, clock and weather.
    Pick as many as you like.
-3. **Dashboard**: choose a template. The preview on the right uses the real widgets with your PC's data, with the
+4. **Dashboard**: choose a template. The preview on the right uses the real widgets with your PC's data, with the
    template's full description below it. **For you** builds one page per interest.
 
    <p align="center"><img src="media/setup-preset.webp" width="80%" alt="Setup step Your dashboard with a list of templates and a live preview of the gaming page"></p>
 
-4. **Design**: theme, light or dark, spacing, animations and text size (and **Orientation** when there is only one
+5. **Design**: theme, light or dark, spacing, animations and text size (and **Orientation** when there is only one
    screen, so no display step). Changes are visible immediately. **Animations** start at **Off** (**Aus**, reduced
    motion is on by default); **Calm**, **Gentle** or **Lively** bring particles and motion.
-5. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
+6. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
    Everything here is optional and can be done later. Home Assistant and Discord each have a folded step-by-step
    guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see
    [integrations](integrations.md).
 
    <p align="center"><img src="media/setup-connections.webp" width="80%" alt="Setup step Connections with the Home Assistant card and the opened step-by-step guide for Discord"></p>
 
-6. **All set**: check your choices, decide whether EmberDeck should **Switch views
+7. **All set**: check your choices, decide whether EmberDeck should **Switch views
    automatically** (off by default; for example to Gaming while a game runs), on **Start with Windows** and how
    **Updates** arrive (**Automatic**, **Manual** or **Off**), then **Start dashboard**.
 
