@@ -10,6 +10,15 @@ export const enHost: Record<string, string> = {
   "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
   "Nur am PC möglich.": "Only possible on the PC.",
   "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",
+  "Der lokale Server läuft schon.": "The local server is already running.",
+  // Same text as the preview's refusal in en-remote.ts; keep the English in step.
+  "Handy & Tablet ist gerade nicht bereit. Den Grund zeigt der Status unter „Handy & Tablet“.": "Phone & tablet is not ready right now. The status under “Phone & tablet” shows why.",
+  "Das Gerät ist gerade nicht verbunden.": "The device is not connected right now.",
+  "Dieses Gerät ist nicht mehr gekoppelt.": "This device is no longer paired.",
+  "Windows hat die Firewall-Freigabe nicht angelegt.": "Windows did not create the firewall rule.",
+  "Windows konnte die Firewall-Freigabe nicht anfragen.": "Windows could not ask for the firewall rule.",
+  "Die Firewall-Freigabe hat nicht rechtzeitig geantwortet.": "The firewall rule did not answer in time.",
+  "Der Programmpfad von EmberDeck ist für die Firewall-Freigabe ungeeignet.": "EmberDeck's program path cannot be used for the firewall rule.",
   // Connection states
   "Nicht eingerichtet": "Not set up",
   "Nicht verbunden": "Not connected",

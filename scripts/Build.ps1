@@ -92,6 +92,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $runtimePackage 'LICENSE.TXT') -Destination (Join-Path $licenseDirectory 'dotnet-MIT.txt')
     Copy-Item -LiteralPath (Join-Path $runtimePackage 'THIRD-PARTY-NOTICES.TXT') -Destination (Join-Path $licenseDirectory 'dotnet-THIRD-PARTY-NOTICES.txt')
     Copy-Item -LiteralPath (Join-Path $env:USERPROFILE ('.nuget/packages/microsoft.windowsdesktop.app.runtime.win-x64/' + $desktopVersion + '/LICENSE')) -Destination (Join-Path $licenseDirectory 'WindowsDesktop-MIT.txt')
+    # ASP.NET Core (Kestrel, the local server for phones and tablets) ships in the same self-contained folder.
+    $aspNetVersion = ($runtimeMetadata.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.AspNetCore.App').version
+    if (-not $aspNetVersion) { throw 'Microsoft.AspNetCore.App fehlt in EmberDeck.runtimeconfig.json.' }
+    $aspNetPackage = Join-Path $env:USERPROFILE ('.nuget/packages/microsoft.aspnetcore.app.runtime.win-x64/' + $aspNetVersion)
+    Copy-Item -LiteralPath (Join-Path $aspNetPackage 'LICENSE.txt') -Destination (Join-Path $licenseDirectory 'AspNetCore-MIT.txt')
+    Copy-Item -LiteralPath (Join-Path $aspNetPackage 'THIRD-PARTY-NOTICES.TXT') -Destination (Join-Path $licenseDirectory 'AspNetCore-THIRD-PARTY-NOTICES.txt')
     Sign-Folder (Join-Path $projectRoot 'artifacts/publish')
 
     if ($Installer) {

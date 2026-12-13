@@ -21,8 +21,8 @@ public static partial class RemoteProjection
 
     /// <summary>The state a device may see: a full update (MainWindow.Poll).</summary>
     /// <param name="imageBase">The session's picture path, e.g. "/m/&lt;cap&gt;" (no trailing slash).</param>
-    /// <param name="haEntities">The Home Assistant entities on the device's dashboard: haControls keeps only these.
-    /// Null = every entity the host sends (no filter).</param>
+    /// <param name="haEntities">The Home Assistant entities on the device's dashboard: haControls keeps only these and the
+    /// calendars (with the Calendar data area). Null = every entity the host sends (no filter).</param>
     public static JsonObject Snapshot(JsonObject state, RemoteScopes scopes, RemoteHandles handles, string imageBase, IReadOnlySet<string>? haEntities = null) =>
         State(state, Context(scopes, handles, imageBase, haEntities));
 
@@ -197,9 +197,12 @@ public static partial class RemoteProjection
     private static JsonNode? HaControls(JsonNode node, Ctx ctx) => Each(node, control =>
     {
         if (control is not JsonObject c || Str(c["id"]) is not { } id || !EntityPattern().IsMatch(id)) return null;
-        if (ctx.HaEntities != null && !ctx.HaEntities.Contains(id)) return null;
         var domain = Str(c["domain"]);
-        if ((id.StartsWith("calendar.", StringComparison.Ordinal) || domain == "calendar") && !ctx.Has(RemoteScopes.Calendar)) return null;
+        var calendar = id.StartsWith("calendar.", StringComparison.Ordinal) || domain == "calendar";
+        // Calendars are not picked per widget: the calendar widget lists every calendar (like the panel, which always gets
+        // them all), so they pass the dashboard filter and need the Calendar data area instead.
+        if (ctx.HaEntities != null && !calendar && !ctx.HaEntities.Contains(id)) return null;
+        if (calendar && !ctx.Has(RemoteScopes.Calendar)) return null;
         var kept = new JsonObject { ["id"] = id, ["domain"] = domain, ["state"] = Str(c["state"]), ["name"] = Str(c["name"]) };
         if (c["attributes"] is JsonObject attributes)
         {

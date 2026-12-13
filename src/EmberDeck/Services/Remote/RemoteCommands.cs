@@ -1,0 +1,584 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace EmberDeck.Services.Remote;
+
+/// <summary>A command a phone or tablet may not run. Two texts only, German like every host text (English in
+/// en-host.ts): never from a device, or not for this device.</summary>
+public sealed class RemoteRefused(string message) : InvalidOperationException(message)
+{
+    /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, AI agents and their
+    /// approvals, updates, files, windows, program starts (phase 1) – everything that is not on the allowlist, and the
+    /// parts of an allowed command that stay on the PC (shutting it down, joining a Discord channel …).</summary>
+    public static RemoteRefused PcOnly() => new RemoteRefused("Nur am PC möglich.");
+
+    /// <summary>On the allowlist, but not for this device: its tier ("Nur ansehen"), a data area it lacks, something
+    /// that is not on its dashboard, a Home Assistant script or scene without the grant.</summary>
+    public static RemoteRefused NotGranted() => new RemoteRefused("Für dieses Gerät nicht freigegeben.");
+}
+
+/// <summary>What the remote commands need from the host besides its command table. The panel's lease commands
+/// ("demand.set", "audio.spectrum", "network.ping", "ha.watch") always hold for <see cref="Holders.Panel"/>, so a
+/// device's leases go to the readers here, held as <c>Holders.Remote(session)</c> (the session releases them when it
+/// ends).</summary>
+public sealed class RemoteHostHooks
+{
+    /// <summary>The host's full state right now (MainWindow: the publisher's snapshot); "init" projects it per device.</summary>
+    public required Func<JsonObject> Snapshot { get; init; }
+    /// <summary>The picture path of the caller's session, "/m/&lt;cap&gt;" (the server's capability).</summary>
+    public required Func<IRemoteCaller, string> ImageBase { get; init; }
+    /// <summary>DemandService.Set(holder, topic, enabled), with what the panel's "demand.set" does on a first request.</summary>
+    public required Action<string, string, bool> Demand { get; init; }
+    /// <summary>AudioSpectrum.Set(holder, enabled).</summary>
+    public required Action<string, bool> Spectrum { get; init; }
+    /// <summary>NetworkService.Ping(holder, enabled).</summary>
+    public required Action<string, bool> Ping { get; init; }
+    /// <summary>HaInterest.Set(holder, entities), with the push of the controls the panel's "ha.watch" does.</summary>
+    public required Action<string, IReadOnlyCollection<string>> Watch { get; init; }
+    /// <summary>EmberDeck's version, for "init".</summary>
+    public string Version { get; init; } = AppInfo.Version;
+}
+
+/// <summary>
+/// The commands a phone or tablet may send (E10, E11, A7): a fixed allowlist, never a blocklist. Each entry names the
+/// tier it needs (View, every paired device: what the dashboard shows; Control, granted per device: media, volume,
+/// Home Assistant entities on its dashboard, the sleep timer, locking the PC) and its data area
+/// (<see cref="RemoteScopes"/>). Anything else – settings, profile, credentials, agents, approvals, updates, files,
+/// windows, program starts – is refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
+/// something of the dashboard (feeds, repositories, symbols, the weather place, Home Assistant entities, picture
+/// sources) comes from the saved profile and the device's dashboard (<see cref="RemoteDashboard"/>), Windows ids from
+/// the session's <see cref="RemoteHandles"/>; the device's own values for those are never passed on. Leases hold for
+/// <c>Holders.Remote(session)</c>. Answers are reduced per command and go through <see cref="RemoteProjection.Answer"/>.
+/// The host's own commands run unchanged, on the thread that calls <see cref="RunAsync"/> (the server hands every
+/// command to the UI thread).
+/// </summary>
+public sealed partial class RemoteCommandTable
+{
+    private readonly record struct Call(IRemoteCaller Caller, JsonObject Args)
+    {
+        public string Holder => Holders.Remote(Caller.SessionId);
+        public string? LayoutId => Caller.Device.LayoutId;
+    }
+
+    private sealed record Entry(RemoteTier Tier, RemoteScopes Scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> Run);
+
+    private static Entry View(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.View, scopes, run);
+    private static Entry Control(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Control, scopes, run);
+
+    /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
+    private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
+    {
+        ["storage"] = RemoteScopes.System,
+        ["batteries"] = RemoteScopes.System,
+        ["power"] = RemoteScopes.System,
+        ["network"] = RemoteScopes.System,
+        ["sensors"] = RemoteScopes.System,
+        ["agents"] = RemoteScopes.Agents,
+        ["discord"] = RemoteScopes.DiscordVoice,
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private static readonly FrozenSet<string> PowerActions = new[] { "lock", "displayoff" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>Home Assistant domains a device may switch ("ha.toggle"), checked here before the host's own rules
+    /// (SR-15); scripts and scenes in addition with the device's grant. Locks, alarm panels, cameras, thermostats (no
+    /// plain on/off) and every other domain stay on the PC.</summary>
+    private static readonly FrozenSet<string> HaToggleDomains = new[] { "light", "switch", "input_boolean", "fan", "cover", "media_player" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> HaScriptDomains = new[] { "script", "scene" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>The finer controls per domain a device may use ("ha.call"), mirrored from
+    /// HomeAssistantService.ControlCall (a test compares both); the host still checks each value against the device.</summary>
+    private static readonly FrozenDictionary<string, FrozenSet<string>> HaCallActions = new Dictionary<string, FrozenSet<string>>
+    {
+        ["light"] = new[] { "off", "brightness", "colorTemp" }.ToFrozenSet(StringComparer.Ordinal),
+        ["fan"] = new[] { "percentage" }.ToFrozenSet(StringComparer.Ordinal),
+        ["cover"] = new[] { "open", "close", "stop", "position" }.ToFrozenSet(StringComparer.Ordinal),
+        ["climate"] = new[] { "temperature", "hvacMode" }.ToFrozenSet(StringComparer.Ordinal),
+        ["media_player"] = new[] { "playPause", "next", "previous", "volume" }.ToFrozenSet(StringComparer.Ordinal),
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+    /// <summary>At most this many news pictures per "feeds.images".</summary>
+    private const int MaxFeedImages = 50;
+    private static readonly FrozenSet<string> MediaActions = new[] { "toggle", "next", "previous", "seek", "shuffle", "repeat" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> SpotifyParts = new[] { "player", "queue", "playlists", "liked", "recent", "devices", "search", "playlist" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> SpotifyActions = new[] { "play", "queue", "like", "unlike", "device" }.ToFrozenSet(StringComparer.Ordinal);
+    private static readonly FrozenSet<string> SleepModes = new[] { "time", "track" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>GitHub lists a device may read; issue templates belong to writing an issue, which stays on the PC.</summary>
+    private static readonly FrozenSet<string> GithubParts = new[] { "issues", "mine", "pulls", "runs", "releases" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>What the weather widgets read of Open-Meteo's answer; its coordinates, height and time zone name stay
+    /// on the PC (the device gets the place rounded to 0.1°, RemoteProjection).</summary>
+    private static readonly string[] WeatherDataKeys = ["current", "current_units", "hourly", "daily", "utc_offset_seconds"];
+
+    /// <summary>The allowlist. Launching saved tiles (tier Launch, only over a secure link) comes in phase 2; until then
+    /// that tier may do what Control may.</summary>
+    private static readonly FrozenDictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal)
+    {
+        // ---- View ("Nur ansehen"): what the dashboard shows ----
+        ["init"] = View(RemoteScopes.None, (t, c) => Done(t.Init(c.Caller))),
+        // Each topic needs its own data area (DemandScopes).
+        ["demand.set"] = View(RemoteScopes.None, (t, c) => t.Demand(c)),
+        ["audio.spectrum"] = View(RemoteScopes.Media, (t, c) => { t._hooks.Spectrum(c.Holder, Arg.Flag(c.Args, "enabled")); return Done(true); }),
+        ["network.ping"] = View(RemoteScopes.System, (t, c) => { t._hooks.Ping(c.Holder, Arg.Flag(c.Args, "enabled")); return Done(true); }),
+        ["ha.watch"] = View(RemoteScopes.HomeAssistant, (t, c) => t.Watch(c)),
+        ["games.library"] = View(RemoteScopes.Games, async (t, _) => GameList(await t.Host("games.library", []))),
+        ["games.cover"] = View(RemoteScopes.Games, async (t, c) => await t.Host("games.cover", new() { ["id"] = GameId(c.Args) })),
+        ["media.apps"] = View(RemoteScopes.Media, async (t, _) => MusicApps(await t.Host("media.apps", []))),
+        ["weather.read"] = View(RemoteScopes.Weather, async (t, _) => Weather(await t.Host("weather.read", t.SavedPlace()))),
+        ["feeds.read"] = View(RemoteScopes.None, async (t, c) => await t.Host("feeds.read", t.FeedArgs(c))),
+        ["feeds.images"] = View(RemoteScopes.None, async (t, c) => t.FeedImageIds(c) is { Count: > 0 } ids ? await t.Host("feeds.images", new() { ["ids"] = ids }) : new JsonObject()),
+        ["markets.quotes"] = View(RemoteScopes.None, async (t, c) => await t.Host("markets.quotes", t.QuoteArgs(c))),
+        ["github.repos"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.repos", t.RepoArgs(c))),
+        ["github.details"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.details", t.DetailArgs(c))),
+        ["github.stars"] = View(RemoteScopes.None, async (t, c) => await t.Host("github.stars", new() { ["repo"] = t.SavedRepo(c) })),
+        ["spotify.read"] = View(RemoteScopes.Media, async (t, c) => await t.Host("spotify.read", SpotifyRead(c.Args))),
+        ["photos.list"] = View(RemoteScopes.Photos, async (t, c) => await t.Host("photos.list", new() { ["id"] = t.PhotoSource(c) })),
+        // Appointments of the Home Assistant calendars: both data areas.
+        ["ha.events"] = View(RemoteScopes.HomeAssistant | RemoteScopes.Calendar, async (t, c) => await t.Host("ha.events", t.CalendarArgs(c))),
+        // ---- Control ("Bedienen"): granted per device ----
+        ["media.control"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.control", MediaControl(c.Args))),
+        ["media.source"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("media.source", MediaSource(c))),
+        ["spotify.act"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("spotify.act", SpotifyAct(c.Args))),
+        ["audio.set"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("audio.set", AudioSet(c))),
+        ["audio.default"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("audio.default", new() { ["deviceId"] = Resolve(c, RemoteHandles.AudioDevice, "deviceId") })),
+        ["ha.toggle"] = Control(RemoteScopes.HomeAssistant, async (t, c) => await t.Host("ha.toggle", new() { ["entity"] = t.ToggleEntity(c) })),
+        ["ha.call"] = Control(RemoteScopes.HomeAssistant, async (t, c) => await t.Host("ha.call", t.HaCall(c))),
+        ["sleep.start"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.start", SleepStart(c.Args))),
+        ["sleep.pause"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.pause", [])),
+        ["sleep.resume"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.resume", [])),
+        ["sleep.extend"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.extend", new() { ["minutes"] = Arg.Number(c.Args, "minutes", 0) })),
+        ["sleep.cancel"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.cancel", [])),
+        // Locking and switching the screens off; sleeping, restarting, shutting down or signing out stay on the PC.
+        ["power.action"] = Control(RemoteScopes.System, async (t, c) => await t.Host("power.action", new() { ["action"] = PcOnlyOtherwise(c.Args, "action", PowerActions) })),
+        // Not "discord.action": the host's mute and deafen switch over, so a device could turn the PC's microphone on.
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    private readonly BridgeCommands _host;
+    private readonly Func<JsonNode?> _savedProfile;
+    private readonly RemoteHostHooks _hooks;
+
+    private RemoteCommandTable(BridgeCommands host, Func<JsonNode?> savedProfile, RemoteHostHooks hooks) =>
+        (_host, _savedProfile, _hooks) = (host, savedProfile, hooks);
+
+    /// <summary>The table over the host's own commands. <paramref name="savedProfile"/> gives the saved profile
+    /// (profile.json as the host holds it, null before the first save); every argument that names something of the
+    /// dashboard is taken from it. A remote command without a host command is a programming error and fails here.</summary>
+    public static RemoteCommandTable Build(BridgeCommands host, Func<JsonNode?> savedProfile, RemoteHostHooks hooks)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(savedProfile);
+        ArgumentNullException.ThrowIfNull(hooks);
+        var missing = Entries.Keys.Where(name => !host.TryGet(name, out _)).Order(StringComparer.Ordinal).ToList();
+        if (missing.Count > 0) throw new InvalidOperationException("Fernbefehl ohne Host-Befehl: " + string.Join(", ", missing));
+        return new RemoteCommandTable(host, savedProfile, hooks);
+    }
+
+    /// <summary>The commands a device may send at all (each still needs its tier and data area).</summary>
+    public static IEnumerable<string> Names => Entries.Keys;
+    internal static RemoteTier TierOf(string name) => Entries[name].Tier;
+    internal static RemoteScopes ScopesOf(string name) => Entries[name].Scopes;
+    internal static IEnumerable<string> DemandTopics => DemandScopes.Keys;
+    internal static IReadOnlyDictionary<string, FrozenSet<string>> HaActions => HaCallActions;
+
+    /// <summary>Runs <paramref name="method"/> for <paramref name="caller"/>, or throws <see cref="RemoteRefused"/>
+    /// (not on the allowlist, or not for this device) or an invalid request (<see cref="Arg.Invalid"/>). The answer is
+    /// already reduced for the device.</summary>
+    public async Task<JsonNode?> RunAsync(IRemoteCaller caller, string? method, JsonNode? args)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (method is null || !Entries.TryGetValue(method, out var entry)) throw RemoteRefused.PcOnly();
+        if (!Enum.IsDefined(caller.Tier) || caller.Tier < entry.Tier || !RemoteFieldPolicy.Granted(caller.Scopes, entry.Scopes)) throw RemoteRefused.NotGranted();
+        var fields = args switch { null => new JsonObject(), JsonObject given => given, _ => throw Arg.Invalid("args") };
+        var answer = await entry.Run(this, new Call(caller, fields));
+        return RemoteProjection.Answer(answer, caller.Scopes, caller.Handles, _hooks.ImageBase(caller));
+    }
+
+    /// <summary>A host command with arguments built here (never the device's object).</summary>
+    private async Task<JsonNode?> Host(string name, JsonObject args)
+    {
+        if (!_host.TryGet(name, out var run)) throw RemoteRefused.PcOnly();
+        var result = await run(args);
+        return result switch { null => null, JsonNode node => node, _ => JsonOptions.Node(result) };
+    }
+
+    private static Task<JsonNode?> Done(JsonNode? value) => Task.FromResult(value);
+
+    /* ---------------- view ---------------- */
+
+    /// <summary>The device's own "init": the saved profile and the state as this device may see them (its data areas,
+    /// its handles, its picture path, of the device layouts only its own), the Home Assistant controls of its dashboard.
+    /// Agent approvals never go to a device; notifications are not part of phase 1.</summary>
+    private JsonNode Init(IRemoteCaller caller)
+    {
+        var imageBase = _hooks.ImageBase(caller);
+        var saved = _savedProfile();
+        var profile = saved is JsonObject ? RemoteProjection.Profile(saved, caller.Scopes, caller.Handles, imageBase, caller.Device.LayoutId) : null;
+        var snapshot = RemoteProjection.Snapshot(_hooks.Snapshot(), caller.Scopes, caller.Handles, imageBase);
+        RemoteDashboard.KeepHaControls(snapshot, RemoteDashboard.HaEntities(saved, caller.Device.LayoutId));
+        return new JsonObject
+        {
+            ["profile"] = profile,
+            ["snapshot"] = snapshot,
+            // The assigned layout while the profile still has it; none: the Start dashboard.
+            ["layoutId"] = Text(((profile?["deviceLayouts"] as JsonArray)?.FirstOrDefault() as JsonObject)?["id"]),
+            ["version"] = _hooks.Version,
+            ["requests"] = new JsonArray(),
+            ["notifications"] = new JsonArray(),
+        };
+    }
+
+    private Task<JsonNode?> Demand(Call c)
+    {
+        var topic = Arg.Str(c.Args, "topic");
+        if (!DemandScopes.TryGetValue(topic, out var needed)) throw Arg.Invalid("topic");
+        if (!RemoteFieldPolicy.Granted(c.Caller.Scopes, needed)) throw RemoteRefused.NotGranted();
+        _hooks.Demand(c.Holder, topic, Arg.Flag(c.Args, "enabled"));
+        return Done(true);
+    }
+
+    /// <summary>The entities the device shows, as far as they are on its dashboard.</summary>
+    private Task<JsonNode?> Watch(Call c)
+    {
+        var asked = c.Args["entities"] switch { null => new JsonArray(), JsonArray list => list, _ => throw Arg.Invalid("entities") };
+        var shown = RemoteDashboard.HaEntities(_savedProfile(), c.LayoutId);
+        _hooks.Watch(c.Holder, asked.Select(Text).OfType<string>().Where(shown.Contains).Distinct(StringComparer.Ordinal).ToList());
+        return Done(true);
+    }
+
+    private static string GameId(JsonObject args)
+    {
+        var id = Arg.Str(args, "id");
+        return id.Length is > 0 and <= 200 && !RemoteFieldPolicy.LocalPath(id) ? id : throw Arg.Invalid("id");
+    }
+
+    private static JsonArray GameList(JsonNode? answer) =>
+        Each(answer, game => Text(game["id"]) is { } id && !RemoteFieldPolicy.LocalPath(id) ? Pick(game, "id", "title", "source", "lastPlayed", "manual") : null);
+
+    private static JsonArray MusicApps(JsonNode? answer) => Each(answer, app =>
+    {
+        var kept = Pick(app, "id", "name", "icon", "running");
+        if (kept != null && Text(kept["icon"]) is { } icon && !icon.StartsWith("data:image/", StringComparison.Ordinal)) kept["icon"] = null;
+        return kept;
+    });
+
+    /// <summary>The weather place as saved on the PC (exact; the device only knows it rounded). Weather switched off on
+    /// the PC means no weather request for a device either.</summary>
+    private JsonObject SavedPlace()
+    {
+        var place = Field(Field(_savedProfile(), "settings"), "weather") as JsonObject ?? throw new InvalidDataException("Wetterstandort fehlt.");
+        if (Flag(place["enabled"]) != true) throw RemoteRefused.NotGranted();
+        return new JsonObject { ["latitude"] = Number(place["latitude"]), ["longitude"] = Number(place["longitude"]), ["unit"] = Text(place["unit"]) };
+    }
+
+    private static JsonObject? Weather(JsonNode? answer)
+    {
+        if (answer is not JsonObject weather) return null;
+        var kept = Pick(weather, "provider", "attribution", "updatedAt", "stale")!;
+        if (weather["data"] is JsonObject data)
+        {
+            var reduced = new JsonObject();
+            foreach (var key in WeatherDataKeys)
+                if (data.TryGetPropertyValue(key, out var value)) reduced[key] = value?.DeepClone();
+            kept["data"] = reduced;
+        }
+        return kept;
+    }
+
+    /// <summary>A widget of <paramref name="kind"/> on the device's dashboard, named by the device ("widget").</summary>
+    private JsonObject WidgetOf(Call c, string kind)
+    {
+        var id = Arg.Str(c.Args, "widget");
+        return RemoteDashboard.Widgets(_savedProfile(), c.LayoutId).FirstOrDefault(w => Text(w["id"]) == id) is { } widget && Text(widget["kind"]) == kind
+            ? widget
+            : throw RemoteRefused.NotGranted();
+    }
+
+    private static JsonObject Config(JsonObject widget) => widget["config"] as JsonObject ?? [];
+
+    /// <summary>The feeds of a news widget that may be fetched. Like the panel: none while one came from an imported
+    /// file ("confirm") and the person has not allowed it there.</summary>
+    private static List<JsonObject> FetchedFeeds(JsonObject config)
+    {
+        var saved = (config["newsFeeds"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        return saved.Any(f => f["confirm"] is not null && Flag(f["confirm"]) != false) ? [] : saved;
+    }
+
+    private JsonObject FeedArgs(Call c)
+    {
+        var config = Config(WidgetOf(c, "news"));
+        var feeds = new JsonArray();
+        foreach (var feed in FetchedFeeds(config))
+            if (Text(feed["id"]) is { } id && Text(feed["url"]) is { } url) feeds.Add(new JsonObject { ["id"] = id, ["url"] = url });
+        // Never "force": the saved refresh interval holds for a device (at least 5 minutes, FeedService).
+        var args = new JsonObject { ["feeds"] = feeds, ["images"] = Flag(config["newsImages"]) ?? true };
+        if (Number(config["newsRefresh"]) is { } minutes) args["refresh"] = minutes;
+        return args;
+    }
+
+    /// <summary>Item ids of "feeds.read" answers ("&lt;feed id&gt;:&lt;item&gt;") whose feed belongs to a news widget on
+    /// the device's dashboard; others are left out. At most <see cref="MaxFeedImages"/>.</summary>
+    private JsonArray FeedImageIds(Call c)
+    {
+        var asked = c.Args["ids"] switch { null => new JsonArray(), JsonArray list => list, _ => throw Arg.Invalid("ids") };
+        var feeds = RemoteDashboard.Widgets(_savedProfile(), c.LayoutId).Where(w => Text(w["kind"]) == "news")
+            .SelectMany(w => FetchedFeeds(Config(w))).Select(f => Text(f["id"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var ids = new JsonArray();
+        foreach (var id in asked.Select(Text).OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            if (ids.Count == MaxFeedImages) break;
+            if (FeedItemPattern().Match(id) is { Success: true } item && feeds.Contains(item.Groups[1].Value)) ids.Add(id);
+        }
+        return ids;
+    }
+
+    /// <summary>The calendar widget keeps no range of its own: like the panel, the next seven days.</summary>
+    private JsonObject CalendarArgs(Call c)
+    {
+        WidgetOf(c, "calendar");
+        return new JsonObject { ["days"] = 7 };
+    }
+
+    private JsonObject QuoteArgs(Call c)
+    {
+        var config = Config(WidgetOf(c, "markets"));
+        var symbols = new JsonArray();
+        foreach (var symbol in (config["marketSymbols"] as JsonArray ?? []).OfType<JsonObject>())
+            if (Text(symbol["kind"]) is { } kind && Text(symbol["symbol"]) is { } name) symbols.Add(new JsonObject { ["kind"] = kind, ["symbol"] = name });
+        var args = new JsonObject { ["symbols"] = symbols };
+        if (Text(config["marketCurrency"]) is { } currency) args["currency"] = currency;
+        if (Text(config["marketRange"]) is { } range) args["range"] = range;
+        return args;
+    }
+
+    private static IEnumerable<string> Repos(JsonObject config) => (config["githubRepos"] as JsonArray ?? []).Select(Text).OfType<string>();
+
+    private JsonObject RepoArgs(Call c)
+    {
+        var config = Config(WidgetOf(c, "github"));
+        var repos = new JsonArray();
+        foreach (var repo in Repos(config)) repos.Add(repo);
+        // Never "force", as with the feeds.
+        var args = new JsonObject { ["repos"] = repos };
+        if (Number(config["githubRefresh"]) is { } minutes) args["refresh"] = minutes;
+        return args;
+    }
+
+    /// <summary>A repository of the device's GitHub widget, in the spelling saved there.</summary>
+    private string SavedRepo(Call c)
+    {
+        var config = Config(WidgetOf(c, "github"));
+        var repo = Arg.Str(c.Args, "repo");
+        return Repos(config).FirstOrDefault(r => string.Equals(r, repo, StringComparison.OrdinalIgnoreCase)) ?? throw RemoteRefused.NotGranted();
+    }
+
+    private JsonObject DetailArgs(Call c) => new() { ["repo"] = SavedRepo(c), ["part"] = PcOnlyOtherwise(c.Args, "part", GithubParts) };
+
+    private static JsonObject SpotifyRead(JsonObject args)
+    {
+        var read = new JsonObject { ["part"] = Choice(args, "part", SpotifyParts) };
+        if (Arg.OptStr(args, "query") is { } query) read["query"] = query.Length <= 200 ? query : throw Arg.Invalid("query");
+        return read;
+    }
+
+    /// <summary>A picture source of a picture frame on the device's dashboard.</summary>
+    private string PhotoSource(Call c)
+    {
+        var id = Arg.Str(c.Args, "id");
+        return RemoteDashboard.Widgets(_savedProfile(), c.LayoutId).Any(w => Text(w["kind"]) == "photos" && Text(Field(Config(w)["photoSource"], "id")) == id)
+            ? id
+            : throw RemoteRefused.NotGranted();
+    }
+
+    /* ---------------- control ---------------- */
+
+    private static JsonObject MediaControl(JsonObject args)
+    {
+        var control = new JsonObject { ["action"] = Choice(args, "action", MediaActions) };
+        if (Text(control["action"]) == "seek")
+            control["position"] = Arg.OptNumber(args, "position") is { } position && double.IsFinite(position) ? position : throw Arg.Invalid("position");
+        return control;
+    }
+
+    /// <summary>A player of the state: a plain id ("Spotify.exe") as it is, a path-like one (the projection sends those
+    /// as <see cref="RemoteHandles.MediaSource"/> handles) only as a handle of this session; null lets Windows choose.</summary>
+    private static JsonObject MediaSource(Call c)
+    {
+        var source = Arg.OptStr(c.Args, "source");
+        if (source is null) return new JsonObject { ["source"] = null };
+        if (c.Caller.Handles.TryResolve(RemoteHandles.MediaSource, source, out var real)) return new JsonObject { ["source"] = real };
+        var plain = source.Length <= 300 && !source.Contains('\\') && !RemoteFieldPolicy.LocalPath(source);
+        return plain ? new JsonObject { ["source"] = source } : throw Arg.Invalid("source");
+    }
+
+    private static JsonObject SpotifyAct(JsonObject args)
+    {
+        var act = new JsonObject { ["action"] = Choice(args, "action", SpotifyActions) };
+        foreach (var field in new[] { "uri", "context", "id" })
+            if (Arg.OptStr(args, field) is { } text) act[field] = text.Length <= 200 ? text : throw Arg.Invalid(field);
+        if (args["uris"] is { } uris)
+        {
+            if (uris is not JsonArray list || list.Count > 500) throw Arg.Invalid("uris");
+            var kept = new JsonArray();
+            foreach (var uri in list) kept.Add(Text(uri) is { Length: <= 200 } text ? text : throw Arg.Invalid("uris"));
+            act["uris"] = kept;
+        }
+        if (args["play"] is not null) act["play"] = Arg.Bool(args, "play");
+        return act;
+    }
+
+    /// <summary>Volume and mute of an output, input or program, named by the session's handles.</summary>
+    private static JsonObject AudioSet(Call c)
+    {
+        var set = new JsonObject { ["deviceId"] = Resolve(c, RemoteHandles.AudioDevice, "deviceId") };
+        if (c.Args["sessionId"] is not null) set["sessionId"] = Resolve(c, RemoteHandles.AudioSession, "sessionId");
+        if (Arg.OptNumber(c.Args, "volume") is { } volume) set["volume"] = double.IsFinite(volume) && volume is >= 0 and <= 1 ? (float)volume : throw Arg.Invalid("volume");
+        if (c.Args["mute"] is not null) set["mute"] = Arg.Bool(c.Args, "mute");
+        return set;
+    }
+
+    /// <summary>The Windows id behind a handle this session handed out; a Windows id itself, a handle of another kind
+    /// or of another session is an invalid request.</summary>
+    private static string Resolve(Call c, string kind, string field) =>
+        c.Caller.Handles.TryResolve(kind, Arg.Str(c.Args, field), out var real) ? real : throw Arg.Invalid(field);
+
+    /// <summary>An entity on the device's dashboard; scripts and scenes (they can do anything in the home) only with
+    /// the device's own grant.</summary>
+    private string Entity(Call c)
+    {
+        var entity = Arg.Str(c.Args, "entity");
+        if (!RemoteDashboard.HaEntities(_savedProfile(), c.LayoutId).Contains(entity)) throw RemoteRefused.NotGranted();
+        if (!c.Caller.Device.HaScripts && HaScriptDomains.Contains(Domain(entity))) throw RemoteRefused.NotGranted();
+        return entity;
+    }
+
+    /// <summary>The domain of an entity id (checked by <see cref="RemoteDashboard.HaEntities"/>: "domain.object").</summary>
+    private static string Domain(string entity) => entity[..entity.IndexOf('.')];
+
+    /// <summary>An entity of the dashboard in a domain a device may switch (scripts and scenes with the grant).</summary>
+    private string ToggleEntity(Call c)
+    {
+        var entity = Entity(c);
+        var domain = Domain(entity);
+        return HaToggleDomains.Contains(domain) || HaScriptDomains.Contains(domain) ? entity : throw RemoteRefused.PcOnly();
+    }
+
+    private JsonObject HaCall(Call c)
+    {
+        var entity = Entity(c);
+        var action = Arg.Str(c.Args, "action");
+        if (!HaCallActions.TryGetValue(Domain(entity), out var actions) || !actions.Contains(action)) throw RemoteRefused.PcOnly();
+        var call = new JsonObject { ["entity"] = entity, ["action"] = action };
+        switch (c.Args["value"])
+        {
+            case null: break;
+            case JsonValue number when Number(number) is { } value: call["value"] = value; break;
+            case JsonValue text when text.TryGetValue<string>(out var mode) && mode.Length <= 100: call["value"] = mode; break;
+            default: throw Arg.Invalid("value");
+        }
+        return call;
+    }
+
+    private static JsonObject SleepStart(JsonObject args) => new()
+    {
+        ["mode"] = Choice(args, "mode", SleepModes, "time"),
+        ["minutes"] = Arg.Number(args, "minutes", 0),
+        ["fade"] = Arg.Int(args, "fade", 0),
+    };
+
+    /* ---------------- helpers ---------------- */
+
+    /// <summary>One of <paramref name="allowed"/>; anything else is an invalid request.</summary>
+    private static string Choice(JsonObject args, string field, FrozenSet<string> allowed, string? fallback = null)
+    {
+        var value = fallback is null ? Arg.Str(args, field) : Arg.Str(args, field, fallback);
+        return allowed.Contains(value) ? value : throw Arg.Invalid(field);
+    }
+
+    /// <summary>One of <paramref name="allowed"/>; the host's other values of the field stay on the PC.</summary>
+    private static string PcOnlyOtherwise(JsonObject args, string field, FrozenSet<string> allowed)
+    {
+        var value = Arg.Str(args, field);
+        return allowed.Contains(value) ? value : throw RemoteRefused.PcOnly();
+    }
+
+    private static JsonNode? Field(JsonNode? node, string key) => node is JsonObject o ? o[key] : null;
+
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static bool? Flag(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : null;
+
+    /// <summary>A finite JSON number, however it was made (parsed or built).</summary>
+    private static double? Number(JsonNode? node) =>
+        node is JsonValue value && value.GetValueKind() == JsonValueKind.Number
+        && double.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : null;
+
+    /// <summary>The named fields of an object that hold a plain value (or null).</summary>
+    private static JsonObject? Pick(JsonNode? node, params string[] keys)
+    {
+        if (node is not JsonObject source) return null;
+        var picked = new JsonObject();
+        foreach (var key in keys)
+            if (source.TryGetPropertyValue(key, out var value) && (value is null || value is JsonValue)) picked[key] = value?.DeepClone();
+        return picked;
+    }
+
+    private static JsonArray Each(JsonNode? node, Func<JsonObject, JsonNode?> project)
+    {
+        var output = new JsonArray();
+        foreach (var item in (node as JsonArray ?? []).OfType<JsonObject>())
+            if (project(item) is { } projected) output.Add(projected);
+        return output;
+    }
+
+    /// <summary>A news item id as FeedService builds it: the feed's id (profile rule [\w-]{1,64}), a colon, the item.</summary>
+    [GeneratedRegex(@"^([\w-]{1,64}):[\w-]{1,40}$")]
+    private static partial Regex FeedItemPattern();
+}
+
+/// <summary>
+/// What a device's dashboard holds, worked out on the PC from the saved profile – never from what the device says: the
+/// widgets of the device layout assigned to it (profile.deviceLayouts, id = <see cref="RemoteDevice.LayoutId"/>;
+/// "custom": its own pages; otherwise the Start dashboard without its hidden widgets) or, with no layout assigned (or
+/// one that is gone), the Start dashboard. Commands that act on something of the dashboard take it from here. Pure.
+/// </summary>
+public static partial class RemoteDashboard
+{
+    /// <summary>The widgets of the device's dashboard, in page order (the saved profile's own objects: read only).</summary>
+    public static IReadOnlyList<JsonObject> Widgets(JsonNode? profile, string? layoutId)
+    {
+        if (profile is not JsonObject saved) return [];
+        var layout = layoutId == null ? null : (saved["deviceLayouts"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(l => Text(l["id"]) == layoutId);
+        var custom = layout != null && Text(layout["mode"]) == "custom";
+        var pages = custom ? layout!["pages"] : (saved["layouts"] as JsonObject)?["standard"];
+        var hidden = layout != null && !custom
+            ? (layout["hidden"] as JsonArray ?? []).Select(Text).OfType<string>().ToHashSet(StringComparer.Ordinal)
+            : [];
+        return (pages as JsonArray ?? []).OfType<JsonObject>()
+            .SelectMany(page => (page["widgets"] as JsonArray ?? []).OfType<JsonObject>())
+            .Where(widget => Text(widget["id"]) is { } id && !hidden.Contains(id))
+            .ToList();
+    }
+
+    /// <summary>The Home Assistant entities the dashboard's widgets show ("haEntities"; built widgets never reach a
+    /// device). Only valid entity ids.</summary>
+    public static IReadOnlySet<string> HaEntities(JsonNode? profile, string? layoutId) =>
+        Widgets(profile, layoutId)
+            .SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text))
+            .OfType<string>()
+            .Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity))
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Keeps of a projected state's "haControls" the entities of <paramref name="entities"/> and the calendars
+    /// (which the projection already removed without the Calendar data area). The host sends every entity some display
+    /// watches; a device gets those of its own dashboard.</summary>
+    public static void KeepHaControls(JsonObject state, IReadOnlySet<string> entities)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(entities);
+        if (state["haControls"] is not JsonArray controls) return;
+        for (var i = controls.Count - 1; i >= 0; i--)
+            if (Text((controls[i] as JsonObject)?["id"]) is not { } id || !(entities.Contains(id) || id.StartsWith("calendar.", StringComparison.Ordinal)))
+                controls.RemoveAt(i);
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    [GeneratedRegex(@"^[a-z_]+\.[a-z0-9_]+$")]
+    private static partial Regex EntityPattern();
+}

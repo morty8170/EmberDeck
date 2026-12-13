@@ -82,6 +82,12 @@ public sealed class CoverStore
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { Log.Error("cover-serve", ex); }
     }
 
+    /// <summary>A kept cover by its key (the part after the host), for the phone display's picture path; null when not kept.</summary>
+    internal (byte[] Bytes, string Type)? ByKey(string key)
+    {
+        lock (_gate) return _covers.TryGetValue(key, out var cover) ? cover : null;
+    }
+
     /// <summary>For tests: whether an address points at a kept cover.</summary>
     internal bool Contains(string? address) => Find(address) != null;
 }

@@ -1,6 +1,7 @@
 using System.Windows;
 using EmberDeck.Agents;
 using EmberDeck.Services;
+using EmberDeck.Services.Remote;
 using EmberDeck.Services.Report;
 
 namespace EmberDeck;
@@ -71,10 +72,19 @@ public partial class App : Application
                 return;
             }
             if (!AppPaths.Isolated) LauncherService.MigrateAutostart();
-            // Started by Windows sign-in: only on the configured panel. If it is missing (unplugged, switched
-            // off), wait a little for Windows to detect it, otherwise stay closed.
-            if (e.Args.Contains(LauncherService.AutostartArgument) && !await PanelPresentAsync()) { Shutdown(); return; }
-            var main = new MainWindow(e.Args); MainWindow = main; main.ListenForShow(mutexName + ".Show"); main.Show();
+            // Started by Windows sign-in: "panel" only on the configured panel (if it is missing – unplugged, switched
+            // off – wait a little for Windows to detect it, otherwise stay closed). With phones and tablets ("devices",
+            // or "both" without its panel) EmberDeck starts hidden in the notification area when that is chosen (E14).
+            var start = StartMode.Window;
+            if (e.Args.Contains(LauncherService.AutostartArgument))
+            {
+                var remote = RemoteConfig.Load();
+                var checks = UsageMode.PanelChecks(remote.Usage);
+                start = UsageMode.Autostart(remote.Usage, remote.StartHidden, checks == 0 || await PanelPresentAsync(checks));
+                if (start == StartMode.Exit) { Shutdown(); return; }
+            }
+            var main = new MainWindow(e.Args); MainWindow = main; main.ListenForShow(mutexName + ".Show");
+            if (start == StartMode.Hidden) main.ShowHidden(); else main.Show();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -115,16 +125,18 @@ public partial class App : Application
         try { _instance?.ReleaseMutex(); } catch (Exception ex) when (ex is ApplicationException or ObjectDisposedException) { /* not held by this thread or already released: Windows frees it when the process ends */ }
         _instance?.Dispose(); _instance = null;
     }
-    private static async Task<bool> PanelPresentAsync()
+    /// <summary>The configured panel is there (or none is configured); looked for <paramref name="checks"/> times, a second
+    /// apart (30 for "panel": Windows may detect it late after signing in).</summary>
+    private static async Task<bool> PanelPresentAsync(int checks)
     {
         var settings = new ProfileStore().Read()?["settings"];
         if (settings?["fullscreen"]?.GetValue<bool>() != true || settings["displayId"]?.GetValue<string>() is not { Length: > 0 } id) return true;
-        for (var attempt = 0; attempt < 30; attempt++)
+        for (var attempt = 0; attempt < checks; attempt++)
         {
             if (MonitorService.Resolve(id, MonitorService.Read()) != null) return true;
             await Task.Delay(1000);
         }
-        Log.Warn("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));
+        if (checks > 1) Log.Warn("autostart", new InvalidOperationException("Das eingestellte Display ist nicht angeschlossen; EmberDeck bleibt geschlossen."));
         return false;
     }
     protected override void OnExit(ExitEventArgs e) { HangWatchdog.Stop(); if (_marked) RunMarker.End(); _instance?.Dispose(); base.OnExit(e); }

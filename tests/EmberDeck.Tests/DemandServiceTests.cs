@@ -91,12 +91,22 @@ public sealed class DemandServiceTests
     public void The_host_takes_the_holder_of_lease_commands_from_the_request()
     {
         var main = Repository.ReadMainWindow();
+        // The panel's commands name the holder from the request (none = the panel, "preview"); a phone's holder can never
+        // come through the WebView bridge.
+        foreach (var core in new[] { "SetSpectrum", "SetPing", "SetDemand", "WatchEntities" })
+            Assert.Contains(core + "(Holders.FromInterface(Arg.OptStr(args, \"holder\"))", main);
+        // Each lease service is set in exactly one place, which takes the holder it is given: the panel's command above,
+        // or a device's command through RemoteHostHooks (holder "remote:<session>", RemoteCommandTable).
         foreach (var call in new[] { "_spectrum.Set(", "_network.Ping(", "_demand.Set(", "_haInterest.Set(" })
         {
             var at = main.IndexOf(call, StringComparison.Ordinal);
             Assert.True(at > 0, call);
-            Assert.StartsWith(call + "Holders.FromInterface(Arg.OptStr(args, \"holder\"))", main[at..]);
+            Assert.StartsWith(call + "holder, ", main[at..]);
             Assert.Equal(-1, main.IndexOf(call, at + 1, StringComparison.Ordinal));
         }
+        var hooks = main[main.IndexOf("private RemoteHostHooks RemoteHooks()", StringComparison.Ordinal)..];
+        hooks = hooks[..hooks.IndexOf("\n    }", StringComparison.Ordinal)];
+        foreach (var hook in new[] { "Demand = SetDemand", "Spectrum = SetSpectrum", "Ping = SetPing", "Watch = WatchEntities" })
+            Assert.Contains(hook, hooks);
     }
 }

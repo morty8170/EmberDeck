@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using EmberDeck.Services;
+using EmberDeck.Services.Remote;
 using EmberDeck.Services.Report;
 using Microsoft.Win32;
 
@@ -50,7 +51,12 @@ public partial class MainWindow
         try { if (!_viewBrightness.RestoreAllAsync().Wait(TimeSpan.FromSeconds(3))) Log.Warn("view-brightness", new TimeoutException()); }
         catch (AggregateException ex) { Log.Error("view-brightness", ex.GetBaseException()); }
     }
-    private object ApplyDisplay(JsonNode args) { _oled.Stop(); _focus?.SetPanel(Arg.Flag(args, "fullscreen")); if (Arg.Flag(args, "fullscreen")) { MonitorService.Place(this, MonitorService.Find(Arg.Str(args, "id"))); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
+    /// <summary>Full screen on the chosen panel, or a normal window. With phones and tablets only ("devices") there is no
+    /// panel: the window stays normal whatever is asked (the setting is kept for "panel" and "both").</summary>
+    private object ApplyDisplay(JsonNode args) { var fullscreen = UsageMode.PanelFullscreen(_usage, Arg.Flag(args, "fullscreen")); _oled.Stop(); _focus?.SetPanel(fullscreen); if (fullscreen) { MonitorService.Place(this, MonitorService.Find(Arg.Str(args, "id"))); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
+    /// <summary>The window goes full screen on the panel: the saved setting, unless EmberDeck runs for phones and tablets
+    /// only (UsageMode).</summary>
+    private bool PanelFullscreen => UsageMode.PanelFullscreen(_usage, _profile?["settings"]?["fullscreen"]?.GetValue<bool>() == true);
     private bool _panelMissing;
     /// <summary>
     /// Puts the window back on the configured panel. If the panel is gone (unplugged, switched off), the
@@ -61,8 +67,8 @@ public partial class MainWindow
         try
         {
             var settings = _profile?["settings"];
-            if (settings?["fullscreen"]?.GetValue<bool>() != true) { ApplyTaskbar(); return; }
-            var id = settings["displayId"]?.GetValue<string>() ?? "";
+            if (!PanelFullscreen) { ApplyTaskbar(); return; }
+            var id = settings?["displayId"]?.GetValue<string>() ?? "";
             if (MonitorService.Resolve(id, MonitorService.Read()) is not { } panel)
             {
                 if (!_panelMissing) { _panelMissing = true; Breadcrumbs.Add("display", "panel", "missing"); HideDeck(); NoticeMissingPanel(); }
@@ -90,8 +96,8 @@ public partial class MainWindow
             // The embedded browser creates its child windows late and anew after a restart: keep their focus style.
             _focus?.Apply();
             var settings = _profile?["settings"];
-            if (_closed || _panelMissing || !IsVisible || WindowState == WindowState.Minimized || settings?["fullscreen"]?.GetValue<bool>() != true) return;
-            var id = settings["displayId"]?.GetValue<string>();
+            if (_closed || _panelMissing || !IsVisible || WindowState == WindowState.Minimized || !PanelFullscreen) return;
+            var id = settings?["displayId"]?.GetValue<string>();
             monitors ??= MonitorService.Read();
             if (MonitorService.Resolve(id, monitors) is not { } panel) return;
             var handle = new WindowInteropHelper(this).Handle;
@@ -110,12 +116,14 @@ public partial class MainWindow
     }
     /// <summary>The monitor layout for which placing the window failed (see <see cref="KeepOnPanel"/>).</summary>
     private string? _placeGaveUpFor;
-    /// <summary>No Windows taskbar on the panel (setting "Taskleiste auf dem Panel ausblenden", default on).</summary>
+    /// <summary>No Windows taskbar on the panel (setting "Taskleiste auf dem Panel ausblenden", default on); with phones
+    /// and tablets only there is no panel, so the taskbar stays.</summary>
     private void ApplyTaskbar()
     {
         var settings = _profile?["settings"];
-        var enabled = settings?["fullscreen"]?.GetValue<bool>() == true && settings["hideTaskbar"]?.GetValue<bool>() != false && !_panelMissing;
-        TaskbarService.Apply(new WindowInteropHelper(this).Handle, enabled);
+        var fullscreen = settings?["fullscreen"]?.GetValue<bool>() == true;
+        var plan = UsageMode.Window(_usage, fullscreen, fullscreen && settings?["hideTaskbar"]?.GetValue<bool>() != false, _panelMissing);
+        TaskbarService.Apply(new WindowInteropHelper(this).Handle, plan.HideTaskbar);
     }
     private async Task<object> ToggleOledAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(Arg.Str(args, "id"), new WindowInteropHelper(this).Handle, Arg.UInt(args, "key", 0x4F), Arg.Flag(args, "exitOnInput")); return _oled.Active; }
     private object Minimize() { HideDeck(); return true; }
@@ -123,32 +131,45 @@ public partial class MainWindow
     private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }
     /// <summary>Setting "Auch in der Taskleiste anzeigen" (default off): EmberDeck lives in the notification area.</summary>
     private bool TaskbarButton => _profile?["settings"]?["taskbarButton"]?.GetValue<bool>() == true;
-    private bool DeckHidden => !IsVisible || WindowState == WindowState.Minimized;
+    /// <summary>Not to be seen: hidden, minimised, or still in a hidden start (shown, but outside every screen).</summary>
+    private bool DeckHidden => !IsVisible || WindowState == WindowState.Minimized || _hiddenStart.Active;
     /// <summary>Without a taskbar button a minimised window would shrink to a small bar above the taskbar, so it is
     /// hidden instead; the notification-area icon, the hotkey or starting EmberDeck again bring it back.</summary>
     private void HideDeck() { if (TaskbarButton) WindowState = WindowState.Minimized; else Hide(); }
-    private void Reveal() { if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; }
-    private bool _started, _displayOff, _deckWasHidden;
+    /// <summary>Shows the deck. During a hidden start (window outside every screen) that ends the hidden start: the window
+    /// takes its normal place and its taskbar button (RestoreDisplay then puts it onto its panel), and the hide planned for
+    /// when the browser runs is off.</summary>
+    private void Reveal()
+    {
+        if (_hiddenStart.EndByShow()) TakeNormalPlace();
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+    }
+    private bool _started, _displayOff, _deckWasHidden, _pacedHidden;
     private IntPtr _displayPower;
     /// <summary>Hidden deck (notification area, minimised) or screens Windows turned off: the update runs every 10 s and
     /// the page is told it is hidden (the embedded browser reports document.hidden), so its timers, demand readers, ping
-    /// and decoration rest. Showing it again makes it visible and updates at once. On battery the update runs every 5 s.</summary>
+    /// and decoration rest. Showing it again makes it visible and updates at once. On battery the update runs every 5 s.
+    /// A phone or tablet that shows the dashboard keeps the 2-second update (E14) while the page on the PC rests.</summary>
     private void UpdateDeckVisibility()
     {
         if (_closed || !_started) return;
         var hidden = DeckHidden || _displayOff;
         var battery = OnBattery();
-        var interval = HostSchedule.Decide(hidden, battery);
+        var remoteVisible = _remoteHub.AnyVisible;
+        var interval = HostSchedule.Decide(hidden, battery, remoteVisible);
+        var resting = HostSchedule.Resting(hidden, remoteVisible);
         if (_timer.Interval != interval)
         {
             _timer.Interval = interval;
-            if (Log.Verbose) Log.Debug("view", $"pace={HostSchedule.Pace(hidden, battery)} hidden={DeckHidden} screensOff={_displayOff}");
+            if (Log.Verbose) Log.Debug("view", $"pace={HostSchedule.Pace(resting, battery)} hidden={DeckHidden} screensOff={_displayOff} remote={remoteVisible}");
         }
         var visibility = hidden ? Visibility.Hidden : Visibility.Visible;
         if (Browser.Visibility != visibility) Browser.Visibility = visibility;
         if (_deckWasHidden != hidden) Breadcrumbs.Add("view", "deck", hidden ? "hidden" : "shown");
-        if (_deckWasHidden && !hidden) PollAsync().Forget("poll");
+        if ((_deckWasHidden && !hidden) || (_pacedHidden && !resting)) PollAsync().Forget("poll");
         _deckWasHidden = hidden;
+        _pacedHidden = resting;
     }
     private static bool OnBattery()
     {
@@ -170,6 +191,39 @@ public partial class MainWindow
     {
         ShowActivated = activate; Reveal(); RestoreDisplay();
         if (activate) Activate();
+    }
+    private readonly HiddenStart _hiddenStart = new();
+    /// <summary>Autostart for phones and tablets ("Mit Windows starten (unsichtbar im Infobereich)"): the window is created
+    /// and loaded like any other (interface, updates, server) without appearing – outside every screen, without
+    /// activation or taskbar button – and hides as soon as its embedded browser runs, unless it was shown in between
+    /// (<see cref="Reveal"/>). The notification-area icon, the hotkey or starting EmberDeck again show it.</summary>
+    public void ShowHidden()
+    {
+        _hiddenStart.Begin();
+        // "both" without its panel: no notice at every sign-in, and the panel counts as missing, so the first
+        // RestoreDisplay that finds it (at once or after a display change) takes the way back and shows the deck there.
+        _missingPanelNoticed = true;
+        _panelMissing = PanelFullscreen;
+        ShowActivated = false; ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = SystemParameters.VirtualScreenLeft - Width - 100; Top = SystemParameters.VirtualScreenTop - Height - 100;
+        Show();
+    }
+    /// <summary>After <see cref="ShowHidden"/>, once the embedded browser runs (InitializeAsync): hide, then take the
+    /// normal place for when it is shown. Nothing when the deck was shown in between (the hidden start is over).</summary>
+    private void HideAfterHiddenStart()
+    {
+        if (!_hiddenStart.EndByBrowser()) return;
+        Hide();
+        TakeNormalPlace();
+    }
+    /// <summary>The end of a hidden start: the taskbar button as set, the window in the middle of the main screen (a panel
+    /// deck is then placed full screen by RestoreDisplay).</summary>
+    private void TakeNormalPlace()
+    {
+        ShowInTaskbar = TaskbarButton;
+        var area = SystemParameters.WorkArea;
+        Left = area.Left + Math.Max(0, (area.Width - Width) / 2); Top = area.Top + Math.Max(0, (area.Height - Height) / 2);
     }
     private EventWaitHandle? _showSignal;
     private RegisteredWaitHandle? _showWait;
@@ -196,11 +250,12 @@ public partial class MainWindow
         base.OnClosing(e);
         if (e.Cancel || !_closeFlush.Begin(!_closed && Browser.CoreWebView2 != null, out var wait)) return;
         e.Cancel = true;
+        BeginRemoteStop(); // the devices get their bye while the interface saves
         if (wait == null) return;
         Emit("flush", null);
         CloseAfterAsync(wait).Forget("close-flush");
     }
-    private async Task CloseAfterAsync(Task wait) { await wait; if (!_closed) Close(); }
+    private async Task CloseAfterAsync(Task wait) { await wait; await RemoteStoppedAsync(); if (!_closed) Close(); }
     private object Flushed() { _closeFlush.Answered(); return true; }
     // ---------- Windows compatibility: display changes, standby and the panel monitor ----------
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
@@ -238,7 +293,8 @@ public partial class MainWindow
     private bool _missingPanelNoticed;
     /// <summary>Started by hand while the saved panel is missing: the deck hides in the notification area, and a Windows
     /// notification says why, once per run (clicking it shows the deck here, where another screen can be chosen).
-    /// The autostart stays closed without its panel and never gets here.</summary>
+    /// The autostart with "panel" stays closed without its panel and never gets here; a hidden start for phones and
+    /// tablets ("both") does not show it either.</summary>
     private void NoticeMissingPanel()
     {
         if (_missingPanelNoticed || _tray == null) return;

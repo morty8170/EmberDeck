@@ -3,32 +3,55 @@ using WinForms = System.Windows.Forms;
 
 namespace EmberDeck.Services;
 
+/// <summary>What the notification-area entries of "Handy &amp; Tablet" do: switch it on or off (the settings switch,
+/// Notaus), open the pairing, open the device centre.</summary>
+internal sealed record TrayRemote(Action<bool> SetEnabled, Action Pair, Action Devices);
+
 /// <summary>
 /// EmberDeck's icon in the notification area (next to the clock, or under "show hidden icons"). EmberDeck runs in the
 /// background from there instead of taking a taskbar button (setting "Auch in der Taskleiste anzeigen", default off).
-/// Left click shows or hides the deck; the menu offers show, "Problem melden" and quit.
+/// Left click shows or hides the deck; the menu offers show, "Problem melden", the entries of "Handy &amp; Tablet" (only
+/// with a usage that includes phones and tablets: "Handy &amp; Tablet" ticked while on, "Gerät koppeln…", "Geräte &amp;
+/// Layouts…") and quit. The tooltip counts the connected devices.
 /// </summary>
 internal sealed class TrayService : IDisposable
 {
     private readonly WinForms.NotifyIcon _icon;
-    private readonly WinForms.ToolStripMenuItem _show, _report, _quit;
+    private readonly WinForms.ToolStripMenuItem _show, _report, _remote, _pair, _devices, _quit;
+    private readonly WinForms.ToolStripSeparator _remoteEnd;
     private readonly Icon? _ownIcon;
+    private int _connected;
 
     /// <param name="report">"Problem melden": a quick report built by the host alone, so it also works while the
     /// interface hangs.</param>
-    public TrayService(Action toggle, Action show, Action report, Action quit)
+    /// <param name="remote">The "Handy &amp; Tablet" entries; null: none.</param>
+    /// <param name="showIcon">False only in tests: the menu is built, no icon appears.</param>
+    public TrayService(Action toggle, Action show, Action report, Action quit, TrayRemote? remote = null, bool showIcon = true)
     {
         _show = new WinForms.ToolStripMenuItem("", null, (_, _) => show()) { Font = new Font(WinForms.Control.DefaultFont, FontStyle.Bold) };
         _report = new WinForms.ToolStripMenuItem("", null, (_, _) => report());
+        _remote = new WinForms.ToolStripMenuItem("", null, (_, _) => remote?.SetEnabled(!_remote!.Checked)) { Available = false };
+        _pair = new WinForms.ToolStripMenuItem("", null, (_, _) => remote?.Pair()) { Available = false };
+        _devices = new WinForms.ToolStripMenuItem("", null, (_, _) => remote?.Devices()) { Available = false };
+        _remoteEnd = new WinForms.ToolStripSeparator { Available = false };
         _quit = new WinForms.ToolStripMenuItem("", null, (_, _) => quit());
-        var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add(_show); menu.Items.Add(_report); menu.Items.Add(new WinForms.ToolStripSeparator()); menu.Items.Add(_quit);
-        _ownIcon = LoadIcon();
-        _icon = new WinForms.NotifyIcon { Icon = _ownIcon ?? SystemIcons.Application, Text = "EmberDeck", ContextMenuStrip = menu, Visible = true };
+        Menu = new WinForms.ContextMenuStrip();
+        var menu = Menu;
+        menu.Items.Add(_show); menu.Items.Add(_report); menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add(_remote); menu.Items.Add(_pair); menu.Items.Add(_devices); menu.Items.Add(_remoteEnd);
+        menu.Items.Add(_quit);
+        _ownIcon = showIcon ? LoadIcon() : null;
+        _icon = new WinForms.NotifyIcon { Icon = _ownIcon ?? SystemIcons.Application, Text = "EmberDeck", ContextMenuStrip = menu, Visible = showIcon };
         _icon.MouseClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) toggle(); };
         _icon.BalloonTipClicked += (_, _) => { var action = _noticeClicked; _noticeClicked = null; action?.Invoke(); };
         UpdateTexts();
     }
+
+    /// <summary>The menu (tests read its entries).</summary>
+    internal WinForms.ContextMenuStrip Menu { get; }
+
+    /// <summary>The tooltip of the icon.</summary>
+    internal string Tooltip => _icon.Text;
 
     private Action? _noticeClicked;
     /// <summary>A Windows notification from the notification-area icon (shown even while the deck is hidden). Clicking it
@@ -40,13 +63,36 @@ internal sealed class TrayService : IDisposable
         _icon.ShowBalloonTip(10_000);
     }
 
+    /// <summary>The "Handy &amp; Tablet" entries: shown with a usage that includes phones and tablets
+    /// (<paramref name="available"/>), ticked while switched on; the tooltip names the connected devices.</summary>
+    public void SetRemote(bool available, bool enabled, int connected)
+    {
+        _remote.Available = _pair.Available = _devices.Available = _remoteEnd.Available = available;
+        _remote.Checked = enabled;
+        _connected = Math.Max(0, connected);
+        UpdateTooltip();
+    }
+
     /// <summary>Menu in the interface language (called again when the language changes).</summary>
     public void UpdateTexts()
     {
         _show.Text = Loc.T("EmberDeck anzeigen", "Show EmberDeck");
         _report.Text = Loc.T("Problem melden", "Report a problem");
+        // "&&": a single "&" would mark the next letter as the menu's access key instead of showing it.
+        _remote.Text = Loc.T("Handy && Tablet", "Phone && tablet");
+        _pair.Text = Loc.T("Gerät koppeln…", "Pair a device…");
+        _devices.Text = Loc.T("Geräte && Layouts…", "Devices && layouts…");
         _quit.Text = Loc.T("EmberDeck beenden", "Quit EmberDeck");
+        UpdateTooltip();
     }
+
+    /// <summary>"EmberDeck", or "EmberDeck · 2 Geräte verbunden" (Windows shows at most 127 characters).</summary>
+    private void UpdateTooltip() => _icon.Text = _connected switch
+    {
+        0 => "EmberDeck",
+        1 => "EmberDeck · " + Loc.T("1 Gerät verbunden", "1 device connected"),
+        var n => "EmberDeck · " + Loc.T($"{n} Geräte verbunden", $"{n} devices connected"),
+    };
 
     private static Icon? LoadIcon()
     {
@@ -57,6 +103,6 @@ internal sealed class TrayService : IDisposable
     public void Dispose()
     {
         _icon.Visible = false;
-        _icon.Dispose(); _ownIcon?.Dispose();
+        _icon.Dispose(); _ownIcon?.Dispose(); Menu.Dispose();
     }
 }
