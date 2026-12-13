@@ -229,6 +229,17 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
+    public async Task A_music_app_name_that_cannot_be_read_never_blocks_the_start()
+    {
+        var host = new Host();
+        host.Answers["media.apps"] = _ => throw new IOException("list not readable");
+        var table = host.Table();
+        await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), "media.launch", A("""{"id":"spotify"}"""));
+        Assert.Equal("""{"id":"spotify"}""", host.Only("media.launch").Args.ToJsonString());
+        Assert.Equal(["Testgerät|media.launch|"], host.Notices);
+    }
+
+    [Fact]
     public async Task Launch_refused_without_launch_tier()
     {
         var host = new Host();

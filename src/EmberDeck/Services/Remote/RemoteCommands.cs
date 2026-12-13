@@ -575,11 +575,17 @@ public sealed partial class RemoteCommandTable
     }
 
     /// <summary>A music app of the host's catalogue (MusicService checks the id itself); the notice names it as the host's
-    /// list of installed music apps does.</summary>
+    /// list of installed music apps does – a list that cannot be read only leaves the name out, never the start.</summary>
     private async Task<JsonNode?> LaunchMusicApp(Call c)
     {
         var id = MusicApp(c.Args);
-        var name = (await Host("media.apps", []) as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(app => Text(app["id"]) == id) is { } app ? Text(app["name"]) : null;
+        string? name;
+        try { name = (await Host("media.apps", []) as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(app => Text(app["id"]) == id) is { } app ? Text(app["name"]) : null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Info("remote-command", "music app name: " + ex.GetType().Name);
+            name = null;
+        }
         return Started(c, "media.launch", name, await Host("media.launch", new() { ["id"] = id }));
     }
 

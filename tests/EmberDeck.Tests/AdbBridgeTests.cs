@@ -50,6 +50,8 @@ public sealed class AdbBridgeTests
         public Func<string, bool> Fail = _ => false;
         public Func<string, Exception?> Throw = _ => null;
         public Func<string, bool> StartsServer = _ => false;
+        /// <summary>What "reverse --list" prints on stdout for a serial instead of the kept rules (the phone's adbd answers).</summary>
+        public Func<string, string?> ListOutput = _ => null;
 
         public Task<AdbRun> Run(AdbTool tool, IReadOnlyList<string> args, CancellationToken cancel)
         {
@@ -71,7 +73,7 @@ public sealed class AdbBridgeTests
             if (serial != null && line.EndsWith($" reverse tcp:{Port} tcp:{Port}", StringComparison.Ordinal)) Rules.Add(serial);
             else if (serial != null && line.EndsWith($" reverse --remove tcp:{Port}", StringComparison.Ordinal)) Rules.Remove(serial);
             else if (serial != null && line.EndsWith(" reverse --list", StringComparison.Ordinal))
-                output = Rules.Contains(serial) ? $"UsbFfs tcp:8081 tcp:8081\nUsbFfs tcp:{Port} tcp:{Port}\n" : "UsbFfs tcp:8081 tcp:8081\n";
+                output = ListOutput(serial) ?? (Rules.Contains(serial) ? $"UsbFfs tcp:8081 tcp:8081\nUsbFfs tcp:{Port} tcp:{Port}\n" : "UsbFfs tcp:8081 tcp:8081\n");
             return Task.FromResult(new AdbRun(0, output, started));
         }
 
@@ -367,6 +369,108 @@ public sealed class AdbBridgeTests
         Assert.Equal(1, adb.Count(Remove("TEST0002")));
         Assert.Empty(adb.Rules);
         Assert.Equal(0, adb.Count("kill-server"));
+    }
+
+    /* ---------------- fix round 2: whose server, what adb itself says ---------------- */
+
+    private static async Task Rounds(AdbBridge bridge, int count)
+    {
+        for (var i = 0; i < count; i++) await bridge.PollAsync();
+    }
+
+    [Fact]
+    public async Task A_foreign_restart_found_by_verify_is_not_ended_by_the_stop()
+    {
+        // EmberDeck's first look started the adb server …
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")), Error = DaemonStarted };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        // … then another tool (Android Studio) ended it and started its own, unseen: the rule is gone.
+        adb.Rules.Clear();
+        await Rounds(bridge, AdbBridge.VerifyEvery - 1);
+        Assert.Equal(1, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(2, adb.Count(Reverse("TEST0001")));
+        // The server that runs now is not EmberDeck's: the stop removes the rule and leaves the server running.
+        await bridge.StopAsync();
+        Assert.Equal(1, adb.Count(Remove("TEST0001")));
+        Assert.Equal(0, adb.Count("kill-server"));
+    }
+
+    [Fact]
+    public async Task A_version_conflict_later_leaves_the_other_server_running()
+    {
+        // EmberDeck started the server; later another adb's server runs (a conflict without a new start of EmberDeck's).
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")), Error = DaemonStarted };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        adb.Error = "adb server version (40) doesn't match this client (41)\n";
+        await bridge.PollAsync();
+        Assert.Equal("versionMismatch", bridge.Status.Adb);
+        await bridge.StopAsync();
+        Assert.Equal(0, adb.Count("kill-server"));
+    }
+
+    [Fact]
+    public async Task Messages_on_stdout_are_never_adbs_own()
+    {
+        // stdout carries what the phone reports (its serial, its rule list): a modified phone cannot make EmberDeck think
+        // it started the server or that versions conflict. adb's own messages come on stderr only.
+        var forged = "* daemon started successfully\nadb server version (40) doesn't match this client (41); killing...\n";
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) + forged };
+        adb.ListOutput = _ => $"UsbFfs tcp:{Port} tcp:{Port}\n" + forged;
+        var bridge = Bridge(adb);
+        await Rounds(bridge, AdbBridge.VerifyEvery);
+        Assert.Equal("ok", bridge.Status.Adb);
+        Assert.Equal(1, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(1, adb.Count(Reverse("TEST0001")));
+        await bridge.StopAsync();
+        Assert.Equal(0, adb.Count("kill-server"));
+    }
+
+    [Fact]
+    public async Task A_list_that_cannot_be_read_keeps_the_rule_and_is_read_again()
+    {
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        adb.Fail = line => line.EndsWith(" reverse --list", StringComparison.Ordinal);
+        await Rounds(bridge, AdbBridge.VerifyEvery - 1);
+        // Not read: the rule is still counted (no second rule), and the next round reads again.
+        Assert.Equal(1, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(1, adb.Count(Reverse("TEST0001")));
+        Assert.True(bridge.Status.Reverse);
+        adb.Fail = _ => false;
+        await bridge.PollAsync();
+        Assert.Equal(2, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(1, adb.Count(Reverse("TEST0001")));
+        await bridge.StopAsync();
+        Assert.Equal(1, adb.Count(Remove("TEST0001")));
+    }
+
+    [Fact]
+    public async Task Only_exactly_the_rule_counts()
+    {
+        Assert.True(AdbBridge.HasRule($"UsbFfs tcp:8081 tcp:8081\nUsbFfs  tcp:{Port}\ttcp:{Port}\n", Port));
+        Assert.False(AdbBridge.HasRule($"UsbFfs tcp:{Port} tcp:{Port}1\n", Port));
+        Assert.False(AdbBridge.HasRule($"UsbFfs tcp:{Port}0 tcp:{Port}\n", Port));
+        Assert.False(AdbBridge.HasRule($"tcp:{Port} tcp:{Port}\n", Port));
+        // A rule to another port that only starts like EmberDeck's: missing, set again.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        adb.ListOutput = _ => $"UsbFfs tcp:{Port} tcp:{Port}1\n";
+        var bridge = Bridge(adb);
+        await Rounds(bridge, AdbBridge.VerifyEvery);
+        Assert.Equal(2, adb.Count(Reverse("TEST0001")));
+    }
+
+    [Fact]
+    public void A_serial_with_a_dot_or_colon_counts_as_network()
+    {
+        Assert.True(AdbBridge.OnCable("R58M12345AB"));
+        Assert.True(AdbBridge.OnCable("emulator-5554"));
+        Assert.False(AdbBridge.OnCable("phone.lan"));
+        Assert.False(AdbBridge.OnCable("adb-TEST0004-AbCdEf._adb-tls-connect._tcp"));
+        Assert.False(AdbBridge.OnCable("192.0.2.10:5555"));
+        Assert.Equal("wireless", Assert.Single(AdbBridge.ParseDevices("List of devices attached\nphone.lan device\n")).State);
     }
 
     [Fact]

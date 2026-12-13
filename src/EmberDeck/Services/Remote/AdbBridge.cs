@@ -87,7 +87,8 @@ public sealed partial class AdbBridge : IUsbBridge
     private CancellationTokenSource? _loop;
     private Task? _loopTask;
     private AdbTool? _tool;
-    private bool _ownServer, _mismatch, _verify;
+    // _ownServer: the adb server that runs now was started by an adb call of EmberDeck; _startedNow: in this round.
+    private bool _ownServer, _mismatch, _verify, _startedNow;
     private int _rounds;
     private DateTimeOffset _nextTry;
     private volatile UsbStatus _status = UsbStatus.Unknown;
@@ -155,6 +156,7 @@ public sealed partial class AdbBridge : IUsbBridge
         {
             // A version conflict waits for the person (the USB mode off and on, or another adb folder).
             if (_mismatch || _now() < _nextTry) return;
+            _startedNow = false;
             if (_tool == null)
             {
                 var lookup = _locator.Find(_choice);
@@ -170,13 +172,16 @@ public sealed partial class AdbBridge : IUsbBridge
             var source = SourceText(tool.Source);
             var listed = await CallAsync(tool, ["devices", "-l"], cancel).ConfigureAwait(false);
             if (listed == null) return;
-            if (MismatchPattern().IsMatch(listed.Output + "\n" + listed.Error))
+            // adb's own messages come on stderr; stdout carries what the devices report (serials, lists) and could be forged.
+            if (MismatchPattern().IsMatch(listed.Error))
             {
                 _mismatch = true;
                 Log.Info(Area, "adb server version conflict");
                 // The server this call started would only be ended again by the other adb (and so on): ended now. The
-                // other adb's server replaced the one with EmberDeck's rules, so none is left.
+                // other adb's server replaced the one with EmberDeck's rules, so none is left, and the server that runs
+                // now is not EmberDeck's to end.
                 if (Started(listed)) await CallAsync(tool, ["kill-server"], CancellationToken.None).ConfigureAwait(false);
+                _ownServer = false;
                 _reversed.Clear();
                 _failed.Clear();
                 Set(new UsbStatus("versionMismatch", source, [], false));
@@ -225,19 +230,36 @@ public sealed partial class AdbBridge : IUsbBridge
         finally { _turn.Release(); }
     }
 
-    /// <summary>Reads the rules back from each device that should have one; a device without it (another tool restarted
-    /// the adb server, or removed it) gets it again in this round. False when adb failed meanwhile.</summary>
+    /// <summary>Reads the rules back from each device that should have one; a device whose list was read and lacks the rule
+    /// (another tool restarted the adb server, or removed it) gets it again in this round – and a server that lost the
+    /// rule without an adb call of EmberDeck starting it in this round is another tool's, so the stop leaves it running.
+    /// A list that could not be read keeps the entry and is read again next round. False when adb failed meanwhile.</summary>
     private async Task<bool> VerifyAsync(AdbTool tool, CancellationToken cancel)
     {
-        var rule = Tcp(_port) + " " + Tcp(_port);
         foreach (var serial in _reversed.Order(StringComparer.Ordinal).ToList())
         {
             var listed = await CallAsync(tool, ["-s", serial, "reverse", "--list"], cancel).ConfigureAwait(false);
             if (listed == null) return false;
             Saw(listed);
-            if (listed.ExitCode != 0 || !listed.Output.Split('\n').Any(line => line.Contains(rule, StringComparison.Ordinal))) _reversed.Remove(serial);
+            if (listed.ExitCode != 0)
+            {
+                _verify = true;
+                continue;
+            }
+            if (HasRule(listed.Output, _port)) continue;
+            _reversed.Remove(serial);
+            if (!_startedNow) _ownServer = false;
         }
         return true;
+    }
+
+    /// <summary>A line of "reverse --list" ("&lt;transport&gt; tcp:&lt;port&gt; tcp:&lt;port&gt;") with exactly
+    /// EmberDeck's rule: the second and third word, compared whole.</summary>
+    internal static bool HasRule(string list, int port)
+    {
+        var tcp = Tcp(port);
+        return list.Split('\n').Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .Any(words => words.Length >= 3 && words[1] == tcp && words[2] == tcp);
     }
 
     /// <summary>A call that started a new adb server (EmberDeck's call, after another tool ended the old one): that
@@ -246,11 +268,12 @@ public sealed partial class AdbBridge : IUsbBridge
     {
         if (!Started(run)) return;
         _ownServer = true;
+        _startedNow = true;
         _reversed.Clear();
     }
 
-    private static bool Started(AdbRun run) =>
-        run.Output.Contains("daemon started successfully", StringComparison.OrdinalIgnoreCase) || run.Error.Contains("daemon started successfully", StringComparison.OrdinalIgnoreCase);
+    /// <summary>adb's own message on stderr; stdout (serials, the device's rule list) is never read for it.</summary>
+    private static bool Started(AdbRun run) => run.Error.Contains("daemon started successfully", StringComparison.OrdinalIgnoreCase);
 
     public async Task StopAsync()
     {
@@ -369,12 +392,12 @@ public sealed partial class AdbBridge : IUsbBridge
     }
 
     /// <summary>A device on the USB cable or local to this PC. adb names network transports by their address ("ip:port" of
-    /// "adb connect" and "adb tcpip") or by an mDNS service ("adb-…._adb-tls-connect._tcp" of "Wireless debugging"); those
-    /// cross the network and are excluded (SR-25). An emulator ("emulator-&lt;port&gt;") talks to adb over 127.0.0.1 on
-    /// this PC, never through the network, so it counts like the cable. Windows' adb does not list the USB path for "-l",
-    /// so the serial decides.</summary>
-    public static bool OnCable(string serial) =>
-        !serial.Contains(':') && !serial.Contains("._adb", StringComparison.OrdinalIgnoreCase);
+    /// "adb connect" and "adb tcpip"), by a host name or by an mDNS service ("adb-…._adb-tls-connect._tcp" of "Wireless
+    /// debugging"); those cross the network and are excluded (SR-25). Fail-closed: every serial with a colon or a dot
+    /// counts as network (host and mDNS names always have a dot; USB serials and "emulator-&lt;port&gt;" have neither).
+    /// An emulator talks to adb over 127.0.0.1 on this PC, never through the network, so it counts like the cable.
+    /// Windows' adb does not list the USB path for "-l", so the serial decides.</summary>
+    public static bool OnCable(string serial) => !serial.Contains(':') && !serial.Contains('.');
 
     /// <summary>The real adb: started by <see cref="AdbLocator.Start"/>, both outputs read, ended after
     /// <see cref="CallTimeout"/> (only this process; a server it started runs on by itself).</summary>
