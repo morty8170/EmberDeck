@@ -312,12 +312,24 @@ export function withMinimumSizes(value: unknown): unknown {
  * in order, for every profile below its number (missing = 0) – at start, on a switch, a restore and an import alike,
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. */
-export const profileSchema = 2;
+export const profileSchema = 3;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
   [2, (profile) => { const w = profile.settings.weather; if (w.enabled && !placeChosen(w)) w.enabled = false; }],
+  // 0.26.0 made the automatic refresh of the Claude limits opt-in without saying so: a profile saved by 0.26.0 or
+  // earlier that never chose gets a one-time card about it (shown only once Claude Code is signed in).
+  [3, (profile) => { if (claudeLimitsNoticeDue(profile)) profile.settings.onboarding = { ...profile.settings.onboarding, claudeLimitsNotice: true }; }],
 ];
+/** The one-time card about the Claude limits (migration 3): a profile last saved by 0.26.0 or earlier (or before the
+ * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A
+ * profile made by a later version has a later stamp and never gets it. */
+export function claudeLimitsNoticeDue(profile: Profile): boolean {
+  const s = profile.settings;
+  const fromBefore = !s.savedBy || compareVersions(s.savedBy, "0.26.0") <= 0;
+  const setupRunning = s.onboarding?.step !== undefined && !s.onboarding.setup;
+  return fromBefore && !setupRunning && s.claudeLimitsAuto === undefined;
+}
 /** A weather place has been chosen (search or coordinates); 0/0 is the default of a profile that has none. */
 export const placeChosen = (w: { latitude: number; longitude: number }) => w.latitude !== 0 || w.longitude !== 0;
 function migrateSaved(profile: Profile): Profile {

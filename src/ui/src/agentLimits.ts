@@ -17,6 +17,15 @@ export function limitsFreshness(provider: "codex" | "claude", limitsAt: string |
   return { stale: now - time > limitsStaleAfterMs(provider), at };
 }
 
+/** Claude limits while "Claude-Limits automatisch aktualisieren" is off (the default since 0.26.0: every automatic probe
+ * spends about 1.6k tokens of the person's Claude plan): the time of the last values and that nothing refreshes them by
+ * itself, for the KI-Center, the settings and the limit widget. Null while the automatic refresh is on. */
+export function claudeLimitsNote(limitsAt: string | undefined, auto: boolean, now = Date.now()): string | null {
+  if (auto) return null;
+  const { at } = limitsFreshness("claude", limitsAt, now);
+  return at ? t("Stand {time} · automatische Aktualisierung aus", { time: at }) : t("Automatische Aktualisierung aus");
+}
+
 /** Pace forecast for one limit window until its reset, from the values the host already delivers (no extra requests).
  * - `ok`: at the current pace the window lasts until the reset; `tight`: about at the limit when it resets;
  *   `full`: runs out before the reset, `fullInMs` from `now` (`exhausted` when already used up).

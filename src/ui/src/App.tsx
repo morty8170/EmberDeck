@@ -39,11 +39,12 @@ import { useEditorKeys, useHotkeys } from "./shell/useHotkeys";
 import { nightDim, standbyShift } from "./shell/display";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./shell/useDisplay";
 import { useNotificationPopup, useRequestQueue } from "./shell/useHostEvents";
-import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest } from "./shell/useWindowEvents";
+import { useBackgroundPreview, useGuideRequest, useParticlePreview, useSettingsRequest, useWidgetSettingsRequest } from "./shell/useWindowEvents";
 import { useAutoMode } from "./shell/useAutoMode";
 import { useWallpaperPause } from "./shell/useWallpaperPause";
 import { useCommunityOffer, useUpdateOffer } from "./shell/useOffers";
 import { CommunityCard, NewsCard, TourOfferCard, UpdateNoticeCard } from "./shell/HintCards";
+import { ClaudeLimitsCard, useClaudeLimitsNotice } from "./shell/ClaudeLimitsNotice";
 import { useSetupRerun, useTour } from "./shell/useTour";
 import { usePages } from "./shell/usePages";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
@@ -125,7 +126,11 @@ export default function App() {
     if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
   }, []);
   const onOpenPanel = useCallback((next: string) => setPanel(next as Panel), []);
-  const widget = page.widgets.find((w) => w.id === widgetId);
+  // The card being configured: normally on the page shown; from the settings search it can be on another Start page.
+  const widgetPage = page.widgets.some((w) => w.id === widgetId) ? page : pages.find((pg) => pg.widgets.some((w) => w.id === widgetId));
+  const widget = widgetPage?.widgets.find((w) => w.id === widgetId);
+  // Label of the option the settings search led to (marked once in the card's settings).
+  const [widgetFocus, setWidgetFocus] = useState("");
   // Home Assistant: the host sends only the entities widgets show (and the calendars).
   useHaWatch(profile);
   // Standby option "Auch OLED-Schutz einschalten", once per standby phase (shell/useDisplay.ts).
@@ -149,10 +154,22 @@ export default function App() {
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts).
   const calm = !setupOpen && !tour.tourRun && tour.hint === null && !editing;
   const updates = useUpdateOffer(profile.settings, calm, gameRunning);
+  // Once after the update: the Claude limits no longer refresh by themselves (shell/ClaudeLimitsNotice.tsx). It comes
+  // before the community invitation, which then waits for another session.
+  const limitsNotice = useClaudeLimitsNotice(profile.settings, ready && !blocked && calm && !updates.autoUpdate && !updates.updateNotice);
   const community = useCommunityOffer(profile.settings.onboarding, { ready, blocked, setupOpen, editing,
-    busy: setupOpen || !!tour.tourRun || tour.hint !== null, free: calm && !updates.autoUpdate && !updates.updateNotice });
+    busy: setupOpen || !!tour.tourRun || tour.hint !== null || limitsNotice.notice, free: calm && !updates.autoUpdate && !updates.updateNotice });
   // Settings sections and guide pages asked for from anywhere (shell/useWindowEvents.ts).
   useSettingsRequest(openSettings);
+  // An option of one card chosen in the settings search: that card's settings on the Start pages. Its page comes into
+  // view when Start is shown; from another view EmberDeck switches to Start first.
+  useWidgetSettingsRequest((id, focus) => {
+    const index = profile.layouts.standard.findIndex((pg) => pg.widgets.some((w) => w.id === id));
+    if (index < 0) return;
+    if (mode !== "standard") selectMode("standard"); else goToPage(index);
+    setWidgetFocus(focus);
+    setWidgetId(id);
+  });
   const [guide, setGuide] = useGuideRequest();
   const tourAction = useCallback((action: TourAction) => {
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
@@ -290,13 +307,14 @@ export default function App() {
         onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
         onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey} />
       <StreamReturnButton />
-      {widget && (
+      {widget && widgetPage && (
         <WidgetSettings
           mode={mode}
-          pageId={page.id}
+          pageId={widgetPage.id}
           widget={widget}
-          onClose={() => setWidgetId("")}
+          onClose={() => { setWidgetId(""); setWidgetFocus(""); }}
           onPage={(index) => goToPage(index)}
+          focus={widgetFocus}
         />
       )}
       {activeRequest && (
@@ -357,6 +375,7 @@ export default function App() {
       {updates.updateNotice && <UpdateNoticeCard state={updates.updateState!} mode={updates.updateMode} game={gameRunning}
         onSkip={updates.skip} onDetails={() => openSettings("help")} />}
       {community.notice && <CommunityCard lastChance={community.lastChance} onLater={community.later} onMember={community.member} onJoin={community.join} />}
+      {limitsNotice.notice && <ClaudeLimitsCard onKeep={limitsNotice.keep} onEnable={limitsNotice.enable} />}
       {tour.tourRun && <Tour run={tour.tourRun} onAction={tourAction} onMove={tour.moveTour} onPause={tour.pauseTour} onEnd={tour.endTour} />}
       {setupOpen && <Setup onCancelRerun={rerun.cancel} onFinish={(offerTour) => { rerun.finish(); setPanel(null); setEditing(false); if (offerTour) tour.offerTour(); }} />}
       {loadError && <LoadErrorDialog reason={loadError} />}

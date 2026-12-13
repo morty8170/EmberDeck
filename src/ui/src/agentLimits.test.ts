@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { codexContextTokens, forecastDuration, forecastText, limitForecast, limitsFreshness, limitsStaleAfterMs } from "./agentLimits";
+import { claudeLimitsNote, codexContextTokens, forecastDuration, forecastText, limitForecast, limitsFreshness, limitsStaleAfterMs } from "./agentLimits";
 
 describe("agent limits freshness", () => {
   const now = Date.parse("2026-12-12T12:00:00Z");
@@ -32,6 +32,22 @@ describe("agent limits freshness", () => {
     expect(dialogs).toContain('useDemand("agents")');
     expect(pages).toContain("limitsFreshness(provider");
     expect(pages).toContain('useDemand("agents")');
+  });
+});
+
+// Discord 1581469578171646049: since 0.26.0 the Claude limits refresh by themselves only when that is switched on, and
+// nothing said so. Where they are shown, the time and the switched-off refresh are named.
+describe("Claude limits with the automatic refresh off", () => {
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  it("names the time of the last values and that nothing refreshes them", () => {
+    const at = new Date(now - 40 * 60_000).toISOString();
+    const time = limitsFreshness("claude", at, now).at!;
+    expect(claudeLimitsNote(at, false, now)).toBe(`Stand ${time} · automatische Aktualisierung aus`);
+    expect(claudeLimitsNote(undefined, false, now)).toBe("Automatische Aktualisierung aus");
+  });
+  it("says nothing while the automatic refresh is on", () => {
+    expect(claudeLimitsNote(new Date(now).toISOString(), true, now)).toBeNull();
+    expect(claudeLimitsNote(undefined, true, now)).toBeNull();
   });
 });
 

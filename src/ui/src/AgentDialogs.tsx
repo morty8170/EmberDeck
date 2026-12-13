@@ -26,9 +26,10 @@ import { useDemand } from "./featureHooks";
 import { codexContextTokens, limitsFreshness } from "./agentLimits";
 import { changePreview, omittedFiles } from "./approvalPreview";
 import { isExternalRequest, needsSecondTap, revealHidden, secondTapMs } from "./externalApproval";
+import { ClaudeLimitsAutoToggle, ClaudeLimitsStatus, ClaudeObservation, ClaudeTurnNoticesToggle, ExternalApprovalsSetting } from "./AgentSettings";
 
 export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
-  const { run, toast, update } = useDeckActions();
+  const { run, toast } = useDeckActions();
   const profile = useProfile();
   const snapshot = useSnapshotOf("codex", "claude");
   // While the KI-Center is open the host keeps checking the agents (otherwise only on start and "Aktualisieren").
@@ -74,19 +75,6 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
     } finally {
       setBusy(false);
     }
-  };
-  const configureClaude = async () => {
-    setBusy(true);
-    try {
-      const result = await run("claude.observe", {
-        enabled: !state.observationEnabled,
-      });
-      if (result) toast(state.observationEnabled
-        ? t("Claude-Anbindung entfernt.")
-        : result.preservedStatusLine
-          ? t("Hooks eingerichtet. Bestehende Statuszeile erhalten; Limitdaten müssen dort weitergeleitet werden.")
-          : t("Hooks und Statuszeile eingerichtet. Claude-Sitzung neu öffnen oder fortsetzen."));
-    } finally { setBusy(false); }
   };
   return (
     <Dialog
@@ -279,25 +267,10 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               </p>
             </>
           )}
-          {provider === "claude" && !state.observationEnabled && (
-            <div className="info-box">
-              <p>{t("Status und Meldungen deiner lokalen Claude-Sitzungen (Terminal und Desktop) hier anzeigen.")}</p>
-              <button className="secondary-button" disabled={busy} onClick={() => void configureClaude()}>{t("Lokales Claude anbinden")}</button>
-            </div>
-          )}
-          {provider === "claude" && state.observationEnabled && (
-            <div className="agent-connected">
-              <span className="status-dot" /><span>{t("Lokale Claude-Sitzungen werden angezeigt.")}</span>
-              <button className="text-button" disabled={busy} onClick={() => void configureClaude()}>{t("Anbindung entfernen")}</button>
-            </div>
-          )}
-          {provider === "claude" && state.observationEnabled && (
-            <Toggle checked={profile.settings.claudeTurnNotices === true}
-              onChange={(on) => update((p) => { p.settings.claudeTurnNotices = on; })}
-              label={t("Jede Antwort beobachteter Sitzungen melden")}
-              detail={t("Sonst nur Antworten nach mindestens einer Minute. Rückfragen und Fehler werden immer gemeldet.")} />
-          )}
-          {provider === "claude" && state.observationEnabled && <ExternalApprovalsSetting enabled={state.approvalsEnabled === true} />}
+          {/* The options that always apply are the same controls as in Einstellungen → KI-Agenten (AgentSettings.tsx). */}
+          {provider === "claude" && <ClaudeObservation />}
+          {provider === "claude" && state.observationEnabled && <ClaudeTurnNoticesToggle />}
+          {provider === "claude" && state.observationEnabled && <ExternalApprovalsSetting />}
             <div className="account-limits">
               <h4>
                 {t("Kontolimits")}{" "}
@@ -321,13 +294,10 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
               <small>
                 {t("Kontolimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits kommen mit jeder EmberDeck-Sitzung und der Statuszeile; „Aktualisieren“ liest sie über eine Mini-Anfrage der CLI.")}
               </small>
-              {provider === "claude" && (
-                <Toggle checked={profile.settings.claudeLimitsAuto === true}
-                  onChange={(on) => update((p) => { p.settings.claudeLimitsAuto = on; })}
-                  label={t("Claude-Limits automatisch aktualisieren")}
-                  detail={t("Alle 15 Minuten eine Mini-Anfrage über dein Claude-Abo, solange ein Limits- oder Agent-Widget, die Ansicht Development oder dieses Center offen ist.")} />
-              )}
-              {state.limitsAt && <p className="muted"><small>{t("Stand:")}{" "}{new Date(state.limitsAt).toLocaleString(locale())}</small></p>}
+              {/* Claude with the automatic refresh off: "Stand 14:05 · automatische Aktualisierung aus" above its switch. */}
+              {provider === "claude" && <ClaudeLimitsStatus />}
+              {provider === "claude" && <ClaudeLimitsAutoToggle />}
+              {state.limitsAt && (provider === "codex" || profile.settings.claudeLimitsAuto === true) && <p className="muted"><small>{t("Stand:")}{" "}{new Date(state.limitsAt).toLocaleString(locale())}</small></p>}
             </div>
           {provider === "claude" && session?.owned && !session.headless && (
             <p className="info-box">{t("Diese Aufgabe läuft im Claude-Terminal. Folgeaufgaben dort eingeben.")}</p>
@@ -863,34 +833,5 @@ function ExternalApprovalNote({ request }: { request: PendingRequest }) {
     {title && <span>{t("Sitzung: {title}", { title })}</span>}
     <span className="mono">{t("Projekt: {path}", { path: cwd || t("Projekt nicht gemeldet") })}</span>
     <small>{t("Nur einmalig. Ohne Entscheidung innerhalb von 2 Minuten, nach einer Entscheidung im Terminal oder wenn EmberDeck schließt, fragt Claude selbst.")}</small>
-  </div>;
-}
-
-/** "Freigaben externer Claude-Sitzungen am Panel beantworten": off by default; switching it on asks once more and says
- * what it does. Changes Claude's own settings (one PermissionRequest hook), like the observation itself. */
-function ExternalApprovalsSetting({ enabled }: { enabled: boolean }) {
-  const { run, toast } = useDeckActions();
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const apply = async (on: boolean) => {
-    setBusy(true);
-    try {
-      const result = await run("claude.approvals", { enabled: on });
-      if (result) toast(on ? t("Freigaben externer Claude-Sitzungen eingeschaltet. Gilt für neu gestartete Claude-Sitzungen.") : t("Freigaben externer Claude-Sitzungen ausgeschaltet."));
-    } finally { setBusy(false); setAsking(false); }
-  };
-  return <div className="external-approvals-setting">
-    <Toggle checked={enabled} disabled={busy}
-      onChange={(on) => { if (on) setAsking(true); else void apply(false); }}
-      label={t("Freigaben externer Claude-Sitzungen am Panel beantworten")}
-      detail={t("Standardmäßig aus. Claude im Terminal oder in der IDE fragt dann hier: einmalig erlauben oder ablehnen. Ohne Entscheidung fragt Claude nach 2 Minuten selbst.")} />
-    {asking && !enabled && <div className="info-box" role="alertdialog" aria-label={t("Freigaben externer Claude-Sitzungen einschalten?")}>
-      <strong>{t("Freigaben externer Claude-Sitzungen einschalten?")}</strong>
-      <p>{t("Wer am Panel steht, kann damit Befehle und Dateiänderungen deiner Claude-Sitzungen erlauben. EmberDeck trägt dafür einen Hook in deine Claude-Einstellungen ein; „Anbindung entfernen“ nimmt ihn wieder heraus.")}</p>
-      <div className="dialog-actions">
-        <button className="secondary-button" disabled={busy} onClick={() => setAsking(false)}>{t("Abbrechen")}</button>
-        <button className="primary-button" disabled={busy} onClick={() => void apply(true)}>{busy ? <LoaderCircle size={16} className="spin" /> : null}{t("Einschalten")}</button>
-      </div>
-    </div>}
   </div>;
 }

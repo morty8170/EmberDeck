@@ -61,6 +61,14 @@
 
 ## Fixed
 
+- Unreleased: Answering approvals of external Claude sessions, refreshing Claude limits automatically and reporting
+  every answer were only in the AI Center, and the settings search did not find them; they are now also under
+  **Settings → AI agents**. The search also finds options of single cards and opens that card's settings.
+- Unreleased: Since 0.26.0 the Claude limits refresh by themselves only when switched on, and nothing said so; the
+  limits widget and the AI Center now show "automatic refresh off" with a way to switch it on, and profiles from
+  before get a one-time card.
+- Unreleased: **Help & info** showed Codex as not connected while EmberDeck had only paused it (the AI Center showed
+  it as ready).
 - 0.26.0: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
   stayed below WCAG AA (2.8 to 4.4:1).
 - 0.26.0: The smallest **PC controls** card (3 × 2) cut off the state of its lower tiles.

@@ -6,6 +6,19 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings → Automatic modes** opens your **Audio profiles**, and **Settings → Integrations** the **Game library**.
+
+### Fixed
+
+- Options only found in the AI Center are also under **Settings → AI agents** (optional Claude Code), found by search.
+- The settings search finds options of single cards and opens that card's settings; card style, fonts and menu bar
+  hits open the right section again.
+- Claude limits (optional Claude Code): the widget and the AI Center say when the automatic refresh is off, with a
+  way to switch it on; profiles from before 0.26.0 get a one-time card about it. It stays off by default.
+- **Help & info** and the setup showed a paused Codex (optional) as not connected while the AI Center showed it ready.
+
 ## [0.26.0] - 2026-12-12
 
 A quality release. Saving, importing, switching profiles and quitting are much safer, EmberDeck does far less work in

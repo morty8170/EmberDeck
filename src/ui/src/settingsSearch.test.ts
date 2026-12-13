@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { en } from "./locales/en";
-import { settingIndex } from "./settingsSearch";
+import { defaultProfile, newWidget, widgetCatalog } from "./profile";
+import { cardFor, settingHomes, settingIndex, type SettingKey } from "./settingsSearch";
 
 // The search scrolls to a control by finding its label on the page: a label that is renamed in the interface but not
 // here would break that silently. Every label must still start a text the interface shows (a string literal outside
@@ -25,8 +26,67 @@ describe("settings search index", () => {
     for (const label of ["Formate", "Uhrzeit", "Ping-Ziel", "Profile", "Automatische Sicherungen", "Schnellschalter", "Anzeigedauer der Pop-ups", "Kartenstil"])
       expect(settingIndex.some((e) => e.label === label), label).toBe(true);
   });
-  it("has each label once per section", () => {
-    const keys = settingIndex.map((e) => `${e.tab}:${e.label}`);
+  it("has each label once per section or card", () => {
+    const keys = settingIndex.map((e) => `${e.tab ?? e.widget}:${e.label}`);
     expect(new Set(keys).size).toBe(keys.length);
+    // An entry is either in a section or on a card, never both or neither.
+    expect(settingIndex.filter((e) => !e.tab === !e.widget).map((e) => e.label)).toEqual([]);
+  });
+});
+
+// Discord 1581462048297062605: "Freigaben externer Claude-Sitzungen am Panel beantworten" and "Claude-Limits automatisch
+// aktualisieren" existed only in the KI-Center, and the settings search did not know them. Every global option now has
+// a place in the settings, and the index names it there (settingsReach.test.tsx renders each place).
+describe("every global option is in the settings and found by the search", () => {
+  const indexed = (key: SettingKey) => settingIndex.filter((e) => e.keys?.includes(key));
+  it("places each profile setting with a control in a settings section the index names", () => {
+    const tabs = new Set(settingIndex.flatMap((e) => (e.tab ? [e.tab] : [])));
+    const wrong = (Object.entries(settingHomes) as [SettingKey, string | null][])
+      .filter(([, home]) => home !== null && home !== "content")
+      .filter(([key, home]) => !tabs.has(home!) || !indexed(key).some((e) => e.tab === home))
+      .map(([key, home]) => `${key} → ${home}`);
+    expect(wrong).toEqual([]);
+  });
+  it("points the index at the section settingHomes names, and knows only real settings", () => {
+    const wrong = settingIndex.flatMap((e) => (e.keys ?? []).filter((key) => settingHomes[key] !== e.tab).map((key) => `${e.label}: ${key}`));
+    expect(wrong).toEqual([]);
+  });
+  it("covers every setting of a profile, so a new one has to be placed", () => {
+    // defaultProfile has the required settings; settingHomes is typed with every key, optional ones included.
+    for (const key of Object.keys(defaultProfile().settings)) expect(key in settingHomes, key).toBe(true);
+  });
+  it("puts the AI options of the KI-Center into Einstellungen → KI-Agenten", () => {
+    expect(settingHomes.claudeLimitsAuto).toBe("agents");
+    expect(settingHomes.claudeTurnNotices).toBe("agents");
+    // Options kept by the host (Claude's own settings, Windows): no profile key, but a place and a search entry.
+    const hostOptions: [string, string][] = [
+      ["Lokales Claude anbinden", "agents"],
+      ["Freigaben externer Claude-Sitzungen am Panel beantworten", "agents"],
+      ["EmberDeck mit Windows starten", "display"],
+      ["Home Assistant verbinden", "ha"],
+    ];
+    for (const [label, tab] of hostOptions) expect(settingIndex.some((e) => e.label === label && e.tab === tab), label).toBe(true);
+  });
+  it("gives the global lists made elsewhere a place too (audio profiles, game library)", () => {
+    expect(indexed("audioProfiles").map((e) => e.tab)).toEqual(["automation"]);
+    expect(indexed("games").map((e) => e.tab)).toEqual(["integrations"]);
+  });
+});
+
+describe("options of a single card", () => {
+  const cardSources = ["dialogs/WidgetSettings.tsx", "FeatureSettings.tsx"].map((file) => readFileSync(join(__dirname, file), "utf8")).join("\n");
+  it("are found by the search with the card they belong to, labelled as the card's settings show them", () => {
+    const cards = settingIndex.filter((e) => e.widget);
+    expect(cards.length).toBeGreaterThan(20);
+    const wrong = cards.filter((e) => (e.widget !== "card" && !(e.widget! in widgetCatalog)) || !cardSources.includes(`t("${e.label}`)).map((e) => `${e.widget}: ${e.label}`);
+    expect(wrong).toEqual([]);
+  });
+  it("lead to the first card of that kind on the Start pages, or to none", () => {
+    const clock = newWidget("clock", 0, 0), mixer = newWidget("mixer", 4, 0);
+    const pages = [{ id: "a", name: "A", widgets: [clock] }, { id: "b", name: "B", widgets: [mixer] }];
+    expect(cardFor(pages, "mixer")).toBe(mixer.id);
+    expect(cardFor(pages, "card")).toBe(clock.id);
+    expect(cardFor(pages, "oled")).toBeNull();
+    expect(cardFor([{ id: "c", name: "C", widgets: [] }], "card")).toBeNull();
   });
 });

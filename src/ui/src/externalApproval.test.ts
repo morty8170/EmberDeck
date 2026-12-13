@@ -34,14 +34,17 @@ describe("approvals of external Claude sessions", () => {
     expect(isExternalRequest(request("s", { external: true, tool_name: "Bash" }))).toBe(false);
     expect(needsSecondTap(request("s", { tool_name: "Bash" }))).toBe(false);
   });
-  it("are wired into the approval dialog and the AI Center", () => {
+  it("are wired into the approval dialog, the AI Center and the settings", () => {
     const dialogs = readFileSync(join(__dirname, "AgentDialogs.tsx"), "utf8");
+    const setting = readFileSync(join(__dirname, "AgentSettings.tsx"), "utf8");
     expect(dialogs).toContain("revealHidden(summary.detail)");
     expect(dialogs).toContain("needsSecondTap(request) && !confirming");
     expect(dialogs).toContain("<ExternalApprovalNote request={request} />");
-    expect(dialogs).toContain('run("claude.approvals", { enabled: on })');
+    // One switch for the AI Center and Einstellungen → KI-Agenten (AgentSettings.tsx).
+    expect(dialogs).toContain("<ExternalApprovalsSetting />");
+    expect(setting).toContain('run("claude.approvals", { enabled: on })');
     // Switching on asks first; switching off works at once.
-    expect(dialogs).toMatch(/if \(on\) setAsking\(true\); else void apply\(false\)/);
+    expect(setting).toMatch(/if \(on\) setAsking\(true\); else void apply\(false\)/);
     const host = mainWindowSource();
     expect(host).toContain('{ "claude.approvals", async args => await _claude.ConfigureApprovalsAsync(Arg.Bool(args, "enabled")) }');
   });

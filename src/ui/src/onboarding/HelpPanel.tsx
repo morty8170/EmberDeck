@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, ClipboardCopy, FileDown, FileText, FolderOpen, MessageSquarePlus, Play, RotateCcw, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useIntegrations } from "../Integrations";
+import { codexPaused } from "../agentStatus";
 import { hasNewsTour } from "./newsTour";
 import { FeedbackDialog } from "../GitHubWidget";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
@@ -87,7 +88,9 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
       fps?.status == null ? (fps?.source === "service" ? t("Bereit (über den EmberDeck-Dienst).") : t("Bereit.")) : fps.needsPermission ? t("Einmal freischalten; gilt ab der nächsten Windows-Anmeldung. Mit der Installation „Für alle Benutzer“ ist es sofort bereit.") : t(fps.status),
       undefined, fps?.needsPermission ? fpsPermit.ask : undefined],
     [t("Audio & Medien"), snapshot.audioError ? "warn" : "ok", snapshot.audioError ? t(snapshot.audioError) : t("{n} Audiogeräte", { n: audioDevices }) + (mediaFound ? t(", Wiedergabe erkannt") : "") + "."],
-    ["Codex", caps.has("codex") ? "ok" : "off", caps.has("codex") ? t("Verbunden.") : t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")],
+    // Same rule as the setup and the presets (agentStatus.ts); a paused Codex is ready, as the KI-Center shows it.
+    ["Codex", caps.has("codex") ? "ok" : "off", !caps.has("codex") ? t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")
+      : snapshot.codex.status === codexPaused ? t("Bereit (pausiert): verbindet sich bei der nächsten Aufgabe selbst.") : t("Verbunden.")],
     ["Claude Code", caps.has("claude") ? "ok" : "off", caps.has("claude") ? t("Installiert.") : t("Nicht gefunden. Nach der Installation erscheint es automatisch.")],
     ["Discord", caps.has("discord") ? "ok" : "off", caps.has("discord") ? t("Verbunden.") : (snapshot.discord?.message ? t(snapshot.discord.message) : t("Discord-Desktop starten.")), "integrations"],
     [t("Online-Dienste"), onlineOn.length ? "ok" : "off", onlineOn.length ? t("Eingerichtet: {list}.", { list: onlineOn.join(", ") }) : t("Optional: GitHub, Kurse, Steam-Freunde und Spotify."), "integrations"],

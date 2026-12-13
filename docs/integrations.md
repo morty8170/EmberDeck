@@ -217,7 +217,8 @@ and weekly usage windows with their reset times. Useful if you work with these t
 EmberDeck stores no AI credentials and does not set up paid API connections. It starts the unchanged original
 programs.
 
-**Claude Code status (optional):** in the **AI Center** under Claude, **Connect local Claude** shows the status and messages of Claude sessions you run in a terminal or the desktop app. It adds
+**Claude Code status (optional):** in the **AI Center** under Claude (or **Settings → AI agents**, which has the same
+switches), **Connect local Claude** shows the status and messages of Claude sessions you run in a terminal or the desktop app. It adds
 EmberDeck's hooks and, if you have none yet, a status line to `%USERPROFILE%\.claude\settings.json`. Your previous
 file is backed up and your own settings, hooks and plug-ins stay. **Remove connection**
 removes only EmberDeck's entries. Uninstalling EmberDeck always removes them as well (also when you keep your data);
@@ -254,10 +255,14 @@ shim).
 
 **Usage refresh (optional, off by default):** Claude usage values arrive with every task EmberDeck runs and with the
 status line, and **Refresh** in the AI Center reads them through a minimal request (".", small model, no tools). With
-**Refresh Claude limits automatically** (AI Center, Claude) EmberDeck sends that request every 15 minutes while a
-limits or agent widget, the **Development** view or the AI Center is open. Each such request counts against your
-Claude plan. Values older than their usual refresh interval are dimmed and show their time ("As of 14:05"), in the
-widgets, the AI Center and the **Development** view alike.
+**Refresh Claude limits automatically** (AI Center, Claude, or **Settings → AI agents**) EmberDeck sends that request
+every 15 minutes while a limits or agent widget, the **Development** view or the AI Center is open. Each such request
+counts against your Claude plan (about 1,600 tokens). While it is off, the **Usage limits** widget and the AI Center
+say so next to the time of the last values ("As of 14:05 · automatic refresh off"; narrow cards: **Auto refresh
+off**), and the widget's line opens the switch in the settings. Version 0.26.0 switched the automatic refresh off
+without saying so; profiles from before get a one-time card about it (**Keep off** or **Refresh automatically**) once
+Claude Code is signed in. Values older than their usual refresh interval are dimmed and show their time ("As of
+14:05"), in the widgets, the AI Center and the **Development** view alike.
 
 **Pace forecast:** each usage window also shows whether it lasts until its reset at the current pace: **Lasts until
 reset**, **Tight until reset** or **Full in ~1 h 20 min**. EmberDeck works this out from the share already used and
@@ -267,10 +272,11 @@ first 5 % of a window there is no forecast, and values older than 30 minutes are
 
 **Notifications of observed sessions:** a finished answer in a Claude session you run outside EmberDeck becomes a
 notification only after a turn of a minute or longer; **Report every answer of observed sessions** (AI Center,
-Claude) reports every one. Questions and errors are always reported.
+Claude, or **Settings → AI agents**) reports every one. Questions and errors are always reported.
 
 **Approvals of external Claude sessions (optional, off by default):** with **Answer approvals of external Claude
-sessions on the panel** (AI Center, Claude, needs **Connect local Claude**) a Claude session you started yourself in a
+sessions on the panel** (AI Center, Claude, or **Settings → AI agents**; needs **Connect local Claude**) a Claude
+session you started yourself in a
 terminal or an IDE asks on the panel too when it wants permission. Switching it on asks once more and adds one hook
 to your Claude settings (**Remove connection** takes it out again); it applies to Claude sessions started afterwards.
 The approval shows **External Claude session (terminal or IDE)** with the session, the project folder and the full
