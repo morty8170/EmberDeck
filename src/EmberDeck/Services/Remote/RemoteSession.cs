@@ -35,6 +35,9 @@ public sealed class RemoteSession : IRemoteCaller
     public const int Failed = 1011;
     /// <summary>A close waits this long for frames still queued (a bye); then it closes anyway.</summary>
     public static readonly TimeSpan CloseGrace = TimeSpan.FromMilliseconds(500);
+    /// <summary>The socket's close gets this long (a peer that never answers the handshake, a full TCP buffer); then the
+    /// session ends anyway (leases, capability and hub entry go), so a close never takes more than about a second.</summary>
+    public static readonly TimeSpan SocketCloseWait = TimeSpan.FromMilliseconds(400);
     /// <summary>Largest side of a reported viewport (CSS pixels); anything else is ignored.</summary>
     internal const int MaxSide = 16384;
 
@@ -100,7 +103,8 @@ public sealed class RemoteSession : IRemoteCaller
     public string ImageBase => "/m/" + ImageCap;
     /// <summary>Completes with the close code once the socket was closed.</summary>
     public Task<int> Closed => _closed.Task;
-    /// <summary>A close was asked for or has happened: nothing more goes out.</summary>
+    /// <summary>A close was asked for or has happened: nothing more goes out, and the server and the command table refuse
+    /// every further command of this session (a command must not take a lease after the session gave its leases back).</summary>
     public bool IsClosed { get { lock (_gate) return _closeCode != null; } }
     /// <summary>Visibility or size changed (raised on the thread that read the vis frame).</summary>
     public event Action? Changed;
@@ -207,6 +211,25 @@ public sealed class RemoteSession : IRemoteCaller
         _signal.Release();
     }
 
+    /// <summary>Ends the session with a last word (<c>bye</c>) in one step: frames still waiting are dropped, the bye goes
+    /// out next (whatever the queue held, so a backlog never turns a revoke or stop into <see cref="TooSlow"/>), nothing
+    /// can slip in after it, and the socket is closed with <paramref name="code"/> after it went out or after
+    /// <see cref="CloseGrace"/>. Thread-safe; only the first close counts.</summary>
+    public void End(JsonObject bye, int code)
+    {
+        ArgumentNullException.ThrowIfNull(bye);
+        var frame = bye.ToJsonString();
+        lock (_gate)
+        {
+            if (_closeCode != null) return;
+            _queue.Clear();
+            _queue.Enqueue(frame);
+            _closeCode = code;
+            _cancel.CancelAfter(CloseGrace);
+        }
+        _signal.Release();
+    }
+
     /// <summary>Closes at once: the queue is dropped and a send in progress is cancelled.</summary>
     private void Abort(int code)
     {
@@ -263,7 +286,9 @@ public sealed class RemoteSession : IRemoteCaller
             code = _closeCode.Value;
             _queue.Clear();
         }
-        try { await _close(code).ConfigureAwait(false); }
+        // The close gets no token (the server's delegate): it is waited for a short time only, so the session always ends.
+        try { await _close(code).WaitAsync(SocketCloseWait).ConfigureAwait(false); }
+        catch (TimeoutException) { Log.Info("remote-session", "close: no answer in time"); }
         catch (Exception ex) { Log.Info("remote-session", "close: " + ex.GetType().Name); }
 
         Action<RemoteSession>? ended;
