@@ -450,6 +450,10 @@ opens them.
   fixes only have no tour. **Settings → Help & info → Tour of what's new** repeats it. The tour of 0.26 (settings
   groups and search, own triggers, audio profiles, **Leave out personal data**, Home Assistant over HTTPS (optional),
   **Remove EmberDeck completely**) is offered by the first update after 0.26.0.
+- The card closes by itself after 25 seconds, as if you had tapped **Close**: the version counts as seen, and the tour
+  stays in **Help & info**. A thin line along the bottom edge of the card shows the time left (with **Reduce motion**
+  it jumps in steps instead of moving). It waits while the pointer or the keyboard focus is on the card and while
+  EmberDeck is hidden.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 

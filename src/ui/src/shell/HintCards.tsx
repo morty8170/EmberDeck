@@ -1,6 +1,6 @@
 // The contents of the small cards top right (HintCard.tsx): tour offer, what's new, update notice and community
 // invitation. The first button is always the quiet answer, which Escape inside the card gives too.
-import { useDeckActions } from "../DeckContext";
+import { useDeckActions, useProfile } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { HintCard } from "../HintCard";
 import { t } from "../i18n";
@@ -20,8 +20,11 @@ export function TourOfferCard({ onStart, onDecline }: { onStart: () => void; onD
   </HintCard>;
 }
 
+/** How long what's new stays without being touched; then it closes like "Schließen" (seen, the tour stays in the help). */
+export const newsCardMs = 25_000;
+
 /** Once after an update: the first points of what's new in `version`. Versions that changed menus or added something
- * to find offer a short, optional tour (`tour`); fix releases do not. */
+ * to find offer a short, optional tour (`tour`); fix releases do not. Closes by itself after 25 s (HintCard). */
 export function NewsCard({ version, tour, onClose, onAll, onTour }: {
   version: string;
   tour: boolean;
@@ -30,7 +33,8 @@ export function NewsCard({ version, tour, onClose, onAll, onTour }: {
   onAll: () => void;
   onTour: () => void;
 }) {
-  return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose}>
+  const reducedMotion = useProfile().settings.reducedMotion;
+  return <HintCard label={t("Neu in Version {version}", { version: version })} onDismiss={onClose} autoClose={{ ms: newsCardMs, reducedMotion }}>
     <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
     <ul>{releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
     {tour && <p className="muted">{t("Eine kurze Tour zeigt dir direkt auf dem Dashboard, wo das Neue zu finden ist.")}</p>}

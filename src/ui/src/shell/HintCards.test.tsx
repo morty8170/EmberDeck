@@ -1,13 +1,16 @@
 // Component tests (happy-dom, no host) for the hint card contents: the update notice (install or release page, why an
-// automatic update waits) and the community invitation. Escape inside a card gives its quiet answer. Versions invented.
+// automatic update waits), what's new (closes by itself after 25 s) and the community invitation. Escape inside a card
+// gives its quiet answer. Versions invented.
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
+import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
-import { cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
+import { blur, cleanup, click, focus, getByRole, key, queryByRole, render } from "../test/dom";
 import type { UpdateState } from "../types";
-import { CommunityCard, NewsCard, TourOfferCard, UpdateNoticeCard } from "./HintCards";
+import { CommunityCard, NewsCard, newsCardMs, TourOfferCard, UpdateNoticeCard } from "./HintCards";
 
 const release = (over: Partial<UpdateState> = {}): UpdateState => ({ status: "available", current: "0.25.2", latest: "0.26.0", canInstall: true, ...over });
 beforeEach(() => fakeDeck.reset());
@@ -71,6 +74,88 @@ describe("NewsCard", () => {
     expect(queryByRole("button", "Neuheiten zeigen")).toBeNull();
     await click(getByRole("button", "Mehr ansehen"));
     expect(onAll).toHaveBeenCalled();
+  });
+});
+
+describe("NewsCard closes by itself", () => {
+  let onClose: ReturnType<typeof vi.fn<() => void>>;
+  const card = () => getByRole("region", "Neu in Version 0.25.2");
+  const line = () => card().querySelector<HTMLElement>(".hint-timer > i")!;
+  const wait = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+  // React derives pointer enter and leave from over/out events at its root.
+  const pointer = (type: "pointerover" | "pointerout") =>
+    act(async () => { card().dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: type === "pointerout" ? document.body : null })); });
+  const show = () => render(<NewsCard version="0.25.2" tour onClose={onClose} onAll={() => undefined} onTour={() => undefined} />);
+  beforeEach(() => { vi.useFakeTimers(); onClose = vi.fn<() => void>(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("after 25 s, like Schließen, with a quiet line instead of a number and a description for screen readers", async () => {
+    await show();
+    expect(newsCardMs).toBe(25_000);
+    expect(document.getElementById(card().getAttribute("aria-describedby")!)?.textContent).toContain("von selbst");
+    const timer = card().querySelector(".hint-timer")!;
+    expect(timer.getAttribute("aria-hidden")).toBe("true");
+    expect(timer.textContent).toBe("");
+    expect(line().style.animationDuration).toBe("25000ms");
+    await wait(24_900);
+    expect(onClose).not.toHaveBeenCalled();
+    await wait(100);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while the pointer is on the card and goes on with the time that was left", async () => {
+    await show();
+    await wait(10_000);
+    await pointer("pointerover");
+    expect(card().hasAttribute("data-paused")).toBe(true); // the line stands still too (animation-play-state)
+    await wait(60_000);
+    expect(onClose).not.toHaveBeenCalled();
+    await pointer("pointerout");
+    expect(card().hasAttribute("data-paused")).toBe(false);
+    await wait(14_900);
+    expect(onClose).not.toHaveBeenCalled();
+    await wait(100);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while the focus is on the card", async () => {
+    await show();
+    const close = getByRole("button", "Schließen", card());
+    await wait(5_000);
+    await focus(close);
+    expect(card().hasAttribute("data-paused")).toBe(true);
+    await wait(60_000);
+    expect(onClose).not.toHaveBeenCalled();
+    await blur(close);
+    await wait(19_900);
+    expect(onClose).not.toHaveBeenCalled();
+    await wait(100);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("with reduced motion the line does not move but jumps in steps, and the time still counts", async () => {
+    const profile = defaultProfile();
+    profile.settings.reducedMotion = true;
+    fakeDeck.reset({ profile });
+    await show();
+    expect(card().querySelector(".hint-timer")!.classList.contains("stepped")).toBe(true);
+    expect(line().style.animationDuration).toBe("");
+    expect(line().style.transform).toBe("scaleX(1)");
+    await wait(5_500);
+    expect(line().style.transform).toBe("scaleX(0.8)");
+    await wait(10_000);
+    expect(line().style.transform).toBe("scaleX(0.4)");
+    await wait(9_400);
+    expect(onClose).not.toHaveBeenCalled();
+    await wait(100);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the other cards open until they are answered", async () => {
+    await render(<TourOfferCard onStart={() => undefined} onDecline={onClose} />);
+    expect(getByRole("region", "Tour anbieten").querySelector(".hint-timer")).toBeNull();
+    await wait(120_000);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

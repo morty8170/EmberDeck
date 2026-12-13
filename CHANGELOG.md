@@ -6,6 +6,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **New in EmberDeck** closes by itself after 25 seconds, as with **Close**: a thin line along its bottom edge runs out
+  instead of a countdown, and it waits while you point at or focus the card. With reduced motion the line jumps in steps.
+
 ### Fixed
 
 - 0.26.0 came without a tour of what's new. Updating from 0.26.0 or older now offers it, and **Help & info** repeats it:

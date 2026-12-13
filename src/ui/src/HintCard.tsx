@@ -2,11 +2,70 @@
 // dialog: it takes no focus and blocks nothing, so it is a named region that screen readers announce politely when it
 // appears. Escape while the focus is inside answers it like its first quiet button ("Später", "Schließen"). It lies
 // below every dialog (--z-hint in styles/base.css), so it never covers a dialog's X.
-import type { ReactNode } from "react";
+//
+// A card with `autoClose` (what's new) answers itself the same way after that time. The time left shows as a thin line
+// along the bottom edge that runs out, never as a number. It waits while the pointer or the focus is on the card and
+// while EmberDeck is hidden. With reduced motion (the setting or Windows) the line does not move but jumps in steps,
+// and the time still counts.
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
+import { t } from "./i18n";
 
-export function HintCard({ label, onDismiss, children }: { label: string; onDismiss: () => void; children: ReactNode }) {
+/** Steps of the line with reduced motion (25 s: one step every 5 s). */
+export const autoCloseSteps = 5;
+const reducedQuery = "(prefers-reduced-motion: reduce)";
+const systemReduced = () => typeof window.matchMedia === "function" && window.matchMedia(reducedQuery).matches;
+
+/** Counts `ms` down while not paused and calls `onTimeout` once at the end. A pause keeps what is left, measured with
+ *  the clock rather than by counting ticks. `step` is the share left in whole steps (for the stepped line), from
+ *  `autoCloseSteps` down to 1. */
+function useAutoClose(ms: number, paused: boolean, stepped: boolean, onTimeout: () => void) {
+  const left = useRef(ms);
+  const [step, setStep] = useState(autoCloseSteps);
+  const timeout = useEffectEvent(onTimeout);
+  useEffect(() => {
+    if (!ms || paused) return;
+    const start = Date.now();
+    const remaining = () => Math.max(0, left.current - (Date.now() - start));
+    const done = window.setTimeout(() => timeout(), left.current);
+    const tick = stepped ? window.setInterval(() => setStep(Math.max(1, Math.ceil(remaining() / (ms / autoCloseSteps)))), 500) : 0;
+    return () => { window.clearTimeout(done); window.clearInterval(tick); left.current = remaining(); };
+  }, [ms, paused, stepped]);
+  return step;
+}
+
+export function HintCard({ label, onDismiss, autoClose, children }: {
+  label: string;
+  onDismiss: () => void;
+  /** Closes the card by itself (like `onDismiss`) after `ms`; `reducedMotion` is the app's "Bewegung reduzieren". */
+  autoClose?: { ms: number; reducedMotion: boolean };
+  children: ReactNode;
+}) {
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [hidden, setHidden] = useState(() => document.visibilityState === "hidden");
+  const timed = !!autoClose;
+  useEffect(() => {
+    if (!timed) return;
+    const visibility = () => setHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", visibility);
+    return () => document.removeEventListener("visibilitychange", visibility);
+  }, [timed]);
+  const paused = hover || focus || hidden;
+  const stepped = !!autoClose && (autoClose.reducedMotion || systemReduced());
+  const step = useAutoClose(autoClose?.ms ?? 0, paused, stepped, onDismiss);
+  const descriptionId = useId();
   return <div className="hint-card" role="region" aria-live="polite" aria-label={label}
+    aria-describedby={autoClose ? descriptionId : undefined} data-paused={autoClose && paused ? "" : undefined}
+    onPointerEnter={autoClose ? () => setHover(true) : undefined} onPointerLeave={autoClose ? () => setHover(false) : undefined}
+    onFocus={autoClose ? () => setFocus(true) : undefined}
+    onBlur={autoClose ? (event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocus(false); } : undefined}
     onKeyDown={(event) => { if (event.key !== "Escape") return; event.stopPropagation(); onDismiss(); }}>
     {children}
+    {autoClose && <>
+      <span id={descriptionId} hidden>{t("Schließt sich nach kurzer Zeit von selbst; solange Zeiger oder Fokus auf der Karte sind, bleibt sie offen.")}</span>
+      <span className={`hint-timer${stepped ? " stepped" : ""}`} aria-hidden="true">
+        <i style={stepped ? { transform: `scaleX(${step / autoCloseSteps})` } : { animationDuration: `${autoClose.ms}ms` }} />
+      </span>
+    </>}
   </div>;
 }

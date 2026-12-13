@@ -645,6 +645,7 @@ export const enFeatures: Record<string, string> = {
   "Hintergrund-Animationen laufen mit ruhiger Bildrate und Album-Cover werden nur einmal übertragen statt mit jeder Positionsänderung. EmberDeck braucht dadurch deutlich weniger Rechenleistung.": "Background animations run at a calm frame rate, and album covers are sent once instead of with every position change. EmberDeck needs much less computing power as a result.",
   "Später noch einmal": "Again later",
   "Diese Neuheiten-Tour startest du jederzeit wieder unter Hilfe & Info.": "You can start this tour of what's new again at any time under Help & info.",
+  "Schließt sich nach kurzer Zeit von selbst; solange Zeiger oder Fokus auf der Karte sind, bleibt sie offen.": "Closes by itself after a short while; it stays open while the pointer or the focus is on the card.",
   // ---- Tour of what's new in 0.26 ("Eigene Auslöser" and "EmberDeck vollständig entfernen" are in en.ts) ----
   "Einstellungen in fünf Gruppen": "Settings in five groups",
   "Aussehen, Dashboard, System, Verbindungen sowie Hilfe & Sicherheit. Darüber stehen die Schnellaktionen; „EmberDeck beenden“ fragt jetzt vorher nach.": "Look, Dashboard, System, Connections, and Help & security. The quick actions sit above them; “Quit EmberDeck” now asks first.",
