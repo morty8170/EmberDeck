@@ -1,27 +1,35 @@
 // Setup step "Wach halten": over the home network a web page may not keep the screen on by itself, so the device's own
-// settings do it. The steps fit the paired device (iPhone/iPad or Android, from the name it gave itself); with no device
-// or a name that says neither, both are shown. Hints on brightness, OLED screens and charging limits follow.
+// settings do it: auto-lock "Never" (iOS), "Stay awake" while charging or a long screen timeout (Android). Guided Access
+// and app pinning only hold the device on EmberDeck; they are offered as an addition, never instead. The steps fit the
+// device paired in this run (iPhone/iPad or Android, from the name it gave itself); with no device or a name that says
+// neither, both are shown. Hints on brightness, OLED screens and charging limits follow.
 import { BatteryCharging, Lock, Sun } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";
 import { msg, t } from "../i18n";
 import { devicePlatform } from "./setupRemote";
 
 type Guide = { title: string; steps: string[] };
-/** The device's own ways to keep the screen on, per platform (German; translated where shown). */
+/** The device's own ways to keep the screen on, per platform (German; translated where shown). The first one keeps the
+ * screen on; the second only holds the device on EmberDeck and needs the first one as well. */
 export const keepAwakeGuides: Record<"ios" | "android", Guide[]> = {
   ios: [
     { title: msg("Automatische Sperre: Nie"), steps: [msg("Einstellungen → Anzeige & Helligkeit → Automatische Sperre → „Nie“.")] },
-    { title: msg("Oder: Geführter Zugriff"), steps: [
+    { title: msg("Zusätzlich: Gerät auf EmberDeck festhalten"), steps: [
       msg("Einstellungen → Bedienungshilfen → Geführter Zugriff einschalten."),
-      msg("EmberDeck öffnen, dreimal die Seitentaste drücken (bei Geräten mit Home-Taste: die Home-Taste) und „Starten“ tippen. Das Gerät bleibt dann bei EmberDeck."),
+      msg("EmberDeck öffnen, dreimal die Seitentaste drücken (bei Geräten mit Home-Taste: die Home-Taste) und „Starten“ tippen."),
+      msg("Das hält nur EmberDeck im Vordergrund. In den Optionen des Geführten Zugriffs die automatische Sperre auf „Nie“ stellen, sonst geht der Bildschirm trotzdem aus."),
     ] },
   ],
   android: [
-    { title: msg("Aktiv lassen"), steps: [
+    { title: msg("Aktiv lassen (beim Laden)"), steps: [
       msg("Einstellungen → Entwickleroptionen → „Aktiv lassen“: Der Bildschirm bleibt an, solange das Gerät lädt."),
       msg("Entwickleroptionen fehlen? Unter „Telefoninfo“ siebenmal auf „Build-Nummer“ tippen."),
+      msg("Ohne Entwickleroptionen: Einstellungen → Display → „Bildschirm-Timeout“ (je nach Hersteller anders benannt) auf den längsten Wert stellen."),
     ] },
-    { title: msg("Oder: App fixieren"), steps: [msg("Einstellungen → Sicherheit → „App fixieren“ (je nach Hersteller „Bildschirm fixieren“) einschalten, dann EmberDeck in der Übersicht der geöffneten Apps fixieren.")] },
+    { title: msg("Zusätzlich: Gerät auf EmberDeck festhalten"), steps: [
+      msg("Einstellungen → Sicherheit → „App fixieren“ (je nach Hersteller „Bildschirm fixieren“) einschalten, dann EmberDeck in der Übersicht der geöffneten Apps fixieren."),
+      msg("Das hält nur EmberDeck im Vordergrund. Damit der Bildschirm an bleibt, braucht es weiterhin „Aktiv lassen“ oder einen langen Bildschirm-Timeout."),
+    ] },
   ],
 };
 
@@ -32,8 +40,8 @@ export function KeepAwakeStep({ device }: { device: RemoteDeviceInfo | null }) {
   return <div className="keepawake-step">
     {device && <p className="setup-note">{t("Für „{name}“:", { name: device.name })}</p>}
     <div className="integration-grid">
-      {shown.flatMap((p) => keepAwakeGuides[p].map((guide) => <div key={`${p}-${guide.title}`} className="integration-card">
-        <h3><Lock size={20} />{t(guide.title)}{both && <small className="muted"> · {p === "ios" ? "iPhone & iPad" : "Android"}</small>}</h3>
+      {shown.flatMap((p) => keepAwakeGuides[p].map((guide, index) => <div key={`${p}-${guide.title}`} className="integration-card">
+        <h3>{index === 0 ? <Sun size={20} /> : <Lock size={20} />}{t(guide.title)}{both && <small className="muted"> · {p === "ios" ? "iPhone & iPad" : "Android"}</small>}</h3>
         {guide.steps.map((step) => <p key={step}>{t(step)}</p>)}
       </div>))}
       <div className="integration-card">

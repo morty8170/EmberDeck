@@ -28,12 +28,11 @@ export function useRemoteStatus(active: boolean): [RemoteStatus | null, (status:
 const isStatus = (value: unknown): value is RemoteStatus =>
   !!value && typeof value === "object" && typeof (value as RemoteStatus).usage === "string" && Array.isArray((value as RemoteStatus).devices);
 
-/** The device the setup is about: the one paired in this run, else the one paired last (the setup resumed later). */
+/** The device the setup is about: only the one paired in this run. An older device never gets a layout or a guide from
+ * the setup (it may follow another layout already); without a new device the preview shows a typical phone. */
 export function setupDevice(status: RemoteStatus | null, pairedId: string | null): RemoteDeviceInfo | null {
-  const devices = status?.devices ?? [];
-  return devices.find((d) => d.id === pairedId)
-    ?? devices.slice().sort((a, b) => Date.parse(b.pairedAt) - Date.parse(a.pairedAt))[0]
-    ?? null;
+  if (!pairedId) return null;
+  return status?.devices.find((d) => d.id === pairedId) ?? null;
 }
 
 export type DevicePlatform = "ios" | "android" | "other";

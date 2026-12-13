@@ -143,6 +143,14 @@ export function Setup({ onFinish, onCancelRerun }: {
     if (o.rerun) { onCancelRerun(); return; }
     update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: o.rerun ? "done" : "skipped", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, seenVersion: version || undefined }; });
     if (!o.rerun) toast(t("Einrichtung übersprungen. Du findest sie jederzeit unter Einstellungen → Hilfe & Info."));
+    // A phone or tablet chosen in the installer (or in the usage step) still takes effect; pairing waits for the settings.
+    const chosenUsage = o.usage;
+    if (chosenUsage && chosenUsage !== "panel") void (async () => {
+      let now = remote;
+      if (now?.usage !== chosenUsage) { now = await run("remote.usage", { usage: chosenUsage }) ?? null; if (!now) return; }
+      if (!now.enabled || !now.startHidden) { if (!await run("remote.configure", { enabled: true, startHidden: true })) return; }
+      toast(t("Handy & Tablet ist eingeschaltet – ein Gerät koppelst du unter Einstellungen → Handy & Tablet."));
+    })();
     onFinish(false);
   };
 
@@ -192,7 +200,7 @@ export function Setup({ onFinish, onCancelRerun }: {
           {step === "preset" && <PresetStep options={options} selected={options.includes(dashboard) ? dashboard : preset} onSelect={(id) => setOnboarding({ preset: id, devicePreset: undefined })} rerun={!!o.rerun} apply={o.apply} onApply={(apply) => setOnboarding({ apply })} />}
           {step === "design" && <DesignStep preset={dashboard} orientation={!steps.includes("display")} />}
           {step === "integrations" && <IntegrationStep chosen={chosen} preset={dashboard} />}
-          {step === "summary" && <SummaryStep preset={dashboard} chosen={chosen} path={path} usage={usage} device={device} steps={steps}
+          {step === "summary" && <SummaryStep preset={dashboard} chosen={chosen} path={path} usage={usage} device={device} known={remote?.devices.length ?? 0} steps={steps}
             onEdit={(target) => setOnboarding({ path: "custom", step: target })} />}
         </div>
       </section>
@@ -485,8 +493,10 @@ function DiscordCard() {
   </div>;
 }
 
-function SummaryStep({ preset, chosen, path, usage, device, steps, onEdit }: {
-  preset: DashboardPreset; chosen: Interest[]; path: "quick" | "custom"; usage: Usage; device: RemoteDeviceInfo | null; steps: SetupStep[]; onEdit: (step: SetupStep) => void;
+function SummaryStep({ preset, chosen, path, usage, device, known, steps, onEdit }: {
+  preset: DashboardPreset; chosen: Interest[]; path: "quick" | "custom"; usage: Usage;
+  /** The device paired in this run; `known`: how many the PC has paired in all. */
+  device: RemoteDeviceInfo | null; known: number; steps: SetupStep[]; onEdit: (step: SetupStep) => void;
 }) {
   const { run, update } = useDeckActions();
   const profile = useProfile();
@@ -502,7 +512,7 @@ function SummaryStep({ preset, chosen, path, usage, device, steps, onEdit }: {
   const rows: [SetupStep, string, string][] = [
     ["usage", t("Nutzung"), t(usageLabels[usage][0])],
     ...(steps.includes("display") ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
-    ...(usage !== "panel" ? [["pair", t("Gerät"), device ? device.name : t("Noch kein Gerät gekoppelt")] as [SetupStep, string, string]] : []),
+    ...(usage !== "panel" ? [["pair", t("Gerät"), device ? device.name : known ? t("Kein neues Gerät gekoppelt") : t("Noch kein Gerät gekoppelt")] as [SetupStep, string, string]] : []),
     ["interests", t("Interessen"), chosen.length ? chosen.map((i) => interestLabels[i].name).join(", ") : path === "quick" ? t("Schnelleinrichtung") : t("Keine Auswahl")],
     [usage === "devices" ? "devicelayout" : "preset", "Dashboard", unchanged ? t("Unverändert") : `${preset.name} · ${preset.pages.length === 1 ? t("1 Seite") : t("{length} Seiten", { length: preset.pages.length })}${o?.apply === "add" && !o.devicePreset ? t(" · als neue Seiten") : ""}`],
     ["design", "Design", `${d.pack.name} · ${d.scheme === "light" ? t("hell") : t("dunkel")}${s.reducedMotion ? t(" · ohne Animationen") : ""}`],

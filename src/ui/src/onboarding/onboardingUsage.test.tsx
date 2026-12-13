@@ -53,6 +53,18 @@ const emit = async (next: RemoteStatus) => { await act(async () => { for (const 
 const setup = () => <Setup onFinish={() => undefined} onCancelRerun={() => undefined} />;
 const radio = (group: string, name: string | RegExp) => getByRole("radio", name, getByRole("radiogroup", group));
 const next = () => document.querySelector<HTMLButtonElement>(".setup-next")!;
+/** Starts at the pairing, lets `paired` appear as the device paired in this run and goes on with "Weiter" to `target`. */
+async function pairThen(target: SetupStep, paired: RemoteDeviceInfo, extra: Partial<NonNullable<Profile["settings"]["onboarding"]>>, monitors: Monitor[] = [primary]) {
+  setDeck("pair", monitors, extra);
+  const usage = extra.usage ?? "devices";
+  answers["remote.status"] = status({ usage });
+  answers["remote.pair.start"] = status({ usage, pairing: pairing() });
+  await render(setup());
+  await emit(status({ usage, devices: [paired] }));
+  for (let i = 0; i < 6 && onboarding()?.step !== target; i++) await click(next());
+  expect(onboarding()?.step).toBe(target);
+}
+const headings = () => [...document.querySelectorAll(".keepawake-step h3")].map((h) => h.textContent);
 
 beforeEach(() => {
   remote.listeners.clear();
@@ -161,12 +173,23 @@ describe("pair step", () => {
     expect(onboarding()?.step).toBe("pair");
 
     await emit(status({ pairing: null, devices: [device()] }));
-    expect(document.body.textContent).toContain("„Testgerät“ ist gekoppelt.");
+    expect(document.body.textContent).toContain("„Testgerät“ ist gekoppelt (Handy).");
     expect(queryByRole("img", "QR-Code zum Koppeln")).toBeNull();
     expect(next().textContent).toBe("Weiter");
     await click(next());
     expect(onboarding()?.step).toBe("devicelayout");
     expect(calls("remote.pair.cancel")).toHaveLength(0);
+  });
+
+  it("names the form of the device it found", async () => {
+    setDeck("pair", [primary], { usage: "devices" });
+    answers["remote.status"] = status({ devices: [device({ id: "old", name: "Altes Testgerät" })] });
+    answers["remote.pair.start"] = status({ pairing: pairing(), devices: [device({ id: "old", name: "Altes Testgerät" })] });
+    await render(setup());
+    // A device paired before is not the one found now.
+    expect(document.body.textContent).not.toContain("ist gekoppelt");
+    await emit(status({ devices: [device({ id: "old", name: "Altes Testgerät" }), device({ id: "dev-2", name: "Testgerät Tablet", form: "tablet" })] }));
+    expect(document.body.textContent).toContain("„Testgerät Tablet“ ist gekoppelt (Tablet).");
   });
 
   it("ends the open pairing when going on without a device", async () => {
@@ -191,9 +214,7 @@ describe("pair step", () => {
 
 describe("device layout step", () => {
   it("shows the live preview at the device's size, like the PC dashboard or as a template", async () => {
-    setDeck("devicelayout", [primary], { usage: "devices" });
-    answers["remote.status"] = status({ devices: [device({ viewport: { w: 393, h: 852, dpr: 3 } })] });
-    await render(setup());
+    await pairThen("devicelayout", device({ viewport: { w: 393, h: 852, dpr: 3 } }), { usage: "devices" });
     const stub = () => document.querySelector<HTMLElement>(".preview-stub")!;
     expect(stub().dataset.width).toBe("393");
     expect(stub().dataset.orientation).toBe("portrait");
@@ -231,41 +252,65 @@ describe("device layout step", () => {
     expect(stub.dataset.width).toBe("390");
     expect(stub.dataset.layout).toBe("setup-preview");
   });
+
+  it("gives a device paired before this run neither a layout nor its guide", async () => {
+    // Resumed at the device layout: the PC knows an older device, none was paired in this run.
+    setDeck("devicelayout", [primary], { usage: "devices" });
+    answers["remote.status"] = status({ devices: [device({ name: "iPhone", viewport: { w: 430, h: 932, dpr: 3 } })] });
+    await render(setup());
+    const stub = document.querySelector<HTMLElement>(".preview-stub")!;
+    expect(stub.dataset.width).toBe("390");
+    expect(stub.dataset.layout).toBe("setup-preview");
+    await click(next());
+    expect(onboarding()?.step).toBe("summary");
+    expect(document.body.textContent).toContain("Kein neues Gerät gekoppelt");
+    vi.useFakeTimers();
+    await click(getByRole("button", "Dashboard starten"));
+    await act(async () => { vi.advanceTimersByTime(1500); });
+    vi.useRealTimers();
+    await settle();
+    expect(fakeDeck.profile.settings.onboarding?.setup).toBe("done");
+    expect(fakeDeck.profile.deviceLayouts ?? []).toEqual([]);
+    expect(calls("remote.device.set")).toEqual([]);
+  });
 });
 
 describe("keep-awake step", () => {
   const guide = async (name: string, form: "phone" | "tablet" = "phone") => {
     cleanup();
-    setDeck("keepawake", [primary, panel], { usage: "both" });
-    answers["remote.status"] = status({ usage: "both", devices: [device({ name, form })] });
-    await render(setup());
+    await pairThen("keepawake", device({ name, form }), { usage: "both" }, [primary, panel]);
     return document.body.textContent ?? "";
   };
 
   it("keepawake shows ios steps for iPhone", async () => {
     const text = await guide("iPhone");
-    expect(text).toContain("Automatische Sperre: Nie");
-    expect(text).toContain("Geführter Zugriff");
+    // The screen stays on through the auto-lock; Guided Access only holds the device on EmberDeck and needs it too.
+    expect(headings().slice(0, 2)).toEqual(["Automatische Sperre: Nie", "Zusätzlich: Gerät auf EmberDeck festhalten"]);
+    expect(text).toContain("Einstellungen → Anzeige & Helligkeit → Automatische Sperre → „Nie“.");
+    expect(text).toContain("Geführter Zugriff einschalten");
+    expect(text).toContain("In den Optionen des Geführten Zugriffs die automatische Sperre auf „Nie“ stellen, sonst geht der Bildschirm trotzdem aus.");
     expect(text).not.toContain("Aktiv lassen");
+    expect(text).not.toContain("App fixieren");
   });
 
   it("shows the Android steps for an Android device and both when the name says neither", async () => {
     const android = await guide("Pixel 8");
-    expect(android).toContain("Aktiv lassen");
+    expect(headings().slice(0, 2)).toEqual(["Aktiv lassen (beim Laden)", "Zusätzlich: Gerät auf EmberDeck festhalten"]);
+    expect(android).toContain("„Bildschirm-Timeout“");
     expect(android).toContain("App fixieren");
+    expect(android).toContain("Damit der Bildschirm an bleibt, braucht es weiterhin „Aktiv lassen“ oder einen langen Bildschirm-Timeout.");
     expect(android).not.toContain("Automatische Sperre: Nie");
+    expect(android).not.toContain("Geführter Zugriff");
     const unknown = await guide("Testgerät", "tablet");
     expect(unknown).toContain("Automatische Sperre: Nie");
-    expect(unknown).toContain("Aktiv lassen");
+    expect(unknown).toContain("Aktiv lassen (beim Laden)");
   });
 });
 
 describe("finishing", () => {
   it("creates the device's layout, assigns it and offers to start hidden with Windows", async () => {
-    setDeck("summary", [primary], { usage: "devices", devicePreset: "media" });
-    answers["remote.status"] = status({ devices: [device()] });
+    await pairThen("summary", device(), { usage: "devices", devicePreset: "media" });
     answers["remote.device.set"] = status();
-    await render(setup());
     expect(document.querySelector('input[aria-label="Mit Windows starten (unsichtbar im Infobereich)"]')).not.toBeNull();
     expect(document.body.textContent).toContain("Handy oder Tablet");
     expect(document.body.textContent).toContain("Testgerät");
@@ -290,6 +335,37 @@ describe("finishing", () => {
     await render(setup());
     expect(document.querySelector('input[aria-label="Mit Windows starten"]')).not.toBeNull();
     expect(document.body.textContent).toContain("Zweiter Bildschirm");
+  });
+});
+
+describe("Später einrichten", () => {
+  const hint = "Handy & Tablet ist eingeschaltet – ein Gerät koppelst du unter Einstellungen → Handy & Tablet.";
+
+  it("still switches on phones and tablets chosen in the installer and says where to pair", async () => {
+    setDeck("welcome", [primary, panel], { usage: "devices" });
+    answers["remote.status"] = status({ usage: "panel", enabled: false, listening: false, reason: "off" });
+    answers["remote.usage"] = status({ usage: "devices", enabled: false, listening: false, reason: "off" });
+    answers["remote.configure"] = status();
+    await render(setup());
+    await click(getByRole("button", "Später einrichten"));
+    await vi.waitFor(() => expect(fakeDeck.actions.toast).toHaveBeenCalledWith(hint));
+    expect(calls("remote.usage")).toEqual([{ usage: "devices" }]);
+    expect(calls("remote.configure")).toEqual([{ enabled: true, startHidden: true }]);
+    expect(onboarding()?.setup).toBe("skipped");
+    expect(onboarding()?.usage).toBeUndefined();
+  });
+
+  it("changes nothing on the PC for the panel or without a choice", async () => {
+    for (const extra of [{ usage: "panel" as const }, {}]) {
+      cleanup();
+      setDeck("welcome", [primary], extra);
+      await render(setup());
+      await click(getByRole("button", "Später einrichten"));
+      await settle();
+      expect(calls("remote.usage")).toEqual([]);
+      expect(calls("remote.configure")).toEqual([]);
+      expect(fakeDeck.actions.toast).not.toHaveBeenCalledWith(hint);
+    }
   });
 });
 

@@ -86,7 +86,7 @@ export function PairStep({ status, onStatus, pairedId, onPaired, beforeNext }: {
   if (paired) return <div className="pair-step">
     <div className="pair-done" role="status">
       <Check size={28} />
-      <p><strong>{t("„{name}“ ist gekoppelt.", { name: paired.name })}</strong>
+      <p><strong>{t("„{name}“ ist gekoppelt ({form}).", { name: paired.name, form: paired.form === "tablet" ? t("Tablet") : t("Handy") })}</strong>
         <span>{t("Es darf erst nur anzeigen. Musik, Lautstärke und Smart Home bedienen schaltest du in der Gerätezentrale frei.")}</span></p>
     </div>
   </div>;
