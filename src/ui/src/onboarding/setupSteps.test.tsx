@@ -192,6 +192,18 @@ describe("radio groups of the setup", () => {
 });
 
 describe("other steps", () => {
+  it("start the design step with the animations off; one tap switches them on", async () => {
+    setDeck("design", [primary, panel]);
+    await render(setup());
+    const chosen = () => radiogroup("Animationen")!.querySelector('[aria-checked="true"]')?.textContent;
+    expect(chosen()).toBe("Aus");
+    await press("Sanft");
+    expect(profile().settings.reducedMotion).toBe(false);
+    expect(profile().settings.decor?.motion).toBe(2);
+    await render(setup());
+    expect(chosen()).toBe("Sanft");
+  });
+
   it("show the orientation in the design step only when there is no display step", async () => {
     setDeck("design", [primary, panel]);
     await render(setup());

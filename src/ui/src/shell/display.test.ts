@@ -6,7 +6,7 @@ const at = (hours: number, minutes: number) => new Date(2026, 11, 12, hours, min
 
 describe("standbyShift", () => {
   it("moves the content to a new position every minute, at most a few pixels", () => {
-    const positions = Array.from({ length: 60 }, (_, minute) => standbyShift(at(3, minute), "standby", false) as Record<string, string>);
+    const positions = Array.from({ length: 60 }, (_, minute) => standbyShift(at(3, minute), "standby") as Record<string, string>);
     expect(positions[0]).toEqual({ "--shift-x": "-6px", "--shift-y": "-4px" });
     expect(positions[1]).toEqual({ "--shift-x": "1px", "--shift-y": "1px" });
     for (const position of positions) {
@@ -16,10 +16,11 @@ describe("standbyShift", () => {
     expect(new Set(positions.map((p) => p["--shift-x"] + p["--shift-y"])).size).toBeGreaterThan(10);
   });
 
-  it("does nothing outside Standby or with reduced motion", () => {
-    expect(standbyShift(at(3, 5), "standard", false)).toBeUndefined();
-    expect(standbyShift(at(3, 5), "standby", true)).toBeUndefined();
+  it("does nothing outside Standby", () => {
+    expect(standbyShift(at(3, 5), "standard")).toBeUndefined();
   });
+  // With reduced motion (the default) the shift stays: burn-in care, not decoration. Only the glide goes (CSS); the
+  // whole app with the default profile is checked in appShell.test.tsx.
 });
 
 describe("nightDim", () => {
