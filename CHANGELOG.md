@@ -31,6 +31,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 - **Privacy:** the statement "There is no EmberDeck server" now reads "no EmberDeck server on the internet; an
   optional local server in your own network, off by default". The server settings and the pairing data are
   never part of the profile, exports, backups or reports; device layouts (no secrets) are, and can be exported.
+- **Window mode has a real Windows title bar:** when EmberDeck does not run full screen on a chosen screen (the setup
+  before a screen is chosen, **Phone & tablet** with the device centre, or full screen switched off), the window has the
+  normal dark Windows title bar to move, minimise, maximise, snap and close it, instead of a thin strip at the top.
+  Full screen on the panel stays without a title bar and starts there directly, as before. With **Phone & tablet** or
+  **Both**, the close button only hides the window and the server keeps running in the notification area (a Windows
+  notification says so once); quit with **EmberDeck beenden** (*Quit EmberDeck*) in the icon's menu.
 
 ### Fixed
 

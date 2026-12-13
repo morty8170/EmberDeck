@@ -132,6 +132,9 @@ public partial class MainWindow : Window
         };
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
         InitRemote();
+        // The frame before the first Show (R32): borderless for full screen on the panel, as before, otherwise the Windows
+        // title bar. The usage (remote.json) is known from here on.
+        UpdateFrame();
         Loaded += async (_, _) => await InitializeAsync();
         ShowInTaskbar = TaskbarButton;
         _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close(),
@@ -143,6 +146,8 @@ public partial class MainWindow : Window
         {
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(SessionHook);
+            // A dark title bar like the dashboard, set before the window is shown (kept while it is borderless).
+            NativeFrame.Dark(handle);
             _cursorGuard.Dashboard = handle;
             // Taps on the full-screen panel do not take the focus from the program in front (see FocusGuard).
             _focus = new FocusGuard(handle); HwndSource.FromHwnd(handle)?.AddHook(_focus.Hook);

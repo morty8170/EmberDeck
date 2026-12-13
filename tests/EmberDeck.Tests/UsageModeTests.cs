@@ -169,7 +169,8 @@ public sealed class UsageModeTests
         var restore = window[window.IndexOf("private void RestoreDisplay()", StringComparison.Ordinal)..];
         restore = restore[..restore.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.Contains("if (!PanelFullscreen) { ApplyTaskbar(); return; }", restore, StringComparison.Ordinal);
-        Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
+        // The borderless frame comes before the reveal (WindowFrameTests): no title bar flashes on the way to the panel.
+        Assert.Contains("if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add(\"display\", \"panel\", \"back\"); UpdateFrame(); ShowActivated = false; Reveal(); }", restore, StringComparison.Ordinal);
         Assert.Contains("_oled.Stop(); RestoreDisplay();", window, StringComparison.Ordinal); // DisplayChanged looks again
         // "devices" has no panel: PanelFullscreen is false there, so nothing counts as missing.
         Assert.False(UsageMode.PanelFullscreen(RemoteUsage.Devices, fullscreenSetting: true));
