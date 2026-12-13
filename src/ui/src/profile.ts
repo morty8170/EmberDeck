@@ -321,7 +321,7 @@ export function withMinimumSizes(value: unknown): unknown {
  * since all of them load through loadSavedProfile or loadRepairedProfile. A profile from a newer version (a higher
  * number) is not migrated backwards. A profile made from the defaults (firstRunProfile) starts at the current number,
  * so its first reload does not run these against choices already made in the setup. */
-export const profileSchema = 4;
+export const profileSchema = 5;
 const migrations: [schema: number, run: (profile: Profile) => void][] = [
   [1, migrateBefore026],
   // Weather switched on without a place showed the weather at 0° N, 0° E as "Mein Standort": off until one is chosen.
@@ -332,6 +332,13 @@ const migrations: [schema: number, run: (profile: Profile) => void][] = [
   // 0.26.0 made the automatic refresh of the Claude limits opt-in without saying so: a profile saved by 0.26.0 or
   // earlier that never chose gets a one-time card about it (shown only once Claude Code is signed in).
   [4, (profile) => { if (claudeLimitsNoticeDue(profile)) profile.settings.onboarding = { ...profile.settings.onboarding, claudeLimitsNotice: true }; }],
+  // Phone and tablet as a display came with an update: an existing profile gets the one-time card about it
+  // (onboarding/remoteOffer.ts). Not a setup in progress: its usage step asks anyway, as on a new installation.
+  [5, (profile) => {
+    const o = profile.settings.onboarding;
+    if (o?.step !== undefined && !o.setup) return;
+    profile.settings.onboarding = { ...o, remoteOffer: o?.remoteOffer ?? {} };
+  }],
 ];
 /** The one-time card about the Claude limits (migration 4): a profile last saved by 0.26.0 or earlier (or before the
  * version stamp existed), not a setup in progress, with "Claude-Limits automatisch aktualisieren" never chosen. A

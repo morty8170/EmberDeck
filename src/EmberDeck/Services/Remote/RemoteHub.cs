@@ -277,14 +277,14 @@ public sealed class RemoteHub
         return sessions.Count;
     }
 
-    /// <summary>The server stops (EmberDeck ends, an update, the network became public, the user switched it off): every
-    /// session gets <c>bye</c> with <paramref name="reason"/> ("update" or "stopped") before the close with 4503, whatever
-    /// it still had queued. Completes when all are closed, at the latest shortly after
-    /// <see cref="RemoteSession.CloseGrace"/>.</summary>
-    public async Task StopAll(string reason)
+    /// <summary>A listener of the server stops (EmberDeck ends, an update, the network became public, the user switched it
+    /// off): every session of it (<paramref name="only"/>; null: every session) gets <c>bye</c> with
+    /// <paramref name="reason"/> ("update" or "stopped") before the close with 4503, whatever it still had queued; the
+    /// others stay. Completes when those are closed, at the latest shortly after <see cref="RemoteSession.CloseGrace"/>.</summary>
+    public async Task StopAll(string reason, Func<RemoteSession, bool>? only = null)
     {
         if (!StopReasons.Contains(reason)) throw new ArgumentException("Unknown stop reason.", nameof(reason));
-        var sessions = Live();
+        var sessions = only == null ? Live() : [.. Live().Where(only)];
         foreach (var session in sessions) session.End(Bye(reason), RemoteCloseCodes.Shutdown);
         try { await Task.WhenAll(sessions.Select(s => s.Closed)).WaitAsync(RemoteSession.CloseGrace + TimeSpan.FromSeconds(1)).ConfigureAwait(false); }
         catch (TimeoutException) { Log.Info("remote-hub", "stop: a socket did not close in time"); }

@@ -1,0 +1,107 @@
+/* Device center (DeviceCenter.tsx): the device bar, the live preview with its tools and the settings of the chosen device
+   beside it, as the PC window's main view (usage "devices") or a large dialog; the pairing dialog (PairDialog.tsx).
+   Loaded with those parts when they first open (lazy.tsx), not at start. Calm content surfaces without glass; only the
+   small menus float above the preview. Every target is at least 40 px high for touch. */
+.device-center { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 14px; width: 100%; height: 100%; min-height: 0; padding: 12px 16px; outline: none; }
+.dialog.device-center-dialog { width: min(1280px, 100%); height: min(900px, calc(100dvh - 48px)); }
+.device-center-dialog .dialog-content { display: flex; flex: 1; min-height: 0; padding: 14px 16px; }
+.device-center-dialog .device-center { flex: 1; padding: 0; }
+
+/* Device bar: paired devices, "Gerät koppeln", typical sizes on their own row. */
+.device-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.device-bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.device-bar-sizes { flex-basis: 100%; }
+.device-bar-label { margin-right: 4px; color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.device-bar-empty { margin: 0; color: var(--muted); }
+.device-bar-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0; color: var(--muted); }
+.device-chip { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 14px 6px 6px; border-radius: 16px; background: #ffffff08; border: 1px solid #ffffff14; color: inherit; }
+.device-chip.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.device-chip-icon { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.device-chip-icon.dot::after { content: ""; position: absolute; right: 1px; bottom: 1px; width: 10px; height: 10px; border-radius: 50%; background: #8d838a; box-shadow: 0 0 0 2px #1c191e; }
+.device-chip-icon.dot.connected::after { background: #83bf9a; }
+.device-chip-text { display: grid; min-width: 0; text-align: left; }
+.device-chip-text strong { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-chip-text small { color: var(--muted); font-size: max(12px, calc(12.5px * var(--font-scale))); }
+.device-size { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 12px; border-radius: 12px; background: transparent; border: 1px solid #ffffff14; color: inherit; }
+.device-size.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* Why the devices cannot reach the PC (CenterHints.tsx): a line with a dot in the tone of the settings' status line. */
+.device-hints { display: grid; flex-basis: 100%; gap: 8px; }
+.device-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #ffffff08; border: 1px solid #ffffff14; }
+.device-hint.warn { border-color: color-mix(in srgb, #f0b45c 45%, transparent); }
+.device-hint-dot { width: 10px; height: 10px; border-radius: 50%; background: #8d838a; flex-shrink: 0; }
+.device-hint.warn .device-hint-dot { background: #f0b45c; }
+.device-hint-text { flex: 1 1 260px; }
+
+/* Preview on the left, the device's settings on the right (stacked on narrow windows). */
+.device-center-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 18px; min-height: 0; }
+.device-preview { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; min-width: 0; min-height: 0; }
+.device-preview-stage { position: relative; min-height: 0; padding: 12px; border-radius: 22px; background: #ffffff06; border: 1px solid var(--line); }
+.device-preview-pick { position: absolute; inset: 0; cursor: pointer; }
+.device-pick-menu { position: absolute; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 240px; padding: 10px 10px 10px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 40px #0008; transform: translate(-50%, 8px); }
+.device-pick-menu strong { grid-row: 1; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-pick-menu .icon-button { grid-row: 1; grid-column: 2; }
+.device-pick-menu .secondary-button { grid-row: 2; grid-column: 1 / -1; }
+.device-preview-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.device-preview-size { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.device-size-chooser { position: relative; }
+.device-size-list { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 3; display: grid; gap: 4px; min-width: 300px; padding: 6px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 40px #0008; }
+.device-size-list button { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 0; background: transparent; color: inherit; text-align: left; white-space: nowrap; }
+.device-size-list button.active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.device-size-list small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.device-center-side { min-height: 0; padding-right: 4px; overflow: auto; overscroll-behavior: contain; }
+
+/* The chosen device's settings. */
+.device-panel { display: grid; align-content: start; gap: 14px; }
+.device-panel-head { display: flex; align-items: center; gap: 12px; }
+.device-panel-head h2 { margin: 0; font-size: calc(20px * var(--font-scale)); overflow-wrap: anywhere; }
+.device-panel-head p { margin: 2px 0 0; color: var(--muted); }
+.device-section { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.device-section h3 { margin: 0; font-size: calc(15px * var(--font-scale)); }
+.device-layout-mode { display: grid; gap: 2px; margin: 0; }
+.device-layout-mode small { color: var(--muted); }
+.device-shared { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* "Layout verwenden": rows like ChoiceList (panels.css), with "Layout löschen" beside an unused layout. */
+.device-layout-list { display: flex; flex-direction: column; gap: 8px; }
+.device-layout-row { display: flex; align-items: stretch; gap: 8px; }
+.device-layout-row > [role="radio"] { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 60px; padding: 8px 14px; border-radius: 14px; background: #2a252b; border: 1px solid #51464e; color: #e9dfe2; font-size: calc(15px * var(--font-scale)); text-align: left; }
+.device-layout-row > [role="radio"].active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, #2a252b); color: #fff; }
+.device-layout-row > [role="radio"].active .choice-dot { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 45%, transparent 50%); }
+.device-layout-row > [role="radio"] > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.device-layout-row strong { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-layout-row small { color: var(--muted); font-size: max(12px, calc(13px * var(--font-scale))); }
+.device-layout-row > .device-layout-delete { flex: none; width: 52px; height: auto; border-radius: 14px; }
+.device-shared-chip { padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: max(12px, calc(13px * var(--font-scale))); }
+/* "Ausgeblendet: …" opens the list; a chevron says that it opens. */
+.device-hidden > summary { justify-content: space-between; gap: 10px; padding: 0 14px; border-radius: 14px; background: #ffffff08; border: 1px solid #ffffff14; }
+.device-hidden > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.device-hidden[open] > summary::after { transform: rotate(-135deg); }
+.device-hidden-list, .device-hidden-page { display: grid; gap: 6px; }
+.device-remove { justify-self: start; }
+
+@media (max-width: 860px) {
+  .device-center-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(320px, 55%) auto; overflow: auto; }
+  .device-center-side { overflow: visible; }
+}
+@media (max-width: 1100px), (max-height: 650px) {
+  .dialog.device-center-dialog { height: calc(100dvh - 16px); }
+}
+
+/* Pairing: the QR code with what is left of its 120 seconds, the address and the short code large enough to type. */
+.device-pair-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 24px; }
+.device-pair-qr { display: grid; justify-items: center; gap: 8px; }
+.device-pair-qr small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.device-pair-expiry { width: 220px; height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
+.device-pair-expiry > span { display: block; height: 100%; background: var(--accent); }
+.device-pair-text { display: grid; gap: 8px; }
+.device-pair-text p { margin: 0; }
+.device-pair-address { font-size: calc(20px * var(--font-scale)); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; }
+.device-pair-code { color: #fff4e6; font-size: calc(30px * var(--font-scale)); font-weight: 800; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: text; }
+.device-pair-text .device-pair-wait { color: var(--muted); }
+.device-pair-done { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.device-pair-done-icon { position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 22px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.device-pair-done-icon > svg + svg { position: absolute; right: -4px; bottom: -4px; color: #83bf9a; }
+/* The QR code itself (remote/PairingQr.tsx; setup.css makes it as wide as its box): here at its own size. */
+.device-pair-qr .pairing-qr { width: 220px; height: 220px; border-radius: 12px; }
+@media (max-width: 700px) {
+  .device-pair-body { grid-template-columns: minmax(0, 1fr); }
+}

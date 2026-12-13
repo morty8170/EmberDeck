@@ -419,7 +419,8 @@ export interface Onboarding {
   setup?: "done" | "skipped";
   /** Step of a setup in progress (resumes here after a restart). */
   step?: SetupStep;
-  path?: "quick" | "custom";
+  /** "remote": only the phone and tablet part, run again from the update card (onboarding/remoteOffer.ts). */
+  path?: "quick" | "custom" | "remote";
   /** The usage chosen in a setup in progress (preselected from the installer). Only the setup's own memory: the PC keeps
    *  the usage in remote.json; it is applied with "Weiter" on the usage step and removed when the setup ends. */
   usage?: Usage;
@@ -440,6 +441,15 @@ export interface Onboarding {
   /** Since 0.26.0 the Claude limits refresh by themselves only when switched on. A profile from before that never
    *  chose gets a one-time card about it (migration 4 in profile.ts, shell/ClaudeLimitsNotice.tsx); answered = removed. */
   claudeLimitsNotice?: boolean;
+  /** The one-time card about phone and tablet for a profile from before them (migration 5 in profile.ts,
+   *  onboarding/remoteOffer.ts); a new profile never has it. Not a secret: it moves with the profile. */
+  remoteOffer?: RemoteOffer;
+}
+export interface RemoteOffer {
+  /** "Später" once: shown again from this time (ms since 1970), and only this one more time. */
+  later?: number;
+  /** "Einrichten" or "Kein Interesse": never offered by itself again (Einstellungen → Handy & Tablet stays). */
+  done?: boolean;
 }
 export interface CommunityOffer {
   /** First start with the invitation after the setup; it waits a few days from here. */

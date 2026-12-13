@@ -1,5 +1,6 @@
-// The contents of the small cards top right (HintCard.tsx): tour offer, what's new, update notice and community
-// invitation. The first button is always the quiet answer, which Escape inside the card gives too.
+// The contents of the small cards top right (HintCard.tsx): tour offer, what's new, update notice, phone and tablet,
+// and community invitation. The first button is always the quiet answer, which Escape inside the card gives too.
+import { Smartphone } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { DiscordLogo } from "../DeckIcons";
 import { HintCard } from "../HintCard";
@@ -70,6 +71,27 @@ export function UpdateNoticeCard({ state, mode, game, onSkip, onDetails }: {
       {state.canInstall
         ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
         : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
+    </div>
+  </HintCard>;
+}
+
+/** Once after the update that brought phone and tablet (onboarding/remoteOffer.ts): what it is, that it stays off, and
+ * set it up now, later or never. `windowUse`: EmberDeck runs as a window, so the line about not needing a second monitor. */
+export function RemoteOfferCard({ windowUse, onLater, onDecline, onSetUp }: {
+  windowUse: boolean;
+  onLater: () => void;
+  onDecline: () => void;
+  onSetUp: () => void;
+}) {
+  return <HintCard label={t("Neu: EmberDeck auf Handy oder Tablet")} onDismiss={onLater}>
+    <h2><Smartphone size={20} aria-hidden="true" />{t("Neu: EmberDeck auf Handy oder Tablet")}</h2>
+    <p>{t("Ohne zweiten Monitor: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus.")}</p>
+    {windowUse && <p>{t("Ideal, wenn du keinen zweiten Monitor hast.")}</p>}
+    <p className="muted">{t("Du findest es jederzeit unter Einstellungen → Handy & Tablet.")}</p>
+    <div className="hint-card-actions">
+      <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
+      <button className="secondary-button" onClick={onDecline}>{t("Kein Interesse")}</button>
+      <button className="primary-button" onClick={onSetUp}>{t("Einrichten")}</button>
     </div>
   </HintCard>;
 }

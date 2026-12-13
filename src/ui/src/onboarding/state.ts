@@ -57,9 +57,12 @@ export function withInstallerChoice(profile: Profile, updates?: string | null, u
  * than one monitor to choose from), and on the own way interests, dashboard, design and connections. Phones and tablets:
  * network, pairing and the device layout, on the own way also keeping the screen awake, interests, design and connections
  * (the device layout takes the dashboard's place). Both: the panel's way plus network, pairing, device layout and
- * keeping awake. Always in the order of setupSteps.
+ * keeping awake. Always in the order of setupSteps. "remote" (from the update card, onboarding/remoteOffer.ts): only the
+ * phone and tablet part, without the welcome: usage, network, pairing, device layout, keeping awake and the summary.
  */
-export function stepsFor(path: "quick" | "custom", monitors: number, usage: Usage = "panel"): SetupStep[] {
+export type SetupPath = NonNullable<Onboarding["path"]>;
+export function stepsFor(path: SetupPath, monitors: number, usage: Usage = "panel"): SetupStep[] {
+  if (path === "remote") return setupSteps.filter((s) => s === "usage" || s === "summary" || (usage !== "panel" && ["network", "pair", "devicelayout", "keepawake"].includes(s)));
   const wanted = new Set<SetupStep>(["welcome", "usage", "summary"]);
   const add = (...steps: SetupStep[]) => { for (const s of steps) wanted.add(s); };
   if (usage !== "devices") {
@@ -73,12 +76,12 @@ export function stepsFor(path: "quick" | "custom", monitors: number, usage: Usag
   }
   return setupSteps.filter((s) => wanted.has(s));
 }
-export function nextStep(path: "quick" | "custom", monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
+export function nextStep(path: SetupPath, monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
   const steps = stepsFor(path, monitors, usage);
   const index = steps.indexOf(step);
   return index >= 0 && index < steps.length - 1 ? steps[index + 1] : null;
 }
-export function previousStep(path: "quick" | "custom", monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
+export function previousStep(path: SetupPath, monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
   const steps = stepsFor(path, monitors, usage);
   const index = steps.indexOf(step);
   return index > 0 ? steps[index - 1] : null;

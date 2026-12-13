@@ -1,5 +1,8 @@
 /* Device center: the live preview of a phone or tablet (preview/PreviewFrame.tsx). The frame keeps the device's real CSS
-   viewport and is scaled into the free space with a transform; the device outline is a calm surface without glass. */
+   viewport inside a drawn phone or tablet (preview/bezel.css, loaded with the preview), scaled as a whole into the free
+   space with a transform. */
 .preview-frame { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
-.preview-device { position: relative; flex: none; overflow: hidden; border-radius: 18px; background: #000; box-shadow: 0 0 0 1px #ffffff1f; }
-.preview-device > iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; background: transparent; }
+.preview-device { position: relative; flex: none; }
+/* Until the page draws: a calm surface in the drawn screen (sizes kept at the panel's scale in bezel.css). */
+.preview-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: #1c191e; color: var(--muted); font-size: 14px; text-align: center; padding: 12px; }

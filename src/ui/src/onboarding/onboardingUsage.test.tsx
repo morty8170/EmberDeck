@@ -32,7 +32,8 @@ const panel = { id: "D2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560
 const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
   usage: "devices", enabled: true, listening: true, address: "192.0.2.5", port: 47823, reason: null, firewall: "ok", category: "private",
   isolated: true, startHidden: true, pairing: null, devices: [], interfaces: [{ id: "eth0", name: "Ethernet", address: "192.0.2.5" }],
-  interfaceId: null, addressChangedAt: null, ...over,
+  interfaceId: null, addressChangedAt: null,
+  usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false }, ...over,
 });
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
   id: "dev-1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system", "media", "weather", "games", "homeAssistant", "agents"], haScripts: false,
@@ -78,7 +79,7 @@ describe("usage step", () => {
     setDeck("usage", [primary]);
     await render(setup());
     expect(getByRole("heading", "Wie möchtest du EmberDeck nutzen?")).toBeTruthy();
-    expect(radio("Wie möchtest du EmberDeck nutzen?", /^Handy oder Tablet/).getAttribute("aria-checked")).toBe("true");
+    expect(radio("Wie möchtest du EmberDeck nutzen?", /^Handy & Tablet/).getAttribute("aria-checked")).toBe("true");
     expect(document.body.textContent).toContain("Du kannst das später jederzeit ändern (Einstellungen → Anzeige & Geräte).");
     cleanup();
     setDeck("usage", [primary, panel]);
@@ -149,6 +150,17 @@ describe("network step", () => {
     expect(next().textContent).toBe("Weiter");
   });
 
+  it("does not say the same twice while the firewall rule is the reason", async () => {
+    setDeck("network", [primary], { usage: "devices" });
+    answers["remote.status"] = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
+    await render(setup());
+    const lines = [...document.querySelectorAll(".network-line p")].map((p) => p.textContent);
+    expect(lines).toEqual(["Netzwerk ist „Privat“.", "Firewall-Freigabe fehlt.", "Startet nach der Freigabe."]);
+    expect(document.body.textContent).not.toContain("Wartet auf die Firewall-Freigabe.");
+    // The shield sits beside its sentence (one line of its own, not a wrapping text node).
+    expect(document.querySelector(".setup-note.one-line > span")?.textContent).toContain("unverschlüsselt");
+  });
+
   it("says plainly when no network was found", async () => {
     setDeck("network", [primary], { usage: "devices" });
     answers["remote.status"] = status({ listening: false, address: null, reason: "noAddress", category: "unknown", firewall: "ok" });
@@ -209,7 +221,32 @@ describe("pair step", () => {
     answers["remote.status"] = status({ listening: false, reason: "noFirewallRule", firewall: "missing" });
     await render(setup());
     expect(calls("remote.pair.start")).toHaveLength(0);
-    expect(document.body.textContent).toContain("Koppeln geht, sobald die Netzwerkprüfung grün ist.");
+    // Not an empty surface and no "scan the code": the reason, and the way (here: the firewall rule itself).
+    const card = document.querySelector<HTMLElement>(".pair-blocked")!;
+    expect(card.textContent).toContain("Koppeln ist noch nicht möglich");
+    expect(card.textContent).toContain("Die Firewall-Freigabe fehlt.");
+    expect(document.body.textContent).not.toContain("scanne den Code");
+    expect(document.body.textContent).toContain("Verbinde ein Handy oder Tablet im selben WLAN mit diesem PC.");
+    expect(next().textContent).toBe("Später koppeln");
+    answers["remote.firewall"] = status();
+    answers["remote.pair.start"] = status({ pairing: pairing() });
+    await click(getByRole("button", "Freigeben", card));
+    expect(calls("remote.firewall")).toEqual([{ action: "add" }]);
+    // The PC is reachable now: the code appears and the lead says what to do with it.
+    expect(document.querySelector(".pair-blocked")).toBeNull();
+    expect(getByRole("img", "QR-Code zum Koppeln")).toBeTruthy();
+    expect(document.body.textContent).toContain("scanne den Code");
+  });
+
+  it("any other reason leads back to the network check", async () => {
+    setDeck("pair", [primary], { usage: "devices" });
+    answers["remote.status"] = status({ listening: false, reason: "publicProfile", category: "public", firewall: "ok" });
+    await render(setup());
+    const card = document.querySelector<HTMLElement>(".pair-blocked")!;
+    expect(card.textContent).toContain("Wartet auf ein privates Netzwerk.");
+    expect(queryByRole("button", "Freigeben", card)).toBeNull();
+    await click(getByRole("button", "Zur Netzwerkprüfung", card));
+    expect(onboarding()?.step).toBe("network");
   });
 });
 
@@ -313,7 +350,7 @@ describe("finishing", () => {
     await pairThen("summary", device(), { usage: "devices", devicePreset: "media" });
     answers["remote.device.set"] = status();
     expect(document.querySelector('input[aria-label="Mit Windows starten (unsichtbar im Infobereich)"]')).not.toBeNull();
-    expect(document.body.textContent).toContain("Handy oder Tablet");
+    expect(document.body.textContent).toContain("Handy & Tablet");
     expect(document.body.textContent).toContain("Testgerät");
     vi.useFakeTimers();
     await click(getByRole("button", "Dashboard starten"));
