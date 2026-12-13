@@ -117,6 +117,12 @@ describe("USB assistant", () => {
     await click(launch());
     await click(launch());
     expect(calls("remote.device.set").slice(2)).toEqual([{ id: "dev-usb-0001", tier: "launch" }, { id: "dev-usb-0001", tier: "control" }]);
+    // Changed elsewhere afterwards (device centre: "Nur ansehen", then "Programme starten"): off returns to "Nur ansehen",
+    // never to the "Steuern" restored before.
+    await hostSends({ ...current, devices: [phone({ tier: "view" })] });
+    await hostSends({ ...current, devices: [phone({ tier: "launch" })] });
+    await click(launch());
+    expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-usb-0001", tier: "view" });
     // Switched on elsewhere (the level before is not known here): "Nur ansehen".
     await hostSends({ ...current, devices: [phone({ id: "dev-usb-0002", tier: "launch" })] });
     await click(launch());
@@ -152,11 +158,12 @@ describe("USB assistant", () => {
   });
 
   it("moves on by itself: tool, cable, allow, opened on the phone (once), done with the launch tier", async () => {
-    current = status({ adb: "missing", source: null, download: { state: "running", done: 3_500_000, total: 7_000_000, error: null } });
+    current = status({ adb: "missing", source: null, download: { state: "running", done: 3_100_000, total: 8_188_601, error: null } });
     await open();
     expect(states()).toEqual(["active", "todo", "todo", "todo", "todo"]);
-    expect(step("Android-Werkzeug (adb)").textContent).toContain("Wird von Google geladen … 3.5 von 7.0 MB");
-    expect(getByRole("progressbar", "Android-Werkzeug wird geladen").getAttribute("aria-valuenow")).toBe("50");
+    // Numbers in the interface's language: a decimal comma in German.
+    expect(step("Android-Werkzeug (adb)").textContent).toContain("Wird von Google geladen … 3,1 von 8,2 MB");
+    expect(getByRole("progressbar", "Android-Werkzeug wird geladen").getAttribute("aria-valuenow")).toBe("38");
 
     await hostSends(status({ adb: "ok", source: "emberdeck", download: { state: "done", done: 0, total: 0, error: null } }));
     expect(states()).toEqual(["done", "active", "todo", "todo", "todo"]);

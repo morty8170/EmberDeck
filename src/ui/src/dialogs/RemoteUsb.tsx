@@ -13,7 +13,7 @@ import { Check, Circle, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbStatus } from "../commands";
 import { notListeningReason } from "../devices/statusLine";
-import { msg, t } from "../i18n";
+import { locale, msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
 import { Toggle } from "./controls";
 
@@ -56,6 +56,9 @@ const vendors = [
   [msg("Xiaomi / Redmi"), msg("Einstellungen → Über das Telefon → siebenmal auf „OS-Version“ (älter: „MIUI-Version“) tippen. Dann Weitere Einstellungen → Entwickleroptionen → „USB-Debugging“.")],
   [msg("Andere"), msg("Einstellungen → Über das Telefon → siebenmal auf „Build-Nummer“ tippen. Die Entwickleroptionen stehen danach meist unter „System“.")],
 ] as const;
+
+/** Bytes as megabytes with one decimal, in the interface's language ("3,1" in German, "3.1" in English). */
+const megabytes = (bytes: number) => (bytes / 1e6).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** The USB line: what is true now (the switch shows the wish). "Bereit" only once adb is there as well. */
 function usbLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: string } {
@@ -120,12 +123,15 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     windowState.current.opened = true;
     void run("remote.usb.open", { serial }).then((next) => { setOpening(false); take(next); });
   };
-  // "Programme starten" switched off again returns to the level the device had before (never quietly more rights);
-  // unknown (switched on elsewhere): "Nur ansehen".
+  // "Programme starten" switched off again returns to the level the device had before (never quietly more rights): the
+  // last level below "launch" seen here, so a change made elsewhere (the device centre) counts too; once restored it is
+  // forgotten. Unknown (switched on elsewhere before this was open): "Nur ansehen".
   const tierBefore = useRef(new Map<string, RemoteTierName>());
+  useLayoutEffect(() => { if (done && done.tier !== "launch") tierBefore.current.set(done.id, done.tier); });
   const setLaunch = (device: RemoteDeviceInfo, on: boolean) => {
     if (on && device.tier !== "launch") tierBefore.current.set(device.id, device.tier);
     const tier: RemoteTierName = on ? "launch" : tierBefore.current.get(device.id) ?? "view";
+    if (!on) tierBefore.current.delete(device.id);
     void run("remote.device.set", { id: device.id, tier }).then(take);
   };
   useEffect(() => {
@@ -167,7 +173,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
               <span style={{ width: `${download.total ? (download.done / download.total) * 100 : 0}%` }} />
             </div>
             <p className="muted">{download.total
-              ? t("Wird von Google geladen … {done} von {total} MB", { done: (download.done / 1e6).toFixed(1), total: (download.total / 1e6).toFixed(1) })
+              ? t("Wird von Google geladen … {done} von {total} MB", { done: megabytes(download.done), total: megabytes(download.total) })
               : t("Verbinde mit Google …")}</p>
             <button className="secondary-button" onClick={() => void run("remote.adb.cancel").then(take)}>{t("Abbrechen")}</button>
           </div>
