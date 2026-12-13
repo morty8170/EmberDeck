@@ -29,7 +29,7 @@ public sealed class ReleaseChecksTests
     [InlineData("1.25.0", "")]
     public void A_version_shows_the_newest_tour_of_its_minor_version(string version, string expected)
     {
-        var found = Run($"Find-TourForVersion @('0.24.0', '0.25.0', '0.25.1', '0.25.3') '{version}'");
+        var found = RunOrNull($"Find-TourForVersion @('0.24.0', '0.25.0', '0.25.1', '0.25.3') '{version}'");
         Assert.Equal(expected, found?.GetValue<string>() ?? "");
     }
 
@@ -83,7 +83,9 @@ public sealed class ReleaseChecksTests
         Assert.Contains(".no-tour.txt", script);
     }
 
-    private static JsonNode? Run(string expression)
+    private static JsonNode Run(string expression) => RunOrNull(expression) ?? throw new Xunit.Sdk.XunitException($"no result: {expression}");
+
+    private static JsonNode? RunOrNull(string expression)
     {
         var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
