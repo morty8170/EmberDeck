@@ -1,0 +1,75 @@
+// What the layout editor works on: the pages of one layout, how a change to them is written, and the raster and gap they
+// are shown in. On the PC that is the panel (its Start pages, or the pages of the view shown); for a phone or tablet it
+// is the own pages of one device layout (deviceLayouts.ts). The editor session, the widget library, the widget
+// settings and the page buttons only use a target, so the same parts can edit either. Pure functions without the host;
+// a target is built anew on every render from the profile shown, its `write` always works on the newest profile.
+import { createContext } from "react";
+import { resolveDeviceLayout } from "./deviceLayouts";
+import type { Raster } from "./layoutEdit";
+import type { Mode, Page, Profile, Widget } from "./types";
+
+/** Changes the profile: DeckActions.update (a copy of the newest profile, checked, an undo step in the editor). Spelled
+ * out here so this file and layoutEdit.ts stay free of DeckContext and the host bridge. */
+export type ProfileUpdate = (change: (p: Profile) => void, options?: { history?: boolean }) => void;
+
+export interface LayoutTarget {
+  /** The pages shown, as the profile has them now. */
+  pages: Page[];
+  /** Writes new pages: `change` gets the newest pages and returns the pages to keep. */
+  write(change: (pages: Page[]) => Page[]): void;
+  /** Columns, rows and orientation of the target (the panel: the window; a device: its size). */
+  raster: Raster;
+  gap: number;
+  /** "Panel" or the name of the device layout. */
+  label: string;
+}
+
+/** The panel: the Start pages (or the pages of another view, which the editor used before), written as before. */
+export function panelTarget(profile: Profile, update: ProfileUpdate, raster: Raster, gap: number, mode: Mode = "standard"): LayoutTarget {
+  return {
+    pages: profile.layouts[mode],
+    write: (change) => update((p) => { p.layouts[mode] = change(p.layouts[mode]); }),
+    raster,
+    gap,
+    label: "Panel",
+  };
+}
+
+/**
+ * One device layout: its own pages when it is custom. An automatic layout shows the Start dashboard (without its hidden
+ * widgets) and refuses to be written; it becomes editable only after "Anpassen" made it custom. A layout that is gone
+ * shows nothing and refuses as well. A write that arrives after the layout became automatic again changes nothing.
+ */
+export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: string, raster: Raster, gap: number): LayoutTarget {
+  const layout = profile.deviceLayouts?.find((l) => l.id === layoutId);
+  return {
+    pages: layout ? resolveDeviceLayout(profile, layout) : [],
+    write: (change) => {
+      if (!layout) throw new Error(`Device layout ${layoutId} does not exist.`);
+      if (layout.mode !== "custom") throw new Error(`Device layout ${layoutId} is automatic: customise it before editing.`);
+      update((p) => {
+        const own = p.deviceLayouts?.find((l) => l.id === layoutId);
+        if (own?.mode === "custom") own.pages = change(own.pages ?? []);
+      });
+    },
+    raster,
+    gap,
+    label: layout?.name ?? "",
+  };
+}
+
+/** A change for `write`: one page replaced by `change(page)`, the others kept (nothing happens if the page is gone). */
+export const changePage = (pageId: string, change: (page: Page) => Page) => (pages: Page[]): Page[] =>
+  pages.map((page) => page.id === pageId ? change(page) : page);
+
+/** The pages with one widget's configuration changed by `change`, on a copy (the given pages stay as they are). */
+export function withWidgetConfig(pages: Page[], widgetId: string, change: (config: Widget["config"]) => void): Page[] {
+  const next = structuredClone(pages);
+  for (const page of next) for (const widget of page.widgets) if (widget.id === widgetId) change(widget.config);
+  return next;
+}
+
+/** The target the widgets shown belong to, for changes a widget makes to its own configuration (useWidgetEdit). None
+ * on the panel: there a widget's change reaches it wherever it is. A provider keeps its value stable while the pages do,
+ * since every widget reading it renders again when it changes. */
+export const LayoutTargetContext = createContext<LayoutTarget | null>(null);
