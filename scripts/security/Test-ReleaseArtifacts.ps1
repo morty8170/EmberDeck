@@ -1,5 +1,6 @@
-﻿# Checks what a release actually ships: an explicit allowlist of files in the program folder (no exclusion list),
-# no debug symbols or source maps, no local build paths or personal identifiers in any file (binaries included),
+﻿# Checks what a release actually ships: an explicit allowlist of files in the program folder (no exclusion list), the
+# files both pages need (panel, phone and tablet page), no Debug-only switch in the program, no debug symbols or
+# source maps, no local build paths or personal identifiers in any file (binaries included),
 # no secrets (gitleaks + TruffleHog over the unpacked program and the release folder), and checksums that match.
 # Exit code 1 on any violation. Called by scripts/Build.ps1 -Installer and by Invoke-SecurityAudit.ps1 -Mode Release.
 param(
@@ -55,6 +56,21 @@ try {
     )
     $files = Get-ChildItem $pub -Recurse -File | ForEach-Object { $_.FullName.Substring($pub.Length + 1).Replace('\', '/') }
     foreach ($f in $files) { if (-not ($allowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Programmordner: $f") } }
+    # 1a. Both pages ship complete: the panel and the phone page with their entry scripts, the phone page's manifest and
+    #     icons, and the licences of ASP.NET Core (Kestrel, the local server), which ships in the same folder.
+    $required = '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/remote\.html$', '^wwwroot/assets/remote-[A-Za-z0-9_-]{8}\.js$',
+        '^wwwroot/manifest\.webmanifest$', '^wwwroot/icons/icon-192\.png$', '^wwwroot/icons/icon-512\.png$', '^wwwroot/icons/icon-maskable-512\.png$',
+        '^wwwroot/icons/apple-touch-icon-180\.png$', '^licenses/AspNetCore-MIT\.txt$', '^licenses/AspNetCore-THIRD-PARTY-NOTICES\.txt$'
+    foreach ($r in $required) { if (-not ($files | Where-Object { $_ -match $r })) { $problems.Add("Pflichtdatei fehlt im Programmordner: $($r.Trim('^', '$').Replace('\', ''))") } }
+    # 1b. Debug-only switches never reach a release build (Test-BuildPolicy.ps1 checks the sources): the program's
+    #     own code holds none of their names (.NET keeps string literals as UTF-16).
+    $program = Join-Path $pub 'EmberDeck.dll'
+    if (Test-Path -LiteralPath $program) {
+        # A string may start at an even or an odd offset of the file: both readings.
+        $bytes = [IO.File]::ReadAllBytes($program)
+        $code = [Text.Encoding]::Unicode.GetString($bytes) + "`n" + [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
+        foreach ($switch in '--inspect-ui=', '--fps-service', '--remote-loopback-test') { if ($code.Contains($switch)) { $problems.Add("Debug-Schalter im Release-Programm: $switch") } }
+    } else { $problems.Add('EmberDeck.dll fehlt im Programmordner') }
     foreach ($f in $files | Where-Object { $_ -match '\.(pdb|map|xml|config|log|env|bak|tmp)$' }) { $problems.Add("Debug-/Nebendatei im Release: $f") }
     $js = Get-ChildItem (Join-Path $pub 'wwwroot/assets') -Filter *.js
     foreach ($j in $js) { if ((Get-Content $j.FullName -Raw) -match 'sourceMappingURL') { $problems.Add("Source-Map-Verweis im UI-Bundle: $($j.Name)") } }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using EmberDeck.Services.Remote;
 
 namespace EmberDeck.Services.Report;
 
@@ -79,6 +80,7 @@ internal static partial class ReportText
         if (steps.Length > 0) body.Add(new Line($"{w.T("Schritte", "Steps")}: {steps}", User: true));
         if (expected.Length == 0 && steps.Length == 0) body.Add(new Line(w.T("(keine weiteren Angaben)", "(nothing else given)")));
         Section(w.T("== Systemfakten ==", "== System facts =="), () => SystemLines(facts, w));
+        Section(w.T("== Handy & Tablet ==", "== Phone & tablet =="), () => RemoteLines(facts, w));
         Section(w.T("== Prüfungen ==", "== Checks =="), () => CheckLines(facts, w));
         body.Add(new Line(""));
         body.Add(new Line(w.T("== Fehlerübersicht (24 h) ==", "== Errors (24 h) ==")));
@@ -280,6 +282,36 @@ internal static partial class ReportText
             var total = (At(layout, "widgets") as JsonObject ?? []).Sum(kv => Num(kv.Value) ?? 0);
             yield return $"Layout {Token(mode)}: {N(Num(At(layout, "pages")))} {w.T("Seiten", "pages")}, {N(total)} Widgets{(kinds.Length > 0 ? " (" + string.Join(", ", kinds) + ")" : "")}";
         }
+    }
+
+    /// <summary>"Handy &amp; Tablet" (facts.remote, RemoteDiagnostics): each text only as one of its known words ("?" for
+    /// anything else), counts as numbers; other keys of the facts never appear.</summary>
+    private static IEnumerable<string> RemoteLines(JsonObject facts, Words w)
+    {
+        if (At(facts, "remote") is not JsonObject remote)
+        {
+            yield return $"{w.T("Handy & Tablet", "Phone & tablet")}: {w.Missing("remote")}";
+            yield break;
+        }
+        static string Word(JsonNode? node, IEnumerable<string> known) => Str(node) is not { } text ? "-" : text == "other" || known.Contains(text) ? text : "?";
+        yield return $"{w.T("Nutzung", "Usage")}: {Word(At(remote, "usage"), RemoteDiagnostics.Usages)} | {w.T("an", "on")}: {w.YesNo(Bool(At(remote, "enabled")))} | "
+            + $"{w.T("Bindung", "Binding")}: {Word(At(remote, "bindKind"), RemoteDiagnostics.BindKinds)} | {w.T("lauscht", "listening")}: {w.YesNo(Bool(At(remote, "listening")))} | "
+            + $"{w.T("Grund", "Reason")}: {Word(At(remote, "reason"), RemoteDiagnostics.Reasons)}";
+        yield return $"{w.T("Firewall-Regel", "Firewall rule")}: {Word(At(remote, "firewallRule"), RemoteDiagnostics.FirewallStates)} | "
+            + $"{w.T("Netzwerk", "Network")}: {Word(At(remote, "networkCategory"), RemoteDiagnostics.Categories)} | {w.T("Adresse gewechselt", "Address changed")}: {w.YesNo(Bool(At(remote, "addressChanged")))}";
+        var usb = At(remote, "usb");
+        yield return $"USB: {w.T("an", "on")} {w.YesNo(Bool(At(usb, "enabled")))}, {w.T("lauscht", "listening")} {w.YesNo(Bool(At(usb, "listening")))}, "
+            + $"{w.T("Grund", "reason")} {Word(At(usb, "reason"), RemoteDiagnostics.Reasons)}, adb {Word(At(usb, "adb"), RemoteDiagnostics.AdbStates)} ({Word(At(usb, "source"), RemoteDiagnostics.AdbSources)}), "
+            + $"{w.T("Weiterleitung", "forwarding")} {w.YesNo(Bool(At(usb, "reverse")))}";
+        var usbDevices = At(usb, "devices");
+        var other = Num(At(usbDevices, "other"));
+        yield return $"{w.T("USB-Geräte", "USB devices")}: {string.Join(", ", RemoteDiagnostics.UsbDeviceStates.Select(s => $"{s} {N(Num(At(usbDevices, s)))}"))}{(other > 0 ? $", other {N(other)}" : "")}";
+        var devices = At(remote, "devices");
+        yield return $"{w.T("Geräte", "Devices")}: {N(Num(At(devices, "total")))} ({string.Join(", ", RemoteDiagnostics.Tiers.Select(t => $"{t} {N(Num(At(devices, t)))}"))})";
+        var connected = At(remote, "connected");
+        yield return $"{w.T("Verbunden", "Connected")}: {N(Num(At(connected, "total")))} ({w.T("sicher", "secure")} {N(Num(At(connected, "secure")))}, {w.T("unsicher", "insecure")} {N(Num(At(connected, "insecure")))})";
+        var layouts = At(remote, "layouts");
+        yield return $"{w.T("Geräte-Layouts", "Device layouts")}: {w.T("automatisch", "automatic")} {N(Num(At(layouts, "auto")))}, {w.T("eigen", "custom")} {N(Num(At(layouts, "custom")))}";
     }
 
     private static IEnumerable<string> CheckLines(JsonObject facts, Words w)

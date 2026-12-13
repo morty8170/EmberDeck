@@ -198,37 +198,15 @@ if ($level -ge 1) {
     }
     Add-Result 'Workflow-Richtlinie (Rechte, SHA-Pins, kein pull_request_target)' (-not $policy) ($policy -join '; ') (Lap)
 
-    # Build and runtime security policy (cheap invariants that must not regress).
-    $build = @()
-    if ((Get-Content Directory.Build.props -Raw) -notmatch '<DebugType>none</DebugType>') { $build += 'Release ohne DebugType none (Build-Pfade/PDB im Release)' }
-    if ((Get-Content src/ui/index.html -Raw) -notmatch "script-src 'self'") { $build += 'CSP ohne script-src self' }
-    # MainWindow is one partial class over MainWindow.xaml.cs and MainWindow.*.cs (bridge, WebView …): read all parts.
-    $mw = (Get-ChildItem src/EmberDeck -Filter 'MainWindow.*.cs' | Sort-Object Name | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-    # The predicates live in UiSecurity (unit-tested); the host must use them, and they must keep the exact origin.
-    $uiSecurity = Get-Content src/EmberDeck/Services/UiSecurity.cs -Raw
-    if ($mw -notmatch 'if \(!UiSecurity\.IsTrustedSource\(e\.Source\)' -or $uiSecurity -notmatch 'DashboardOrigin = "https://emberdeck\.local/";' -or $uiSecurity -notmatch 'IsTrustedSource\(string\? source\) => source != null && source\.StartsWith\(DashboardOrigin, StringComparison\.Ordinal\)') { $build += 'Herkunftsprüfung der Host-Nachrichten fehlt' }
-    # With the message, the command dispatcher checks origin and size again before parsing it (BridgeDispatcher.Admit, unit-tested).
-    $bridge = Get-Content src/EmberDeck/Services/BridgeDispatcher.cs -Raw
-    if ($mw -notmatch '_bridge\.ReceiveAsync\(e\.Source, e\.WebMessageAsJson\)' -or $bridge -notmatch '!UiSecurity\.IsTrustedSource\(source\) \? Admission\.Ignore' -or $bridge -notmatch 'raw\.Length > WebMessageLimit\.MaxLength \? Admission\.TooLarge' -or $bridge -notmatch 'switch \(Admit\(source, raw\)\)') { $build += 'Herkunfts-/Größenprüfung im Befehlsverteiler fehlt' }
-    if ($mw -notmatch 'UiSecurity\.IsAllowedNavigation\(e\.Uri\)' -or $mw -notmatch 'UiSecurity\.IsAllowedFrame\(e\.Uri\)') { $build += 'Navigationsprüfung der Oberfläche fehlt' }
-    # The device center's preview frame (remote.html#preview) is of the dashboard's own origin: the frame rule keeps its
-    # exact path (and is the only addition to the wallpaper frames), the dispatcher ignores it before the origin check, and
-    # the CSP frames nothing else of that origin.
-    if ($uiSecurity -notmatch 'IsAllowedFrame\(string\? uri\) => uri != null && \(BackgroundService\.IsWallpaperFrame\(uri\) \|\| IsPreviewFrame\(uri\)\);' -or $uiSecurity -notmatch 'PreviewPage = "https://emberdeck\.local/remote\.html";' -or $uiSecurity -notmatch 'IsPreviewFrame\(string\? uri\) => uri != null && \(uri == PreviewPage \|\| uri\.StartsWith\(PreviewPage \+ "#", StringComparison\.Ordinal\)\);' -or $bridge -notmatch 'UiSecurity\.IsPreviewFrame\(source\) \? Admission\.Ignore\s*:\s*!UiSecurity\.IsTrustedSource\(source\) \? Admission\.Ignore') { $build += 'Vorschau-Frame nicht eng begrenzt oder nicht ignoriert' }
-    $frameSources = @(([regex]::Match((Get-Content src/ui/index.html -Raw), 'frame-src ([^;"]*)').Groups[1].Value -split '\s+') | Where-Object { $_ })
-    if (-not $frameSources.Count -or @($frameSources | Where-Object { $_ -cnotin @('https://wallpaper.emberdeck.local', 'https://myprojects.emberdeck.local', 'https://emberdeck.local/remote.html') }).Count) { $build += 'CSP frame-src erlaubt mehr als Web-Hintergründe und Vorschau' }
-    if ($mw -notmatch '(?s)#else\s+string\? debugArg = null;.*?UiSecurity\.ClearWebViewOverrides\(\).*?#endif') { $build += 'WEBVIEW2_*-Variablen im Release nicht entfernt' }
-    if ($mw -match 'AreDevToolsEnabled\s*=\s*true') { $build += 'DevTools immer an' }
-    if ($mw -notmatch '--remote-debugging-address=127\.0\.0\.1') { $build += 'Remote-Debugging nicht auf 127.0.0.1 begrenzt' }
-    if ($mw -notmatch '(?s)#if DEBUG\s+//[^\r\n]*\r?\n(\s*//[^\r\n]*\r?\n)*\s*var debugArg') { $build += '--inspect-ui nicht auf Debug-Builds beschränkt' }
-    if ((Get-Content src/EmberDeck/App.xaml.cs -Raw) -notmatch '(?s)#if DEBUG(?:(?!#endif).)*Diagnostics\.RunAsync') { $build += '--self-test nicht auf Debug-Builds beschränkt' }
-    # Tripwires for regressions (not a proof): cheap patterns over host and setup code.
-    $hostCode = (Get-ChildItem src/EmberDeck, src/EmberDeck.Setup -Recurse -Filter *.cs | Where-Object FullName -notmatch '\\(bin|obj)\\' | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-    if ($hostCode -match 'HostResourceAccessKind\.Allow\b') { $build += 'Virtueller Host mit Allow (fremde Ursprünge dürfen lesen)' }
-    if ($hostCode -match '(ProcessStartInfo\(|Process\.Start\(|FileName\s*=)\s*"(powershell|pwsh|cmd|explorer|notepad|shutdown|rundll32|reg|sc)(\.exe)?"' -or $hostCode -match '"powershell\.exe -') { $build += 'Systemprogramm ohne vollen Pfad gestartet' }
-    if ((Get-Content src/EmberDeck/Agents/ClaudeAdapter.cs -Raw) -notmatch '"--setting-sources", "user", "--strict-mcp-config"') { $build += 'Headless-Claude lädt Projekt-Hooks/MCP' }
-    if ((Get-Content scripts/Configure-Claude.ps1 -Raw) -notmatch "WindowsPowerShell\\v1\.0\\powershell\.exe") { $build += 'Claude-Hooks ohne absoluten PowerShell-Pfad' }
-    Add-Result 'Build-/Laufzeit-Richtlinie' (-not $build) ($build -join '; ') (Lap)
+    # Build and runtime security policy (cheap invariants that must not regress, Test-BuildPolicy.ps1: origin and frame
+    # checks, CSP, Debug-only switches, system programs by full path, the phone and tablet server). A policy script that
+    # cannot run is a failure, never a pass.
+    $build = try { @(& (Join-Path $PSScriptRoot 'Test-BuildPolicy.ps1') -Root $root) } catch {
+        $e = $_.Exception.GetBaseException()
+        # The type and, for a missing file, its name only (a full path would name the user's folder).
+        @("Richtlinienprüfung abgebrochen: $($e.GetType().Name)$(if ($e -is [IO.FileNotFoundException] -and $e.FileName) { ' ' + (Split-Path $e.FileName -Leaf) })")
+    }
+    Add-Result 'Build-/Laufzeit-Richtlinie' (-not $build.Count) ($build -join '; ') (Lap)
 
     # ---------- results of the background checks ----------
     if ($jobs['gitleaks-history']) {
