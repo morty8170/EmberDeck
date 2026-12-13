@@ -2030,6 +2030,6 @@ export const en: Record<string, string> = {
   ...enAgents,
   // "Problem melden": the guided report (0.27).
   ...enReport,
-  // Phone and tablet display: device layouts and the remote interface.
+  // Phone and tablet display: device layouts, the remote interface, the device center and its preview.
   ...enRemote,
 };

@@ -3,4 +3,5 @@
 ^scripts/security/	user-path	Scanner sources contain the user-path pattern and placeholders.
 ^\.github/	email	Workflow comments only reference documentation.
 ^tests/EmberDeck\.Tests/SafetyTests\.cs$	email	Artificial user:password URL proves that unsafe Home Assistant URLs are rejected.
+^tests/EmberDeck\.Tests/UiSecurityTests\.cs$	email	Artificial userinfo URL (x@ before the dashboard host) proves that the preview frame rule rejects it.
 /licenses/[^/]+\.txt$	email	Third-party licence texts name their authors (required attribution).

@@ -87,6 +87,9 @@ export type DiscordVoiceAction = "join" | "leave" | "mute" | "deafen";
 export type SpotifyPart = "player" | "queue" | "playlists" | "liked" | "recent" | "devices" | "search";
 /** The finer Home Assistant controls the host knows (HomeAssistantControls.ControlCall). */
 export type HaFineAction = "brightness" | "colorTemp" | "percentage" | "open" | "close" | "stop" | "position" | "temperature" | "hvacMode" | "playPause" | "next" | "previous" | "volume";
+/** Whose lease a lease command ("demand.set", "audio.spectrum", "network.ping", "ha.watch") is: missing = the panel's;
+ * "preview" = the device center's preview frame, forwarded by the panel (preview/previewHost.ts, Holders in the host). */
+type LeaseHolder = { holder?: "preview" };
 
 export type Commands = {
   // ---- start, profile and backups ----
@@ -164,10 +167,10 @@ export type Commands = {
   "audio.profile": { args: Pick<AudioProfile, "name" | "output" | "input" | "devices" | "apps">; result: AudioProfileResult };
   /** `position` (seconds) only with "seek". */
   "media.control": { args: { action: MediaAction; position?: number }; result: boolean };
-  "audio.spectrum": { args: { enabled: boolean }; result: true };
+  "audio.spectrum": { args: { enabled: boolean } & LeaseHolder; result: true };
   /** null: the player Windows picks again. */
   "media.source": { args: { source: string | null }; result: boolean };
-  "network.ping": { args: { enabled: boolean }; result: true };
+  "network.ping": { args: { enabled: boolean } & LeaseHolder; result: true };
   "weather.search": { args: { name: string }; result: Place[] };
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
@@ -201,7 +204,7 @@ export type Commands = {
   /** A finer control (HaFineControl); the host checks the entity's domain and features. */
   "ha.call": { args: { entity: string; action: HaFineAction; value?: number | string }; result: true };
   "ha.events": { args: { days?: number }; result: CalendarResult };
-  "ha.watch": { args: { entities: string[] }; result: true };
+  "ha.watch": { args: { entities: string[] } & LeaseHolder; result: true };
   "ha.controls": { args: None; result: HaControl[] };
   // ---- displays and system ----
   "display.apply": { args: { id: string; fullscreen: boolean }; result: true };
@@ -258,7 +261,7 @@ export type Commands = {
   "security.check": { args: None; result: SecurityReport };
   "security.open": { args: None; result: { opened: boolean } };
   /** A topic the interface shows right now (a lease, renewed while shown). */
-  "demand.set": { args: { topic: DemandTopic; enabled: boolean }; result: true };
+  "demand.set": { args: { topic: DemandTopic; enabled: boolean } & LeaseHolder; result: true };
   "power.plans": { args: None; result: PowerPlanState };
   "power.setPlan": { args: { id: string }; result: PowerPlanState };
   // ---- picture frame and sleep timer ----

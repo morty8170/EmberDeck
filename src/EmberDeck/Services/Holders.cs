@@ -12,4 +12,15 @@ public static class Holders
     public const string Preview = "preview";
     /// <summary>A phone or tablet session.</summary>
     public static string Remote(string sessionId) => "remote:" + sessionId;
+
+    /// <summary>The holder a lease request from the PC's own interface names ("holder"): none is the panel, "preview" the
+    /// device center's preview frame (the panel forwards its requests). Anything else is refused, never taken as the
+    /// panel: a wrong holder must not replace or end the panel's leases, and a phone's ("remote:…") cannot be claimed
+    /// through the WebView bridge.</summary>
+    public static string FromInterface(string? requested) => requested switch
+    {
+        null => Panel,
+        Preview => Preview,
+        _ => throw Arg.Invalid("holder"),
+    };
 }

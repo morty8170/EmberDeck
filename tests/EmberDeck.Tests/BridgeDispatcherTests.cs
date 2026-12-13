@@ -59,6 +59,26 @@ public sealed class BridgeDispatcherTests
         Assert.Equal(0, _runs);
     }
 
+    [Theory]
+    [InlineData("https://emberdeck.local/remote.html")]
+    [InlineData("https://emberdeck.local/remote.html#preview")]
+    public async Task Admit_ignores_preview_source(string source)
+    {
+        // The preview frame in the device center is a page of the dashboard's own origin, so the origin check alone
+        // would let it through. It gets its data from the panel window and never talks to the host itself: ignored
+        // without an answer, also when oversized.
+        Assert.True(UiSecurity.IsTrustedSource(source));
+        Assert.Equal(BridgeDispatcher.Admission.Ignore, BridgeDispatcher.Admit(source, Message("test.echo")));
+        Assert.Equal(BridgeDispatcher.Admission.Ignore, BridgeDispatcher.Admit(source, Message("test.echo", "\"" + new string('a', WebMessageLimit.MaxLength) + "\"")));
+        var bridge = Dispatcher();
+        await bridge.ReceiveAsync(source, Message("test.echo"));
+        Assert.Empty(_answers);
+        Assert.Equal(0, _runs);
+        // The panel itself still talks to the host.
+        await bridge.ReceiveAsync(Dashboard, Message("test.echo"));
+        Assert.Equal([$"{Id}|hi|"], Answers());
+    }
+
     [Fact]
     public async Task An_oversized_message_from_the_dashboard_is_answered_without_being_read()
     {
