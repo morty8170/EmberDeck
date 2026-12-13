@@ -1,0 +1,556 @@
+using System.Collections.Frozen;
+using System.Text.RegularExpressions;
+
+namespace EmberDeck.Services.Remote;
+
+/// <summary>
+/// The cleaned picture of the state and the profile a phone or tablet gets (E11, E12, E17, E18). Built anew from
+/// <see cref="RemoteFieldPolicy"/>: only allowlisted keys, and within them only known fields of the expected kind (a
+/// new field the host adds to an object stays on the PC as well). Windows ids become <see cref="RemoteHandles"/>, picture
+/// addresses the session's capability path, agents only status and counts, shortcuts only id, label, icon and group, and
+/// of the device layouts only the one assigned to the device. Never aliases the input (everything is copied). Pure: no
+/// WPF, no I/O.
+/// </summary>
+public static partial class RemoteProjection
+{
+    private sealed record Ctx(RemoteScopes Scopes, RemoteHandles Handles, string ImageBase)
+    {
+        public bool Has(RemoteScopes needed) => RemoteFieldPolicy.Granted(Scopes, needed);
+        public string Handle(string kind, string id) => Handles.Handle(kind, id);
+    }
+
+    /// <summary>The state a device may see: a full update (MainWindow.Poll).</summary>
+    /// <param name="imageBase">The session's picture path, e.g. "/m/&lt;cap&gt;" (no trailing slash).</param>
+    public static JsonObject Snapshot(JsonObject state, RemoteScopes scopes, RemoteHandles handles, string imageBase) =>
+        State(state, Context(scopes, handles, imageBase));
+
+    /// <summary>A push between two updates ("patch", only changed keys): the same rules; a key sent as null (cleared)
+    /// stays null when the device may have it. Nothing left = an empty object (send nothing).</summary>
+    public static JsonObject Patch(JsonObject patch, RemoteScopes scopes, RemoteHandles handles, string imageBase) =>
+        State(patch, Context(scopes, handles, imageBase));
+
+    /// <summary>The saved profile as a device may see it. Of profile.deviceLayouts only the layout whose id is
+    /// <paramref name="layoutId"/> (none when null or gone); widgets of every view and of that layout's pages with the same
+    /// field allowlist.</summary>
+    public static JsonObject Profile(JsonNode profile, RemoteScopes scopes, RemoteHandles handles, string imageBase, string? layoutId)
+    {
+        var ctx = Context(scopes, handles, imageBase);
+        var source = profile as JsonObject ?? throw new ArgumentException("The profile is not an object.", nameof(profile));
+        var output = new JsonObject { ["version"] = Scalar(source["version"]) ?? 1, ["layouts"] = Layouts(source["layouts"], ctx) };
+        if (layoutId != null && source["deviceLayouts"] is JsonArray layouts
+            && layouts.OfType<JsonObject>().FirstOrDefault(l => Str(l["id"]) == layoutId) is { } layout)
+            output["deviceLayouts"] = new JsonArray(DeviceLayout(layout, ctx));
+        output["shortcuts"] = Each(source["shortcuts"], s => Shortcut(s, ctx)) ?? [];
+        output["settings"] = Settings(source["settings"], ctx);
+        Scrub(output, ctx);
+        return output;
+    }
+
+    private static Ctx Context(RemoteScopes scopes, RemoteHandles handles, string imageBase)
+    {
+        ArgumentNullException.ThrowIfNull(handles);
+        if (imageBase is null || !ImageBasePattern().IsMatch(imageBase)) throw new ArgumentException("Invalid picture path.", nameof(imageBase));
+        return new Ctx(scopes, handles, imageBase);
+    }
+
+    /* ---------------- state ---------------- */
+
+    private static JsonObject State(JsonObject input, Ctx ctx)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var output = new JsonObject();
+        foreach (var (key, value) in input)
+        {
+            if (!RemoteFieldPolicy.SnapshotKeys.TryGetValue(key, out var needed) || !ctx.Has(needed) || !Projectors.TryGetValue(key, out var project)) continue;
+            output[key] = value is null ? null : project(value, ctx);
+        }
+        Scrub(output, ctx);
+        return output;
+    }
+
+    private static readonly FrozenDictionary<string, Func<JsonNode, Ctx, JsonNode?>> Projectors = new Dictionary<string, Func<JsonNode, Ctx, JsonNode?>>
+    {
+        ["time"] = (n, _) => Scalar(n),
+        ["sensors"] = (n, c) => Each(n, s => WithId(Pick(s, "name", "group", "kind", "unit", "value"), s, "id", RemoteHandles.Sensor, c)),
+        ["sensorError"] = (n, _) => Text(n),
+        ["sensorsAt"] = (n, _) => Scalar(n),
+        ["sensorsStale"] = (n, _) => Scalar(n),
+        ["cpuTemperatureIssue"] = (n, _) => Text(n),
+        ["hardwareNames"] = (n, _) => Pick(n, "cpu", "memory"),
+        ["network"] = (n, _) => Pick(n, "connected", "name", "wireless", "linkMbps", "downBytes", "upBytes", "pingRouter", "pingInternet", "lossPercent"),
+        ["storage"] = (n, _) => Storage(n),
+        ["batteries"] = Batteries,
+        ["powerPlan"] = PowerPlan,
+        ["audio"] = Audio,
+        ["audioError"] = (n, _) => Text(n),
+        ["media"] = Media,
+        ["mediaError"] = (n, _) => Text(n),
+        ["mediaLast"] = MediaLast,
+        ["sleepTimer"] = (n, _) => Pick(n, "active", "mode", "paused", "endsAt", "left", "total", "fade", "fading", "estimated"),
+        ["game"] = Game,
+        ["fps"] = (n, _) => Fps(n),
+        ["haStatus"] = (n, _) => Text(n) ?? "Home Assistant ist nicht erreichbar.",
+        ["haControls"] = HaControls,
+        ["codex"] = (n, _) => Agent(n),
+        ["claude"] = (n, _) => Agent(n),
+        ["discord"] = Discord,
+        ["discordSpeaking"] = (n, c) => Ids(n, RemoteHandles.DiscordUser, c),
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>State keys with a projection (the test compares them with <see cref="RemoteFieldPolicy.SnapshotKeys"/>).</summary>
+    internal static IEnumerable<string> ProjectedKeys => Projectors.Keys;
+
+    private static JsonObject? Storage(JsonNode node)
+    {
+        if (node is not JsonObject o) return null;
+        var storage = new JsonObject();
+        Put(storage, o, "drives", d => Each(d, drive => Pick(drive, "letter", "label", "format", "total", "free", "media", "model", "bus", "health", "temperature", "life", "read", "write", "ready")));
+        Put(storage, o, "at", Scalar);
+        Put(storage, o, "error", Text);
+        return storage;
+    }
+
+    private static JsonNode? Batteries(JsonNode node, Ctx ctx)
+    {
+        if (node is not JsonObject o) return null;
+        var batteries = new JsonObject();
+        Put(batteries, o, "devices", d => Each(d, device => WithId(Pick(device, "name", "type", "connection", "level", "charging", "connected", "source", "approximate"), device, "id", RemoteHandles.Battery, ctx)));
+        Put(batteries, o, "unsupported", u => Each(u, item => item is JsonObject ? new JsonObject { ["name"] = Str(item["name"]), ["reason"] = Text(item["reason"]) } : null));
+        Put(batteries, o, "at", Scalar);
+        Put(batteries, o, "error", Text);
+        Put(batteries, o, "failedProviders", f => Strings(f));
+        return batteries;
+    }
+
+    private static JsonNode? PowerPlan(JsonNode node, Ctx ctx)
+    {
+        if (node is not JsonObject o) return null;
+        var power = new JsonObject();
+        Put(power, o, "active", a => Str(a) is { } active ? ctx.Handle(RemoteHandles.PowerPlan, active) : null);
+        Put(power, o, "plans", p => Each(p, plan => WithId(Pick(plan, "name", "builtIn"), plan, "id", RemoteHandles.PowerPlan, ctx)));
+        Put(power, o, "error", Text);
+        return power;
+    }
+
+    private static JsonNode? Audio(JsonNode node, Ctx ctx)
+    {
+        if (node is not JsonObject o) return null;
+        var audio = new JsonObject();
+        Put(audio, o, "devices", list => Each(list, d => d is not JsonObject || Str(d["id"]) is null ? null
+            : WithId(Pick(d, "name", "flow", "volume", "mute", "active", "communications"), d, "id", RemoteHandles.AudioDevice, ctx)));
+        // The session id carries the program's full path; the process id is no business of the device.
+        Put(audio, o, "sessions", list => Each(list, s => s is not JsonObject || Str(s["id"]) is null ? null
+            : WithId(WithId(Pick(s, "name", "playing", "volume", "mute"), s, "id", RemoteHandles.AudioSession, ctx), s, "deviceId", RemoteHandles.AudioDevice, ctx)));
+        return audio;
+    }
+
+    private static JsonNode? Media(JsonNode node, Ctx ctx)
+    {
+        if (Pick(node, "available", "appName", "title", "artist", "album", "playing", "position", "positionAt", "duration", "shuffle", "repeat", "chosen") is not { } media) return null;
+        if (node["source"] is { } source) media["source"] = AppId(source);
+        if (node["cover"] is { } cover) media["cover"] = Image(Str(cover), ctx);
+        if (node["controls"] is { } controls) media["controls"] = Pick(controls, "play", "next", "previous", "seek", "shuffle", "repeat");
+        if (node["sessions"] is { } sessions) media["sessions"] = Strings(sessions, id => AppId(id));
+        return media;
+    }
+
+    private static JsonNode? MediaLast(JsonNode node, Ctx ctx)
+    {
+        if (Pick(node, "title", "artist", "album", "appName", "at") is not { } last) return null;
+        if (node["cover"] is { } cover) last["cover"] = Image(Str(cover), ctx);
+        if (node["source"] is { } source) last["source"] = AppId(source);
+        if (node["app"] is { } app) last["app"] = AppId(app);
+        return last;
+    }
+
+    private static JsonNode? Game(JsonNode node, Ctx ctx)
+    {
+        // Without "process": the program's file name or path.
+        if (Pick(node, "title", "source") is not { } game) return null;
+        game["id"] = AppId(node["id"]);
+        if (node["artwork"] is { } artwork) game["artwork"] = Image(Str(artwork), ctx);
+        return game;
+    }
+
+    private static JsonNode? Fps(JsonNode node)
+    {
+        if (Pick(node, "value", "low1", "low01", "frameTime", "source", "needsPermission") is not { } fps) return null;
+        if (node["frames"] is { } frames) fps["frames"] = Each(frames, f => f is JsonValue ? f.DeepClone() : null);
+        if (node["status"] is { } status) fps["status"] = Text(status);
+        return fps;
+    }
+
+    private static JsonNode? HaControls(JsonNode node, Ctx ctx) => Each(node, control =>
+    {
+        if (control is not JsonObject c || Str(c["id"]) is not { } id || !EntityPattern().IsMatch(id)) return null;
+        var domain = Str(c["domain"]);
+        if ((id.StartsWith("calendar.", StringComparison.Ordinal) || domain == "calendar") && !ctx.Has(RemoteScopes.Calendar)) return null;
+        var kept = new JsonObject { ["id"] = id, ["domain"] = domain, ["state"] = Str(c["state"]), ["name"] = Str(c["name"]) };
+        if (c["attributes"] is JsonObject attributes)
+        {
+            var allowed = new JsonObject();
+            foreach (var (key, value) in attributes)
+                if (RemoteFieldPolicy.HaAttributeKeys.Contains(key) && (value is JsonValue || value is JsonArray array && array.All(v => v is JsonValue)))
+                    allowed[key] = value?.DeepClone();
+            kept["attributes"] = allowed;
+        }
+        return kept;
+    });
+
+    /// <summary>An agent as status and counts only: no titles, prompts, folders, output, plans, models or accounts.</summary>
+    private static JsonNode? Agent(JsonNode node)
+    {
+        if (node is not JsonObject o) return null;
+        var sessions = (o["sessions"] as JsonArray ?? []).OfType<JsonObject>().Select(s => Str(s["status"])).ToList();
+        var agent = new JsonObject { ["status"] = Text(o["status"]) ?? "Nicht verbunden" };
+        Put(agent, o, "installed", Scalar);
+        agent["sessionCount"] = sessions.Count;
+        agent["activeCount"] = sessions.Count(s => s is "starting" or "running" or "waiting");
+        agent["waitingCount"] = sessions.Count(s => s is "waiting");
+        return agent;
+    }
+
+    private static JsonNode? Discord(JsonNode node, Ctx ctx)
+    {
+        if (node is not JsonObject o) return null;
+        // Without the text channels (never to a device), the community check, guild ids and avatar hashes.
+        var discord = new JsonObject();
+        Put(discord, o, "ready", Scalar);
+        Put(discord, o, "message", Text);
+        Put(discord, o, "user", u => u is JsonObject user ? DiscordUser(user, ctx) : null);
+        Put(discord, o, "voice", v =>
+        {
+            if (v is not JsonObject voice) return null;
+            var channel = new JsonObject();
+            Put(channel, voice, "id", id => Str(id) is { } text ? ctx.Handle(RemoteHandles.DiscordChannel, text) : null);
+            Put(channel, voice, "name", n => Str(n));
+            Put(channel, voice, "voice_states", list => Each(list, member =>
+            {
+                if (member is not JsonObject m) return null;
+                var kept = new JsonObject();
+                Put(kept, m, "nick", n => Str(n));
+                Put(kept, m, "mute", Scalar);
+                Put(kept, m, "volume", Scalar);
+                Put(kept, m, "user", u => u is JsonObject user ? DiscordUser(user, ctx) : null);
+                Put(kept, m, "voice_state", s => Pick(s, "mute", "deaf", "self_mute", "self_deaf", "suppress"));
+                return kept;
+            }));
+            return channel;
+        });
+        Put(discord, o, "audio", a =>
+        {
+            if (a is not JsonObject audio) return null;
+            var kept = Pick(audio, "mute", "deaf")!;
+            Put(kept, audio, "input", i => Pick(i, "volume"));
+            Put(kept, audio, "output", i => Pick(i, "volume"));
+            return kept;
+        });
+        return discord;
+    }
+
+    private static JsonObject DiscordUser(JsonObject user, Ctx ctx)
+    {
+        var kept = new JsonObject();
+        Put(kept, user, "id", id => Str(id) is { } text ? ctx.Handle(RemoteHandles.DiscordUser, text) : null);
+        Put(kept, user, "username", n => Str(n));
+        Put(kept, user, "global_name", n => Str(n));
+        Put(kept, user, "avatarData", a => DataImage(Str(a), 4_000_000));
+        return kept;
+    }
+
+    /* ---------------- profile ---------------- */
+
+    private static JsonObject Layouts(JsonNode? node, Ctx ctx)
+    {
+        var layouts = new JsonObject();
+        if (node is not JsonObject o) return layouts;
+        foreach (var (mode, pages) in o)
+            if (RemoteFieldPolicy.Modes.Contains(mode)) layouts[mode] = Each(pages, p => Page(p, ctx)) ?? [];
+        return layouts;
+    }
+
+    private static JsonNode? Page(JsonNode page, Ctx ctx) => page is not JsonObject p ? null
+        : new JsonObject { ["id"] = Str(p["id"]), ["name"] = Str(p["name"]), ["widgets"] = Each(p["widgets"], w => Widget(w, ctx)) ?? [] };
+
+    private static JsonNode? Widget(JsonNode widget, Ctx ctx)
+    {
+        if (Pick(widget, "id", "kind", "x", "y", "w", "h") is not { } w) return null;
+        if (widget["portrait"] is { } portrait) w["portrait"] = Pick(portrait, "x", "y", "w", "h");
+        w["config"] = Config(widget["config"], ctx);
+        return w;
+    }
+
+    private static JsonObject Config(JsonNode? node, Ctx ctx)
+    {
+        var config = new JsonObject();
+        if (node is not JsonObject o) return config;
+        foreach (var (key, value) in o)
+        {
+            if (!RemoteFieldPolicy.WidgetConfigKeys.TryGetValue(key, out var needed) || !ctx.Has(needed)) continue;
+            config[key] = key switch
+            {
+                "sensorIds" => Ids(value, RemoteHandles.Sensor, ctx),
+                "batteryDevices" => Ids(value, RemoteHandles.Battery, ctx),
+                "powerPlans" => Ids(value, RemoteHandles.PowerPlan, ctx),
+                // feeds.read takes the addresses from the saved profile: a feed's address (perhaps with a token) stays here.
+                "newsFeeds" => Each(value, f => f is JsonObject ? Pick(f, "id", "title", "category") : null),
+                _ => value?.DeepClone(),
+            };
+        }
+        return config;
+    }
+
+    private static JsonObject DeviceLayout(JsonObject layout, Ctx ctx)
+    {
+        var kept = new JsonObject();
+        foreach (var (key, value) in layout)
+        {
+            if (!RemoteFieldPolicy.DeviceLayoutKeys.Contains(key)) continue;
+            kept[key] = key switch
+            {
+                "pages" => Each(value, p => Page(p, ctx)),
+                "hidden" => Strings(value),
+                "standby" => Pick(value, "dimNight", "saver", "saverMinutes", "shift"),
+                _ => Scalar(value),
+            };
+        }
+        return kept;
+    }
+
+    private static JsonNode? Shortcut(JsonNode node, Ctx ctx)
+    {
+        // Never the target, arguments, folder, steps or type: only what the tile shows.
+        if (node is not JsonObject s || Str(s["id"]) is not { } id) return null;
+        var shortcut = new JsonObject { ["id"] = id, ["label"] = Str(s["label"]) ?? "" };
+        if (Str(s["icon"]) is { } icon && (DataImage(icon, 700_000) ?? Image(icon, ctx)) is { } shown) shortcut["icon"] = shown;
+        if (Str(s["group"]) is { } group) shortcut["group"] = group;
+        return shortcut;
+    }
+
+    private static JsonObject Settings(JsonNode? node, Ctx ctx)
+    {
+        var settings = new JsonObject();
+        if (node is not JsonObject o) return settings;
+        foreach (var (key, value) in o)
+        {
+            if (!RemoteFieldPolicy.SettingsKeys.TryGetValue(key, out var rule)) continue;
+            switch (rule)
+            {
+                case RemoteSetting.Keep: settings[key] = value?.DeepClone(); break;
+                case RemoteSetting.Neutral: settings[key] = NeutralValue(key); break;
+                case RemoteSetting.Reduced:
+                    if (key == "games" && !ctx.Has(RemoteScopes.Games)) break;
+                    settings[key] = Reduced(key, value, ctx);
+                    break;
+            }
+        }
+        return settings;
+    }
+
+    /// <summary>The value sent for a <see cref="RemoteSetting.Neutral"/> setting.</summary>
+    internal static JsonNode? NeutralValue(string key) => key switch
+    {
+        "uiScale" => 1,
+        "displayId" => "",
+        "fullscreen" => false,
+        "gameProcesses" => new JsonArray(),
+        "sound" => false,
+        _ => null,
+    };
+
+    private static JsonNode? Reduced(string key, JsonNode? value, Ctx ctx) => key switch
+    {
+        "weather" => Weather(value, ctx),
+        "backgroundMedia" => Background(value, ctx),
+        "themes" => Each(value, theme => theme is not JsonObject t ? null : new JsonObject
+        {
+            ["id"] = Str(t["id"]),
+            ["name"] = Str(t["name"]),
+            ["values"] = ThemeValues(t["values"], ctx),
+        }),
+        // Favourites, hidden and renamed games by library id; never the games added by hand (their paths).
+        "games" => Games(value),
+        _ => null,
+    };
+
+    private static JsonObject? Games(JsonNode? node)
+    {
+        if (node is not JsonObject g) return null;
+        var games = new JsonObject();
+        Put(games, g, "favorites", f => Strings(f));
+        Put(games, g, "hidden", h => Strings(h));
+        Put(games, g, "renamed", r => r is JsonObject renamed ? StringMap(renamed) : null);
+        return games;
+    }
+
+    /// <summary>The weather place for the Weather data area, with coordinates rounded to 0.1° (a few kilometres: the
+    /// town, never a house typed in by hand). weather.read takes the exact place from the saved profile. Without the data
+    /// area: switched off.</summary>
+    private static JsonObject? Weather(JsonNode? node, Ctx ctx)
+    {
+        if (node is not JsonObject w) return null;
+        var unit = Str(w["unit"]) is "fahrenheit" ? "fahrenheit" : "celsius";
+        if (!ctx.Has(RemoteScopes.Weather))
+            return new JsonObject { ["enabled"] = false, ["name"] = "", ["latitude"] = 0, ["longitude"] = 0, ["unit"] = unit };
+        return new JsonObject
+        {
+            ["enabled"] = Scalar(w["enabled"]),
+            ["name"] = Str(w["name"]) ?? "",
+            ["latitude"] = Coarse(w["latitude"]),
+            ["longitude"] = Coarse(w["longitude"]),
+            ["unit"] = unit,
+        };
+    }
+
+    private static double Coarse(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? Math.Round(d, 1) : 0;
+
+    /// <summary>A picture background with its address rewritten; videos, slideshows and Wallpaper Engine wallpapers stay
+    /// on the PC (E12): null, the device shows the drawn motif.</summary>
+    private static JsonObject? Background(JsonNode? node, Ctx ctx) =>
+        node is JsonObject b && Str(b["type"]) == "image" && Image(Str(b["url"]), ctx) is { } url
+            ? new JsonObject { ["type"] = "image", ["url"] = url, ["name"] = "" }
+            : null;
+
+    private static JsonObject ThemeValues(JsonNode? node, Ctx ctx)
+    {
+        var values = new JsonObject();
+        if (node is not JsonObject o) return values;
+        foreach (var (key, value) in o)
+            if (RemoteFieldPolicy.ThemeValueKeys.Contains(key))
+                values[key] = key == "backgroundMedia" ? Background(value, ctx) : value?.DeepClone();
+        return values;
+    }
+
+    /* ---------------- pictures ---------------- */
+
+    /// <summary>https://&lt;art&gt;.emberdeck.local/&lt;path&gt; of an allowlisted picture host as
+    /// &lt;imageBase&gt;/&lt;art&gt;/&lt;path&gt;; anything else (another host, port or scheme, a path leaving its folder,
+    /// a host of a data area the device lacks) is null.</summary>
+    private static string? Image(string? url, Ctx ctx)
+    {
+        const string scheme = "https://";
+        if (url is null || url.Length > 2048 || !url.StartsWith(scheme, StringComparison.Ordinal)) return null;
+        var slash = url.IndexOf('/', scheme.Length);
+        if (slash < 0) return null;
+        var host = url[scheme.Length..slash];
+        if (!host.EndsWith(RemoteFieldPolicy.ImageDomain, StringComparison.Ordinal)) return null;
+        var art = host[..^RemoteFieldPolicy.ImageDomain.Length];
+        if (!RemoteFieldPolicy.ImageHosts.TryGetValue(art, out var needed) || !ctx.Has(needed)) return null;
+        var tail = url[(slash + 1)..];
+        if (!ImageTailPattern().IsMatch(tail) || EncodedSeparatorPattern().IsMatch(tail)) return null;
+        if (tail.Split('?')[0].Split('/').Any(segment => segment is "." or "..")) return null;
+        return $"{ctx.ImageBase}/{art}/{tail}";
+    }
+
+    private static string? DataImage(string? value, int max) =>
+        value != null && value.Length <= max && DataImagePattern().IsMatch(value) ? value : null;
+
+    /// <summary>Last line after the field allowlist: an address of one of the dashboard's own hosts that is still in the
+    /// output (a field the projection copies as a whole, a user's note) is rewritten or removed; file addresses are
+    /// removed.</summary>
+    private static void Scrub(JsonNode? node, Ctx ctx)
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                foreach (var key in o.Select(p => p.Key).ToList())
+                {
+                    if (o[key] is JsonValue v && v.TryGetValue<string>(out var s)) { if (Clean(s, ctx) is var c && !ReferenceEquals(c, s)) o[key] = c; }
+                    else Scrub(o[key], ctx);
+                }
+                break;
+            case JsonArray a:
+                for (var i = 0; i < a.Count; i++)
+                {
+                    if (a[i] is JsonValue v && v.TryGetValue<string>(out var s)) { if (Clean(s, ctx) is var c && !ReferenceEquals(c, s)) a[i] = c; }
+                    else Scrub(a[i], ctx);
+                }
+                break;
+        }
+    }
+
+    private static string? Clean(string value, Ctx ctx)
+    {
+        if (value.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return null;
+        var start = value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? 8 : value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? 7 : 0;
+        if (start == 0) return value;
+        var end = value.IndexOfAny(['/', '?', '#', '\\'], start);
+        var authority = (end < 0 ? value[start..] : value[start..end]).ToLowerInvariant();
+        var host = authority[(authority.LastIndexOf('@') + 1)..];
+        if (host.LastIndexOf(':') is var colon and >= 0) host = host[..colon];
+        return host == "emberdeck.local" || host.EndsWith(RemoteFieldPolicy.ImageDomain, StringComparison.Ordinal) ? Image(value, ctx) : value;
+    }
+
+    /* ---------------- helpers ---------------- */
+
+    private static JsonNode? Scalar(JsonNode? node) => node is JsonValue value ? value.DeepClone() : null;
+
+    private static string? Str(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static JsonNode? Text(JsonNode? node) => RemoteFieldPolicy.SafeText(Str(node));
+
+    /// <summary>A player's or game's id, unless it names a place on the disk.</summary>
+    private static string? AppId(JsonNode? node) => Str(node) is { } id && !RemoteFieldPolicy.LocalPath(id) ? id : null;
+
+    /// <summary>The named fields of an object that hold a plain value (or null); any other field, and a field holding an
+    /// object or a list, is left out.</summary>
+    private static JsonObject? Pick(JsonNode? node, params string[] keys)
+    {
+        if (node is not JsonObject source) return null;
+        var picked = new JsonObject();
+        foreach (var key in keys)
+            if (source.TryGetPropertyValue(key, out var value) && (value is null || value is JsonValue)) picked[key] = value?.DeepClone();
+        return picked;
+    }
+
+    /// <summary>Field <paramref name="key"/> of <paramref name="source"/> through <paramref name="map"/>, when the source
+    /// has it (a null stays null); an absent field stays absent.</summary>
+    private static void Put(JsonObject target, JsonObject source, string key, Func<JsonNode, JsonNode?> map)
+    {
+        if (source.TryGetPropertyValue(key, out var value)) target[key] = value is null ? null : map(value);
+    }
+
+    /// <summary>Adds the handle of <paramref name="source"/>'s id field <paramref name="key"/> to <paramref name="target"/>.</summary>
+    private static JsonObject? WithId(JsonObject? target, JsonNode source, string key, string kind, Ctx ctx)
+    {
+        if (target != null && Str(source[key]) is { } id) target[key] = ctx.Handle(kind, id);
+        return target;
+    }
+
+    private static JsonArray? Each(JsonNode? node, Func<JsonNode, JsonNode?> project)
+    {
+        if (node is not JsonArray items) return null;
+        var output = new JsonArray();
+        foreach (var item in items)
+            if (item != null && project(item) is { } projected) output.Add(projected);
+        return output;
+    }
+
+    private static JsonArray? Strings(JsonNode? node, Func<JsonNode, string?>? map = null) =>
+        Each(node, item => (map != null ? map(item) : Str(item)) is { } text ? JsonValue.Create(text) : null);
+
+    private static JsonArray? Ids(JsonNode? node, string kind, Ctx ctx) => Strings(node, item => Str(item) is { } id ? ctx.Handle(kind, id) : null);
+
+    private static JsonObject StringMap(JsonObject map)
+    {
+        var output = new JsonObject();
+        foreach (var (key, value) in map) if (Str(value) is { } text) output[key] = text;
+        return output;
+    }
+
+    [GeneratedRegex(@"^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$")]
+    private static partial Regex ImageBasePattern();
+
+    [GeneratedRegex(@"^[A-Za-z0-9._~%-]+(?:/[A-Za-z0-9._~%-]+)*(?:\?[A-Za-z0-9._~%=&-]*)?$")]
+    private static partial Regex ImageTailPattern();
+
+    [GeneratedRegex(@"%(?:2[eEfF]|5[cC]|00)")]
+    private static partial Regex EncodedSeparatorPattern();
+
+    [GeneratedRegex(@"^data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$")]
+    private static partial Regex DataImagePattern();
+
+    [GeneratedRegex(@"^[a-z_]+\.[a-z0-9_]+$")]
+    private static partial Regex EntityPattern();
+}
