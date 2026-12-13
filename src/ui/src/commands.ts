@@ -11,6 +11,7 @@ import type { AudioProfile, AudioProfileResult } from "./audioProfiles";
 import type { FeedCheck, SymbolHit } from "./FeatureSettings";
 import type { PowerPlanState, SleepTimerState } from "./featureConfig";
 import type { DemandTopic } from "./featureHooks";
+import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
 import type { PowerAction } from "./power";
 import type { FpsPermitResult } from "./FpsPermit";
 import type { LibraryEntry } from "./gameLibrary";
@@ -95,6 +96,15 @@ export type Commands = {
   "ui.error": { args: UiErrorReport; result: boolean };
   "diagnostics.export": { args: None; result: { saved: string | null } };
   "diagnostics.copy": { args: None; result: true };
+  // ---- "Problem melden" (report/types.ts) ----
+  /** Runs the area's checks and rules and builds the report; the host keeps it under its id until saved or copied. */
+  "report.prepare": { args: ReportRequest; result: ReportPreview };
+  /** Saves exactly the previewed report to Downloads and shows it selected in Explorer (null when it failed). */
+  "report.save": { args: { id: string }; result: { saved: string | null } };
+  /** The short summary (fits one Discord message) on the clipboard. */
+  "report.copySummary": { args: { id: string }; result: true };
+  /** Reads (no `on`) or switches the detailed log for the next session. */
+  "report.verbose": { args: { on?: boolean } | undefined; result: VerboseState };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
