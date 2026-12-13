@@ -1,0 +1,120 @@
+// Pairing a phone or tablet from the PC (decisions A2 step 3, A6, E8): the QR code with its one-time secret (valid for
+// 120 seconds, a bar shows what is left), the address and the short code for the iPhone's Home Screen app (10 minutes).
+// It waits for the device: the host confirms it in its own Windows dialog with the comparison code, then the device is
+// in the list, and the dialog says what it found (phone or tablet) and leads to its settings. Closing before that ends
+// the pairing window.
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, RefreshCw, Smartphone, Tablet } from "lucide-react";
+import { useDeckActions } from "../DeckContext";
+import { Dialog } from "../dialogs";
+import { locale, t } from "../i18n";
+import { openSettingsTab } from "../IntegrationGuide";
+import { PairingQr } from "../remote/PairingQr";
+import { formLabel } from "./DeviceBar";
+import { useRemoteStatus } from "./useRemoteStatus";
+import "./devices.css";
+
+/** How long a QR code is valid (E8). */
+const QR_SECONDS = 120;
+const secondsUntil = (until: string | undefined, now: number) => {
+  const end = until ? Date.parse(until) : Number.NaN;
+  return Number.isNaN(end) ? 0 : Math.max(0, Math.ceil((end - now) / 1000));
+};
+
+export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp: (deviceId: string) => void }) {
+  const remote = useRemoteStatus();
+  const { run } = useDeckActions();
+  const status = remote.status;
+  // The devices paired before the dialog opened: a new one in the list is the device just paired.
+  const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
+  if (status && !known) setKnown(new Set(status.devices.map((d) => d.id)));
+  const [asking, setAsking] = useState(false);
+  const started = useRef(false);
+  const start = () => {
+    setAsking(true);
+    void run("remote.pair.start").then((next) => { remote.take(next); setAsking(false); });
+  };
+  // Starts once the status is known and the server listens (once, also in StrictMode's second effect run).
+  useEffect(() => {
+    if (!status?.listening || started.current) return;
+    started.current = true;
+    start();
+  });
+  const pairing = status?.pairing ?? null;
+  const paired = status && known ? status.devices.find((d) => !known.has(d.id)) : undefined;
+  const [now, setNow] = useState(() => Date.now());
+  const counting = !!pairing && !paired;
+  useEffect(() => {
+    if (!counting) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [counting, pairing?.expires]);
+  const qrLeft = Math.min(QR_SECONDS, secondsUntil(pairing?.expires, now));
+  const codeLeft = secondsUntil(pairing?.manualExpires, now);
+  const close = () => {
+    // An open pairing window ends with the dialog (it would end by itself after 10 minutes).
+    if (pairing && !paired) void run("remote.pair.cancel", {}, { quiet: true });
+    onClose();
+  };
+
+  let body;
+  if (paired) {
+    const Icon = paired.form === "tablet" ? Tablet : Smartphone;
+    body = <div className="pair-done" role="status">
+      <span className="pair-done-icon" aria-hidden="true"><Icon size={34} /><CheckCircle2 size={20} /></span>
+      <strong>{t("„{name}“ ist gekoppelt.", { name: paired.name })}</strong>
+      <p>{t("Erkannt: {form}", { form: formLabel(paired.form) })}</p>
+      <p className="muted">{t("Es darf erst nur ansehen. Rechte, Layout und Datenbereiche stellst du in der Gerätezentrale ein.")}</p>
+      <div className="help-actions">
+        <button className="primary-button" onClick={() => onSetUp(paired.id)}>{t("Einrichten")}</button>
+        <button className="secondary-button" onClick={onClose}>{t("Fertig")}</button>
+      </div>
+    </div>;
+  } else if (!status) {
+    body = remote.failed
+      ? <div className="info-box" role="note"><p>{t("Der Stand von Handy & Tablet ließ sich nicht lesen.")}</p>
+        <button className="secondary-button" onClick={() => void remote.read()}>{t("Erneut lesen")}</button></div>
+      : <p className="muted">{t("Der Stand von Handy & Tablet wird gelesen …")}</p>;
+  } else if (!status.listening) {
+    body = <div className="info-box" role="note">
+      <p>{t("Koppeln geht erst, wenn Handy & Tablet bereit ist. Den Grund zeigt der Bereich „Handy & Tablet“ in den Einstellungen.")}</p>
+      <button className="secondary-button" onClick={() => { openSettingsTab("remote"); onClose(); }}>{t("Handy & Tablet öffnen")}</button>
+    </div>;
+  } else if (!pairing) {
+    body = asking ? <p className="muted" role="status">{t("Die Kopplung wird gestartet …")}</p>
+      : <div className="info-box" role="note"><p>{t("Die Kopplung ist beendet.")}</p>
+        <button className="secondary-button" onClick={start}><RefreshCw size={16} aria-hidden="true" />{t("Neu starten")}</button></div>;
+  } else {
+    const until = new Date(pairing.manualExpires);
+    body = <div className="pair-body">
+      <div className="pair-qr">
+        {qrLeft > 0 ? <>
+          <PairingQr value={pairing.url} size={220} label={t("QR-Code zum Koppeln")} />
+          <div className="pair-expiry" role="progressbar" aria-label={t("QR-Code gültig")} aria-valuemin={0} aria-valuemax={QR_SECONDS}
+            aria-valuenow={qrLeft} aria-valuetext={t("noch {s} s", { s: qrLeft })}>
+            <span style={{ width: `${(qrLeft / QR_SECONDS) * 100}%` }} />
+          </div>
+          <small>{t("Noch {s} s gültig", { s: qrLeft })}</small>
+        </> : <div className="info-box" role="note"><p>{t("Der QR-Code ist abgelaufen.")}</p>
+          <button className="secondary-button" onClick={start} disabled={asking}><RefreshCw size={16} aria-hidden="true" />{t("Neuen Code zeigen")}</button></div>}
+      </div>
+      <div className="pair-text">
+        <p>{t("Mit der Handy-Kamera scannen und den Link öffnen.")}</p>
+        <p className="muted">{t("iPhone und iPad: erst „Zum Home-Bildschirm“, dann dort mit diesem Code koppeln.")}</p>
+        {status.address && <p className="pair-address">{`http://${status.address}:${status.port}`}</p>}
+        <p className="pair-code">{pairing.code}</p>
+        <small>{codeLeft > 0 && !Number.isNaN(until.getTime())
+          ? t("Der Code gilt bis {time}.", { time: until.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
+          : t("Der Code ist abgelaufen.")}</small>
+        <p className="pair-wait" role="status">{t("Warte auf das Gerät … Zeigt es einen Vergleichscode, bestätige ihn am PC.")}</p>
+      </div>
+    </div>;
+  }
+  return <Dialog wide className="pair-dialog" title={t("Gerät koppeln")} subtitle={t("Ein Handy oder Tablet im selben WLAN verbinden.")} onClose={close}>
+    {body}
+  </Dialog>;
+}
+
+// Loaded when first opened (lazy.tsx).
+export default PairDialog;

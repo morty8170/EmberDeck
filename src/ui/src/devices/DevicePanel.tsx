@@ -1,0 +1,185 @@
+// The device centre's side panel (decision A5): everything about the chosen device, stored on the PC. The layout part
+// (hidden widgets, text size, orientation, automatic views, start page, standby) goes into the profile, the device's own
+// part (name, layout used, rights, data areas) into the device list (remote.device.set); see deviceLayoutEdit.ts. With
+// a preview size instead of a device it says what the preview shows and offers the pairing.
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { QrCode, Smartphone, Tablet, Trash2 } from "lucide-react";
+import type { RemoteDeviceInfo, RemoteScopeName, RemoteStatus, RemoteTierName } from "../commands";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { useDeckActions, useProfile } from "../DeckContext";
+import { deviceFontScale, maxFontScale, minFontScale, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
+import { ChoiceChips, ChoiceList, Stepper, Toggle } from "../dialogs/controls";
+import { msg, t } from "../i18n";
+import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/deviceSizes";
+import { defaultStandby } from "../remote/Standby";
+import { scopeNames } from "../remote/scopes";
+import type { DeviceLayout, Orientation } from "../types";
+import { formLabel } from "./DeviceBar";
+import { devicesUsing, useDeviceEdit, withHidden } from "./deviceLayoutEdit";
+import { HiddenWidgets } from "./HiddenWidgets";
+import { openPairing } from "./openDeviceCenter";
+
+const tierNames: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
+const tierDetails: Record<RemoteTierName, string> = {
+  view: msg("Zeigt das Dashboard und bedient nichts."),
+  control: msg("Musik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen."),
+  launch: msg("Programme per Kachel starten (nur über USB oder HTTPS)."),
+};
+const scopeLabels: Record<RemoteScopeName, string> = {
+  system: msg("System"), media: msg("Medien"), weather: msg("Wetter"), games: msg("Spiele"), homeAssistant: msg("Smart Home"),
+  agents: msg("KI-Agenten"), calendar: msg("Kalender"), notes: msg("Notizen"), photos: msg("Fotos"), notifications: msg("Mitteilungen"),
+  discordVoice: msg("Discord-Sprachkanal"),
+};
+const saverMinutes = [1, 5, 10, 15, 30, 60];
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return <section className="device-section" aria-labelledby={id}>
+    <h3 id={id}>{title}</h3>
+    {children}
+  </section>;
+}
+
+/** The name, saved when the field is left or Enter is pressed (the host keeps at most 40 characters). */
+function NameField({ name, onSave }: { name: string; onSave: (name: string) => void }) {
+  const [value, setValue] = useState(name);
+  useEffect(() => setValue(name), [name]);
+  const save = () => {
+    const next = value.trim();
+    if (!next) { setValue(name); return; }
+    if (next !== name) onSave(next);
+  };
+  return <label className="field">{t("Name")}
+    <input type="text" maxLength={40} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} onBlur={save}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} />
+  </label>;
+}
+
+/** "Layout": automatic or customised, shared with other devices ("gilt für 2 Geräte") with the way to an own one, and
+ * which layout the device uses. */
+function LayoutPart({ device, devices, layout, onOwnCopy, onAssign }: {
+  device: RemoteDeviceInfo; devices: readonly RemoteDeviceInfo[]; layout: DeviceLayout | null;
+  onOwnCopy: () => void; onAssign: (layoutId: string | null) => void;
+}) {
+  const profile = useProfile();
+  const shared = layout ? devicesUsing(devices, layout.id) : 0;
+  const usedBy = (id: string) => { const n = devicesUsing(devices, id); return n === 0 ? t("keinem Gerät zugeordnet") : n === 1 ? t("gilt für 1 Gerät") : t("gilt für {n} Geräte", { n }); };
+  const others = (profile.deviceLayouts ?? []).filter((l) => l.form === device.form);
+  const options = [
+    { value: "", label: t("Ohne eigenes Layout"), detail: t("Start-Dashboard mit den Standardwerten") },
+    ...others.map((l) => ({ value: l.id, label: l.name, detail: `${l.mode === "custom" ? t("Angepasst") : t("Automatisch")} · ${usedBy(l.id)}` })),
+  ];
+  return <Section title={t("Layout")}>
+    <p className="device-layout-mode">
+      <strong>{layout?.mode === "custom" ? t("Angepasst") : t("Automatisch (wie PC)")}</strong>
+      <small>{layout?.mode === "custom" ? t("Eigene Seiten für dieses Layout.") : t("Zeigt das Start-Dashboard des PCs. Neue Widgets erscheinen von selbst.")}</small>
+    </p>
+    {shared >= 2 && <div className="device-shared">
+      <span className="device-shared-chip">{t("gilt für {n} Geräte", { n: shared })}</span>
+      <button className="secondary-button" onClick={onOwnCopy}>{t("Eigenes Layout für dieses Gerät")}</button>
+    </div>}
+    {others.some((l) => l.id !== layout?.id) && <ChoiceList label={t("Layout verwenden")} value={layout?.id ?? ""} options={options}
+      onChange={(id) => onAssign(id || null)} />}
+  </Section>;
+}
+
+export function DevicePanel({ device, status, take }: {
+  device: RemoteDeviceInfo;
+  status: RemoteStatus;
+  take: (status: RemoteStatus | undefined) => unknown;
+}) {
+  const profile = useProfile();
+  const { run } = useDeckActions();
+  const { layout, setDevice, changeLayout, ownCopy } = useDeviceEdit(device, take);
+  const [removing, setRemoving] = useState(false);
+  // A device without a layout shows the defaults of its form; its first change creates its layout.
+  const shown = layout ?? shownDeviceLayout({ ...profile, deviceLayouts: [] }, device.form);
+  const pages = resolveDeviceLayout(profile, shown);
+  const paused = status.usage === "panel" || !status.enabled;
+  const Icon = device.form === "tablet" ? Tablet : Smartphone;
+  const state = paused ? t("pausiert") : device.connected ? t("verbunden") : t("getrennt");
+  const standby = shown.standby ?? defaultStandby;
+  const setStandby = (change: Partial<typeof standby>) => changeLayout((l) => { l.standby = { ...(l.standby ?? defaultStandby), ...change }; });
+  const tiers: RemoteTierName[] = device.secure || device.tier === "launch" ? ["view", "control", "launch"] : ["view", "control"];
+  const minutes = saverMinutes.includes(standby.saverMinutes) ? saverMinutes : [...saverMinutes, standby.saverMinutes].sort((a, b) => a - b);
+  return <div className="device-panel">
+    <header className="device-panel-head">
+      <span className={`device-chip-icon dot${device.connected && !paused ? " connected" : ""}`} aria-hidden="true"><Icon size={22} /></span>
+      <div>
+        <h2>{device.name}</h2>
+        <p>{[formLabel(device.form), state, t(tierNames[device.tier] ?? tierNames.view)].join(" · ")}</p>
+      </div>
+    </header>
+    {paused && <p className="info-box" role="note">{t("Handy & Tablet ist aus: Das Gerät ist pausiert und bleibt gekoppelt.")}</p>}
+    <NameField name={device.name} onSave={(name) => void setDevice({ name })} />
+
+    <LayoutPart device={device} devices={status.devices} layout={layout} onOwnCopy={ownCopy} onAssign={(layoutId) => void setDevice({ layoutId })} />
+    {shown.mode === "auto"
+      ? <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes}
+        onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />
+      : <p className="muted">{t("Dieses Layout hat eigene Seiten. Ausblenden gilt nur für automatische Layouts.")}</p>}
+
+    <Section title={t("Anzeige")}>
+      <Stepper label={t("Textgröße")} value={Math.round(deviceFontScale(shown) * 100)} min={Math.round(minFontScale * 100)} max={Math.round(maxFontScale * 100)} step={10} unit="%"
+        onChange={(value) => { if (value !== undefined) changeLayout((l) => { l.fontScale = value / 100; }); }} />
+      <ChoiceChips<Orientation> label={t("Ausrichtung")} value={shown.orientation ?? "auto"}
+        options={[["auto", t("Automatisch")], ["portrait", t("Hochformat")], ["landscape", t("Querformat")]]}
+        onChange={(orientation) => changeLayout((l) => { l.orientation = orientation; })} />
+      <Toggle label={t("Automatische Ansichten")} detail={t("Wechselt wie am PC zu Spiel, Medien oder Standby. Aus: immer Start.")}
+        checked={shown.autoViews !== false} onChange={(autoViews) => changeLayout((l) => { l.autoViews = autoViews; })} />
+      {pages.length > 1 && <ChoiceChips<number> label={t("Startseite")} value={Math.min(shown.startPage ?? 0, pages.length - 1)}
+        options={pages.map((page, index) => [index, page.name || t("Seite {v}", { v: index + 1 })] as const)}
+        onChange={(startPage) => changeLayout((l) => { l.startPage = startPage; })} />}
+    </Section>
+
+    <Section title={t("Standby")}>
+      <Toggle label={t("Nacht abdunkeln")} detail={t("Von 22 bis 7 Uhr dunkler.")} checked={standby.dimNight} onChange={(dimNight) => setStandby({ dimNight })} />
+      <ChoiceChips<"off" | "clock" | "black"> label={t("Bildschirmschoner")} value={standby.saver}
+        options={[["off", t("Aus")], ["clock", t("Uhr")], ["black", t("Schwarz")]]} onChange={(saver) => setStandby({ saver })} />
+      {standby.saver !== "off" && <ChoiceChips<number> label={t("Bildschirmschoner nach")} value={standby.saverMinutes}
+        options={minutes.map((n) => [n, t("{n} min", { n })] as const)} onChange={(value) => setStandby({ saverMinutes: value })} />}
+      <Toggle label={t("Pixelverschiebung")} detail={t("Verschiebt den Inhalt jede Minute um wenige Pixel, gegen Einbrennen.")}
+        checked={standby.shift} onChange={(shift) => setStandby({ shift })} />
+    </Section>
+
+    <Section title={t("Rechte")}>
+      <ChoiceList<RemoteTierName> label={t("Was das Gerät darf")} value={device.tier}
+        options={tiers.map((tier) => ({ value: tier, label: t(tierNames[tier]), detail: t(tierDetails[tier]) }))}
+        onChange={(tier) => { if (tier !== device.tier) void setDevice({ tier }); }} />
+      {device.tier !== "view" && <Toggle label={t("Home-Assistant-Skripte")} detail={t("Erlaubt Skripte und Szenen aus den Smart-Home-Kacheln.")}
+        checked={device.haScripts} onChange={(haScripts) => void setDevice({ haScripts })} />}
+    </Section>
+
+    <Section title={t("Datenbereiche")}>
+      <p className="muted">{t("Was ausgeschaltet ist, verlässt den PC nicht. Das Gerät zeigt dort eine ruhige Fläche.")}</p>
+      {scopeNames.map((scope) => <Toggle key={scope} label={t(scopeLabels[scope])} checked={device.scopes.includes(scope)}
+        onChange={(on) => void setDevice({ scopes: scopeNames.filter((s) => s === scope ? on : device.scopes.includes(s)) })} />)}
+    </Section>
+
+    <button className="secondary-button device-remove" onClick={() => setRemoving(true)}><Trash2 size={18} aria-hidden="true" />{t("Gerät entfernen")}</button>
+    {removing && <ConfirmDialog title={t("„{name}“ entfernen?", { name: device.name })} label={t("Entfernen")}
+      detail={t("Das Gerät wird sofort getrennt. Zum erneuten Verbinden muss es neu gekoppelt werden; Geräte-Layouts im Profil bleiben erhalten.")}
+      onCancel={() => setRemoving(false)} onConfirm={() => { setRemoving(false); void run("remote.device.remove", { id: device.id }).then(take); }} />}
+  </div>;
+}
+
+/** The side panel while the preview shows a typical device without one being paired. */
+export function PreviewOnlyPanel({ sizeId, size, layoutId, onLayout }: {
+  sizeId: DeviceSizeId; size: DeviceSize; layoutId: string | null; onLayout: (layoutId: string | null) => void;
+}) {
+  const profile = useProfile();
+  const layouts = (profile.deviceLayouts ?? []).filter((l) => l.form === size.form);
+  return <div className="device-panel">
+    <header className="device-panel-head">
+      <span className="device-chip-icon" aria-hidden="true">{size.form === "tablet" ? <Tablet size={22} /> : <Smartphone size={22} />}</span>
+      <div>
+        <h2>{t("Vorschau ohne Gerät")}</h2>
+        <p>{`${deviceSizeLabel(sizeId)} · ${size.width} × ${size.height}`}</p>
+      </div>
+    </header>
+    <p className="muted">{t("So sieht dein Dashboard auf einem typischen Gerät dieser Größe aus. Einstellungen gibt es für jedes gekoppelte Gerät.")}</p>
+    {layouts.length > 0 && <ChoiceChips<string> label={t("Layout")} value={layoutId ?? ""}
+      options={[["", t("Automatisch (wie PC)")], ...layouts.map((l) => [l.id, l.name] as const)]} onChange={(id) => onLayout(id || null)} />}
+    <button className="primary-button" onClick={openPairing}><QrCode size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>
+  </div>;
+}

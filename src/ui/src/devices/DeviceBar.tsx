@@ -1,0 +1,66 @@
+// The device centre's bar (decision A5): every paired device with its symbol, a connection dot and whether its layout
+// is automatic or customised, "Gerät koppeln", and "Vorschau ohne Gerät" with typical phones and tablets to plan before
+// a device is paired. Two radio groups share one choice: the device or the size the preview shows.
+import type { ReactNode } from "react";
+import { Plus, Smartphone, Tablet } from "lucide-react";
+import type { RemoteDeviceInfo } from "../commands";
+import { t } from "../i18n";
+import { deviceSizeIds, deviceSizeLabel, deviceSizes, type DeviceSizeId } from "../preview/deviceSizes";
+import { useRadioGroup } from "../radioGroup";
+import type { Profile } from "../types";
+import { layoutOfDevice } from "./deviceLayoutEdit";
+import { openPairing } from "./openDeviceCenter";
+
+export type CenterChoice = { kind: "device"; id: string } | { kind: "size"; id: DeviceSizeId };
+
+export const formLabel = (form: "phone" | "tablet") => (form === "tablet" ? t("Tablet") : t("Handy"));
+/** "Automatisch" follows the PC's Start dashboard (hidden widgets included); "Angepasst" has its own pages. */
+export const layoutBadge = (profile: Profile, device: RemoteDeviceInfo) =>
+  layoutOfDevice(profile, device)?.mode === "custom" ? t("Angepasst") : t("Automatisch");
+
+export function DeviceBar({ devices, profile, choice, onChoose, paused, note }: {
+  /** The paired devices; null while the status is not known. */
+  devices: readonly RemoteDeviceInfo[] | null;
+  profile: Profile;
+  choice: CenterChoice;
+  onChoose: (choice: CenterChoice) => void;
+  /** Handy & Tablet is off: the devices are paused (no connection dot). */
+  paused: boolean;
+  /** Shown instead of the devices while their status is unknown (reading, or it failed with its button). */
+  note?: ReactNode;
+}) {
+  const list = devices ?? [];
+  const deviceRadios = useRadioGroup(list.map((d) => d.id), choice.kind === "device" ? choice.id : undefined);
+  const sizeRadios = useRadioGroup(deviceSizeIds, choice.kind === "size" ? choice.id : undefined);
+  return <nav className="device-bar" aria-label={t("Geräte & Layouts")}>
+    {note ?? (list.length
+      ? <div className="device-bar-group" role="radiogroup" aria-label={t("Geräte")} onKeyDown={deviceRadios.onKeyDown}>
+        {list.map((device, index) => {
+          const Icon = device.form === "tablet" ? Tablet : Smartphone;
+          const live = device.connected && !paused;
+          const state = paused ? t("pausiert") : device.connected ? t("verbunden") : t("getrennt");
+          const badge = layoutBadge(profile, device);
+          const checked = choice.kind === "device" && choice.id === device.id;
+          return <button key={device.id} role="radio" aria-checked={checked} tabIndex={deviceRadios.tabIndex(index)}
+            className={`device-chip${checked ? " active" : ""}`} aria-label={[device.name, formLabel(device.form), state, badge].join(", ")}
+            onClick={() => onChoose({ kind: "device", id: device.id })}>
+            <span className={`device-chip-icon dot${live ? " connected" : ""}`} aria-hidden="true"><Icon size={20} /></span>
+            <span className="device-chip-text"><strong>{device.name}</strong><small>{badge}</small></span>
+          </button>;
+        })}
+      </div>
+      : <p className="device-bar-empty">{t("Noch kein Gerät gekoppelt.")}</p>)}
+    <button className="secondary-button device-bar-pair" onClick={openPairing}><Plus size={18} aria-hidden="true" />{t("Gerät koppeln")}</button>
+    <div className="device-bar-group device-bar-sizes" role="radiogroup" aria-label={t("Vorschau ohne Gerät")} onKeyDown={sizeRadios.onKeyDown}>
+      <span className="device-bar-label" aria-hidden="true">{t("Vorschau ohne Gerät")}</span>
+      {deviceSizeIds.map((id, index) => {
+        const checked = choice.kind === "size" && choice.id === id;
+        const size = deviceSizes[id];
+        return <button key={id} role="radio" aria-checked={checked} tabIndex={sizeRadios.tabIndex(index)}
+          className={`device-size${checked ? " active" : ""}`} onClick={() => onChoose({ kind: "size", id })}>
+          {deviceSizeLabel(id)}<small>{`${size.width} × ${size.height}`}</small>
+        </button>;
+      })}
+    </div>
+  </nav>;
+}

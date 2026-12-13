@@ -7,6 +7,8 @@ import { useEditSession } from "./editSession";
 import { panelTarget, type LayoutTarget } from "./layoutTarget";
 import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
+import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
+import { useDeviceCenter } from "./devices/useDeviceCenter";
 import { hostRole } from "./transport";
 import { WidgetSettings } from "./dialogs";
 import {Wallpaper} from "./Wallpaper";
@@ -112,6 +114,12 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   // Settings opened on a given section (tour, help links); the dialog is re-created when it changes.
   const [settingsTab, setSettingsTab] = useState(reopen ?? "");
   const [widgetId, setWidgetId] = useState("");
+  // The device centre (devices/useDeviceCenter.ts): the window's main view with the usage "devices", else a dialog; its
+  // window events and the pairing work from anywhere on the PC.
+  const center = useDeviceCenter({ active: !device, openDialog: () => setPanel("devices"),
+    showMain: () => { setPanel(null); setWidgetId(""); setEditing(false); } });
+  const centerMain = center.main && !editing;
+  useEffect(() => { if (center.main && panel === "devices") setPanel(null); }, [center.main, panel]);
   // Live preview from the background sliders in the settings (shell/useWindowEvents.ts).
   const backgroundPreview = useBackgroundPreview();
   // Startup animation: once per app start; it waits for the dashboard and then dissolves into it.
@@ -162,7 +170,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   const showStartPage = useEffectEvent(() => { if (deviceLayout?.startPage) goToPage(deviceLayout.startPage); });
   useEffect(() => { if (device && ready) showStartPage(); }, [device, ready]);
   // Swipes between the pages of the Start view and from the screen edges (shell/useSwipes.ts).
-  const pageSwipeHandlers = usePageSwipe(!editing && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
+  const pageSwipeHandlers = usePageSwipe(!editing && !centerMain && pages.length >= 2, (direction) => goToPage(safePageIndex + direction));
   // A device has no PC dialogs to open: its sheet opens with a long press on the rim (remote/RemoteApp.tsx).
   const edgeSwipe = useEdgeSwipe(editing || !!panel || device, setPanel);
   // Stable handlers for the memoised grid and view pages (new functions on every render would render them again).
@@ -312,7 +320,10 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
           onTouchEnd={pageSwipeHandlers.onTouchEnd}
           onClickCapture={pageSwipeHandlers.onClickCapture}
         >
-          {mode !== "standard" && !editing ? <WidgetBoundary key={mode}><StableModePage mode={mode} onOpen={onOpenPanel} /></WidgetBoundary> : <>
+          {/* With the usage "devices" the window is the device centre, whatever view the automatic change chose; the
+              layout editor still edits the Start pages here (they are what the devices show automatically). */}
+          {centerMain ? <WidgetBoundary key="devices"><LazyDeviceCenter prefer={center.prefer} openCount={center.openCount} /></WidgetBoundary>
+          : mode !== "standard" && !editing ? <WidgetBoundary key={mode}><StableModePage mode={mode} onOpen={onOpenPanel} /></WidgetBoundary> : <>
           <StableWidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.
@@ -354,18 +365,19 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
         </main>
         {/* With more than one page: small dots between the dashboard and the dock (in the space of the dock's
             margin, so nothing moves). The current page is a short line. Swiping is the main way to switch. */}
-        {pages.length>1&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
+        {pages.length>1&&!centerMain&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
           {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
         </div>}
         {/* Menu bar, or the layout editor's tools while editing (shell/Dock.tsx). Not on a device: its quick actions
             and dialogs belong to the PC. */}
         {!device && <Dock editing={editing} panel={panel} onPanel={setPanel} onDone={() => setEditing(false)} pageCount={pages.length}
-          onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending} />}
+          onAddPage={addPage} onRemovePage={askRemovePage} confirmRemove={confirmRemove} session={session} onPower={startPower} pending={pending}
+          center={centerMain} />}
       </div>
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
           Start page that already shows a media widget (it would only cover that widget's own controls). */}
-      {profile.settings.audioIsland !== false && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
+      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !editing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
@@ -380,7 +392,10 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
         onRerunSetup={() => void rerun.start()}
         onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
-        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey} />
+        onQuit={() => setQuitAsk(true)} audioFrom={audioFrom} onAudioClosed={() => setAudioFrom(null)} onRequest={setRequestKey}
+        centerPrefer={center.prefer} centerOpenCount={center.openCount} />
+      {/* Pairing a phone or tablet, from the device centre, the settings or the notification area. */}
+      {center.pairing && <LazyPairDialog onClose={center.closePairing} onSetUp={(id) => { center.closePairing(); center.open(id); }} />}
       <StreamReturnButton />
       {widget && widgetPage && (
         <WidgetSettings

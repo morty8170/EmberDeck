@@ -123,7 +123,11 @@ tablet → Geräte & Layouts öffnen**, *Open devices and layouts*, or the same 
   - **Automatisch (wie PC)** (*Automatic, like the PC*, default): the device shows your PC's start dashboard,
     arranged automatically. In portrait it uses the portrait arrangement. New widgets that you add on the PC appear on
     the device by themselves. To hide a widget on one device only, tap it in the preview and choose **Auf diesem Gerät
-    ausblenden** (*Hide on this device*); the device stays automatic.
+    ausblenden** (*Hide on this device*), or switch it off in the list **Ausgeblendet** (*Hidden*), where you also get
+    it back; the device stays automatic.
+  - When several devices use the same layout, it says **gilt für 2 Geräte** (*applies to 2 devices*); **Eigenes Layout
+    für dieses Gerät** (*Own layout for this device*) separates it with a copy. **Layout verwenden** (*Use layout*)
+    chooses which layout a device uses.
   - **Eigenes Layout** (*Own layout*): a copy of the current arrangement that you can move, resize and extend for this
     device only, directly in the preview. This is planned for a later version; until then only automatic layouts with
     hiding are available.

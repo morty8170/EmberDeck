@@ -123,7 +123,10 @@ Tablet → Geräte & Layouts öffnen** oder derselbe Eintrag im Infobereich-Men�
   - **Automatisch (wie PC)** (Standard): Das Gerät zeigt das Start-Dashboard deines PCs, automatisch angeordnet. Im
     Hochformat nutzt es die Hochformat-Anordnung. Neue Widgets, die du am PC hinzufügst, erscheinen von selbst auf dem
     Gerät. Um ein Widget nur auf einem Gerät auszublenden, tippe es in der Vorschau an und wähle **Auf diesem Gerät
-    ausblenden**; das Gerät bleibt automatisch.
+    ausblenden**, oder schalte es in der Liste **Ausgeblendet** aus (dort holst du es auch zurück); das Gerät bleibt
+    automatisch.
+  - Nutzen mehrere Geräte dasselbe Layout, steht dort **gilt für 2 Geräte**; **Eigenes Layout für dieses Gerät** trennt
+    es mit einer Kopie. Unter **Layout verwenden** wählst du, welches Layout ein Gerät nutzt.
   - **Eigenes Layout**: eine Kopie der aktuellen Anordnung, die du nur für dieses Gerät verschieben, vergrößern und
     ergänzen kannst, direkt in der Vorschau. Das ist für eine spätere Version geplant; bis dahin gibt es nur
     automatische Layouts mit Ausblenden.
