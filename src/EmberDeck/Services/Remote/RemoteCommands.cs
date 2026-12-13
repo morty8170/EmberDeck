@@ -4,18 +4,22 @@ using System.Text.RegularExpressions;
 
 namespace EmberDeck.Services.Remote;
 
-/// <summary>A command a phone or tablet may not run. Two texts only, German like every host text (English in
-/// en-host.ts): never from a device, or not for this device.</summary>
+/// <summary>A command a phone or tablet may not run. Three texts only, German like every host text (English in
+/// en-host.ts): never from a device (or not over this link), not for this device, not while the PC is locked.</summary>
 public sealed class RemoteRefused(string message) : InvalidOperationException(message)
 {
     /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, AI agents and their
-    /// approvals, updates, files, windows, program starts (phase 1) – everything that is not on the allowlist, and the
-    /// parts of an allowed command that stay on the PC (shutting it down, joining a Discord channel …).</summary>
+    /// approvals, updates, files, windows, whole actions ("shortcut.run") – everything that is not on the allowlist, the
+    /// parts of an allowed command that stay on the PC (shutting it down, joining a Discord channel …), starts over a link
+    /// that is not secure (SR-25) and saved tiles the PC would ask about first (SR-17).</summary>
     public static RemoteRefused PcOnly() => new RemoteRefused("Nur am PC möglich.");
 
     /// <summary>On the allowlist, but not for this device: its tier ("Nur ansehen"), a data area it lacks, something
     /// that is not on its dashboard, a Home Assistant script or scene without the grant.</summary>
     public static RemoteRefused NotGranted() => new RemoteRefused("Für dieses Gerät nicht freigegeben.");
+
+    /// <summary>A start while the Windows session is locked or not at this screen: nobody at the PC would see it.</summary>
+    public static RemoteRefused Locked() => new RemoteRefused("Der PC ist gesperrt.");
 }
 
 /// <summary>What the remote commands need from the host besides its command table. The panel's lease commands
@@ -38,14 +42,28 @@ public sealed class RemoteHostHooks
     public required Action<string, IReadOnlyCollection<string>> Watch { get; init; }
     /// <summary>EmberDeck's version, for "init".</summary>
     public string Version { get; init; } = AppInfo.Version;
+    /// <summary>The Windows session is locked or not at this screen right now (SessionLock): a device starts nothing then.
+    /// Without it every start counts as locked.</summary>
+    public Func<bool> SessionLocked { get; init; } = () => true;
+    /// <summary>Starts a game of the library without any question on the PC (GameService.LaunchAsync) and answers its title;
+    /// a game that would ask first (from an imported profile, a guessed start file) is refused with
+    /// <see cref="RemoteRefused.PcOnly"/>. Null: no game starts from a device.</summary>
+    public Func<string, Task<string?>>? LaunchGame { get; init; }
+    /// <summary>A device started something: the caller (its stored name for the notice on the PC, never logged), the
+    /// command and what started (the tile's label, the game's title, the music app's name, "Steam"; null when the host
+    /// chose it, as for "media.resume" without a last app).</summary>
+    public Action<IRemoteCaller, string, string?>? Launched { get; init; }
 }
 
 /// <summary>
 /// The commands a phone or tablet may send (E10, E11, A7): a fixed allowlist, never a blocklist. Each entry names the
 /// tier it needs (View, every paired device: what the dashboard shows; Control, granted per device: media, volume,
-/// Home Assistant entities on its dashboard, the sleep timer, locking the PC) and its data area
-/// (<see cref="RemoteScopes"/>). Anything else – settings, profile, credentials, agents, approvals, updates, files,
-/// windows, program starts – is refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
+/// Home Assistant entities on its dashboard, the sleep timer, locking the PC; Launch, granted per device: saved shortcut
+/// tiles by id, games of the library, music apps, Steam's own windows) and its data area (<see cref="RemoteScopes"/>).
+/// A start needs, besides the tier, a secure link (the USB mode's loopback, later TLS; never plain HTTP in the network,
+/// SR-25) and a Windows session that is not locked, and only entries the PC would start without asking (SR-17).
+/// Anything else – settings, profile, credentials, agents, approvals, updates, files, windows, whole actions – is
+/// refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
 /// something of the dashboard (feeds, repositories, symbols, the weather place, Home Assistant entities, picture
 /// sources) comes from the saved profile and the device's dashboard (<see cref="RemoteDashboard"/>), Windows ids from
 /// the session's <see cref="RemoteHandles"/>; the device's own values for those are never passed on. Leases hold for
@@ -65,6 +83,7 @@ public sealed partial class RemoteCommandTable
 
     private static Entry View(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.View, scopes, run);
     private static Entry Control(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Control, scopes, run);
+    private static Entry Launch(RemoteScopes scopes, Func<RemoteCommandTable, Call, Task<JsonNode?>> run) => new(RemoteTier.Launch, scopes, run);
 
     /// <summary>Data area per demand topic (DemandService.Topics; a test keeps both lists equal).</summary>
     private static readonly FrozenDictionary<string, RemoteScopes> DemandScopes = new Dictionary<string, RemoteScopes>
@@ -105,9 +124,13 @@ public sealed partial class RemoteCommandTable
     /// <summary>What the weather widgets read of Open-Meteo's answer; its coordinates, height and time zone name stay
     /// on the PC (the device gets the place rounded to 0.1°, RemoteProjection).</summary>
     private static readonly string[] WeatherDataKeys = ["current", "current_units", "hourly", "daily", "utc_offset_seconds"];
+    /// <summary>Steam's own windows a device may open on the PC (SteamService.Open); installing stays on the PC.</summary>
+    private static readonly FrozenSet<string> SteamActions = new[] { "profile", "chat", "friends" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>Shortcut kinds a device may start: a program, a folder, a web page (scripts, keys and Windows settings stay
+    /// on the PC).</summary>
+    private static readonly FrozenSet<string> StartableKinds = new[] { "app", "folder", "url" }.ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>The allowlist. Launching saved tiles (tier Launch, only over a secure link) comes in phase 2; until then
-    /// that tier may do what Control may.</summary>
+    /// <summary>The allowlist.</summary>
     private static readonly FrozenDictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal)
     {
         // ---- View ("Nur ansehen"): what the dashboard shows ----
@@ -147,6 +170,13 @@ public sealed partial class RemoteCommandTable
         // Locking and switching the screens off; sleeping, restarting, shutting down or signing out stay on the PC.
         ["power.action"] = Control(RemoteScopes.System, async (t, c) => await t.Host("power.action", new() { ["action"] = PcOnlyOtherwise(c.Args, "action", PowerActions) })),
         // Not "discord.action": the host's mute and deafen switch over, so a device could turn the PC's microphone on.
+        // ---- Launch ("Starten"): granted per device; only over a secure link, not while Windows is locked (RunAsync) ----
+        // A saved tile by its id; target, arguments and start folder come from the saved profile only (SR-17).
+        ["shortcut.start"] = Launch(RemoteScopes.None, (t, c) => t.StartShortcut(c)),
+        ["games.launch"] = Launch(RemoteScopes.Games, (t, c) => t.LaunchGame(c)),
+        ["media.launch"] = Launch(RemoteScopes.Media, (t, c) => t.LaunchMusicApp(c)),
+        ["media.resume"] = Launch(RemoteScopes.Media, async (t, c) => t.Started(c, "media.resume", t.LastMusicApp(), await t.Host("media.resume", []))),
+        ["steam.open"] = Launch(RemoteScopes.Games, async (t, c) => t.Started(c, "steam.open", "Steam", await t.Host("steam.open", SteamOpen(c.Args)))),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private readonly BridgeCommands _host;
@@ -177,13 +207,20 @@ public sealed partial class RemoteCommandTable
     internal static IReadOnlyDictionary<string, FrozenSet<string>> HaActions => HaCallActions;
 
     /// <summary>Runs <paramref name="method"/> for <paramref name="caller"/>, or throws <see cref="RemoteRefused"/>
-    /// (not on the allowlist, or not for this device) or an invalid request (<see cref="Arg.Invalid"/>). The answer is
-    /// already reduced for the device.</summary>
+    /// (not on the allowlist, not for this device, not over this link, not while the PC is locked) or an invalid request
+    /// (<see cref="Arg.Invalid"/>). The answer is already reduced for the device.</summary>
     public async Task<JsonNode?> RunAsync(IRemoteCaller caller, string? method, JsonNode? args)
     {
         ArgumentNullException.ThrowIfNull(caller);
         if (method is null || !Entries.TryGetValue(method, out var entry)) throw RemoteRefused.PcOnly();
         if (!Enum.IsDefined(caller.Tier) || caller.Tier < entry.Tier || !RemoteFieldPolicy.Granted(caller.Scopes, entry.Scopes)) throw RemoteRefused.NotGranted();
+        if (entry.Tier == RemoteTier.Launch)
+        {
+            // SR-25: plain HTTP in the network is never enough to start something, only the USB mode's loopback (later TLS).
+            if (!caller.Secure) throw RemoteRefused.PcOnly();
+            // Nobody at the PC would see what starts.
+            if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
+        }
         var fields = args switch { null => new JsonObject(), JsonObject given => given, _ => throw Arg.Invalid("args") };
         var answer = await entry.Run(this, new Call(caller, fields));
         return RemoteProjection.Answer(answer, caller.Scopes, caller.Handles, _hooks.ImageBase(caller));
@@ -480,6 +517,98 @@ public sealed partial class RemoteCommandTable
         ["minutes"] = Arg.Number(args, "minutes", 0),
         ["fade"] = Arg.Int(args, "fade", 0),
     };
+
+    /* ---------------- launch ---------------- */
+
+    /// <summary>The notice on the PC after a start ("gestartet von …"); the answer passes through.</summary>
+    private JsonNode? Started(Call c, string method, string? label, JsonNode? answer)
+    {
+        _hooks.Launched?.Invoke(c.Caller, method, label);
+        return answer;
+    }
+
+    /// <summary>A saved shortcut tile by its id (SR-17): only with shortcut tiles on the device's dashboard (a shortcuts
+    /// widget shows every shortcut behind "Alle"); type, target and start folder come from the saved profile, whatever the
+    /// device sent besides the id; only an entry the PC starts without asking. It runs through the host's own
+    /// "shortcut.run" with exactly that entry, built anew.</summary>
+    private async Task<JsonNode?> StartShortcut(Call c)
+    {
+        var id = Arg.Str(c.Args, "id");
+        if (id.Length is 0 or > 128) throw Arg.Invalid("id");
+        var saved = _savedProfile();
+        if (!RemoteDashboard.Widgets(saved, c.LayoutId).Any(w => Text(w["kind"]) == "shortcuts")) throw RemoteRefused.NotGranted();
+        var shortcut = LauncherService.SavedShortcut(saved, id) ?? throw RemoteRefused.NotGranted();
+        var start = Startable(shortcut) ?? throw RemoteRefused.PcOnly();
+        return Started(c, "shortcut.start", Text(start["label"]), await Host("shortcut.run", start));
+    }
+
+    /// <summary>The saved entry as a start without any question, or null: a program, folder or web page with a target;
+    /// no action chain; every field LauncherService reads of the type it expects; and nothing that makes the PC ask first
+    /// (arguments, a start folder other than the program's own, an imported entry, a network folder:
+    /// <see cref="LauncherService.RequiresConfirmation"/>).</summary>
+    internal static JsonObject? Startable(JsonObject shortcut)
+    {
+        if (shortcut.ContainsKey("steps")) return null;
+        if (Text(shortcut["type"]) is not { } type || !StartableKinds.Contains(type) || Text(shortcut["target"]) is not { Length: > 0 } target) return null;
+        if (!TextOrMissing(shortcut, "arguments") || !TextOrMissing(shortcut, "workingDirectory") || !TextOrMissing(shortcut, "label")
+            || (shortcut["confirm"] is not null && Flag(shortcut["confirm"]) is null)) return null;
+        var asked = new JsonObject { ["type"] = type, ["target"] = target };
+        foreach (var field in new[] { "arguments", "workingDirectory" })
+            if (Text(shortcut[field]) is { } value) asked[field] = value;
+        if (Flag(shortcut["confirm"]) is { } confirm) asked["confirm"] = confirm;
+        if (LauncherService.RequiresConfirmation(asked)) return null;
+        var start = new JsonObject { ["id"] = Text(shortcut["id"]), ["label"] = Text(shortcut["label"]) ?? "", ["type"] = type, ["target"] = target };
+        if (Text(shortcut["workingDirectory"]) is { Length: > 0 } folder) start["workingDirectory"] = folder;
+        return start;
+    }
+
+    private static bool TextOrMissing(JsonObject node, string field) => node[field] is null || Text(node[field]) is not null;
+
+    /// <summary>A game of the library, through the host's start that never asks on the PC (<see cref="RemoteHostHooks.LaunchGame"/>);
+    /// the notice names its title.</summary>
+    private async Task<JsonNode?> LaunchGame(Call c)
+    {
+        var id = GameId(c.Args);
+        if (_hooks.LaunchGame is not { } launch) throw RemoteRefused.PcOnly();
+        var title = await launch(id);
+        return Started(c, "games.launch", title, true);
+    }
+
+    /// <summary>A music app of the host's catalogue (MusicService checks the id itself); the notice names it as the host's
+    /// list of installed music apps does – a list that cannot be read only leaves the name out, never the start.</summary>
+    private async Task<JsonNode?> LaunchMusicApp(Call c)
+    {
+        var id = MusicApp(c.Args);
+        string? name;
+        try { name = (await Host("media.apps", []) as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(app => Text(app["id"]) == id) is { } app ? Text(app["name"]) : null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Info("remote-command", "music app name: " + ex.GetType().Name);
+            name = null;
+        }
+        return Started(c, "media.launch", name, await Host("media.launch", new() { ["id"] = id }));
+    }
+
+    /// <summary>The music app "media.resume" starts when nothing plays: the one of the last track (the state's "mediaLast").</summary>
+    private string? LastMusicApp() => Text(Field(_hooks.Snapshot()["mediaLast"], "appName"));
+
+    private static string MusicApp(JsonObject args)
+    {
+        var id = Arg.Str(args, "id");
+        return id.Length is > 0 and <= 64 && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.') ? id : throw Arg.Invalid("id");
+    }
+
+    /// <summary>Steam's profile, chat window or friends list; a profile or chat needs a SteamID64 (digits).</summary>
+    private static JsonObject SteamOpen(JsonObject args)
+    {
+        var open = new JsonObject { ["action"] = Choice(args, "action", SteamActions) };
+        if (Text(open["action"]) != "friends")
+        {
+            var id = Arg.Str(args, "id");
+            open["id"] = id.Length is > 0 and <= 20 && id.All(char.IsAsciiDigit) ? id : throw Arg.Invalid("id");
+        }
+        return open;
+    }
 
     /* ---------------- helpers ---------------- */
 

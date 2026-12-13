@@ -133,13 +133,23 @@ public sealed class RemoteServerTests : IAsyncDisposable
         MediaFolder = () => mediaFolder,
     });
 
+    /// <summary>The LAN listener of the tests: 127.0.0.1 standing in for a private LAN address (the test PC may have none),
+    /// bound as a LAN address – its sessions are not secure, its Host check is the LAN one.</summary>
+    private static readonly RemoteBinding Lan = new(IPAddress.Loopback, 0, false);
+
+    private static RemoteServer AsLan(RemoteServer server)
+    {
+        server.LanBindable = address => address.Equals(IPAddress.Loopback);
+        return server;
+    }
+
     private async Task<RemoteServer> Start(RemoteDeviceStore? devices = null, Func<PairRequest, Task<PairDecision?>>? confirm = null,
         TimeSpan? signIn = null, RemotePictures? pictures = null, RemoteStatic? files = null)
     {
-        var server = new RemoteServer(_hub, Commands(), devices ?? _devices, _ui.Run, files ?? RemoteStatic.Load(Wwwroot()), pictures ?? Pictures(), confirm);
+        var server = AsLan(new RemoteServer(_hub, Commands(), devices ?? _devices, _ui.Run, files ?? RemoteStatic.Load(Wwwroot()), pictures ?? Pictures(), confirm));
         if (signIn is { } time) server.SignInTimeout = time;
         _servers.Add(server);
-        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
         return server;
     }
 
@@ -148,10 +158,12 @@ public sealed class RemoteServerTests : IAsyncDisposable
     private sealed record RawResponse(int Status, Dictionary<string, string> Headers, string Body);
 
     /// <summary>Sends a request exactly as written (no client normalises the path or adds a Host) and reads the answer.</summary>
-    private static async Task<RawResponse> Raw(RemoteServer server, string head)
+    private static Task<RawResponse> Raw(RemoteServer server, string head) => Raw(server.Binding!.Port, head);
+
+    private static async Task<RawResponse> Raw(int port, string head)
     {
         using var tcp = new TcpClient();
-        await tcp.ConnectAsync(IPAddress.Loopback, server.Binding!.Port);
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
         var stream = tcp.GetStream();
         var bytes = Encoding.ASCII.GetBytes(head.Replace("\n", "\r\n") + "\r\n");
         await stream.WriteAsync(bytes);
@@ -241,14 +253,15 @@ public sealed class RemoteServerTests : IAsyncDisposable
         public void Dispose() => Socket.Dispose();
     }
 
-    private async Task<Client> Connect(RemoteServer server, string? origin = "", string? fetchSite = null)
+    private async Task<Client> Connect(RemoteServer server, string? origin = "", string? fetchSite = null, string? host = null)
     {
+        host ??= HostOf(server);
         var socket = new ClientWebSocket();
         socket.Options.CollectHttpResponseDetails = true;
-        if (origin != null) socket.Options.SetRequestHeader("Origin", origin == "" ? "http://" + HostOf(server) : origin);
+        if (origin != null) socket.Options.SetRequestHeader("Origin", origin == "" ? "http://" + host : origin);
         if (fetchSite != null) socket.Options.SetRequestHeader("Sec-Fetch-Site", fetchSite);
         using var timeout = new CancellationTokenSource(Patience);
-        await socket.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), timeout.Token);
+        await socket.ConnectAsync(new Uri($"ws://{host}/ws"), timeout.Token);
         var client = new Client(socket);
         _disposables.Add(client);
         return client;
@@ -280,18 +293,18 @@ public sealed class RemoteServerTests : IAsyncDisposable
         return (client, challenge["nonceS"]!.GetValue<string>());
     }
 
-    private async Task<(Client Client, string NonceS, string NonceC)> SendAuth(RemoteServer server, byte[]? key = null, string device = DeviceId)
+    private async Task<(Client Client, string NonceS, string NonceC)> SendAuth(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
     {
-        var (client, nonceS) = await Challenge(Connect(server));
+        var (client, nonceS) = await Challenge(Connect(server, host: host));
         var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
         await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" });
         await client.Send(new JsonObject { ["t"] = "auth", ["device"] = device, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "auth", nonceS, nonceC)) });
         return (client, nonceS, nonceC);
     }
 
-    private async Task<SignedIn> SignIn(RemoteServer server, byte[]? key = null, string device = DeviceId)
+    private async Task<SignedIn> SignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
     {
-        var (client, nonceS, nonceC) = await SendAuth(server, key, device);
+        var (client, nonceS, nonceC) = await SendAuth(server, key, device, host);
         var ready = (await client.Next())!;
         Assert.Equal("ready", ready["t"]!.GetValue<string>());
         return new SignedIn(client, ready, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
@@ -754,8 +767,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var ready = (await SignIn(server)).Ready;
         Assert.Equal("view", ready["tier"]!.GetValue<string>());
         Assert.Equal(new[] { "system", "media", "weather", "games", "homeAssistant", "agents" }, ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
-        // Loopback (the USB mode) is a secure link.
-        Assert.True(ready["secure"]!.GetValue<bool>());
+        // The LAN listener never makes a secure session (SR-25); the USB mode's loopback does (Loopback_session_is_secure).
+        Assert.False(ready["secure"]!.GetValue<bool>());
+        Assert.False(Assert.Single(_hub.Sessions).Secure);
         Assert.Null(ready["layout"]);
         Assert.Equal(AppInfo.Version, ready["appVersion"]!.GetValue<string>());
         await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { "Testgerät" }); }, "SessionOpened");
@@ -968,12 +982,12 @@ public sealed class RemoteServerTests : IAsyncDisposable
         await Eventually(() => _hub.Count == 0, "hub empty");
 
         // Restartable; an update says so, any other host reason ("publicProfile" …) is "stopped".
-        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
         var next = await SignIn(server);
         var nextFrames = next.Client.UntilClosed();
         await server.StopAsync("update");
         Assert.Equal("update", Assert.Single(await nextFrames)["reason"]!.GetValue<string>());
-        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(Lan));
         var third = await SignIn(server);
         var thirdFrames = third.Client.UntilClosed();
         await server.StopAsync("publicProfile");
@@ -986,10 +1000,103 @@ public sealed class RemoteServerTests : IAsyncDisposable
         using var other = new TcpListener(IPAddress.Loopback, 0);
         other.Start();
         var port = ((IPEndPoint)other.LocalEndpoint).Port;
-        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Empty, Pictures());
+        var server = AsLan(new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Empty, Pictures()));
         _servers.Add(server);
-        Assert.Equal(RemoteStartResult.PortInUse, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, port, true)));
+        Assert.Equal(RemoteStartResult.PortInUse, await server.StartAsync(Lan with { Port = port }));
         Assert.False(server.Listening);
+    }
+
+    /* ---------------- the USB mode's loopback listener (Task 21a) ---------------- */
+
+    private RemoteServer Unstarted()
+    {
+        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Load(Wwwroot()), Pictures());
+        _servers.Add(server);
+        return server;
+    }
+
+    [Fact]
+    public async Task Loopback_session_is_secure()
+    {
+        // The USB mode alone (no LAN listener: a public network, no firewall rule): 127.0.0.1, no firewall rule needed.
+        var server = Unstarted();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        Assert.False(server.Listening);
+        var binding = server.LoopbackBinding!;
+        Assert.True(binding.Loopback);
+        Assert.Equal(IPAddress.Loopback, binding.Address);
+        // The phone's browser opens http://localhost:<port> (adb reverse); the host allowlist of a loopback listener.
+        var host = "localhost:" + binding.Port;
+        var signedIn = await SignIn(server, host: host);
+        Assert.True(signedIn.Ready["secure"]!.GetValue<bool>());
+        Assert.True(Assert.Single(_hub.Sessions).Secure);
+        foreach (var name in new[] { "localhost", "127.0.0.1", "[::1]" })
+            Assert.Equal(200, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {name}:{binding.Port}\nConnection: close\n")).Status);
+        // Anything else is still refused, as on the LAN (DNS rebinding).
+        Assert.Equal(421, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: evil.example:{binding.Port}\nConnection: close\n")).Status);
+        Assert.Equal(403, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {host}\nOrigin: http://evil.example\nConnection: close\n")).Status);
+    }
+
+    [Fact]
+    public async Task Loopback_listener_runs_beside_the_other_and_stops_on_its_own()
+    {
+        var server = await Start();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usbHost = "127.0.0.1:" + server.LoopbackBinding!.Port;
+        Assert.NotEqual(HostOf(server), usbHost);
+        var main = await SignIn(server);
+        var usb = await SignIn(server, host: usbHost);
+        Assert.Equal(2, _hub.Count);
+        // Secure follows the listener the device came through, never anything the device sends.
+        Assert.False(main.Ready["secure"]!.GetValue<bool>());
+        Assert.True(usb.Ready["secure"]!.GetValue<bool>());
+        server.Pairing.Start(DateTimeOffset.UtcNow);
+
+        // The USB mode goes off: only its session gets bye and 4503; the other one and the pairing window stay.
+        var usbFrames = usb.Client.UntilClosed();
+        await server.StopLoopbackAsync("stopped");
+        Assert.Null(server.LoopbackBinding);
+        Assert.True(server.Listening);
+        Assert.Equal("stopped", Assert.Single(await usbFrames)["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, (int)usb.Client.CloseStatus!);
+        await Eventually(() => _hub.Count == 1, "only the USB session gone");
+        Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        await main.Command("c1", "media.apps");
+        Assert.Equal("c1", (await main.Client.Next())!["id"]!.GetValue<string>());
+
+        // And the other way round: the LAN listener stops (a public network), the USB mode runs on.
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var again = await SignIn(server, host: "127.0.0.1:" + server.LoopbackBinding!.Port);
+        var mainFrames = main.Client.UntilClosed();
+        await server.StopAsync("stopped");
+        Assert.Equal("stopped", Assert.Single(await mainFrames)["reason"]!.GetValue<string>());
+        Assert.NotNull(server.LoopbackBinding);
+        Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        await again.Command("c2", "media.apps");
+        Assert.Equal("c2", (await again.Client.Next())!["id"]!.GetValue<string>());
+
+        // The last listener closes the pairing window; the end of EmberDeck stops both.
+        var lastFrames = again.Client.UntilClosed();
+        await server.DisposeAsync();
+        Assert.Equal("stopped", Assert.Single(await lastFrames)["reason"]!.GetValue<string>());
+        Assert.False(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+        Assert.Null(server.LoopbackBinding);
+    }
+
+    [Fact]
+    public async Task Loopback_listener_starts_once_and_reports_a_busy_port()
+    {
+        var server = Unstarted();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => server.StartLoopbackAsync(0));
+        await server.StopLoopbackAsync("stopped");
+        await server.StopLoopbackAsync("stopped");
+
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        Assert.Equal(RemoteStartResult.PortInUse, await server.StartLoopbackAsync(((IPEndPoint)other.LocalEndpoint).Port));
+        Assert.Null(server.LoopbackBinding);
+        await Assert.ThrowsAsync<ArgumentException>(() => server.StartLoopbackAsync(80));
     }
 
     [Fact]
@@ -1002,9 +1109,12 @@ public sealed class RemoteServerTests : IAsyncDisposable
                      new RemoteBinding(IPAddress.Any, 0, false), new RemoteBinding(IPAddress.IPv6Any, 0, false), new RemoteBinding(IPAddress.Parse("8.8.8.8"), 0, false),
                      new RemoteBinding(IPAddress.Parse("169.254.1.1"), 0, false), new RemoteBinding(IPAddress.Loopback, 0, false), new RemoteBinding(IPAddress.Parse("fd12:3456::1"), 0, true),
                      new RemoteBinding(IPAddress.Loopback, 80, true),
+                     // The LAN listener never takes the USB mode's loopback (its sessions would be secure in the wrong place).
+                     new RemoteBinding(IPAddress.Loopback, 0, true),
                  })
             await Assert.ThrowsAsync<ArgumentException>(() => server.StartAsync(binding));
         Assert.False(server.Listening);
+        Assert.Null(server.LoopbackBinding);
     }
 
     /* ---------------- HTTP fallback (Safari's stuck WebSockets) ---------------- */
@@ -1024,12 +1134,23 @@ public sealed class RemoteServerTests : IAsyncDisposable
 
     private sealed record ApiAnswer(int Status, JsonObject? Body, HttpResponseMessage Response);
 
-    /// <summary>A POST as the phone page's fetch sends it: Origin of the page, JSON, and the session header when given.</summary>
-    private async Task<ApiAnswer> PostText(RemoteServer server, string path, string body, string? session = null, string? origin = "", string? fetchSite = null,
-        string contentType = "application/json")
+    /// <summary>A POST to the listener of <paramref name="host"/> (always over 127.0.0.1, with that Host header).</summary>
+    private static HttpRequestMessage ApiRequest(string host, string path, HttpContent content)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"http://{HostOf(server)}{path}") { Content = new StringContent(body, Encoding.UTF8, contentType) };
-        if (origin != null) request.Headers.TryAddWithoutValidation("Origin", origin == "" ? "http://" + HostOf(server) : origin);
+        var port = host[(host.LastIndexOf(':') + 1)..];
+        var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}{path}") { Content = content };
+        request.Headers.Host = host;
+        return request;
+    }
+
+    /// <summary>A POST as the phone page's fetch sends it: Origin of the page, JSON, and the session header when given.
+    /// <paramref name="host"/>: the page's address (default the LAN listener's; "localhost:port" for the USB one).</summary>
+    private async Task<ApiAnswer> PostText(RemoteServer server, string path, string body, string? session = null, string? origin = "", string? fetchSite = null,
+        string contentType = "application/json", string? host = null)
+    {
+        var page = host ?? HostOf(server);
+        using var request = ApiRequest(page, path, new StringContent(body, Encoding.UTF8, contentType));
+        if (origin != null) request.Headers.TryAddWithoutValidation("Origin", origin == "" ? "http://" + page : origin);
         if (session != null) request.Headers.TryAddWithoutValidation("X-ED-Session", session);
         if (fetchSite != null) request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", fetchSite);
         var response = await Http().SendAsync(request);
@@ -1037,8 +1158,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         return new ApiAnswer((int)response.StatusCode, text.StartsWith('{') ? JsonNode.Parse(text)!.AsObject() : null, response);
     }
 
-    private Task<ApiAnswer> Post(RemoteServer server, string path, JsonNode body, string? session = null, string? origin = "", string? fetchSite = null) =>
-        PostText(server, path, body.ToJsonString(), session, origin, fetchSite);
+    private Task<ApiAnswer> Post(RemoteServer server, string path, JsonNode body, string? session = null, string? origin = "", string? fetchSite = null,
+        string? host = null) =>
+        PostText(server, path, body.ToJsonString(), session, origin, fetchSite, host: host);
 
     private static void AssertApiHeaders(HttpResponseMessage response, string host)
     {
@@ -1066,9 +1188,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
 
     private static string NewNonce() => RemoteCrypto.B64Url(RemoteCrypto.Random(16));
 
-    private async Task<(string Pending, string NonceS)> HttpChallenge(RemoteServer server)
+    private async Task<(string Pending, string NonceS)> HttpChallenge(RemoteServer server, string? host = null)
     {
-        var answer = await Post(server, "/api/session", HelloFrame.DeepClone());
+        var answer = await Post(server, "/api/session", HelloFrame.DeepClone(), host: host);
         Assert.Equal(200, answer.Status);
         Assert.Equal("challenge", answer.Body!["t"]!.GetValue<string>());
         Assert.Equal(1, answer.Body["v"]!.GetValue<int>());
@@ -1076,19 +1198,20 @@ public sealed class RemoteServerTests : IAsyncDisposable
         return (answer.Body["session"]!.GetValue<string>(), answer.Body["nonceS"]!.GetValue<string>());
     }
 
-    private Task<ApiAnswer> HttpAuth(RemoteServer server, string? pending, string nonceS, string nonceC, byte[]? key = null, string device = DeviceId) =>
+    private Task<ApiAnswer> HttpAuth(RemoteServer server, string? pending, string nonceS, string nonceC, byte[]? key = null, string device = DeviceId,
+        string? host = null) =>
         Post(server, "/api/auth", new JsonObject
         {
             ["t"] = "auth", ["device"] = device, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "auth", nonceS, nonceC)),
-        }, pending);
+        }, pending, host: host);
 
     private sealed record HttpSignedIn(string Session, JsonObject Ready, byte[] SessionKey);
 
-    private async Task<HttpSignedIn> HttpSignIn(RemoteServer server, byte[]? key = null, string device = DeviceId)
+    private async Task<HttpSignedIn> HttpSignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
     {
-        var (pending, nonceS) = await HttpChallenge(server);
+        var (pending, nonceS) = await HttpChallenge(server, host);
         var nonceC = NewNonce();
-        var ready = await HttpAuth(server, pending, nonceS, nonceC, key, device);
+        var ready = await HttpAuth(server, pending, nonceS, nonceC, key, device, host);
         Assert.Equal(200, ready.Status);
         Assert.Equal("ready", ready.Body!["t"]!.GetValue<string>());
         return new HttpSignedIn(ready.Body["session"]!.GetValue<string>(), ready.Body, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
@@ -1151,15 +1274,16 @@ public sealed class RemoteServerTests : IAsyncDisposable
         }
     }
 
-    private async Task<EventStream> OpenStream(RemoteServer server, string session, HttpClient? client = null)
+    private async Task<EventStream> OpenStream(RemoteServer server, string session, HttpClient? client = null, string? host = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, $"http://{HostOf(server)}/api/stream") { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
-        request.Headers.TryAddWithoutValidation("Origin", "http://" + HostOf(server));
+        var page = host ?? HostOf(server);
+        var request = ApiRequest(page, "/api/stream", new StringContent("{}", Encoding.UTF8, "application/json"));
+        request.Headers.TryAddWithoutValidation("Origin", "http://" + page);
         request.Headers.TryAddWithoutValidation("X-ED-Session", session);
         var response = await (client ?? Http()).SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         Assert.Equal(200, (int)response.StatusCode);
         Assert.StartsWith("text/event-stream", response.Content.Headers.ContentType!.ToString());
-        AssertApiHeaders(response, HostOf(server));
+        AssertApiHeaders(response, page);
         var stream = new EventStream(response, new StreamReader(await response.Content.ReadAsStreamAsync(), Encoding.UTF8));
         _disposables.Add(stream);
         return stream;
@@ -1276,7 +1400,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var ready = signedIn.Ready;
         Assert.Equal("view", ready["tier"]!.GetValue<string>());
         Assert.Equal(new[] { "system", "media", "weather", "games", "homeAssistant", "agents" }, ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
-        Assert.True(ready["secure"]!.GetValue<bool>());
+        // The LAN listener is never secure; the USB mode's loopback is (Http_on_the_loopback_listener_…).
+        Assert.False(ready["secure"]!.GetValue<bool>());
         Assert.Null(ready["layout"]);
         Assert.Equal(AppInfo.Version, ready["appVersion"]!.GetValue<string>());
         Assert.True(RemoteCrypto.TryFromB64Url(signedIn.Session, 16, out _));
@@ -1535,5 +1660,66 @@ public sealed class RemoteServerTests : IAsyncDisposable
         await HttpSignIn(server);
         Assert.Equal(2, _hub.Count);
         Assert.Equal(401, (await Post(server, "/api/stream", new JsonObject(), first.Session)).Status);
+    }
+
+    [Fact]
+    public async Task Stopping_a_listener_ends_its_http_sessions_and_leaves_the_other_listeners()
+    {
+        var server = await Start();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usbHost = "localhost:" + server.LoopbackBinding!.Port;
+        var lan = await HttpSignIn(server);
+        var usb = await HttpSignIn(server, host: usbHost);
+        var lanStream = await OpenStream(server, lan.Session);
+        var usbStream = await OpenStream(server, usb.Session, host: usbHost);
+        Assert.Equal(2, _hub.Count);
+
+        // The USB mode goes off: only its HTTP session gets bye and 4503, like a WebSocket session of that listener.
+        await server.StopLoopbackAsync("stopped");
+        var frames = await usbStream.UntilEnd();
+        Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
+        Assert.Equal("stopped", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, frames[1]["code"]!.GetValue<int>());
+        await Eventually(() => _hub.Count == 1, "only the USB session gone");
+        Assert.Equal(202, (await Post(server, "/api/cmd", CommandFrame(lan.SessionKey, 1, "c1", "media.apps"), lan.Session)).Status);
+        Assert.Equal("c1", (await lanStream.Next())!["id"]!.GetValue<string>());
+
+        // And the other way round: the LAN listener stops (a network change), the USB mode's HTTP session runs on.
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usbAgain = "localhost:" + server.LoopbackBinding!.Port;
+        var again = await HttpSignIn(server, host: usbAgain);
+        var againStream = await OpenStream(server, again.Session, host: usbAgain);
+        await server.StopAsync("update");
+        frames = await lanStream.UntilEnd();
+        Assert.Equal("update", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, frames[^1]["code"]!.GetValue<int>());
+        await Eventually(() => _hub.Count == 1, "only the LAN session gone");
+        Assert.Equal(202, (await Post(server, "/api/cmd", CommandFrame(again.SessionKey, 1, "c2", "media.apps"), again.Session, host: usbAgain)).Status);
+        Assert.Equal("c2", (await againStream.Next())!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Http_on_the_loopback_listener_accepts_host_localhost_and_gives_a_secure_ready()
+    {
+        // The USB mode alone: the phone's browser opens http://localhost:<port> through adb reverse.
+        var server = Unstarted();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var port = server.LoopbackBinding!.Port;
+        foreach (var name in new[] { "localhost", "127.0.0.1", "[::1]" })
+        {
+            var host = $"{name}:{port}";
+            var signedIn = await HttpSignIn(server, host: host);
+            Assert.True(signedIn.Ready["secure"]!.GetValue<bool>());
+            Assert.True(Assert.Single(_hub.Sessions).Secure);
+            var stream = await OpenStream(server, signedIn.Session, host: host);
+            Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "bye" }, signedIn.Session, host: host)).Status);
+            Assert.Equal(RemoteSession.Normal, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
+            await Eventually(() => _hub.Count == 0, "left with bye");
+        }
+        // Any other Host is refused as on the LAN (DNS rebinding), and so is a foreign Origin.
+        var foreign = await PostText(server, "/api/session", "{}", host: "evil.example:" + port);
+        Assert.Equal(421, foreign.Status);
+        AssertApiHeaders(foreign.Response, "127.0.0.1:" + port);
+        Assert.Equal(403, (await Post(server, "/api/session", HelloFrame.DeepClone(), origin: "http://evil.example", host: "localhost:" + port)).Status);
     }
 }

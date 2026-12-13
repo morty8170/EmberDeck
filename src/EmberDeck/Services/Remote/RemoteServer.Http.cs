@@ -283,7 +283,8 @@ public sealed partial class RemoteServer
         var stopping = false;
         lock (_sessionGate)
         {
-            // StopAsync cancels under this gate: a session either joins before (and StopAll ends it) or not at all.
+            // A listener's stop cancels under this gate: a session either joins its listener before (and the stop ends
+            // it) or not at all.
             if (running.Stop.IsCancellationRequested) stopping = true;
             else if (_hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice && TakePlace())
             {
@@ -293,9 +294,13 @@ public sealed partial class RemoteServer
                     secure: binding.Loopback);
                 http.Start(session);
                 running.Http.Sessions[token] = http;
-                session.OnEnded(_ =>
+                // It belongs to this listener like a WebSocket session: stopping the listener (the USB one, or the LAN
+                // one on a network change) ends it.
+                running.Sessions.TryAdd(session, 0);
+                session.OnEnded(ended =>
                 {
                     running.Http.Sessions.TryRemove(new KeyValuePair<string, HttpSession>(token, http));
+                    running.Sessions.TryRemove(ended, out _);
                     http.Ended();
                     Interlocked.Decrement(ref _sockets);
                 });

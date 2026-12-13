@@ -51,6 +51,9 @@ public sealed class UsageModeTests
     /// <summary>The window as the switches leave it: what MainWindow.ApplyUsage does with each change.</summary>
     private sealed class Window(bool fullscreenSetting, bool hideTaskbarSetting)
     {
+        // The settings as fields: the parameters only initialise (CS9124, a parameter both captured and used for a field).
+        private readonly bool _fullscreenSetting = fullscreenSetting;
+        private readonly bool _hideTaskbarSetting = hideTaskbarSetting;
         public RemoteUsage Usage { get; private set; } = RemoteUsage.Panel;
         public bool Fullscreen { get; private set; } = fullscreenSetting;
         public bool TaskbarHidden { get; private set; } = fullscreenSetting && hideTaskbarSetting;
@@ -58,10 +61,10 @@ public sealed class UsageModeTests
 
         public void Switch(RemoteUsage usage)
         {
-            var change = UsageMode.Switch(Usage, usage, fullscreenSetting);
+            var change = UsageMode.Switch(Usage, usage, _fullscreenSetting);
             Usage = usage;
             if (change != WindowChange.None) Moves++;
-            var plan = UsageMode.Window(usage, fullscreenSetting, hideTaskbarSetting, panelMissing: false);
+            var plan = UsageMode.Window(usage, _fullscreenSetting, _hideTaskbarSetting, panelMissing: false);
             if (change == WindowChange.Normal) Fullscreen = false;
             if (change == WindowChange.Panel) Fullscreen = plan.Fullscreen;
             TaskbarHidden = plan.HideTaskbar;

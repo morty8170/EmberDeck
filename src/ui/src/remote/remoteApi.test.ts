@@ -42,6 +42,10 @@ describe("remote api", () => {
     expect(last()).toEqual({ method: "remote.device.remove", args: { id: "d1" } });
     void api.removeAllRemoteDevices();
     expect(last()).toEqual({ method: "remote.device.removeAll", args: {} });
+    void api.setRemoteUsb(true);
+    expect(last()).toEqual({ method: "remote.usb", args: { enabled: true } });
+    void api.chooseAdbFolder();
+    expect(last()).toEqual({ method: "remote.adb.choose", args: {} });
   });
 
   it("resolves with the host's status", async () => {

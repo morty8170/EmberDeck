@@ -4,13 +4,16 @@ using EmberDeck.Services.Remote;
 namespace EmberDeck;
 
 // "Handy & Tablet": the usage (panel, devices, both) and what it does to the window, the local server's start and stop
-// (RemoteController), the commands of the settings and the device centre (commands.ts: remote.*; panel only – a device's
-// command table never contains them), the notification-area entries and the leases a device holds (RemoteHostHooks).
+// (RemoteController), the USB mode (loopback listener and adb reverse, AdbBridge), the commands of the settings and the
+// device centre (commands.ts: remote.*; panel only – a device's command table never contains them), the notification-area
+// entries, the leases a device holds and what a device may start (RemoteHostHooks).
 public partial class MainWindow
 {
     // One store per data folder: created once here and reused (the server and the commands share it).
     private readonly RemoteDeviceStore _remoteDevices = new();
     private readonly NetworkWatch _remoteNetwork = new();
+    // Nobody at the PC (locked, switched away): a device starts nothing then.
+    private readonly SessionLock _sessionLock = new();
     private RemoteController _remote = null!;
     /// <summary>The usage the window follows (remote.json; never the profile).</summary>
     private RemoteUsage _usage;
@@ -23,7 +26,7 @@ public partial class MainWindow
     private void InitRemote()
     {
         _remote = new RemoteController(CreateRemoteServer(), _remoteHub, _remoteDevices, _remoteNetwork, new FirewallRule(),
-            Environment.ProcessPath ?? "", AppPaths.Isolated);
+            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: (port, adb) => new AdbBridge(new AdbLocator(), adb, port));
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
@@ -62,8 +65,9 @@ public partial class MainWindow
         return decision;
     }
 
-    /// <summary>What the remote command table needs from this window: the state for "init", the session's picture path
-    /// and the leases of a device, each held as <c>Holders.Remote(session)</c> (the panel's commands keep theirs).</summary>
+    /// <summary>What the remote command table needs from this window: the state for "init", the session's picture path,
+    /// the leases of a device, each held as <c>Holders.Remote(session)</c> (the panel's commands keep theirs), and for the
+    /// tier "Starten" the session lock, the game start that never asks on the PC and the notice after a start.</summary>
     private RemoteHostHooks RemoteHooks() => new()
     {
         Snapshot = () => _publisher.Snapshot,
@@ -72,6 +76,9 @@ public partial class MainWindow
         Spectrum = SetSpectrum,
         Ping = SetPing,
         Watch = WatchEntities,
+        SessionLocked = () => _sessionLock.IsLocked,
+        LaunchGame = async id => await _games.LaunchAsync(id, RemoteRefused.PcOnly),
+        Launched = NoticeLaunch,
     };
 
     /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>
@@ -164,6 +171,28 @@ public partial class MainWindow
         return RemoteStatusNow();
     }
 
+    /// <summary>"Per USB (Android)" on or off (remote.json).</summary>
+    private async Task<object> RemoteUsb(JsonNode args)
+    {
+        await _remote.SetUsb(Arg.Bool(args, "enabled"));
+        return RemoteStatusNow();
+    }
+
+    /// <summary>"adb-Ordner wählen": the folder dialog in the host's own window, then the SHA-256 of adb.exe and its DLLs
+    /// (checked before every adb start); the USB mode's adb side restarts with it. Cancelled: the status as it is.</summary>
+    private async Task<object> RemoteAdbChoose()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("Ordner mit adb.exe wählen (Android platform-tools)", "Choose the folder with adb.exe (Android platform-tools)") };
+        if (dialog.ShowDialog(this) != true) return RemoteStatusNow();
+        var folder = dialog.FolderName;
+        AdbChoice choice;
+        // Off the UI thread: the files are hashed.
+        try { choice = await Task.Run(() => new AdbLocator().Choose(folder)); }
+        catch (FileNotFoundException ex) { throw new InvalidDataException(ex.Message); }
+        await _remote.SetAdb(choice);
+        return RemoteStatusNow();
+    }
+
     /* ---------------- usage and window ---------------- */
 
     /// <summary>
@@ -221,6 +250,22 @@ public partial class MainWindow
             () => OpenRemote("center"));
     }
 
+    /// <summary>A device started something (tier "Starten", over USB): a Windows notification with the device's stored
+    /// name and what started (the tile's label, the game's title, the music app, Steam; for "media.resume" without a last
+    /// app the music playback); the log only notes which kind of start it was.</summary>
+    private void NoticeLaunch(IRemoteCaller caller, string method, string? label)
+    {
+        Log.Info("remote", "launch: " + method);
+        if (_closed || _tray == null) return;
+        var name = caller.Device.Name;
+        var what = !string.IsNullOrEmpty(label) ? label : method == "media.resume" ? Loc.T("Musikwiedergabe", "Music playback") : null;
+        _tray.Notify(Loc.T("Vom Gerät gestartet", "Started from a device"),
+            what == null
+                ? Loc.T($"Gestartet von „{name}“.", $"Started from “{name}”.")
+                : Loc.T($"„{what}“ gestartet von „{name}“.", $"“{what}” started from “{name}”."),
+            () => OpenRemote("center"));
+    }
+
     /// <summary>"update.install": once the installer runs, the devices get bye "update" (they reload after the update).
     /// If EmberDeck is still running after <see cref="UpdateTakeover"/>, the update did not happen and the server comes
     /// back.</summary>
@@ -256,5 +301,6 @@ public partial class MainWindow
         _remoteHub.RemoveAll();
         _remote.Dispose();
         _remoteNetwork.Dispose();
+        _sessionLock.Dispose();
     }
 }
