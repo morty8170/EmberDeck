@@ -130,14 +130,17 @@ Pairing connects one phone or tablet to this PC. You do it once per device.
    is valid for **120 seconds** (the dialog counts down) and works once; **Show a new code** (**Neuen Code zeigen**)
    makes a new one.
 3. **iPhone and iPad:** first add the page to the Home Screen. Open the address in Safari, choose **Share → Add to Home
-   Screen** and open EmberDeck from there; the page explains this itself (**First to the Home Screen**). Then pair
+   Screen** and open EmberDeck from there; the page explains this itself (**First to the Home Screen**, **Erst zum
+   Home-Bildschirm**). Then pair
    inside that Home Screen app with the **short code** that the PC shows; it is valid for **10 minutes**. Do not pair
    in Safari itself: the Home Screen app does not share the browser's data, so a pairing made there is not kept.
 4. The phone shows its name (you can change it) and a **comparison code**. The PC opens a Windows dialog **Pair this
    device?** (**Gerät koppeln?**) with the device's name, its kind, how it pairs and the same code. Compare the codes,
-   choose the rights (**View only**, preselected, or **Control (music, volume, smart home)**) and the layout (a **New
-   automatic layout** or an existing one), then choose **Allow** (**Zulassen**). **Cancel** (**Abbrechen**) is the
-   default button. Only after this confirmation the device is saved.
+   choose the rights (**View only**, **Nur ansehen**, preselected, or **Control (music, volume, smart home)**,
+   **Bedienen (Musik, Lautstärke, Smart Home)**) and the layout (a **New automatic layout**, **Neues automatisches
+   Layout**, or an existing one), then choose **Allow** (**Zulassen**). **Cancel** (**Abbrechen**) is the default
+   button. Only after this confirmation the device is saved. What each level allows exactly is listed under
+   [Rights and privacy](#rights-and-privacy).
 5. The phone then shows the dashboard. Rights, layout and data areas can be changed any time in the device centre.
 
 After several wrong attempts the pairing window closes, and after repeated failed windows pairing is locked for a
@@ -201,14 +204,20 @@ pairing keys never are.
 EmberDeck keeps this deliberately small.
 
 - **What the device may do** (**Was das Gerät darf**): a new device gets **View only** (**Nur ansehen**): it shows the
-  dashboard and operates nothing. **Control** (**Bedienen**), granted per device, also allows music, volume and smart
-  home switching. **Home Assistant scripts** (**Home-Assistant-Skripte**) is a separate switch for scripts and
-  scenes. **Launch programs (USB only)** (**Programme starten (nur per USB)**, programs from tiles, off by default)
-  takes effect only while the device is connected over the USB cable, never over Wi-Fi (see
-  [Android over USB](#android-over-usb)).
-- **Never from a phone:** settings, credentials, AI agent approvals, updates, files, windows.
+  dashboard and operates nothing. **Control** (**Bedienen**), granted per device, also allows exactly this: music
+  (play, pause, skip, choosing the player, Spotify), volume and mute, switching the audio device, the sleep timer, and
+  Home Assistant lights, switches, input switches, fans, covers and media players (also their brightness, speed or
+  position). **Home Assistant scripts**
+  (**Home-Assistant-Skripte**) is a separate switch for scripts and scenes. **Launch programs (USB only)**
+  (**Programme starten (nur per USB)**, off by default) adds exactly this: saved shortcut tiles, games, starting or
+  resuming a music app and opening Steam's window. It takes effect only while the device is connected over the USB
+  cable, never over Wi-Fi (see [Android over USB](#android-over-usb)).
+- **Never from a phone:** settings, credentials, AI agent approvals, updates, files, windows, and the PC's own
+  controls: locking the PC, turning the screens off, shutting down or restarting, the power plan, monitor brightness,
+  OLED protection and do not disturb.
 - **Home Assistant from a phone:** only lights, switches, input switches, fans, covers and media players. Scripts and
-  scenes only with **Home Assistant scripts** for that device. No locks, alarms or cameras.
+  scenes only with **Home Assistant scripts** for that device. Thermostats are shown but not operated; no locks,
+  alarms or cameras.
 - **Discord:** the voice channel can be shown, but muting and the other Discord buttons work only on the PC.
 - **Data areas** (**Datenbereiche**), per device: **System**, **Media**, **Weather**, **Games**, **Smart home**, **AI
   agents**, **Calendar**, **Notes**, **Photos**, **Notifications** and **Discord voice channel**. A new device gets the
@@ -242,7 +251,8 @@ disconnected at once. More in the [threat model](security/THREAT_MODEL.md) (Germ
 
 **Settings → Display & devices** (**Anzeige & Geräte**, formerly **Windows & monitor**) has **Show EmberDeck on**
 (**EmberDeck zeigen auf**): **Second screen**, **Phone & tablet** or **Both**. The change takes effect at once and says
-what happens (for example **Phone & tablet set. The server starts and the PC window becomes the device center.**).
+what happens (for example **Phone & tablet set. The server starts and the PC window becomes the device centre.**,
+**Handy & Tablet eingestellt. Der Server startet, das PC-Fenster wird zur Gerätezentrale.**).
 
 - **Second screen:** as before; the server is off and paired devices are paused.
 - **Phone & tablet:** the server is on, the PC window is the device centre, and EmberDeck starts hidden in the
@@ -366,8 +376,7 @@ Please note:
 - Banking and other apps may refuse to run, or warn, while developer options or USB debugging are on.
 - **Wireless debugging is not supported.** Devices paired for wireless debugging (or connected with `adb connect`)
   are listed as **USB cable only.** (**Nur per USB-Kabel.**) and never get the forwarding, so they never get a secure
-  connection. An
-  Android emulator on the same PC counts like the cable.
+  connection. An Android emulator on the same PC counts like the cable.
 - While no forwarding is active (cable out, USB mode off), another app on the phone could serve its own page at
   `http://localhost:47823`, read the device key EmberDeck keeps in the browser there, and later sign in over the cable
   as that device. What it could do is limited to that device's rights: with **Launch programs (USB only)** only
@@ -397,7 +406,7 @@ Please note:
 | **No Wi-Fi or LAN found** (**Kein WLAN oder LAN gefunden**) | EmberDeck only uses private addresses of real network adapters, never virtual ones (Hyper-V, WSL, Docker, VPN). If the PC's network card is shared through a Hyper-V external switch, its address sits on a virtual adapter and EmberDeck finds none; this is a known limit. |
 | The iPhone does not pair | Use the Home Screen app and the short code, not the browser link. See [Pairing a device](#pairing-a-device). |
 | The phone goes dark | See [Keeping the screen awake](#keeping-the-screen-awake). |
-| The port is in use or reserved | Another program uses `47823`, or Windows reserved it. EmberDeck names this and does not move to another port by itself; change the port under **Advanced: port and network adapter** in **Settings → Phone & tablet**, then pair the devices again. |
+| The port is in use or reserved | Another program uses `47823`, or Windows reserved it. EmberDeck names this and does not move to another port by itself; change the port under **Advanced: port and network adapter** in **Settings → Phone & tablet**, then allow the firewall rule again (**Allow**, **Freigeben**: the rule is made for one port) and pair the devices again. |
 | USB: **Allow on the phone** (**Am Handy erlauben**) | The phone asks whether to allow USB debugging from this PC. Confirm it there (**Always allow**). Nothing shows up at all: use a data cable and check that USB debugging is on. |
 | USB: an `adb` of another version already runs | Another tool (for example Android Studio) runs its own `adb` server. Close it, or choose that tool's `adb` folder with **Choose adb folder** (**adb-Ordner wählen**); with EmberDeck's own copy, **Update the tool** (**Werkzeug aktualisieren**) loads the current one. |
 | USB: the phone is not found | Use a data cable, check that USB debugging is on, try another USB port. Some makers need their USB driver (the assistant links to the driver pages after 20 seconds). |
@@ -410,17 +419,19 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 
 - Not yet tried on real iPhones, iPads or Android devices, other routers (client isolation, mesh) or VPNs; it is
   checked with automated tests and a test client. Reports from real phones and tablets are welcome.
-- The Wi-Fi connection is **unencrypted** (HTTP). Optional HTTPS is planned but not part of this version.
+- The Wi-Fi connection is **unencrypted** (HTTP). HTTPS is not available.
 - No automatic keep-awake over Wi-Fi (no wake lock), no service worker and no real Android installation of the page,
   no clipboard use.
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- Starting programs from the phone works only over USB (Android, with the level **Launch programs (USB only)**, only
-  saved tiles the PC starts without asking) or later with HTTPS, not over plain Wi-Fi.
+- Starting programs from the phone works only over USB (Android, with the level **Launch programs (USB only)**: only
+  saved tiles and games the PC starts without asking, music apps and Steam's window), never over Wi-Fi.
+- The PC's own controls (lock, screens off, power, brightness, OLED protection, do not disturb) never work from a
+  phone.
 - Discord can only be shown on a phone; muting and the other Discord buttons work only on the PC.
 - Home Assistant from the phone: lights, switches, input switches, fans, covers and media players only; scripts and
-  scenes only with your release; no locks, alarms or cameras.
+  scenes only with your release; thermostats are shown only; no locks, alarms or cameras.
 - Calendar, notes, photos, notifications and the Discord voice channel are off for each device by default. Videos and
   web wallpapers are not shown on phones.
 - A Windows Firewall rule that blocks the port is not detected, and a network card shared through a Hyper-V external

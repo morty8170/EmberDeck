@@ -29,6 +29,16 @@
    damit der Download-Link `releases/latest` funktioniert); `-PreRelease` nur für echte Vorabversionen.
 5. Entwurf auf GitHub ansehen; nur nach erneuter Freigabe: `... -Approved -MakePublic`.
 
+**Manueller Rauchtest Android per USB** (vor dem ersten Release mit der Handy- und Tablet-Anzeige und wenn sich
+`AdbDownloader`, `AdbLocator` oder Googles Paket ändern; die automatischen Tests nutzen nachgestellte Daten): in einer
+Testkopie mit eigenem Datenordner (`--data-dir`, nie dem echten Profil) **USB-Verbindung erlauben** einschalten, ohne
+installiertes `adb`. Erwartet: Download nur von `dl.google.com`, Größe und Prüfsumme aus dem echten
+`repository2-3.xml` passen, die Authenticode-Signatur von `adb.exe` wird als „Google LLC“ erkannt, `tools\platform-tools`
+enthält genau `adb.exe`, die zwei DLLs und `NOTICE.txt`, `remote.json` hält die drei SHA-256-Werte. Danach mit einem
+echten Android-Gerät am Kabel: Weiterleitung aktiv, der Schritt **Seite am Handy öffnen und koppeln** öffnet
+`http://localhost:<Port>` im Browser, Kopplung mit Vergleichscode, Ausschalten entfernt die Regel und beendet den eigenen adb-Server. Ergebnis in
+`BUGS.md` nachtragen.
+
 ## Release-Gate: was wann läuft
 
 Ziel: ein normales Release in etwa 10 Minuten, kleine Nachbesserungen deutlich schneller, ohne eine Prüfung

@@ -24,6 +24,7 @@ const pcOnly = (why: string): PcOnlyKind => ({ support: "pc-only", why });
 
 /** Configuration fields every widget has. */
 export const commonConfig: readonly (keyof WidgetConfig)[] = ["title", "cardStyle", "accent", "hideTitle"];
+
 export const remoteSupport: Record<WidgetKind, KindSupport> = {
   clock: live([], [], ["showSeconds", "showDate", "clockStyle", "clockFace", "clockNumbers", "clockHands", "timeZone", "zoneLabel"]),
   sensors: live(["system"], ["demand.set"], ["sensorIds", "display", "warning", "hardwareNames", "pollSeconds"]),

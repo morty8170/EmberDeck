@@ -136,7 +136,8 @@ Beim Koppeln verbindest du ein Handy oder Tablet mit diesem PC. Das machst du ei
    koppeln?** mit Name, Art des Geräts, Kopplungsweg und demselben Code. Vergleiche die Codes, wähle die Rechte (**Nur
    ansehen**, vorausgewählt, oder **Bedienen (Musik, Lautstärke, Smart Home)**) und das Layout (**Neues automatisches
    Layout** oder ein vorhandenes) und bestätige mit **Zulassen**. Vorausgewählt ist **Abbrechen**. Erst nach dieser
-   Bestätigung wird das Gerät gespeichert.
+   Bestätigung wird das Gerät gespeichert. Was jede Stufe genau erlaubt, steht unter
+   [Rechte und Datenschutz](#rechte-und-datenschutz).
 5. Danach zeigt das Handy das Dashboard. Rechte, Layout und Datenbereiche änderst du jederzeit in der Gerätezentrale.
 
 Nach mehreren falschen Versuchen schließt sich das Kopplungsfenster, nach wiederholt gescheiterten Fenstern ist das
@@ -199,13 +200,20 @@ Profil-Export stehen; die Kopplungsschlüssel nie.
 EmberDeck hält das bewusst klein.
 
 - **Was das Gerät darf:** Ein neues Gerät bekommt **Nur ansehen**: Es zeigt das Dashboard und bedient nichts.
-  **Bedienen**, je Gerät freigegeben, erlaubt zusätzlich Musik, Lautstärke und Smart-Home-Schalten.
-  **Home-Assistant-Skripte** ist ein eigener Schalter für Skripte und Szenen. **Programme starten (nur per USB)**
-  (Programme per Kachel, standardmäßig aus) wirkt nur, solange das Gerät per USB-Kabel verbunden ist, nie über WLAN
-  (siehe [Android per USB](#android-per-usb)).
-- **Nie vom Handy:** Einstellungen, Zugangsdaten, Freigaben der KI-Agenten, Updates, Dateien, Fenster.
+  **Bedienen**, je Gerät freigegeben, erlaubt zusätzlich genau das: Musik (Wiedergabe, Pause, Titel springen,
+  Player wählen, Spotify), Lautstärke und Stummschalten, Audiogerät wechseln, den Sleep-Timer sowie in Home Assistant
+  Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer (auch deren Helligkeit, Stufe oder
+  Position). **Home-Assistant-Skripte** ist ein
+  eigener Schalter für Skripte und Szenen. **Programme starten (nur per USB)** (standardmäßig aus) erlaubt zusätzlich
+  genau das: gespeicherte Verknüpfungskacheln, Spiele, eine Musik-App starten oder fortsetzen und das Steam-Fenster
+  öffnen. Es wirkt nur, solange das Gerät per USB-Kabel verbunden ist, nie über WLAN (siehe
+  [Android per USB](#android-per-usb)).
+- **Nie vom Handy:** Einstellungen, Zugangsdaten, Freigaben der KI-Agenten, Updates, Dateien, Fenster und die
+  Steuerung des PCs selbst: PC sperren, Bildschirme aus, Herunterfahren oder Neustarten, Energiesparplan,
+  Monitorhelligkeit, OLED-Schutz und Nicht stören.
 - **Home Assistant vom Handy:** nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer.
-  Skripte und Szenen nur mit **Home-Assistant-Skripte** für dieses Gerät. Keine Schlösser, Alarmanlagen oder Kameras.
+  Skripte und Szenen nur mit **Home-Assistant-Skripte** für dieses Gerät. Thermostate werden angezeigt, aber nicht
+  bedient; keine Schlösser, Alarmanlagen oder Kameras.
 - **Discord:** Der Sprachkanal lässt sich anzeigen, Stummschalten und die anderen Discord-Knöpfe gehen aber nur am PC.
 - **Datenbereiche** je Gerät: **System**, **Medien**, **Wetter**, **Spiele**, **Smart Home**, **KI-Agenten**,
   **Kalender**, **Notizen**, **Fotos**, **Mitteilungen** und **Discord-Sprachkanal**. Ein neues Gerät bekommt die ersten
@@ -393,7 +401,7 @@ Bitte beachten:
 | **Kein WLAN oder LAN gefunden** | EmberDeck nutzt nur private Adressen echter Netzwerkadapter, nie virtueller (Hyper-V, WSL, Docker, VPN). Teilt der PC seine Netzwerkkarte über einen externen Hyper-V-Switch, liegt seine Adresse auf einem virtuellen Adapter, und EmberDeck findet keine; das ist eine bekannte Grenze. |
 | Das iPhone koppelt nicht | Nutze die Home-Bildschirm-App und den kurzen Code, nicht den Link aus dem Browser. Siehe [Gerät koppeln](#gerät-koppeln). |
 | Das Handy wird dunkel | Siehe [Bildschirm wach halten](#bildschirm-wach-halten). |
-| Der Port ist belegt oder reserviert | Ein anderes Programm nutzt `47823`, oder Windows hat ihn reserviert. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus; ändere den Port unter **Erweitert: Port und Netzwerkadapter** in **Einstellungen → Handy & Tablet** und koppele die Geräte danach neu. |
+| Der Port ist belegt oder reserviert | Ein anderes Programm nutzt `47823`, oder Windows hat ihn reserviert. EmberDeck nennt das und weicht nicht von selbst auf einen anderen Port aus; ändere den Port unter **Erweitert: Port und Netzwerkadapter** in **Einstellungen → Handy & Tablet**, gib die Firewall-Regel danach erneut frei (**Freigeben**: die Regel gilt für einen Port) und koppele die Geräte neu. |
 | USB: **Am Handy erlauben** | Das Handy fragt, ob es USB-Debugging von diesem PC erlauben soll. Bestätige dort (**Immer zulassen**). Erscheint gar nichts: ein Datenkabel nutzen und prüfen, ob USB-Debugging an ist. |
 | USB: schon ein `adb` in anderer Version | Ein anderes Werkzeug (zum Beispiel Android Studio) betreibt einen eigenen `adb`-Server. Schließe es oder wähle mit **adb-Ordner wählen** dessen `adb`-Ordner; bei EmberDecks eigener Kopie lädt **Werkzeug aktualisieren** die aktuelle. |
 | USB: Handy wird nicht erkannt | Datenkabel nutzen, prüfen, ob USB-Debugging an ist, einen anderen USB-Anschluss versuchen. Manche Hersteller brauchen ihren USB-Treiber (der Assistent verlinkt die Treiberseiten nach 20 Sekunden). |
@@ -407,17 +415,19 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Noch nicht auf echten iPhones, iPads oder Android-Geräten, anderen Routern (Client-Isolation, Mesh) oder mit VPNs
   ausprobiert; geprüft ist sie mit automatischen Tests und einem Test-Client. Rückmeldungen von echten Handys und
   Tablets sind willkommen.
-- Die WLAN-Verbindung ist **unverschlüsselt** (HTTP). Optionales HTTPS ist geplant, aber nicht Teil dieser Version.
+- Die WLAN-Verbindung ist **unverschlüsselt** (HTTP). HTTPS gibt es nicht.
 - Kein automatisches Wachhalten über WLAN (kein Wake Lock), kein Service Worker, keine echte Android-Installation der
   Seite, keine Zwischenablage.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
 - Programme starten vom Handy geht nur per USB (Android, mit der Stufe **Programme starten (nur per USB)**, nur
-  gespeicherte Kacheln, die der PC ohne Rückfrage startet) oder später mit HTTPS, nicht über einfaches WLAN.
+  gespeicherte Kacheln und Spiele, die der PC ohne Rückfrage startet, Musik-Apps und das Steam-Fenster), nie über WLAN.
+- Die Steuerung des PCs selbst (sperren, Bildschirme aus, Energie, Helligkeit, OLED-Schutz, Nicht stören) geht nie vom
+  Handy.
 - Discord lässt sich auf dem Handy nur anzeigen; Stummschalten und die anderen Discord-Knöpfe gehen nur am PC.
 - Home Assistant vom Handy: nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer; Skripte und
-  Szenen nur mit deiner Freigabe; keine Schlösser, Alarmanlagen oder Kameras.
+  Szenen nur mit deiner Freigabe; Thermostate nur zum Ansehen; keine Schlösser, Alarmanlagen oder Kameras.
 - Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal sind je Gerät standardmäßig aus. Videos und
   Web-Wallpaper werden auf dem Handy nicht gezeigt.
 - Eine Windows-Firewall-Regel, die den Port sperrt, wird nicht erkannt, und eine über einen externen Hyper-V-Switch

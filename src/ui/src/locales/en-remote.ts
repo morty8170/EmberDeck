@@ -458,6 +458,7 @@ export const enRemote: Record<string, string> = {
   "Erneut am Handy öffnen": "Open on the phone again",
   "Wartet auf die Weiterleitung zum Handy …": "Waiting for the forwarding to the phone …",
   "Die Vorschau ließ sich nicht starten.": "The preview could not start.",
+  "Am PC einrichten.": "Set up on the PC.",
   "Per USB-Kabel verbundene Geräte funktionieren weiter.": "Devices connected by USB cable keep working.",
   "Diese Anordnung passt nicht ins Raster dieses Layouts. Sie wurde nicht übernommen.": "This arrangement does not fit the raster of this layout. It was not taken over.",
   "„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.": "“{name}” is connected over USB. Tip: add the page to the phone's home screen.",

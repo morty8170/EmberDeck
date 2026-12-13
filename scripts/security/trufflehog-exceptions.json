@@ -18,6 +18,12 @@
       "file": "^(src/ui/src/profileSafety\\.test\\.ts|scripts/security/Invoke-SecurityAudit\\.ps1)$",
       "raw": "^https://user:PROBEPASS\\x40nas(:5001)?(/|$)",
       "reason": "One earlier commit of the share-export test (profileSafety.test.ts) used an artificial address with user 'user' and password 'PROBEPASS' on the host 'nas' (port 5001) before it moved to example.com, and the first version of this exception in Invoke-SecurityAudit.ps1 quoted it. Only exactly that address, in those two files; the at sign is written as \\x40 so this list does not contain the address."
+    },
+    {
+      "detector": "URI",
+      "file": "^tests/EmberDeck\\.Tests/RemoteSecurityTests\\.cs$",
+      "raw": "^http://192\\.0\\.2\\.10:47823\\x40127\\.0\\.0\\.1/?$",
+      "reason": "The Origin check of the phone and tablet display is fed a crafted origin that hides the documentation address 192.0.2.10 (RFC 5737) and the server's port before an at sign and 127.0.0.1, to prove that it is refused. TruffleHog reads the address as a user and the port as a password; neither is an account. Only exactly that value in that test file; the at sign is written as \\x40 so this list does not contain it."
     }
   ]
 }

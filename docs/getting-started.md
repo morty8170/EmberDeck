@@ -164,6 +164,13 @@ credentials as well. If you say no (or uninstall silently), they stay in `%LOCAL
 reinstall. If Windows asks for the password of another administrator account, that uninstaller works in the other
 account's profile; use the way through **Help & info** then.
 
+The [phone and tablet display](phone-and-tablet.md) (optional) leaves nothing behind either way: the pairing data of
+your phones and tablets (`remote-devices.bin`) and the `tools` folder with Google's Android tools for the USB mode are
+always deleted, whatever you answer about your settings. The firewall rule **EmberDeck Remote Display** goes as well;
+if there is one, an installation **Just for me** asks Windows for permission to remove it, and if you decline, a
+message says that the rule stays and where to remove it (it only lets devices of your private local network reach a
+program that is gone).
+
 Two things stay on purpose. The confirmation window of **Remove EmberDeck completely** names them, and so does the
 uninstaller's final message when you uninstall through Windows Settings: the PawnIO driver for the CPU temperature,
 if the setup installed it (other hardware tools use it too; remove it under **Settings → Apps** if you no longer need
