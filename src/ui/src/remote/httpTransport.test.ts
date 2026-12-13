@@ -56,6 +56,11 @@ class FakeHost {
   /** Held /api/cmd answers (resolve with a status). */
   holdCommands = false;
   held: ((status: number) => void)[] = [];
+  /** Status of a command frame (default 202: taken). */
+  commandStatus: (body: Record<string, unknown>) => number = () => 202;
+  /** Held /api/auth answers (call to send the answer). */
+  holdAuth = false;
+  heldAuth: (() => void)[] = [];
   appVersion = "9.9.9";
   sessions = 0;
   /** false: the PC cannot be reached over HTTP either (fetch fails like on a dead network). */
@@ -84,7 +89,11 @@ class FakeHost {
     const empty = (status: number): ResponseLike => ({ status, text: async () => "", body: null });
     switch (path) {
       case "/api/session": return Promise.resolve(json(200, { t: "challenge", v: 1, nonceS: vector.nonceS, session: "pending-" + this.seen.length }));
-      case "/api/auth": { const a = this.auth(body); return Promise.resolve(json(a.status, a.body)); }
+      case "/api/auth": {
+        const a = this.auth(body);
+        if (this.holdAuth) return new Promise((resolve) => this.heldAuth.push(() => resolve(json(a.status, a.body))));
+        return Promise.resolve(json(a.status, a.body));
+      }
       case "/api/stream": {
         if (this.streamStatus !== 200) return Promise.resolve(empty(this.streamStatus));
         const stream = new FakeStream();
@@ -95,7 +104,7 @@ class FakeHost {
       case "/api/cmd":
         if (body.t === "ping") this.streams.at(-1)?.push(frame({ t: "pong" }));
         if (this.holdCommands) return new Promise((resolve) => this.held.push((status) => resolve(empty(status))));
-        return Promise.resolve(empty(202));
+        return Promise.resolve(empty("t" in body ? 202 : this.commandStatus(body)));
       default: return Promise.resolve(empty(404));
     }
   };
@@ -309,6 +318,19 @@ describe("http transport", () => {
     expect(gone).toEqual(["key"]);
     expect(other.paths()).toEqual(["/api/session"]);
     bad.close();
+  });
+
+  it("leaves a session at once that a given-up sign-in still got", async () => {
+    const host = new FakeHost();
+    host.holdAuth = true;
+    const t = start(host);
+    await settle();
+    expect(host.heldAuth).toHaveLength(1);
+    t.close(); // given up while /api/auth was still on the way
+    host.heldAuth.shift()!();
+    await settle();
+    expect(host.byes()).toEqual(["S1"]);
+    expect(host.paths()).not.toContain("/api/stream");
   });
 
   it("derives the page origin from the socket address", () => {
@@ -653,6 +675,99 @@ describe("device transport: WebSocket with HTTP fallback", () => {
     expect(host.signIns()).toBe(2);
     t.close();
     expect(page.listeners.size).toBe(0);
+  });
+
+  it("after promote, init is asked again and the new image base is used", async () => {
+    vi.resetModules();
+    const transportModule = await import("../transport");
+    const bridge = await import("../bridge");
+    const fresh = await import("./httpTransport");
+    const host = new FakeHost();
+    const t = fresh.createDeviceTransport(WS, creds, { WebSocketImpl: FakeSocket, fetchImpl: host.fetch, pageVersion: "9.9.9", backoff: fixed });
+    transportModule.setTransport(t, "remote");
+    const states: TransportState[] = [];
+    const inits: unknown[] = [];
+    let ready = 0;
+    t.onState((s) => states.push(s));
+    bridge.onReconnectInit((init) => inits.push(init));
+    bridge.onLinkReady(() => { ready++; });
+    await settle();
+    vi.advanceTimersByTime(4000); // HTTP opens: the page's first open, nothing to ask again
+    await settle();
+    expect(t.kind).toBe("http");
+    expect(host.commands()).toHaveLength(0);
+    expect(ready).toBe(1);
+    await keepAlive(host, 60_000);
+    signInSocket(FakeSocket.all[1]); // a new session on the PC, the page never saw the link drop
+    expect(t.kind).toBe("socket");
+    expect(states).toEqual(["connecting", "open"]);
+    const init = FakeSocket.all[1].sent.find((f) => f.method === "init")!;
+    expect(init).toBeDefined();
+    const media = { type: "image", url: "/m/NEWCAP/media/Strand.png", name: "Strand.png" };
+    FakeSocket.all[1].serverSend({ id: init.id, result: { profile: { settings: { backgroundMedia: media } } } });
+    await settle();
+    expect(inits).toEqual([{ profile: { settings: { backgroundMedia: media } } }]);
+    expect(ready).toBe(2); // the Home Assistant interest is renewed on the new session
+    t.close();
+  });
+
+  it("a replaced link ends as soon as no call it carried still waits for an answer", async () => {
+    const host = new FakeHost();
+    host.commandStatus = (body) => (body.id === "refused" ? 409 : 202);
+    const t = start(host);
+    await settle();
+    vi.advanceTimersByTime(4000);
+    await settle();
+    t.send({ id: "forgotten", method: "media.apps", args: {} }); // the bridge gives up on it after 90 s
+    await settle();
+    await keepAlive(host, 50_000);
+    t.send({ id: "refused", method: "media.apps", args: {} }); // the PC drops it: no answer will come
+    await settle();
+    await keepAlive(host, 50_000); // meanwhile the socket try 60 s after the switch hung and was dropped
+    expect(FakeSocket.all).toHaveLength(2);
+    show("hidden");
+    show("visible");
+    await settle();
+    signInSocket(FakeSocket.all[2]);
+    expect(t.kind).toBe("socket");
+    await settle();
+    // Nothing left to wait for: the HTTP session is left at once, not after 20 s.
+    expect(host.byes()).toEqual(["S1"]);
+    t.close();
+  });
+
+  it("never sends a call late that the bridge has already given up on", async () => {
+    const host = new FakeHost();
+    host.reachable = false;
+    const t = start(host);
+    await settle();
+    t.send({ id: "toggle", method: "ha.toggle", args: { entity: "light.desk" } }); // the socket hangs, the PC is away
+    await vi.advanceTimersByTimeAsync(91_000); // the page has shown the toggle as failed by now
+    t.send({ id: "fresh", method: "media.apps", args: {} });
+    host.reachable = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(t.kind).toBe("http");
+    expect(host.commands().map((c) => c.body.id)).toEqual(["fresh"]);
+    t.close();
+  });
+
+  it("plans no socket try once the PC no longer knows the device", async () => {
+    const host = new FakeHost();
+    const gone: string[] = [];
+    const t = start(host, creds, { onUnpaired: () => gone.push("x") });
+    const states: TransportState[] = [];
+    t.onState((s) => states.push(s));
+    await settle();
+    vi.advanceTimersByTime(4000);
+    await settle();
+    expect(t.kind).toBe("http");
+    host.lastStream().push(frame({ t: "bye", reason: "revoked" }) + frame({ t: "close", code: 4403 }));
+    await settle();
+    expect(states.at(-1)).toBe("unpaired");
+    expect(gone).toEqual(["x"]);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    t.close();
   });
 
   it("setCredentials starts over on the WebSocket through closed", async () => {

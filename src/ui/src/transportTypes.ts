@@ -25,4 +25,7 @@ export interface HostTransport {
   /** Configured (a host exists), also while reconnecting. */
   ready(): boolean;
   onState(fn: (s: TransportState) => void): () => void;
+  /** Optional: the link moved to a new session on the host without going down (the phone page's switch between socket
+   * and HTTP). What belongs to a session – picture addresses, handles, leases – must be asked for again. */
+  onSession?(fn: () => void): () => void;
 }
