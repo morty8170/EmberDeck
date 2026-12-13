@@ -39,17 +39,25 @@ export function panelTarget(profile: Profile, update: ProfileUpdate, raster: Ras
  * One device layout: its own pages when it is custom. An automatic layout shows the Start dashboard (without its hidden
  * widgets) and refuses to be written; it becomes editable only after "Anpassen" made it custom. A layout that is gone
  * shows nothing and refuses as well. A write that arrives after the layout became automatic again changes nothing.
+ * Refusing throws, unless `onRefused` is given: the device centre's editor passes it, so a write that comes late (a
+ * widget's settings written on close, after "Wieder automatisch") is dropped quietly with a note instead of failing.
  */
-export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: string, raster: Raster, gap: number): LayoutTarget {
+export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: string, raster: Raster, gap: number,
+  onRefused?: () => void): LayoutTarget {
   const layout = profile.deviceLayouts?.find((l) => l.id === layoutId);
   return {
     pages: layout ? resolveDeviceLayout(profile, layout) : [],
     write: (change) => {
-      if (!layout) throw new Error(`Device layout ${layoutId} does not exist.`);
-      if (layout.mode !== "custom") throw new Error(`Device layout ${layoutId} is automatic: customise it before editing.`);
+      if (!layout || layout.mode !== "custom") {
+        if (onRefused) { onRefused(); return; }
+        throw new Error(layout ? `Device layout ${layoutId} is automatic: customise it before editing.` : `Device layout ${layoutId} does not exist.`);
+      }
+      // Said once per write, also when React applies the change twice (StrictMode).
+      let told = false;
       update((p) => {
         const own = p.deviceLayouts?.find((l) => l.id === layoutId);
         if (own?.mode === "custom") own.pages = change(own.pages ?? []);
+        else if (onRefused && !told) { told = true; queueMicrotask(onRefused); }
       });
     },
     raster,

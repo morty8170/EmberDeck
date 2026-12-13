@@ -37,7 +37,8 @@ internal sealed record CollectedReport(JsonObject Facts, IReadOnlyList<Finding> 
 /// facts.unavailable, so the collector never throws and never hangs.
 /// <para>Shape of the facts (the input of <see cref="ProblemRules"/> and <see cref="CategoryChecks"/>):
 /// everything of <see cref="DiagnosticReport.Build"/> (app, system, webview, monitors, sensors, audio, media,
-/// integrations, profile, security, securityCheckError, cpuSensorError, process, log with the last 24 hours) plus
+/// integrations, profile, security, securityCheckError, cpuSensorError, process, remote ("Handy &amp; Tablet",
+/// RemoteDiagnostics), log with the last 24 hours) plus
 /// <c>install</c> ("setup", "portable", "dev"), <c>runtime</c> { dotnet }, <c>versionHistory</c> { since, previous,
 /// sure } or null, <c>context</c> { crash: CrashFacts, processFailures: ProcessFailureCounts, hangs: HangFacts, perf:
 /// PerfFacts } (camelCase, null when not available), <c>checks</c> (CategoryChecks' result), <c>user</c> { category,

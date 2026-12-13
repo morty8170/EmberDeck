@@ -32,10 +32,21 @@ describe("showcase scripts", () => {
 });
 
 describe("host UI tests (scripts/Test-UI.ps1)", () => {
-  it("start both hosts without the agents (automatic runs never ask an AI account)", () => {
+  it("start every host without the agents (automatic runs never ask an AI account)", () => {
     const starts = readFileSync(join(scripts, "..", "Test-UI.ps1"), "utf8").split("\n").filter((line) => line.includes("Start-Process -FilePath $hostPath"));
-    expect(starts).toHaveLength(2);
-    for (const port of ["9223", "9224"]) expect(starts.find((line) => line.includes(`'--inspect-ui=${port}'`))).toMatch(/'--no-agents'/);
+    expect(starts).toHaveLength(3);
+    for (const line of starts) expect(line).toMatch(/'--no-agents'/);
+    for (const port of ["9223", "9224"]) expect(starts.find((line) => line.includes(`'--inspect-ui=${port}'`))).toBeTruthy();
+    // -Remote: its own temporary data folder and the Debug-only loopback switch, never the LAN.
+    const remote = starts.find((line) => line.includes("--remote-loopback-test="));
+    expect(remote).toMatch(/--data-dir=\$remoteData/);
+  });
+  it("run the phone and tablet tests only with -Remote", () => {
+    const spec = readFileSync(join(__dirname, "..", "e2e", "remote.spec.ts"), "utf8");
+    expect(spec).toContain("test.skip(!optIn, optInNote)");
+    expect(spec).toContain("if (!info.app?.isolated) throw");
+    const script = readFileSync(join(scripts, "..", "Test-UI.ps1"), "utf8");
+    expect(script).toMatch(/Remove-Item Env:EMBERDECK_E2E_CODEX, Env:EMBERDECK_E2E_REMOTE_CDP, Env:EMBERDECK_E2E_REMOTE_PORT/);
   });
   it("run the real Codex tasks only on explicit request", () => {
     const spec = readFileSync(join(__dirname, "..", "e2e", "dashboard.spec.ts"), "utf8");

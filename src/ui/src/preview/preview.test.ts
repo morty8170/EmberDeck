@@ -69,7 +69,7 @@ function setUp(options: { scopes?: PreviewConfig["scopes"]; call?: (method: stri
   }, config);
   /** A request from the frame, as the panel window receives it. */
   const ask = async (method: string, args: unknown = {}, id = "r-" + method) => { panel.deliver({ id, method, args }, frame); await flush(); };
-  const replies = () => frame.posted.map((p) => p.data as { id?: string; result?: unknown; error?: string; event?: string; data?: unknown });
+  const replies = () => frame.posted.map((p) => p.data as { id?: string; result?: unknown; error?: string; event?: string; data?: unknown; t?: string });
   return { panel, frame, store, call, host, ask, replies, spectrum, config };
 }
 
@@ -235,6 +235,65 @@ describe("preview frame between panel and phone page", () => {
     for (const fn of spectrum) fn([0.25]);
     expect(replies()).toEqual([{ event: "spectrum", data: [0.25] }]);
     host.dispose();
+  });
+
+  it("edits only while the device centre edits, and hears the page's edits only from the frame", async () => {
+    const { panel, frame, ask, replies, host, config } = setUp();
+    const heard: unknown[] = [];
+    // A second host over the same windows would answer twice; this one is made with the editing callback.
+    host.dispose();
+    let accept = true;
+    const editing = createPreviewHost({
+      target: () => frame as unknown as Window, events: panel as unknown as Window, store: createSnapshotStore(snapshot()), call: vi.fn(async () => "ok"),
+      onSpectrum: () => () => undefined, onEdit: (event) => { heard.push(event); return accept; },
+    }, config);
+    const move = { t: "layout", layoutId: "dl-phone", pages: [] };
+    // Not editing: the page gets no edit frame, and what it sends is not passed on.
+    await ask("init");
+    expect(replies().some((r) => (r as { t?: string }).t === "edit")).toBe(false);
+    panel.deliver(move, frame);
+    expect(heard).toEqual([]);
+    // Editing on, then a page to show.
+    frame.posted.length = 0;
+    editing.configure({ ...config, edit: { on: true, page: null } });
+    expect(replies()).toEqual([{ t: "edit", on: true }]);
+    editing.configure({ ...config, edit: { on: true, page: { index: 2, seq: 1 } } });
+    expect(replies().at(-1)).toEqual({ t: "edit", on: true, page: 2 });
+    // The same request again changes nothing; a new one is sent again.
+    frame.posted.length = 0;
+    editing.configure({ ...config, edit: { on: true, page: { index: 2, seq: 1 } } });
+    expect(replies()).toEqual([]);
+    editing.configure({ ...config, edit: { on: true, page: { index: 2, seq: 2 } } });
+    expect(replies()).toEqual([{ t: "edit", on: true, page: 2 }]);
+    // From the frame of this origin only, in the known shapes only.
+    const other = fakeWindow();
+    for (const [source, origin] of [[other, PREVIEW_ORIGIN], [panel, PREVIEW_ORIGIN], [frame, "https://evil.example"]] as const) panel.deliver(move, source, origin);
+    for (const data of [{ t: "layout", layoutId: 1, pages: [] }, { t: "configure" }, { t: "page", index: "2" }, { t: "page", index: 1.5 }, { t: "history", step: "all" }, { t: "edit", on: false }, { t: "nope" }])
+      panel.deliver(data, frame);
+    expect(heard).toEqual([]);
+    panel.deliver(move, frame);
+    panel.deliver({ t: "configure", widgetId: "w1" }, frame);
+    panel.deliver({ t: "page", index: 1 }, frame);
+    panel.deliver({ t: "history", step: "redo" }, frame);
+    expect(heard).toEqual([move, { t: "configure", widgetId: "w1" }, { t: "page", index: 1 }, { t: "history", step: "redo" }]);
+    // A refused arrangement: the frame gets the profile again, so its grid goes back to what is saved.
+    frame.posted.length = 0;
+    accept = false;
+    panel.deliver(move, frame);
+    expect(replies()).toHaveLength(1);
+    expect(replies()[0].event).toBe("profile");
+    // The page starting again while editing is told at once.
+    frame.posted.length = 0;
+    await ask("init", {}, "r-init-2");
+    expect(replies().map((r) => (r as { t?: string }).t ?? r.id)).toEqual(["r-init-2", "scopes", "edit"]);
+    // Editing off.
+    frame.posted.length = 0;
+    editing.configure({ ...config, edit: { on: false, page: null } });
+    expect(replies()).toEqual([{ t: "edit", on: false }]);
+    heard.length = 0;
+    panel.deliver(move, frame);
+    expect(heard).toEqual([]);
+    editing.dispose();
   });
 
   it("tells the page the safe area of the drawn frame before the first answer, and again when it changes", async () => {

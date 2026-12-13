@@ -3,7 +3,7 @@
 // connection state, standby and screen saver, "Identifizieren" and the device sheet (long press on the rim, or the
 // "Dieses Gerät" button for keyboard and screen reader). Standby covers everything, the connection cards included, and
 // runs on a phone from the start, also while the PC is away (with the last known settings of its layout).
-import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from "react";
 import { createRoot } from "react-dom/client";
 import App from "../App";
 import { DeckProvider, useDeckStatus, useProfile } from "../DeckContext";
@@ -21,27 +21,31 @@ import { IdentifyOverlay } from "./IdentifyOverlay";
 import { useWakeLock } from "./KeepAwakeHelp";
 import { PairScreen } from "./PairScreen";
 import { cablePage } from "./pairing";
+import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import { Standby, type StandbySettings } from "./Standby";
 import { RemoteLinkContext, useLinkState } from "./useLink";
 
-/** Mounts the interface (remoteMain.tsx, after the transport is chosen). */
-export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null) {
+/** Mounts the interface (remoteMain.tsx, after the transport is chosen). `editing`: in the device centre's preview only,
+ * its editing (loaded only there, preview-edit/). */
+export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null, editing?: PreviewEditing) {
   // StrictMode acts in the dev build only (as main.tsx); render errors are caught by the boundaries and logged.
-  createRoot(container).render(<StrictMode><RootBoundary><RemoteApp link={link} pairSecret={pairSecret} /></RootBoundary></StrictMode>);
+  createRoot(container).render(<StrictMode><RootBoundary><RemoteApp link={link} pairSecret={pairSecret} editing={editing} /></RootBoundary></StrictMode>);
 }
 
-export function RemoteApp({ link, pairSecret, device = currentDevice() }: { link: RemoteLink; pairSecret: string | null; device?: DeviceInfo }) {
+export function RemoteApp({ link, pairSecret, device = currentDevice(), editing }: { link: RemoteLink; pairSecret: string | null; device?: DeviceInfo; editing?: PreviewEditing }) {
   const state = useSyncExternalStore(link.subscribe, link.get);
   // The QR secret is single-use: dropped as soon as it went to the PC (a later pairing screen offers only the code).
   const [qr, setQr] = useState(pairSecret);
   return <RemoteLinkContext.Provider value={link}>
     {state.role === "remote" && !state.paired
       ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} />
-      : <DeckProvider><RemoteDashboard link={link} device={device} /></DeckProvider>}
+      : <DeckProvider><RemoteDashboard link={link} device={device} editing={editing} /></DeckProvider>}
   </RemoteLinkContext.Provider>;
 }
+const noEditing = () => () => undefined;
+const notEditing = () => null;
 
 const HOLD_MS = 600;
 /** A long press on the rim of the screen (inside the safe area) opens the device sheet; the tap that ends it does not
@@ -86,7 +90,7 @@ function useStandbySettings(ready: boolean, current: StandbySettings | undefined
   return ready ? current : stored;
 }
 
-function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInfo }) {
+function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: DeviceInfo; editing?: PreviewEditing }) {
   const state = useLinkState();
   const profile = useProfile();
   const { ready } = useDeckStatus();
@@ -105,12 +109,15 @@ function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInf
   const hold = useRimHold(openSheet);
   // A link that was there and is being checked or rebuilt: the data shown is old (ConnectionState says "Verbinde …").
   const stale = phone && !!state?.everOpen && state.state !== "open";
+  // The device centre edits an own layout in its preview: the grid takes moves and sends them there (previewEdit.ts).
+  const edit = useSyncExternalStore(editing?.subscribe ?? noEditing, editing?.get ?? notEditing);
+  const previewEdit = useMemo(() => editing && edit ? { ...edit, send: editing.send, Bridge: editing.Bridge } : undefined, [editing, edit]);
   return <WidgetGateContext.Provider value={RemoteGate}>
     {/* No screen saver in the preview: the device center shows it live. */}
     <Standby settings={standby} enabled={phone}>
       {phone && <button className="remote-sheet-open" onClick={openSheet}>{t("Dieses Gerät")}</button>}
-      <div className="remote-hold" data-stale={stale || undefined} {...hold}>
-        <App sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
+      <div className="remote-hold" data-stale={stale || undefined} {...(previewEdit?.on ? {} : hold)}>
+        <App previewEdit={previewEdit} sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
       </div>
       {phone && <ConnectionState />}

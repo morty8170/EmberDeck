@@ -15,11 +15,13 @@ import { useRadioGroup } from "../radioGroup";
 import { defaultStandby } from "../remote/Standby";
 import { scopeNames } from "../remote/scopes";
 import type { DeviceLayout, Orientation } from "../types";
+import { CustomLayoutPart } from "./CustomLayoutPart";
 import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
 import { formLabel } from "./labels";
 import { HiddenWidgets } from "./HiddenWidgets";
 import { openPairing } from "./openDeviceCenter";
 import { connectionLabel, LaunchNote } from "./UsbSection";
+import type { DeviceEditor } from "./useDeviceLayoutEditor";
 
 const tierNames: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
 const tierDetails: Record<RemoteTierName, string> = {
@@ -83,10 +85,11 @@ function LayoutChoice({ options, value, onChange, onDelete }: {
   </div>;
 }
 
-/** "Layout": automatic or customised, shared with other devices ("gilt für 2 Geräte") with the way to an own one, which
- * layout the device uses, and deleting a layout no device uses (asked first, then "Rückgängig"). */
-function LayoutPart({ device, devices, layout, edit }: {
-  device: RemoteDeviceInfo; devices: readonly RemoteDeviceInfo[]; layout: DeviceLayout | null; edit: DeviceEdit;
+/** "Layout": automatic or customised (with "Anpassen", editing in the preview, "Wieder automatisch", "Neu vom PC" and
+ * "Layout übernehmen von …", CustomLayoutPart.tsx), shared with other devices ("gilt für 2 Geräte") with the way to an
+ * own one, which layout the device uses, and deleting a layout no device uses (asked first, then "Rückgängig"). */
+function LayoutPart({ device, devices, layout, edit, editor }: {
+  device: RemoteDeviceInfo; devices: readonly RemoteDeviceInfo[]; layout: DeviceLayout | null; edit: DeviceEdit; editor: DeviceEditor;
 }) {
   const profile = useProfile();
   const [deleting, setDeleting] = useState<LayoutOption | null>(null);
@@ -103,6 +106,7 @@ function LayoutPart({ device, devices, layout, edit }: {
       <strong>{layout?.mode === "custom" ? t("Angepasst") : t("Automatisch (wie PC)")}</strong>
       <small>{layout?.mode === "custom" ? t("Eigene Seiten für dieses Layout.") : t("Zeigt das Start-Dashboard des PCs. Neue Widgets erscheinen von selbst.")}</small>
     </p>
+    <CustomLayoutPart device={device} layout={layout} edit={edit} editor={editor} />
     {shared >= 2 && <div className="device-shared">
       <span className="device-shared-chip">{t("gilt für {n} Geräte", { n: shared })}</span>
       <button className="secondary-button" onClick={edit.ownCopy}>{t("Eigenes Layout für dieses Gerät")}</button>
@@ -117,12 +121,14 @@ function LayoutPart({ device, devices, layout, edit }: {
 }
 
 /** Render with `key={device.id}`: a started name or an open "entfernen?" belongs to this device only. */
-export function DevicePanel({ device, status, take, edit }: {
+export function DevicePanel({ device, status, take, edit, editor }: {
   device: RemoteDeviceInfo;
   status: RemoteStatus;
   take: (status: RemoteStatus | undefined) => unknown;
   /** The device center's changes for this device (deviceLayoutEdit.ts). */
   edit: DeviceEdit;
+  /** Editing its own layout in the preview (useDeviceLayoutEditor.ts). */
+  editor: DeviceEditor;
 }) {
   const profile = useProfile();
   const { run } = useDeckActions();
@@ -148,7 +154,7 @@ export function DevicePanel({ device, status, take, edit }: {
     </header>
     <NameField name={device.name} onSave={(name) => void setDevice({ name })} />
 
-    <LayoutPart device={device} devices={status.devices} layout={layout} edit={edit} />
+    <LayoutPart device={device} devices={status.devices} layout={layout} edit={edit} editor={editor} />
     {shown.mode === "auto"
       ? <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes}
         onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />

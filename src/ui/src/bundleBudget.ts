@@ -35,7 +35,7 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "dialogs/RemoteSettings.tsx", why: "the settings area \"Handy & Tablet\": a device never opens the settings" },
   { module: "devices/DeviceCenter.tsx", why: "the device centre: the PC's" },
   { module: "devices/PairDialog.tsx", why: "the pairing dialog: the PC's" },
-  { module: "remote/preview-edit/", why: "reserved for the preview's editor (Task 19b): loaded in the preview frame only" },
+  { module: "remote/preview-edit/", why: "the preview's editor (Task 19b): remoteMain.tsx loads it in the preview frame only" },
 ];
 
 /** A chunk's module (Rollup's facadeModuleId, an absolute path) is one of notOnPhoneParts. */

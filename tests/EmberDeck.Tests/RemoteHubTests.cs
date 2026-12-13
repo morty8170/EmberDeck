@@ -391,17 +391,45 @@ public sealed class RemoteHubTests : IDisposable
         _ha.Set(holder, ["light.kitchen"]);
         _demand.Set(holder, "batteries", true);
 
+        // The moment the session itself ends (OnEnded runs in its pump), not when this test's thread gets to run again:
+        // on a busy machine (parallel test classes, a second suite beside) that resume can come much later.
+        var ended = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watch = Stopwatch.StartNew();
+        session.OnEnded(_ => ended.TrySetResult(watch.Elapsed));
         _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
-        // The peer never answers the close handshake: the session ends anyway.
-        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(1)));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"ended after {watch.Elapsed}");
+        // The peer never answers the close handshake: the session ends anyway, within about a second (the bye went out
+        // at once, so only the socket's own wait remains).
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
+        var after = await ended.Task;
+        Assert.True(after < TimeSpan.FromSeconds(1), $"ended after {after}");
         Assert.Equal("close:4403", link.Log[^1]);
         Assert.Equal(0, _hub.Count);
         Assert.Empty(_hub.Sessions);
         Assert.False(_hub.TryFindByCap(session.ImageCap, out _));
         Assert.Null(_ha.Union());
         Assert.False(_demand.Active("batteries"));
+    }
+
+    [Fact]
+    public async Task A_bye_that_went_out_closes_the_socket_without_waiting_for_the_grace()
+    {
+        // The socket's close follows the bye in the same step of the session's pump: the bye's send finishes at once and
+        // nothing is awaited before the close. Both moments are taken inside that one step, so the gap between them does
+        // not depend on the thread pool (a busy pool only delays when the step starts); only Windows pausing that one
+        // thread for a quarter of a second could stretch it. Before, the pump waited with an empty queue until the grace
+        // (RemoteSession.CloseGrace, 500 ms after the revoke) ran out, so the close came about half a second later.
+        long byeSentAt = 0, closedAt = 0;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new RemoteSession("sessionG", Device(),
+            (frame, _) => { if (frame.Contains("\"bye\"", StringComparison.Ordinal)) byeSentAt = Stopwatch.GetTimestamp(); return Task.CompletedTask; },
+            _ => { closedAt = Stopwatch.GetTimestamp(); closed.TrySetResult(); return Task.CompletedTask; });
+        _hub.Add(session);
+        _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.NotEqual(0, byeSentAt);
+        var gap = Stopwatch.GetElapsedTime(byeSentAt, closedAt);
+        Assert.True(gap < RemoteSession.CloseGrace / 2, $"the close came {gap} after the bye");
+        Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
     [Fact]

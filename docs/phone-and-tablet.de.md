@@ -140,9 +140,22 @@ Tablet → Geräte & Layouts öffnen** oder derselbe Eintrag im Infobereich-Men�
     automatisch.
   - Nutzen mehrere Geräte dasselbe Layout, steht dort **gilt für 2 Geräte**; **Eigenes Layout für dieses Gerät** trennt
     es mit einer Kopie. Unter **Layout verwenden** wählst du, welches Layout ein Gerät nutzt.
-  - **Eigenes Layout**: eine Kopie der aktuellen Anordnung, die du nur für dieses Gerät verschieben, vergrößern und
-    ergänzen kannst, direkt in der Vorschau. Das ist für eine spätere Version geplant; bis dahin gibt es nur
-    automatische Layouts mit Ausblenden.
+  - **Anpassen** (bei einem gekoppelten Gerät): kopiert die aktuelle Anordnung in eigene Seiten des Geräts
+    (**Angepasst**), und die Vorschau wird bearbeitbar: Widgets direkt dort verschieben und in der Größe ändern, über das
+    Zahnrad die Einstellungen eines Widgets öffnen und die Werkzeuge über der Vorschau nutzen: die beiden Pfeile
+    **Rückgängig** / **Wiederholen** (auch Strg+Z und Strg+Y), **Verwerfen** (zurück zum Anfang dieser Bearbeitung),
+    **Widget** (fügt nur diesem Layout ein Widget hinzu), **Seite** (fügt eine Seite hinzu), **Löschen** (die gezeigte
+    Seite) und **Fertig**. **In der Vorschau bearbeiten** startet das Bearbeiten später wieder. Dein PC-Dashboard ändert
+    sich dabei nie. Solange der Layout-Editor des PCs offen ist, startet der der Gerätezentrale nicht, und das Öffnen der
+    Gerätezentrale beendet den des PCs.
+  - **Wieder automatisch**: sichert dein Profil zuerst als automatische Profil-Sicherung (benannt nach dem Layout,
+    „… eigene Seiten …“, unter **Einstellungen → Seiten & Profile**), danach folgt das Gerät wieder dem Start-Dashboard
+    des PCs; die Meldung gleich danach bietet **Rückgängig**. Automatische Sicherungen rotieren: Nur die fünf neuesten
+    bleiben.
+  - **Neu vom PC**: Ein Widget, das du später zum Start-Dashboard des PCs hinzufügst, wird einem angepassten Layout
+    einmal angeboten: **hinzufügen** legt eine Kopie auf die Seiten des Geräts, **ignorieren** lässt es dauerhaft weg.
+  - **Layout übernehmen von …**: kopiert die Seiten eines anderen Geräte-Layouts in dieses (mit **Rückgängig** gleich
+    danach).
 - **Weiteres je Gerät:** Name, Textgröße, Ausrichtung (automatisch, hoch, quer), automatische Ansichten an oder aus,
   Startseite, **Nacht abdunkeln**, Bildschirmschoner (aus, Uhr oder Schwarz) nach einer Anzahl Minuten,
   Pixelverschiebung, Rechte und Datenbereiche.

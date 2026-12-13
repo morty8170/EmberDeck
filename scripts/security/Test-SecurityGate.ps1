@@ -1,8 +1,11 @@
 ﻿# Proves that the local safety net blocks what it should. Builds a throw-away repository in %TEMP%, installs the
 # hooks there and tries to commit artificial secrets (random at run time, never valid for any service), a personal
 # user path, a local private identifier, a forbidden file. A clean commit must pass, so a hook that always fails is
-# noticed too. Also: a missing scanner counts as FAIL, and the push gate finds a secret and a private identity that
-# were committed past the hook (--no-verify). No value is printed; nothing leaves the PC; the repository is deleted.
+# noticed too. Also: a missing scanner counts as FAIL, the build and runtime policy blocks planted regressions (wildcard
+# addresses, CORS, programs started by bare name or outside their two places, the panel's command path or origin in the
+# phone and tablet server, answers without the security headers, a weaker or doubled CSP, a Debug-only switch outside
+# #if DEBUG) and a policy check that cannot read its files fails, and the push gate finds a secret and a private
+# identity that were committed past the hook (--no-verify). No value is printed; nothing leaves the PC; the repository is deleted.
 # Exit code 1 if any expectation is not met.
 param([string]$Root = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent))
 $ErrorActionPreference = 'Continue'
@@ -81,6 +84,76 @@ try {
     $clean = Check-Commit 'docs/readme.md' "Nur harmloser Text.`n"
     Expect 'Sauberer Commit geht durch das Gate' (-not $clean.gateBlocked)
     Expect 'Sauberer Commit geht durch den Hook' (-not $clean.hookBlocked)
+
+    # The build and runtime policy (Test-BuildPolicy.ps1, the gate's "Build-/Laufzeit-Richtlinie" in Push and higher):
+    # on a copy of the files it reads it passes; each planted regression in the copy is reported for its own reason.
+    $gateText = Get-Content (Join-Path $test 'scripts/security/Invoke-SecurityAudit.ps1') -Raw -Encoding utf8
+    Expect 'Gate prüft die Build-/Laufzeit-Richtlinie mit Test-BuildPolicy.ps1' ($gateText -match "Test-BuildPolicy\.ps1'\) -Root \`$root" -and $gateText -match "Add-Result 'Build-/Laufzeit-Richtlinie' \(-not \`$build\.Count\)")
+    $copy = Join-Path $test 'policy-copy'
+    foreach ($file in 'Directory.Build.props', 'src/ui/index.html', 'src/ui/remote.html', 'scripts/Configure-Claude.ps1') {
+        New-Item -ItemType Directory -Force (Split-Path (Join-Path $copy $file)) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $Root $file) (Join-Path $copy $file)
+    }
+    foreach ($project in 'src/EmberDeck', 'src/EmberDeck.Setup') {
+        $from = (Resolve-Path (Join-Path $Root $project)).Path
+        foreach ($cs in Get-ChildItem -LiteralPath $from -Recurse -Filter *.cs | Where-Object FullName -notmatch '\\(bin|obj)\\') {
+            $target = Join-Path (Join-Path $copy $project) $cs.FullName.Substring($from.Length + 1)
+            New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+            Copy-Item -LiteralPath $cs.FullName $target
+        }
+    }
+    function Policy { try { @(& (Join-Path $test 'scripts/security/Test-BuildPolicy.ps1') -Root $copy) } catch { @("abgebrochen: $($_.Exception.GetType().Name)") } }
+    $policyClean = Policy
+    Expect 'Build-/Laufzeit-Richtlinie: Kopie des Bestands ohne Befund' (-not $policyClean.Count)
+    if ($policyClean.Count) { $policyClean | ForEach-Object { Write-Host "      $_" -ForegroundColor DarkGray } }
+    # Each probe adds a file (content), changes a copied file (find → replace) or removes one (remove); afterwards the copy
+    # is as before. A probe whose text is not found in the copy is a failure too (it would prove nothing).
+    $probe = 'src/EmberDeck/Services/Remote/GateProbe.cs'
+    $class = { param($body) "namespace EmberDeck.Services.Remote;`ninternal static class GateProbe { $body }`n" }
+    $serveHeaders = '        foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding))) response.Headers[name] = value;'
+    $failHeaders = "            foreach (var (name, value) in RemoteSecurity.Headers(OwnHost(binding))) response.Headers[name] = value;`n            Status(response, StatusCodes.Status500InternalServerError);"
+    $probes = [ordered]@{
+        'IPAddress.Any in Services/Remote'       = @{ file = $probe; expect = 'Platzhalteradresse'; content = (& $class 'internal static readonly System.Net.IPEndPoint All = new(System.Net.IPAddress.Any, 47823);') }
+        'IPAddress.IPv6Any in Services/Remote'   = @{ file = $probe; expect = 'Platzhalteradresse'; content = (& $class 'internal static readonly System.Net.IPAddress All = System.Net.IPAddress.IPv6Any;') }
+        'IPAddress.Parse("::")'                  = @{ file = $probe; expect = 'Platzhalteradresse'; content = (& $class 'internal static readonly System.Net.IPAddress All = System.Net.IPAddress.Parse("::");') }
+        '"[::]" als Adresse'                     = @{ file = $probe; expect = 'Platzhalteradresse'; content = (& $class 'internal const string All = "[::]";') }
+        'new IPAddress(0)'                       = @{ file = $probe; expect = 'Platzhalteradresse'; content = (& $class 'internal static readonly System.Net.IPAddress All = new System.Net.IPAddress(0);') }
+        'CORS-Header im lokalen Server'          = @{ file = $probe; expect = 'CORS-Header \(Access-Control-Allow-\) im lokalen Server'; content = (& $class 'internal const string Header = "Access-Control-Allow-Origin";') }
+        'zweiter CORS-Header im Host'            = @{ file = 'src/EmberDeck/Services/GateProbe.cs'; expect = 'CORS-Header im Host nicht genau einmal'; content = "namespace EmberDeck.Services;`ninternal static class GateProbe { internal const string Header = `"Access-Control-Allow-Methods: GET`"; }`n" }
+        'netsh ohne vollen Pfad'                 = @{ file = $probe; expect = 'Systemprogramm ohne vollen Pfad'; content = (& $class 'internal static void Run() => System.Diagnostics.Process.Start("netsh", "advfirewall");') }
+        'Programmstart außerhalb von FirewallRule/AdbLocator' = @{ file = $probe; expect = 'startet Programme außerhalb von FirewallRule/AdbLocator'; content = (& $class 'internal static void Run(string tool) => System.Diagnostics.Process.Start(tool);') }
+        'Befehlsweg im Remote-Pfad (_bridge)'    = @{ file = $probe; expect = 'nutzt den Befehlsweg oder die Herkunft'; content = (& $class 'internal static object? _bridge;') }
+        'Herkunft der Oberfläche im Remote-Pfad' = @{ file = $probe; expect = 'nutzt den Befehlsweg oder die Herkunft'; content = (& $class 'internal const string Origin = EmberDeck.Services.UiSecurity.DashboardOrigin;') }
+        'Ursprung der Oberfläche im Server'      = @{ file = $probe; expect = 'emberdeck\.local in Services/Remote'; content = (& $class 'internal const string Origin = "https://emberdeck.local/";') }
+        'Bilddomäne in einer neuen Prüfung'      = @{ file = $probe; expect = 'Bilddomäne \(ImageDomain\) außerhalb von RemoteProjection\.cs'; content = (& $class 'internal static bool Trusted(string host) => host.EndsWith(RemoteFieldPolicy.ImageDomain, System.StringComparison.Ordinal);') }
+        "Header-CSP ohne frame-ancestors 'none'" = @{ file = 'src/EmberDeck/Services/Remote/RemoteSecurity.cs'; expect = "Header-CSP ohne frame-ancestors 'none'"; find = "frame-ancestors 'none'; "; replace = '' }
+        'doppelte Direktive in remote.html'      = @{ file = 'src/ui/remote.html'; expect = 'remote\.html: Direktive script-src doppelt'; find = "script-src 'self';"; replace = "script-src 'self'; script-src 'self' https://example.com;" }
+        'script-src-elem in remote.html'         = @{ file = 'src/ui/remote.html'; expect = "remote\.html: script-src-elem erlaubt mehr als 'self'/'none'"; find = "script-src 'self';"; replace = "script-src 'self'; script-src-elem https:;" }
+        'Antwort vor den Headern (ServeAsync)'   = @{ file = 'src/EmberDeck/Services/Remote/RemoteServer.cs'; expect = 'ServeAsync antwortet vor den Sicherheits-Headern'; find = $serveHeaders; replace = "        if (host == null) { Status(response, StatusCodes.Status400BadRequest); return; }`n$serveHeaders" }
+        '500 vor den Headern (HandleAsync)'      = @{ file = 'src/EmberDeck/Services/Remote/RemoteServer.cs'; expect = 'HandleAsync setzt die Sicherheits-Header nicht vor seiner 500'; find = $failHeaders; replace = "            Status(response, StatusCodes.Status500InternalServerError);`n            foreach (var (name, value) in RemoteSecurity.Headers(OwnHost(binding))) response.Headers[name] = value;" }
+        'Antwortweg ohne Header (/api/…)'        = @{ file = 'src/EmberDeck/Services/Remote/RemoteServer.Probe.cs'; expect = 'Probe wird außerhalb der Anfrage-Methoden aufgerufen'; content = "namespace EmberDeck.Services.Remote;`npublic sealed partial class RemoteServer`n{`n    private static void Probe(Microsoft.AspNetCore.Http.HttpResponse response) => response.StatusCode = 200;`n    internal static void Tick() => Probe(null!);`n}`n" }
+        'Sicherheits-Header überschrieben'       = @{ file = 'src/EmberDeck/Services/Remote/RemoteServer.Probe.cs'; expect = 'Sicherheits-Header werden entfernt oder ersetzt'; content = "namespace EmberDeck.Services.Remote;`npublic sealed partial class RemoteServer`n{`n    private static void Probe(Microsoft.AspNetCore.Http.HttpResponse response) => response.Headers[`"Content-Security-Policy`"] = `"`";`n}`n" }
+        'Testschalter außerhalb von #if DEBUG'   = @{ file = 'src/EmberDeck/GateProbe.cs'; expect = 'Testschalter der Fernanzeige'; content = "namespace EmberDeck;`ninternal static class GateProbe { internal const string Switch = `"--remote-loopback-test`"; }`n" }
+        'Testschalter hinter #elif'              = @{ file = 'src/EmberDeck/GateProbe.cs'; expect = 'Testschalter der Fernanzeige'; content = "namespace EmberDeck;`ninternal static class GateProbe`n{`n#if DEBUG`n    internal const string Mode = `"debug`";`n#elif RELEASE`n    internal const string Switch = `"--remote-loopback-test`";`n#endif`n}`n" }
+        'fehlende Datei bricht ab (FAIL)'        = @{ file = 'src/ui/remote.html'; expect = '^Richtlinienprüfung abgebrochen: FileNotFoundException remote\.html$'; drop = $true }
+    }
+    foreach ($name in $probes.Keys) {
+        # Read by index: "$p.remove" would find the hashtable's own Remove method when the key is missing.
+        $p = $probes[$name]; $path = Join-Path $copy $p['file']
+        $before = if (Test-Path -LiteralPath $path) { [IO.File]::ReadAllText($path) } else { $null }
+        $applied = $true
+        if ($p['drop']) { Remove-Item -LiteralPath $path -Force }
+        elseif ($p['find']) { if ($before -and $before.Contains($p['find'])) { [IO.File]::WriteAllText($path, $before.Replace($p['find'], $p['replace']), (New-Object Text.UTF8Encoding($false))) } else { $applied = $false } }
+        else { [IO.File]::WriteAllText($path, $p['content'], (New-Object Text.UTF8Encoding($false))) }
+        $found = if ($applied) { Policy } else { @() }
+        if ($null -ne $before) { [IO.File]::WriteAllText($path, $before, (New-Object Text.UTF8Encoding($false))) } elseif (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        $hit = $applied -and @($found | Where-Object { $_ -match $p['expect'] }).Count -gt 0
+        Expect "Build-/Laufzeit-Richtlinie blockiert: $name" $hit
+        if (-not $hit) { $found | ForEach-Object { Write-Host "      $_" -ForegroundColor DarkGray } }
+    }
+    Expect 'Build-/Laufzeit-Richtlinie: Kopie nach den Proben wieder ohne Befund' (-not (Policy).Count)
+    # Not part of the test repository's tree (the push gate below scans the working tree).
+    Remove-Item -LiteralPath $copy -Recurse -Force
 
     # A missing scanner is a failure, never a pass.
     Rename-Item (Join-Path $test '.tools/security/gitleaks.exe') 'gitleaks.off'

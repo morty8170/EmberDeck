@@ -21,12 +21,28 @@ public partial class MainWindow
     private Task? _remoteStopping;
     /// <summary>How long an update may take over after the server stopped for it; then the server comes back.</summary>
     private static readonly TimeSpan UpdateTakeover = TimeSpan.FromMinutes(2);
+#if DEBUG
+    /// <summary>Started with "--remote-loopback-test=&lt;port&gt;" in a copy with its own data folder (end-to-end tests).</summary>
+    private bool _remoteLoopbackTest;
+#endif
 
     /// <summary>Builds the controller (constructor). The server starts with <see cref="StartRemote"/> once the window runs.</summary>
     private void InitRemote()
     {
-        _remote = new RemoteController(CreateRemoteServer(), _remoteHub, _remoteDevices, _remoteNetwork, new FirewallRule(),
-            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: (port, adb) => new AdbBridge(AdbLocatorHere(), adb, port), download: DownloadAdbAsync);
+        INetworkWatch network = _remoteNetwork;
+        Func<int, AdbChoice?, IUsbBridge> usb = (port, adb) => new AdbBridge(AdbLocatorHere(), adb, port);
+        Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = DownloadAdbAsync;
+#if DEBUG
+        // End-to-end tests only (RemoteLoopbackTest): 127.0.0.1 of the given port, no LAN address, no adb, no download.
+        if (RemoteLoopbackTest.Port(_args, AppPaths.Isolated) is { } testPort)
+        {
+            RemoteLoopbackTest.Config(testPort).Save();
+            (network, usb, download, _remoteLoopbackTest) = (new RemoteLoopbackTest.NoLan(), (_, _) => new RemoteLoopbackTest.NoAdb(), null, true);
+            Log.Info("remote", "loopback test");
+        }
+#endif
+        _remote = new RemoteController(CreateRemoteServer(), _remoteHub, _remoteDevices, network, new FirewallRule(),
+            Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download);
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
         _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
@@ -71,6 +87,9 @@ public partial class MainWindow
         {
             if (_closed || request.Cancelled.IsCancellationRequested) return null;
             var layouts = RemotePairPrompt.LayoutsFor(_profile, request.Form);
+#if DEBUG
+            if (_remoteLoopbackTest) return RemoteLoopbackTest.Confirm(layouts);
+#endif
             var answer = RemotePairPrompt.Ask(request.Name, request.Compare, request.Via, request.Form, layouts, request.Cancelled);
             if (answer is not { } yes) return null;
             // Only a layout that is there; anything else means a new automatic one.

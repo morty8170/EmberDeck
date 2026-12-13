@@ -16,7 +16,8 @@ import type { Profile } from "../types";
 import { bezelGeometry } from "./bezel";
 import { DeviceBezel } from "./DeviceBezel";
 import { fitScale, oriented, type DeviceSize, type PreviewOrientation } from "./deviceSizes";
-import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewHost, type PreviewScope } from "./previewHost";
+import type { PreviewEditEvent } from "../remote/previewEdit";
+import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewEditState, type PreviewHost, type PreviewScope } from "./previewHost";
 
 export interface PreviewFrameProps {
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
@@ -28,8 +29,12 @@ export interface PreviewFrameProps {
   scopes: readonly PreviewScope[];
   /** A paired device with the tier "Programme starten" on a secure (USB) session: its launch tiles show live. */
   launch?: boolean;
-  /** Editing in the preview: only then does it take taps and keys. */
+  /** Editing in the preview: only then does it take taps and keys, and the page edits its grid (remote/previewEdit.ts). */
   editable?: boolean;
+  /** While editing: the page to show (a new `seq` asks again). */
+  editPage?: PreviewEditState["page"];
+  /** While editing: what the page sends; true when it was taken (devices/useDeviceLayoutEditor.ts). */
+  onEdit?: (event: PreviewEditEvent) => boolean;
   /** The profile to show instead of the saved one: the setup previews the Start dashboard it will create at the end. */
   profile?: Profile;
 }
@@ -39,7 +44,7 @@ const hostCall = call as unknown as (method: Command, args: unknown) => Promise<
 /** Room on each side of the drawing for its shadow (CSS pixels of the panel; bezel.css keeps the shadow within it). */
 const SHADOW_ROOM = 8;
 
-export function PreviewFrame({ layoutId, size, orientation, scopes, launch = false, editable = false, profile: override }: PreviewFrameProps) {
+export function PreviewFrame({ layoutId, size, orientation, scopes, launch = false, editable = false, editPage = null, onEdit, profile: override }: PreviewFrameProps) {
   const saved = useProfile();
   const profile = override ?? saved;
   const store = useSnapshotStore();
@@ -49,10 +54,12 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
   const host = useRef<PreviewHost | null>(null);
   const bezel = bezelGeometry(size, orientation);
   const insets = bezel.insets;
-  const latest = useRef<PreviewConfig>({ profile, layoutId, scopes, launch, version, app, insets });
+  const config = (): PreviewConfig => ({ profile, layoutId, scopes, launch, version, app, insets, edit: { on: editable, page: editable ? editPage : null } });
+  const latest = useRef<PreviewConfig>(config());
+  const edits = useRef(onEdit);
   // Until the page has started and had a moment to draw, a calm surface stands in for the black screen.
   const [ready, setReady] = useState(false);
-  useLayoutEffect(() => { latest.current = { profile, layoutId, scopes, launch, version, app, insets }; });
+  useLayoutEffect(() => { latest.current = config(); edits.current = onEdit; });
   useEffect(() => {
     let paint = 0;
     setReady(false);
@@ -63,13 +70,14 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
       call: hostCall,
       onSpectrum: (listener) => subscribe("spectrum", listener),
       onStarted: () => { paint = window.requestAnimationFrame(() => setReady(true)); },
+      onEdit: (event) => edits.current?.(event) ?? false,
     }, latest.current);
     host.current = created;
     return () => { window.cancelAnimationFrame(paint); created.dispose(); host.current = null; };
   }, [store]);
   const scopeKey = scopes.join(",");
   const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
-  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, launch, version, app, insetsKey]);
+  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, launch, version, app, insetsKey, editable, editPage?.seq]);
 
   const box = useElementSize(space);
   const shown = oriented(size, orientation);
