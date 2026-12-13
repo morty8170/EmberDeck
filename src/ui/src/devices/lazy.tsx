@@ -1,25 +1,35 @@
-// The device centre and the pairing dialog load when they first open (dynamic imports): their live preview, settings
-// and styles do not count to the panel's start (bundleBudget.ts). What App keeps at start is only this, the window
-// events (openDeviceCenter.ts) and the usage (useDeviceCenter.ts).
-import { lazy, Suspense, type ComponentProps } from "react";
+// The device centre and the pairing dialog load when they are first needed (lazyPart.tsx, the interface's one way to do
+// that): their live preview, settings and styles do not count to the panel's start (bundleBudget.ts). What App keeps at
+// start is only this, the window events (openDeviceCenter.ts) and the usage (useDeviceCenter.ts). With the usage
+// "devices" or "both" the centre is the main view or one tap away, so it is loaded ahead (preloadDeviceCenter).
+import { createContext, useContext, type ReactNode } from "react";
+import { TabletSmartphone } from "lucide-react";
+import { Dialog } from "../dialogs";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyPart";
 
-const Center = lazy(() => import("./DeviceCenter"));
-const CenterDialog = lazy(() => import("./DeviceCenter").then((module) => ({ default: module.DeviceCenterDialog })));
-const Pair = lazy(() => import("./PairDialog"));
+/** The device centre in its place (the main view, or the dialog's content); a slow load shows the usual loading line. */
+export const LazyDeviceCenter = lazyPart(() => import("./DeviceCenter").then((m) => m.DeviceCenter));
+export const preloadDeviceCenter = () => LazyDeviceCenter.preload();
 
-/** The device centre as the window's main view; a calm line while it loads. */
-export function LazyDeviceCenter(props: ComponentProps<typeof Center>) {
-  return <Suspense fallback={<p className="muted" role="status" style={{ padding: 16 }}>{t("Geräte & Layouts werden geladen …")}</p>}>
-    <Center {...props} />
-  </Suspense>;
+/** The device centre as a large dialog (usage "panel" or "both"): the frame is there at once, the centre loads inside. */
+export function LazyDeviceCenterDialog({ onClose, prefer, openCount }: { onClose: () => void; prefer?: string | null; openCount?: number }) {
+  return <Dialog wide className="device-center-dialog" icon={<TabletSmartphone size={24} />} title={t("Geräte & Layouts")} onClose={onClose}>
+    <LazyDeviceCenter prefer={prefer} openCount={openCount} />
+  </Dialog>;
 }
 
-/** The device centre as a dialog: it appears once loaded (from the disk, a moment). */
-export function LazyDeviceCenterDialog(props: ComponentProps<typeof CenterDialog>) {
-  return <Suspense fallback={null}><CenterDialog {...props} /></Suspense>;
+// The pairing dialog draws its own frame once loaded. A slow load or a missing file shows in a frame of the same name
+// that can be closed (the loading line or the message with "Erneut versuchen").
+const PairClose = createContext<() => void>(() => undefined);
+function PairFrame({ children }: { children: ReactNode }) {
+  const close = useContext(PairClose);
+  return <Dialog title={t("Gerät koppeln")} onClose={close}>{children}</Dialog>;
 }
+const Pair = lazyPart(() => import("./PairDialog").then((m) => m.PairDialog), {
+  frame: (content, state) => (state === "waiting" ? null : <PairFrame>{content}</PairFrame>),
+});
 
-export function LazyPairDialog(props: ComponentProps<typeof Pair>) {
-  return <Suspense fallback={null}><Pair {...props} /></Suspense>;
+export function LazyPairDialog(props: { onClose: () => void; onSetUp: (deviceId: string) => void }) {
+  return <PairClose.Provider value={props.onClose}><Pair {...props} /></PairClose.Provider>;
 }

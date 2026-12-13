@@ -65,8 +65,7 @@ const StableMediaIsland = memo(MediaIsland);
 const StableWallpaper = memo(Wallpaper);
 
 // Parts most starts never show load when they are first needed (lazyPart.tsx), which keeps the start bundle within
-// its budget (bundleBudget.ts). The device centre (devices/) joins here the same way:
-// `const DeviceCenter = lazyPart(() => import("./devices/DeviceCenter").then((m) => m.DeviceCenter));`
+// its budget (bundleBudget.ts). The device centre and the pairing dialog do the same in devices/lazy.tsx.
 // The setup (first run, or run again from the help): its layer covers the dashboard from the first moment and shows
 // itself only for a slow load or a missing file.
 const Setup = lazyPart(() => import("./onboarding/Setup").then((m) => m.Setup), {
@@ -130,6 +129,9 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
   const center = useDeviceCenter({ active: !device, openDialog: () => setPanel("devices"),
     showMain: () => { setPanel(null); setWidgetId(""); setEditing(false); } });
   const centerMain = center.main && !editing;
+  // The usage became "devices" while the device centre's dialog was open: the main view takes over in the same render
+  // (one preview at a time), and the dialog's state is cleared after it.
+  const shownPanel: Panel = center.main && panel === "devices" ? null : panel;
   useEffect(() => { if (center.main && panel === "devices") setPanel(null); }, [center.main, panel]);
   // Live preview from the background sliders in the settings (shell/useWindowEvents.ts).
   const backgroundPreview = useBackgroundPreview();
@@ -404,7 +406,7 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
       {/* The PC's dialogs: settings, panels, widget settings, approvals. Never on a device (set up and approved on the PC). */}
       {!device && <>
       {/* The dialog chosen by `panel` (menu bar, widget, edge swipe); dialogs render into the app root. */}
-      <PanelDialogs panel={panel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
+      <PanelDialogs panel={shownPanel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
         settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour}
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}

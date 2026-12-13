@@ -10,6 +10,7 @@ import { LayoutGrid, QrCode, ShieldCheck, ShieldOff, Smartphone, Tablet, TabletS
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsageName } from "../commands";
 import { openDeviceCenter, openPairing } from "../devices/openDeviceCenter";
+import { remoteStatusLine } from "../devices/statusLine";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { locale, msg, t } from "../i18n";
@@ -73,24 +74,6 @@ function ReadFailed({ remote, label }: { remote: Remote; label?: string }) {
       <button className="secondary-button" onClick={() => void remote.read()}>{t("Erneut lesen")}</button>
     </div>
   </div>;
-}
-
-/** The status line: ready, or why not (RemoteStatus.reason). */
-function statusLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: string } {
-  if (s.usage === "panel") return { tone: "off", text: t("Aus. EmberDeck zeigt nur auf dem zweiten Bildschirm.") };
-  if (s.listening) return { tone: "ok", text: t("Bereit. Geräte im selben WLAN können sich verbinden.") };
-  if (!s.enabled || s.reason === "off") return { tone: "off", text: t("Aus.") };
-  switch (s.reason) {
-    case "publicProfile": return { tone: "warn", text: s.category === "domain" ? t("Aus. Das Netzwerk ist ein Firmennetz (Domäne).") : t("Aus. Das Netzwerk ist in Windows „Öffentlich“.") };
-    case "addressChanged": return { tone: "warn", text: t("Aus. Die Adresse des PCs hat sich geändert.") };
-    case "noFirewallRule": return { tone: "warn", text: t("Aus. Die Firewall-Freigabe fehlt.") };
-    case "portInUse": return { tone: "warn", text: t("Aus. Port {port} benutzt schon ein anderes Programm.", { port: s.port }) };
-    case "portReserved": return { tone: "warn", text: t("Aus. Windows hat Port {port} reserviert.", { port: s.port }) };
-    case "noAddress": return { tone: "warn", text: t("Aus. Kein WLAN oder LAN gefunden.") };
-    case "notAvailable": return { tone: "warn", text: t("Aus. Der lokale Server ist nicht verfügbar.") };
-    case null: return { tone: "off", text: t("Startet …") };
-    default: return { tone: "off", text: t("Aus.") };
-  }
 }
 
 /** What stands in the way, each with what helps: a public or company network, a missing firewall rule (where no other
@@ -207,7 +190,7 @@ export function RemoteSettings() {
   const status = remote.status;
   if (!status) return <ReadFailed remote={remote} />;
   const paused = status.usage === "panel" || !status.enabled;
-  const line = statusLine(status);
+  const line = remoteStatusLine(status);
   const devices = status.devices;
   return <div className="remote-settings">
     <h3>{t("Dein Dashboard auf Handy und Tablet")}</h3>

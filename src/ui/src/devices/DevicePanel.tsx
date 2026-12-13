@@ -14,8 +14,8 @@ import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/
 import { defaultStandby } from "../remote/Standby";
 import { scopeNames } from "../remote/scopes";
 import type { DeviceLayout, Orientation } from "../types";
-import { formLabel } from "./DeviceBar";
-import { devicesUsing, useDeviceEdit, withHidden } from "./deviceLayoutEdit";
+import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
+import { formLabel } from "./labels";
 import { HiddenWidgets } from "./HiddenWidgets";
 import { openPairing } from "./openDeviceCenter";
 
@@ -78,19 +78,23 @@ function LayoutPart({ device, devices, layout, onOwnCopy, onAssign }: {
       <span className="device-shared-chip">{t("gilt für {n} Geräte", { n: shared })}</span>
       <button className="secondary-button" onClick={onOwnCopy}>{t("Eigenes Layout für dieses Gerät")}</button>
     </div>}
-    {others.some((l) => l.id !== layout?.id) && <ChoiceList label={t("Layout verwenden")} value={layout?.id ?? ""} options={options}
+    {/* Another layout to choose, or the device's own to give up again ("Ohne eigenes Layout"). */}
+    {(layout || others.length > 0) && <ChoiceList label={t("Layout verwenden")} value={layout?.id ?? ""} options={options}
       onChange={(id) => onAssign(id || null)} />}
   </Section>;
 }
 
-export function DevicePanel({ device, status, take }: {
+/** Render with `key={device.id}`: a started name or an open "entfernen?" belongs to this device only. */
+export function DevicePanel({ device, status, take, edit }: {
   device: RemoteDeviceInfo;
   status: RemoteStatus;
   take: (status: RemoteStatus | undefined) => unknown;
+  /** The device center's changes for this device (deviceLayoutEdit.ts). */
+  edit: DeviceEdit;
 }) {
   const profile = useProfile();
   const { run } = useDeckActions();
-  const { layout, setDevice, changeLayout, ownCopy } = useDeviceEdit(device, take);
+  const { layout, setDevice, changeLayout, ownCopy, chooseLayout } = edit;
   const [removing, setRemoving] = useState(false);
   // A device without a layout shows the defaults of its form; its first change creates its layout.
   const shown = layout ?? shownDeviceLayout({ ...profile, deviceLayouts: [] }, device.form);
@@ -110,10 +114,9 @@ export function DevicePanel({ device, status, take }: {
         <p>{[formLabel(device.form), state, t(tierNames[device.tier] ?? tierNames.view)].join(" · ")}</p>
       </div>
     </header>
-    {paused && <p className="info-box" role="note">{t("Handy & Tablet ist aus: Das Gerät ist pausiert und bleibt gekoppelt.")}</p>}
     <NameField name={device.name} onSave={(name) => void setDevice({ name })} />
 
-    <LayoutPart device={device} devices={status.devices} layout={layout} onOwnCopy={ownCopy} onAssign={(layoutId) => void setDevice({ layoutId })} />
+    <LayoutPart device={device} devices={status.devices} layout={layout} onOwnCopy={ownCopy} onAssign={(layoutId) => void chooseLayout(layoutId)} />
     {shown.mode === "auto"
       ? <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes}
         onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />

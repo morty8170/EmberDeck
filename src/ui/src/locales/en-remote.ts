@@ -265,8 +265,8 @@ export const enRemote: Record<string, string> = {
   // ---- Device center on the PC (devices/) ----
   // Texts it shares with the settings and the setup (pairing, device rows, status) stand in their sections above.
   "Geräte & Layouts": "Devices & layouts",
-  "Geräte & Layouts werden geladen …": "Loading devices & layouts …",
   "Angepasst": "Customised",
+  "Die Adresse des PCs hat sich geändert. Gekoppelte Geräte finden den PC erst wieder, wenn sie neu gekoppelt werden oder den neuen QR-Code scannen.": "The PC's address has changed. Paired devices find the PC again only once they are paired again or scan the new QR code.",
   // Live preview: tap to hide, rotate, size, identify
   "Auf diesem Gerät ausblenden": "Hide on this device",
   "Widget antippen, um es auf diesem Gerät auszublenden": "Tap a widget to hide it on this device",
@@ -277,7 +277,6 @@ export const enRemote: Record<string, string> = {
   "Nur wenn das Gerät verbunden ist.": "Only while the device is connected.",
   "„{name}“ zeigt jetzt 5 Sekunden lang seinen Namen.": "“{name}” now shows its name for 5 seconds.",
   // Side panel: layout, hidden widgets, display, standby, rights, data areas
-  "Handy & Tablet ist aus: Das Gerät ist pausiert und bleibt gekoppelt.": "Phone & tablet is off: the device is paused and stays paired.",
   "Layout": "Layout",
   "Automatisch (wie PC)": "Automatic (like the PC)",
   "Zeigt das Start-Dashboard des PCs. Neue Widgets erscheinen von selbst.": "Shows the PC's Start dashboard. New widgets appear by themselves.",

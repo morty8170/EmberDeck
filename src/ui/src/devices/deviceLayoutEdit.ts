@@ -3,7 +3,12 @@
 // own values (name, rights, data areas, the layout it uses) live on the PC in remote-devices.bin (remote.device.set).
 // A device without a layout of its own shows the Start dashboard with its form's defaults; its first change creates a
 // layout for it and assigns it. The phone never writes either: the host sends it the new profile or assignment.
-import { useCallback } from "react";
+//
+// No layout is left behind: until the host confirms an assignment, the new layout counts as the device's (a second
+// change goes into it instead of creating another one); a refused assignment takes the new layout out of the profile
+// again; a layout that no device uses any more after a reassignment is removed. One instance per device center (it
+// holds the assignments on their way), handed to the parts that change a device.
+import { useCallback, useLayoutEffect, useReducer, useRef } from "react";
 import type { CommandArgs, RemoteDeviceInfo, RemoteStatus } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { maxDeviceLayouts, newDeviceLayout } from "../deviceLayouts";
@@ -32,48 +37,97 @@ export function withHidden(hidden: readonly string[], widgetId: string, hide: bo
 const layoutName = (device: RemoteDeviceInfo, profile: Profile) =>
   device.name.trim().slice(0, 60) || t("Geräte-Layout {v}", { v: (profile.deviceLayouts?.length ?? 0) + 1 });
 
+const isStatus = (value: unknown): value is RemoteStatus => !!value && typeof value === "object" && Array.isArray((value as RemoteStatus).devices);
+
+export type DeviceEdit = ReturnType<typeof useDeviceEdit>;
+
 /**
- * Changes for one device. `take` gets the status the host answers with (devices/useRemoteStatus.ts). A change the
- * profile or the host refuses shows its reason as a toast (DeckActions) and changes nothing.
+ * Changes for the device shown. `take` gets the status the host answers with (devices/useRemoteStatus.ts). A change the
+ * profile or the host refuses shows its reason as a toast (DeckActions) and leaves the profile as it was.
  */
-export function useDeviceEdit(device: RemoteDeviceInfo | null, take: (status: RemoteStatus | undefined) => unknown) {
+export function useDeviceEdit(device: RemoteDeviceInfo | null, devices: readonly RemoteDeviceInfo[], take: (status: RemoteStatus | undefined) => unknown) {
   const profile = useProfile();
   const { update, run, toast } = useDeckActions();
-  const layout = device ? layoutOfDevice(profile, device) : null;
+  // Assignments sent and not answered yet: device id → the layout id it gets (null: none). Read synchronously, so a
+  // second change right after the first one sees it; a render follows every change of it.
+  const pending = useRef(new Map<string, string | null>());
+  const [, rendered] = useReducer((n: number) => n + 1, 0);
+  // The newest profile and device list for handlers that run before the next render.
+  const latest = useRef({ profile, devices });
+  useLayoutEffect(() => { latest.current = { profile, devices }; });
 
-  /** A device value on the PC (name, rights, data areas, layout assignment). */
+  /** The layout id the device uses or is about to use. */
+  const layoutIdOf = (d: RemoteDeviceInfo) => (pending.current.has(d.id) ? pending.current.get(d.id)! : d.layoutId);
+  const layoutId = device ? layoutIdOf(device) : null;
+  const layout = layoutId ? profile.deviceLayouts?.find((l) => l.id === layoutId) ?? null : null;
+
+  const removeLayout = useCallback((id: string) => {
+    update((p) => { if (p.deviceLayouts) p.deviceLayouts = p.deviceLayouts.filter((l) => l.id !== id); });
+  }, [update]);
+
+  /** Sends the assignment; true when the host took it. A refused new layout (`created`) leaves the profile again. */
+  const assign = useCallback(async (deviceId: string, next: string | null, created?: string) => {
+    pending.current.set(deviceId, next);
+    rendered();
+    const answer = await run("remote.device.set", { id: deviceId, layoutId: next });
+    pending.current.delete(deviceId);
+    const ok = isStatus(answer);
+    if (ok) take(answer);
+    else if (created) removeLayout(created);
+    rendered();
+    return ok;
+  }, [removeLayout, run, take]);
+
+  /** A device value on the PC (name, rights, data areas). */
   const setDevice = useCallback(async (change: DeviceChange) => {
     if (!device) return;
     take(await run("remote.device.set", { id: device.id, ...change }));
   }, [device, run, take]);
 
-  /** Adds `created` to the profile and assigns it to the device; false at the limit of 8 layouts. */
-  const addAndAssign = useCallback((created: DeviceLayout) => {
-    if (!device) return false;
-    if ((profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts) { toast(t("Höchstens 8 Geräte-Layouts sind möglich.")); return false; }
+  /** Adds `created` to the profile and assigns it to the device; null at the limit of 8 layouts. */
+  const addAndAssign = (target: RemoteDeviceInfo, created: DeviceLayout): string | null => {
+    if ((latest.current.profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts) { toast(t("Höchstens 8 Geräte-Layouts sind möglich.")); return null; }
     // The profile first: the host then assigns a layout the next profile it sends already holds.
     update((p) => { p.deviceLayouts = [...(p.deviceLayouts ?? []), created]; });
-    void run("remote.device.set", { id: device.id, layoutId: created.id }).then(take);
-    return true;
-  }, [device, profile.deviceLayouts, run, take, toast, update]);
+    void assign(target.id, created.id, created.id);
+    return created.id;
+  };
 
-  /** Changes the device's layout; a device without one gets its own first, with the change already in it. */
-  const changeLayout = useCallback((edit: (layout: DeviceLayout) => void) => {
-    if (!device) return;
-    if (layout) {
-      update((p) => { const own = p.deviceLayouts?.find((l) => l.id === layout.id); if (own) edit(own); });
-      return;
+  /** Changes one layout by its id, on the newest profile (nothing when it is gone). */
+  const editLayout = useCallback((id: string, edit: (layout: DeviceLayout) => void) => {
+    update((p) => { const own = p.deviceLayouts?.find((l) => l.id === id); if (own) edit(own); });
+  }, [update]);
+
+  /** Changes the device's layout; a device without one gets its own first, with the change already in it. Returns the id
+   * of the layout changed (null when none could be made). */
+  const changeLayout = (edit: (layout: DeviceLayout) => void): string | null => {
+    if (!device) return null;
+    const id = layoutIdOf(device);
+    // Its layout, also one just created whose assignment is on its way.
+    if (id && (pending.current.get(device.id) === id || latest.current.profile.deviceLayouts?.some((l) => l.id === id))) {
+      editLayout(id, edit);
+      return id;
     }
-    const created = newDeviceLayout(device.form, layoutName(device, profile));
+    const created = newDeviceLayout(device.form, layoutName(device, latest.current.profile));
     edit(created);
-    addAndAssign(created);
-  }, [addAndAssign, device, layout, profile, update]);
+    return addAndAssign(device, created);
+  };
 
   /** "Eigenes Layout für dieses Gerät": a copy of the shared layout, used by this device only. */
-  const ownCopy = useCallback(() => {
+  const ownCopy = () => {
     if (!device || !layout) return;
-    addAndAssign(newDeviceLayout(device.form, layoutName(device, profile), layout));
-  }, [addAndAssign, device, layout, profile]);
+    addAndAssign(device, newDeviceLayout(device.form, layoutName(device, latest.current.profile), layout));
+  };
 
-  return { layout, setDevice, changeLayout, ownCopy };
+  /** "Layout verwenden": another layout, or none. The one it had is removed when no other device uses it. */
+  const chooseLayout = async (next: string | null) => {
+    if (!device) return;
+    const before = layoutIdOf(device);
+    if (before === next) return;
+    if (!await assign(device.id, next)) return;
+    const others = latest.current.devices.filter((d) => d.id !== device.id);
+    if (before && !others.some((d) => layoutIdOf(d) === before)) removeLayout(before);
+  };
+
+  return { layout, setDevice, changeLayout, editLayout, ownCopy, chooseLayout };
 }

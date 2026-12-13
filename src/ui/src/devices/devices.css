@@ -25,6 +25,13 @@
 .device-size { display: inline-flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 6px 12px; border-radius: 12px; background: transparent; border: 1px solid #ffffff14; color: inherit; }
 .device-size.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .device-size small { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Why the devices cannot reach the PC (CenterHints.tsx): a line with a dot in the tone of the settings' status line. */
+.device-hints { display: grid; flex-basis: 100%; gap: 8px; }
+.device-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #ffffff08; border: 1px solid #ffffff14; }
+.device-hint.warn { border-color: color-mix(in srgb, #f0b45c 45%, transparent); }
+.device-hint-dot { width: 10px; height: 10px; border-radius: 50%; background: #8d838a; flex-shrink: 0; }
+.device-hint.warn .device-hint-dot { background: #f0b45c; }
+.device-hint-text { flex: 1 1 260px; }
 
 /* Preview on the left, the device's settings on the right (stacked on narrow windows). */
 .device-center-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 18px; min-height: 0; }

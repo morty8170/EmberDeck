@@ -1,22 +1,23 @@
 // The device centre on the PC (decisions A5, E20): the device bar, the live preview of the chosen device in its real
 // size (preview/PreviewFrame.tsx: the real phone page, fed by the panel; its widgets ask the host for their data with
 // the lease holder "preview") and the settings of that device beside it. With the usage "devices" it is the PC window's
-// main view, otherwise the content of a large dialog (DeviceCenterDialog). Everything is stored on the PC: the layout in
-// the profile, the device's own values in the device list (deviceLayoutEdit.ts); a connected device takes the change
-// from the host within its next update. Only one device centre is shown at a time (one preview, one lease holder).
+// main view, otherwise the content of a large dialog (lazy.tsx: LazyDeviceCenterDialog). Everything is stored on the PC:
+// the layout in the profile, the device's own values in the device list (deviceLayoutEdit.ts); a connected device takes
+// the change from the host within its next update. Only one device centre is shown at a time (one preview, one lease
+// holder). Loaded when first needed (lazy.tsx).
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
-import { EyeOff, Maximize2, Radar, RotateCw, TabletSmartphone, X } from "lucide-react";
+import { EyeOff, Maximize2, Radar, RotateCw, X } from "lucide-react";
 import type { RemoteDeviceInfo } from "../commands";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { allWidgets } from "../deviceLayouts";
-import { Dialog } from "../dialogs";
 import { t } from "../i18n";
 import { deviceSizeLabel, deviceSizes, fromDevice, oriented, type DeviceSize, type DeviceSizeId, type PreviewOrientation } from "../preview/deviceSizes";
 import { PreviewFrame } from "../preview/PreviewFrame";
 import { defaultPreviewScopes } from "../preview/previewHost";
 import { useRadioGroup } from "../radioGroup";
+import { CenterHints } from "./CenterHints";
 import { DeviceBar, type CenterChoice } from "./DeviceBar";
-import { layoutOfDevice, useDeviceEdit, withHidden } from "./deviceLayoutEdit";
+import { useDeviceEdit, withHidden } from "./deviceLayoutEdit";
 import { DevicePanel, PreviewOnlyPanel } from "./DevicePanel";
 import { widgetName } from "./HiddenWidgets";
 import { widgetAtPoint } from "./previewPick";
@@ -72,6 +73,7 @@ function SizeChooser({ value, reported, onChange }: { value: SizeChoice; reporte
       {options.map((size, index) => {
         const shown = size === "device" ? reported! : deviceSizes[size];
         return <button key={size} role="radio" aria-checked={size === value} tabIndex={radios.tabIndex(index)} className={size === value ? "active" : ""}
+          aria-label={`${name(size)}, ${shown.width} × ${shown.height}`}
           onClick={() => { onChange(size); setOpen(false); }}>{name(size)}<small>{`${shown.width} × ${shown.height}`}</small></button>;
       })}
     </div>}
@@ -96,12 +98,15 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   useEffect(() => {
     if (wanted && devices?.some((d) => d.id === wanted)) { setChosen({ kind: "device", id: wanted }); setWanted(null); }
   }, [wanted, devices]);
-  // A chosen device that was removed gives way to the first one.
-  const valid = chosen && (chosen.kind === "size" || devices?.some((d) => d.id === chosen.id));
-  const choice: CenterChoice = valid ? chosen : firstChoice(devices ?? []);
+  const valid = !!chosen && (chosen.kind === "size" || !!devices?.some((d) => d.id === chosen.id));
+  const choice: CenterChoice = valid ? chosen! : firstChoice(devices ?? []);
+  // The first choice is kept once the devices are known: a device that connects or locks later never moves the preview
+  // and the settings away. A chosen device that was removed gives way to the first one, which is then kept as well.
+  useEffect(() => { if (devices && !valid) setChosen(firstChoice(devices)); }, [devices, valid]);
   const device = choice.kind === "device" ? devices?.find((d) => d.id === choice.id) : undefined;
-  const layout = device ? layoutOfDevice(profile, device) : null;
-  const edit = useDeviceEdit(device ?? null, remote.take);
+  // One set of changes for the whole centre: it knows the assignments still on their way to the host.
+  const edit = useDeviceEdit(device ?? null, devices ?? [], remote.take);
+  const layout = edit.layout;
 
   const [view, setView] = useState<View | null>(null);
   const current = view?.key === keyOf(choice) ? view : startView(choice, device, layout?.orientation);
@@ -129,9 +134,11 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
     const widget = allWidgets(profile).find((w) => w.id === id);
     setPicked(null);
     if (!device || !widget) return;
-    edit.changeLayout((l) => { l.hidden = withHidden(l.hidden, id, true); });
+    const changed = edit.changeLayout((l) => { l.hidden = withHidden(l.hidden, id, true); });
+    if (!changed) return;
+    // "Rückgängig" changes exactly the layout the widget was hidden in (also one created for it just now).
     toast(t("„{widget}“ ist auf „{device}“ ausgeblendet.", { widget: widgetName(widget), device: device.name }),
-      { label: t("Rückgängig"), run: () => edit.changeLayout((l) => { l.hidden = withHidden(l.hidden, id, false); }) });
+      { label: t("Rückgängig"), run: () => edit.editLayout(changed, (l) => { l.hidden = withHidden(l.hidden, id, false); }) });
   };
 
   const note = status ? undefined : remote.failed
@@ -141,7 +148,8 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   const paused = !!status && (status.usage === "panel" || !status.enabled);
   const shown = oriented(size, current.orientation);
   return <section ref={root} className="device-center" aria-label={t("Geräte & Layouts")} tabIndex={-1}>
-    <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={setChosen} paused={paused} note={note} />
+    <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={setChosen} paused={paused} note={note}
+      hint={status && <CenterHints status={status} />} />
     <div className="device-center-body">
       <div className="device-preview">
         <div ref={stage} className="device-preview-stage">
@@ -165,19 +173,9 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
       </div>
       <div className="device-center-side">
         {device && status
-          ? <DevicePanel device={device} status={status} take={remote.take} />
+          ? <DevicePanel key={device.id} device={device} status={status} take={remote.take} edit={edit} />
           : choice.kind === "size" && <PreviewOnlyPanel sizeId={choice.id} size={deviceSizes[choice.id]} layoutId={previewLayoutId} onLayout={setPreviewLayout} />}
       </div>
     </div>
   </section>;
 }
-
-/** The device centre as a large dialog (usage "panel" or "both"). */
-export function DeviceCenterDialog({ onClose, prefer, openCount }: { onClose: () => void; prefer?: string | null; openCount?: number }) {
-  return <Dialog wide className="device-center-dialog" icon={<TabletSmartphone size={24} />} title={t("Geräte & Layouts")} onClose={onClose}>
-    <DeviceCenter prefer={prefer} openCount={openCount} />
-  </Dialog>;
-}
-
-// Loaded when first opened (lazy.tsx), so its preview and settings do not count to the panel's start.
-export default DeviceCenter;

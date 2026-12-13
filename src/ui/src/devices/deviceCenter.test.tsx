@@ -1,9 +1,9 @@
 // Component tests (happy-dom, no host) of the device centre and the pairing dialog: the device bar, the live preview's
-// size, rotation and identify, hiding widgets per device (the list and the tap in the preview), shared layouts and the
-// pairing countdown (where the centre shows in the window: deviceCenterApp.test.tsx). The host is the fake deck's `run`
-// answering with invented statuses; the "remote" event is delivered by hand. happy-dom loads no frame pages: the centre
-// renders outside the document (the frames would otherwise be loaded), and the preview's host is replaced to record
-// what it gets.
+// size, rotation and identify, the settings per device, hiding widgets (the list and the tap in the preview), shared and
+// own layouts without layouts left behind, a stable choice, the hints when the devices cannot connect, and the pairing
+// (where the centre shows in the window: deviceCenterApp.test.tsx). The host is the fake deck's `run` answering with
+// invented statuses; the "remote" event is delivered by hand. happy-dom loads no frame pages: the centre renders outside
+// the document (the frames would otherwise be loaded), and the preview's host is replaced to record what it gets.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
@@ -27,7 +27,7 @@ const pick = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock("./previewPick", async (original) => ({ ...(await original<object>()), widgetAtPoint: () => pick.id }));
 
 import { fakeDeck } from "../test/fakeDeck";
-import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle } from "../test/dom";
+import { allByRole, cleanup, click, getByRole, key, nameOf, queryByRole, render, settle, type } from "../test/dom";
 import { defaultProfile, newWidget } from "../profile";
 import { previewProfile } from "../preview/previewHost";
 import type { DeviceLayout, Profile } from "../types";
@@ -57,21 +57,30 @@ function profileWith(deviceLayouts?: DeviceLayout[]): Profile {
   return profile;
 }
 
-/** The host: answers remote.status with `status`, applies remote.device.set to it (as the host does) and records calls. */
+/** The host: answers remote.status with `status`, applies remote.device.set to it (as the host does), removes devices
+ * and records calls. `host.hold` keeps the answers to remote.device.set back until `release()`; `host.refuse` makes it
+ * fail (run then answers undefined after its toast, as DeckActions does). */
 let status: RemoteStatus;
+const held: (() => void)[] = [];
+const hostMode = { hold: false, refuse: false };
 function host(initial: RemoteStatus) {
   status = initial;
+  hostMode.hold = false; hostMode.refuse = false; held.length = 0;
   fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
     const a = (args ?? {}) as Record<string, unknown>;
     if (method === "remote.status") return status;
     if (method === "remote.device.set") {
-      status = { ...status, devices: status.devices.map((d) => d.id === a.id ? { ...d, ...a } as RemoteDeviceInfo : d) };
-      return status;
+      if (hostMode.refuse) return undefined;
+      const apply = () => { status = { ...status, devices: status.devices.map((d) => d.id === a.id ? { ...d, ...a } as RemoteDeviceInfo : d) }; return status; };
+      if (hostMode.hold) return new Promise((resolve) => held.push(() => resolve(apply())));
+      return apply();
     }
+    if (method === "remote.device.remove") { status = { ...status, devices: status.devices.filter((d) => d.id !== a.id) }; return status; }
     if (method === "remote.device.identify") return true;
     return undefined;
   });
 }
+const release = async () => { await act(async () => { for (const answer of held.splice(0)) answer(); }); await settle(); };
 const calls = (method: string) => fakeDeck.actions.run.mock.calls.filter(([m]) => m === method).map(([, args]) => args);
 const emitStatus = async (next: RemoteStatus) => {
   status = next;
@@ -81,6 +90,8 @@ const emitStatus = async (next: RemoteStatus) => {
 const frameOf = (scope: ParentNode) => scope.querySelector("iframe")!;
 const frameSize = (scope: ParentNode) => `${frameOf(scope).style.width} × ${frameOf(scope).style.height}`;
 const lastPreview = () => preview.configs[preview.configs.length - 1];
+const layouts = () => fakeDeck.profile.deviceLayouts ?? [];
+const checked = (name: string, scope: ParentNode) => (getByRole("switch", name, scope) as HTMLInputElement).checked;
 
 async function renderCenter(initial: RemoteStatus, profile = profileWith()) {
   fakeDeck.reset({ profile });
@@ -89,23 +100,30 @@ async function renderCenter(initial: RemoteStatus, profile = profileWith()) {
   await settle();
   return shown;
 }
+/** Taps a widget in the preview and hides it there. */
+async function hideByTap(shown: HTMLElement, widgetId: string, name: string) {
+  pick.id = widgetId;
+  await click(shown.querySelector<HTMLElement>(".device-preview-pick")!);
+  await click(getByRole("button", "Auf diesem Gerät ausblenden", getByRole("group", name, shown)));
+}
 
 beforeEach(() => { preview.configs.length = 0; remoteEvents.listeners.clear(); pick.id = null; });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("device center", () => {
   it("bar lists devices and preview-only sizes", async () => {
-    const shown = await renderCenter(statusOf([device(), tablet()]));
+    const shown = await renderCenter(statusOf([device({ scopes: ["system", "weather"] }), tablet()]));
     const devices = getByRole("radiogroup", "Geräte", shown);
     expect(allByRole("radio", devices).map(nameOf)).toEqual(["Testgerät, Handy, verbunden, Automatisch", "Küchentablet, Tablet, getrennt, Automatisch"]);
-    // The connected device is chosen first; its settings are beside the preview.
+    // The connected device is chosen first; its settings are beside the preview, and the preview gets its data areas.
     expect(getByRole("radio", /^Testgerät/, shown).getAttribute("aria-checked")).toBe("true");
     expect(getByRole("heading", "Testgerät", shown)).toBeTruthy();
+    expect(lastPreview().scopes).toEqual(["system", "weather"]);
     const sizes = getByRole("radiogroup", "Vorschau ohne Gerät", shown);
-    expect(allByRole("radio", sizes).map((radio) => nameOf(radio).replace(/\d+ × \d+$/, ""))).toEqual(
-      ["iPhone", "Großes iPhone", "Android", "Kleines Android", "iPad", "Großes iPad", "Android-Tablet"]);
+    expect(allByRole("radio", sizes).map(nameOf)).toEqual(["iPhone, 390 × 844", "Großes iPhone, 430 × 932", "Android, 412 × 915",
+      "Kleines Android, 360 × 800", "iPad, 820 × 1180", "Großes iPad, 1032 × 1376", "Android-Tablet, 800 × 1280"]);
     // A typical size without a device: its real viewport, the Start dashboard automatically, the default data areas.
-    await click(getByRole("radio", "iPad820 × 1180", sizes));
+    await click(getByRole("radio", "iPad, 820 × 1180", sizes));
     expect(frameSize(shown)).toBe("820px × 1180px");
     expect(getByRole("heading", "Vorschau ohne Gerät", shown)).toBeTruthy();
     expect(lastPreview().layoutId).toBeNull();
@@ -121,13 +139,12 @@ describe("device center", () => {
   it("size from device uses reported viewport", async () => {
     const shown = await renderCenter(statusOf([device(), tablet({ viewport: null })]));
     expect(frameSize(shown)).toBe("393px × 852px");
-    expect(getByRole("button", "Größe: wie Gerät", shown)).toBeTruthy();
     // Another size for the same device, then back to the reported one.
     await click(getByRole("button", "Größe: wie Gerät", shown));
-    await click(getByRole("radio", "Großes iPhone430 × 932", getByRole("radiogroup", "Größe", shown)));
+    await click(getByRole("radio", "Großes iPhone, 430 × 932", getByRole("radiogroup", "Größe", shown)));
     expect(frameSize(shown)).toBe("430px × 932px");
     await click(getByRole("button", "Größe: Großes iPhone", shown));
-    await click(getByRole("radio", "wie Gerät393 × 852", getByRole("radiogroup", "Größe", shown)));
+    await click(getByRole("radio", "wie Gerät, 393 × 852", getByRole("radiogroup", "Größe", shown)));
     expect(frameSize(shown)).toBe("393px × 852px");
     // A device that reported no size starts with a typical one of its form and offers no "wie Gerät".
     await click(getByRole("radio", /^Küchentablet/, shown));
@@ -155,23 +172,80 @@ describe("device center", () => {
     expect((getByRole("button", "Identifizieren", shown) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("text size, orientation and standby go into the device's layout", async () => {
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout()]));
+    await click(getByRole("button", "Textgröße erhöhen", shown));
+    expect(layouts()[0].fontScale).toBe(1);
+    await click(getByRole("radio", "Querformat", shown));
+    expect(layouts()[0].orientation).toBe("landscape");
+    await click(getByRole("switch", "Nacht abdunkeln", shown));
+    await click(getByRole("radio", "Uhr", getByRole("radiogroup", "Bildschirmschoner", shown)));
+    await click(getByRole("radio", "30 min", getByRole("radiogroup", "Bildschirmschoner nach", shown)));
+    await click(getByRole("switch", "Pixelverschiebung", shown));
+    expect(layouts()[0].standby).toEqual({ dimNight: false, saver: "clock", saverMinutes: 30, shift: false });
+    // Layout values never go to the host; the preview gets them with the profile.
+    expect(calls("remote.device.set")).toEqual([]);
+    expect(previewProfile(lastPreview().profile, lastPreview().layoutId).deviceLayouts![0]).toMatchObject({ fontScale: 1, orientation: "landscape" });
+  });
+
+  it("renames and removes a device on the host", async () => {
+    const shown = await renderCenter(statusOf([device(), tablet()]));
+    const name = getByRole("textbox", "Name", shown);
+    await type(name, "  Flurhandy ");
+    await key(name, "Enter");
+    await settle();
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", name: "Flurhandy" }]);
+    expect(getByRole("heading", "Flurhandy", shown)).toBeTruthy();
+    await click(getByRole("button", "Gerät entfernen", shown));
+    const ask = getByRole("dialog", "„Flurhandy“ entfernen?");
+    // The confirmation counts only after a moment (ConfirmActions).
+    await new Promise((resolve) => setTimeout(resolve, 950));
+    await click(getByRole("button", "Entfernen", ask));
+    expect(calls("remote.device.remove")).toEqual([{ id: "dev-phone-0001" }]);
+    // The next device takes its place.
+    expect(getByRole("radio", /^Küchentablet/, shown).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("keeps the chosen device when another one connects, and the remove question stays with its device", async () => {
+    const shown = await renderCenter(statusOf([device({ connected: false }), tablet({ connected: false })]));
+    expect(getByRole("radio", /^Testgerät/, shown).getAttribute("aria-checked")).toBe("true");
+    await click(getByRole("button", "Gerät entfernen", shown));
+    // The tablet connects: neither the preview nor the settings nor the open question move to it.
+    await emitStatus(statusOf([device({ connected: false }), tablet({ connected: true })]));
+    expect(getByRole("radio", /^Testgerät/, shown).getAttribute("aria-checked")).toBe("true");
+    expect(getByRole("heading", "Testgerät", shown)).toBeTruthy();
+    const ask = getByRole("dialog", "„Testgerät“ entfernen?");
+    await new Promise((resolve) => setTimeout(resolve, 950));
+    await click(getByRole("button", "Entfernen", ask));
+    expect(calls("remote.device.remove")).toEqual([{ id: "dev-phone-0001" }]);
+  });
+
+  it("an open remove question closes when another device is chosen", async () => {
+    const shown = await renderCenter(statusOf([device(), tablet()]));
+    await click(getByRole("button", "Gerät entfernen", shown));
+    expect(queryByRole("dialog", "„Testgerät“ entfernen?")).not.toBeNull();
+    await click(getByRole("radio", /^Küchentablet/, shown));
+    expect(queryByRole("dialog", "„Testgerät“ entfernen?")).toBeNull();
+    expect(calls("remote.device.remove")).toEqual([]);
+  });
+});
+
+describe("hiding widgets per device", () => {
   it("hide toggle updates hidden list and preview", async () => {
     const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout()]));
     expect(lastPreview().layoutId).toBe("dl-phone");
     expect(shown.querySelector("summary")!.textContent).toBe("Ausgeblendet: keine Widgets");
-    const weather = getByRole("switch", "Wetter", shown) as HTMLInputElement;
-    expect(weather.checked).toBe(true);
-    await click(weather);
+    expect(checked("Wetter", shown)).toBe(true);
+    await click(getByRole("switch", "Wetter", shown));
     // The layout in the profile (the host sends it to the connected device), the list and the preview follow at once.
-    expect(fakeDeck.profile.deviceLayouts![0].hidden).toEqual(["w-weather"]);
+    expect(layouts()[0].hidden).toEqual(["w-weather"]);
     expect(calls("remote.device.set")).toEqual([]);
-    expect((getByRole("switch", "Wetter", shown) as HTMLInputElement).checked).toBe(false);
+    expect(checked("Wetter", shown)).toBe(false);
     expect(shown.querySelector("summary")!.textContent).toBe("Ausgeblendet: 1 Widget");
-    const shownInPreview = previewProfile(lastPreview().profile, lastPreview().layoutId);
-    expect(shownInPreview.deviceLayouts![0].hidden).toEqual(["w-weather"]);
+    expect(previewProfile(lastPreview().profile, lastPreview().layoutId).deviceLayouts![0].hidden).toEqual(["w-weather"]);
     // And back.
     await click(getByRole("switch", "Wetter", shown));
-    expect(fakeDeck.profile.deviceLayouts![0].hidden).toEqual([]);
+    expect(layouts()[0].hidden).toEqual([]);
     expect(previewProfile(lastPreview().profile, lastPreview().layoutId).deviceLayouts![0].hidden).toEqual([]);
   });
 
@@ -181,24 +255,36 @@ describe("device center", () => {
     // Nothing under the tap: no menu.
     await click(layer);
     expect(queryByRole("group", "Wetter", shown)).toBeNull();
-    pick.id = "w-weather";
-    await click(layer);
-    const menu = getByRole("group", "Wetter", shown);
-    await click(getByRole("button", "Auf diesem Gerät ausblenden", menu));
-    expect(fakeDeck.profile.deviceLayouts![0].hidden).toEqual(["w-weather"]);
+    await hideByTap(shown, "w-weather", "Wetter");
+    expect(layouts()[0].hidden).toEqual(["w-weather"]);
     expect(queryByRole("group", "Wetter", shown)).toBeNull();
     // The message offers to take it back.
     const [text, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
     expect(text).toBe("„Wetter“ ist auf „Testgerät“ ausgeblendet.");
     act(() => action!.run());
-    expect(fakeDeck.profile.deviceLayouts![0].hidden).toEqual([]);
+    expect(layouts()[0].hidden).toEqual([]);
+  });
+
+  it("undo after a tap on a device without a layout changes the layout made for it, no second one", async () => {
+    const shown = await renderCenter(statusOf([device()]));
+    await hideByTap(shown, "w-weather", "Wetter");
+    await settle();
+    expect(layouts()).toHaveLength(1);
+    const [created] = layouts();
+    expect(created.hidden).toEqual(["w-weather"]);
+    const [, action] = fakeDeck.actions.toast.mock.calls.at(-1)!;
+    act(() => action!.run());
+    await settle();
+    expect(layouts()).toHaveLength(1);
+    expect(layouts()[0]).toMatchObject({ id: created.id, hidden: [] });
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", layoutId: created.id }]);
   });
 
   it("the first change of a device without a layout creates its layout and assigns it", async () => {
     const shown = await renderCenter(statusOf([device()]));
     expect(lastPreview().layoutId).toBeNull();
     await click(getByRole("switch", "Wetter", shown));
-    const [created] = fakeDeck.profile.deviceLayouts!;
+    const [created] = layouts();
     expect(created).toMatchObject({ name: "Testgerät", form: "phone", mode: "auto", hidden: ["w-weather"] });
     expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", layoutId: created.id }]);
     await settle();
@@ -208,42 +294,121 @@ describe("device center", () => {
     expect(calls("remote.device.set").at(-1)).toEqual({ id: "dev-phone-0001", tier: "control" });
   });
 
+  it("two changes before the host answers go into one new layout", async () => {
+    const shown = await renderCenter(statusOf([device()]));
+    hostMode.hold = true;
+    await click(getByRole("switch", "Wetter", shown));
+    await click(getByRole("button", "Textgröße erhöhen", shown));
+    await hideByTap(shown, "w-clock", "Uhr & Datum");
+    // The preview already shows the new layout while the assignment is on its way.
+    expect(layouts()).toHaveLength(1);
+    expect(lastPreview().layoutId).toBe(layouts()[0].id);
+    await release();
+    expect(layouts()).toHaveLength(1);
+    expect(layouts()[0]).toMatchObject({ hidden: ["w-weather", "w-clock"], fontScale: 1 });
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", layoutId: layouts()[0].id }]);
+    expect(status.devices[0].layoutId).toBe(layouts()[0].id);
+  });
+
+  it("a refused assignment leaves the profile as it was", async () => {
+    const shown = await renderCenter(statusOf([device()]));
+    hostMode.refuse = true;
+    await click(getByRole("switch", "Wetter", shown));
+    await settle();
+    expect(layouts()).toEqual([]);
+    expect(lastPreview().layoutId).toBeNull();
+    expect(checked("Wetter", shown)).toBe(true);
+  });
+
   it("shared layout shows chip and offers own layout", async () => {
     const shared = layout({ id: "dl-shared", name: "Gemeinsam", hidden: ["w-clock"] });
     const shown = await renderCenter(statusOf([device({ layoutId: "dl-shared" }), device({ id: "dev-phone-0002", name: "Zweites Handy", layoutId: "dl-shared" })]),
       profileWith([shared]));
     expect(shown.querySelector(".device-shared-chip")!.textContent).toBe("gilt für 2 Geräte");
     await click(getByRole("button", "Eigenes Layout für dieses Gerät", shown));
-    const own = fakeDeck.profile.deviceLayouts!.find((l) => l.id !== "dl-shared")!;
+    const own = layouts().find((l) => l.id !== "dl-shared")!;
     // A copy of the shared layout, used by this device only; the other device keeps the shared one.
     expect(own).toMatchObject({ name: "Testgerät", form: "phone", mode: "auto", hidden: ["w-clock"] });
     expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", layoutId: own.id }]);
     await settle();
     expect(shown.querySelector(".device-shared-chip")).toBeNull();
     expect(status.devices.find((d) => d.id === "dev-phone-0002")!.layoutId).toBe("dl-shared");
+    // Back to the shared layout: the own copy is used by no device and goes.
+    await click(getByRole("radio", /^Gemeinsam/, getByRole("radiogroup", "Layout verwenden", shown)));
+    await settle();
+    expect(layouts().map((l) => l.id)).toEqual(["dl-shared"]);
+    expect(status.devices[0].layoutId).toBe("dl-shared");
+  });
+
+  it("switching to no own layout removes the layout no device uses any more", async () => {
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout({ hidden: ["w-clock"] })]));
+    await click(getByRole("radio", /^Ohne eigenes Layout/, getByRole("radiogroup", "Layout verwenden", shown)));
+    await settle();
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", layoutId: null }]);
+    expect(layouts()).toEqual([]);
+    expect(lastPreview().layoutId).toBeNull();
+  });
+});
+
+describe("why the devices cannot connect", () => {
+  it("names the reason of a stopped server with the way to the settings", async () => {
+    const shown = await renderCenter(statusOf([device({ connected: false })], { listening: false, reason: "publicProfile", category: "public" }));
+    const hint = getByRole("status", undefined, shown.querySelector(".device-hints")!);
+    expect(hint.textContent).toContain("Aus. Das Netzwerk ist in Windows „Öffentlich“.");
+    const asked = vi.fn();
+    window.addEventListener("emberdeck:open-settings", asked);
+    await click(getByRole("button", "Handy & Tablet öffnen", hint));
+    window.removeEventListener("emberdeck:open-settings", asked);
+    expect((asked.mock.calls[0][0] as CustomEvent).detail).toBe("remote");
+    // Ready again: the line goes.
+    await emitStatus(statusOf([device()]));
+    expect(shown.querySelector(".device-hints")).toBeNull();
+  });
+
+  it("keeps the hint after the PC's address changed until the next pairing", async () => {
+    const shown = await renderCenter(statusOf([device({ connected: false })], { addressChangedAt: "2026-12-13T09:00:00Z" }));
+    const hint = getByRole("note", undefined, shown.querySelector(".device-hints")!);
+    expect(hint.textContent).toContain("Die Adresse des PCs hat sich geändert.");
+    const asked = vi.fn();
+    window.addEventListener(openPairingEvent, asked);
+    await click(getByRole("button", "Gerät koppeln", hint));
+    window.removeEventListener(openPairingEvent, asked);
+    expect(asked).toHaveBeenCalledTimes(1);
+    // The host clears it with the next pairing.
+    await emitStatus(statusOf([device()]));
+    expect(shown.querySelector(".device-hints")).toBeNull();
   });
 });
 
 describe("pairing dialog", () => {
+  const pairingAt = (now: number) => ({ url: "http://192.0.2.20:47823/#pair=TESTSECRET", code: "ABCD-EFGH-JKMN-PQRS",
+    expires: new Date(now + 120_000).toISOString(), manualExpires: new Date(now + 600_000).toISOString() });
+  /** The host answers remote.pair.start with a pairing (after `wait` until released, when given). */
+  function pairingHost(initial: RemoteStatus, { hold = false, url }: { hold?: boolean; url?: string } = {}) {
+    host(initial);
+    const run = fakeDeck.actions.run.getMockImplementation()!;
+    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
+      if (method === "remote.pair.start") {
+        const answer = () => { status = { ...status, pairing: { ...pairingAt(Date.now()), ...(url ? { url } : {}) } }; return status; };
+        return hold ? new Promise((resolve) => held.push(() => resolve(answer()))) : answer();
+      }
+      return run(method, args);
+    });
+  }
+
   it("pair dialog counts down and shows detected form", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
     fakeDeck.reset({ profile: profileWith() });
-    host(statusOf([device()]));
-    const pairing = { url: "http://192.0.2.20:47823/#pair=TESTSECRET", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T12:02:00Z", manualExpires: "2026-12-13T12:10:00Z" };
-    const run = fakeDeck.actions.run.getMockImplementation()!;
-    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
-      if (method === "remote.pair.start") { status = { ...status, pairing }; return status; }
-      return run(method, args);
-    });
+    pairingHost(statusOf([device()]));
     const onSetUp = vi.fn();
     await render(<PairDialog onClose={() => undefined} onSetUp={onSetUp} />);
     await settle();
     expect(calls("remote.pair.start")).toHaveLength(1);
-    const bar = getByRole("progressbar", "QR-Code gültig");
-    expect(bar.getAttribute("aria-valuenow")).toBe("120");
+    expect(getByRole("progressbar", "QR-Code gültig").getAttribute("aria-valuenow")).toBe("120");
     expect(document.body.textContent).toContain("Noch 120 s gültig");
     expect(document.body.textContent).toContain("ABCD-EFGH-JKMN-PQRS");
+    expect(getByRole("img", "QR-Code zum Koppeln")).toBeTruthy();
     await act(async () => { vi.advanceTimersByTime(1000); });
     expect(getByRole("progressbar", "QR-Code gültig").getAttribute("aria-valuenow")).toBe("119");
     expect(document.body.textContent).toContain("Noch 119 s gültig");
@@ -259,17 +424,7 @@ describe("pairing dialog", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
     fakeDeck.reset({ profile: profileWith() });
-    host(statusOf([]));
-    const run = fakeDeck.actions.run.getMockImplementation()!;
-    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
-      if (method === "remote.pair.start") {
-        const now = Date.now();
-        status = { ...status, pairing: { url: "http://192.0.2.20:47823/#pair=TESTSECRET", code: "ABCD-EFGH-JKMN-PQRS",
-          expires: new Date(now + 120_000).toISOString(), manualExpires: new Date(now + 600_000).toISOString() } };
-        return status;
-      }
-      return run(method, args);
-    });
+    pairingHost(statusOf([]));
     const onClose = vi.fn();
     await render(<PairDialog onClose={onClose} onSetUp={() => undefined} />);
     await settle();
@@ -281,6 +436,37 @@ describe("pairing dialog", () => {
     await click(getByRole("button", "Schließen"));
     expect(calls("remote.pair.cancel")).toEqual([{}]);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closing while the pairing is still starting ends it too, and so does leaving without closing", async () => {
+    fakeDeck.reset({ profile: profileWith() });
+    pairingHost(statusOf([]), { hold: true });
+    await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
+    await settle();
+    expect(calls("remote.pair.start")).toHaveLength(1);
+    expect(document.body.textContent).toContain("Die Kopplung wird gestartet …");
+    await click(getByRole("button", "Schließen"));
+    expect(calls("remote.pair.cancel")).toEqual([{}]);
+    // StrictMode's trial remount ended nothing; the dialog going away with its window does (once).
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([{}]);
+
+    pairingHost(statusOf([]));
+    await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
+    await settle();
+    expect(calls("remote.pair.cancel")).toEqual([{}]);
+    cleanup();
+    await act(async () => { await Promise.resolve(); });
+    expect(calls("remote.pair.cancel")).toEqual([{}, {}]);
+  });
+
+  it("shows the address of an IPv6 pairing link with its brackets", async () => {
+    fakeDeck.reset({ profile: profileWith() });
+    pairingHost(statusOf([], { address: "fd00::20" }), { url: "http://[fd00::20]:47823/#pair=TESTSECRET" });
+    await render(<PairDialog onClose={() => undefined} onSetUp={() => undefined} />);
+    await settle();
+    expect(document.querySelector(".pair-address")!.textContent).toBe("http://[fd00::20]:47823");
   });
 
   it("says why pairing cannot start while the server does not listen", async () => {

@@ -9,16 +9,16 @@ import { deviceSizeIds, deviceSizeLabel, deviceSizes, type DeviceSizeId } from "
 import { useRadioGroup } from "../radioGroup";
 import type { Profile } from "../types";
 import { layoutOfDevice } from "./deviceLayoutEdit";
+import { formLabel } from "./labels";
 import { openPairing } from "./openDeviceCenter";
 
 export type CenterChoice = { kind: "device"; id: string } | { kind: "size"; id: DeviceSizeId };
 
-export const formLabel = (form: "phone" | "tablet") => (form === "tablet" ? t("Tablet") : t("Handy"));
 /** "Automatisch" follows the PC's Start dashboard (hidden widgets included); "Angepasst" has its own pages. */
 export const layoutBadge = (profile: Profile, device: RemoteDeviceInfo) =>
   layoutOfDevice(profile, device)?.mode === "custom" ? t("Angepasst") : t("Automatisch");
 
-export function DeviceBar({ devices, profile, choice, onChoose, paused, note }: {
+export function DeviceBar({ devices, profile, choice, onChoose, paused, note, hint }: {
   /** The paired devices; null while the status is not known. */
   devices: readonly RemoteDeviceInfo[] | null;
   profile: Profile;
@@ -28,6 +28,8 @@ export function DeviceBar({ devices, profile, choice, onChoose, paused, note }: 
   paused: boolean;
   /** Shown instead of the devices while their status is unknown (reading, or it failed with its button). */
   note?: ReactNode;
+  /** A line under the bar: why the devices cannot connect right now (CenterHints.tsx). */
+  hint?: ReactNode;
 }) {
   const list = devices ?? [];
   const deviceRadios = useRadioGroup(list.map((d) => d.id), choice.kind === "device" ? choice.id : undefined);
@@ -57,10 +59,12 @@ export function DeviceBar({ devices, profile, choice, onChoose, paused, note }: 
         const checked = choice.kind === "size" && choice.id === id;
         const size = deviceSizes[id];
         return <button key={id} role="radio" aria-checked={checked} tabIndex={sizeRadios.tabIndex(index)}
-          className={`device-size${checked ? " active" : ""}`} onClick={() => onChoose({ kind: "size", id })}>
+          className={`device-size${checked ? " active" : ""}`} aria-label={`${deviceSizeLabel(id)}, ${size.width} × ${size.height}`}
+          onClick={() => onChoose({ kind: "size", id })}>
           {deviceSizeLabel(id)}<small>{`${size.width} × ${size.height}`}</small>
         </button>;
       })}
     </div>
+    {hint}
   </nav>;
 }

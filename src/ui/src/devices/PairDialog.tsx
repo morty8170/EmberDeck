@@ -3,14 +3,14 @@
 // It waits for the device: the host confirms it in its own Windows dialog with the comparison code, then the device is
 // in the list, and the dialog says what it found (phone or tablet) and leads to its settings. Closing before that ends
 // the pairing window.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CheckCircle2, RefreshCw, Smartphone, Tablet } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { locale, t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { PairingQr } from "../remote/PairingQr";
-import { formLabel } from "./DeviceBar";
+import { formLabel } from "./labels";
 import { useRemoteStatus } from "./useRemoteStatus";
 import "./devices.css";
 
@@ -30,7 +30,10 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
   if (status && !known) setKnown(new Set(status.devices.map((d) => d.id)));
   const [asking, setAsking] = useState(false);
   const started = useRef(false);
+  // Whether a pairing window may be open (asked for, or shown) without a device having come: closing ends it.
+  const windowState = useRef({ active: false, paired: false, cancelled: false });
   const start = () => {
+    windowState.current.cancelled = false;
     setAsking(true);
     void run("remote.pair.start").then((next) => { remote.take(next); setAsking(false); });
   };
@@ -52,11 +55,27 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
   }, [counting, pairing?.expires]);
   const qrLeft = Math.min(QR_SECONDS, secondsUntil(pairing?.expires, now));
   const codeLeft = secondsUntil(pairing?.manualExpires, now);
-  const close = () => {
-    // An open pairing window ends with the dialog (it would end by itself after 10 minutes).
-    if (pairing && !paired) void run("remote.pair.cancel", {}, { quiet: true });
-    onClose();
-  };
+  useLayoutEffect(() => { Object.assign(windowState.current, { active: asking || !!pairing, paired: !!paired }); });
+  // An open pairing window ends with the dialog (it would end by itself after 10 minutes), also while its start is
+  // still on the way.
+  const cancel = useCallback(() => {
+    const state = windowState.current;
+    if (!state.active || state.paired || state.cancelled) return;
+    state.cancelled = true;
+    void run("remote.pair.cancel", {}, { quiet: true });
+  }, [run]);
+  // Leaving without closing (the dialog goes away with its window) ends it as well. Checked a moment later, so the trial
+  // unmount and remount of StrictMode in development does not end the window it has just opened.
+  const mountedAs = useRef<object | null>(null);
+  useEffect(() => {
+    const token = {};
+    mountedAs.current = token;
+    return () => { queueMicrotask(() => { if (mountedAs.current === token) cancel(); }); };
+  }, [cancel]);
+  const close = () => { cancel(); onClose(); };
+  // The address as the pairing link has it (an IPv6 address keeps its brackets).
+  let origin: string | null = null;
+  try { origin = pairing ? new URL(pairing.url).origin : null; } catch { origin = null; }
 
   let body;
   if (paired) {
@@ -102,7 +121,7 @@ export function PairDialog({ onClose, onSetUp }: { onClose: () => void; onSetUp:
       <div className="pair-text">
         <p>{t("Mit der Handy-Kamera scannen und den Link öffnen.")}</p>
         <p className="muted">{t("iPhone und iPad: erst „Zum Home-Bildschirm“, dann dort mit diesem Code koppeln.")}</p>
-        {status.address && <p className="pair-address">{`http://${status.address}:${status.port}`}</p>}
+        {origin && <p className="pair-address">{origin}</p>}
         <p className="pair-code">{pairing.code}</p>
         <small>{codeLeft > 0 && !Number.isNaN(until.getTime())
           ? t("Der Code gilt bis {time}.", { time: until.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })
