@@ -40,6 +40,11 @@ paths = ['''tests/EmberDeck\.Tests/SafetyTests\.cs''']
 targetRules = ["emberdeck-private-network-address", "generic-api-key"]
 
 [[allowlists]]
+description = "RemoteSecurityTests checks that the remote display binds only to private LAN ranges and rejects look-alike hosts; the sample addresses are artificial."
+paths = ['''tests/EmberDeck\.Tests/RemoteSecurityTests\.cs''']
+targetRules = ["emberdeck-private-network-address"]
+
+[[allowlists]]
 description = "featureConfig.test.ts checks that feed addresses in every private, loopback, link-local and CGNAT range count as home network (same rule as SafeHttp.LooksLocal); the range samples are artificial."
 paths = ['''src/ui/src/featureConfig\.test\.ts''']
 targetRules = ["emberdeck-private-network-address"]
