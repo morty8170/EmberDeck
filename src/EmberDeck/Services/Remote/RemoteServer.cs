@@ -46,10 +46,10 @@ public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
 /// HTTPS), so over WLAN-HTTP the Host and Origin checks carry the protection. The security headers
 /// (<see cref="RemoteSecurity.Headers"/>) go on every answer the server writes, with the checked Host or, before it
 /// passed, the server's own address; there is no Server header.</para>
-/// <para>Limits: 16 WebSockets (32 further HTTP connections, short keep-alive), 2 sessions per device, request head
-/// ≤ 8 KB and ≤ 5 s, frames ≤ 64 KB (else close 1009), sign-in or pairing within 5 s (else close 4408; before that only
-/// the challenge goes out), ≤ 20 commands per second and session (more are dropped, lasting load closes 4429), no
-/// permessage-deflate, exclusive use of the port.</para>
+/// <para>Limits: 16 WebSockets, of them at most 8 not signed in yet (32 further HTTP connections, short keep-alive),
+/// 2 sessions per device, request line ≤ 2 KB, headers ≤ 8 KB, request head within 5 s, frames ≤ 64 KB (else close
+/// 1009), sign-in or pairing within 5 s (else close 4408; before that only the challenge goes out), ≤ 20 commands per
+/// second and session (more are dropped, lasting load closes 4429), no permessage-deflate, exclusive use of the port.</para>
 /// <para>Each command is checked (MAC and seq, <see cref="RemoteAuth.VerifyCommand(JsonNode?)"/>), then runs on the UI
 /// thread (<c>runOnUi</c>, the same queue as the hub's removals) after the device's rights were read again from the
 /// device list: a removed device is closed with bye "revoked" and 4403, changed rights close the session (the device
@@ -60,14 +60,19 @@ public sealed class RemoteServer : IAsyncDisposable
 {
     /// <summary>WebSocket connections at most (signed in, signing in or pairing).</summary>
     public const int MaxConnections = 16;
+    /// <summary>Of those, connections not signed in yet (signing in or pairing) at most, so strangers in the network
+    /// cannot take every place from the paired devices.</summary>
+    public const int MaxUnsignedConnections = 8;
     /// <summary>Sessions of one device at most (a reconnect while the old link has not timed out yet fits).</summary>
     public const int MaxSessionsPerDevice = 2;
     /// <summary>Plain HTTP connections at most (page, build files, pictures), beside the WebSockets.</summary>
     public const int MaxHttpConnections = 32;
     /// <summary>Largest frame (text) a device may send.</summary>
     public const int MaxMessage = 64 * 1024;
-    /// <summary>Largest request head (request line and headers).</summary>
+    /// <summary>Largest request headers together; the request line has its own, smaller <see cref="RequestLineLimit"/>.</summary>
     public const int HeaderLimit = 8 * 1024;
+    /// <summary>Largest request line (the longest real one, a picture path, is about 1.1 KB).</summary>
+    public const int RequestLineLimit = 2 * 1024;
     public static readonly TimeSpan HeaderTimeout = TimeSpan.FromSeconds(5);
     /// <summary>Commands per second and session; a burst of <see cref="CommandBurst"/> (a page start asks for its data at
     /// once) passes.</summary>
@@ -77,8 +82,9 @@ public sealed class RemoteServer : IAsyncDisposable
     /// <summary>Dropped commands within <see cref="DropWindow"/> that count as lasting load (close 4429).</summary>
     internal const int DropsToClose = 40;
     internal static readonly TimeSpan DropWindow = TimeSpan.FromSeconds(5);
-    /// <summary>Commands of one session running at the same time at most; more are dropped like over the rate.</summary>
-    internal const int MaxCommandsInFlight = 32;
+    /// <summary>Commands of one session running at the same time at most (above the burst, so a page start always fits);
+    /// more are dropped like over the rate.</summary>
+    internal const int MaxCommandsInFlight = 64;
     /// <summary>Frames a connection may send before it signed in (hello, auth or pair, a ping).</summary>
     internal const int FramesBeforeSignIn = 8;
     /// <summary>The person at the PC has this long to answer a pairing (then it is declined, close 4409).</summary>
@@ -105,7 +111,7 @@ public sealed class RemoteServer : IAsyncDisposable
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _sessionGate = new();
     private volatile Running? _running;
-    private int _sockets;
+    private int _sockets, _unsigned;
 
     /// <param name="hub">The connected sessions (shared with the host, which publishes to it).</param>
     /// <param name="commands">What a device may run.</param>
@@ -125,6 +131,7 @@ public sealed class RemoteServer : IAsyncDisposable
         _files = files ?? throw new ArgumentNullException(nameof(files));
         _pictures = pictures ?? throw new ArgumentNullException(nameof(pictures));
         _confirm = confirm;
+        FindDevice = devices.Find;
     }
 
     /// <summary>The server accepts connections.</summary>
@@ -142,6 +149,9 @@ public sealed class RemoteServer : IAsyncDisposable
 
     /// <summary>Time a new connection has to sign in or pair (tests shorten or lengthen it).</summary>
     internal TimeSpan SignInTimeout { get; set; } = RemoteAuth.SignInTimeout;
+
+    /// <summary>Reads a device from the device list before each command (tests: a list that cannot be read).</summary>
+    internal Func<string, RemoteDevice?> FindDevice { get; set; }
 
     /* ---------------- start and stop ---------------- */
 
@@ -211,8 +221,10 @@ public sealed class RemoteServer : IAsyncDisposable
                 ApplicationServices = running.Services,
             };
             options.Limits.MaxConcurrentConnections = MaxHttpConnections;
+            // Kestrel's own count as a second line behind the server's (SocketAsync), which answers 503 first.
+            options.Limits.MaxConcurrentUpgradedConnections = MaxConnections;
             options.Limits.MaxRequestHeadersTotalSize = HeaderLimit;
-            options.Limits.MaxRequestLineSize = HeaderLimit;
+            options.Limits.MaxRequestLineSize = RequestLineLimit;
             options.Limits.MaxRequestHeaderCount = 64;
             options.Limits.RequestHeadersTimeout = HeaderTimeout;
             options.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(10);
@@ -257,7 +269,8 @@ public sealed class RemoteServer : IAsyncDisposable
             if (running == null) return;
             _running = null;
             Pairing.Cancel();
-            running.Stop.Cancel();
+            // Under the session gate: a sign-in either joined the hub before (StopAll ends it) or sees the stop.
+            lock (_sessionGate) running.Stop.Cancel();
             await _hub.StopAll(reason == "update" ? "update" : "stopped").ConfigureAwait(false);
             using (var patience = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
             {
@@ -288,7 +301,23 @@ public sealed class RemoteServer : IAsyncDisposable
         (binding.Address.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{binding.Address}]" : binding.Address.ToString())
         + ":" + binding.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>One request; a failure that was not answered yet becomes a 500 with the security headers (only its type
+    /// is logged).</summary>
     private async Task HandleAsync(HttpContext context, Running running)
+    {
+        try { await ServeAsync(context, running).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException || !context.RequestAborted.IsCancellationRequested)
+        {
+            Log.Info(Area, "request: " + ex.GetType().Name);
+            var response = context.Response;
+            if (response.HasStarted || running.Binding is not { } binding) { context.Abort(); return; }
+            response.Clear();
+            foreach (var (name, value) in RemoteSecurity.Headers(OwnHost(binding))) response.Headers[name] = value;
+            Status(response, StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    private async Task ServeAsync(HttpContext context, Running running)
     {
         var request = context.Request;
         var response = context.Response;
@@ -390,15 +419,11 @@ public sealed class RemoteServer : IAsyncDisposable
 
     private async Task SocketAsync(HttpContext context, Running running, RemoteBinding binding)
     {
-        if (Interlocked.Increment(ref _sockets) > MaxConnections)
-        {
-            Interlocked.Decrement(ref _sockets);
-            context.Response.Headers.RetryAfter = "5";
-            Status(context.Response, StatusCodes.Status503ServiceUnavailable);
-            return;
-        }
+        var placed = Interlocked.Increment(ref _sockets) <= MaxConnections;
+        var unsigned = new UnsignedPlace(this);
         try
         {
+            if (!placed || !unsigned.Taken) { Busy(context.Response); return; }
             WebSocket socket;
             try
             {
@@ -411,18 +436,51 @@ public sealed class RemoteServer : IAsyncDisposable
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or WebSocketException or OperationCanceledException)
             {
+                // InvalidOperationException: Kestrel's own count of upgraded connections is full.
                 Log.Info(Area, "accept: " + ex.GetType().Name);
+                if (!context.Response.HasStarted) Busy(context.Response);
                 return;
             }
             using (socket)
             {
-                var connection = new Connection(this, running, binding, socket);
+                var connection = new Connection(this, running, binding, socket, unsigned);
                 running.Connections.TryAdd(connection, 0);
                 try { await connection.RunAsync().ConfigureAwait(false); }
                 finally { running.Connections.TryRemove(connection, out _); }
             }
         }
-        finally { Interlocked.Decrement(ref _sockets); }
+        finally
+        {
+            unsigned.Release();
+            Interlocked.Decrement(ref _sockets);
+        }
+    }
+
+    /// <summary>A place among the <see cref="MaxUnsignedConnections"/>, given back once (when the device signed in or
+    /// the connection ended).</summary>
+    private sealed class UnsignedPlace
+    {
+        private readonly RemoteServer _server;
+        private int _released;
+
+        public UnsignedPlace(RemoteServer server)
+        {
+            _server = server;
+            Taken = Interlocked.Increment(ref server._unsigned) <= MaxUnsignedConnections;
+        }
+
+        public bool Taken { get; }
+
+        public void Release()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0) Interlocked.Decrement(ref _server._unsigned);
+        }
+    }
+
+    private static void Busy(HttpResponse response)
+    {
+        response.Headers.RetryAfter = "5";
+        Status(response, StatusCodes.Status503ServiceUnavailable);
     }
 
     /// <summary>A step for the UI thread whose end nobody waits for; its failure is logged by type.</summary>
@@ -462,7 +520,7 @@ public sealed class RemoteServer : IAsyncDisposable
     }
 
     /// <summary>One WebSocket: challenge, sign-in or pairing, then the session's frames.</summary>
-    private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket)
+    private sealed class Connection(RemoteServer server, Running running, RemoteBinding binding, WebSocket socket, UnsignedPlace unsigned)
     {
         private readonly byte[] _buffer = new byte[MaxMessage + 1];
         private readonly RemoteAuth _auth = new();
@@ -763,9 +821,12 @@ public sealed class RemoteServer : IAsyncDisposable
         private async Task SessionAsync(RemoteDevice device)
         {
             RemoteSession? admitted = null;
+            var stopping = false;
             lock (server._sessionGate)
             {
-                if (server._hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice)
+                // StopAsync cancels under this gate: a session either joins before (and StopAll ends it) or not at all.
+                if (running.Stop.IsCancellationRequested) stopping = true;
+                else if (server._hub.Sessions.Count(s => s.Device.Id == device.Id) < MaxSessionsPerDevice)
                 {
                     admitted = new RemoteSession(RemoteCrypto.B64Url(RemoteCrypto.Random(12)), device, SessionSendAsync, SessionCloseAsync, _viewport,
                         secure: binding.Loopback);
@@ -785,9 +846,10 @@ public sealed class RemoteServer : IAsyncDisposable
             }
             if (admitted is not { } session)
             {
-                await CloseAsync(RemoteCloseCodes.TooManyAttempts, null).ConfigureAwait(false);
+                await CloseAsync(stopping ? RemoteCloseCodes.Shutdown : RemoteCloseCodes.TooManyAttempts, null).ConfigureAwait(false);
                 return;
             }
+            unsigned.Release();
             var name = device.Name;
             server.Post(() => server.SessionOpened?.Invoke(name), "opened");
 
@@ -863,7 +925,7 @@ public sealed class RemoteServer : IAsyncDisposable
                 {
                     if (session.IsClosed) return;
                     RemoteDevice? stored;
-                    try { stored = server._devices.Find(session.Device.Id); }
+                    try { stored = server.FindDevice(session.Device.Id); }
                     catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
                     {
                         // Not readable right now: close without the revoke code, the device signs in again.

@@ -161,6 +161,57 @@ public sealed class PhotoService
         }
     }
 
+    /// <summary>
+    /// For the phone display (RemotePictures): the pictures of a source exactly as <see cref="List"/> hands them out, as
+    /// the address part after the host ("&lt;id&gt;/&lt;encoded path&gt;") with its file. A picture of a folder that is or
+    /// lies below a link (junction, symbolic link) is left out. Null for an unknown source. Reads the folder: call off the
+    /// UI thread.
+    /// </summary>
+    internal IReadOnlyDictionary<string, string>? Handed(string id)
+    {
+        Source? source;
+        lock (_gate) _sources.TryGetValue(id, out source);
+        if (source == null) return null;
+        var prefix = $"https://{Host}/";
+        var handed = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (source.Folder != null)
+        {
+            if (!Directory.Exists(source.Folder)) return handed;
+            var linked = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in Pictures(source.Folder, out _))
+            {
+                var relative = Path.GetRelativePath(source.Folder, file);
+                if (!BelowLink(source.Folder, relative, linked)) handed[Url(id, relative)[prefix.Length..]] = file;
+            }
+        }
+        else
+        {
+            for (var i = 0; i < source.Files!.Length; i++)
+                if (File.Exists(source.Files[i])) handed[Url(id, i.ToString(System.Globalization.CultureInfo.InvariantCulture))[prefix.Length..]] = source.Files[i];
+        }
+        return handed;
+    }
+
+    /// <summary>Whether the file or one of the folders between <paramref name="root"/> and it is a link (reparse point);
+    /// unreadable counts as a link. <paramref name="known"/> remembers folders already checked.</summary>
+    private static bool BelowLink(string root, string relative, Dictionary<string, bool> known)
+    {
+        var parts = relative.Split(Path.DirectorySeparatorChar);
+        var path = root;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            path = Path.Combine(path, parts[i]);
+            var folder = i < parts.Length - 1;
+            if (folder && known.TryGetValue(path, out var cached)) { if (cached) return true; continue; }
+            bool link;
+            try { link = File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { link = true; }
+            if (folder) known[path] = link;
+            if (link) return true;
+        }
+        return false;
+    }
+
     internal static string Url(string id, string relative) =>
         $"https://{Host}/{id}/" + string.Join('/', relative.Replace('\\', '/').Split('/').Select(Uri.EscapeDataString));
 
