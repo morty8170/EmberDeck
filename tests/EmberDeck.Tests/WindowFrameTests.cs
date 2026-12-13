@@ -40,32 +40,36 @@ public sealed class WindowFrameTests
         {
             // As MainWindow.xaml starts: borderless; the frame is applied before the first Show.
             var window = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.CanResizeWithGrip, ShowInTaskbar = false, Width = 400, Height = 300 };
-            NativeFrame.Apply(window, titleBar: true);
-            Assert.Equal(WindowStyle.SingleBorderWindow, window.WindowStyle);
-            Assert.Equal(ResizeMode.CanResize, window.ResizeMode);
-            var handle = new WindowInteropHelper(window).EnsureHandle();
-            var style = Style(handle);
-            Assert.Equal(WsCaption, style & WsCaption);
-            foreach (var part in new[] { WsSysMenu, WsThickFrame, WsMinimizeBox, WsMaximizeBox }) Assert.True((style & part) == part, $"style 0x{style:X} lacks 0x{part:X}");
+            // Closed even when a check fails (finding A3-6): a window left open keeps the STA thread's dispatcher alive.
+            try
+            {
+                NativeFrame.Apply(window, titleBar: true);
+                Assert.Equal(WindowStyle.SingleBorderWindow, window.WindowStyle);
+                Assert.Equal(ResizeMode.CanResize, window.ResizeMode);
+                var handle = new WindowInteropHelper(window).EnsureHandle();
+                var style = Style(handle);
+                Assert.Equal(WsCaption, style & WsCaption);
+                foreach (var part in new[] { WsSysMenu, WsThickFrame, WsMinimizeBox, WsMaximizeBox }) Assert.True((style & part) == part, $"style 0x{style:X} lacks 0x{part:X}");
 
-            // Full screen on the panel: no caption, no border to resize, no buttons.
-            NativeFrame.Apply(window, titleBar: false);
-            Assert.Equal(WindowStyle.None, window.WindowStyle);
-            Assert.Equal(ResizeMode.NoResize, window.ResizeMode);
-            style = Style(handle);
-            Assert.Equal(0, style & WsCaption);
-            Assert.Equal(0, style & WsThickFrame);
+                // Full screen on the panel: no caption, no border to resize, no buttons.
+                NativeFrame.Apply(window, titleBar: false);
+                Assert.Equal(WindowStyle.None, window.WindowStyle);
+                Assert.Equal(ResizeMode.NoResize, window.ResizeMode);
+                style = Style(handle);
+                Assert.Equal(0, style & WsCaption);
+                Assert.Equal(0, style & WsThickFrame);
 
-            // And back (the panel is gone, the window must be shown).
-            NativeFrame.Apply(window, titleBar: true);
-            Assert.Equal(WsCaption, Style(handle) & WsCaption);
-            // The switches never showed the window: a hidden start (or a hidden deck) stays hidden.
-            Assert.False(window.IsVisible);
-            Assert.False(IsWindowVisible(handle));
-            // The dark title bar never throws (older Windows keeps the light one).
-            NativeFrame.Dark(handle);
-            NativeFrame.Dark(IntPtr.Zero);
-            window.Close();
+                // And back (the panel is gone, the window must be shown).
+                NativeFrame.Apply(window, titleBar: true);
+                Assert.Equal(WsCaption, Style(handle) & WsCaption);
+                // The switches never showed the window: a hidden start (or a hidden deck) stays hidden.
+                Assert.False(window.IsVisible);
+                Assert.False(IsWindowVisible(handle));
+                // The dark title bar never throws (older Windows keeps the light one).
+                NativeFrame.Dark(handle);
+                NativeFrame.Dark(IntPtr.Zero);
+            }
+            finally { window.Close(); }
         });
     }
 
@@ -75,24 +79,27 @@ public sealed class WindowFrameTests
         RunSta(() =>
         {
             var window = new Window { WindowStyle = WindowStyle.None, ShowInTaskbar = false };
-            NativeFrame.Apply(window, titleBar: true);
-            var handle = new WindowInteropHelper(window).EnsureHandle();
-            var dpi = NativeFrame.Dpi(handle);
-            var (frameWidth, frameHeight) = NativeFrame.Thickness(dpi);
-            Assert.True(frameWidth > 0 && frameHeight > frameWidth, $"frame {frameWidth} x {frameHeight}");
-            var bounds = WindowFrame.Normal(new FrameBox(0, 0, 10_000, 10_000), frameWidth, frameHeight);
-            var scale = dpi / 96.0;
-            // Windows keeps a window within the largest size it allows (a small CI desktop): measured where it fits.
-            var largest = System.Windows.Forms.SystemInformation.MaxWindowTrackSize;
-            if (bounds.Box.Width * scale <= largest.Width && bounds.Box.Height * scale <= largest.Height)
+            try
             {
-                window.Width = bounds.Box.Width; window.Height = bounds.Box.Height;
-                Assert.True(GetClientRect(handle, out var client));
-                Assert.InRange(client.Right / scale, 1279, 1281);
-                Assert.InRange(client.Bottom / scale, 759, 761);
+                NativeFrame.Apply(window, titleBar: true);
+                var handle = new WindowInteropHelper(window).EnsureHandle();
+                var dpi = NativeFrame.Dpi(handle);
+                var (frameWidth, frameHeight) = NativeFrame.Thickness(dpi);
+                Assert.True(frameWidth > 0 && frameHeight > frameWidth, $"frame {frameWidth} x {frameHeight}");
+                var bounds = WindowFrame.Normal(new FrameBox(0, 0, 10_000, 10_000), frameWidth, frameHeight);
+                var scale = dpi / 96.0;
+                // Windows keeps a window within the largest size it allows (a small CI desktop): measured where it fits.
+                var largest = System.Windows.Forms.SystemInformation.MaxWindowTrackSize;
+                if (bounds.Box.Width * scale <= largest.Width && bounds.Box.Height * scale <= largest.Height)
+                {
+                    window.Width = bounds.Box.Width; window.Height = bounds.Box.Height;
+                    Assert.True(GetClientRect(handle, out var client));
+                    Assert.InRange(client.Right / scale, 1279, 1281);
+                    Assert.InRange(client.Bottom / scale, 759, 761);
+                }
+                Assert.False(window.IsVisible);
             }
-            Assert.False(window.IsVisible);
-            window.Close();
+            finally { window.Close(); }
         });
         // MainWindow measures the frame at the window's own DPI.
         var main = Repository.Read("src/EmberDeck/MainWindow.Window.cs");
@@ -266,17 +273,20 @@ public sealed class WindowFrameTests
         RunSta(() =>
         {
             var window = new Window { WindowStyle = WindowStyle.None, ShowInTaskbar = false, Width = 300, Height = 200 };
-            NativeFrame.Apply(window, titleBar: true);
-            var handle = new WindowInteropHelper(window).EnsureHandle();
-            NativeFrame.Place(handle, new FrameBox(40, 30, 520, 410), scale: 1);
-            Assert.True(GetWindowRect(handle, out var rect));
-            Assert.Equal((40, 30, 520, 410), (rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
-            NativeFrame.Place(handle, new FrameBox(10, 20, 400, 300), scale: 1.5);
-            Assert.True(GetWindowRect(handle, out rect));
-            Assert.Equal((15, 30, 600, 450), (rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
-            Assert.False(IsWindowVisible(handle));
-            NativeFrame.Place(IntPtr.Zero, new FrameBox(0, 0, 1, 1), 1);
-            window.Close();
+            try
+            {
+                NativeFrame.Apply(window, titleBar: true);
+                var handle = new WindowInteropHelper(window).EnsureHandle();
+                NativeFrame.Place(handle, new FrameBox(40, 30, 520, 410), scale: 1);
+                Assert.True(GetWindowRect(handle, out var rect));
+                Assert.Equal((40, 30, 520, 410), (rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
+                NativeFrame.Place(handle, new FrameBox(10, 20, 400, 300), scale: 1.5);
+                Assert.True(GetWindowRect(handle, out rect));
+                Assert.Equal((15, 30, 600, 450), (rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
+                Assert.False(IsWindowVisible(handle));
+                NativeFrame.Place(IntPtr.Zero, new FrameBox(0, 0, 1, 1), 1);
+            }
+            finally { window.Close(); }
         });
 
         var window2 = Repository.Read("src/EmberDeck/MainWindow.Window.cs").Replace("\r\n", "\n");

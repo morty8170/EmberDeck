@@ -151,12 +151,19 @@ public sealed partial class RemoteServer
 
     private enum BodyKind { Json, TooBig, NotJson, Gone }
 
+    /// <summary>A body over <see cref="MaxMessage"/> with a stated length up to this is read and dropped before the 413.</summary>
+    internal const int TooBigDrain = 4 * MaxMessage;
+
     /// <summary>The request body as a JSON object: at most <see cref="MaxMessage"/> bytes of strict UTF-8, within
     /// <see cref="HeaderTimeout"/>.</summary>
     private static async Task<(BodyKind Kind, JsonObject? Json)> ReadBodyAsync(HttpContext context)
     {
         var request = context.Request;
-        if (request.ContentLength > MaxMessage) return (BodyKind.TooBig, null);
+        if (request.ContentLength > MaxMessage)
+        {
+            await DrainTooBigAsync(context).ConfigureAwait(false);
+            return (BodyKind.TooBig, null);
+        }
         if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxMessage;
         var buffer = ArrayPool<byte>.Shared.Rent(MaxMessage + 1);
         try
@@ -174,10 +181,18 @@ public sealed partial class RemoteServer
                         count += read;
                     }
                 }
-                catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge) { return (BodyKind.TooBig, null); }
+                catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+                {
+                    context.Response.Headers.Connection = "close";
+                    return (BodyKind.TooBig, null);
+                }
                 catch (Exception ex) when (ex is BadHttpRequestException or OperationCanceledException or IOException) { return (BodyKind.Gone, null); }
             }
-            if (count > MaxMessage) return (BodyKind.TooBig, null);
+            if (count > MaxMessage)
+            {
+                context.Response.Headers.Connection = "close";
+                return (BodyKind.TooBig, null);
+            }
             try
             {
                 return JsonNode.Parse(StrictUtf8.GetString(buffer, 0, count), documentOptions: FrameJson) is JsonObject json
@@ -185,6 +200,27 @@ public sealed partial class RemoteServer
             }
             catch (Exception ex) when (ex is JsonException or DecoderFallbackException) { return (BodyKind.NotJson, null); }
         }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    /// <summary>A body whose stated length is over <see cref="MaxMessage"/> (finding A3-3): read and dropped, up to
+    /// <see cref="TooBigDrain"/> bytes and within <see cref="HeaderTimeout"/>, before the 413 goes out with
+    /// "Connection: close". A socket closed with unread data resets the connection, and that reset could overtake the
+    /// answer (the device, a browser in the fallback too, then saw a broken link instead of 413). Larger bodies are not
+    /// read: the connection closes after the answer, whatever the client still sends.</summary>
+    private static async Task DrainTooBigAsync(HttpContext context)
+    {
+        context.Response.Headers.Connection = "close";
+        if (context.Request.ContentLength > TooBigDrain || context.Features.Get<IHttpMaxRequestBodySizeFeature>() is not { IsReadOnly: false } limit) return;
+        limit.MaxRequestBodySize = TooBigDrain;
+        var buffer = ArrayPool<byte>.Shared.Rent(16384);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(HeaderTimeout);
+            while (await context.Request.Body.ReadAsync(buffer, timeout.Token).ConfigureAwait(false) > 0) { }
+        }
+        catch (Exception ex) when (ex is BadHttpRequestException or OperationCanceledException or IOException) { /* closed after the answer */ }
         finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 

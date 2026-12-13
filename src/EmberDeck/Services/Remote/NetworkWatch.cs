@@ -66,6 +66,20 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     private IReadOnlyList<(string Id, string Name, IPAddress Address)>? _addresses;
     private DateTimeOffset _addressesAt;
     private static int _comFailureLogged;
+    /// <summary>Tests: stand-ins for the adapters with their profiles and for Windows' address-change event.</summary>
+    private readonly Func<string>? _fingerprint;
+    private readonly Action<Action?>? _addressChanges;
+
+    public NetworkWatch() { }
+
+    /// <summary>Tests: <paramref name="fingerprint"/> stands for the adapters and their profiles as the checks compare them;
+    /// <paramref name="addressChanges"/> for <see cref="NetworkChange.NetworkAddressChanged"/> (it gets the handler when
+    /// watching starts and null when it ends).</summary>
+    internal NetworkWatch(Func<string> fingerprint, Action<Action?> addressChanges)
+    {
+        _fingerprint = fingerprint;
+        _addressChanges = addressChanges;
+    }
 
     public event Action? Changed;
 
@@ -198,13 +212,15 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
                 _seen = null;
                 // A list kept while not watching (up to 10 s old) may be from before a change: the next ask reads anew.
                 _addresses = null;
-                NetworkChange.NetworkAddressChanged += OnAddressChanged;
+                if (_addressChanges != null) _addressChanges(AddressChanged);
+                else NetworkChange.NetworkAddressChanged += OnAddressChanged;
                 _settle = new Timer(_ => Fire(), null, Timeout.Infinite, Timeout.Infinite);
                 _check = new Timer(_ => Compare(), null, TimeSpan.Zero, Check);
             }
             else
             {
-                NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+                if (_addressChanges != null) _addressChanges(null);
+                else NetworkChange.NetworkAddressChanged -= OnAddressChanged;
                 _check?.Dispose(); _settle?.Dispose();
                 _check = _settle = null;
                 _seen = null;
@@ -213,7 +229,9 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
         }
     }
 
-    private void OnAddressChanged(object? sender, EventArgs e)
+    private void OnAddressChanged(object? sender, EventArgs e) => AddressChanged();
+
+    private void AddressChanged()
     {
         lock (_gate) _addresses = null; // read again on the next ask
         Signal();
@@ -236,6 +254,7 @@ public sealed class NetworkWatch : INetworkWatch, IDisposable
     /// <summary>Addresses and their profiles now (read anew), as one text to compare.</summary>
     private string Fingerprint()
     {
+        if (_fingerprint != null) return _fingerprint();
         var categories = ReadCategories();
         return string.Join(";", ReadAddresses().Select(a =>
             a.Id + "|" + a.Address + "|" + (Guid.TryParse(a.Id, out var id) && categories.TryGetValue(id, out var c) ? c : NetworkCategory.Unknown)));

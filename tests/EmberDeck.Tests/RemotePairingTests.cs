@@ -13,7 +13,11 @@ public sealed class RemotePairingTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-remote-pairing-" + Guid.NewGuid().ToString("N"));
 
     public RemotePairingTests() => Directory.CreateDirectory(_dir);
-    public void Dispose() => Directory.Delete(_dir, true);
+    // A file still held by a scanner or the indexer must not turn a passed test red (finding A3-6).
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
 
     private RemoteDeviceStore NewStore() => new(Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".bin"));
 

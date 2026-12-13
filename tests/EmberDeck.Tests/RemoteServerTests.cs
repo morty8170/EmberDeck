@@ -160,12 +160,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
     /// <summary>Sends a request exactly as written (no client normalises the path or adds a Host) and reads the answer.</summary>
     private static Task<RawResponse> Raw(RemoteServer server, string head) => Raw(server.Binding!.Port, head);
 
-    private static async Task<RawResponse> Raw(int port, string head)
+    private static Task<RawResponse> Raw(int port, string head) => RawBytes(port, Encoding.ASCII.GetBytes(head.Replace("\n", "\r\n") + "\r\n"));
+
+    private static async Task<RawResponse> RawBytes(int port, byte[] bytes)
     {
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(IPAddress.Loopback, port);
         var stream = tcp.GetStream();
-        var bytes = Encoding.ASCII.GetBytes(head.Replace("\n", "\r\n") + "\r\n");
         await stream.WriteAsync(bytes);
         using var reader = new MemoryStream();
         using var timeout = new CancellationTokenSource(Patience);
@@ -335,6 +336,28 @@ public sealed class RemoteServerTests : IAsyncDisposable
             AssertSecurityHeaders(response, HostOf(server));
             Assert.DoesNotContain("evil", response.Headers["Content-Security-Policy"]);
         }
+    }
+
+    /// <summary>Finding A3-4 through the real server: crafted Host values never reach a page (Kestrel refuses some with
+    /// 400 itself, the server the rest with 421); only spaces or tabs around the whole value pass, which HTTP strips
+    /// before the value is read (they are not part of it).</summary>
+    [Fact]
+    public async Task Crafted_hosts_are_refused_by_the_server()
+    {
+        var server = await Start();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var port = server.Binding!.Port;
+        var usb = server.LoopbackBinding!.Port;
+        foreach (var (listener, host) in new[] { (port, $"user@127.0.0.1:{port}"), (port, $"127.0.0.1 :{port}"), (port, $"127.0.0.1\t:{port}"),
+            (port, $"[::ffff:127.0.0.1]:{port}"), (port, $"127.0.0.1.:{port}"), (port, $"localhost:{port}"),
+            (usb, $"user@localhost:{usb}"), (usb, $"localhost :{usb}"), (usb, $"[::ffff:127.0.0.1]:{usb}"), (usb, $"localhost.:{usb}"),
+            (usb, $"LOCALHOST:{usb}"), (usb, $"localhost\t:{usb}") })
+        {
+            var status = (await Raw(listener, $"GET / HTTP/1.1\nHost: {host}\nConnection: close\n")).Status;
+            Assert.True(status is 400 or 421, $"{host.Replace("\t", "<tab>", StringComparison.Ordinal)}: {status}");
+        }
+        Assert.Equal(200, (await Raw(port, $"GET / HTTP/1.1\nHost:\t127.0.0.1:{port}\t\nConnection: close\n")).Status);
+        Assert.Equal(200, (await Raw(usb, $"GET / HTTP/1.1\nHost: localhost:{usb} \nConnection: close\n")).Status);
     }
 
     [Fact]
@@ -560,14 +583,20 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     /// <summary>A junction (no administrator rights needed), made with cmd's mklink.</summary>
-    private static void Junction(string link, string target)
+    /// <summary>A junction, when the file system allows one (finding A3-6: some test machines do not, e.g. FAT or a
+    /// restricted temp folder); the caller then checks the rest without it.</summary>
+    private static bool TryJunction(string link, string target)
     {
-        using var mklink = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /J \"{link}\" \"{target}\"")
+        try
         {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        })!;
-        mklink.WaitForExit(10_000);
-        Assert.True(Directory.Exists(link) && File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint), "junction not created");
+            using var mklink = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /J \"{link}\" \"{target}\"")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            })!;
+            mklink.WaitForExit(10_000);
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+        return Directory.Exists(link) && File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint);
     }
 
     [Fact]
@@ -585,7 +614,8 @@ public sealed class RemoteServerTests : IAsyncDisposable
         // Three folders deep: the frame does not list it (two levels of sub-folders at most).
         File.WriteAllBytes(Path.Combine(folder, "a", "b", "c", "tief.png"), png);
         File.WriteAllBytes(Path.Combine(outside, "geheim.png"), png);
-        Junction(Path.Combine(folder, "link"), outside);
+        // Without a junction the key below still must not reach the outside picture; it just proves less.
+        var linked = TryJunction(Path.Combine(folder, "link"), outside);
         var registry = Path.Combine(_dir, "photos.json");
         File.WriteAllText(registry, System.Text.Json.JsonSerializer.Serialize(
             new Dictionary<string, PhotoService.Source> { [Id] = new(folder, null, "frame", DateTimeOffset.UtcNow) }, JsonOptions.Default));
@@ -606,6 +636,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(200, (await Get(server, $"/m/{cap}/photos/{Id}/Strand.png")).Status);
         Assert.Equal(404, (await Get(server, $"/m/{cap}/photos/{Id}/link/geheim.png")).Status);
         Assert.Equal(404, (await Get(server, $"/m/{cap}/photos/{Id}/a/b/c/tief.png")).Status);
+        if (linked) Assert.True(File.Exists(Path.Combine(folder, "link", "geheim.png")), "the junction leads outside");
     }
 
     /* ---------------- WebSocket limits ---------------- */
@@ -716,18 +747,18 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Commands_over_the_rate_are_dropped_then_4429()
     {
         var server = await Start();
+        // No refill (finding A3-5): exactly the burst runs, however slow the machine is; the frame limit (100) is never
+        // reached on the way (90 frames).
+        server.RateRefill = 0;
         var signedIn = await SignIn(server);
         // A page start's burst runs completely.
         for (var i = 0; i < RemoteServer.CommandBurst; i++) await signedIn.Command("b" + i, "media.apps");
         for (var i = 0; i < RemoteServer.CommandBurst; i++) Assert.Null((await signedIn.Client.Next())!["error"]);
-        var watch = Stopwatch.StartNew();
-        // Then, within the frame limit but far over 20 commands per second, the rest is dropped and lasting load closes.
+        // Then the rest is dropped and lasting load closes.
         for (var i = 0; i < RemoteServer.DropsToClose + 10; i++) await signedIn.Command("c" + i, "media.apps");
         await signedIn.Client.UntilClosed();
         Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)signedIn.Client.CloseStatus!);
-        // At most what the rate refilled meanwhile ran in addition.
-        var refilled = (int)Math.Ceiling(watch.Elapsed.TotalSeconds * RemoteServer.CommandsPerSecond) + 15;
-        Assert.InRange(HostCalls("media.apps"), RemoteServer.CommandBurst, RemoteServer.CommandBurst + refilled);
+        Assert.Equal(RemoteServer.CommandBurst, HostCalls("media.apps"));
     }
 
     [Fact]
@@ -956,6 +987,94 @@ public sealed class RemoteServerTests : IAsyncDisposable
         client.Socket.Abort();
         await cancelled.Task.WaitAsync(Patience);
         await Eventually(() => _devices.All.Count == 1, "nothing stored");
+    }
+
+    /// <summary>A pair frame with a proof made from <paramref name="secret"/> (any bytes) over the listener of
+    /// <paramref name="host"/>; returns the client after sending.</summary>
+    private async Task<Client> SendProof(RemoteServer server, byte[] secret, string? host = null, string name = "Testgerät")
+    {
+        // Many connections in a row: the server gives a closed connection's place back after its close; until then a new
+        // one gets 503 (as a device would, which tries again later).
+        Client client;
+        string nonceS;
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            try { (client, nonceS) = await Challenge(Connect(server, host: host)); break; }
+            catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.NotAWebSocket && watch.Elapsed < Patience) { await Task.Delay(20); }
+        }
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" });
+        await client.Send(new JsonObject { ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = name,
+            ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(secret, "pair", nonceS, nonceC, name)) });
+        return client;
+    }
+
+    /// <summary>Finding A3-2: the cable's one-time secret, end to end. Over the LAN listener it is a wrong proof (4401),
+    /// even while the window is open; over the loopback listener (the phone on the cable, adb reverse) it pairs once,
+    /// under the name adb gave the device; then the window is used up (4409).</summary>
+    [Fact]
+    public async Task Cable_secret_pairs_over_the_loopback_listener_only_and_once()
+    {
+        PairRequest? asked = null;
+        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteTier.View, null)); });
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usbHost = "localhost:" + server.LoopbackBinding!.Port;
+        var offer = server.Pairing.Start(DateTimeOffset.UtcNow, cable: true, cableName: "Testgerät USB");
+        var cable = RemoteCrypto.FromB64Url(offer.CableSecretB64!);
+
+        var lan = await SendProof(server, cable);
+        Assert.Empty(await lan.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)lan.CloseStatus!);
+        Assert.Null(asked);
+        Assert.True(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+
+        var usb = await SendProof(server, cable, usbHost, name: "Anderer Name");
+        var frames = await usb.UntilClosed();
+        Assert.Equal(new[] { "pairWait", "paired" }, frames.Select(f => f["t"]!.GetValue<string>()));
+        Assert.Equal(RemoteCloseCodes.Paired, (int)usb.CloseStatus!);
+        Assert.Equal(("cable", "Testgerät USB"), (asked!.Via, asked.Name));
+        Assert.Equal("Testgerät USB", _devices.Find(frames[1]["device"]!.GetValue<string>())!.Name);
+
+        var again = await SendProof(server, cable, usbHost);
+        Assert.Empty(await again.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.PairingClosed, (int)again.CloseStatus!);
+        Assert.Equal(2, _devices.All.Count);
+    }
+
+    /// <summary>Finding A3-2: guessing over WebSocket. Five wrong proofs are 4401 each, the sixth closes the window (4409)
+    /// and the next connection finds it closed (4409); the third window closed that way locks pairing (4429): no new
+    /// window opens and every pair frame is 4429.</summary>
+    [Fact]
+    public async Task Wrong_proofs_close_the_window_and_the_third_closed_window_locks()
+    {
+        var server = await Start(confirm: _ => throw new InvalidOperationException("never asked"));
+        var guess = new byte[RemotePairing.QrSecretBytes];
+        for (var window = 1; window <= RemotePairing.ClosedWindowsToLock; window++)
+        {
+            server.Pairing.Start(DateTimeOffset.UtcNow, cable: true);
+            for (var proof = 1; proof <= RemotePairing.WrongProofsAllowed + 1; proof++)
+            {
+                var client = await SendProof(server, guess);
+                Assert.Empty(await client.UntilClosed());
+                var expected = proof <= RemotePairing.WrongProofsAllowed ? RemoteCloseCodes.AuthFailed
+                    : window < RemotePairing.ClosedWindowsToLock ? RemoteCloseCodes.PairingClosed : RemoteCloseCodes.TooManyAttempts;
+                Assert.True(expected == (int)client.CloseStatus!, $"window {window}, proof {proof}: {(int)client.CloseStatus!}");
+            }
+            if (window < RemotePairing.ClosedWindowsToLock)
+            {
+                Assert.False(server.Pairing.IsOpen(DateTimeOffset.UtcNow));
+                var next = await SendProof(server, guess);
+                Assert.Empty(await next.UntilClosed());
+                Assert.Equal(RemoteCloseCodes.PairingClosed, (int)next.CloseStatus!);
+            }
+        }
+        Assert.NotNull(server.Pairing.LockedUntil(DateTimeOffset.UtcNow));
+        Assert.Throws<InvalidOperationException>(() => server.Pairing.Start(DateTimeOffset.UtcNow));
+        var locked = await SendProof(server, guess);
+        Assert.Empty(await locked.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)locked.CloseStatus!);
+        Assert.Single(_devices.All);
     }
 
     /* ---------------- start and stop ---------------- */
@@ -1486,6 +1605,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var ninth = await Post(server, "/api/session", HelloFrame.DeepClone());
         Assert.Equal(503, ninth.Status);
         Assert.Equal("5", ninth.Response.Headers.RetryAfter!.ToString());
+        AssertApiHeaders(ninth.Response, HostOf(server)); // finding A3-7: on refusals too
         // A challenge that was answered gives its place back.
         var (pending, nonceS) = challenges[0];
         Assert.Equal(200, (await HttpAuth(server, pending, nonceS, NewNonce())).Status);
@@ -1503,6 +1623,7 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var third = await HttpAuth(server, pending, nonceS, NewNonce());
         Assert.Equal(429, third.Status);
         Assert.Equal(RemoteCloseCodes.TooManyAttempts, CloseCode(third));
+        AssertApiHeaders(third.Response, HostOf(server)); // finding A3-7: on refusals too
         Assert.Equal(2, _hub.Count);
     }
 
@@ -1510,18 +1631,19 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task Stream_gone_for_longer_than_the_grace_ends_the_session()
     {
         var server = await Start();
-        server.HttpStreamGrace = TimeSpan.FromMilliseconds(400);
+        // Long enough that a busy machine reopens the stream in time (finding A3-5), short against the patience (5 s).
+        server.HttpStreamGrace = TimeSpan.FromSeconds(2);
         // Signed in, but never a stream.
         await HttpSignIn(server);
         await Eventually(() => _hub.Count == 0, "session without a stream ended");
 
-        // A stream that comes back within the grace keeps the session.
+        // A stream that comes back within the grace keeps the session, past the grace.
         var signedIn = await HttpSignIn(server);
         var first = await OpenStream(server, signedIn.Session);
         first.Dispose();
         await Task.Delay(100);
         var second = await OpenStream(server, signedIn.Session);
-        await Task.Delay(800);
+        await Task.Delay(server.HttpStreamGrace + TimeSpan.FromMilliseconds(500));
         Assert.Equal(1, _hub.Count);
         _hub.Identify(DeviceId);
         Assert.Equal("identify", (await second.Next())!["t"]!.GetValue<string>());
@@ -1599,23 +1721,77 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(401, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 6, "c2", "media.apps"), signedIn.Session)).Status);
     }
 
+    /// <summary>A POST written byte for byte (body included, nothing after it), read until the server closes.</summary>
+    private static Task<RawResponse> RawPost(RemoteServer server, string path, string body, string? session = null)
+    {
+        var host = HostOf(server);
+        var head = $"POST {path} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Type: application/json\r\n"
+            + (session == null ? "" : $"X-ED-Session: {session}\r\n") + $"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n\r\n";
+        return RawBytes(server.Binding!.Port, [.. Encoding.ASCII.GetBytes(head), .. Encoding.UTF8.GetBytes(body)]);
+    }
+
+    /// <summary>Finding A3-3: the body over the limit is read and dropped before the 413 (no reset can overtake the answer),
+    /// and the connection closes after it; the security headers are on the answer (A3-7). Repeated, as the reset showed
+    /// only sometimes.</summary>
     [Fact]
     public async Task Body_over_64kb_is_413_and_closes_the_session()
     {
         var server = await Start();
         var big = "{\"t\":\"" + new string('x', RemoteServer.MaxMessage - 7) + "\"}";
         Assert.True(Encoding.UTF8.GetByteCount(big) > RemoteServer.MaxMessage);
+        Assert.True(Encoding.UTF8.GetByteCount(big) <= RemoteServer.TooBigDrain);
+        for (var i = 0; i < 5; i++)
+        {
+            var refused = await RawPost(server, "/api/session", big);
+            Assert.Equal(413, refused.Status);
+            Assert.Equal("close", refused.Headers["Connection"]);
+            AssertSecurityHeaders(refused, HostOf(server));
+        }
         Assert.Equal(413, (await PostText(server, "/api/session", big)).Status);
 
         var signedIn = await HttpSignIn(server);
         var stream = await OpenStream(server, signedIn.Session);
-        Assert.Equal(413, (await PostText(server, "/api/cmd", big, signedIn.Session)).Status);
+        var tooBig = await RawPost(server, "/api/cmd", big, signedIn.Session);
+        Assert.Equal(413, tooBig.Status);
+        Assert.Equal("close", tooBig.Headers["Connection"]);
+        AssertSecurityHeaders(tooBig, HostOf(server));
         Assert.Equal(RemoteCloseCodes.TooBig, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
         // Text that is not JSON closes like on the socket.
         var other = await HttpSignIn(server);
         var otherStream = await OpenStream(server, other.Session);
         Assert.Equal(400, (await PostText(server, "/api/cmd", "[1,", other.Session)).Status);
         Assert.Equal((int)WebSocketCloseStatus.InvalidPayloadData, Assert.Single(await otherStream.UntilEnd())["code"]!.GetValue<int>());
+    }
+
+    /// <summary>Finding A3-7: session ids (the X-ED-Session value), the picture capability and the session keys never reach
+    /// the log, not even through the message of an error that carries them (a log line keeps the error's type only).</summary>
+    [Fact]
+    public async Task Session_secrets_never_reach_the_log()
+    {
+        var server = await Start();
+        var ws = await SignIn(server);
+        var http = await HttpSignIn(server);
+        await OpenStream(server, http.Session);
+        string[] secrets = [.. new[] { http.Session, ws.Ready["cap"]?.GetValue<string>(), http.Ready["cap"]?.GetValue<string>(),
+            RemoteCrypto.B64Url(ws.SessionKey), RemoteCrypto.B64Url(http.SessionKey), Convert.ToHexString(ws.SessionKey) }.OfType<string>()];
+        Assert.True(secrets.Length >= 5);
+        // The rights check of a command fails with an error whose message holds them all; both sessions close (1011).
+        server.FindDevice = _ => throw new InvalidOperationException("Gerät nicht lesbar: " + string.Join(" ", secrets));
+        await ws.Command("c1", "media.apps");
+        await ws.Client.UntilClosed();
+        await Post(server, "/api/cmd", CommandFrame(http.SessionKey, 1, "c2", "media.apps"), http.Session);
+        await Eventually(() => _hub.Count == 0, "both sessions closed");
+
+        var text = new StringBuilder();
+        foreach (var name in new[] { "emberdeck.log", "emberdeck.log.1" })
+        {
+            var path = AppPaths.FilePath(name);
+            if (!File.Exists(path)) continue;
+            // Other tests write at the same time: read without blocking them.
+            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            text.Append(await reader.ReadToEndAsync());
+        }
+        foreach (var secret in secrets) Assert.DoesNotContain(secret, text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
