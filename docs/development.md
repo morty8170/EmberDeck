@@ -196,7 +196,9 @@ powershell -File scripts/security/Invoke-SecurityAudit.ps1 -Mode Full
 
 The gate checks secrets (gitleaks, TruffleHog), personal data in files and commit identities, forbidden files,
 dependencies (OSV), static analysis (Semgrep), workflow security (zizmor) and the build policy. A missing scanner is a
-failure. Put your own identifiers (user name, e-mail, PC name, Home Assistant address) as regular expressions into
+failure. Reviewed TruffleHog false positives (artificial test addresses) are listed once, with their reason, in
+`scripts/security/trufflehog-exceptions.json`; the gate and CI both run TruffleHog through
+`scripts/security/Invoke-TruffleHog.ps1` and drop exactly those. Put your own identifiers (user name, e-mail, PC name, Home Assistant address) as regular expressions into
 `.security-local/private-patterns.txt` (template: `scripts/security/private-patterns.example.txt`); that file is never
 committed.
 

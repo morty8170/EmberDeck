@@ -1,7 +1,8 @@
 ﻿# Installs the security scanners into .tools/security (git-ignored), from the official GitHub releases and PyPI.
 # Every downloaded archive is checked against the SHA-256 pinned below (taken from the project's published checksum
 # file when the pin was set). A mismatch aborts. Update a tool: change version and hash together after checking the
-# release's own checksum file. Nothing here uploads project data.
+# release's own checksum file. .github/workflows/security.yml pins the Linux builds of gitleaks and TruffleHog in the same
+# versions: change them there too. Nothing here uploads project data.
 #   -SkipPython  only the binary scanners (gitleaks, TruffleHog, OSV, syft), e.g. for the release build in CI
 param([switch]$Force, [switch]$SkipPython)
 $ErrorActionPreference = 'Stop'

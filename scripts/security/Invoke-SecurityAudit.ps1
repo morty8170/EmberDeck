@@ -70,23 +70,11 @@ if ($level -ge 1) {
     }
     $th = Tool 'trufflehog.exe'
     if ($th) {
-        $out = & $th git "file://$($root.Replace('\', '/'))" --no-verification --json --no-update 2>$null
-        $code = $LASTEXITCODE
-        $found = @($out | Where-Object { $_ -like '{*' } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.DetectorName })
-        # Reviewed false positive: artificial user:password URL in SafetyTests (see .gitleaks.toml).
-        $found = @($found | Where-Object { -not ($_.DetectorName -eq 'URI' -and $_.SourceMetadata.Data.Git.file -eq 'tests/EmberDeck.Tests/SafetyTests.cs') })
-        # Reviewed false positive: test files that prove user:password URLs are refused use the documentation domains
-        # example.com/.org/.net (RFC 2606), which can never hold a real account. Only URI findings on exactly those hosts,
-        # with or without an explicit port (the widget export test proves that user, password and port handling are separate).
-        $found = @($found | Where-Object { -not ($_.DetectorName -eq 'URI' -and $_.SourceMetadata.Data.Git.file -match '\.test\.ts$|Tests\.cs$' -and "$($_.Raw)" -match '^https?://[^/@\s]+@example\.(com|org|net)(:\d{1,5})?(/|$)') })
-        # Reviewed false positive: one earlier commit of the share-export test (profileSafety.test.ts) used an artificial
-        # address with user "user" and password "PROBEPASS" on the host "nas" (port 5001) before it moved to example.com
-        # like the rule above, and the first version of this exception quoted it. Only exactly that address, in those two
-        # files; the pattern is split so this file does not contain the address any more.
-        $probe = '^https://user:' + 'PROBEPASS' + '@nas(:5001)?(/|$)'
-        $probeFiles = @('src/ui/src/profileSafety.test.ts', 'scripts/security/Invoke-SecurityAudit.ps1')
-        $found = @($found | Where-Object { -not ($_.DetectorName -eq 'URI' -and $probeFiles -contains $_.SourceMetadata.Data.Git.file -and "$($_.Raw)" -match $probe) })
-        Add-Result 'Secrets in der Git-Historie (TruffleHog, ohne Verifikation)' ($code -eq 0 -and -not $found.Count) $(if ($found.Count) { ($found | ForEach-Object { "$($_.DetectorName) in $($_.SourceMetadata.Data.Git.file)" } | Select-Object -Unique) -join ', ' } elseif ($code) { "Code $code" })
+        # Reviewed false positives (artificial test addresses) are listed once in trufflehog-exceptions.json; CI
+        # (security.yml) uses the same list through the same script.
+        $r = & (Join-Path $PSScriptRoot 'Invoke-TruffleHog.ps1') -Executable $th -Repository $root -PassThru
+        $found = @($r.findings)
+        Add-Result 'Secrets in der Git-Historie (TruffleHog, ohne Verifikation)' ($r.exitCode -eq 0 -and -not $found.Count) $(if ($found.Count) { ($found | ForEach-Object { "$($_.detector) in $($_.file)" } | Select-Object -Unique) -join ', ' } elseif ($r.exitCode) { "Code $($r.exitCode)$(if ($r.problem) { ": $($r.problem)" })" })
     }
     # Privacy: every tracked file, and the identities in commit metadata.
     $found = @(& (Join-Path $PSScriptRoot 'Test-TrackedFiles.ps1') -Paths $tracked)
