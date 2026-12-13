@@ -50,7 +50,8 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
 
     internal void Save(string path)
     {
-        if (!ValidPort(Port)) throw new ArgumentOutOfRangeException(nameof(Port), Port, "Port must be between 1024 and 65535.");
+        // German like every host message the interface shows; English in src/ui/src/locales/en-host.ts.
+        if (!ValidPort(Port)) throw new ArgumentException("Der Port muss zwischen 1024 und 65535 liegen.");
         var json = new JsonObject
         {
             ["usage"] = UsageText(Usage),

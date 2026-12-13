@@ -114,6 +114,9 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => store.Add(Device("dev-short-AAAAAAAAAAAAAA") with { Key = new byte[16] }));
         Assert.Throws<ArgumentException>(() => store.Add(Device("bad id with spaces")));
         Assert.Throws<ArgumentException>(() => store.Add(Device("dev-form-AAAAAAAAAAAAAAA") with { Form = "watch" }));
+        // An all-zero key is a wiped one (a pairing answered twice), never stored.
+        Assert.Throws<ArgumentException>(() => store.Add(Device("dev-zero-AAAAAAAAAAAAAAA") with { Key = new byte[32] }));
+        Assert.Throws<ArgumentException>(() => store.Update(store.Find(Device().Id)! with { Key = new byte[32] }));
         // The caller's array is copied: changing it later changes nothing stored.
         var key = Enumerable.Repeat((byte)7, 32).ToArray();
         store.Add(Device("dev-copy-AAAAAAAAAAAAAAA") with { Key = key });
@@ -127,17 +130,93 @@ public sealed class RemoteDeviceStoreTests : IDisposable
     }
 
     [Fact]
-    public void An_unreadable_file_starts_without_devices_instead_of_failing()
+    public void A_damaged_file_is_moved_aside_and_the_store_starts_empty()
     {
         File.WriteAllBytes(File_, [1, 2, 3, 4, 5]);
-        Assert.Empty(new RemoteDeviceStore(File_).All);
-        // Readable JSON with broken entries: the broken entries are left out, the good one stays.
-        var json = """{"version":1,"devices":[{"id":"x"},{"id":"dev-ok-AAAAAAAAAAAAAAAAA","name":"Tablet","form":"tablet","tier":"view","scopes":63,"key":"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"}]}""";
-        File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(json), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
         var store = new RemoteDeviceStore(File_);
-        var device = Assert.Single(store.All);
+        Assert.Empty(store.All);
+        // Kept for inspection instead of being overwritten by the next change.
+        Assert.False(File.Exists(File_));
+        Assert.Equal([1, 2, 3, 4, 5], File.ReadAllBytes(File_ + ".broken"));
+        store.Add(Device());
+        Assert.Single(new RemoteDeviceStore(File_).All);
+        Assert.Equal([1, 2, 3, 4, 5], File.ReadAllBytes(File_ + ".broken"));
+
+        // Readable JSON with broken entries: the broken entries (also an all-zero key) are left out, the good one stays.
+        var json = """{"version":1,"devices":[{"id":"x"},{"id":"dev-zero-AAAAAAAAAAAAAAA","name":"Z","form":"phone","tier":"view","scopes":63,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"},{"id":"dev-ok-AAAAAAAAAAAAAAAAA","name":"Tablet","form":"tablet","tier":"view","scopes":63,"key":"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"}]}""";
+        File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(json), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
+        var device = Assert.Single(new RemoteDeviceStore(File_).All);
         Assert.Equal("tablet", device.Form);
         Assert.Equal(RemoteScopes.Default, device.Scopes);
         Assert.Null(device.LastViewport);
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_opened_now_is_never_answered_as_empty_or_written_over()
+    {
+        new RemoteDeviceStore(File_).Add(Device());
+        var before = File.ReadAllBytes(File_);
+        RemoteDeviceStore store;
+        // Another program holds the file (antivirus, backup): the store does not pretend there are no devices.
+        using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            store = new RemoteDeviceStore(File_);
+            var error = Assert.Throws<InvalidOperationException>(() => store.All);
+            Assert.Equal("Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.", error.Message);
+            Assert.Throws<InvalidOperationException>(() => store.Find(Device().Id));
+            Assert.Throws<InvalidOperationException>(() => store.Add(Device("dev-new-AAAAAAAAAAAAAAAA")));
+        }
+        Assert.Equal(before, File.ReadAllBytes(File_));
+        Assert.False(File.Exists(File_ + ".broken"));
+        // Free again: read on the next use.
+        Assert.Equal(Device().Id, Assert.Single(store.All).Id);
+        store.Add(Device("dev-new-AAAAAAAAAAAAAAAA"));
+        Assert.Equal(2, new RemoteDeviceStore(File_).All.Count);
+    }
+
+    [Fact]
+    public void A_failed_write_changes_nothing_so_a_revocation_is_never_lost()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device("dev-a-AAAAAAAAAAAAAAAAAA"));
+        store.Add(Device("dev-b-AAAAAAAAAAAAAAAAAA", fill: 0x43));
+        store.Add(Device("dev-c-AAAAAAAAAAAAAAAAAA", T0.AddDays(150), fill: 0x44));
+        // A folder where the temporary file must go makes every write fail.
+        var blocker = Directory.CreateDirectory(File_ + ".tmp");
+        Assert.ThrowsAny<Exception>(() => store.Remove("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.NotNull(store.Find("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.ThrowsAny<Exception>(() => store.Add(Device("dev-d-AAAAAAAAAAAAAAAAAA")));
+        Assert.Null(store.Find("dev-d-AAAAAAAAAAAAAAAAAA"));
+        Assert.ThrowsAny<Exception>(() => store.Touch("dev-b-AAAAAAAAAAAAAAAAAA", T0.AddDays(1)));
+        Assert.Equal(T0, store.Find("dev-b-AAAAAAAAAAAAAAAAAA")!.LastSeen);
+        Assert.ThrowsAny<Exception>(() => store.ExpireInactive(T0.AddDays(200)));
+        Assert.Equal(3, store.All.Count);
+        Assert.ThrowsAny<Exception>(() => store.Update(store.Find("dev-b-AAAAAAAAAAAAAAAAAA")! with { Name = "Neu" }));
+        Assert.Equal("Testgerät", store.Find("dev-b-AAAAAAAAAAAAAAAAAA")!.Name);
+        blocker.Delete();
+
+        // The removal was reported as failed and can be repeated; after a restart the state is the same as in memory.
+        Assert.Equal(3, new RemoteDeviceStore(File_).All.Count);
+        Assert.True(store.Remove("dev-a-AAAAAAAAAAAAAAAAAA"));
+        Assert.Null(new RemoteDeviceStore(File_).Find("dev-a-AAAAAAAAAAAAAAAAAA"));
+
+        // Deleting the file while another program holds it fails the same way.
+        using (new FileStream(File_, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<IOException>(() => store.RemoveAll());
+        Assert.Equal(2, store.All.Count);
+        store.RemoveAll();
+        Assert.Empty(store.All);
+    }
+
+    [Fact]
+    public void Handed_out_records_carry_their_own_key()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device());
+        store.Find(Device().Id)!.Key[0] = 0;
+        store.All[0].Key[1] = 0;
+        var key = store.Find(Device().Id)!.Key;
+        Assert.Equal(0x42, key[0]);
+        Assert.Equal(0x42, key[1]);
     }
 }

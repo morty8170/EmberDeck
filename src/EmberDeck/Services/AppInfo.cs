@@ -115,18 +115,19 @@ public static class AppInfo
     }
 
     /// <summary>
-    /// Reads a text value of the installer's key and removes it. The key itself goes only with its last value, so the
-    /// update mode and the usage can be taken in any order without losing the other one.
+    /// Reads a text value of the installer's key and removes it; a value of another type is removed too and gives null
+    /// (it is no choice, and must not stay behind and keep the key). The key itself goes only with its last value, so
+    /// the update mode and the usage can be taken in any order without losing the other one.
     /// </summary>
     internal static string? TakeValue(RegistryKey root, string keyPath, string name)
     {
         try
         {
-            string value;
+            string? value;
             using (var key = root.OpenSubKey(keyPath, writable: true))
             {
-                if (key?.GetValue(name) is not string text) return null;
-                value = text;
+                if (key?.GetValue(name) is not { } raw) return null;
+                value = raw as string;
                 key.DeleteValue(name, throwOnMissingValue: false);
                 if (key.ValueCount > 0 || key.SubKeyCount > 0) return value;
             }

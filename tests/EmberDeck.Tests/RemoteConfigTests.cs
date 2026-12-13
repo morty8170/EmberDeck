@@ -71,8 +71,11 @@ public sealed class RemoteConfigTests : IDisposable
     [Fact]
     public void Saving_an_impossible_port_is_refused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => (RemoteConfig.Default with { Port = 0 }).Save(File_));
-        Assert.Throws<ArgumentOutOfRangeException>(() => (RemoteConfig.Default with { Port = 65536 }).Save(File_));
+        // German like every host message the interface shows (English in en-host.ts).
+        var error = Assert.Throws<ArgumentException>(() => (RemoteConfig.Default with { Port = 0 }).Save(File_));
+        Assert.Equal("Der Port muss zwischen 1024 und 65535 liegen.", error.Message);
+        Assert.Throws<ArgumentException>(() => (RemoteConfig.Default with { Port = 1023 }).Save(File_));
+        Assert.Throws<ArgumentException>(() => (RemoteConfig.Default with { Port = 65536 }).Save(File_));
         Assert.False(File.Exists(File_));
     }
 
@@ -113,6 +116,24 @@ public sealed class RemoteConfigTests : IDisposable
         Assert.Null(Registry.CurrentUser.OpenSubKey(_key));
         Assert.Equal([RemoteUsage.Panel, RemoteUsage.Devices, RemoteUsage.Both], new[] { "panel", "devices", "both" }.Select(RemoteConfig.ParseUsage).Select(u => u!.Value));
         Assert.Equal(["panel", "devices", "both"], new[] { RemoteUsage.Panel, RemoteUsage.Devices, RemoteUsage.Both }.Select(RemoteConfig.UsageText));
+    }
+
+    [Fact]
+    public void A_value_of_another_type_is_removed_too_and_is_no_choice()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile))
+        {
+            key.SetValue(AppInfo.UsageValue, 2, RegistryValueKind.DWord);
+            key.SetValue(AppInfo.UpdateModeValue, new byte[] { 1 }, RegistryValueKind.Binary);
+        }
+        var taken = 0;
+        Assert.Null(AppInfo.TakeInstallerUsage(false, Registry.CurrentUser, _key, ref taken));
+        using (var key = Registry.CurrentUser.OpenSubKey(_key)) Assert.Null(key!.GetValue(AppInfo.UsageValue));
+        Assert.Null(AppInfo.TakeValue(Registry.CurrentUser, _key, AppInfo.UpdateModeValue));
+        // Nothing left behind, so the key is gone as well.
+        Assert.Null(Registry.CurrentUser.OpenSubKey(_key));
+        // A missing value or key is simply no choice.
+        Assert.Null(AppInfo.TakeValue(Registry.CurrentUser, _key, AppInfo.UsageValue));
     }
 
     [Fact]

@@ -127,6 +127,50 @@ public sealed class RemoteAuthTests : IDisposable
     }
 
     [Fact]
+    public void A_sign_in_whose_store_write_fails_leaves_the_connection_signed_out()
+    {
+        var auth = new RemoteAuth();
+        var nonceS = auth.NewChallenge();
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        var ks = RemoteCrypto.Hmac(_device.Key, "sess", nonceS, nonceC);
+        // "last seen" cannot be written (a folder where the temporary file must go).
+        var blocker = Directory.CreateDirectory(Path.Combine(_dir, "remote-devices.bin.tmp"));
+        Assert.ThrowsAny<Exception>(() => auth.Authenticate(Auth(_device, nonceS, nonceC), _store, T0.AddMinutes(1)));
+        Assert.Null(auth.Device);
+        Assert.Null(auth.SessionKey);
+        Assert.Equal(CommandCheck.NotSignedIn, auth.VerifyCommand(1, "media.control", "{}", Mac(ks, 1, "media.control", "{}")));
+        Assert.Equal(T0, _store.Find(_device.Id)!.LastSeen);
+        // The challenge is gone with the failed try; a new connection signs in once the file is writable again.
+        Assert.Equal(AuthResult.NoChallenge, auth.Authenticate(Auth(_device, nonceS, nonceC), _store, T0.AddMinutes(1)));
+        blocker.Delete();
+        var again = new RemoteAuth();
+        Assert.Equal(AuthResult.Ok, again.Authenticate(Auth(_device, again.NewChallenge()), _store, T0.AddMinutes(2)));
+    }
+
+    [Fact]
+    public void Seq_is_read_strictly_as_an_integer()
+    {
+        foreach (var good in new[] { "1", "42", "9007199254740991" })
+            Assert.True(RemoteAuth.TryReadSeq(JsonNode.Parse(good), out _), good);
+        foreach (var bad in new[] { "1.5", "1e0", "1.0", "\"1\"", "true", "0", "-1", "9007199254740992", "null", "[1]" })
+            Assert.False(RemoteAuth.TryReadSeq(JsonNode.Parse(bad), out _), bad);
+        Assert.False(RemoteAuth.TryReadSeq(null, out _));
+
+        var before = new RemoteAuth();
+        Assert.Equal(CommandCheck.NotSignedIn, before.VerifyCommand(JsonNode.Parse("""{"id":"1","seq":1,"method":"m","a":"{}","mac":"x"}""")));
+        var (auth, ks) = SignedIn();
+        string Frame(string seqJson, long macSeq, string a = "\"{}\"") =>
+            $$"""{"id":"c1","seq":{{seqJson}},"method":"weather.read","a":{{a}},"mac":"{{Mac(ks, macSeq, "weather.read", "{}")}}"}""";
+        Assert.Equal(CommandCheck.BadMac, auth.VerifyCommand(JsonNode.Parse(Frame("1.0", 1))));
+        Assert.Equal(CommandCheck.BadMac, auth.VerifyCommand(JsonNode.Parse(Frame("1e0", 1))));
+        Assert.Equal(CommandCheck.BadMac, auth.VerifyCommand(JsonNode.Parse(Frame("\"1\"", 1))));
+        Assert.Equal(CommandCheck.BadMac, auth.VerifyCommand(JsonNode.Parse(Frame("1", 1, a: "{}"))));
+        Assert.Equal(CommandCheck.BadMac, auth.VerifyCommand(JsonNode.Parse("[]")));
+        Assert.Equal(CommandCheck.Ok, auth.VerifyCommand(JsonNode.Parse(Frame("1", 1))));
+        Assert.Equal(CommandCheck.Repeated, auth.VerifyCommand(JsonNode.Parse(Frame("1", 1))));
+    }
+
+    [Fact]
     public void Removed_device_cannot_authenticate()
     {
         _store.Remove(_device.Id);
@@ -213,6 +257,9 @@ public sealed class RemoteAuthTests : IDisposable
         Assert.Equal(v.Text("compareCode"), RemoteCrypto.CompareCode(secret, nonceS, nonceC));
         Assert.Equal(v.Text("manualCode"), RemoteCrypto.Base32Code(v.Bytes("manualCodeBytes")));
         Assert.Equal(v.Bytes("manualCodeBytes"), RemotePairingTests.Manual(v.Text("manualCode")));
+        // Pairing with the typed code: S is the code's 10 bytes, decoded from what the person typed.
+        Assert.Equal(v.Text("manualPairProof"), RemoteCrypto.B64Url(RemoteCrypto.Hmac(v.Bytes("manualCodeBytes"), "pair", nonceS, nonceC, name)));
+        Assert.Equal(v.Text("manualPairProof"), RemoteCrypto.B64Url(RemoteCrypto.Hmac(RemotePairingTests.Manual(v.Text("manualCode").ToLowerInvariant()), "pair", nonceS, nonceC, name)));
 
         // And the same values through the host's own pairing and sign-in.
         var manual = v.Bytes("manualCodeBytes");
@@ -233,5 +280,14 @@ public sealed class RemoteAuthTests : IDisposable
         Assert.Equal(v.Text("sessionKey"), RemoteCrypto.B64Url(auth.SessionKey!));
         Assert.Equal(CommandCheck.Ok, auth.VerifyCommand(seq, method, args, v.Text("commandMac")));
         Assert.Equal(CommandCheck.Repeated, auth.VerifyCommand(seq, method, args, v.Text("commandMac")));
+
+        // The manual-code path through the host's pairing: same window, proof keyed with the code's bytes.
+        var byCode = new RemotePairing(count => count == RemoteCrypto.ManualCodeBytes ? manual.ToArray() : secret.ToArray());
+        byCode.Start(T0);
+        var codePair = new JsonObject { ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = name, ["proof"] = v.Text("manualPairProof") };
+        Assert.Equal(PairResult.Ok, byCode.TryVerify(nonceS, codePair, T0.AddMinutes(5), out var byCodePending));
+        Assert.Equal("code", byCodePending!.Via);
+        Assert.Equal(RemoteCrypto.Hmac(manual, "key", nonceS, nonceC), byCodePending.Key);
+        Assert.Equal(RemoteCrypto.CompareCode(manual, nonceS, nonceC), byCodePending.Compare);
     }
 }

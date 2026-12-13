@@ -216,6 +216,9 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Null(pairing.Confirm(pending, null, "phone", new Viewport(390, 844, 3), store, T0.AddSeconds(5)));
         Assert.Empty(store.All);
         Assert.Empty(NewStore().All);
+        // A pending pairing is answered once: a late "Zulassen" for the declined one stores nothing (its key is wiped).
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddSeconds(6)));
+        Assert.Empty(store.All);
 
         // "Zulassen": stored with the chosen tier and layout, default data areas, and the derived key.
         offer = pairing.Start(T0.AddMinutes(1));
@@ -236,8 +239,10 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(key, stored.Key);
         Assert.Equal(T0.AddMinutes(2), stored.PairedAt);
         Assert.Equal(T0.AddMinutes(2), stored.LastSeen);
-        // The pending key is wiped once it is stored.
+        // The pending key is wiped once it is stored, and the pairing cannot be confirmed a second time.
         Assert.All(pending.Key, b => Assert.Equal(0, b));
+        Assert.Throws<ArgumentException>(() => pairing.Confirm(pending, (RemoteTier.View, null), "phone", null, store, T0.AddMinutes(3)));
+        Assert.Single(store.All);
     }
 
     [Fact]

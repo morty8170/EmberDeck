@@ -20,7 +20,14 @@ public sealed record PairingOffer(string QrSecretB64, string ManualCode, DateTim
 /// the device sent it (shown with hidden characters made visible, cleaned before it is stored); <paramref name="Via"/>
 /// is "qr" or "code"; <paramref name="Key"/> is the device key K = Hmac(S, "key", nonceS, nonceC);
 /// <paramref name="Compare"/> is the six-digit comparison code both screens show.</summary>
-public sealed record PendingPair(string Name, string Via, byte[] Key, string Compare);
+public sealed record PendingPair(string Name, string Via, byte[] Key, string Compare)
+{
+    private int _answered;
+
+    /// <summary>True only for the first answer: a pending pairing is confirmed or declined exactly once (its key is
+    /// wiped afterwards).</summary>
+    internal bool TryAnswer() => Interlocked.Exchange(ref _answered, 1) == 0;
+}
 
 /// <summary>
 /// Pairing of phones and tablets (E8, SR-09, SR-10). One window at a time, opened only on the PC: a QR secret (120 s)
@@ -138,14 +145,17 @@ public sealed class RemotePairing
     /// <summary>
     /// The host's answer to a right proof (RemotePairPrompt.Ask). Null answer ("Abbrechen"): nothing is stored. Otherwise
     /// the device is stored with a new id, the cleaned name, the chosen tier and layout (null = a new automatic layout is
-    /// still to be assigned), the default data areas and no Home Assistant scripts. The pending key is wiped either way.
+    /// still to be assigned), the default data areas and no Home Assistant scripts. The pending key is wiped either way;
+    /// a pending pairing can be answered only once.
     /// </summary>
     /// <returns>The stored device, or null when the host declined.</returns>
+    /// <exception cref="ArgumentException">The pending pairing was answered already.</exception>
     public RemoteDevice? Confirm(PendingPair pending, (RemoteTier Tier, string? LayoutChoice)? answer, string? form, Viewport? viewport,
         RemoteDeviceStore store, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(pending);
         ArgumentNullException.ThrowIfNull(store);
+        if (!pending.TryAnswer()) throw new ArgumentException("This pairing was answered already.", nameof(pending));
         try
         {
             if (answer is not { } yes) return null;

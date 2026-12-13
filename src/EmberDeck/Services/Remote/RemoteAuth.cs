@@ -96,7 +96,9 @@ public sealed class RemoteAuth
     /// <summary>
     /// Checks an auth frame against this connection's challenge, which is used up by the try whatever its outcome.
     /// Devices unused for 90 days are expired first, so they count as removed. On success the device is marked as seen
-    /// (with the size it reported in hello, if given) and the session key is derived.
+    /// (with the size it reported in hello, if given) and the session key is derived. The session is opened only after
+    /// every store step succeeded: when the store throws (file not writable or readable), the exception propagates and
+    /// the connection stays signed out (fail closed).
     /// </summary>
     public AuthResult Authenticate(JsonNode? message, RemoteDeviceStore store, DateTimeOffset now, Viewport? viewport = null)
     {
@@ -112,12 +114,42 @@ public sealed class RemoteAuth
             store.ExpireInactive(now);
             if (store.Find(id) is not { } device) return AuthResult.Revoked;
             if (!RemoteCrypto.SameMac(RemoteCrypto.Hmac(device.Key, "auth", nonceS, nonceC), mac)) return AuthResult.Wrong;
-            _sessionKey = RemoteCrypto.Hmac(device.Key, "sess", nonceS, nonceC);
+            var sessionKey = RemoteCrypto.Hmac(device.Key, "sess", nonceS, nonceC);
+            RemoteDevice seen;
+            try
+            {
+                store.Touch(id, now, viewport);
+                seen = store.Find(id) ?? device;
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(sessionKey);
+                throw;
+            }
+            _sessionKey = sessionKey;
             _lastSeq = 0;
-            store.Touch(id, now, viewport);
-            Device = store.Find(id) ?? device;
+            Device = seen;
             return AuthResult.Ok;
         }
+    }
+
+    /// <summary>Reads a command frame's seq strictly: a JSON number written as a plain integer within 1 … 2^53 − 1. Not
+    /// 1.5, 1e0, 1.0, a string or a boolean.</summary>
+    public static bool TryReadSeq(JsonNode? value, out long seq)
+    {
+        seq = 0;
+        return value is JsonValue number && number.GetValueKind() == JsonValueKind.Number && number.TryGetValue(out seq) && seq is >= 1 and <= MaxSeq;
+    }
+
+    /// <summary>Checks a whole command frame <c>{"id","seq","method","a","mac"}</c>: seq read with <see cref="TryReadSeq"/>,
+    /// method, a (the arguments as JSON text) and mac as strings; anything else is refused as <see cref="CommandCheck.BadMac"/>
+    /// (or <see cref="CommandCheck.NotSignedIn"/> before sign-in).</summary>
+    public CommandCheck VerifyCommand(JsonNode? frame)
+    {
+        if (frame is JsonObject command && TryReadSeq(command["seq"], out var seq) && Text(command, "method") is { } method
+            && Text(command, "a") is { } a && Text(command, "mac") is { } mac)
+            return VerifyCommand(seq, method, a, mac);
+        lock (_gate) return _sessionKey == null ? CommandCheck.NotSignedIn : CommandCheck.BadMac;
     }
 
     /// <summary>

@@ -7,8 +7,12 @@ namespace EmberDeck.Services.Remote;
 /// <summary>
 /// The paired phones and tablets of this Windows user: remote-devices.bin in the data folder, encrypted with DPAPI for the
 /// current user like ha-token.bin (SR-11), never in the profile, an export, a backup or the diagnosis. Every change is
-/// written through at once (removing a device is a revocation, SR-13). A device unused for 90 days is forgotten by
-/// <see cref="ExpireInactive"/>. Thread-safe: the local server and the host window use the same store.
+/// written first and only then takes effect in memory, so a failed write changes nothing (a revocation is never lost,
+/// SR-13). A device unused for 90 days is forgotten by <see cref="ExpireInactive"/>. Records handed out carry their own
+/// copy of the key.
+/// <para><b>Single owner:</b> exactly one instance may exist per data folder (the host creates it once; the local
+/// server and the host window share it). Two instances over the same file would overwrite each other's changes.
+/// Thread-safe within that one instance.</para>
 /// </summary>
 public sealed class RemoteDeviceStore
 {
@@ -31,24 +35,45 @@ public sealed class RemoteDeviceStore
 
     private readonly object _gate = new();
     private readonly string _path;
-    private readonly List<RemoteDevice> _devices;
+    /// <summary>Replaced as a whole, and only after the new list was written (<see cref="Commit"/>).</summary>
+    private List<RemoteDevice> _devices;
+    /// <summary>The file exists but could not be read for a passing reason (locked by another program, access): every
+    /// use tries again, and nothing is written over the unread file until it was read.</summary>
+    private bool _unreadable;
 
     /// <summary>remote-devices.bin in this copy's data folder.</summary>
     public RemoteDeviceStore() : this(AppPaths.FilePath(FileName)) { }
 
-    /// <summary>A store over <paramref name="path"/>. A file that cannot be decrypted or read (another Windows user or PC,
-    /// damage) starts without devices; they are paired again, and the next change replaces the file.</summary>
+    /// <summary>A store over <paramref name="path"/>. A file that cannot be decrypted or parsed (another Windows user or PC,
+    /// damage) is moved aside as remote-devices.bin.broken and the store starts without devices (they are paired again).
+    /// A file that cannot be opened right now is read again on the next use.</summary>
     public RemoteDeviceStore(string path)
     {
         _path = path;
-        _devices = Read(path);
+        (_devices, _unreadable) = Read(path);
     }
 
-    public IReadOnlyList<RemoteDevice> All { get { lock (_gate) return [.. _devices]; } }
+    /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
+    public IReadOnlyList<RemoteDevice> All
+    {
+        get
+        {
+            lock (_gate)
+            {
+                EnsureReadable();
+                return [.. _devices.Select(Copy)];
+            }
+        }
+    }
 
+    /// <exception cref="InvalidOperationException">The file cannot be read right now (German message).</exception>
     public RemoteDevice? Find(string id)
     {
-        lock (_gate) return _devices.Find(d => string.Equals(d.Id, id, StringComparison.Ordinal));
+        lock (_gate)
+        {
+            EnsureReadable();
+            return _devices.Find(d => string.Equals(d.Id, id, StringComparison.Ordinal)) is { } device ? Copy(device) : null;
+        }
     }
 
     /// <summary>Stores a newly paired device (only after the host's confirmation, RemotePairing.Confirm). The name is
@@ -58,11 +83,11 @@ public sealed class RemoteDeviceStore
         var clean = Checked(device);
         lock (_gate)
         {
+            EnsureReadable();
             if (_devices.Exists(d => d.Id == clean.Id)) throw new ArgumentException("Device id already exists.", nameof(device));
             // German like every host message the interface shows; English in src/ui/src/locales/en-host.ts.
             if (_devices.Count >= MaxDevices) throw new InvalidOperationException("Es sind schon 32 Geräte gekoppelt. Entferne zuerst ein Gerät.");
-            _devices.Add(clean);
-            Save();
+            Commit([.. _devices, clean]);
         }
     }
 
@@ -73,32 +98,37 @@ public sealed class RemoteDeviceStore
         var clean = Checked(device);
         lock (_gate)
         {
+            EnsureReadable();
             var index = _devices.FindIndex(d => d.Id == clean.Id);
             if (index < 0) return false;
-            _devices[index] = clean;
-            Save();
+            var next = _devices.ToList();
+            next[index] = clean;
+            Commit(next);
             return true;
         }
     }
 
-    /// <summary>Forgets a device: it can no longer sign in (its key is gone).</summary>
+    /// <summary>Forgets a device: it can no longer sign in (its key is gone). A failed write throws and keeps the device,
+    /// so the caller can report it and try again.</summary>
     public bool Remove(string id)
     {
         lock (_gate)
         {
-            if (_devices.RemoveAll(d => d.Id == id) == 0) return false;
-            Save();
+            EnsureReadable();
+            var next = _devices.Where(d => d.Id != id).ToList();
+            if (next.Count == _devices.Count) return false;
+            Commit(next);
             return true;
         }
     }
 
-    /// <summary>Forgets every device and deletes the file.</summary>
+    /// <summary>Forgets every device and deletes the file (also one that could not be read).</summary>
     public void RemoveAll()
     {
         lock (_gate)
         {
-            _devices.Clear();
-            Save();
+            Commit([]);
+            _unreadable = false;
         }
     }
 
@@ -107,10 +137,12 @@ public sealed class RemoteDeviceStore
     {
         lock (_gate)
         {
+            EnsureReadable();
             var index = _devices.FindIndex(d => d.Id == id);
             if (index < 0) return;
-            _devices[index] = _devices[index] with { LastSeen = now, LastViewport = ValidViewport(viewport) ?? _devices[index].LastViewport };
-            Save();
+            var next = _devices.ToList();
+            next[index] = next[index] with { LastSeen = now, LastViewport = ValidViewport(viewport) ?? next[index].LastViewport };
+            Commit(next);
         }
     }
 
@@ -119,11 +151,33 @@ public sealed class RemoteDeviceStore
     {
         lock (_gate)
         {
-            var removed = _devices.RemoveAll(d => now - d.LastSeen > Inactivity);
-            if (removed > 0) Save();
+            EnsureReadable();
+            var next = _devices.Where(d => now - d.LastSeen <= Inactivity).ToList();
+            var removed = _devices.Count - next.Count;
+            if (removed > 0) Commit(next);
             return removed;
         }
     }
+
+    /// <summary>Writes <paramref name="next"/>, then makes it the current list. Called under the lock.</summary>
+    private void Commit(List<RemoteDevice> next)
+    {
+        Write(next);
+        _devices = next;
+    }
+
+    /// <summary>Reads the file again if an earlier read failed for a passing reason; throws while it still fails, so an
+    /// unread file is never answered as "no devices" or written over. Called under the lock.</summary>
+    private void EnsureReadable()
+    {
+        if (!_unreadable) return;
+        var (devices, unreadable) = Read(_path);
+        if (unreadable) throw new InvalidOperationException("Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.");
+        _devices = devices;
+        _unreadable = false;
+    }
+
+    private static RemoteDevice Copy(RemoteDevice device) => device with { Key = (byte[])device.Key.Clone() };
 
     /// <summary>Device ids: 8–64 characters of the base64url alphabet (new ones are 128 random bits).</summary>
     public static bool ValidId(string? id) =>
@@ -167,6 +221,8 @@ public sealed class RemoteDeviceStore
         ArgumentNullException.ThrowIfNull(device);
         if (!ValidId(device.Id)) throw new ArgumentException("Invalid device id.", nameof(device));
         if (device.Key is not { Length: KeyBytes }) throw new ArgumentException("A device key has 32 bytes.", nameof(device));
+        // An all-zero key is a wiped one (a pending pairing answered twice), never a derived key.
+        if (!device.Key.AsSpan().ContainsAnyExcept((byte)0)) throw new ArgumentException("A wiped device key cannot be stored.", nameof(device));
         if (device.Form is not ("phone" or "tablet")) throw new ArgumentException("Form is phone or tablet.", nameof(device));
         if (!Enum.IsDefined(device.Tier)) throw new ArgumentException("Unknown tier.", nameof(device));
         return device with
@@ -191,16 +247,16 @@ public sealed class RemoteDeviceStore
     private static string TierText(RemoteTier tier) => tier switch { RemoteTier.Control => "control", RemoteTier.Launch => "launch", _ => "view" };
     private static RemoteTier? ParseTier(string? text) => text switch { "view" => RemoteTier.View, "control" => RemoteTier.Control, "launch" => RemoteTier.Launch, _ => null };
 
-    /// <summary>Writes the list (called under the lock). No devices → no file.</summary>
-    private void Save()
+    /// <summary>Writes <paramref name="devices"/> completely or not at all (called under the lock). No devices → no file.</summary>
+    private void Write(List<RemoteDevice> devices)
     {
-        if (_devices.Count == 0)
+        if (devices.Count == 0)
         {
             if (File.Exists(_path)) File.Delete(_path);
             return;
         }
         var list = new JsonArray();
-        foreach (var d in _devices)
+        foreach (var d in devices)
             list.Add(new JsonObject
             {
                 ["id"] = d.Id,
@@ -220,32 +276,56 @@ public sealed class RemoteDeviceStore
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
 
-    private static List<RemoteDevice> Read(string path)
+    /// <summary>
+    /// Reads the file. Missing → no devices. Cannot be opened right now (sharing violation, access) → no devices and
+    /// <c>Unreadable</c>, the file stays as it is. Cannot be decrypted or parsed (another user or PC, damage, too large) →
+    /// moved aside as "&lt;file&gt;.broken" and no devices; if it cannot be moved, it counts as unreadable (tried again
+    /// later, never written over). Only the error's type and code are logged, never a name, id or key.
+    /// </summary>
+    private static (List<RemoteDevice> Devices, bool Unreadable) Read(string path)
     {
-        var devices = new List<RemoteDevice>();
+        byte[] blob;
         try
         {
-            if (!File.Exists(path)) return devices;
-            if (new FileInfo(path).Length > FileLimit) throw new InvalidDataException();
-            var plain = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.CurrentUser);
+            if (!File.Exists(path)) return ([], false);
+            blob = new FileInfo(path).Length > FileLimit ? [] : File.ReadAllBytes(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("remote-devices", ex);
+            return ([], true);
+        }
+        try
+        {
+            if (blob.Length == 0) throw new InvalidDataException();
+            var plain = ProtectedData.Unprotect(blob, Entropy, DataProtectionScope.CurrentUser);
             try
             {
                 if (JsonNode.Parse(plain, documentOptions: new() { MaxDepth = 8 }) is not JsonObject root
                     || root["version"] is not JsonValue version || !version.TryGetValue<int>(out var number) || number != 1
                     || root["devices"] is not JsonArray list) throw new InvalidDataException();
+                var devices = new List<RemoteDevice>();
                 foreach (var entry in list)
                     if (devices.Count < MaxDevices && entry is JsonObject item && Parse(item) is { } device && !devices.Exists(d => d.Id == device.Id))
                         devices.Add(device);
+                return (devices, false);
             }
             finally { CryptographicOperations.ZeroMemory(plain); }
         }
-        catch (Exception ex) when (ex is CryptographicException or JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is CryptographicException or JsonException or InvalidDataException)
         {
-            // Only the error's type and code: never a name, id or key.
-            Log.Error("remote-devices", ex);
-            devices.Clear();
+            Log.Error("remote-devices-broken", ex);
+            try
+            {
+                File.Move(path, path + ".broken", true);
+                return ([], false);
+            }
+            catch (Exception move) when (move is IOException or UnauthorizedAccessException)
+            {
+                Log.Error("remote-devices-broken", move);
+                return ([], true);
+            }
         }
-        return devices;
     }
 
     /// <summary>One stored device, or null when an entry is not usable (it is then left out, the others stay).</summary>
@@ -255,7 +335,7 @@ public sealed class RemoteDeviceStore
         var id = Text("id");
         var form = Text("form");
         if (!ValidId(id) || form is not ("phone" or "tablet") || ParseTier(Text("tier")) is not { } tier
-            || !RemoteCrypto.TryFromB64Url(Text("key"), KeyBytes, out var key)
+            || !RemoteCrypto.TryFromB64Url(Text("key"), KeyBytes, out var key) || !key.AsSpan().ContainsAnyExcept((byte)0)
             || item["scopes"] is not JsonValue scopesValue || !scopesValue.TryGetValue<int>(out var scopes)
             || item["pairedAt"] is not JsonValue pairedValue || !pairedValue.TryGetValue<DateTimeOffset>(out var pairedAt)
             || item["lastSeen"] is not JsonValue seenValue || !seenValue.TryGetValue<DateTimeOffset>(out var lastSeen)) return null;
