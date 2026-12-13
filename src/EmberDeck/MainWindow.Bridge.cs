@@ -1,5 +1,6 @@
 using System.Windows.Interop;
 using EmberDeck.Services;
+using EmberDeck.Services.Remote;
 using Microsoft.Web.WebView2.Core;
 
 namespace EmberDeck;
@@ -11,7 +12,7 @@ public partial class MainWindow
     /// them; src/ui/src/bridgeContract.test.ts reads these entries).</summary>
     private BridgeCommands Commands() => new()
     {
-        { "init", _ => { ReleasePreviewLeases(); return new { profile = _profile, snapshot = _publisher.Snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom }; } },
+        { "init", _ => { ReleasePreviewLeases(); return new { profile = _profile, snapshot = _publisher.Snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode(), installerUsage: AppInfo.TakeInstallerUsage() is { } usage ? RemoteConfig.UsageText(usage) : null), profileError = _profile == null ? _profiles.Unreadable : null, profileRecovered = _profiles.RecoveredFrom }; } },
         { "profile.preserve", _ => new { file = _profiles.Preserve() } },
         { "profile.backup.read", _ => _profiles.ReadBackup() },
         { "ui.error", args => _uiErrors.Record(args) },

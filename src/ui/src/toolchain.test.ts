@@ -63,7 +63,7 @@ describe("hook linter", () => {
 describe("shipped interface packages", () => {
   // scripts/Build.ps1 copies the LICENSE of every runtime dependency into the program folder.
   const notices = readFileSync(join(ui, "../../THIRD_PARTY_NOTICES.md"), "utf8");
-  const shipped: Record<string, string> = { react: "React", "react-dom": "React DOM", gridstack: "GridStack", "lucide-react": "Lucide React", "@noble/hashes": "@noble/hashes" };
+  const shipped: Record<string, string> = { react: "React", "react-dom": "React DOM", gridstack: "GridStack", "lucide-react": "Lucide React", "@noble/hashes": "@noble/hashes", qr: "qr (QR code" };
   it("are all named in THIRD_PARTY_NOTICES.md with the locked version", () => {
     expect(Object.keys(pkg.dependencies).sort()).toEqual(Object.keys(shipped).sort());
     for (const [name, label] of Object.entries(shipped)) {

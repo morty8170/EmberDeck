@@ -5,7 +5,7 @@ import type { RemoteScopeName, RemoteStatus, RemoteTierName, RemoteUsageName } f
 
 export const remoteStatus = () => call("remote.status");
 export const setRemoteUsage = (usage: RemoteUsageName) => call("remote.usage", { usage });
-export const configureRemote = (opts: { port?: number; interfaceId?: string | null; startHidden?: boolean }) => call("remote.configure", opts);
+export const configureRemote = (opts: { port?: number; interfaceId?: string | null; startHidden?: boolean; enabled?: boolean }) => call("remote.configure", opts);
 export const remoteFirewall = (action: "add" | "remove") => call("remote.firewall", { action });
 export const startPairing = () => call("remote.pair.start");
 export const cancelPairing = () => call("remote.pair.cancel");

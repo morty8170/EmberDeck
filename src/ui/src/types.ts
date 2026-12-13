@@ -408,14 +408,24 @@ export interface Profile {
 }
 export const interests = ["gaming", "monitor", "media", "smarthome", "ai", "communication", "productivity", "info"] as const;
 export type Interest = (typeof interests)[number];
-export const setupSteps = ["welcome", "display", "interests", "preset", "design", "integrations", "summary"] as const;
+/** Every step in the order the setup shows them; a path leaves out what does not apply (onboarding/state.ts). */
+export const setupSteps = ["welcome", "usage", "display", "network", "pair", "devicelayout", "keepawake", "interests", "preset", "design", "integrations", "summary"] as const;
 export type SetupStep = (typeof setupSteps)[number];
+/** How EmberDeck is used: a panel next to the PC, phones and tablets, or both (remote.json on the PC, never the profile). */
+export const usages = ["panel", "devices", "both"] as const;
+export type Usage = (typeof usages)[number];
 export interface Onboarding {
   /** Finished or skipped: the setup does not open by itself again (it can be restarted from Hilfe & Info). */
   setup?: "done" | "skipped";
   /** Step of a setup in progress (resumes here after a restart). */
   step?: SetupStep;
   path?: "quick" | "custom";
+  /** The usage chosen in a setup in progress (preselected from the installer). Only the setup's own memory: the PC keeps
+   *  the usage in remote.json; it is applied with "Weiter" on the usage step and removed when the setup ends. */
+  usage?: Usage;
+  /** Template chosen for phone and tablet (a preset id, applied to the Start dashboard at the end); missing = "Wie mein
+   *  PC-Dashboard". Removed when the setup ends. */
+  devicePreset?: string;
   /** Opened again from Hilfe & Info: the current profile is saved as a profile slot before anything is replaced. */
   rerun?: boolean;
   /** Re-run: the chosen preset replaces the Start pages or is added as new pages. */

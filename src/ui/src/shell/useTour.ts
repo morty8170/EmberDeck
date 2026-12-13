@@ -7,7 +7,7 @@ import { showWhatsNew } from "../onboarding/state";
 import type { TourRun } from "../onboarding/Tour";
 import type { TourChapter } from "../onboarding/tourChapters";
 import { releaseFor } from "../onboarding/whatsNew";
-import type { Profile } from "../types";
+import { usages, type Profile, type Usage } from "../types";
 import { isNewsRun, setupBackup, tourRunFor, withTourProgress } from "./tourRuns";
 
 /** The tour and the card top right (`hint`): the tour offer after the setup, or what's new once after an update. What's
@@ -65,25 +65,39 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave }: 
 }
 
 /** Running the setup again (help): the profile as it is now is saved as a profile slot first and kept in memory, so
- * "Abbrechen" can restore it. If saving the slot fails, the setup does not open. `closeSettings` closes the settings. */
+ * "Abbrechen" can restore it. If saving the slot fails, the setup does not open. `closeSettings` closes the settings.
+ * The usage (panel, phones and tablets, both) lives on the PC, not in the profile: the re-run starts with the PC's and
+ * "Abbrechen" gives it back if the setup changed it. Paired devices stay paired. */
 export function useSetupRerun(profile: Profile, closeSettings: () => void) {
   const { run, update, replace, toast } = useDeckActions();
   const rerunBackup = useRef<Profile | null>(null);
+  const rerunUsage = useRef<{ usage: Usage; enabled: boolean } | null>(null);
   const start = async () => {
     closeSettings();
     const backup = setupBackup(profile);
     const saved = await run("profiles.create", { name: t("Vor der Einrichtung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile: backup, auto: true });
     if (!saved) return;
     rerunBackup.current = backup;
-    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined }; });
+    const status = await run("remote.status", {}, { quiet: true });
+    const usage = (usages as readonly unknown[]).includes(status?.usage) ? status!.usage : undefined;
+    rerunUsage.current = usage ? { usage, enabled: status!.enabled === true } : null;
+    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined, usage, devicePreset: undefined }; });
   };
-  const cancel = () => {
-    const backup = rerunBackup.current;
+  const cancel = async () => {
+    const backup = rerunBackup.current, before = rerunUsage.current;
     rerunBackup.current = null;
+    rerunUsage.current = null;
     if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
-    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined }; });
+    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined }; });
+    // The usage step may have told the PC another usage already ("Weiter"): it gets the one from before the re-run, and
+    // remote access as it was.
+    if (before) {
+      const now = await run("remote.status", {}, { quiet: true });
+      if (now?.usage !== before.usage) await run("remote.usage", { usage: before.usage });
+      if (now && now.enabled !== before.enabled) await run("remote.configure", { enabled: before.enabled });
+    }
   };
   /** The setup finished: the kept profile is no longer needed. */
-  const finish = () => { rerunBackup.current = null; };
+  const finish = () => { rerunBackup.current = null; rerunUsage.current = null; };
   return { start, cancel, finish };
 }

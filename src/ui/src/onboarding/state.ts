@@ -1,7 +1,7 @@
 // First-run setup state. The setup only opens for a profile that started as a first run (it carries
 // `onboarding.step`); profiles from before 0.14 have no onboarding field and are never sent through it.
 import { defaultProfile, profileSchema } from "../profile";
-import { setupSteps, type Profile, type SetupStep } from "../types";
+import { setupSteps, usages, type Onboarding, type Profile, type SetupStep, type Usage } from "../types";
 import type { Language } from "../i18n";
 
 export { setupSteps };
@@ -37,18 +37,49 @@ export const needsSetup = (profile: Profile) => {
   return !!o && !o.setup && o.step !== undefined;
 };
 
-/** Steps of a path. The display step only appears when there is more than one monitor to choose from. */
-export function stepsFor(path: "quick" | "custom", monitors: number): SetupStep[] {
-  const steps: SetupStep[] = path === "quick" ? ["welcome", "display", "summary"] : [...setupSteps];
-  return monitors > 1 ? steps : steps.filter((s) => s !== "display");
+/** The usage the setup starts with when nothing was chosen (installer, a step): a second monitor means a panel, a
+ * single one means a phone or tablet. */
+export const defaultUsage = (monitors: number): Usage => monitors > 1 ? "panel" : "devices";
+/** The usage of a setup in progress: the one chosen (or taken from the installer), else the default. */
+export const setupUsage = (onboarding: Onboarding | undefined, monitors: number): Usage => onboarding?.usage ?? defaultUsage(monitors);
+const isUsage = (value: unknown): value is Usage => (usages as readonly unknown[]).includes(value);
+
+/** The choices of a new installation win over the profile once: the update mode always, the usage as the preselection
+ * of a setup that is still open (it never goes into a finished profile, see Onboarding.usage). */
+export function withInstallerChoice(profile: Profile, updates?: string | null, usage?: string | null): Profile {
+  if (updates === "auto" || updates === "manual") { profile.settings.updateMode = updates; delete profile.settings.updateCheck; }
+  if (isUsage(usage) && needsSetup(profile)) profile.settings.onboarding = { ...profile.settings.onboarding, usage };
+  return profile;
 }
-export function nextStep(path: "quick" | "custom", monitors: number, step: SetupStep): SetupStep | null {
-  const steps = stepsFor(path, monitors);
+
+/**
+ * Steps of a path. The usage comes right after the welcome, also with one monitor. Panel: the display (only with more
+ * than one monitor to choose from), and on the own way interests, dashboard, design and connections. Phones and tablets:
+ * network, pairing and the device layout, on the own way also keeping the screen awake, interests, design and connections
+ * (the device layout takes the dashboard's place). Both: the panel's way plus network, pairing, device layout and
+ * keeping awake. Always in the order of setupSteps.
+ */
+export function stepsFor(path: "quick" | "custom", monitors: number, usage: Usage = "panel"): SetupStep[] {
+  const wanted = new Set<SetupStep>(["welcome", "usage", "summary"]);
+  const add = (...steps: SetupStep[]) => { for (const s of steps) wanted.add(s); };
+  if (usage !== "devices") {
+    if (monitors > 1) add("display");
+    if (path === "custom") add("interests", "preset", "design", "integrations");
+  }
+  if (usage !== "panel") {
+    add("network", "pair", "devicelayout");
+    if (usage === "both" || path === "custom") add("keepawake");
+    if (path === "custom") add("interests", "design", "integrations");
+  }
+  return setupSteps.filter((s) => wanted.has(s));
+}
+export function nextStep(path: "quick" | "custom", monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
+  const steps = stepsFor(path, monitors, usage);
   const index = steps.indexOf(step);
   return index >= 0 && index < steps.length - 1 ? steps[index + 1] : null;
 }
-export function previousStep(path: "quick" | "custom", monitors: number, step: SetupStep): SetupStep | null {
-  const steps = stepsFor(path, monitors);
+export function previousStep(path: "quick" | "custom", monitors: number, usage: Usage, step: SetupStep): SetupStep | null {
+  const steps = stepsFor(path, monitors, usage);
   const index = steps.indexOf(step);
   return index > 0 ? steps[index - 1] : null;
 }
