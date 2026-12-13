@@ -604,18 +604,23 @@ public sealed partial class ClaudeAdapter : IDisposable
                 var approve = kind == "PermissionRequest" || (headless && kind == "PreToolUse" && !ReadOnlyTools.Contains(tool));
                 if (!approve) { await writer.WriteLineAsync("{}"); if (kind == "SessionEnd") _broker.Invalidate(id); return; }
                 mustAnswer = kind;
+                // A multiple-choice question (AskUserQuestion) becomes a question card instead of an approval: "allow"
+                // alone would let it run without any answer. One that cannot be shown completely gets the fallback.
+                var toolInput = input["tool_input"];
+                var asking = tool == QuestionTool;
+                if (asking && Questions(toolInput) == null) { answered = 1; await writer.WriteLineAsync(FallbackAnswer(kind, headless)); return; }
                 if (kind == "PreToolUse") lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var waiting)) waiting["status"] = "waiting";
                 Changed?.Invoke();
                 var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 // The person's answer is written to the hook by the broker's reply itself: if the hook is gone, the
                 // broker marks the request stale and the interface reports "Antwortübertragung fehlgeschlagen" instead of
                 // a success.
-                var key = _broker.Add("Claude Code", id, id, cwd, "PermissionRequest", input, ["accept", "decline"], async response =>
+                var key = _broker.Add("Claude Code", id, id, cwd, "PermissionRequest", input, asking ? QuestionChoices(headless) : ["accept", "decline"], async response =>
                 {
                     if (Interlocked.Exchange(ref answered, 1) == 1) throw new IOException("Claude wartet nicht mehr auf diese Anfrage.");
-                    try { await writer.WriteLineAsync(ApprovalAnswer(kind, response["choice"]?.GetValue<string>() == "accept")); }
+                    try { await writer.WriteLineAsync(asking ? QuestionReply(kind, toolInput, response, headless) : ApprovalAnswer(kind, response["choice"]?.GetValue<string>() == "accept")); }
                     finally { delivered.TrySetResult(); }
-                });
+                }, asking ? response => QuestionAccepts(toolInput, response) : null);
                 // The hook script sends nothing more: a finished read means it closed the pipe (Claude cancelled the
                 // request, the terminal was closed or the decision was made in the terminal).
                 using var watch = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);

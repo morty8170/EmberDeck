@@ -1,4 +1,5 @@
-// English for the AI area: pace forecast of the usage limits and approvals for external Claude sessions. Part of the
+// English for the AI area: pace forecast of the usage limits, Claude's multiple-choice questions and approvals for
+// external Claude sessions. Part of the
 // catalog in en.ts; the same rules apply (src/i18n.test.ts).
 export const enAgents: Record<string, string> = {
   // ---- Pace forecast of the usage limits ----
@@ -12,6 +13,14 @@ export const enAgents: Record<string, string> = {
   "Limit erreicht": "Limit reached",
   "Voll in {time}": "Full in {time}",
   "{text} (Prognose unsicher)": "{text} (forecast uncertain)",
+  // ---- Claude's multiple-choice questions (AskUserQuestion) ----
+  "Claude stellt eine Rückfrage": "Claude is asking a question",
+  "Im Terminal beantworten": "Answer in the terminal",
+  "Mehrere Antworten möglich": "Several answers possible",
+  "Eine Antwort wählen": "Choose one answer",
+  "Diese Rückfrage lässt sich hier nicht vollständig anzeigen.": "This question cannot be shown completely here.",
+  "Eine eigene Antwort ist nur im Terminal oder in der IDE möglich.": "A custom answer is only possible in the terminal or IDE.",
+  "Eine eigene Antwort ist hier nicht möglich. „Ablehnen“ meldet Claude, dass die Rückfrage unbeantwortet bleibt.": "A custom answer is not possible here. \"Decline\" tells Claude that the question stays unanswered.",
   // ---- Approvals of external Claude sessions (opt-in) ----
   "Enthält unsichtbare oder richtungsändernde Zeichen; sie sind als ⟦U+…⟧ markiert. Im Zweifel ablehnen.": "Contains invisible or direction-changing characters; they are marked as ⟦U+…⟧. If in doubt, decline.",
   "Wirklich erlauben?": "Really allow?",

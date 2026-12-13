@@ -8,7 +8,8 @@ namespace EmberDeck.Agents;
 
 /// <summary>
 /// "Freigaben externer Claude-Sitzungen am Panel beantworten" (opt-in, off by default): a PermissionRequest of a Claude
-/// session started outside EmberDeck (terminal, IDE) can be allowed once or declined on the panel.
+/// session started outside EmberDeck (terminal, IDE) can be allowed once or declined on the panel; a multiple-choice
+/// question (AskUserQuestion) can be answered there or left to the terminal.
 /// Safe fallback on every path: when the option is off, the request does not fit, nobody decides within
 /// <see cref="ExternalDecisionWindow"/>, the session goes on in the terminal or EmberDeck ends, EmberDeck gives no
 /// decision at all, so Claude asks in its own dialog. Never "deny" by itself, never "always allow".
@@ -121,6 +122,11 @@ public sealed partial class ClaudeAdapter
                 var request = line.Length <= ExternalRequestLimit ? ExternalRequest(JsonNode.Parse(line)) : null;
                 if (request == null) { await writer.WriteLineAsync(ExternalRejected); return; }
                 var id = request["session_id"]!.GetValue<string>(); var cwd = request["cwd"]!.GetValue<string>();
+                // A multiple-choice question becomes a question card; one that cannot be shown completely is left to
+                // Claude's own dialog.
+                var toolInput = request["tool_input"];
+                var asking = request["tool_name"]!.GetValue<string>() == QuestionTool;
+                if (asking && Questions(toolInput) == null) { await writer.WriteLineAsync(ExternalRejected); return; }
                 var retracted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var delivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 lock (_gate)
@@ -136,13 +142,14 @@ public sealed partial class ClaudeAdapter
                     }
                 }
                 if (request == null) { await writer.WriteLineAsync(ExternalRejected); return; }
-                key = _broker.Add("Claude Code", ExternalConnection(id), id, cwd, "PermissionRequest", request, ["accept", "decline"], async response =>
+                key = _broker.Add("Claude Code", ExternalConnection(id), id, cwd, "PermissionRequest", request, asking ? QuestionChoices(headless: false) : ["accept", "decline"], async response =>
                 {
                     if (Interlocked.Exchange(ref answered, 1) == 1) throw new IOException("Claude wartet nicht mehr auf diese Anfrage.");
-                    // Only ever a one-time decision: no updatedPermissions, so nothing is remembered for later.
-                    try { await writer.WriteLineAsync(ApprovalAnswer("PermissionRequest", response["choice"]?.GetValue<string>() == "accept")); }
+                    // Only ever a one-time decision: no updatedPermissions, so nothing is remembered for later. A question
+                    // answered "im Terminal" gives no decision, so Claude asks there.
+                    try { await writer.WriteLineAsync(asking ? QuestionReply("PermissionRequest", toolInput, response, headless: false) : ApprovalAnswer("PermissionRequest", response["choice"]?.GetValue<string>() == "accept")); }
                     finally { delivered.TrySetResult(); }
-                });
+                }, asking ? response => QuestionAccepts(toolInput, response) : null);
                 lock (_gate) _external[key] = (id, retracted);
                 Changed?.Invoke();
                 await writer.WriteLineAsync(ExternalAccepted);

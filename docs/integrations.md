@@ -234,6 +234,15 @@ start passes your task to Claude Code directly (at most 30,000 characters; longe
 closing the terminal ends the session on the panel. EmberDeck starts its scripts with `-ExecutionPolicy Bypass`, so they also run on Windows'
 default execution policy; a policy enforced by Group Policy still takes precedence.
 
+**Claude's multiple-choice questions:** when Claude asks you to choose (for example "Which framework?" with a few
+options), the approval window shows **Claude is asking a question** with every question, its short label, all options
+and their descriptions, and whether one answer (**Choose one answer**) or several (**Several answers possible**) fit.
+**Send answer** becomes available once every question has a choice and passes the chosen options to Claude. For a task
+EmberDeck runs in the background, **Decline** tells Claude that the question stays unanswered; for a task in the Claude
+terminal (and for external sessions, see below) **Answer in the terminal** leaves the question to Claude's own dialog.
+A custom answer ("Other") is only possible in the terminal or IDE. Without an answer the same rules apply as for
+approvals.
+
 **What Codex asks for:** Codex tasks run in Codex's "ask when needed" mode with write access to the project folder.
 Codex then runs commands inside the project folder in its own sandbox **without asking**, and only asks for approval
 when a command needs more (network access, writing outside the project). How strictly that sandbox works on your
@@ -275,12 +284,15 @@ terminal or an IDE asks on the panel too when it wants permission. Switching it 
 to your Claude settings (**Remove connection** takes it out again); it applies to Claude sessions started afterwards.
 The approval shows **External Claude session (terminal or IDE)** with the session, the project folder and the full
 command; invisible or direction-changing characters are marked as ⟦U+…⟧. You can only **Allow** once or **Decline**,
-never "always"; tools that can change something need a second tap (**Really allow?**). If you do not decide within 2
-minutes, answer in the terminal, or EmberDeck is closed, EmberDeck gives no answer and Claude asks in its own dialog as
-usual. Requests larger than 256 KB stay in the terminal.
+never "always"; tools that can change something need a second tap (**Really allow?**). Multiple-choice questions of
+these sessions can be answered on the panel as well. If you do not decide within 2 minutes, answer in the terminal, or
+EmberDeck is closed, EmberDeck gives no answer and Claude asks in its own dialog as usual. Requests larger than 256 KB
+stay in the terminal.
 
 **Limits:** Claude desktop does not provide usage data itself; the values come from the CLI. Without the option above,
-approvals of sessions you started outside EmberDeck are shown but answered in the original session. Codex sessions
+approvals of sessions you started outside EmberDeck are shown but answered in the original session, and their
+multiple-choice questions only show that Claude is waiting. Answering questions on the panel follows Claude Code's
+documented hooks but has not been tried with a real Claude session yet (see [BUGS.md](../BUGS.md)). Codex sessions
 started outside EmberDeck cannot be answered on the panel (Codex offers no way to do that).
 
 ## Games and FPS

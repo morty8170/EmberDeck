@@ -209,3 +209,77 @@
   line-height: 1.5;
   color: #a1b5d2;
 }
+/* Claude's multiple-choice questions (ClaudeQuestionForm): header chip, one/several hint, options with a radio or
+   checkbox mark; every option at least 52 px high and wrapping long labels and descriptions instead of cutting them. */
+.claude-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 4px 0 12px;
+}
+.claude-question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.claude-question-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #a9bad0;
+  font-size: calc(11px * var(--font-scale));
+}
+.claude-question-header {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #42536b;
+  color: #c5d3e6;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.claude-question-text {
+  font-weight: 600;
+  font-size: calc(15px * var(--font-scale));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.question-options .claude-option {
+  flex-direction: row;
+  gap: 12px;
+  min-height: 52px;
+  width: 100%;
+}
+.question-options .claude-option:disabled {
+  opacity: .6;
+}
+.question-options .claude-option .claude-option-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 2px solid #7d6f78;
+}
+.question-options .claude-option[role=checkbox] .claude-option-mark {
+  border-radius: 6px;
+}
+.question-options .claude-option.active .claude-option-mark {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 45%, transparent 50%);
+}
+.question-options .claude-option[role=checkbox].active .claude-option-mark {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.question-options .claude-option .claude-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: calc(14px * var(--font-scale));
+  color: inherit;
+  overflow-wrap: anywhere;
+}

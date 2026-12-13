@@ -87,7 +87,13 @@ internal sealed class ClaudeTelemetry(NotificationCenter notifications)
                 break;
             case "PermissionRequest":
                 session["status"] = "waiting";
-                Notify(id, $"{turn}:permission", "Claude wartet auf Freigabe", cwd, "high");
+                // A multiple-choice question is no approval: the notice names it and its (first) question.
+                if (Text(input["tool_name"]) == "AskUserQuestion")
+                {
+                    var question = input["tool_input"] is JsonObject toolInput && toolInput["questions"] is JsonArray { Count: > 0 } questions && questions[0] is JsonObject first ? Clip(Text(first["question"]), 2000) : "";
+                    Notify(id, $"{turn}:question:{question}", "Claude hat eine Rückfrage", question.Length > 0 ? question : cwd, "high");
+                }
+                else Notify(id, $"{turn}:permission", "Claude wartet auf Freigabe", cwd, "high");
                 break;
             case "Stop":
                 session["status"] = "completed";

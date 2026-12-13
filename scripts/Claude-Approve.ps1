@@ -3,7 +3,9 @@ param([Parameter(Mandatory=$true)][string]$PipeName)
 # beantworten", off by default; registered only on PermissionRequest).
 # Safe fallback: whenever EmberDeck is closed, does not take the request within a moment, gives no decision in time or
 # anything fails, this script writes nothing, so Claude Code shows its own permission dialog. It never decides by itself
-# and never passes on an "always allow" (updatedPermissions).
+# and never passes on an "always allow" (updatedPermissions). The answer to a multiple-choice question (AskUserQuestion)
+# comes back as "allow" with the original input plus "answers" (updatedInput), as the Claude Code hooks reference
+# documents; "Im Terminal beantworten" gives no decision.
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -43,6 +45,11 @@ try {
     if (!$output -or $output.hookEventName -ne 'PermissionRequest' -or !$output.decision) { return }
     if (@('allow', 'deny') -notcontains [string]$output.decision.behavior) { return }
     if ($output.decision.PSObject.Properties.Name -contains 'updatedPermissions') { return }
+    # A changed input only ever carries the answer to a multiple-choice question (AskUserQuestion); it never changes
+    # the command or file of any other tool.
+    if ($output.decision.PSObject.Properties.Name -contains 'updatedInput') {
+        if ([string]$hookEvent.tool_name -ne 'AskUserQuestion' -or [string]$output.decision.behavior -ne 'allow' -or !$output.decision.updatedInput.answers) { return }
+    }
     [Console]::Out.WriteLine($read.Result)
 } catch {
     # No output: Claude decides in its own dialog.

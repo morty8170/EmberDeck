@@ -6,6 +6,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Claude Code (optional):** multiple-choice questions from Claude only showed that Claude was waiting. The panel now
+  shows every question with all options and their descriptions and sends your choice back to Claude; terminal and IDE
+  sessions can still be answered in the terminal.
+
 ## [0.26.0] - 2026-12-12
 
 A quality release. Saving, importing, switching profiles and quitting are much safer, EmberDeck does far less work in

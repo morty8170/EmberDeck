@@ -8,6 +8,7 @@
 | Medium | Claude Desktop does not provide status line data | Account limits, reset times and context come from the separately signed-in Claude Code CLI; without its data the values stay unavailable or old |
 | Low | The limit forecast is a straight-line estimate, and there is no daily token statistic | It assumes the pace so far continues; no forecast in the first 5 % of a window, values older than 30 minutes are marked uncertain. A daily token count for Claude would need its transcripts, which EmberDeck deliberately does not read |
 | Medium | Approvals of external Claude sessions (optional, off by default) not yet tried with a real Claude session | Hook, pipe, fallbacks and the script are tested with test pipes and a test settings file. Whether Claude shows its terminal dialog while the hook waits (and ends the hook when you answer there) is not checked live yet; in the worst case the terminal waits up to 2 minutes before asking. Codex sessions started outside EmberDeck cannot be answered on the panel |
+| Medium | Answering Claude's multiple-choice questions on the panel not yet tried with a real Claude session | The documented way back (Claude Code hooks reference: "allow" with the original input plus `answers`) is tested with simulated hook input and test pipes for background tasks, terminal tasks and external sessions. Whether Claude passes questions of terminal and IDE sessions to the approval hook, and offers the question tool to background tasks at all, still needs a live check; if not, the question stays in Claude as before. A custom answer ("Other") is only possible in the terminal. Sessions you only observe (without **Answer approvals of external Claude sessions on the panel**) still only show that Claude is waiting |
 | Medium | Interactive Claude Code CLI approvals not yet tried live | Observation, session isolation, the answer through the hook and the terminal start's argument passing are tested with test pipes; the actual way back of a permission request, and that Claude shows its own terminal dialog when EmberDeck gives no decision, still need a live check |
 | Medium | Media transport actions not tried with every player | Media control uses Windows media sessions; players that do not report their controls cannot be controlled |
 | Medium | Home Assistant not tried against a real installation in the published tests | The connection is tested against a local test server (sign-in, refused token, back-off, live subscription with `subscribe_entities`, a refused notification event as with a token without administrator rights, service results, calendars) and with fixtures; no smart home events are claimed as verified. That Home Assistant refuses EmberDeck's notification event to users without administrator rights follows its permission model and was not tried against a real installation. Entities added in Home Assistant after connecting appear after the next connection |
@@ -61,6 +62,9 @@
 
 ## Fixed
 
+- Unreleased: Claude's multiple-choice questions (Claude Code, optional) showed no options on the panel, only that
+  Claude was waiting or **Use tool “AskUserQuestion”** with **Allow**, which would have let the question pass without
+  an answer.
 - 0.26.0: In light themes, text on accent-coloured surfaces (primary buttons, order numbers, the approval pill)
   stayed below WCAG AA (2.8 to 4.4:1).
 - 0.26.0: The smallest **PC controls** card (3 × 2) cut off the state of its lower tiles.
