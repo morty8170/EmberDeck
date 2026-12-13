@@ -147,8 +147,17 @@ public sealed class RemoteHub
     public void PublishState(JsonObject state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        var profile = _savedProfile();
         foreach (var session in Live())
-            Deliver(session, () => session.Publisher.Publish(session.ProjectState(state), session.Publisher.Generation, []));
+            Deliver(session, () => session.Publisher.Publish(OwnHaControls(session.ProjectState(state), profile, session), session.Publisher.Generation, []));
+    }
+
+    /// <summary>The host sends the Home Assistant controls every display watches; a device keeps those its own dashboard
+    /// shows (and the calendars), as in its "init" (RemoteDashboard.HaEntities of its layout).</summary>
+    private static JsonObject OwnHaControls(JsonObject projected, JsonNode? profile, RemoteSession session)
+    {
+        RemoteDashboard.KeepHaControls(projected, RemoteDashboard.HaEntities(profile, session.LayoutId));
+        return projected;
     }
 
     /// <summary>Keys the host pushed between two updates: each device gets what it may see of them ("patch"), nothing when
@@ -157,11 +166,13 @@ public sealed class RemoteHub
     public void PublishPatch(JsonObject patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
+        var profile = patch.ContainsKey("haControls") ? _savedProfile() : null;
         foreach (var session in Live())
             Deliver(session, () =>
             {
                 if (!session.Publisher.FullSent) return;
                 var projected = session.ProjectPatch(patch);
+                if (projected.ContainsKey("haControls")) OwnHaControls(projected, profile, session);
                 if (projected.Count > 0) session.Publisher.Patch(projected);
             });
     }

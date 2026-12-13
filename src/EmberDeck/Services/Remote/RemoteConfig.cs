@@ -81,7 +81,8 @@ public sealed record RemoteConfig(RemoteUsage Usage, bool Enabled, int Port, str
         _ => null,
     };
 
-    private static bool ValidInterfaceId(string id) =>
+    /// <summary>A Windows interface id as remote.json keeps it: 1–128 printable ASCII characters.</summary>
+    internal static bool ValidInterfaceId(string id) =>
         id.Length is > 0 and <= InterfaceIdLimit && id.All(c => c is > ' ' and <= '~');
 
     private static string? Text(JsonObject json, string key) =>

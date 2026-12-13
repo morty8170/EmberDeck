@@ -145,10 +145,15 @@ public partial class MainWindow
     private object FocusWindow(JsonNode args) { _windows.Focus(Arg.Str(args, "id")); return true; }
     private object MoveWindowTo(JsonNode args) { _windows.MoveTo(Arg.Str(args, "id"), Arg.Str(args, "monitorId")); return true; }
     /// <summary>Lease of the panel, or of the device center's preview frame (forwarded by the panel, "holder":"preview").</summary>
-    private object SetSpectrum(JsonNode args) { _spectrum.Set(Holders.FromInterface(Arg.OptStr(args, "holder")), Arg.Flag(args, "enabled")); return true; }
+    private object SetSpectrum(JsonNode args) { SetSpectrum(Holders.FromInterface(Arg.OptStr(args, "holder")), Arg.Flag(args, "enabled")); return true; }
+    /// <summary>A spectrum lease of <paramref name="holder"/> (also a phone or tablet, RemoteHostHooks.Spectrum).</summary>
+    private void SetSpectrum(string holder, bool enabled) => _spectrum.Set(holder, enabled);
     /// <summary>The interface shows a ping (network widget, gaming ping tile, built widget) and renews this request;
     /// without it EmberDeck sends no pings at all. Holder as with the spectrum.</summary>
-    private object SetPing(JsonNode args) { _network.Target = NetworkService.TargetOf(_profile); _network.Ping(Holders.FromInterface(Arg.OptStr(args, "holder")), Arg.Flag(args, "enabled")); return true; }
+    private object SetPing(JsonNode args) { SetPing(Holders.FromInterface(Arg.OptStr(args, "holder")), Arg.Flag(args, "enabled")); return true; }
+    /// <summary>A ping lease of <paramref name="holder"/> (also a phone or tablet, RemoteHostHooks.Ping), to the target
+    /// saved on the PC.</summary>
+    private void SetPing(string holder, bool enabled) { _network.Target = NetworkService.TargetOf(_profile); _network.Ping(holder, enabled); }
     /// <summary>
     /// "EmberDeck vollständig entfernen": takes back, as the signed-in user, what EmberDeck changed (autostart, Claude
     /// hooks; the taskbar setting on exit), then runs Inno's uninstaller and exits. The uninstaller asks Windows for admin

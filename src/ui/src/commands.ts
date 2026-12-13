@@ -111,7 +111,8 @@ export type Commands = {
   // ---- "Handy & Tablet" (panel only, never from a remote device; remote/remoteApi.ts) ----
   "remote.status": { args: None; result: RemoteStatus };
   "remote.usage": { args: { usage: RemoteUsageName }; result: RemoteStatus };
-  "remote.configure": { args: { port?: number; interfaceId?: string | null; startHidden?: boolean }; result: RemoteStatus };
+  /** `interfaceId: null` chooses the adapter automatically; `enabled` is the on/off switch (Notaus). */
+  "remote.configure": { args: { port?: number; interfaceId?: string | null; startHidden?: boolean; enabled?: boolean }; result: RemoteStatus };
   "remote.firewall": { args: { action: "add" | "remove" }; result: RemoteStatus };
   /** The answer carries `pairing`. */
   "remote.pair.start": { args: None; result: RemoteStatus };
@@ -354,6 +355,8 @@ export interface RemoteStatus {
   isolated: boolean; startHidden: boolean;
   pairing: { url: string; code: string; expires: string; manualExpires: string } | null;
   devices: RemoteDeviceInfo[];
+  /** Adapters with a private LAN address the server could listen on (for `remote.configure` `interfaceId`). */
+  interfaces: { id: string; name: string; address: string }[];
 }
 
 /** Host → interface events (MainWindow Emit, StatePublisher). */

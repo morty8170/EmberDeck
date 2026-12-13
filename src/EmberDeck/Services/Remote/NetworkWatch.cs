@@ -1,0 +1,287 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using Timer = System.Threading.Timer;
+
+namespace EmberDeck.Services.Remote;
+
+/// <summary>The Windows network profile of a connection: only <see cref="Private"/> lets the server bind (E6).</summary>
+public enum NetworkCategory { Unknown, Public, Private, Domain }
+
+/// <summary>What the remote controller needs to know about the network (<see cref="NetworkWatch"/>; tests use a fake).</summary>
+public interface INetworkWatch
+{
+    /// <summary>The Windows network profile of the connection that holds <paramref name="local"/>; Unknown when Windows
+    /// does not say.</summary>
+    NetworkCategory CategoryFor(IPAddress local);
+
+    /// <summary>Private LAN addresses of real adapters (Ethernet, WLAN), IPv4 first; never VPN, tunnel, loopback or
+    /// virtual adapters (Hyper-V, WSL, Docker …).</summary>
+    IReadOnlyList<(string Id, string Name, IPAddress Address)> LanAddresses();
+
+    /// <summary>While watching: an address came or went or a network profile changed (settled, on any thread).</summary>
+    event Action? Changed;
+
+    /// <summary>Watching on or off; off costs nothing (no events, no checks).</summary>
+    void Watch(bool on);
+}
+
+/// <summary>
+/// The PC's network as the phone and tablet display needs it (E6): its private LAN addresses on real adapters, the
+/// Windows network profile of each (Network List Manager, COM <c>INetworkListManager</c>: the connection of the adapter,
+/// then its network's category) and a <see cref="Changed"/> signal while watching. Windows reports address changes
+/// itself (<see cref="NetworkChange.NetworkAddressChanged"/>); a changed profile ("Öffentlich" ↔ "Privat") does not come
+/// with an address change, so addresses and profiles are compared every <see cref="Check"/> as well. A burst of changes
+/// (an adapter coming back) is settled into one signal after <see cref="Settle"/>, so the controller stops a server within
+/// about three seconds of a change (E6: at most five). Reading needs no admin rights. Nothing here is logged but error
+/// types (no address, no adapter name).
+/// </summary>
+public sealed class NetworkWatch : INetworkWatch, IDisposable
+{
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan Check = TimeSpan.FromSeconds(2);
+
+    /// <summary>Adapter names and descriptions of VPN, tunnel and virtual adapters (case-insensitive parts). A guest's
+    /// own adapter in a virtual machine ("Microsoft Hyper-V Network Adapter") is the real one there and stays.</summary>
+    private static readonly string[] VirtualMarks =
+    [
+        "Hyper-V Virtual", "vEthernet", "WSL", "Docker", "VirtualBox", "VMware", "Parallels", "Virtual Adapter", "Virtual Miniport",
+        "TAP-Windows", "Wintun", "WireGuard", "Tailscale", "ZeroTier", "OpenVPN", "VPN", "Loopback", "Npcap",
+    ];
+
+    private static readonly Guid NetworkListManagerClass = new("DCB00C01-570F-4A9B-8D69-199FDBA5723B");
+
+    private readonly object _gate = new();
+    private Timer? _check, _settle;
+    private string? _seen;
+    private int _checking;
+    private bool _watching;
+    private static int _comFailureLogged;
+
+    public event Action? Changed;
+
+    /* ---------------- addresses ---------------- */
+
+    /// <summary>One adapter as Windows lists it (pure input of <see cref="Filter"/>).</summary>
+    internal sealed record Adapter(string Id, string Name, string Description, NetworkInterfaceType Type, OperationalStatus Status, IReadOnlyList<IPAddress> Addresses);
+
+    public IReadOnlyList<(string Id, string Name, IPAddress Address)> LanAddresses()
+    {
+        try { return Filter(Adapters()); }
+        catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); return []; }
+    }
+
+    private static IEnumerable<Adapter> Adapters() => NetworkInterface.GetAllNetworkInterfaces().Select(n => new Adapter(
+        n.Id, n.Name, n.Description, n.NetworkInterfaceType, n.OperationalStatus,
+        [.. n.GetIPProperties().UnicastAddresses.Select(u => u.Address)]));
+
+    /// <summary>The bindable addresses (<see cref="RemoteSecurity.IsLanBindable"/>) of adapters that are up and neither
+    /// loopback, tunnel, dial-up nor VPN or virtual; IPv4 before IPv6 (ULA), adapters in Windows' order.</summary>
+    internal static IReadOnlyList<(string Id, string Name, IPAddress Address)> Filter(IEnumerable<Adapter> adapters)
+    {
+        var found = new List<(string Id, string Name, IPAddress Address)>();
+        foreach (var adapter in adapters)
+        {
+            if (adapter.Status != OperationalStatus.Up || Virtual(adapter)) continue;
+            foreach (var address in adapter.Addresses.Where(RemoteSecurity.IsLanBindable))
+                found.Add((adapter.Id, adapter.Name, address));
+        }
+        return [.. found.OrderBy(a => a.Address.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)];
+    }
+
+    internal static bool Virtual(Adapter adapter) =>
+        adapter.Type is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp
+        || VirtualMarks.Any(mark => adapter.Name.Contains(mark, StringComparison.OrdinalIgnoreCase) || adapter.Description.Contains(mark, StringComparison.OrdinalIgnoreCase));
+
+    /* ---------------- network profile ---------------- */
+
+    public NetworkCategory CategoryFor(IPAddress local)
+    {
+        ArgumentNullException.ThrowIfNull(local);
+        if (AdapterOf(local) is not { } adapter) return NetworkCategory.Unknown;
+        return ReadCategories().TryGetValue(adapter, out var category) ? category : NetworkCategory.Unknown;
+    }
+
+    /// <summary>The adapter (Windows interface GUID) that holds <paramref name="local"/>.</summary>
+    private static Guid? AdapterOf(IPAddress local)
+    {
+        try
+        {
+            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+                if (n.GetIPProperties().UnicastAddresses.Any(u => u.Address.Equals(local)) && Guid.TryParse(n.Id, out var id)) return id;
+        }
+        catch (NetworkInformationException ex) { Log.Info("network-watch", "adapters: " + ex.GetType().Name); }
+        return null;
+    }
+
+    /// <summary>NLM_NETWORK_CATEGORY: 0 public, 1 private, 2 domain authenticated.</summary>
+    internal static NetworkCategory Map(int category) => category switch
+    {
+        0 => NetworkCategory.Public,
+        1 => NetworkCategory.Private,
+        2 => NetworkCategory.Domain,
+        _ => NetworkCategory.Unknown,
+    };
+
+    /// <summary>The category of every connection Windows knows, by adapter. Empty when the Network List Manager cannot be
+    /// read (then every address counts as Unknown: the server does not bind).</summary>
+    private static Dictionary<Guid, NetworkCategory> ReadCategories()
+    {
+        var categories = new Dictionary<Guid, NetworkCategory>();
+        object? manager = null;
+        IEnumNetworkConnections? connections = null;
+        try
+        {
+            var type = Type.GetTypeFromCLSID(NetworkListManagerClass, throwOnError: true)!;
+            manager = Activator.CreateInstance(type);
+            connections = ((INetworkListManager)manager!).GetNetworkConnections();
+            while (connections.Next(1, out var connection, out var fetched) == 0 && fetched == 1 && connection != null)
+            {
+                INetwork? network = null;
+                try
+                {
+                    network = connection.GetNetwork();
+                    categories[connection.GetAdapterId()] = Map(network.GetCategory());
+                }
+                catch (COMException ex) { LogComFailure(ex); }
+                finally { Release(network); Release(connection); }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or TypeLoadException or UnauthorizedAccessException) { LogComFailure(ex); }
+        finally { Release(connections); Release(manager); }
+        return categories;
+    }
+
+    private static void LogComFailure(Exception ex)
+    {
+        // Once per run: the check runs every two seconds while watching.
+        if (Interlocked.Exchange(ref _comFailureLogged, 1) == 0) Log.Info("network-watch", "nlm: " + ex.GetType().Name + " " + ex.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static void Release(object? com)
+    {
+        if (com != null && Marshal.IsComObject(com)) Marshal.ReleaseComObject(com);
+    }
+
+    /* ---------------- watching ---------------- */
+
+    public void Watch(bool on)
+    {
+        lock (_gate)
+        {
+            if (on == _watching) return;
+            _watching = on;
+            if (on)
+            {
+                _seen = null;
+                NetworkChange.NetworkAddressChanged += OnAddressChanged;
+                _settle = new Timer(_ => Fire(), null, Timeout.Infinite, Timeout.Infinite);
+                _check = new Timer(_ => Compare(), null, TimeSpan.Zero, Check);
+            }
+            else
+            {
+                NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+                _check?.Dispose(); _settle?.Dispose();
+                _check = _settle = null;
+                _seen = null;
+            }
+        }
+    }
+
+    private void OnAddressChanged(object? sender, EventArgs e) => Signal();
+
+    private void Signal()
+    {
+        lock (_gate) _settle?.Change(Settle, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Addresses and their profiles now, as one text to compare.</summary>
+    private string Fingerprint()
+    {
+        var categories = ReadCategories();
+        return string.Join(";", LanAddresses().Select(a =>
+            a.Id + "|" + a.Address + "|" + (Guid.TryParse(a.Id, out var id) && categories.TryGetValue(id, out var c) ? c : NetworkCategory.Unknown)));
+    }
+
+    private void Compare()
+    {
+        if (Interlocked.Exchange(ref _checking, 1) == 1) return; // the last check still runs
+        try
+        {
+            var now = Fingerprint();
+            bool changed;
+            lock (_gate)
+            {
+                if (!_watching) return;
+                changed = _seen != null && _seen != now;
+                _seen = now;
+            }
+            if (changed) Signal();
+        }
+        catch (Exception ex) { Log.Info("network-watch", "check: " + ex.GetType().Name); }
+        finally { Volatile.Write(ref _checking, 0); }
+    }
+
+    private void Fire()
+    {
+        try
+        {
+            var now = Fingerprint();
+            lock (_gate)
+            {
+                if (!_watching) return;
+                _seen = now;
+            }
+            Changed?.Invoke();
+        }
+        catch (Exception ex) { Log.Info("network-watch", "changed: " + ex.GetType().Name); }
+    }
+
+    public void Dispose() => Watch(false);
+
+    /* ---------------- Network List Manager (netlistmgr.h), only the slots used ---------------- */
+
+    [ComImport, Guid("DCB00000-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface INetworkListManager
+    {
+        [return: MarshalAs(UnmanagedType.Interface)] object GetNetworks(int flags);
+        [return: MarshalAs(UnmanagedType.Interface)] object GetNetwork(Guid networkId);
+        IEnumNetworkConnections GetNetworkConnections();
+    }
+
+    [ComImport, Guid("DCB00006-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IEnumNetworkConnections
+    {
+        [return: MarshalAs(UnmanagedType.Interface)] object NewEnum();
+        [PreserveSig] int Next(uint count, out INetworkConnection? connection, out uint fetched);
+    }
+
+    [ComImport, Guid("DCB00005-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface INetworkConnection
+    {
+        INetwork GetNetwork();
+        [return: MarshalAs(UnmanagedType.VariantBool)] bool IsConnectedToInternet();
+        [return: MarshalAs(UnmanagedType.VariantBool)] bool IsConnected();
+        int GetConnectivity();
+        Guid GetConnectionId();
+        Guid GetAdapterId();
+    }
+
+    [ComImport, Guid("DCB00002-570F-4A9B-8D69-199FDBA5723B"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface INetwork
+    {
+        [return: MarshalAs(UnmanagedType.BStr)] string GetName();
+        void SetName([MarshalAs(UnmanagedType.BStr)] string name);
+        [return: MarshalAs(UnmanagedType.BStr)] string GetDescription();
+        void SetDescription([MarshalAs(UnmanagedType.BStr)] string description);
+        Guid GetNetworkId();
+        int GetDomainType();
+        IEnumNetworkConnections GetNetworkConnections();
+        void GetTimeCreatedAndConnected(out uint lowCreated, out uint highCreated, out uint lowConnected, out uint highConnected);
+        [return: MarshalAs(UnmanagedType.VariantBool)] bool IsConnectedToInternet();
+        [return: MarshalAs(UnmanagedType.VariantBool)] bool IsConnected();
+        int GetConnectivity();
+        int GetCategory();
+    }
+}

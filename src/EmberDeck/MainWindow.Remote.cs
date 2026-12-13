@@ -3,61 +3,176 @@ using EmberDeck.Services.Remote;
 
 namespace EmberDeck;
 
-// Commands of the "Handy & Tablet" settings and device centre (commands.ts: remote.*).
-// Placeholder until the remote server lands (Task 8): the handlers check their arguments, do nothing and answer with the
-// status that is known without a server.
+// "Handy & Tablet": the usage (panel, devices, both) and what it does to the window, the local server's start and stop
+// (RemoteController), the commands of the settings and the device centre (commands.ts: remote.*; panel only – a device's
+// command table never contains them), the notification-area entries and the leases a device holds (RemoteHostHooks).
 public partial class MainWindow
 {
     // One store per data folder: created once here and reused (the server and the commands share it).
     private readonly RemoteDeviceStore _remoteDevices = new();
+    private readonly NetworkWatch _remoteNetwork = new();
+    private RemoteController _remote = null!;
+    /// <summary>The usage the window follows (remote.json; never the profile).</summary>
+    private RemoteUsage _usage;
+    /// <summary>Stopping the server when EmberDeck closes (started with the close, waited for at the end).</summary>
+    private Task? _remoteStopping;
+    /// <summary>How long an update may take over after the server stopped for it; then the server comes back.</summary>
+    private static readonly TimeSpan UpdateTakeover = TimeSpan.FromMinutes(2);
 
-    private RemoteStatus RemoteStatusNow() => RemoteStatusView.Unavailable(RemoteConfig.Load(), _remoteDevices.All, AppPaths.Isolated);
-
-    private object RemoteUsageSet(JsonNode args)
+    /// <summary>Builds the controller (constructor). The server starts with <see cref="StartRemote"/> once the window runs.</summary>
+    private void InitRemote()
     {
-        if (RemoteConfig.ParseUsage(Arg.Str(args, "usage")) == null) throw Arg.Invalid("usage");
+        _remote = new RemoteController(CreateRemoteServer(), _remoteHub, _remoteDevices, _remoteNetwork, new FirewallRule(),
+            Environment.ProcessPath ?? "", AppPaths.Isolated);
+        _usage = _remote.Config.Usage;
+        _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);
+        _remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));
+        // Sessions come and go, a device shows the dashboard or not: the status, the tray and the update's pace follow.
+        _remoteHub.Changed += () => Dispatcher.BeginInvoke(() => { if (_closed) return; UpdateDeckVisibility(); RemoteChanged(); });
+    }
+
+    /// <summary>The local server for phones and tablets; null while this build has none (status "notAvailable").</summary>
+    private IRemoteServer? CreateRemoteServer() => null;
+
+    /// <summary>What the remote command table needs from this window: the state for "init", the session's picture path
+    /// and the leases of a device, each held as <c>Holders.Remote(session)</c> (the panel's commands keep theirs).</summary>
+    private RemoteHostHooks RemoteHooks() => new()
+    {
+        Snapshot = () => _publisher.Snapshot,
+        ImageBase = caller => (caller as RemoteSession)?.ImageBase ?? throw RemoteRefused.PcOnly(),
+        Demand = SetDemand,
+        Spectrum = SetSpectrum,
+        Ping = SetPing,
+        Watch = WatchEntities,
+    };
+
+    /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>
+    private void StartRemote() => _remote.Start().Forget("remote-start");
+
+    private RemoteStatus RemoteStatusNow() => _remote.Status();
+
+    private void RemoteChanged()
+    {
+        if (_closed) return;
+        UpdateRemoteTray();
+        EmitRemoteStatus();
+    }
+
+    /// <summary>The notification-area entries ("Handy &amp; Tablet" ticked when on; only with a usage that includes
+    /// devices) and the tooltip "n Geräte verbunden".</summary>
+    private void UpdateRemoteTray() => _tray?.SetRemote(_usage != RemoteUsage.Panel, _remote.Config.Enabled, _remoteHub.Count);
+
+    /// <summary>Sends the current status to the interface (after every change).</summary>
+    internal void EmitRemoteStatus()
+    {
+        if (_closed || Browser.CoreWebView2 == null) return;
+        // The device list may be unreadable for a moment (locked file): the next change sends it again.
+        try { Emit("remote", RemoteStatusNow()); }
+        catch (InvalidOperationException ex) { Log.Warn("remote-status", ex); }
+    }
+
+    /* ---------------- commands (panel only) ---------------- */
+
+    private async Task<object> RemoteUsageSet(JsonNode args)
+    {
+        var usage = RemoteConfig.ParseUsage(Arg.Str(args, "usage")) ?? throw Arg.Invalid("usage");
+        await _remote.ApplyUsage(usage);
+        ApplyUsage(usage);
         return RemoteStatusNow();
     }
 
-    private object RemoteConfigure(JsonNode args)
+    private async Task<object> RemoteConfigure(JsonNode args)
     {
-        if (Arg.OptNumber(args, "port") is { } port && !RemoteConfig.ValidPort((int)port)) throw Arg.Invalid("port");
-        Arg.OptStr(args, "interfaceId");
-        Arg.Flag(args, "startHidden");
+        var port = RemoteController.ParsePort(args);
+        var interfaceGiven = args is JsonObject fields && fields.ContainsKey("interfaceId");
+        var interfaceId = Arg.OptStr(args, "interfaceId");
+        if (interfaceId != null && !RemoteConfig.ValidInterfaceId(interfaceId)) throw Arg.Invalid("interfaceId");
+        await _remote.Configure(port, interfaceGiven, interfaceId, OptBool(args, "startHidden"), OptBool(args, "enabled"));
         return RemoteStatusNow();
     }
 
-    private object RemoteFirewall(JsonNode args)
+    private static bool? OptBool(JsonNode args, string field) => args is JsonObject fields && fields[field] is not null ? Arg.Bool(args, field) : null;
+
+    private async Task<object> RemoteFirewall(JsonNode args)
     {
-        if (Arg.Str(args, "action") is not ("add" or "remove")) throw Arg.Invalid("action");
+        switch (Arg.Str(args, "action"))
+        {
+            case "add": await _remote.AddFirewallRule(); break;
+            case "remove": await _remote.RemoveFirewallRule(); break;
+            default: throw Arg.Invalid("action");
+        }
+        return RemoteStatusNow();
+    }
+
+    private object RemotePairStart() => _remote.StartPairing();
+
+    private object RemotePairCancel()
+    {
+        _remote.CancelPairing();
         return RemoteStatusNow();
     }
 
     private object RemoteDeviceSet(JsonNode args)
     {
-        Arg.Str(args, "id");
-        Arg.OptStr(args, "name");
-        if (Arg.OptStr(args, "tier") is { } tier && tier is not ("view" or "control" or "launch")) throw Arg.Invalid("tier");
-        if (args["scopes"] is { } scopes && scopes is not JsonArray) throw Arg.Invalid("scopes");
-        Arg.Flag(args, "haScripts");
-        Arg.OptStr(args, "layoutId");
-        return RemoteStatusNow();
-    }
-
-    private object RemoteDeviceId(JsonNode args)
-    {
-        Arg.Str(args, "id");
+        _remote.SetDevice(RemoteDeviceChange.Read(args));
         return RemoteStatusNow();
     }
 
     private object RemoteIdentify(JsonNode args)
     {
-        Arg.Str(args, "id");
+        _remote.Identify(Arg.Str(args, "id"));
         return true;
     }
 
-    /// <summary>Sends the current status to the interface (after every change).</summary>
-    internal void EmitRemoteStatus() => Emit("remote", RemoteStatusNow());
+    private object RemoteDeviceRemove(JsonNode args)
+    {
+        _remote.RemoveDevice(Arg.Str(args, "id"));
+        return RemoteStatusNow();
+    }
+
+    private object RemoteDeviceRemoveAll()
+    {
+        _remote.RemoveAllDevices();
+        return RemoteStatusNow();
+    }
+
+    /* ---------------- usage and window ---------------- */
+
+    /// <summary>
+    /// The usage changed while EmberDeck runs (the server has followed already): "devices" turns the full-screen panel
+    /// into a normal window (the device centre) and gives the panel its taskbar back; "panel" and "both" put the window
+    /// back onto the panel exactly as before. A window that was normal anyway keeps its size and place. The autostart reads
+    /// the usage from remote.json at the next sign-in.
+    /// </summary>
+    private void ApplyUsage(RemoteUsage usage)
+    {
+        var before = _usage;
+        _usage = usage;
+        var fullscreen = _profile?["settings"]?["fullscreen"]?.GetValue<bool>() == true;
+        switch (UsageMode.Switch(before, usage, fullscreen))
+        {
+            case WindowChange.Normal:
+                _panelMissing = false;
+                _placeGaveUpFor = null;
+                ApplyDisplay(JsonOptions.Node(new { id = "", fullscreen = false }));
+                ApplyTaskbar();
+                break;
+            case WindowChange.Panel:
+                RestoreDisplay();
+                break;
+            default:
+                if (usage == RemoteUsage.Devices) _panelMissing = false;
+                ApplyTaskbar();
+                break;
+        }
+        UpdateDeckVisibility();
+        RemoteChanged();
+    }
+
+    /* ---------------- notification area, notices, stopping ---------------- */
+
+    /// <summary>"Handy &amp; Tablet" ticked or not in the notification area: the switch of the settings (Notaus).</summary>
+    private void SetRemoteEnabled(bool enabled) => _remote.SetEnabled(enabled).Forget("remote-enable");
 
     /// <summary>Shows the window and tells the interface where to go ("pair", "center" or "settings"); from the
     /// notification area.</summary>
@@ -65,5 +180,43 @@ public partial class MainWindow
     {
         ShowDeck(true);
         Emit("remote.open", new { target });
+    }
+
+    /// <summary>A Windows notification for every new connection, with the device's stored name (the log only notes that a
+    /// device connected).</summary>
+    private void NoticeConnection(string name)
+    {
+        if (_closed || _tray == null) return;
+        Log.Info("remote", "device connected");
+        _tray.Notify(Loc.T("Gerät verbunden", "Device connected"),
+            Loc.T($"„{name}“ zeigt jetzt EmberDeck. Klicken, um die Geräte zu öffnen.", $"“{name}” now shows EmberDeck. Click to open the devices."),
+            () => OpenRemote("center"));
+    }
+
+    /// <summary>"update.install": once the installer runs, the devices get bye "update" (they reload after the update).
+    /// If EmberDeck is still running after <see cref="UpdateTakeover"/>, the update did not happen and the server comes
+    /// back.</summary>
+    private async Task<object> InstallUpdateAsync(bool automatic)
+    {
+        var state = await _updates.InstallAsync(automatic, () => _publisher.Snapshot["game"] != null);
+        if (state["status"]?.GetValue<string>() == "installing")
+        {
+            await _remote.StopAsync("update");
+            _ = Task.Delay(UpdateTakeover).ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (!_closed) _remote.Restart().Forget("remote-restart"); }), TaskScheduler.Default);
+        }
+        return state;
+    }
+
+    /// <summary>EmberDeck closes: every device gets bye "stopped" (started with the close, so it overlaps the flush).</summary>
+    private void BeginRemoteStop() => _remoteStopping ??= _remote.StopAsync("stopped");
+
+    /// <summary>The window is closed: waits at most 2 s for the devices' bye, then lets the network watch go.</summary>
+    private void EndRemote()
+    {
+        BeginRemoteStop();
+        try { if (_remoteStopping?.Wait(TimeSpan.FromSeconds(2)) == false) Log.Info("remote", "stop: not finished in time"); }
+        catch (AggregateException ex) { Log.Error("remote-stop", ex.GetBaseException()); }
+        _remote.Dispose();
+        _remoteNetwork.Dispose();
     }
 }

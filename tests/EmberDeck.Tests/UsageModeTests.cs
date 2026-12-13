@@ -1,0 +1,238 @@
+using System.Text.RegularExpressions;
+using EmberDeck.Services;
+using EmberDeck.Services.Remote;
+
+namespace EmberDeck.Tests;
+
+/// <summary>The usage (panel, devices, both, E14): window, taskbar, update pace, autostart and the notification area.
+/// "panel" keeps exactly the behaviour from before the phone and tablet display.</summary>
+public sealed class UsageModeTests
+{
+    [Fact]
+    public void Remote_visible_keeps_2s_pace()
+    {
+        // A phone or tablet that shows the dashboard keeps the 2-second update while the deck is hidden or the screens
+        // are off; on battery the shown pace is 5 s as for the deck.
+        Assert.Equal(TimeSpan.FromSeconds(2), HostSchedule.PollInterval(HostSchedule.Resting(deckHidden: true, remoteVisible: true), onBattery: false));
+        Assert.Equal(TimeSpan.FromSeconds(5), HostSchedule.PollInterval(HostSchedule.Resting(true, true), onBattery: true));
+        Assert.Equal(TimeSpan.FromSeconds(10), HostSchedule.PollInterval(HostSchedule.Resting(true, false), onBattery: false));
+        Assert.Equal(TimeSpan.FromSeconds(2), HostSchedule.PollInterval(HostSchedule.Resting(false, false), onBattery: false));
+        Assert.Equal("shown", HostSchedule.Pace(HostSchedule.Resting(true, true), false));
+
+        // The window decides with the hub's visibility and follows its changes (a device appears or goes).
+        var window = Repository.Read("src/EmberDeck/MainWindow.Window.cs");
+        Assert.Contains("HostSchedule.Decide(hidden, battery, remoteVisible)", window, StringComparison.Ordinal);
+        Assert.Contains("var remoteVisible = _remoteHub.AnyVisible;", window, StringComparison.Ordinal);
+        var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
+        Assert.Matches(new Regex(@"_remoteHub\.Changed \+= \(\) => Dispatcher\.BeginInvoke\(\(\) => \{ if \(_closed\) return; UpdateDeckVisibility\(\);"), remote);
+    }
+
+    [Fact]
+    public void Panel_plan_is_exactly_the_rule_from_before()
+    {
+        // "panel" and "both": full screen, KeepOnPanel and the taskbar as before (fullscreen && hideTaskbar && !missing).
+        foreach (var usage in new[] { RemoteUsage.Panel, RemoteUsage.Both })
+            foreach (var fullscreen in new[] { false, true })
+                foreach (var hide in new[] { false, true })
+                    foreach (var missing in new[] { false, true })
+                    {
+                        var plan = UsageMode.Window(usage, fullscreen, hide, missing);
+                        Assert.Equal(fullscreen, plan.Fullscreen);
+                        Assert.Equal(fullscreen && !missing, plan.KeepOnPanel);
+                        Assert.Equal(fullscreen && hide && !missing, plan.HideTaskbar);
+                    }
+        // "devices": never full screen, never kept on a panel, never a hidden taskbar.
+        foreach (var fullscreen in new[] { false, true })
+            foreach (var hide in new[] { false, true })
+                Assert.Equal(new WindowPlan(false, false, false), UsageMode.Window(RemoteUsage.Devices, fullscreen, hide, false));
+        Assert.True(UsageMode.PanelFullscreen(RemoteUsage.Panel, true));
+        Assert.False(UsageMode.PanelFullscreen(RemoteUsage.Devices, true));
+    }
+
+    /// <summary>The window as the switches leave it: what MainWindow.ApplyUsage does with each change.</summary>
+    private sealed class Window(bool fullscreenSetting, bool hideTaskbarSetting)
+    {
+        public RemoteUsage Usage { get; private set; } = RemoteUsage.Panel;
+        public bool Fullscreen { get; private set; } = fullscreenSetting;
+        public bool TaskbarHidden { get; private set; } = fullscreenSetting && hideTaskbarSetting;
+        public int Moves { get; private set; }
+
+        public void Switch(RemoteUsage usage)
+        {
+            var change = UsageMode.Switch(Usage, usage, fullscreenSetting);
+            Usage = usage;
+            if (change != WindowChange.None) Moves++;
+            var plan = UsageMode.Window(usage, fullscreenSetting, hideTaskbarSetting, panelMissing: false);
+            if (change == WindowChange.Normal) Fullscreen = false;
+            if (change == WindowChange.Panel) Fullscreen = plan.Fullscreen;
+            TaskbarHidden = plan.HideTaskbar;
+        }
+    }
+
+    [Fact]
+    public void Usage_switch_roundtrip_restores_window_and_taskbar()
+    {
+        // Review Focus 5: panel → devices → both → panel; window, taskbar, server and autostart are right after every step
+        // and the end equals the start.
+        var window = new Window(fullscreenSetting: true, hideTaskbarSetting: true);
+        var start = (window.Fullscreen, window.TaskbarHidden);
+        Assert.Equal((true, true), start);
+
+        window.Switch(RemoteUsage.Devices);
+        Assert.Equal((false, false), (window.Fullscreen, window.TaskbarHidden));
+        Assert.True(UsageMode.ServerWanted(RemoteUsage.Devices, enabled: true));
+        Assert.Equal(StartMode.Hidden, UsageMode.Autostart(RemoteUsage.Devices, startHidden: true, panelPresent: true));
+
+        window.Switch(RemoteUsage.Both);
+        Assert.Equal((true, true), (window.Fullscreen, window.TaskbarHidden));
+        Assert.True(UsageMode.ServerWanted(RemoteUsage.Both, enabled: true));
+        Assert.Equal(StartMode.Window, UsageMode.Autostart(RemoteUsage.Both, startHidden: true, panelPresent: true));
+
+        window.Switch(RemoteUsage.Panel);
+        Assert.Equal(start, (window.Fullscreen, window.TaskbarHidden));
+        Assert.False(UsageMode.ServerWanted(RemoteUsage.Panel, enabled: true));
+        Assert.Equal(StartMode.Exit, UsageMode.Autostart(RemoteUsage.Panel, startHidden: true, panelPresent: false));
+        // Both ↔ panel does not move the window; devices ↔ panel/both does.
+        Assert.Equal(2, window.Moves);
+
+        // A window that is normal anyway (no full-screen setting) is never moved or resized by a switch.
+        var normal = new Window(fullscreenSetting: false, hideTaskbarSetting: true);
+        foreach (var usage in new[] { RemoteUsage.Devices, RemoteUsage.Both, RemoteUsage.Panel, RemoteUsage.Devices })
+        {
+            normal.Switch(usage);
+            Assert.Equal((false, false), (normal.Fullscreen, normal.TaskbarHidden));
+        }
+        Assert.Equal(0, normal.Moves);
+
+        // MainWindow applies exactly these decisions.
+        var main = Repository.ReadMainWindow();
+        Assert.Contains("switch (UsageMode.Switch(before, usage, fullscreen))", main, StringComparison.Ordinal);
+        Assert.Contains("case WindowChange.Normal:", main, StringComparison.Ordinal);
+        Assert.Contains("case WindowChange.Panel:\n                RestoreDisplay();", main.Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.Contains("private bool PanelFullscreen => UsageMode.PanelFullscreen(_usage, ", main, StringComparison.Ordinal);
+        Assert.Contains("if (!PanelFullscreen) { ApplyTaskbar(); return; }", main, StringComparison.Ordinal);   // RestoreDisplay
+        Assert.Contains("|| !PanelFullscreen) return;", main, StringComparison.Ordinal);                     // KeepOnPanel
+        Assert.Contains("TaskbarService.Apply(new WindowInteropHelper(this).Handle, plan.HideTaskbar);", main, StringComparison.Ordinal);
+        Assert.Contains("var fullscreen = UsageMode.PanelFullscreen(_usage, Arg.Flag(args, \"fullscreen\"));", main, StringComparison.Ordinal); // ApplyDisplay
+        // The usage command saves remote.json and the server first, then moves the window.
+        var usageSet = main[main.IndexOf("private async Task<object> RemoteUsageSet", StringComparison.Ordinal)..];
+        Assert.Matches(new Regex(@"await _remote\.ApplyUsage\(usage\);\s+ApplyUsage\(usage\);"), usageSet[..usageSet.IndexOf("\n    }", StringComparison.Ordinal)]);
+    }
+
+    [Fact]
+    public void Autostart_devices_starts_hidden()
+    {
+        Assert.Equal(StartMode.Hidden, UsageMode.Autostart(RemoteUsage.Devices, startHidden: true, panelPresent: false));
+        Assert.Equal(StartMode.Hidden, UsageMode.Autostart(RemoteUsage.Devices, startHidden: true, panelPresent: true));
+        Assert.Equal(StartMode.Window, UsageMode.Autostart(RemoteUsage.Devices, startHidden: false, panelPresent: false));
+        // "both" without its panel like "devices"; with it, the window on the panel.
+        Assert.Equal(StartMode.Hidden, UsageMode.Autostart(RemoteUsage.Both, startHidden: true, panelPresent: false));
+        Assert.Equal(StartMode.Window, UsageMode.Autostart(RemoteUsage.Both, startHidden: false, panelPresent: false));
+        Assert.Equal(StartMode.Window, UsageMode.Autostart(RemoteUsage.Both, startHidden: true, panelPresent: true));
+        // "panel" as before: only with its panel, otherwise closed (whatever StartHidden says).
+        foreach (var hidden in new[] { false, true })
+        {
+            Assert.Equal(StartMode.Window, UsageMode.Autostart(RemoteUsage.Panel, hidden, panelPresent: true));
+            Assert.Equal(StartMode.Exit, UsageMode.Autostart(RemoteUsage.Panel, hidden, panelPresent: false));
+        }
+        // Only "panel" waits 30 s for its panel; "devices" does not look for one.
+        Assert.Equal(30, UsageMode.PanelChecks(RemoteUsage.Panel));
+        Assert.Equal(1, UsageMode.PanelChecks(RemoteUsage.Both));
+        Assert.Equal(0, UsageMode.PanelChecks(RemoteUsage.Devices));
+
+        var app = Repository.Read("src/EmberDeck/App.xaml.cs");
+        Assert.Contains("start = UsageMode.Autostart(remote.Usage, remote.StartHidden, checks == 0 || await PanelPresentAsync(checks));", app, StringComparison.Ordinal);
+        Assert.Contains("if (start == StartMode.Exit) { Shutdown(); return; }", app, StringComparison.Ordinal);
+        Assert.Contains("if (start == StartMode.Hidden) main.ShowHidden(); else main.Show();", app, StringComparison.Ordinal);
+        // Hidden: loaded like any window (interface, updates, server), without activation, taskbar button or a place on a
+        // screen, and hidden as soon as it is loaded – before anything else runs.
+        var window = Repository.Read("src/EmberDeck/MainWindow.Window.cs");
+        var showHidden = window[window.IndexOf("public void ShowHidden()", StringComparison.Ordinal)..];
+        showHidden = showHidden[..showHidden.IndexOf("\n    }", StringComparison.Ordinal)];
+        foreach (var part in new[] { "ShowActivated = false;", "ShowInTaskbar = false;", "Left = SystemParameters.VirtualScreenLeft - Width - 100;", "Show();" })
+            Assert.Contains(part, showHidden, StringComparison.Ordinal);
+        Assert.Contains("Loaded += async (_, _) => { HideAfterHiddenStart(); await InitializeAsync(); };", Repository.Read("src/EmberDeck/MainWindow.xaml.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Tray_has_remote_entries()
+    {
+        Sta(() =>
+        {
+            var calls = new List<string>();
+            using var tray = new TrayService(() => calls.Add("toggle"), () => calls.Add("show"), () => calls.Add("report"), () => calls.Add("quit"),
+                new TrayRemote(on => calls.Add("enabled:" + on), () => calls.Add("pair"), () => calls.Add("devices")), showIcon: false);
+            var items = tray.Menu.Items.Cast<System.Windows.Forms.ToolStripItem>().ToList();
+            var menu = items.OfType<System.Windows.Forms.ToolStripMenuItem>().ToList();
+            System.Windows.Forms.ToolStripMenuItem Item(string de, string en) => menu.Single(i => i.Text == (Loc.English ? en : de));
+            var remote = Item("Handy && Tablet", "Phone && tablet");
+            var pair = Item("Gerät koppeln…", "Pair a device…");
+            var devices = Item("Geräte && Layouts…", "Devices && layouts…");
+            // The order: show, report, separator, the three remote entries, separator, quit.
+            Assert.Equal([Item("EmberDeck anzeigen", "Show EmberDeck"), Item("Problem melden", "Report a problem")], items.Take(2));
+            Assert.Equal([remote, pair, devices], items.Skip(3).Take(3));
+            Assert.Same(Item("EmberDeck beenden", "Quit EmberDeck"), items[^1]);
+
+            // Usage "panel": no remote entries.
+            tray.SetRemote(available: false, enabled: false, connected: 0);
+            Assert.False(remote.Available || pair.Available || devices.Available);
+            Assert.Equal("EmberDeck", tray.Tooltip);
+
+            // With phones and tablets: shown, ticked while on, the tooltip counts the connected devices.
+            tray.SetRemote(available: true, enabled: true, connected: 2);
+            Assert.True(remote.Available && pair.Available && devices.Available);
+            Assert.True(remote.Checked);
+            Assert.Equal(Loc.English ? "EmberDeck · 2 devices connected" : "EmberDeck · 2 Geräte verbunden", tray.Tooltip);
+            tray.SetRemote(available: true, enabled: true, connected: 1);
+            Assert.Equal(Loc.English ? "EmberDeck · 1 device connected" : "EmberDeck · 1 Gerät verbunden", tray.Tooltip);
+
+            // Ticked → off (emergency stop), then the pairing and the device centre.
+            remote.PerformClick();
+            tray.SetRemote(available: true, enabled: false, connected: 0);
+            remote.PerformClick();
+            pair.PerformClick();
+            devices.PerformClick();
+            Assert.Equal(["enabled:False", "enabled:True", "pair", "devices"], calls);
+        });
+
+        // MainWindow wires them: the switch, OpenRemote("pair"|"center"), and the state after every change.
+        var main = Repository.ReadMainWindow();
+        Assert.Contains("new TrayRemote(SetRemoteEnabled, () => OpenRemote(\"pair\"), () => OpenRemote(\"center\"))", main, StringComparison.Ordinal);
+        Assert.Contains("_tray?.SetRemote(_usage != RemoteUsage.Panel, _remote.Config.Enabled, _remoteHub.Count)", main, StringComparison.Ordinal);
+        Assert.Contains("private void SetRemoteEnabled(bool enabled) => _remote.SetEnabled(enabled)", main, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void New_connections_are_announced_without_the_name_in_the_log()
+    {
+        var remote = Repository.Read("src/EmberDeck/MainWindow.Remote.cs");
+        var notice = remote[remote.IndexOf("private void NoticeConnection(string name)", StringComparison.Ordinal)..];
+        notice = notice[..notice.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("_tray.Notify(", notice, StringComparison.Ordinal);
+        Assert.Contains("Log.Info(\"remote\", \"device connected\");", notice, StringComparison.Ordinal);
+        Assert.DoesNotMatch(new Regex(@"Log\.\w+\([^;]*name"), notice);
+        Assert.Contains("_remote.Connected += name => Dispatcher.BeginInvoke(() => NoticeConnection(name));", remote, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Devices_get_bye_before_an_update_and_when_EmberDeck_ends()
+    {
+        var main = Repository.ReadMainWindow();
+        Assert.Contains("{ \"update.install\", async args => await InstallUpdateAsync(Arg.Flag(args, \"automatic\")) }", main, StringComparison.Ordinal);
+        Assert.Contains("await _remote.StopAsync(\"update\");", main, StringComparison.Ordinal);
+        Assert.Contains("_remoteStopping ??= _remote.StopAsync(\"stopped\")", main, StringComparison.Ordinal);
+        // The close starts it (overlapping the flush), the end waits for it before the services go.
+        Assert.Contains("BeginRemoteStop(); // the devices get their bye while the interface saves", main, StringComparison.Ordinal);
+        Assert.Contains("EndRemote(); // every device gets bye \"stopped\" before the services below go", main, StringComparison.Ordinal);
+    }
+
+    private static void Sta(Action body)
+    {
+        Exception? failure = null;
+        var thread = new Thread(() => { try { body(); } catch (Exception ex) { failure = ex; } });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+}

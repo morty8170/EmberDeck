@@ -128,9 +128,12 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["haControls"] = _ha.ControlsSnapshot(_haInterest.Union()) }); });
         };
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { if (!_closed) Patch(new JsonObject { ["update"] = _updates.Snapshot() }); });
-        Loaded += async (_, _) => await InitializeAsync();
+        InitRemote();
+        Loaded += async (_, _) => { HideAfterHiddenStart(); await InitializeAsync(); };
         ShowInTaskbar = TaskbarButton;
-        _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close());
+        _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => ReportFromTrayAsync().Forget("tray-report"), () => Close(),
+            new TrayRemote(SetRemoteEnabled, () => OpenRemote("pair"), () => OpenRemote("center")));
+        UpdateRemoteTray();
         // Installers and Windows Update close apps through the Restart Manager (WM_QUERYENDSESSION /
         // WM_ENDSESSION with ENDSESSION_CLOSEAPP). WPF does not exit on that by itself.
         SourceInitialized += (_, _) =>
@@ -154,6 +157,7 @@ public partial class MainWindow : Window
         SystemEvents.PowerModeChanged += PowerChanged;
         Closed += (_, _) =>
         {
+            EndRemote(); // every device gets bye "stopped" before the services below go
             _closed = true; _timer.Stop(); _placement.Stop(); DisplayPower.Unregister(_displayPower); _spectrum.Dispose(); _audio.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
             _sleep.Dispose(); _batteries.Dispose(); _feeds.Dispose(); _markets.Dispose(); _github.Dispose(); _steam.Dispose(); _spotify.Dispose();
             _oled.Dispose(); RestoreViewBrightness(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
@@ -194,6 +198,7 @@ public partial class MainWindow : Window
         RestoreDisplay(); KeepPlaced(); _started = true; _timer.Start(); _placement.Start(); UpdateDeckVisibility();
         try { await PollAsync(); }
         catch (Exception ex) { Log.Error("startup-poll", ex); }
+        StartRemote();
         ConnectAgentsAsync(true).Forget("agents-connect");
         await StartHomeAssistantAsync();
         // What Windows recorded about that end is read in the background; the hint follows (see NoticeUncleanExitAsync).
