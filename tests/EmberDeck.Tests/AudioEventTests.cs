@@ -68,10 +68,14 @@ public sealed class AudioEventTests
     [Fact]
     public async Task ManyNotificationsInARowBecomeOnePush()
     {
+        // The notifications arrive back to back (no waits between them: on a busy test runner even a 10 ms wait can last
+        // longer than the quiet time and rightly become a second push). Then one push, and no second one afterwards.
         var fired = 0;
         using var debounce = new Debounce(TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(5), () => Interlocked.Increment(ref fired));
-        for (var i = 0; i < 5; i++) { debounce.Poke(); await Task.Delay(10); }
-        await Task.Delay(1000);
+        for (var i = 0; i < 5; i++) debounce.Poke();
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (Volatile.Read(ref fired) == 0 && waited.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(20);
+        await Task.Delay(800);
         Assert.Equal(1, Volatile.Read(ref fired));
     }
 

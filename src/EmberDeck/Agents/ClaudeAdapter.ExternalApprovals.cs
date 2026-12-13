@@ -142,6 +142,10 @@ public sealed partial class ClaudeAdapter
                     }
                 }
                 if (request == null) { await writer.WriteLineAsync(ExternalRejected); return; }
+                // Confirm first, then show the card: the script waits only ~1.5 s for this line, and an answer from the
+                // panel must never be written before it (or at the same time) on the same pipe. Saving the card and
+                // updating the interface happen after the confirmation, so a slow disk cannot make the script give up.
+                await writer.WriteLineAsync(ExternalAccepted);
                 key = _broker.Add("Claude Code", ExternalConnection(id), id, cwd, "PermissionRequest", request, asking ? QuestionChoices(headless: false) : ["accept", "decline"], async response =>
                 {
                     if (Interlocked.Exchange(ref answered, 1) == 1) throw new IOException("Claude wartet nicht mehr auf diese Anfrage.");
@@ -152,7 +156,6 @@ public sealed partial class ClaudeAdapter
                 }, asking ? response => QuestionAccepts(toolInput, response) : null);
                 lock (_gate) _external[key] = (id, retracted);
                 Changed?.Invoke();
-                await writer.WriteLineAsync(ExternalAccepted);
                 using var watch = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 var closed = WaitForCloseAsync(reader, watch.Token);
                 var timeout = Task.Delay(ExternalWindow, watch.Token);

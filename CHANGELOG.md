@@ -6,6 +6,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Claude Code (optional), approvals of external sessions:** an answer given on the panel right after the card
+  appeared could get lost on a busy PC; Claude then asked in its own dialog. EmberDeck now confirms the request to
+  Claude before it shows the card.
+
 ## [0.27.0] - 2026-12-13
 
 ### Added
