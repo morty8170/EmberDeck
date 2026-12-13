@@ -38,6 +38,15 @@ describe("tour card always reachable (0.25.1)", () => {
     expect(placeCard({ x: 100, y: 100, w: 200, h: 50 }, vw, vh, cardW, cardH).top).toBe(162);
     expect(placeCard({ x: 100, y: 600, w: 200, h: 50 }, vw, vh, cardW, cardH).top).toBe(600 - 12 - cardH);
   });
+  it("goes beside a tall target instead of covering it (0.26 tour: the settings' side list)", () => {
+    const side = { x: 32, y: 124, w: 256, h: 580 };
+    const p = placeCard(side, vw, vh, cardW, cardH);
+    expect(p.left).toBe(side.x + side.w + 12);
+    inside(p);
+    // A tall list on the right: the card goes to its left; a target filling the window still takes the card inside.
+    expect(placeCard({ x: 900, y: 124, w: 300, h: 580 }, vw, vh, cardW, cardH).left).toBe(900 - 12 - cardW);
+    expect(placeCard({ x: 0, y: 0, w: vw, h: vh }, vw, vh, cardW, cardH).top).toBe(vh - cardH - 24);
+  });
 });
 
 describe("0.25.1 repeats the 0.25 tour", () => {
@@ -51,7 +60,7 @@ describe("0.25.1 repeats the 0.25 tour", () => {
     expect(hasNewsTour("0.25.2")).toBe(true);
     expect(newsTour(undefined, "0.25.2")!.steps.length).toBe(newsTour(undefined, "0.25.1")!.steps.length);
     expect(newsTour("0.25.1", "0.25.2")).toBeNull();
-    expect(hasNewsTour("0.26.0")).toBe(false); // a new minor version without a tour has none
+    expect(hasNewsTour("0.27.0")).toBe(false); // a new minor version without a tour has none
   });
   it("shows every step once when updating across several versions", () => {
     expect(newsVersions("0.24.0", "0.25.1")).toEqual(["0.25.0", "0.25.1"]);
@@ -59,5 +68,36 @@ describe("0.25.1 repeats the 0.25 tour", () => {
     const titles = steps.map((s) => s.title);
     expect(new Set(titles).size).toBe(titles.length);
     expect(steps.at(-1)!.enter).toBe("settings-help"); // "Später noch einmal" only once, at the end
+  });
+});
+
+describe("the 0.26 tour, offered by the next version (Discord bug thread: 0.26.0 had none)", () => {
+  const titles = (seen: string | undefined, current: string) => newsTour(seen, current)?.steps.map((s) => s.title) ?? [];
+  const tour026 = titles(undefined, "0.26.0");
+  it("is short and points every step at a control, ending with Später noch einmal", () => {
+    const steps = newsTour(undefined, "0.26.0")!.steps;
+    expect(steps.length).toBeGreaterThanOrEqual(6);
+    expect(steps.length).toBeLessThanOrEqual(8);
+    expect(steps.every((s) => s.target?.startsWith("[data-tour="))).toBe(true);
+    expect(steps.at(-1)!.title).toBe("Später noch einmal");
+  });
+  it("comes after an update from 0.26.0 or older to the next patch or minor version", () => {
+    expect(titles("0.26.0", "0.26.1")).toEqual(tour026);
+    expect(titles("0.25.2", "0.26.1")).toEqual(tour026); // 0.26.0 and 0.26.1 share the steps: each shown once
+    expect(titles("0.26.0", "0.27.0")).toEqual(tour026);
+    expect(newsTour("0.26.1", "0.26.2")).toBeNull(); // only once
+  });
+  it("stays in Hilfe & Info for 0.26.x", () => {
+    expect(hasNewsTour("0.26.1")).toBe(true);
+    expect(hasNewsTour("0.26.3")).toBe(true);
+    expect(titles(undefined, "0.26.3")).toEqual(tour026);
+  });
+  it("keeps the closing step once and last after skipped versions, behind the 0.26 removal step", () => {
+    const steps = newsTour("0.24.0", "0.26.1")!.steps;
+    const list = steps.map((s) => s.title);
+    expect(new Set(list).size).toBe(list.length);
+    expect(list.filter((title) => title === "Später noch einmal")).toHaveLength(1);
+    expect(list.at(-1)).toBe("Später noch einmal");
+    expect(list.at(-2)).toBe("EmberDeck vollständig entfernen");
   });
 });

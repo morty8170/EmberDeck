@@ -228,6 +228,13 @@
 .hint-card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .hint-card-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .hint-card-actions > button { min-height: 48px; padding: 0 16px; border-radius: 14px; font-weight: 600; }
+/* What's new closes by itself (HintCard.tsx): a thin line along the bottom edge runs out, never a number. It stands
+   still while the pointer or the focus is on the card (data-paused); with reduced motion it jumps in steps (inline). */
+.hint-timer { position: absolute; left: 20px; right: 20px; bottom: 0; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
+.hint-timer > i { display: block; height: 100%; background: color-mix(in srgb, var(--accent) 75%, transparent); transform-origin: left center; animation: hint-timer linear forwards; }
+.hint-card[data-paused] .hint-timer > i { animation-play-state: paused; }
+.hint-timer.stepped > i { animation: none; }
+@keyframes hint-timer { to { transform: scaleX(0); } }
 
 /* Help & Info */
 .help-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 14px; }

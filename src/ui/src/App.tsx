@@ -162,8 +162,11 @@ export default function App() {
     if (action === "settings-themes") openSettings("themes");
     if (action === "settings-help") { setEditing(false); openSettings("help"); }
     if (action === "settings-integrations") { setEditing(false); openSettings("integrations"); }
+    if (action === "settings-automation") { setEditing(false); openSettings("automation"); }
+    if (action === "settings-layouts") { setEditing(false); openSettings("layouts"); }
     if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
     if (action === "views") setPanel("views");
+    if (action === "mixer") { setEditing(false); setSettingsTab(""); setAudioFrom(null); setPanel("audio"); }
     if (action === "mode-discord" || action === "mode-media") { setPanel(null); setSettingsTab(""); setEditing(false); selectMode(action === "mode-discord" ? "discord" : "media"); }
     if (action === "start") setEditing(false);
   }, [mode, selectMode, openSettings]);

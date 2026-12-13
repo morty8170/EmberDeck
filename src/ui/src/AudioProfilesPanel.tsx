@@ -52,7 +52,7 @@ export function AudioProfilesSection() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const list = profile.settings.audioProfiles ?? [];
-  return <div className="audio-profiles-section">
+  return <div className="audio-profiles-section" data-tour="audio-profiles">
     <h4>{t("Audioprofile")}</h4>
     <div className="audio-profile-chips">
       {list.map((p) => <button key={p.id} className="secondary-button" disabled={!!busy} aria-label={t("Audioprofil {name} anwenden", { name: p.name })}

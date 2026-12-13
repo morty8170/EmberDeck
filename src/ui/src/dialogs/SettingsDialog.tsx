@@ -189,7 +189,7 @@ export function SettingsDialog({
     {searchOpen && <input type="search" value={query} autoFocus aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")}
       onChange={(e) => setQuery(e.target.value)}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); closeSearch(); searchToggle.current?.focus(); } }} />}
-    <button ref={searchToggle} className={`icon-button settings-search-toggle ${searchOpen ? "active" : ""}`} aria-expanded={searchOpen}
+    <button ref={searchToggle} className={`icon-button settings-search-toggle ${searchOpen ? "active" : ""}`} aria-expanded={searchOpen} data-tour="settings-search"
       aria-label={searchOpen ? t("Suche schließen") : t("Einstellungen durchsuchen")} onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}>
       <Search size={21} aria-hidden="true" /></button>
     {/* Hits are ordinary buttons in a list (they open a section, there is nothing to select); the count is announced. */}
@@ -211,7 +211,7 @@ export function SettingsDialog({
       headerExtra={search}
     >
       {compact && !current ? (
-        <div className="settings-overview">
+        <div className="settings-overview" data-tour="settings-groups">
           {quick}
           {groups.map(([name, sections]) => <section key={name} className="settings-group">
             <h3 className="settings-group-title">{name}</h3>
@@ -228,7 +228,7 @@ export function SettingsDialog({
       ) : (
       <>
       <div className={`settings-layout ${compact ? "compact" : ""}`}>
-        {!compact && <div className="settings-side" ref={side}>
+        {!compact && <div className="settings-side" ref={side} data-tour="settings-groups">
           {quick}
           <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
             {groups.map(([name, sections]) => <Fragment key={name}>
@@ -535,10 +535,13 @@ export function SettingsDialog({
               <h3>{t("Dein Profil mitnehmen")}</h3>
               <p className="muted">
                 {t("Enthält Layouts, Darstellung und Shortcuts. Zugangstoken und Home-Assistant-Verbindung bleiben auf diesem PC.")}</p>
+              {/* The target of the tour of 0.26 (newsTour.ts). */}
+              <div data-tour="profile-export">
               <Toggle label={t("Persönliches weglassen")} checked={shareExport} onChange={setShareExport}
                 detail={shareExport
                   ? t("Zum Teilen: ohne Wetterort, Monitor, Tastenkürzel, Programmpfade und Adressen der Shortcuts, Notizen, Checklisten, Bilderordner, Feed-Adressen, Repositories, Favoriten und Home-Assistant-Geräte.")
                   : t("Vollständige Sicherung mit allen persönlichen Werten. Nur für dich selbst, nicht weitergeben.")} />
+              </div>
               <div className="button-row">
                 <button
                   className="secondary-button"

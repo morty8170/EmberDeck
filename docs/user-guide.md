@@ -447,7 +447,13 @@ opens them.
 - Test copies with their own data folder (`--data-dir`) do not update themselves; they show the notice and the link.
 - After an update a **New in EmberDeck** card sums up the version once. When the version adds something or moves a
   menu, **Show what's new** starts a short tour to those places (skipped versions are shown together); versions with
-  fixes only have no tour. **Settings → Help & info → Tour of what's new** repeats it.
+  fixes only have no tour. **Settings → Help & info → Tour of what's new** repeats it. The tour of 0.26 (settings
+  groups and search, own triggers, audio profiles, **Leave out personal data**, Home Assistant over HTTPS (optional),
+  **Remove EmberDeck completely**) is offered by the first update after 0.26.0.
+- The card closes by itself after 25 seconds, as if you had tapped **Close**: the version counts as seen, and the tour
+  stays in **Help & info**. A thin line along the bottom edge of the card shows the time left (with **Reduce motion**
+  it jumps in steps instead of moving). It waits while the pointer or the keyboard focus is on the card and while
+  EmberDeck is hidden.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 
