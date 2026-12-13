@@ -288,9 +288,10 @@ internal static partial class ReportText
     /// anything else), counts as numbers; other keys of the facts never appear.</summary>
     private static IEnumerable<string> RemoteLines(JsonObject facts, Words w)
     {
-        if (At(facts, "remote") is not JsonObject remote)
+        // No section at all, or only why it could not be read (RemoteDiagnostics.Collect: "error:<Type>").
+        if (At(facts, "remote") is not JsonObject remote || At(remote, "unavailable") is not null)
         {
-            yield return $"{w.T("Handy & Tablet", "Phone & tablet")}: {w.Missing("remote")}";
+            yield return $"{w.T("Handy & Tablet", "Phone & tablet")}: {w.Missing(Str(At(facts, "remote", "unavailable")) ?? "remote")}";
             yield break;
         }
         static string Word(JsonNode? node, IEnumerable<string> known) => Str(node) is not { } text ? "-" : text == "other" || known.Contains(text) ? text : "?";

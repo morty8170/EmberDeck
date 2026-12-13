@@ -53,7 +53,7 @@ public sealed class RemoteLoopbackTestTests
     public void The_host_uses_the_switch_only_inside_debug_blocks()
     {
         var window = Repository.ReadMainWindow();
-        var release = System.Text.RegularExpressions.Regex.Replace(window, @"(?s)#if DEBUG\b.*?(?=#else\b|#endif\b)", "");
+        var release = System.Text.RegularExpressions.Regex.Replace(window, @"(?s)#if DEBUG\b.*?(?=#else\b|#elif\b|#endif\b)", "");
         Assert.Contains("RemoteLoopbackTest.Port(_args, AppPaths.Isolated)", window);
         Assert.DoesNotContain("RemoteLoopbackTest", release);
         Assert.DoesNotContain("_remoteLoopbackTest", release);

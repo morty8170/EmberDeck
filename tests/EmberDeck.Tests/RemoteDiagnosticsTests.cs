@@ -123,6 +123,29 @@ public sealed class RemoteDiagnosticsTests
     }
 
     [Fact]
+    public async Task A_status_that_cannot_be_read_leaves_only_that_section_not_available()
+    {
+        // Whatever reading the status throws (a locked device list, an adapter that went away, a bug): the section says so
+        // by the type, nothing of the exception's text, and the rest of the report is written as usual.
+        foreach (var failure in new Exception[] { new InvalidOperationException(DeviceName), new IOException(Lan), new NullReferenceException(), new System.ComponentModel.Win32Exception(5) })
+        {
+            var facts = RemoteDiagnostics.Collect(() => throw failure, Profile());
+            Assert.Equal("error:" + failure.GetType().Name, Assert.Single(facts).Value!.GetValue<string>());
+            NoCanary(facts.ToJsonString());
+        }
+        Assert.Throws<OutOfMemoryException>(() => RemoteDiagnostics.Collect(() => throw new OutOfMemoryException(), null));
+        Assert.Equal("both", RemoteDiagnostics.Collect(Status, Profile())["usage"]!.GetValue<string>());
+
+        var report = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(RemoteDiagnostics.Collect(() => throw new IOException(Lan), null)));
+        NoCanary(report.Text);
+        Assert.Contains("Handy & Tablet: nicht ermittelbar: error:IOException", report.Text, StringComparison.Ordinal);
+        Assert.Contains("== Technische Details ==", report.Text, StringComparison.Ordinal);
+        Assert.Contains("WebView2: 131.0.2903.112", report.Text, StringComparison.Ordinal);
+        // The host reads the section through Collect, never with a catch of its own that could let a failure through.
+        Assert.Contains("RemoteDiagnostics.Collect(RemoteStatusNow, profile)", Repository.Read("src/EmberDeck/MainWindow.Report.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_unknown_reason_or_state_is_reported_as_other()
     {
         var status = Status() with { Reason = "something " + Lan, Firewall = Adapter, Category = DeviceName, Usage = Serial, Listening = false, Usb = null };

@@ -47,10 +47,11 @@ if ($Remote) {
     $failed = $false
     try {
         if (!$SkipBuild) { Build-Hosts }
-        # Two free ports on 127.0.0.1: the panel's DevTools and the phone page's server.
-        $free = { $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $listener.Start(); try { $listener.LocalEndpoint.Port } finally { $listener.Stop() } }
-        $cdpPort = & $free
-        $phonePort = & $free
+        # Two free ports on 127.0.0.1: the panel's DevTools and the phone page's server. Both listeners stay open until
+        # both ports are known, so Windows cannot hand out the same port twice.
+        $listeners = @(1, 2 | ForEach-Object { $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start(); $l })
+        try { $cdpPort, $phonePort = $listeners | ForEach-Object { $_.LocalEndpoint.Port } }
+        finally { $listeners | ForEach-Object { $_.Stop() } }
         $remoteProcess = Start-Process -FilePath $hostPath -ArgumentList "--inspect-ui=$cdpPort", "`"--data-dir=$remoteData`"", '--no-agents', "--remote-loopback-test=$phonePort" -WindowStyle Hidden -PassThru
         if (!(Wait-DevTools $cdpPort)) { throw 'EmberDeck diagnostic WebView did not become ready.' }
         $env:EMBERDECK_E2E_REMOTE_CDP = "$cdpPort"

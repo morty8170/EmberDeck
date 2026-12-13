@@ -75,7 +75,7 @@ try {
     $js = Get-ChildItem (Join-Path $pub 'wwwroot/assets') -Filter *.js
     foreach ($j in $js) { if ((Get-Content $j.FullName -Raw) -match 'sourceMappingURL') { $problems.Add("Source-Map-Verweis im UI-Bundle: $($j.Name)") } }
 
-    # 1b. CPU sensor service: own allowlist, same rules.
+    # 1c. CPU sensor service: own allowlist, same rules.
     if ($CpuPublish) {
         $cpu = (Resolve-Path $CpuPublish).Path
         $cpuAllowed = '^[^/]+\.dll$', '^EmberDeck\.CpuSensor\.(exe|deps\.json|runtimeconfig\.json)$', '^createdump\.exe$', '^[a-z]{2}(-[A-Za-z]{2,4})?/[^/]+\.resources\.dll$', '^amd64/(KernelTraceControl|msdia140)\.dll$'

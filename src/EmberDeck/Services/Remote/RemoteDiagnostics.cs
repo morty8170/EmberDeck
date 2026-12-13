@@ -25,6 +25,21 @@ public static class RemoteDiagnostics
     /// listener, both or none.</summary>
     internal static readonly HashSet<string> BindKinds = ["none", "lan", "loopback", "lan+loopback"];
 
+    /// <summary>The section from the current status; when the status cannot be read (any failure but running out of
+    /// memory), only why: <c>{ "unavailable": "error:&lt;Type&gt;" }</c>, so the rest of the report is still written. The
+    /// failure is logged by its type.</summary>
+    public static JsonObject Collect(Func<RemoteStatus> status, JsonNode? profile)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        try { return From(status(), profile); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.Warn("report-remote", ex);
+            var type = ex.GetType().Name;
+            return new JsonObject { ["unavailable"] = "error:" + (type.Length <= 80 && type.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? type : "other") };
+        }
+    }
+
     public static JsonObject From(RemoteStatus status, JsonNode? profile)
     {
         ArgumentNullException.ThrowIfNull(status);

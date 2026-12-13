@@ -66,10 +66,9 @@ public partial class MainWindow
             try { environment = Browser.CoreWebView2?.Environment; }
             catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or System.Runtime.InteropServices.COMException) { /* no browser (closing, failed start): the measurement covers the host only */ }
             var app = AppInfo.Describe(false, redactPaths: true);
-            // "Handy & Tablet" as states and counts (RemoteDiagnostics); the device list may be unreadable for a moment.
-            JsonObject? remote = null;
-            try { remote = Services.Remote.RemoteDiagnostics.From(RemoteStatusNow(), profile); }
-            catch (InvalidOperationException ex) { Log.Warn("report-remote", ex); }
+            // "Handy & Tablet" as states and counts (RemoteDiagnostics); a status that cannot be read (the device list
+            // locked for a moment, any other failure) becomes "nicht ermittelbar" in that section only.
+            var remote = Services.Remote.RemoteDiagnostics.Collect(RemoteStatusNow, profile);
             var sources = new ReportSources
             {
                 Base = (log, since) => DiagnosticReport.Build(snapshot, profile, log, app, logSince: since, remote: remote),

@@ -171,13 +171,15 @@ for (const target of targets) test.describe(target.name, () => {
   test("the media widget shows the PC's live media state", async () => {
     const media = phone.locator('.grid-stack-item[gs-id="e2e-media"]');
     await expect(media.locator(".remote-placeholder")).toHaveCount(0);
-    const pc = (await native<{ snapshot: { media?: { available?: boolean; title?: string } } }>("init")).snapshot.media;
-    if (pc?.available) {
-      await expect(media.locator(".media-player")).toBeVisible({ timeout: 10_000 });
-      // Compared, not printed: the title is the person's music.
-      const shown = await media.locator(".media-title strong").getAttribute("title");
-      expect(shown === (pc.title ?? "") || shown === null).toBe(true);
-    } else await expect(media.locator(".media-rest").getByText("Keine Wiedergabe")).toBeVisible({ timeout: 10_000 });
+    // The PC's state and the device's widget are read together until they agree (a track may change in between).
+    // Compared, never printed: the title is the person's music. A missing title on either side is a failure.
+    const pcMedia = async () => (await native<{ snapshot: { media?: { available?: boolean; title?: string } } }>("init")).snapshot.media;
+    await expect.poll(async () => {
+      const pc = await pcMedia();
+      if (!pc?.available) return await media.locator(".media-rest").getByText("Keine Wiedergabe").isVisible();
+      const shown = await media.locator(".media-player .media-title strong").getAttribute("title", { timeout: 1_000 }).catch(() => null);
+      return typeof pc.title === "string" && shown !== null && shown === pc.title;
+    }, { timeout: 15_000, message: "the device shows the PC's media state" }).toBe(true);
   });
 
   test("a control command is refused for Nur ansehen and works for Bedienen", async () => {

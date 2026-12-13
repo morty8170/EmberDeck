@@ -413,17 +413,22 @@ public sealed class RemoteHubTests : IDisposable
     [Fact]
     public async Task A_bye_that_went_out_closes_the_socket_without_waiting_for_the_grace()
     {
-        // The socket's close comes right after the bye, while the grace (RemoteSession.CloseGrace) still runs: the send's
-        // token is not cancelled yet when the close is called. Before, the pump waited the whole grace with an empty queue.
-        CancellationToken sendToken = default;
-        bool? graceOver = null;
+        // The socket's close follows the bye in the same step of the session's pump: the bye's send finishes at once and
+        // nothing is awaited before the close. Both moments are taken inside that one step, so the gap between them does
+        // not depend on the thread pool (a busy pool only delays when the step starts); only Windows pausing that one
+        // thread for a quarter of a second could stretch it. Before, the pump waited with an empty queue until the grace
+        // (RemoteSession.CloseGrace, 500 ms after the revoke) ran out, so the close came about half a second later.
+        long byeSentAt = 0, closedAt = 0;
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var session = new RemoteSession("sessionG", Device(), (_, cancel) => { sendToken = cancel; return Task.CompletedTask; },
-            _ => { graceOver = sendToken.IsCancellationRequested; closed.TrySetResult(); return Task.CompletedTask; });
+        var session = new RemoteSession("sessionG", Device(),
+            (frame, _) => { if (frame.Contains("\"bye\"", StringComparison.Ordinal)) byeSentAt = Stopwatch.GetTimestamp(); return Task.CompletedTask; },
+            _ => { closedAt = Stopwatch.GetTimestamp(); closed.TrySetResult(); return Task.CompletedTask; });
         _hub.Add(session);
         _hub.Revoke("dev-AAAAAAAAAAAAAAAAAAAA");
         await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.False(graceOver);
+        Assert.NotEqual(0, byeSentAt);
+        var gap = Stopwatch.GetElapsedTime(byeSentAt, closedAt);
+        Assert.True(gap < RemoteSession.CloseGrace / 2, $"the close came {gap} after the bye");
         Assert.Equal(RemoteCloseCodes.Revoked, await session.Closed.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 
