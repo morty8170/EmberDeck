@@ -4,7 +4,7 @@
 // (or is listed below with its reason). Read from the sources, like the language checks, so a renamed or removed
 // command on one side fails here instead of in the running app. `call`/`run` take only names of the map, so together
 // with the compiler a misspelt command cannot reach the host.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mainWindowSource } from "./test/hostSource";
@@ -23,6 +23,11 @@ function mapEntries(source: string, type: string): { names: string[]; strays: st
   const names = lines.flatMap((line) => /^ {2}"([A-Za-z][\w.]*)":/.exec(line)?.[1] ?? []);
   const strays = lines.filter((line) => !/^ {2}("[A-Za-z][\w.]*":|\/\/|\/\*\*|\};?\s*$)/.test(line));
   return { names, strays };
+}
+/** The names of `export interface RemoteEvents { … }` in commands.ts (one line or several). */
+function remoteEventNames(source: string): string[] {
+  const body = /export interface RemoteEvents \{([^}]*)\}/.exec(source)?.[1] ?? "";
+  return [...body.matchAll(/(?:^|[\s;{])"?([A-Za-z][\w.]*)"?\??:/g)].map((m) => m[1]);
 }
 /** What differs between the host's list and the map: names only on one side, and names given twice on either. */
 function compareLists(host: string[], map: string[]) {
@@ -135,6 +140,25 @@ describe("bridge commands between interface and host", () => {
     const unheard = mapEntries(commandsFile, "Events").names.filter((name) => !heard(name) && !(name in eventsWithoutListener));
     expect(unheard).toEqual([]);
     expect(Object.keys(eventsWithoutListener).filter(heard)).toEqual([]);
+  });
+
+  it("keeps the device-only events (commands.ts: RemoteEvents) apart from the host's own events", () => {
+    // Sent to phones and tablets by the remote sessions and by the panel to its preview frame, never by MainWindow's Emit.
+    const remote = remoteEventNames(commandsFile);
+    expect(remote).toContain("profile");
+    const events = mapEntries(commandsFile, "Events").names;
+    expect(remote.filter((name) => events.includes(name))).toEqual([]);
+    const emitted = new Set([...hostFile.matchAll(/\bEmit\("([A-Za-z]+)"/g)].map((m) => m[1]));
+    expect(remote.filter((name) => emitted.has(name))).toEqual([]);
+    const preview = readFileSync(join(__dirname, "preview/previewHost.ts"), "utf8");
+    expect(remote.filter((name) => !preview.includes(`event: "${name}"`))).toEqual([]);
+  });
+
+  const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
+  const sessionFiles = ["RemoteSession.cs", "RemoteHub.cs"].map((file) => join(remoteDir, file));
+  it.skipIf(!sessionFiles.some(existsSync))("has the remote sessions send every device-only event (skipped while RemoteSession.cs/RemoteHub.cs are not in the tree)", () => {
+    const source = sessionFiles.filter(existsSync).map((file) => readFileSync(file, "utf8")).join("\n");
+    expect(remoteEventNames(commandsFile).filter((name) => !source.includes(`"${name}"`))).toEqual([]);
   });
 
   it("notices a missing, an extra and a doubled entry (the comparison itself)", () => {

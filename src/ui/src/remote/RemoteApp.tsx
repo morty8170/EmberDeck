@@ -1,0 +1,118 @@
+// The phone and tablet interface (remote.html, decision E13): pairing until the device holds a key, then the PC's
+// dashboard (App in the role "remote", or "preview" in the device center's frame) with the screens around it – the
+// connection state, standby and screen saver, "Identifizieren" and the device sheet (long press on the rim, or the
+// "Dieses Gerät" button for keyboard and screen reader). Standby covers everything, the connection cards included, and
+// runs on a phone from the start, also while the PC is away (with the last known settings of its layout).
+import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from "react";
+import { createRoot } from "react-dom/client";
+import App from "../App";
+import { DeckProvider, useDeckStatus, useProfile } from "../DeckContext";
+import { shownDeviceLayout } from "../deviceLayouts";
+import { RootBoundary } from "../ErrorBoundary";
+import { t } from "../i18n";
+import { onRim, safeAreaInsets } from "../shell/useSwipes";
+import { WidgetGateContext } from "../widgetContext";
+import "../styles/index";
+import "./remote.css";
+import { ConnectionState } from "./ConnectionState";
+import { currentDevice, viewportForm, type DeviceInfo } from "./device";
+import { DeviceSheet } from "./DeviceSheet";
+import { IdentifyOverlay } from "./IdentifyOverlay";
+import { useWakeLock } from "./KeepAwakeHelp";
+import { PairScreen } from "./PairScreen";
+import type { RemoteLink } from "./remoteLink";
+import { RemoteGate } from "./RemoteWidgets";
+import { Standby, type StandbySettings } from "./Standby";
+import { RemoteLinkContext, useLinkState } from "./useLink";
+
+/** Mounts the interface (remoteMain.tsx, after the transport is chosen). */
+export function startRemote(container: HTMLElement, link: RemoteLink, pairSecret: string | null) {
+  // StrictMode acts in the dev build only (as main.tsx); render errors are caught by the boundaries and logged.
+  createRoot(container).render(<StrictMode><RootBoundary><RemoteApp link={link} pairSecret={pairSecret} /></RootBoundary></StrictMode>);
+}
+
+export function RemoteApp({ link, pairSecret, device = currentDevice() }: { link: RemoteLink; pairSecret: string | null; device?: DeviceInfo }) {
+  const state = useSyncExternalStore(link.subscribe, link.get);
+  // The QR secret is single-use: dropped as soon as it went to the PC (a later pairing screen offers only the code).
+  const [qr, setQr] = useState(pairSecret);
+  return <RemoteLinkContext.Provider value={link}>
+    {state.role === "remote" && !state.paired
+      ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} />
+      : <DeckProvider><RemoteDashboard link={link} device={device} /></DeckProvider>}
+  </RemoteLinkContext.Provider>;
+}
+
+const HOLD_MS = 600;
+/** A long press on the rim of the screen (inside the safe area) opens the device sheet; the tap that ends it does not
+ * reach the widget underneath. Normal taps and swipes are untouched. */
+function useRimHold(onHold: () => void) {
+  const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
+  const cancel = () => { if (hold.current) window.clearTimeout(hold.current.timer); hold.current = hold.current?.fired ? hold.current : null; };
+  return {
+    onPointerDownCapture: (event: PointerEvent) => {
+      if (hold.current) window.clearTimeout(hold.current.timer);
+      hold.current = null;
+      if (!onRim(event.clientX, event.clientY, window.innerWidth, window.innerHeight, safeAreaInsets())) return;
+      const state = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
+      state.timer = window.setTimeout(() => { state.fired = true; onHold(); }, HOLD_MS);
+      hold.current = state;
+    },
+    onPointerMoveCapture: (event: PointerEvent) => {
+      const h = hold.current;
+      if (h && !h.fired && Math.hypot(event.clientX - h.x, event.clientY - h.y) > 12) { window.clearTimeout(h.timer); hold.current = null; }
+    },
+    onPointerUpCapture: cancel,
+    onPointerCancelCapture: cancel,
+    onClickCapture: (event: MouseEvent) => { if (hold.current?.fired) { event.preventDefault(); event.stopPropagation(); hold.current = null; } },
+    onContextMenu: (event: MouseEvent) => { if (hold.current) event.preventDefault(); },
+  };
+}
+
+const standbyKey = () => { try { return `emberdeck.remote.standby.${location.origin}`; } catch { return "emberdeck.remote.standby."; } };
+/** The standby settings of the device's layout; while the profile is not there (the PC asleep at start) the ones it had
+ * last time on this device, so a phone at night does not stay bright and still. */
+function useStandbySettings(ready: boolean, current: StandbySettings | undefined): StandbySettings | undefined {
+  const [stored] = useState<StandbySettings | undefined>(() => {
+    try { const v = JSON.parse(localStorage.getItem(standbyKey()) ?? "null") as StandbySettings | null; return v && typeof v === "object" ? v : undefined; }
+    catch { return undefined; }
+  });
+  const text = ready ? JSON.stringify(current ?? null) : null;
+  useEffect(() => {
+    if (text === null) return;
+    try { if (text === "null") localStorage.removeItem(standbyKey()); else localStorage.setItem(standbyKey(), text); }
+    catch { /* storage unavailable: the defaults apply until the PC answers */ }
+  }, [text]);
+  return ready ? current : stored;
+}
+
+function RemoteDashboard({ link, device }: { link: RemoteLink; device: DeviceInfo }) {
+  const state = useLinkState();
+  const profile = useProfile();
+  const { ready } = useDeckStatus();
+  const phone = state?.role === "remote";
+  const layout = shownDeviceLayout(profile, viewportForm(window.innerWidth, window.innerHeight));
+  const standby = useStandbySettings(ready, layout.standby);
+  const wake = useWakeLock();
+  const [sheet, setSheet] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const openSheet = useCallback(() => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSheet(true);
+  }, []);
+  const closeSheet = useCallback(() => { setSheet(false); opener.current?.focus?.({ preventScroll: true }); }, []);
+  const hold = useRimHold(openSheet);
+  // A link that was there and is being checked or rebuilt: the data shown is old (ConnectionState says "Verbinde …").
+  const stale = phone && !!state?.everOpen && state.state !== "open";
+  return <WidgetGateContext.Provider value={RemoteGate}>
+    {/* No screen saver in the preview: the device center shows it live. */}
+    <Standby settings={standby} enabled={phone}>
+      {phone && <button className="remote-sheet-open" onClick={openSheet}>{t("Dieses Gerät")}</button>}
+      <div className="remote-hold" data-stale={stale || undefined} {...hold}>
+        <App sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
+          onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
+      </div>
+      {phone && <ConnectionState />}
+    </Standby>
+    {phone && <IdentifyOverlay />}
+  </WidgetGateContext.Provider>;
+}

@@ -190,14 +190,20 @@ describe("socket transport", () => {
     signIn(s);
     comeBack();
     expect(s.sent.filter((f) => f.t === "ping")).toHaveLength(1);
+    // Until the PC answers the link counts as "connecting": the page marks its data as old at once.
+    expect(states.at(-1)).toBe("connecting");
     s.serverSend({ t: "pong" });
+    expect(states.at(-1)).toBe("open");
     vi.advanceTimersByTime(3000);
     expect(s.closed).toBe(false);
     comeBack();
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(2999);
+    expect(s.closed).toBe(false);
+    vi.advanceTimersByTime(1);
     expect(s.closed).toBe(true);
-    expect(states.at(-1)).toBe("closed");
-    vi.advanceTimersByTime(1000);
+    expect(states).toContain("closed");
+    // A dead link after the lock screen is replaced at once, not after the backoff (1 s here).
+    vi.advanceTimersByTime(1);
     expect(FakeSocket.all).toHaveLength(2);
     t.close();
   });

@@ -3,7 +3,10 @@ import { timeoutFor } from "./layoutRules";
 import { messageTooLarge } from "./sizeLimits";
 import { handleHostMessage, type Listener, type Pending } from "./bridgeCore";
 import { getTransport, newId, type HostTransport, type TransportState } from "./transport";
-import type { Command, CommandArgs, CommandResult, EventName, Events, Exact, OptionalArgsCommand, ResultOf } from "./commands";
+import type { Command, CommandArgs, CommandResult, Events, Exact, OptionalArgsCommand, RemoteEvents, ResultOf } from "./commands";
+
+/** Every event a page can get: the host's (Events) and, on a phone, tablet or the preview, the device-only ones. */
+type AnyEvents = Events & RemoteEvents;
 
 const pending = new Map<string, Pending>();
 const listeners = new Map<string, Set<Listener>>();
@@ -99,8 +102,8 @@ export function call(
     transport.send({ id, method, args });
   });
 }
-/** Listens to a host event (commands.ts: Events); returns the function that stops listening. */
-export function subscribe<E extends EventName>(name: E, listener: (value: Events[E]) => void) {
+/** Listens to a host event (commands.ts: Events, RemoteEvents); returns the function that stops listening. */
+export function subscribe<E extends keyof AnyEvents>(name: E, listener: (value: AnyEvents[E]) => void) {
   bind();
   const set = listeners.get(name) ?? new Set();
   set.add(listener as (value: never) => void);

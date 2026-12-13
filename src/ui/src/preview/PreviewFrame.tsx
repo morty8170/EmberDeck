@@ -9,6 +9,7 @@ import type { Command } from "../commands";
 import { useDeckStatus, useProfile, useSnapshotStore } from "../DeckContext";
 import { useElementSize } from "../featureHooks";
 import { t } from "../i18n";
+import { PREVIEW_MARKER } from "../remote/pageRole";
 import type { Profile } from "../types";
 import { fitScale, oriented, type DeviceSize, type PreviewOrientation } from "./deviceSizes";
 import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewHost, type PreviewScope } from "./previewHost";
@@ -64,7 +65,8 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, editable = f
         {...(editable ? {} : { role: "img", "aria-label": label })}>
         {/* Same origin as the panel (its data comes by postMessage); the sandbox still keeps it from navigating the
             panel, opening windows, sending forms or showing dialogs. */}
-        <iframe ref={frame} src={PREVIEW_SRC} title={label} sandbox="allow-scripts allow-same-origin"
+        {/* The marker tells the page it is this preview (remote/pageRole.ts): any other frame at this address stays empty. */}
+        <iframe ref={frame} src={PREVIEW_SRC} title={label} sandbox="allow-scripts allow-same-origin" {...{ [PREVIEW_MARKER]: "" }}
           inert={!editable} tabIndex={editable ? undefined : -1}
           style={{ width: shown.width, height: shown.height, transform: `scale(${scale})` }} />
       </div>

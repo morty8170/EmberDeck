@@ -105,17 +105,21 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     retryTimer = setTimeout(connect, immediate ? 0 : backoff(attempt++));
   };
 
-  /** The link is gone or not trusted any more, whatever the socket still says: detach it and handle it as closed. */
-  function dropLink() {
+  /** The link is gone or not trusted any more, whatever the socket still says: detach it and handle it as closed
+   * (`immediate`: try again at once instead of after the backoff). */
+  function dropLink(immediate = false) {
     const s = ws;
     ws = null;
     try { s?.close(1000); } catch { /* already closed */ }
-    onClose(1006);
+    onClose(1006, immediate);
   }
+  /** Back in front with a link that says it is open (a lock screen may have killed it): "connecting" until the PC
+   * answers, so the page marks its data as old at once; a silent link is replaced right away, not after a backoff. */
   const probe = () => {
+    setState("connecting");
     sendFrame({ t: "ping" });
     clearTimeout(pongTimer);
-    pongTimer = setTimeout(dropLink, PROBE_WAIT_MS);
+    pongTimer = setTimeout(() => dropLink(true), PROBE_WAIT_MS);
   };
 
   /** A key or secret that cannot be used is the same as no pairing: stop and tell the page. */
@@ -153,7 +157,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       case "ready": return onReady(f);
       case "pairWait": return onPairWait(f);
       case "paired": return onPaired(f);
-      case "pong": clearTimeout(pongTimer); return;
+      case "pong": clearTimeout(pongTimer); if (open) setState("open"); return;
       case "identify":
       case "bye": options.onControl?.(f as { t: string }); return; // a bye is followed by the close with its own code
       case undefined:
@@ -222,7 +226,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
     }
   }
 
-  function onClose(code: number) {
+  function onClose(code: number, immediate = false) {
     clearLinkTimers();
     open = false; Ks = null; ws = null; outbox = [];
     if (stopped) return;
@@ -233,7 +237,7 @@ export function socketTransport(url: string, initial: SocketCredentials, options
       options.onUnpaired?.();
       return;
     }
-    scheduleRetry();
+    scheduleRetry(immediate);
   }
 
   /** The page came back to the front (iOS lock screen, app switch): do not wait out a backoff or a dead link. */

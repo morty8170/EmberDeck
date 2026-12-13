@@ -1,0 +1,118 @@
+// DeckContext on a phone, a tablet or in the preview (role "remote"/"preview"): never the browser preview with a profile
+// from local storage, the profile only from the host (init and the "profile" event, taken as received), no autosave and
+// no save on closing, and the state again after a reconnect. The bridge is a fake; data is invented.
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { InitResult } from "../commands";
+import type { Profile } from "../types";
+
+const host = vi.hoisted(() => ({
+  ready: true,
+  calls: [] as { method: string; args: unknown }[],
+  answer: null as null | ((method: string) => Promise<unknown>),
+  listeners: new Map<string, Set<(value: unknown) => void>>(),
+  reinit: new Set<(init: unknown) => void>(),
+}));
+vi.mock("../bridge", () => ({
+  nativeAvailable: () => host.ready,
+  call: (method: string, args?: unknown) => { host.calls.push({ method, args }); return host.answer ? host.answer(method) : Promise.reject(new Error("no host")); },
+  subscribe: (name: string, listener: (value: unknown) => void) => {
+    const set = host.listeners.get(name) ?? new Set();
+    set.add(listener); host.listeners.set(name, set);
+    return () => { set.delete(listener); };
+  },
+  onReconnectInit: (listener: (init: unknown) => void) => { host.reinit.add(listener); return () => { host.reinit.delete(listener); }; },
+  setListenerErrorHandler: () => undefined,
+}));
+
+import { DeckProvider, useDeckActions, useDeckStatus, useProfile, useSnapshot } from "../DeckContext";
+import { setTransport } from "../transport";
+import { defaultProfile } from "../profile";
+import { cleanup, render, settle } from "../test/dom";
+
+const emit = (name: string, value: unknown) => act(() => { for (const l of host.listeners.get(name) ?? []) l(value); });
+const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+
+/** A projected profile as the host sends it: the gaming view left out, a settings key missing. */
+function projected(name = "Vom PC"): Profile {
+  const p = defaultProfile();
+  p.layouts.standard[0].name = name;
+  delete (p.layouts as Partial<Profile["layouts"]>).gaming;
+  delete (p.settings as Partial<Profile["settings"]>).hotkeys;
+  return p;
+}
+function initResult(profile: unknown): InitResult {
+  return { profile: profile as InitResult["profile"], snapshot: { codex: { status: "Bereit", sessionCount: 2, activeCount: 1, waitingCount: 1 } } as unknown as InitResult["snapshot"],
+    requests: [], notifications: [], version: "9.9.9", app: null as unknown as InitResult["app"], profileError: null, profileRecovered: null };
+}
+
+let seen: { ready: boolean; page: string; gaming: boolean; codex: unknown; update?: ReturnType<typeof useDeckActions>["update"]; replace?: ReturnType<typeof useDeckActions>["replace"] } = { ready: false, page: "", gaming: false, codex: null };
+function Probe() {
+  const { ready } = useDeckStatus();
+  const profile = useProfile();
+  const { update, replace } = useDeckActions();
+  const codex = useSnapshot((s) => s.codex);
+  seen = { ready, page: profile.layouts.standard[0]?.name ?? "", gaming: "gaming" in profile.layouts, codex, update, replace };
+  return null;
+}
+
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return { getItem: (k) => data.get(k) ?? null, setItem: vi.fn((k: string, v: string) => { data.set(k, v); }), removeItem: (k) => { data.delete(k); }, clear: () => data.clear(), key: () => null, get length() { return data.size; } };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  host.ready = true; host.calls = []; host.answer = null; host.listeners.clear(); host.reinit.clear();
+  vi.stubGlobal("localStorage", memoryStorage());
+  setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => host.ready, onState: () => () => undefined }, "remote");
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("DeckContext on a device", () => {
+  it("remote role never enters browser preview", async () => {
+    host.ready = false; // no key yet, or the PC is not there
+    const saved = defaultProfile(); saved.layouts.standard[0].name = "Aus dem Browser";
+    localStorage.setItem("emberdeck-preview-profile", JSON.stringify(saved));
+    (localStorage.setItem as ReturnType<typeof vi.fn>).mockClear();
+    await render(<DeckProvider><Probe /></DeckProvider>);
+    await later(30_000);
+    expect(seen.ready).toBe(false);
+    expect(seen.page).not.toBe("Aus dem Browser");
+    expect(localStorage.setItem).not.toHaveBeenCalledWith("emberdeck-preview-profile", expect.anything());
+    // It keeps asking the PC instead.
+    expect(host.calls.filter((c) => c.method === "init").length).toBeGreaterThan(1);
+  });
+
+  it("takes the profile from init and the profile event as received, and never saves it", async () => {
+    host.answer = async (method) => { if (method === "init") return initResult(projected()); throw new Error(method); };
+    await render(<DeckProvider><Probe /></DeckProvider>);
+    await settle();
+    expect(seen).toMatchObject({ ready: true, page: "Vom PC", gaming: false });
+    // The agents' counts survive the state check.
+    expect(seen.codex).toMatchObject({ status: "Bereit", activeCount: 1, waitingCount: 1, sessions: [] });
+    await emit("profile", projected("Neu vom PC"));
+    expect(seen.page).toBe("Neu vom PC");
+    // Not even a valid change is applied or saved: a device never edits.
+    act(() => seen.update!((p) => { p.layouts.standard[0].name = "Am Handy geändert"; }));
+    expect(seen.replace!(defaultProfile())).toBe(false);
+    await later(5_000);
+    expect(seen.page).toBe("Neu vom PC");
+    // Only init (twice under StrictMode, which mounts effects twice), never profile.save.
+    expect(host.calls.filter((c) => c.method !== "init")).toEqual([]);
+    expect(host.listeners.get("flush")?.size ?? 0).toBe(0);
+  });
+
+  it("ignores a profile it cannot draw and applies the init after a reconnect", async () => {
+    host.answer = async () => initResult(projected());
+    await render(<DeckProvider><Probe /></DeckProvider>);
+    await settle();
+    await emit("profile", { layouts: "broken" });
+    expect(seen.page).toBe("Vom PC");
+    // The host's event carries the profile with the id of its layout (RemoteSession, the preview).
+    await emit("profile", { profile: projected("Mit Layout-Kennung"), layout: null });
+    expect(seen.page).toBe("Mit Layout-Kennung");
+    await act(async () => { for (const l of host.reinit) l(initResult(projected("Nach dem Aufwachen"))); });
+    expect(seen.page).toBe("Nach dem Aufwachen");
+  });
+});
