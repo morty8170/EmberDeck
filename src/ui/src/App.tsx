@@ -18,6 +18,7 @@ import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
 import {MediaIsland} from "./NowPlaying";
 import { lazyPart } from "./lazyPart";
+import { notOnPhone } from "./notOnPhone";
 import {Tour} from "./onboarding/Tour";
 import {firstTour, type TourAction} from "./onboarding/tourChapters";
 import {newsTour} from "./onboarding/newsTour";
@@ -56,6 +57,7 @@ import { useSetupRerun, useTour } from "./shell/useTour";
 import { usePages } from "./shell/usePages";
 import { useEdgeSwipe, usePageSwipe } from "./shell/useSwipes";
 import { Dock } from "./shell/Dock";
+import { WindowGrip } from "./shell/WindowGrip";
 
 // Render boundaries: these take stable props from App and read their live data themselves, so App rendering again
 // (a profile change, a dialog) does not render the whole grid, and a host update does not render App at all.
@@ -67,8 +69,8 @@ const StableWallpaper = memo(Wallpaper);
 // Parts most starts never show load when they are first needed (lazyPart.tsx), which keeps the start bundle within
 // its budget (bundleBudget.ts). The device centre and the pairing dialog do the same in devices/lazy.tsx.
 // The setup (first run, or run again from the help): its layer covers the dashboard from the first moment and shows
-// itself only for a slow load or a missing file.
-const Setup = lazyPart(() => import("./onboarding/Setup").then((m) => m.Setup), {
+// itself only for a slow load or a missing file. The PC's only: it refuses on a phone (notOnPhone.ts).
+const Setup = lazyPart(notOnPhone("onboarding/Setup.tsx", () => import("./onboarding/Setup").then((m) => m.Setup)), {
   frame: (content, state) => <div className={`setup setup-pending ${state}`} role="dialog" aria-modal="true"
     aria-busy={state !== "failed"} aria-label={t("Einrichtung von EmberDeck")}>{content}</div>,
 });
@@ -326,7 +328,8 @@ export default function App({ sheet }: { sheet?: (nav: DeviceNav) => ReactNode }
     >
       <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><StableWallpaper values={wall} paused={wallpaperPaused} hidden={!pageVisible} cover={mediaCover} scheme={scheme}/></div>
       <div className={`workspace ${dimmed ? "night-dim" : ""}`} data-view={mode} style={shift} inert={setupOpen || undefined}>
-        {!device && <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />}
+        {/* Only without the Windows title bar (borderless full screen on the panel, shell/WindowGrip.tsx). */}
+        {!device && <WindowGrip />}
         {/* A device says its connection state itself (remote/ConnectionState.tsx). */}
         {!connected && !device && (
           <div className="connection-banner" role="status">

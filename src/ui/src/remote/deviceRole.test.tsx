@@ -32,6 +32,17 @@ vi.mock("../oled", async (original) => ({
   standbyOledAllowed: () => oled.allowed,
   oledTarget: () => ({ target: { id: "monitor-2", deviceName: "Testmonitor 2" } }),
 }));
+// Which of the parts a phone never loads (notOnPhone.ts, bundleBudget.ts R36) the dashboard asks for; they load as usual.
+const loaders = vi.hoisted(() => ({ asked: [] as string[] }));
+vi.mock("../notOnPhone", async (original) => {
+  const real = await original<typeof import("../notOnPhone")>();
+  return {
+    notOnPhone: <T,>(module: string, load: () => Promise<T>) => {
+      const guarded = real.notOnPhone(module, load);
+      return () => { loaders.asked.push(module); return guarded(); };
+    },
+  };
+});
 const styleProto = CSSStyleDeclaration.prototype as unknown as { [Symbol.iterator]?: () => Iterator<string> };
 styleProto[Symbol.iterator] ??= function* (this: CSSStyleDeclaration) { for (let i = 0; i < this.length; i++) yield this.item(i); };
 
@@ -86,6 +97,24 @@ afterEach(() => {
 });
 
 describe("the dashboard on a device", () => {
+  it("never asks for a part the phone page leaves out of its budget", async () => {
+    // A profile that would start the setup on the PC: there the setup's loader runs (so this test can fail).
+    setDeck((p) => { p.settings.onboarding = { step: "welcome" }; });
+    asRole("panel");
+    loaders.asked = [];
+    await render(<App />);
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(loaders.asked).toContain("onboarding/Setup.tsx");
+    act(() => root.unmount());
+    root = createRoot(container);
+
+    asRole("remote");
+    loaders.asked = [];
+    await render(<App />);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(loaders.asked).toEqual([]);
+  });
+
   it("remote role hides settings, setup, tour, updates", async () => {
     // A profile that would start the setup on the PC.
     setDeck((p) => { p.settings.onboarding = { step: "welcome" }; });

@@ -237,6 +237,28 @@ describe("preview frame between panel and phone page", () => {
     host.dispose();
   });
 
+  it("tells the page the safe area of the drawn frame before the first answer, and again when it changes", async () => {
+    const { ask, replies, host, frame, config } = setUp();
+    host.configure({ ...config, insets: { top: 59, right: 0, bottom: 34, left: 0 } });
+    expect(replies()).toEqual([]);
+    await ask("init");
+    // First the safe area, so the dashboard's first frame already keeps clear of the cut-out and the bar.
+    expect(replies()[0]).toEqual({ t: "insets", insets: { top: 59, right: 0, bottom: 34, left: 0 } });
+    expect(replies()[1].id).toBe("r-init");
+    expect(frame.posted.every((p) => p.origin === PREVIEW_ORIGIN)).toBe(true);
+    frame.posted.length = 0;
+    // Turned: the new safe area, nothing else; the same one again: nothing.
+    host.configure({ ...config, insets: { top: 0, right: 59, bottom: 21, left: 59 } });
+    expect(replies()).toEqual([{ t: "insets", insets: { top: 0, right: 59, bottom: 21, left: 59 } }]);
+    frame.posted.length = 0;
+    host.configure({ ...config, insets: { top: 0, right: 59, bottom: 21, left: 59 } });
+    expect(replies()).toEqual([]);
+    // No frame drawn any more: no safe area.
+    host.configure({ ...config, insets: undefined });
+    expect(replies()).toEqual([{ t: "insets", insets: { top: 0, right: 0, bottom: 0, left: 0 } }]);
+    host.dispose();
+  });
+
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
     expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
       "github.stars", "ha.watch", "markets.quotes", "media.apps", "network.ping", "photos.list", "spotify.read", "weather.read"]);
@@ -250,14 +272,14 @@ describe("preview frame between panel and phone page", () => {
   });
 
   it("has the device sizes in portrait and fits them into the space", () => {
-    expect(deviceSizes.iphone).toEqual({ width: 390, height: 844, form: "phone" });
-    expect(deviceSizes["iphone-max"]).toEqual({ width: 430, height: 932, form: "phone" });
-    expect(deviceSizes.android).toEqual({ width: 412, height: 915, form: "phone" });
-    expect(deviceSizes["android-small"]).toEqual({ width: 360, height: 800, form: "phone" });
-    expect(deviceSizes.ipad).toEqual({ width: 820, height: 1180, form: "tablet" });
-    expect(deviceSizes["ipad-pro"]).toEqual({ width: 1032, height: 1376, form: "tablet" });
-    expect(deviceSizes["android-tablet"]).toEqual({ width: 800, height: 1280, form: "tablet" });
-    expect(oriented(deviceSizes.iphone, "landscape")).toEqual({ width: 844, height: 390, form: "phone" });
+    expect(deviceSizes.iphone).toEqual({ width: 390, height: 844, form: "phone", look: "ios" });
+    expect(deviceSizes["iphone-max"]).toEqual({ width: 430, height: 932, form: "phone", look: "ios" });
+    expect(deviceSizes.android).toEqual({ width: 412, height: 915, form: "phone", look: "android" });
+    expect(deviceSizes["android-small"]).toEqual({ width: 360, height: 800, form: "phone", look: "android" });
+    expect(deviceSizes.ipad).toEqual({ width: 820, height: 1180, form: "tablet", look: "ios" });
+    expect(deviceSizes["ipad-pro"]).toEqual({ width: 1032, height: 1376, form: "tablet", look: "ios" });
+    expect(deviceSizes["android-tablet"]).toEqual({ width: 800, height: 1280, form: "tablet", look: "android" });
+    expect(oriented(deviceSizes.iphone, "landscape")).toEqual({ width: 844, height: 390, form: "phone", look: "ios" });
     expect(oriented(deviceSizes.iphone, "portrait")).toEqual(deviceSizes.iphone);
     // "Größe: wie Gerät": the reported viewport, always in portrait; nonsense gives nothing.
     expect(fromDevice({ w: 844, h: 390, dpr: 3 })).toEqual({ width: 390, height: 844, form: "phone" });

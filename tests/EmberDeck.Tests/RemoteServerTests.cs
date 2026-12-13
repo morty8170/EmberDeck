@@ -1117,4 +1117,609 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Null(server.LoopbackBinding);
     }
 
+    /* ---------------- HTTP fallback (Safari's stuck WebSockets) ---------------- */
+
+    private static readonly JsonObject HelloFrame = new() { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" };
+
+    private HttpClient? _http;
+
+    /// <summary>One client per test, so its connections are reused like a browser's (the server allows 32).</summary>
+    private HttpClient Http()
+    {
+        if (_http != null) return _http;
+        _http = new HttpClient(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+        _disposables.Add(_http);
+        return _http;
+    }
+
+    private sealed record ApiAnswer(int Status, JsonObject? Body, HttpResponseMessage Response);
+
+    /// <summary>A POST to the listener of <paramref name="host"/> (always over 127.0.0.1, with that Host header).</summary>
+    private static HttpRequestMessage ApiRequest(string host, string path, HttpContent content)
+    {
+        var port = host[(host.LastIndexOf(':') + 1)..];
+        var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}{path}") { Content = content };
+        request.Headers.Host = host;
+        return request;
+    }
+
+    /// <summary>A POST as the phone page's fetch sends it: Origin of the page, JSON, and the session header when given.
+    /// <paramref name="host"/>: the page's address (default the LAN listener's; "localhost:port" for the USB one).</summary>
+    private async Task<ApiAnswer> PostText(RemoteServer server, string path, string body, string? session = null, string? origin = "", string? fetchSite = null,
+        string contentType = "application/json", string? host = null)
+    {
+        var page = host ?? HostOf(server);
+        using var request = ApiRequest(page, path, new StringContent(body, Encoding.UTF8, contentType));
+        if (origin != null) request.Headers.TryAddWithoutValidation("Origin", origin == "" ? "http://" + page : origin);
+        if (session != null) request.Headers.TryAddWithoutValidation("X-ED-Session", session);
+        if (fetchSite != null) request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", fetchSite);
+        var response = await Http().SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return new ApiAnswer((int)response.StatusCode, text.StartsWith('{') ? JsonNode.Parse(text)!.AsObject() : null, response);
+    }
+
+    private Task<ApiAnswer> Post(RemoteServer server, string path, JsonNode body, string? session = null, string? origin = "", string? fetchSite = null,
+        string? host = null) =>
+        PostText(server, path, body.ToJsonString(), session, origin, fetchSite, host: host);
+
+    private static void AssertApiHeaders(HttpResponseMessage response, string host)
+    {
+        var headers = response.Headers.Concat(response.Content.Headers)
+            .ToDictionary(h => h.Key, h => string.Join(", ", h.Value), StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("frame-ancestors 'none'", headers["Content-Security-Policy"]);
+        Assert.Contains("ws://" + host, headers["Content-Security-Policy"]);
+        Assert.Equal("nosniff", headers["X-Content-Type-Options"]);
+        Assert.Equal("DENY", headers["X-Frame-Options"]);
+        Assert.False(headers.ContainsKey("Server"));
+        Assert.DoesNotContain(headers.Keys, k => k.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static int CloseCode(ApiAnswer answer)
+    {
+        Assert.Equal("close", answer.Body?["t"]?.GetValue<string>());
+        return answer.Body!["code"]!.GetValue<int>();
+    }
+
+    private static JsonObject CommandFrame(byte[] key, long seq, string id, string method, string args = "{}") => new()
+    {
+        ["id"] = id, ["seq"] = seq, ["method"] = method, ["a"] = args,
+        ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key, seq.ToString(System.Globalization.CultureInfo.InvariantCulture), method, args)),
+    };
+
+    private static string NewNonce() => RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+
+    private async Task<(string Pending, string NonceS)> HttpChallenge(RemoteServer server, string? host = null)
+    {
+        var answer = await Post(server, "/api/session", HelloFrame.DeepClone(), host: host);
+        Assert.Equal(200, answer.Status);
+        Assert.Equal("challenge", answer.Body!["t"]!.GetValue<string>());
+        Assert.Equal(1, answer.Body["v"]!.GetValue<int>());
+        Assert.StartsWith("application/json", answer.Response.Content.Headers.ContentType!.ToString());
+        return (answer.Body["session"]!.GetValue<string>(), answer.Body["nonceS"]!.GetValue<string>());
+    }
+
+    private Task<ApiAnswer> HttpAuth(RemoteServer server, string? pending, string nonceS, string nonceC, byte[]? key = null, string device = DeviceId,
+        string? host = null) =>
+        Post(server, "/api/auth", new JsonObject
+        {
+            ["t"] = "auth", ["device"] = device, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "auth", nonceS, nonceC)),
+        }, pending, host: host);
+
+    private sealed record HttpSignedIn(string Session, JsonObject Ready, byte[] SessionKey);
+
+    private async Task<HttpSignedIn> HttpSignIn(RemoteServer server, byte[]? key = null, string device = DeviceId, string? host = null)
+    {
+        var (pending, nonceS) = await HttpChallenge(server, host);
+        var nonceC = NewNonce();
+        var ready = await HttpAuth(server, pending, nonceS, nonceC, key, device, host);
+        Assert.Equal(200, ready.Status);
+        Assert.Equal("ready", ready.Body!["t"]!.GetValue<string>());
+        return new HttpSignedIn(ready.Body["session"]!.GetValue<string>(), ready.Body, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
+    }
+
+    /// <summary>The event stream of an HTTP session, read like the phone page's fetch reads it.</summary>
+    private sealed class EventStream(HttpResponseMessage response, StreamReader reader) : IDisposable
+    {
+        public HttpResponseMessage Response => response;
+        public int Comments { get; private set; }
+
+        /// <summary>The next data frame; null when the stream ended.</summary>
+        public async Task<JsonObject?> Next(TimeSpan? wait = null)
+        {
+            using var timeout = new CancellationTokenSource(wait ?? Patience);
+            var data = new StringBuilder();
+            while (true)
+            {
+                string? line;
+                try { line = await reader.ReadLineAsync(timeout.Token); }
+                catch (IOException) { return null; }
+                catch (HttpRequestException) { return null; }
+                if (line == null) return null;
+                if (line.Length == 0)
+                {
+                    if (data.Length > 0) return JsonNode.Parse(data.ToString())!.AsObject();
+                    continue;
+                }
+                if (line[0] == ':') { Comments++; continue; }
+                Assert.StartsWith("data: ", line);
+                if (data.Length > 0) data.Append('\n');
+                data.Append(line["data: ".Length..]);
+            }
+        }
+
+        /// <summary>Reads until <paramref name="count"/> comments came (the first one opens the stream).</summary>
+        public async Task Heartbeats(int count)
+        {
+            using var timeout = new CancellationTokenSource(Patience);
+            while (Comments < count)
+            {
+                var line = await reader.ReadLineAsync(timeout.Token);
+                Assert.NotNull(line);
+                if (line.StartsWith(':')) Comments++;
+                else Assert.Equal("", line);
+            }
+        }
+
+        public async Task<List<JsonObject>> UntilEnd(TimeSpan? wait = null)
+        {
+            var frames = new List<JsonObject>();
+            while (await Next(wait) is { } frame) frames.Add(frame);
+            return frames;
+        }
+
+        public void Dispose()
+        {
+            reader.Dispose();
+            response.Dispose();
+        }
+    }
+
+    private async Task<EventStream> OpenStream(RemoteServer server, string session, HttpClient? client = null, string? host = null)
+    {
+        var page = host ?? HostOf(server);
+        var request = ApiRequest(page, "/api/stream", new StringContent("{}", Encoding.UTF8, "application/json"));
+        request.Headers.TryAddWithoutValidation("Origin", "http://" + page);
+        request.Headers.TryAddWithoutValidation("X-ED-Session", session);
+        var response = await (client ?? Http()).SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(200, (int)response.StatusCode);
+        Assert.StartsWith("text/event-stream", response.Content.Headers.ContentType!.ToString());
+        AssertApiHeaders(response, page);
+        var stream = new EventStream(response, new StreamReader(await response.Content.ReadAsStreamAsync(), Encoding.UTF8));
+        _disposables.Add(stream);
+        return stream;
+    }
+
+    [Fact]
+    public async Task Cmd_without_session_header_is_401()
+    {
+        var server = await Start();
+        var signedIn = await HttpSignIn(server);
+        var frame = CommandFrame(signedIn.SessionKey, 1, "c1", "media.apps");
+        var none = await Post(server, "/api/cmd", frame);
+        Assert.Equal(401, none.Status);
+        AssertApiHeaders(none.Response, HostOf(server));
+        // An unknown, malformed or still pending id is no session either.
+        var (pending, _) = await HttpChallenge(server);
+        foreach (var session in new[] { RemoteCrypto.B64Url(new byte[16]), "not a session", signedIn.Session + "A", pending })
+            Assert.Equal(401, (await Post(server, "/api/cmd", frame, session)).Status);
+        Assert.Equal(401, (await Post(server, "/api/stream", new JsonObject())).Status);
+        Assert.Equal(0, HostCalls("media.apps"));
+
+        // Nothing was used up: the device's own frame with the same seq runs, and its answer comes on the stream.
+        var stream = await OpenStream(server, signedIn.Session);
+        Assert.Equal(202, (await Post(server, "/api/cmd", frame, signedIn.Session)).Status);
+        var answer = (await stream.Next())!;
+        Assert.Equal("c1", answer["id"]!.GetValue<string>());
+        Assert.Equal("Spotify", answer["result"]![0]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Cmd_with_reused_seq_is_dropped()
+    {
+        var server = await Start();
+        var signedIn = await HttpSignIn(server);
+        var stream = await OpenStream(server, signedIn.Session);
+        var first = CommandFrame(signedIn.SessionKey, 1, "c1", "media.apps");
+        Assert.Equal(202, (await Post(server, "/api/cmd", first, signedIn.Session)).Status);
+        Assert.Equal("c1", (await stream.Next())!["id"]!.GetValue<string>());
+
+        // The same frame again and a lower seq are dropped without an answer; the session stays.
+        Assert.Equal(409, (await Post(server, "/api/cmd", first, signedIn.Session)).Status);
+        Assert.Equal(409, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 1, "c2", "media.apps"), signedIn.Session)).Status);
+        Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "ping" }, signedIn.Session)).Status);
+        Assert.Equal("pong", (await stream.Next())!["t"]!.GetValue<string>());
+        Assert.Equal(1, HostCalls("media.apps"));
+        Assert.Equal(202, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 2, "c3", "media.apps"), signedIn.Session)).Status);
+        Assert.Equal("c3", (await stream.Next())!["id"]!.GetValue<string>());
+        Assert.Equal(2, HostCalls("media.apps"));
+    }
+
+    [Fact]
+    public async Task Cross_site_post_is_403()
+    {
+        var server = await Start();
+        var host = HostOf(server);
+        foreach (var origin in new[] { "http://evil.example", "https://" + host, "http://localhost:" + server.Binding!.Port, "null" })
+        {
+            var answer = await Post(server, "/api/session", HelloFrame.DeepClone(), origin: origin);
+            Assert.Equal(403, answer.Status);
+            AssertApiHeaders(answer.Response, host);
+        }
+        // A script of this page always sends Origin with a POST; a navigation or another page's form is never same-origin.
+        Assert.Equal(403, (await Post(server, "/api/session", HelloFrame.DeepClone(), origin: null)).Status);
+        foreach (var site in new[] { "cross-site", "same-site", "none" })
+            Assert.Equal(403, (await Post(server, "/api/session", HelloFrame.DeepClone(), fetchSite: site)).Status);
+        // A form or a no-cors fetch of another page cannot send JSON without a preflight.
+        Assert.Equal(415, (await PostText(server, "/api/session", "{}", contentType: "text/plain")).Status);
+        Assert.Equal(415, (await PostText(server, "/api/session", "{}", contentType: "application/x-www-form-urlencoded")).Status);
+
+        // A signed-in session's stream and commands are refused just the same.
+        var signedIn = await HttpSignIn(server);
+        Assert.Equal(403, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 1, "c1", "media.apps"), signedIn.Session, origin: "http://evil.example")).Status);
+        Assert.Equal(403, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 2, "c2", "media.apps"), signedIn.Session, origin: null)).Status);
+        Assert.Equal(403, (await Post(server, "/api/stream", new JsonObject(), signedIn.Session, fetchSite: "cross-site")).Status);
+        Assert.Equal(0, HostCalls("media.apps"));
+        Assert.Equal(200, (await Post(server, "/api/session", HelloFrame.DeepClone(), fetchSite: "same-origin")).Status);
+    }
+
+    [Fact]
+    public async Task Api_answers_post_only_without_cors()
+    {
+        var server = await Start();
+        var host = HostOf(server);
+        // The preflight a cross-site fetch with X-ED-Session needs fails: its foreign Origin is refused before the method,
+        // and no answer carries a CORS header.
+        var preflight = await Raw(server, $"OPTIONS /api/cmd HTTP/1.1\nHost: {host}\nOrigin: http://evil.example\nAccess-Control-Request-Method: POST\n" +
+            "Access-Control-Request-Headers: content-type, x-ed-session\nConnection: close\n");
+        Assert.Equal(403, preflight.Status);
+        AssertSecurityHeaders(preflight, host);
+        var own = await Raw(server, $"OPTIONS /api/cmd HTTP/1.1\nHost: {host}\nOrigin: http://{host}\nAccess-Control-Request-Method: POST\nConnection: close\n");
+        Assert.Equal(405, own.Status);
+        AssertSecurityHeaders(own, host);
+        foreach (var path in new[] { "/api/session", "/api/auth", "/api/stream", "/api/cmd" })
+        {
+            var get = await Get(server, path, extra: $"Origin: http://{host}\nX-ED-Session: {RemoteCrypto.B64Url(new byte[16])}\n");
+            Assert.Equal(405, get.Status);
+            Assert.Equal("POST", get.Headers["Allow"]);
+            AssertSecurityHeaders(get, host);
+        }
+        Assert.Equal(404, (await Post(server, "/api/other", new JsonObject())).Status);
+        Assert.Equal(404, (await Post(server, "/api/session/", new JsonObject())).Status);
+        // Everything else still answers GET and HEAD only.
+        Assert.Equal(405, (await PostText(server, "/", "{}")).Status);
+    }
+
+    [Fact]
+    public async Task Http_session_works_like_the_socket()
+    {
+        var server = await Start();
+        server.StreamHeartbeat = TimeSpan.FromMilliseconds(100);
+        var opened = new List<string>();
+        server.SessionOpened += name => { lock (opened) opened.Add(name); };
+        var signedIn = await HttpSignIn(server);
+        var ready = signedIn.Ready;
+        Assert.Equal("view", ready["tier"]!.GetValue<string>());
+        Assert.Equal(new[] { "system", "media", "weather", "games", "homeAssistant", "agents" }, ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
+        // The LAN listener is never secure; the USB mode's loopback is (Http_on_the_loopback_listener_…).
+        Assert.False(ready["secure"]!.GetValue<bool>());
+        Assert.Null(ready["layout"]);
+        Assert.Equal(AppInfo.Version, ready["appVersion"]!.GetValue<string>());
+        Assert.True(RemoteCrypto.TryFromB64Url(signedIn.Session, 16, out _));
+        await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { "Testgerät" }); }, "SessionOpened");
+
+        // A normal session of the hub, with the size of the hello; its lease id is not the secret session id.
+        var session = Assert.Single(_hub.Sessions);
+        Assert.Equal(new Viewport(390, 844, 3), session.Viewport);
+        Assert.NotEqual(signedIn.Session, session.SessionId);
+
+        var stream = await OpenStream(server, signedIn.Session);
+        _hub.Identify(DeviceId);
+        var identify = (await stream.Next())!;
+        Assert.Equal(("identify", "Testgerät"), (identify["t"]!.GetValue<string>(), identify["name"]!.GetValue<string>()));
+        await stream.Heartbeats(stream.Comments + 2);
+
+        Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "vis", ["visible"] = true, ["w"] = 400, ["h"] = 800 }, signedIn.Session)).Status);
+        await Eventually(() => session.Visible && session.Viewport == new Viewport(400, 800, 3), "visibility");
+
+        // Pictures with the capability of the ready answer, commands checked and answered on the stream.
+        var cap = ready["cap"]!.GetValue<string>();
+        Assert.Equal(200, (await Get(server, $"/m/{cap}/cover/{CoverKey}")).Status);
+        Assert.Equal(202, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 1, "c1", "profile.save"), signedIn.Session)).Status);
+        Assert.Equal("Nur am PC möglich.", (await stream.Next())!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Http_sign_in_refusals_carry_the_close_codes()
+    {
+        var server = await Start();
+        var (pending, nonceS) = await HttpChallenge(server);
+        var wrong = await HttpAuth(server, pending, nonceS, NewNonce(), key: [.. Enumerable.Repeat((byte)9, 32)]);
+        Assert.Equal(401, wrong.Status);
+        Assert.Equal(RemoteCloseCodes.AuthFailed, CloseCode(wrong));
+        AssertApiHeaders(wrong.Response, HostOf(server));
+        // The challenge answers one try only: the right answer to it no longer fits (the device just asks again).
+        var replayed = await HttpAuth(server, pending, nonceS, NewNonce());
+        Assert.Equal(401, replayed.Status);
+        Assert.Equal(RemoteCloseCodes.SignInTimeout, CloseCode(replayed));
+        Assert.Equal(RemoteCloseCodes.SignInTimeout, CloseCode(await HttpAuth(server, null, nonceS, NewNonce())));
+
+        var (other, otherNonce) = await HttpChallenge(server);
+        var unknown = await HttpAuth(server, other, otherNonce, NewNonce(), device: "dev-ZZZZZZZZZZZZZZZZZZZZ");
+        Assert.Equal(403, unknown.Status);
+        Assert.Equal(RemoteCloseCodes.Revoked, CloseCode(unknown));
+
+        // A challenge lasts as long as the socket's sign-in time.
+        server.SignInTimeout = TimeSpan.FromMilliseconds(200);
+        var (late, lateNonce) = await HttpChallenge(server);
+        await Task.Delay(400);
+        Assert.Equal(RemoteCloseCodes.SignInTimeout, CloseCode(await HttpAuth(server, late, lateNonce, NewNonce())));
+        Assert.Equal(0, _hub.Count);
+    }
+
+    [Fact]
+    public async Task Ninth_open_challenge_is_refused()
+    {
+        var server = await Start(signIn: TimeSpan.FromSeconds(30));
+        var challenges = new List<(string Pending, string NonceS)>();
+        for (var i = 0; i < RemoteServer.MaxPendingSignIns; i++) challenges.Add(await HttpChallenge(server));
+        var ninth = await Post(server, "/api/session", HelloFrame.DeepClone());
+        Assert.Equal(503, ninth.Status);
+        Assert.Equal("5", ninth.Response.Headers.RetryAfter!.ToString());
+        // A challenge that was answered gives its place back.
+        var (pending, nonceS) = challenges[0];
+        Assert.Equal(200, (await HttpAuth(server, pending, nonceS, NewNonce())).Status);
+        await HttpChallenge(server);
+        Assert.Equal(503, (await Post(server, "/api/session", HelloFrame.DeepClone())).Status);
+    }
+
+    [Fact]
+    public async Task Third_session_of_a_device_is_refused_over_http_too()
+    {
+        var server = await Start();
+        await HttpSignIn(server);
+        await SignIn(server);
+        var (pending, nonceS) = await HttpChallenge(server);
+        var third = await HttpAuth(server, pending, nonceS, NewNonce());
+        Assert.Equal(429, third.Status);
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, CloseCode(third));
+        Assert.Equal(2, _hub.Count);
+    }
+
+    [Fact]
+    public async Task Stream_gone_for_longer_than_the_grace_ends_the_session()
+    {
+        var server = await Start();
+        server.HttpStreamGrace = TimeSpan.FromMilliseconds(400);
+        // Signed in, but never a stream.
+        await HttpSignIn(server);
+        await Eventually(() => _hub.Count == 0, "session without a stream ended");
+
+        // A stream that comes back within the grace keeps the session.
+        var signedIn = await HttpSignIn(server);
+        var first = await OpenStream(server, signedIn.Session);
+        first.Dispose();
+        await Task.Delay(100);
+        var second = await OpenStream(server, signedIn.Session);
+        await Task.Delay(800);
+        Assert.Equal(1, _hub.Count);
+        _hub.Identify(DeviceId);
+        Assert.Equal("identify", (await second.Next())!["t"]!.GetValue<string>());
+
+        second.Dispose();
+        await Eventually(() => _hub.Count == 0, "session ended after the grace");
+        Assert.Equal(401, (await Post(server, "/api/stream", new JsonObject(), signedIn.Session)).Status);
+        Assert.Equal(401, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "ping" }, signedIn.Session)).Status);
+    }
+
+    [Fact]
+    public async Task Newer_stream_replaces_the_older_one()
+    {
+        var server = await Start();
+        var signedIn = await HttpSignIn(server);
+        var first = await OpenStream(server, signedIn.Session);
+        var second = await OpenStream(server, signedIn.Session);
+        Assert.Empty(await first.UntilEnd());
+        _hub.Identify(DeviceId);
+        Assert.Equal("identify", (await second.Next())!["t"]!.GetValue<string>());
+        Assert.Equal(1, _hub.Count);
+    }
+
+    [Fact]
+    public async Task Revoke_and_stop_reach_the_stream_with_bye_and_close_code()
+    {
+        var server = await Start();
+        var signedIn = await HttpSignIn(server);
+        var stream = await OpenStream(server, signedIn.Session);
+        Assert.Equal(1, _hub.Revoke(DeviceId));
+        var frames = await stream.UntilEnd();
+        Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
+        Assert.Equal("revoked", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Revoked, frames[1]["code"]!.GetValue<int>());
+        await Eventually(() => _hub.Count == 0, "revoked session removed");
+
+        var again = await HttpSignIn(server);
+        var next = await OpenStream(server, again.Session);
+        await server.StopAsync("update");
+        frames = await next.UntilEnd();
+        Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
+        Assert.Equal("update", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, frames[1]["code"]!.GetValue<int>());
+        await Eventually(() => _hub.Count == 0, "hub empty after the stop");
+    }
+
+    [Fact]
+    public async Task Removed_device_is_closed_on_its_next_http_command()
+    {
+        var server = await Start();
+        var signedIn = await HttpSignIn(server);
+        var stream = await OpenStream(server, signedIn.Session);
+        Assert.True(_devices.Remove(DeviceId));
+        Assert.Equal(202, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 1, "c1", "media.apps"), signedIn.Session)).Status);
+        var frames = await stream.UntilEnd();
+        Assert.Equal("revoked", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Revoked, frames[^1]["code"]!.GetValue<int>());
+        Assert.Equal(0, HostCalls("media.apps"));
+        // And it cannot sign in again.
+        var (pending, nonceS) = await HttpChallenge(server);
+        Assert.Equal(RemoteCloseCodes.Revoked, CloseCode(await HttpAuth(server, pending, nonceS, NewNonce())));
+    }
+
+    [Fact]
+    public async Task Bad_mac_over_http_closes_the_session()
+    {
+        var server = await Start();
+        var signedIn = await HttpSignIn(server);
+        var stream = await OpenStream(server, signedIn.Session);
+        var forged = new JsonObject { ["id"] = "c1", ["seq"] = 5, ["method"] = "media.apps", ["a"] = "{}", ["mac"] = RemoteCrypto.B64Url(new byte[32]) };
+        Assert.Equal(403, (await Post(server, "/api/cmd", forged, signedIn.Session)).Status);
+        var frames = await stream.UntilEnd();
+        Assert.Equal((int)WebSocketCloseStatus.PolicyViolation, Assert.Single(frames)["code"]!.GetValue<int>());
+        Assert.Equal(0, HostCalls("media.apps"));
+        Assert.Equal(401, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 6, "c2", "media.apps"), signedIn.Session)).Status);
+    }
+
+    [Fact]
+    public async Task Body_over_64kb_is_413_and_closes_the_session()
+    {
+        var server = await Start();
+        var big = "{\"t\":\"" + new string('x', RemoteServer.MaxMessage - 7) + "\"}";
+        Assert.True(Encoding.UTF8.GetByteCount(big) > RemoteServer.MaxMessage);
+        Assert.Equal(413, (await PostText(server, "/api/session", big)).Status);
+
+        var signedIn = await HttpSignIn(server);
+        var stream = await OpenStream(server, signedIn.Session);
+        Assert.Equal(413, (await PostText(server, "/api/cmd", big, signedIn.Session)).Status);
+        Assert.Equal(RemoteCloseCodes.TooBig, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
+        // Text that is not JSON closes like on the socket.
+        var other = await HttpSignIn(server);
+        var otherStream = await OpenStream(server, other.Session);
+        Assert.Equal(400, (await PostText(server, "/api/cmd", "[1,", other.Session)).Status);
+        Assert.Equal((int)WebSocketCloseStatus.InvalidPayloadData, Assert.Single(await otherStream.UntilEnd())["code"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Http_commands_over_the_rate_are_dropped_then_4429()
+    {
+        var server = await Start();
+        // No refill: exactly the burst runs, and the frame limit (100) is never reached on the way (82 frames).
+        server.RateRefill = 0;
+        var signedIn = await HttpSignIn(server);
+        var stream = await OpenStream(server, signedIn.Session);
+        var statuses = new List<int>();
+        for (var seq = 1; seq <= RemoteServer.CommandBurst + RemoteServer.DropsToClose + 1; seq++)
+            statuses.Add((await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, seq, "c" + seq, "media.apps"), signedIn.Session)).Status);
+        // The burst runs, the next ones are dropped, the 40th drop closes; then the session is gone.
+        Assert.Equal(Enumerable.Repeat(202, RemoteServer.CommandBurst).Concat(Enumerable.Repeat(429, RemoteServer.DropsToClose)).Append(401), statuses);
+        var frames = await stream.UntilEnd();
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, frames[^1]["code"]!.GetValue<int>());
+        Assert.InRange(HostCalls("media.apps"), 0, RemoteServer.CommandBurst);
+    }
+
+    [Fact]
+    public async Task Http_frame_flood_closes_4429()
+    {
+        var server = await Start();
+        server.RateRefill = 0;
+        var signedIn = await HttpSignIn(server);
+        // Opening the stream is the first frame.
+        var stream = await OpenStream(server, signedIn.Session);
+        var statuses = new List<int>();
+        for (var i = 0; i < RemoteServer.FrameBurst; i++)
+            statuses.Add((await Post(server, "/api/cmd", new JsonObject { ["t"] = "vis", ["visible"] = true }, signedIn.Session)).Status);
+        Assert.Equal(Enumerable.Repeat(202, RemoteServer.FrameBurst - 1).Append(429), statuses);
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Api_with_a_foreign_host_is_421()
+    {
+        var server = await Start();
+        var port = server.Binding!.Port;
+        foreach (var path in new[] { "/api/session", "/api/auth", "/api/stream", "/api/cmd" })
+            foreach (var host in new[] { "evil.example:" + port, "localhost.evil.example:" + port, "127.0.0.1:1" })
+            {
+                var response = await Raw(server, $"POST {path} HTTP/1.1\nHost: {host}\nOrigin: http://{host}\nContent-Type: application/json\n" +
+                    $"X-ED-Session: {RemoteCrypto.B64Url(new byte[16])}\nContent-Length: 2\nConnection: close\n\n{{}}");
+                Assert.Equal(421, response.Status);
+                AssertSecurityHeaders(response, HostOf(server));
+                Assert.DoesNotContain("evil", response.Headers["Content-Security-Policy"]);
+            }
+    }
+
+    [Fact]
+    public async Task Bye_ends_an_http_session_at_once()
+    {
+        var server = await Start();
+        var first = await HttpSignIn(server);
+        var stream = await OpenStream(server, first.Session);
+        Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "bye" }, first.Session)).Status);
+        Assert.Equal(RemoteSession.Normal, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
+        // Not after the 30 s grace: the device's two places are free again at once.
+        await Eventually(() => _hub.Count == 0, "session ended");
+        await HttpSignIn(server);
+        await HttpSignIn(server);
+        Assert.Equal(2, _hub.Count);
+        Assert.Equal(401, (await Post(server, "/api/stream", new JsonObject(), first.Session)).Status);
+    }
+
+    [Fact]
+    public async Task Stopping_a_listener_ends_its_http_sessions_and_leaves_the_other_listeners()
+    {
+        var server = await Start();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usbHost = "localhost:" + server.LoopbackBinding!.Port;
+        var lan = await HttpSignIn(server);
+        var usb = await HttpSignIn(server, host: usbHost);
+        var lanStream = await OpenStream(server, lan.Session);
+        var usbStream = await OpenStream(server, usb.Session, host: usbHost);
+        Assert.Equal(2, _hub.Count);
+
+        // The USB mode goes off: only its HTTP session gets bye and 4503, like a WebSocket session of that listener.
+        await server.StopLoopbackAsync("stopped");
+        var frames = await usbStream.UntilEnd();
+        Assert.Equal(new[] { "bye", "close" }, frames.Select(f => f["t"]!.GetValue<string>()));
+        Assert.Equal("stopped", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, frames[1]["code"]!.GetValue<int>());
+        await Eventually(() => _hub.Count == 1, "only the USB session gone");
+        Assert.Equal(202, (await Post(server, "/api/cmd", CommandFrame(lan.SessionKey, 1, "c1", "media.apps"), lan.Session)).Status);
+        Assert.Equal("c1", (await lanStream.Next())!["id"]!.GetValue<string>());
+
+        // And the other way round: the LAN listener stops (a network change), the USB mode's HTTP session runs on.
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var usbAgain = "localhost:" + server.LoopbackBinding!.Port;
+        var again = await HttpSignIn(server, host: usbAgain);
+        var againStream = await OpenStream(server, again.Session, host: usbAgain);
+        await server.StopAsync("update");
+        frames = await lanStream.UntilEnd();
+        Assert.Equal("update", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, frames[^1]["code"]!.GetValue<int>());
+        await Eventually(() => _hub.Count == 1, "only the LAN session gone");
+        Assert.Equal(202, (await Post(server, "/api/cmd", CommandFrame(again.SessionKey, 1, "c2", "media.apps"), again.Session, host: usbAgain)).Status);
+        Assert.Equal("c2", (await againStream.Next())!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Http_on_the_loopback_listener_accepts_host_localhost_and_gives_a_secure_ready()
+    {
+        // The USB mode alone: the phone's browser opens http://localhost:<port> through adb reverse.
+        var server = Unstarted();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var port = server.LoopbackBinding!.Port;
+        foreach (var name in new[] { "localhost", "127.0.0.1", "[::1]" })
+        {
+            var host = $"{name}:{port}";
+            var signedIn = await HttpSignIn(server, host: host);
+            Assert.True(signedIn.Ready["secure"]!.GetValue<bool>());
+            Assert.True(Assert.Single(_hub.Sessions).Secure);
+            var stream = await OpenStream(server, signedIn.Session, host: host);
+            Assert.Equal(202, (await Post(server, "/api/cmd", new JsonObject { ["t"] = "bye" }, signedIn.Session, host: host)).Status);
+            Assert.Equal(RemoteSession.Normal, Assert.Single(await stream.UntilEnd())["code"]!.GetValue<int>());
+            await Eventually(() => _hub.Count == 0, "left with bye");
+        }
+        // Any other Host is refused as on the LAN (DNS rebinding), and so is a foreign Origin.
+        var foreign = await PostText(server, "/api/session", "{}", host: "evil.example:" + port);
+        Assert.Equal(421, foreign.Status);
+        AssertApiHeaders(foreign.Response, "127.0.0.1:" + port);
+        Assert.Equal(403, (await Post(server, "/api/session", HelloFrame.DeepClone(), origin: "http://evil.example", host: "localhost:" + port)).Status);
+    }
 }

@@ -1,21 +1,24 @@
 // Screen sizes for the device center's live preview: "Vorschau ohne Gerät" (typical phones and tablets) and "Größe: wie
 // Gerät" (the CSS viewport a paired device reported). Sizes are CSS pixels in portrait; the preview frame gets exactly
-// this viewport, so media queries, dialogs, text size and the grid behave as on the device.
+// this viewport, so media queries, dialogs, text size and the grid behave as on the device. The look of the frame drawn
+// around it (bezel.ts) comes with the typical sizes; a reported viewport has none (the host does not tell the platform).
 import { t } from "../i18n";
 
 export type DeviceForm = "phone" | "tablet";
-export interface DeviceSize { width: number; height: number; form: DeviceForm }
+/** The look of the drawn frame: generic shapes in the style of the platform, never a product (ruling R34). */
+export type DeviceLook = "ios" | "android";
+export interface DeviceSize { width: number; height: number; form: DeviceForm; look?: DeviceLook }
 export type DeviceSizeId = "iphone" | "iphone-max" | "android" | "android-small" | "ipad" | "ipad-pro" | "android-tablet";
 export type PreviewOrientation = "portrait" | "landscape";
 
 export const deviceSizes: Readonly<Record<DeviceSizeId, DeviceSize>> = {
-  "iphone": { width: 390, height: 844, form: "phone" },
-  "iphone-max": { width: 430, height: 932, form: "phone" },
-  "android": { width: 412, height: 915, form: "phone" },
-  "android-small": { width: 360, height: 800, form: "phone" },
-  "ipad": { width: 820, height: 1180, form: "tablet" },
-  "ipad-pro": { width: 1032, height: 1376, form: "tablet" },
-  "android-tablet": { width: 800, height: 1280, form: "tablet" },
+  "iphone": { width: 390, height: 844, form: "phone", look: "ios" },
+  "iphone-max": { width: 430, height: 932, form: "phone", look: "ios" },
+  "android": { width: 412, height: 915, form: "phone", look: "android" },
+  "android-small": { width: 360, height: 800, form: "phone", look: "android" },
+  "ipad": { width: 820, height: 1180, form: "tablet", look: "ios" },
+  "ipad-pro": { width: 1032, height: 1376, form: "tablet", look: "ios" },
+  "android-tablet": { width: 800, height: 1280, form: "tablet", look: "android" },
 };
 /** In the order of the device bar. */
 export const deviceSizeIds = Object.keys(deviceSizes) as DeviceSizeId[];
@@ -48,7 +51,8 @@ export function fromDevice(viewport: { w: number; h: number; dpr?: number } | nu
   return { width: short, height: long, form: short >= 600 ? "tablet" : "phone" };
 }
 
-/** Scale that fits the frame into the free space without ever enlarging it (0 while the space is not measured). */
+/** Scale that fits a drawing (the device with its frame, bezel.ts) into the free space without ever enlarging it (0
+ * while the space is not measured). */
 export function fitScale(width: number, height: number, spaceWidth: number, spaceHeight: number): number {
   if (width <= 0 || height <= 0 || spaceWidth <= 0 || spaceHeight <= 0) return 0;
   return Math.min(1, spaceWidth / width, spaceHeight / height);

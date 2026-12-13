@@ -278,7 +278,10 @@ runs as administrator; EmberDeck then says so instead of failing silently.
 
 On the full-screen panel, tapping or clicking the deck does not take the keyboard from the program in front, so a game
 keeps its focus. Only while a text field or a window of the deck is open does the deck take the keyboard, and it gives
-it back afterwards. In window mode EmberDeck behaves like any other window.
+it back afterwards. In window mode EmberDeck behaves like any other window: it has the normal dark Windows title bar
+with minimise, maximise and close; drag it by the title bar to move it and resize it at its edges. Window mode is the
+setup before you choose a screen, **Phone & tablet** (the device centre) and full screen switched off; full screen on
+the panel stays without a title bar and starts there directly.
 
 **PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
 hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
@@ -386,9 +389,12 @@ tablet** or **Both**; the change takes effect at once and says what happens.
 
 - **Notification area:** EmberDeck runs from the notification area next to the clock (it may be under **Show hidden
   icons**) instead of the taskbar. Click the icon to show or hide the deck; its menu offers **Show EmberDeck**
-  (**EmberDeck anzeigen**) and **Quit EmberDeck** (**EmberDeck beenden**). **Minimise** (**Minimieren**) and the
-  show/hide hotkey hide the deck there as well, and starting EmberDeck again brings it back. To keep a taskbar button,
-  turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**). **Quit EmberDeck** in the settings asks
+  (**EmberDeck anzeigen**) and **Quit EmberDeck** (**EmberDeck beenden**). **Minimise** (**Minimieren**), the minimise
+  button of the title bar and the show/hide hotkey hide the deck there as well, and starting EmberDeck again brings it
+  back. To keep a taskbar button, turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**). With
+  **Phone & tablet** or **Both** the close button of the title bar (and <kbd>Alt</kbd>+<kbd>F4</kbd> in window mode)
+  only hides the window: the server keeps running for your devices, and the first time a Windows notification says so.
+  Quit with **Quit EmberDeck** in the icon's menu or in the settings. **Quit EmberDeck** in the settings asks
   first (**Quit**, **Beenden**). Before it closes, EmberDeck saves a change made a moment ago (when Windows signs out,
   as soon as Windows announces it). While the deck is hidden or Windows has turned the screens off, EmberDeck updates
   its data every 10 seconds instead of every 2 and its interface rests; showing it updates at once.

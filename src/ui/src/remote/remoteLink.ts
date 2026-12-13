@@ -5,9 +5,11 @@
 import type { RemoteTierName } from "../commands";
 import type { HostTransport, TransportState } from "../transportTypes";
 import { clearCredentials, loadCredentials, saveCredentials } from "./credentials";
+import { createDeviceTransport, type FetchLike } from "./httpTransport";
+import { applyPreviewInsets, type InsetsRoot } from "./previewInsets";
 import { createPreviewTransport } from "./previewTransport";
 import { parseScopes, type Scope } from "./scopes";
-import { socketTransport, type SocketLike } from "./socketTransport";
+import type { SocketLike } from "./socketTransport";
 
 export type LinkRole = "remote" | "preview";
 
@@ -75,12 +77,15 @@ export interface SocketLinkOptions {
   url: string;
   form: "phone" | "tablet";
   WebSocketImpl?: new (url: string) => SocketLike;
+  /** fetch for the HTTP fallback (tests inject a fake). */
+  fetchImpl?: FetchLike;
   backoff?: (attempt: number) => number;
   pageVersion?: string;
   now?: () => number;
 }
 
-/** A phone or tablet: the socket to the PC, with the key kept on this device (credentials.ts). */
+/** A phone or tablet: the socket to the PC (HTTP when Safari's socket hangs, createDeviceTransport), with the key kept
+ * on this device (credentials.ts). */
 export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const now = options.now ?? Date.now;
   const credentials = loadCredentials();
@@ -89,9 +94,10 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
     scopes: null, secure: null, tier: null, lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
-  const transport = socketTransport(options.url, credentials, {
+  const transport = createDeviceTransport(options.url, credentials, {
     form: options.form,
     WebSocketImpl: options.WebSocketImpl,
+    fetchImpl: options.fetchImpl,
     backoff: options.backoff ?? ((n) => remoteBackoff(n)),
     pageVersion: options.pageVersion,
     onPairWait: (compare) => s.set({ compare }),
@@ -131,8 +137,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
 }
 
 /** The device center's preview: the panel window is the host; it tells the data areas of the shown device with a
- * `{t:"scopes"}` frame (preview/previewHost.ts). Never pairs, never forgets. */
-export function createPreviewLink(page: Parameters<typeof createPreviewTransport>[0] = window): RemoteLink {
+ * `{t:"scopes"}` frame and the safe area of the device frame drawn around the page with `{t:"insets"}`
+ * (preview/previewHost.ts). Never pairs, never forgets. */
+export function createPreviewLink(page: Parameters<typeof createPreviewTransport>[0] & { document?: { documentElement: InsetsRoot } } = window): RemoteLink {
   const transport = createPreviewTransport(page);
   const open = transport.ready();
   const s = store({
@@ -140,8 +147,10 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
     scopes: null, secure: null, tier: null, lastConnected: null, everOpen: open, attemptsFailed: 0, identify: null,
   });
   transport.onMessage((data) => {
-    const frame = data as { t?: unknown; scopes?: unknown } | null;
-    if (frame && typeof frame === "object" && frame.t === "scopes") s.set({ scopes: parseScopes(frame.scopes) });
+    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown } | null;
+    if (!frame || typeof frame !== "object") return;
+    if (frame.t === "scopes") s.set({ scopes: parseScopes(frame.scopes) });
+    else if (frame.t === "insets") applyPreviewInsets(page.document?.documentElement, frame.insets);
   });
   return { transport, get: s.get, subscribe: s.subscribe, pair: () => undefined, forget: () => undefined };
 }

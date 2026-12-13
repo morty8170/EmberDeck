@@ -28,6 +28,7 @@ public partial class MainWindow
             Dispatcher.BeginInvoke(UpdateDeckVisibility);
         }
         if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
+        if (message == WindowFrame.WmSysCommand && SystemCommand(WindowFrame.SysCommand(wParam))) { handled = true; return IntPtr.Zero; }
         if (message == EndSession && wParam != IntPtr.Zero)
         {
             handled = true;
@@ -51,9 +52,106 @@ public partial class MainWindow
         try { if (!_viewBrightness.RestoreAllAsync().Wait(TimeSpan.FromSeconds(3))) Log.Warn("view-brightness", new TimeoutException()); }
         catch (AggregateException ex) { Log.Error("view-brightness", ex.GetBaseException()); }
     }
-    /// <summary>Full screen on the chosen panel, or a normal window. With phones and tablets only ("devices") there is no
-    /// panel: the window stays normal whatever is asked (the setting is kept for "panel" and "both").</summary>
-    private object ApplyDisplay(JsonNode args) { var fullscreen = UsageMode.PanelFullscreen(_usage, Arg.Flag(args, "fullscreen")); _oled.Stop(); _focus?.SetPanel(fullscreen); if (fullscreen) { MonitorService.Place(this, MonitorService.Find(Arg.Str(args, "id"))); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; MinWidth = 800; MinHeight = 480; Width = 1280; Height = 760; } return true; }
+    /// <summary>Full screen on the chosen panel (borderless), or a normal window with the Windows title bar. With phones
+    /// and tablets only ("devices") there is no panel: the window stays normal whatever is asked (the setting is kept for
+    /// "panel" and "both").</summary>
+    private object ApplyDisplay(JsonNode args)
+    {
+        var fullscreen = UsageMode.PanelFullscreen(_usage, Arg.Flag(args, "fullscreen"));
+        // The screen first: one that is not connected changes nothing (the interface says so).
+        var panel = fullscreen ? MonitorService.Find(Arg.Str(args, "id")) : null;
+        _oled.Stop();
+        // The frame before the placing: a borderless window covers the panel exactly (MonitorService.Fits).
+        SetFrame(WindowFrame.TitleBar(fullscreen, panelMissing: false));
+        _focus?.SetPanel(fullscreen);
+        if (panel != null) MonitorService.Place(this, panel);
+        else { WindowState = WindowState.Normal; PlaceNormal(); }
+        return true;
+    }
+    /// <summary>The window has the Windows title bar (window mode) or none (full screen on the panel); R32. The XAML starts
+    /// borderless; the constructor sets the frame before the window is first shown, so a panel deck never shows a title
+    /// bar on its way to the panel.</summary>
+    private bool _titleBar;
+    /// <summary>The frame for the window as it is now: borderless only in full screen on a panel that is there. A new
+    /// title bar brings the normal size and place with it. A window with a title bar takes the focus like any window
+    /// (clicks, Alt+Space, Alt+F4, Win+arrow keys reach it); only the borderless panel keeps it from taking the focus
+    /// (FocusGuard).</summary>
+    private void UpdateFrame()
+    {
+        if (SetFrame(WindowFrame.TitleBar(PanelFullscreen, _panelMissing)) && _titleBar) PlaceNormal();
+        _focus?.SetPanel(!_titleBar);
+    }
+    /// <summary>Sets the frame; true when it changed. The interface learns it ("titleBar": no drag strip under a title bar).</summary>
+    private bool SetFrame(bool titleBar)
+    {
+        NativeFrame.Apply(this, titleBar);
+        if (titleBar == _titleBar) return false;
+        _titleBar = titleBar;
+        if (titleBar) NativeFrame.Dark(new WindowInteropHelper(this).Handle);
+        Patch(new JsonObject { ["titleBar"] = titleBar });
+        return true;
+    }
+    /// <summary>The normal window: client 1280 × 760 (at least 800 × 480) inside the title bar, on the work area of its
+    /// screen and centred on it. On screen in one SetWindowPos, in physical pixels at that screen's DPI: separate moves and
+    /// resizes could cross onto a screen with other scaling, and WPF would then rescale the size (WM_DPICHANGED). Before
+    /// the window exists in WPF units and placed by hand, position before size (CenterScreen would centre it on the
+    /// screen under the mouse, beyond the work area of a small one). During a hidden start only the size: the window stays
+    /// outside every screen until TakeNormalPlace. The minimum goes to 0 first, so an old one cannot hold the new size.</summary>
+    private void PlaceNormal()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        var dpi = NativeFrame.Dpi(handle);
+        var (frameWidth, frameHeight) = NativeFrame.Thickness(dpi);
+        MinWidth = 0; MinHeight = 0;
+        NormalBounds bounds;
+        if (handle != IntPtr.Zero && !_hiddenStart.Active && WindowState == WindowState.Normal)
+        {
+            var scale = dpi / 96.0;
+            var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+            bounds = WindowFrame.Normal(new FrameBox(area.Left / scale, area.Top / scale, area.Width / scale, area.Height / scale), frameWidth, frameHeight);
+            NativeFrame.Place(handle, bounds.Box, scale);
+        }
+        else
+        {
+            bounds = WindowFrame.Normal(WorkArea(), frameWidth, frameHeight);
+            if (!_hiddenStart.Active) { WindowStartupLocation = WindowStartupLocation.Manual; Left = bounds.Box.Left; Top = bounds.Box.Top; }
+            Width = bounds.Box.Width; Height = bounds.Box.Height;
+        }
+        MinWidth = bounds.MinWidth; MinHeight = bounds.MinHeight;
+    }
+    /// <summary>The work area (screen without taskbar) of the screen the window is on, in its device-independent pixels;
+    /// the main screen's before the window exists.</summary>
+    private FrameBox WorkArea()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero) { var main = SystemParameters.WorkArea; return new FrameBox(main.Left, main.Top, main.Width, main.Height); }
+        var area = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+        return new FrameBox(area.Left / dpi.DpiScaleX, area.Top / dpi.DpiScaleY, area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY);
+    }
+    /// <summary>The title bar's buttons where EmberDeck lives in the notification area (R32): the close button (X, Alt+F4,
+    /// the system menu, the taskbar's "Close window") only hides the window while phones and tablets keep the server
+    /// running ("devices", "both"); minimise hides it when there is no taskbar button to come back from (a minimised
+    /// window would shrink to a small bar above the taskbar). True: handled here. Every other close (the quit dialog,
+    /// the tray's "EmberDeck beenden", an update or uninstaller, signing out) is a WM_CLOSE and closes as before.</summary>
+    private bool SystemCommand(int command)
+    {
+        var hide = command == WindowFrame.ScClose && WindowFrame.OnClose(_usage, _titleBar) == CloseButton.Hide
+            || command == WindowFrame.ScMinimize && _titleBar && !TaskbarButton;
+        if (hide) Dispatcher.BeginInvoke(HideByButton);
+        return hide;
+    }
+    private readonly OnceNotice _trayHint = new(AppPaths.FilePath("tray-hint.txt"));
+    /// <summary>Hidden by the close or minimise button: the server keeps running; the first time ever a Windows
+    /// notification says where EmberDeck went (clicking it shows the deck again).</summary>
+    private void HideByButton()
+    {
+        if (_closed) return;
+        Hide();
+        if (_tray == null || !_trayHint.Take()) return;
+        _tray.Notify("EmberDeck", Loc.T("EmberDeck läuft im Infobereich weiter. Beenden über das Symbol unten rechts.",
+            "EmberDeck keeps running in the notification area. Quit it from the icon at the bottom right."), () => ShowDeck(true));
+    }
     /// <summary>The window goes full screen on the panel: the saved setting, unless EmberDeck runs for phones and tablets
     /// only (UsageMode).</summary>
     private bool PanelFullscreen => UsageMode.PanelFullscreen(_usage, _profile?["settings"]?["fullscreen"]?.GetValue<bool>() == true);
@@ -71,10 +169,12 @@ public partial class MainWindow
             var id = settings?["displayId"]?.GetValue<string>() ?? "";
             if (MonitorService.Resolve(id, MonitorService.Read()) is not { } panel)
             {
-                if (!_panelMissing) { _panelMissing = true; Breadcrumbs.Add("display", "panel", "missing"); HideDeck(); NoticeMissingPanel(); }
+                // Hidden first, then the title bar: shown again from the notice, it is a normal window (R32).
+                if (!_panelMissing) { _panelMissing = true; Breadcrumbs.Add("display", "panel", "missing"); HideDeck(); UpdateFrame(); NoticeMissingPanel(); }
                 return;
             }
-            if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add("display", "panel", "back"); ShowActivated = false; Reveal(); }
+            // Borderless again before it is shown: no title bar on the way back to the panel.
+            if (_panelMissing) { _panelMissing = false; Breadcrumbs.Add("display", "panel", "back"); UpdateFrame(); ShowActivated = false; Reveal(); }
             NoticeMovedPanel(id, panel);
             ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
             ApplyTaskbar();
@@ -187,9 +287,12 @@ public partial class MainWindow
         var monitors = Try("monitors", () => MonitorService.Read(), null);
         if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
     }
+    /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing
+    /// is looked for first: if it is back (before DisplayChanged said so), the deck goes onto it borderless instead of
+    /// showing its title bar for a moment.</summary>
     public void ShowDeck(bool activate)
     {
-        ShowActivated = activate; Reveal(); RestoreDisplay();
+        ShowActivated = activate; if (_panelMissing) RestoreDisplay(); Reveal(); RestoreDisplay();
         if (activate) Activate();
     }
     private readonly HiddenStart _hiddenStart = new();
@@ -204,6 +307,8 @@ public partial class MainWindow
         // RestoreDisplay that finds it (at once or after a display change) takes the way back and shows the deck there.
         _missingPanelNoticed = true;
         _panelMissing = PanelFullscreen;
+        // The frame while still hidden: a title bar if it is shown before its panel appears, none once it goes there.
+        UpdateFrame();
         ShowActivated = false; ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = SystemParameters.VirtualScreenLeft - Width - 100; Top = SystemParameters.VirtualScreenTop - Height - 100;

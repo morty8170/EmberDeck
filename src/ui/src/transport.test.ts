@@ -61,16 +61,49 @@ describe("bridge over a transport", () => {
     const sent: HostRequest[] = [];
     let deliver: (d: unknown) => void = () => undefined;
     const listeners = new Set<(s: TransportState) => void>();
-    const t: HostTransport & { emit(s: TransportState): void } = {
+    const sessions = new Set<() => void>();
+    const t: HostTransport & { emit(s: TransportState): void; newSession(): void } = {
       kind: "socket",
       send: (m) => { sent.push(m); },
       onMessage: (h) => { deliver = h; },
       ready: () => true,
       onState: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      onSession: (fn) => { sessions.add(fn); return () => sessions.delete(fn); },
       emit: (s) => { for (const fn of [...listeners]) fn(s); },
+      newSession: () => { for (const fn of [...sessions]) fn(); },
     };
     return { t, sent, deliver: (d: unknown) => deliver(d) };
   }
+
+  it("asks init again when the link moves to a new session without a drop, and says the link is ready", async () => {
+    const { transport, bridge } = await freshBridge();
+    const f = fakeTransport();
+    transport.setTransport(f.t, "remote");
+    const results: unknown[] = [];
+    let ready = 0;
+    bridge.onReconnectInit((r) => results.push(r));
+    bridge.onLinkReady(() => { ready++; });
+    f.t.newSession(); // before the page ever had the link: its own start asks for everything
+    expect(f.sent).toHaveLength(0);
+    expect(ready).toBe(0);
+    f.t.emit("open");
+    expect(f.sent).toHaveLength(0);
+    expect(ready).toBe(1);
+    const pending = bridge.call("ha.events", { days: 1 });
+    f.t.newSession(); // the switch between socket and HTTP: a new session, the link never went down
+    expect(f.sent.map((m) => m.method)).toEqual(["ha.events", "init"]);
+    expect(ready).toBe(2);
+    f.deliver({ id: f.sent[1].id, result: { marker: 2 } });
+    f.deliver({ id: f.sent[0].id, result: [] });
+    await flush();
+    expect(results).toEqual([{ marker: 2 }]);
+    await expect(pending).resolves.toEqual([]); // calls of the old session are not rejected
+    // A normal reconnect asks once, as before.
+    f.t.emit("closed");
+    f.t.emit("open");
+    expect(f.sent.map((m) => m.method)).toEqual(["ha.events", "init", "init"]);
+    expect(ready).toBe(3);
+  });
 
   it("rejects pending calls when closed", async () => {
     const { transport, bridge } = await freshBridge();

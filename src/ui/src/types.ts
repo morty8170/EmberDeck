@@ -649,6 +649,10 @@ export interface Snapshot {
   media?: Media;
   mediaError?: string;
   oledActive: boolean;
+  /** The PC window has the Windows title bar (window mode: setup before a screen is chosen, "Handy & Tablet", full
+   * screen off, a missing panel); false or missing: borderless full screen on the panel, where the strip at the top edge
+   * moves the window (shell/WindowGrip.tsx). Never sent to a phone or tablet. */
+  titleBar?: boolean;
   monitors: Monitor[];
   haStatus: string;
   /** States read from Home Assistant on the last connect (one line per rule). */

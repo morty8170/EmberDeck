@@ -52,6 +52,8 @@ public partial class MainWindow
             state["sensorsStale"] = HostSchedule.SensorsStale(_sensorsAt, DateTimeOffset.UtcNow, sensorsShown);
             state["dashboardDeviceName"] = Try("screen", () => System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, null);
             state["haCheck"] = Try("ha-check", () => JsonOptions.Node(_ha.LastCheck), null);
+            // The window's frame (also pushed when it changes, SetFrame): the drag strip only without a title bar.
+            state["titleBar"] = _titleBar;
             // Parts that report their changes are built again only after a change (or every 30 s); otherwise the part of
             // the last update is kept as it is (no copy, not serialised again to compare).
             var carried = new List<string>();
