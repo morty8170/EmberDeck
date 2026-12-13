@@ -18,6 +18,9 @@
     <!-- Strict Authenticode signer check, shared with the setup (the updater requires the running copy's publisher). -->
     <Compile Include="..\Shared\Authenticode.cs" Link="Services\Authenticode.cs" />
     <Resource Include="Assets\EmberDeck.ico" />
+    <!-- Kestrel for the optional phone and tablet display (Services/Remote/RemoteServer.cs). Part of the .NET runtime
+         itself, no NuGet package: about +26 MB in the program folder, +8 to +11 MB compressed. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />

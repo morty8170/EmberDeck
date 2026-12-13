@@ -8,6 +8,7 @@ export const enHost: Record<string, string> = {
   "Zu viele falsche Kopplungsversuche. Bitte warte bis zu 15 Minuten.": "Too many wrong pairing attempts. Please wait up to 15 minutes.",
   "Die Liste der gekoppelten Geräte ist gerade nicht lesbar. Bitte versuche es gleich noch einmal.": "The list of paired devices cannot be read right now. Please try again in a moment.",
   "Der Port muss zwischen 1024 und 65535 liegen.": "The port must be between 1024 and 65535.",
+  "Der lokale Server läuft schon.": "The local server is already running.",
   "Nur am PC möglich.": "Only possible on the PC.",
   // Same text as the preview's refusal in en-remote.ts; keep the English in step.
   "Für dieses Gerät nicht freigegeben.": "Not shared with this device.",

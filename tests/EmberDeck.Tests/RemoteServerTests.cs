@@ -1,0 +1,884 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+using EmberDeck.Services.Remote;
+
+namespace EmberDeck.Tests;
+
+/// <summary>The local server for phones and tablets on 127.0.0.1 (port 0): Host, Origin and Sec-Fetch checks, the fixed
+/// file list, the picture capability, size and connection limits, sign-in, pairing with the PC's confirmation, rights read
+/// again for every command, and the stop with bye.</summary>
+public sealed class RemoteServerTests : IAsyncDisposable
+{
+    private const string DeviceId = "dev-AAAAAAAAAAAAAAAAAAAA";
+    /// <summary>A cover key as CoverStore writes them (32 hex digits).</summary>
+    private static readonly string CoverKey = Convert.ToHexString([.. Enumerable.Range(0, 16).Select(i => (byte)(i * 17))]).ToLowerInvariant();
+    private static readonly byte[] Key = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "emberdeck-remote-server-" + Guid.NewGuid().ToString("N"));
+    private readonly RemoteDeviceStore _devices;
+    private readonly DemandService _demand = new();
+    private readonly AudioSpectrum _spectrum = new(() => "speakers", () => throw new InvalidOperationException("no capture in tests"));
+    private readonly NetworkService _network = new();
+    private readonly HaInterest _ha = new();
+    private readonly RemoteHub _hub;
+    private readonly UiQueue _ui = new();
+    private readonly List<string> _hostCalls = [];
+    private readonly List<RemoteServer> _servers = [];
+    private readonly List<IDisposable> _disposables = [];
+
+    public RemoteServerTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _devices = new RemoteDeviceStore(Path.Combine(_dir, RemoteDeviceStore.FileName));
+        _devices.Add(Device());
+        _hub = new RemoteHub(_demand, _spectrum, _network, _ha, () => null, action => _ = _ui.Run(() => { action(); return Task.CompletedTask; }));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var server in _servers) await server.DisposeAsync();
+        foreach (var item in _disposables) item.Dispose();
+        _spectrum.Dispose();
+        try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    /* ---------------- helpers ---------------- */
+
+    private static RemoteDevice Device(RemoteTier tier = RemoteTier.View, RemoteScopes scopes = RemoteScopes.Default) =>
+        new(DeviceId, "Testgerät", "phone", tier, scopes, false, null, null, Key, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+
+    /// <summary>The UI thread of the tests: one step at a time, in order; <see cref="Hold"/> keeps it busy.</summary>
+    private sealed class UiQueue
+    {
+        private readonly SemaphoreSlim _gate = new(1, 1);
+        public int Waiting;
+
+        public async Task Run(Func<Task> step)
+        {
+            Interlocked.Increment(ref Waiting);
+            await _gate.WaitAsync();
+            Interlocked.Decrement(ref Waiting);
+            try { await step(); }
+            finally { _gate.Release(); }
+        }
+
+        public async Task<IDisposable> Hold()
+        {
+            await _gate.WaitAsync();
+            return new Release(_gate);
+        }
+
+        private sealed class Release(SemaphoreSlim gate) : IDisposable
+        {
+            public void Dispose() => gate.Release();
+        }
+    }
+
+    private RemoteCommandTable Commands()
+    {
+        var host = new BridgeCommands();
+        foreach (var name in RemoteCommandTable.Names)
+            host.Add(name, _ =>
+            {
+                lock (_hostCalls) _hostCalls.Add(name);
+                return name == "media.apps" ? new JsonArray(new JsonObject { ["id"] = "Spotify.exe", ["name"] = "Spotify", ["running"] = true }) : (object?)true;
+            });
+        return RemoteCommandTable.Build(host, () => null, new RemoteHostHooks
+        {
+            Snapshot = () => [],
+            ImageBase = caller => ((RemoteSession)caller).ImageBase,
+            Demand = (_, _, _) => { },
+            Spectrum = (_, _) => { },
+            Ping = (_, _) => { },
+            Watch = (_, _) => { },
+            Version = "9.9.9",
+        });
+    }
+
+    private int HostCalls(string name) { lock (_hostCalls) return _hostCalls.Count(c => c == name); }
+
+    /// <summary>A wwwroot as the Vite build leaves it: the phone page and its files, and files that must never be served.</summary>
+    private string Wwwroot()
+    {
+        var root = Path.Combine(_dir, "wwwroot");
+        Directory.CreateDirectory(Path.Combine(root, "assets"));
+        Directory.CreateDirectory(Path.Combine(root, "icons"));
+        File.WriteAllText(Path.Combine(root, "remote.html"),
+            """<!doctype html><html><head><script type="module" crossorigin src="./assets/remote-Ab12Cd34.js"></script><link rel="stylesheet" href="./assets/remote-Ef56Gh78.css"><link rel="manifest" href="./manifest.webmanifest"></head><body></body></html>""");
+        File.WriteAllText(Path.Combine(root, "assets", "remote-Ab12Cd34.js"), "import{a}from\"./shared-Ij90Kl12.js\";const l=()=>import(\"./lazy-Mn34Op56.js\");console.log(a,l);" + new string(' ', 4000));
+        File.WriteAllText(Path.Combine(root, "assets", "shared-Ij90Kl12.js"), "export const a=1;");
+        File.WriteAllText(Path.Combine(root, "assets", "lazy-Mn34Op56.js"), "export default 2;");
+        File.WriteAllText(Path.Combine(root, "assets", "remote-Ef56Gh78.css"), "@font-face{src:url(./inter-Qr78St90.woff2)}body{color:red}");
+        File.WriteAllBytes(Path.Combine(root, "assets", "inter-Qr78St90.woff2"), [1, 2, 3, 4]);
+        File.WriteAllText(Path.Combine(root, "assets", "index-Uv12Wx34.js"), "window.chrome.webview.postMessage('PC-ONLY');");
+        File.WriteAllText(Path.Combine(root, "index.html"), "<!doctype html><script src=\"./assets/index-Uv12Wx34.js\"></script>");
+        File.WriteAllText(Path.Combine(root, "profile.json"), "{\"secret\":true}");
+        File.WriteAllText(Path.Combine(root, "ha-token.bin"), "TOKEN");
+        File.WriteAllText(Path.Combine(root, "manifest.webmanifest"), "{\"display\":\"standalone\",\"start_url\":\"./\"}");
+        File.WriteAllBytes(Path.Combine(root, "icons", "icon-192.png"), [0x89, 0x50, 0x4E, 0x47]);
+        File.WriteAllBytes(Path.Combine(root, "icons", "Evil Name.png"), [0x89, 0x50, 0x4E, 0x47]);
+        return root;
+    }
+
+    private RemotePictures Pictures(string? mediaFolder = null) => new(new RemotePictures.Sources
+    {
+        Cover = key => key == CoverKey ? ([0x89, 0x50, 0x4E, 0x47, 1, 2, 3], "image/png") : null,
+        MediaFolder = () => mediaFolder,
+    });
+
+    private async Task<RemoteServer> Start(RemoteDeviceStore? devices = null, Func<PairRequest, Task<PairDecision?>>? confirm = null,
+        TimeSpan? signIn = null, RemotePictures? pictures = null, RemoteStatic? files = null)
+    {
+        var server = new RemoteServer(_hub, Commands(), devices ?? _devices, _ui.Run, files ?? RemoteStatic.Load(Wwwroot()), pictures ?? Pictures(), confirm);
+        if (signIn is { } time) server.SignInTimeout = time;
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        return server;
+    }
+
+    private static string HostOf(RemoteServer server) => "127.0.0.1:" + server.Binding!.Port;
+
+    private sealed record RawResponse(int Status, Dictionary<string, string> Headers, string Body);
+
+    /// <summary>Sends a request exactly as written (no client normalises the path or adds a Host) and reads the answer.</summary>
+    private static async Task<RawResponse> Raw(RemoteServer server, string head)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, server.Binding!.Port);
+        var stream = tcp.GetStream();
+        var bytes = Encoding.ASCII.GetBytes(head.Replace("\n", "\r\n") + "\r\n");
+        await stream.WriteAsync(bytes);
+        using var reader = new MemoryStream();
+        using var timeout = new CancellationTokenSource(Patience);
+        var buffer = new byte[16384];
+        try
+        {
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, timeout.Token);
+                if (read == 0) break;
+                reader.Write(buffer, 0, read);
+                if (Complete(reader.ToArray())) break;
+            }
+        }
+        catch (IOException) { /* the server closed the connection */ }
+        var text = Encoding.UTF8.GetString(reader.ToArray());
+        var split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        Assert.True(split > 0, "No HTTP answer: " + text);
+        var lines = text[..split].Split("\r\n");
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in lines.Skip(1)) { var colon = line.IndexOf(':'); headers[line[..colon].Trim()] = line[(colon + 1)..].Trim(); }
+        return new RawResponse(int.Parse(lines[0].Split(' ')[1]), headers, text[(split + 4)..]);
+    }
+
+    private static bool Complete(byte[] data)
+    {
+        var text = Encoding.ASCII.GetString(data);
+        var split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        if (split < 0) return false;
+        if (text.StartsWith("HTTP/1.1 101", StringComparison.Ordinal)) return true;
+        var length = text[..split].Split("\r\n").FirstOrDefault(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+        return length != null && data.Length - split - 4 >= int.Parse(length["Content-Length:".Length..].Trim());
+    }
+
+    private static Task<RawResponse> Get(RemoteServer server, string path, string? host = null, string extra = "") =>
+        Raw(server, $"GET {path} HTTP/1.1\nHost: {host ?? HostOf(server)}\nConnection: close\n{extra}");
+
+    private static void AssertSecurityHeaders(RawResponse response, string host)
+    {
+        Assert.Contains("frame-ancestors 'none'", response.Headers["Content-Security-Policy"]);
+        Assert.Contains("ws://" + host, response.Headers["Content-Security-Policy"]);
+        Assert.Equal("nosniff", response.Headers["X-Content-Type-Options"]);
+        Assert.Equal("DENY", response.Headers["X-Frame-Options"]);
+        Assert.Equal("no-referrer", response.Headers["Referrer-Policy"]);
+        Assert.False(response.Headers.ContainsKey("Server"));
+        Assert.DoesNotContain(response.Headers.Keys, k => k.StartsWith("Access-Control-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>A WebSocket client of the test.</summary>
+    private sealed class Client(ClientWebSocket socket) : IDisposable
+    {
+        public ClientWebSocket Socket { get; } = socket;
+        public WebSocketCloseStatus? CloseStatus { get; private set; }
+        public string? CloseReason { get; private set; }
+
+        public async Task<JsonObject?> Next(TimeSpan? wait = null)
+        {
+            using var timeout = new CancellationTokenSource(wait ?? Patience);
+            using var message = new MemoryStream();
+            var buffer = new byte[16384];
+            while (true)
+            {
+                var result = await Socket.ReceiveAsync(buffer, timeout.Token);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    CloseStatus = result.CloseStatus;
+                    CloseReason = result.CloseStatusDescription;
+                    return null;
+                }
+                message.Write(buffer, 0, result.Count);
+                if (result.EndOfMessage) return JsonNode.Parse(message.ToArray())!.AsObject();
+            }
+        }
+
+        /// <summary>Frames until the close; the close code is in <see cref="CloseStatus"/>.</summary>
+        public async Task<List<JsonObject>> UntilClosed(TimeSpan? wait = null)
+        {
+            var frames = new List<JsonObject>();
+            while (await Next(wait) is { } frame) frames.Add(frame);
+            return frames;
+        }
+
+        public Task Send(object frame) => SendText(frame is JsonNode node ? node.ToJsonString() : System.Text.Json.JsonSerializer.Serialize(frame));
+        public Task SendText(string text) => Socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, CancellationToken.None);
+        public void Dispose() => Socket.Dispose();
+    }
+
+    private async Task<Client> Connect(RemoteServer server, string? origin = "", string? fetchSite = null)
+    {
+        var socket = new ClientWebSocket();
+        socket.Options.CollectHttpResponseDetails = true;
+        if (origin != null) socket.Options.SetRequestHeader("Origin", origin == "" ? "http://" + HostOf(server) : origin);
+        if (fetchSite != null) socket.Options.SetRequestHeader("Sec-Fetch-Site", fetchSite);
+        using var timeout = new CancellationTokenSource(Patience);
+        await socket.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), timeout.Token);
+        var client = new Client(socket);
+        _disposables.Add(client);
+        return client;
+    }
+
+    private static async Task<int> RefusedStatus(Func<Task> connect, ClientWebSocket socket)
+    {
+        await Assert.ThrowsAnyAsync<WebSocketException>(connect);
+        return (int)socket.HttpStatusCode;
+    }
+
+    private sealed record SignedIn(Client Client, JsonObject Ready, byte[] SessionKey)
+    {
+        private long _seq;
+        public Task Command(string id, string method, string args = "{}")
+        {
+            var seq = Interlocked.Increment(ref _seq);
+            var mac = RemoteCrypto.B64Url(RemoteCrypto.Hmac(SessionKey, seq.ToString(System.Globalization.CultureInfo.InvariantCulture), method, args));
+            return Client.Send(new JsonObject { ["id"] = id, ["seq"] = seq, ["method"] = method, ["a"] = args, ["mac"] = mac });
+        }
+    }
+
+    private static async Task<(Client Client, string NonceS)> Challenge(Task<Client> connecting)
+    {
+        var client = await connecting;
+        var challenge = (await client.Next())!;
+        Assert.Equal("challenge", challenge["t"]!.GetValue<string>());
+        Assert.Equal(1, challenge["v"]!.GetValue<int>());
+        return (client, challenge["nonceS"]!.GetValue<string>());
+    }
+
+    private async Task<(Client Client, string NonceS, string NonceC)> SendAuth(RemoteServer server, byte[]? key = null, string device = DeviceId)
+    {
+        var (client, nonceS) = await Challenge(Connect(server));
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 390, ["h"] = 844, ["dpr"] = 3, ["form"] = "phone" });
+        await client.Send(new JsonObject { ["t"] = "auth", ["device"] = device, ["nonceC"] = nonceC, ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(key ?? Key, "auth", nonceS, nonceC)) });
+        return (client, nonceS, nonceC);
+    }
+
+    private async Task<SignedIn> SignIn(RemoteServer server, byte[]? key = null, string device = DeviceId)
+    {
+        var (client, nonceS, nonceC) = await SendAuth(server, key, device);
+        var ready = (await client.Next())!;
+        Assert.Equal("ready", ready["t"]!.GetValue<string>());
+        return new SignedIn(client, ready, RemoteCrypto.Hmac(key ?? Key, "sess", nonceS, nonceC));
+    }
+
+    private static async Task Eventually(Func<bool> condition, string what)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (watch.Elapsed > Patience) Assert.Fail("Timed out waiting for: " + what);
+            await Task.Delay(10);
+        }
+    }
+
+    /* ---------------- Host, Origin, Sec-Fetch ---------------- */
+
+    [Fact]
+    public async Task Foreign_host_is_421()
+    {
+        var server = await Start();
+        var port = server.Binding!.Port;
+        foreach (var host in new[] { "evil.example:" + port, "evil.example", "127.0.0.1", "127.0.0.1:1", "[fd12:3456::1]:" + port, "localhost.evil.example:" + port })
+        {
+            var response = await Get(server, "/", host);
+            Assert.Equal(421, response.Status);
+            // The headers carry the server's own address, never the foreign Host.
+            AssertSecurityHeaders(response, HostOf(server));
+            Assert.DoesNotContain("evil", response.Headers["Content-Security-Policy"]);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_host_is_400()
+    {
+        var server = await Start();
+        // HTTP/1.0 without Host reaches the server's own check; HTTP/1.1 with an empty Host as well.
+        var none = await Raw(server, "GET / HTTP/1.0\nConnection: close\n");
+        Assert.Equal(400, none.Status);
+        AssertSecurityHeaders(none, HostOf(server));
+        var empty = await Raw(server, "GET / HTTP/1.1\nHost: \nConnection: close\n");
+        Assert.Equal(400, empty.Status);
+        // HTTP/1.1 without any Host is refused by Kestrel itself (no body, no content).
+        Assert.Equal(400, (await Raw(server, "GET / HTTP/1.1\nConnection: close\n")).Status);
+    }
+
+    [Fact]
+    public async Task Cross_site_fetch_is_403()
+    {
+        var server = await Start();
+        Assert.Equal(403, (await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n")).Status);
+        Assert.Equal(403, (await Get(server, "/", extra: "Sec-Fetch-Site: same-site\n")).Status);
+        Assert.Equal(403, (await Get(server, "/", extra: "Origin: http://evil.example\n")).Status);
+        // A navigation (typed address, bookmark, QR code) and a same-origin load pass; so does a browser that sends no
+        // Sec-Fetch-Site at all (it sends it only to secure origins, not over WLAN-HTTP).
+        Assert.Equal(200, (await Get(server, "/", extra: "Sec-Fetch-Site: none\n")).Status);
+        Assert.Equal(200, (await Get(server, "/", extra: "Sec-Fetch-Site: same-origin\n")).Status);
+        Assert.Equal(200, (await Get(server, "/")).Status);
+    }
+
+    [Fact]
+    public async Task Ws_with_foreign_origin_is_403()
+    {
+        var server = await Start();
+        foreach (var origin in new[] { "http://evil.example", "https://" + HostOf(server), "http://localhost:" + server.Binding!.Port, "null" })
+        {
+            var socket = new ClientWebSocket();
+            _disposables.Add(socket);
+            socket.Options.CollectHttpResponseDetails = true;
+            socket.Options.SetRequestHeader("Origin", origin);
+            Assert.Equal(403, await RefusedStatus(() => socket.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), socket));
+        }
+        var none = new ClientWebSocket();
+        _disposables.Add(none);
+        none.Options.CollectHttpResponseDetails = true;
+        Assert.Equal(403, await RefusedStatus(() => none.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), none));
+    }
+
+    [Fact]
+    public async Task Ws_with_fetch_site_none_is_403()
+    {
+        var server = await Start();
+        foreach (var site in new[] { "none", "cross-site", "same-site" })
+        {
+            var socket = new ClientWebSocket();
+            _disposables.Add(socket);
+            socket.Options.CollectHttpResponseDetails = true;
+            socket.Options.SetRequestHeader("Origin", "http://" + HostOf(server));
+            socket.Options.SetRequestHeader("Sec-Fetch-Site", site);
+            Assert.Equal(403, await RefusedStatus(() => socket.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), socket));
+        }
+        var (client, _) = await Challenge(Connect(server, fetchSite: "same-origin"));
+        Assert.Equal(WebSocketState.Open, client.Socket.State);
+    }
+
+    /* ---------------- files ---------------- */
+
+    [Fact]
+    public async Task Path_traversal_is_404()
+    {
+        var server = await Start();
+        foreach (var path in new[] { "/../profile.json", "/%2e%2e/ha-token.bin", "/assets/../../x" })
+            Assert.Equal(404, (await Get(server, path)).Status);
+        // Nothing outside the fixed list, however it is spelled (Kestrel itself refuses some request targets with 400).
+        foreach (var path in new[] { "/assets/..%2f..%2fprofile.json", "/profile.json", "/ha-token.bin", "/index.html", "/remote.html", "/assets/index-Uv12Wx34.js",
+                     "/assets/%2e%2e/remote-Ab12Cd34.js", "/ASSETS/remote-Ab12Cd34.js", "/assets\\remote-Ab12Cd34.js", "/icons/Evil%20Name.png",
+                     "//assets/remote-Ab12Cd34.js", "/m/../remote.html", "/assets/remote-Ab12Cd34.js%00" })
+        {
+            var response = await Get(server, path);
+            Assert.True(response.Status is 404 or 400, $"{path}: {response.Status}");
+            Assert.DoesNotContain("secret", response.Body);
+            Assert.DoesNotContain("TOKEN", response.Body);
+            Assert.DoesNotContain("PC-ONLY", response.Body);
+        }
+    }
+
+    [Fact]
+    public async Task Static_files_come_only_from_the_phone_build()
+    {
+        var files = RemoteStatic.Load(Wwwroot());
+        Assert.Equal(
+            new[] { "/", "/assets/inter-Qr78St90.woff2", "/assets/lazy-Mn34Op56.js", "/assets/remote-Ab12Cd34.js", "/assets/remote-Ef56Gh78.css", "/assets/shared-Ij90Kl12.js", "/icons/icon-192.png", "/manifest.webmanifest" },
+            files.Paths.Order(StringComparer.Ordinal));
+        var server = await Start(files: files);
+
+        var page = await Get(server, "/");
+        Assert.Equal(200, page.Status);
+        Assert.StartsWith("text/html", page.Headers["Content-Type"]);
+        Assert.Equal("no-store", page.Headers["Cache-Control"]);
+        AssertSecurityHeaders(page, HostOf(server));
+
+        var script = await Get(server, "/assets/remote-Ab12Cd34.js?v=1");
+        Assert.Equal(200, script.Status);
+        Assert.Equal("private, max-age=31536000, immutable", script.Headers["Cache-Control"]);
+        Assert.StartsWith("text/javascript", script.Headers["Content-Type"]);
+        Assert.False(script.Headers.ContainsKey("Content-Encoding"));
+
+        var compressed = await Get(server, "/assets/remote-Ab12Cd34.js", extra: "Accept-Encoding: gzip, br\n");
+        Assert.Equal("br", compressed.Headers["Content-Encoding"]);
+        Assert.Equal("Accept-Encoding", compressed.Headers["Vary"]);
+        var gzip = await Get(server, "/assets/remote-Ab12Cd34.js", extra: "Accept-Encoding: br;q=0, gzip\n");
+        Assert.Equal("gzip", gzip.Headers["Content-Encoding"]);
+
+        var manifest = await Get(server, "/manifest.webmanifest");
+        Assert.Equal("application/manifest+json", manifest.Headers["Content-Type"]);
+        Assert.Equal("no-store", manifest.Headers["Cache-Control"]);
+        Assert.Equal("image/png", (await Get(server, "/icons/icon-192.png")).Headers["Content-Type"]);
+        Assert.Equal(200, (await Raw(server, $"HEAD / HTTP/1.1\nHost: {HostOf(server)}\nConnection: close\n")).Status);
+    }
+
+    [Fact]
+    public async Task No_phone_page_serves_nothing()
+    {
+        var server = await Start(files: RemoteStatic.Load(Path.Combine(_dir, "missing")));
+        Assert.Equal(404, (await Get(server, "/")).Status);
+    }
+
+    [Fact]
+    public async Task Options_is_405_without_cors_headers()
+    {
+        var server = await Start();
+        var response = await Raw(server, $"OPTIONS /ws HTTP/1.1\nHost: {HostOf(server)}\nOrigin: http://{HostOf(server)}\nAccess-Control-Request-Method: GET\nConnection: close\n");
+        Assert.Equal(405, response.Status);
+        AssertSecurityHeaders(response, HostOf(server));
+        Assert.Equal(405, (await Raw(server, $"OPTIONS * HTTP/1.1\nHost: {HostOf(server)}\nConnection: close\n")).Status);
+    }
+
+    [Fact]
+    public async Task Post_is_405()
+    {
+        var server = await Start();
+        foreach (var method in new[] { "POST", "PUT", "DELETE", "PATCH" })
+        {
+            var response = await Raw(server, $"{method} / HTTP/1.1\nHost: {HostOf(server)}\nContent-Length: 0\nConnection: close\n");
+            Assert.Equal(405, response.Status);
+            Assert.Equal("GET, HEAD", response.Headers["Allow"]);
+            AssertSecurityHeaders(response, HostOf(server));
+        }
+    }
+
+    [Fact]
+    public async Task Every_response_has_security_headers()
+    {
+        var server = await Start();
+        var host = HostOf(server);
+        var ok = await Get(server, "/");
+        var forbidden = await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n");
+        var missing = await Get(server, "/nothing-here");
+        var misdirected = await Get(server, "/", "evil.example:" + server.Binding!.Port);
+        Assert.Equal(new[] { 200, 403, 404, 421 }, new[] { ok.Status, forbidden.Status, missing.Status, misdirected.Status });
+        foreach (var response in new[] { ok, forbidden, missing, misdirected }) AssertSecurityHeaders(response, host);
+        // The upgrade answer carries them too (the handshake key of RFC 6455's example).
+        var handshakeKey = Convert.ToBase64String(Encoding.ASCII.GetBytes("the sample nonce"));
+        var upgrade = await Raw(server, $"GET /ws HTTP/1.1\nHost: {host}\nOrigin: http://{host}\nConnection: Upgrade\nUpgrade: websocket\nSec-WebSocket-Version: 13\nSec-WebSocket-Key: {handshakeKey}\nSec-WebSocket-Extensions: permessage-deflate\n");
+        Assert.Equal(101, upgrade.Status);
+        AssertSecurityHeaders(upgrade, host);
+        // permessage-deflate is never agreed.
+        Assert.False(upgrade.Headers.ContainsKey("Sec-WebSocket-Extensions"));
+    }
+
+    /* ---------------- pictures ---------------- */
+
+    [Fact]
+    public async Task Image_cap_dies_with_session()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        var cap = signedIn.Ready["cap"]!.GetValue<string>();
+        Assert.True(RemoteCrypto.TryFromB64Url(cap, 16, out _));
+
+        var picture = await Get(server, $"/m/{cap}/cover/{CoverKey}");
+        Assert.Equal(200, picture.Status);
+        Assert.Equal("image/png", picture.Headers["Content-Type"]);
+        AssertSecurityHeaders(picture, HostOf(server));
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/cover/{CoverKey[..31]}0")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{RemoteCrypto.B64Url(new byte[16])}/cover/{CoverKey}")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/wallpaper/{CoverKey}")).Status);
+
+        await signedIn.Client.Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await Eventually(() => _hub.Count == 0, "session gone");
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/cover/{CoverKey}")).Status);
+    }
+
+    [Fact]
+    public async Task Picture_keys_are_never_paths()
+    {
+        var media = Path.Combine(_dir, "backgrounds");
+        Directory.CreateDirectory(media);
+        File.WriteAllBytes(Path.Combine(media, "Urlaub 2024.png"), [0x89, 0x50, 0x4E, 0x47]);
+        File.WriteAllBytes(Path.Combine(media, "clip.mp4"), [0, 0, 0, 0x18]);
+        File.WriteAllText(Path.Combine(_dir, "secret.png"), "SECRET");
+        var pictures = Pictures(media);
+
+        Assert.Equal(Path.Combine(media, "Urlaub 2024.png"), pictures.TryRead("media", "Urlaub%202024.png")?.FilePath);
+        foreach (var key in new[] { "Urlaub 2024.png", "Urlaub%25202024.png", "..%2Fsecret.png", "%2e%2e/secret.png", "../secret.png", "..", "clip.mp4",
+                     "Urlaub%202024.png/", "%5Csecret.png", "C%3A%5Csecret.png", "a//b", "%0asecret.png", "%zz.png", "" })
+            Assert.Null(pictures.TryRead("media", key));
+        Assert.Null(pictures.TryRead("slides", "Urlaub%202024.png"));
+        Assert.Null(pictures.TryRead("cover", CoverKey.ToUpperInvariant()));
+        Assert.Null(pictures.TryRead("evil", CoverKey));
+
+        // Through the server: a photo art needs the Photos data area, which the default device lacks.
+        var server = await Start(pictures: pictures);
+        var cap = (await SignIn(server)).Ready["cap"]!.GetValue<string>();
+        Assert.Equal(200, (await Get(server, $"/m/{cap}/media/Urlaub%202024.png")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/media/..%2Fsecret.png")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/media/../../secret.png")).Status);
+        Assert.Equal(404, (await Get(server, $"/m/{cap}/slides/Urlaub%202024.png")).Status);
+    }
+
+    /* ---------------- WebSocket limits ---------------- */
+
+    [Fact]
+    public async Task Ws_without_auth_closes_after_5s_without_data()
+    {
+        var server = await Start();
+        var (client, _) = await Challenge(Connect(server));
+        var watch = Stopwatch.StartNew();
+        var frames = await client.UntilClosed(TimeSpan.FromSeconds(10));
+        Assert.Empty(frames);
+        Assert.Equal(RemoteCloseCodes.SignInTimeout, (int)client.CloseStatus!);
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8));
+    }
+
+    [Fact]
+    public async Task Message_over_64kb_closes_1009()
+    {
+        var server = await Start();
+        var (client, _) = await Challenge(Connect(server));
+        await client.SendText("\"" + new string('x', RemoteServer.MaxMessage) + "\"");
+        Assert.Empty(await client.UntilClosed());
+        Assert.Equal(1009, (int)client.CloseStatus!);
+
+        // After sign-in as well.
+        var signedIn = await SignIn(server);
+        await signedIn.Client.SendText(new string(' ', RemoteServer.MaxMessage + 1));
+        await signedIn.Client.UntilClosed();
+        Assert.Equal(1009, (int)signedIn.Client.CloseStatus!);
+    }
+
+    [Fact]
+    public async Task Seventeenth_connection_is_refused()
+    {
+        var server = await Start(signIn: TimeSpan.FromSeconds(30));
+        var clients = new List<Client>();
+        for (var i = 0; i < RemoteServer.MaxConnections; i++) clients.Add((await Challenge(Connect(server))).Client);
+
+        var seventeenth = new ClientWebSocket();
+        _disposables.Add(seventeenth);
+        seventeenth.Options.CollectHttpResponseDetails = true;
+        seventeenth.Options.SetRequestHeader("Origin", "http://" + HostOf(server));
+        Assert.Equal(503, await RefusedStatus(() => seventeenth.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), seventeenth));
+
+        // A place that becomes free can be used again.
+        await clients[0].Socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            try { await Challenge(Connect(server)); break; }
+            catch (WebSocketException) when (watch.Elapsed < Patience) { await Task.Delay(50); }
+        }
+    }
+
+    [Fact]
+    public async Task Third_session_of_a_device_is_refused()
+    {
+        var server = await Start();
+        await SignIn(server);
+        await SignIn(server);
+        var (client, _, _) = await SendAuth(server);
+        Assert.Empty(await client.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)client.CloseStatus!);
+        Assert.Equal(2, _hub.Count);
+    }
+
+    [Fact]
+    public async Task Command_flood_closes_4429()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        for (var i = 0; i < RemoteServer.FrameBurst + 20; i++) await signedIn.Client.Send(new JsonObject { ["t"] = "ping" });
+        await signedIn.Client.UntilClosed();
+        Assert.Equal(RemoteCloseCodes.TooManyAttempts, (int)signedIn.Client.CloseStatus!);
+    }
+
+    /* ---------------- sign-in and commands ---------------- */
+
+    [Fact]
+    public async Task Ready_carries_rights_cap_and_version()
+    {
+        var server = await Start();
+        var opened = new List<string>();
+        server.SessionOpened += name => { lock (opened) opened.Add(name); };
+        var ready = (await SignIn(server)).Ready;
+        Assert.Equal("view", ready["tier"]!.GetValue<string>());
+        Assert.Equal(new[] { "system", "media", "weather", "games", "homeAssistant", "agents" }, ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
+        // Loopback (the USB mode) is a secure link.
+        Assert.True(ready["secure"]!.GetValue<bool>());
+        Assert.Null(ready["layout"]);
+        Assert.Equal(AppInfo.Version, ready["appVersion"]!.GetValue<string>());
+        await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { "Testgerät" }); }, "SessionOpened");
+    }
+
+    [Fact]
+    public async Task Wrong_key_closes_4401_and_unknown_device_4403()
+    {
+        var server = await Start();
+        var (wrong, _, _) = await SendAuth(server, key: [.. Enumerable.Repeat((byte)9, 32)]);
+        Assert.Empty(await wrong.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.AuthFailed, (int)wrong.CloseStatus!);
+        var (unknown, _, _) = await SendAuth(server, device: "dev-ZZZZZZZZZZZZZZZZZZZZ");
+        Assert.Empty(await unknown.UntilClosed());
+        Assert.Equal(RemoteCloseCodes.Revoked, (int)unknown.CloseStatus!);
+        Assert.Equal(0, _hub.Count);
+    }
+
+    [Fact]
+    public async Task Command_runs_on_the_ui_queue_and_answers()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        await signedIn.Command("c1", "media.apps");
+        var answer = (await signedIn.Client.Next())!;
+        Assert.Equal("c1", answer["id"]!.GetValue<string>());
+        Assert.Null(answer["error"]);
+        Assert.Equal("Spotify", answer["result"]![0]!["name"]!.GetValue<string>());
+
+        // Not on the allowlist, and a replayed seq is dropped without an answer.
+        await signedIn.Command("c2", "profile.save");
+        Assert.Equal("Nur am PC möglich.", (await signedIn.Client.Next())!["error"]!.GetValue<string>());
+        await signedIn.Client.Send(new JsonObject { ["id"] = "c3", ["seq"] = 1, ["method"] = "media.apps", ["a"] = "{}",
+            ["mac"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(signedIn.SessionKey, "1", "media.apps", "{}")) });
+        await signedIn.Client.Send(new JsonObject { ["t"] = "ping" });
+        Assert.Equal("pong", (await signedIn.Client.Next())!["t"]!.GetValue<string>());
+        Assert.Equal(1, HostCalls("media.apps"));
+    }
+
+    [Fact]
+    public async Task Command_of_closed_session_is_dropped()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        var session = Assert.Single(_hub.Sessions);
+        using (await _ui.Hold())
+        {
+            await signedIn.Command("c1", "media.apps");
+            await Eventually(() => Volatile.Read(ref _ui.Waiting) > 0, "command queued on the UI thread");
+            // The session closes while its command waits (revoked, stopped, socket gone).
+            session.Close(RemoteSession.Normal);
+        }
+        await signedIn.Client.UntilClosed();
+        await Eventually(() => Volatile.Read(ref _ui.Waiting) == 0, "UI queue drained");
+        Assert.Equal(0, HostCalls("media.apps"));
+    }
+
+    [Fact]
+    public async Task Bad_mac_closes_the_session()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        await signedIn.Client.Send(new JsonObject { ["id"] = "c1", ["seq"] = 5, ["method"] = "media.apps", ["a"] = "{}", ["mac"] = RemoteCrypto.B64Url(new byte[32]) });
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.PolicyViolation, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+    }
+
+    [Fact]
+    public async Task Revoked_device_is_closed_4403_on_next_command()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        Assert.True(_devices.Remove(DeviceId));
+        await signedIn.Command("c1", "media.apps");
+        var frames = await signedIn.Client.UntilClosed();
+        Assert.Equal("bye", Assert.Single(frames)["t"]!.GetValue<string>());
+        Assert.Equal("revoked", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Revoked, (int)signedIn.Client.CloseStatus!);
+        Assert.Equal(0, HostCalls("media.apps"));
+    }
+
+    [Fact]
+    public async Task Changed_rights_close_without_using_the_old_ones()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        Assert.True(_devices.Update(Device(scopes: RemoteScopes.System)));
+        await signedIn.Command("c1", "media.apps");
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+        // Signed in again, the device has the new rights.
+        var again = await SignIn(server);
+        Assert.Equal(new[] { "system" }, again.Ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Locked_device_file_closes_without_revoke()
+    {
+        var path = Path.Combine(_dir, RemoteDeviceStore.FileName);
+        RemoteDeviceStore locked;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            locked = new RemoteDeviceStore(path);
+        using var hold = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var server = await Start(devices: locked);
+        var (client, _, _) = await SendAuth(server);
+        Assert.Empty(await client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.InternalServerError, client.CloseStatus);
+        Assert.NotEqual(RemoteCloseCodes.Revoked, (int)client.CloseStatus!);
+        Assert.Equal(0, _hub.Count);
+    }
+
+    /* ---------------- pairing ---------------- */
+
+    private async Task<(Client Client, string NonceS, string NonceC, byte[] Secret)> SendPair(RemoteServer server, string name = "Testgerät")
+    {
+        var offer = server.Pairing.Start(DateTimeOffset.UtcNow);
+        var secret = RemoteCrypto.FromB64Url(offer.QrSecretB64);
+        var (client, nonceS) = await Challenge(Connect(server));
+        var nonceC = RemoteCrypto.B64Url(RemoteCrypto.Random(16));
+        await client.Send(new JsonObject { ["t"] = "hello", ["w"] = 820, ["h"] = 1180, ["dpr"] = 2, ["form"] = "tablet" });
+        await client.Send(new JsonObject { ["t"] = "pair", ["nonceC"] = nonceC, ["name"] = name,
+            ["proof"] = RemoteCrypto.B64Url(RemoteCrypto.Hmac(secret, "pair", nonceS, nonceC, name)) });
+        return (client, nonceS, nonceC, secret);
+    }
+
+    [Fact]
+    public async Task Pairing_end_to_end_with_confirmation()
+    {
+        PairRequest? asked = null;
+        var server = await Start(confirm: request => { asked = request; return Task.FromResult<PairDecision?>(new PairDecision(RemoteTier.Control, null)); });
+        var (client, nonceS, nonceC, secret) = await SendPair(server);
+
+        var wait = (await client.Next())!;
+        Assert.Equal("pairWait", wait["t"]!.GetValue<string>());
+        Assert.Equal(RemoteCrypto.CompareCode(secret, nonceS, nonceC), wait["compare"]!.GetValue<string>());
+        var paired = (await client.Next())!;
+        Assert.Equal("paired", paired["t"]!.GetValue<string>());
+        Assert.Null(await client.Next());
+        Assert.Equal(RemoteCloseCodes.Paired, (int)client.CloseStatus!);
+
+        Assert.NotNull(asked);
+        Assert.Equal(("Testgerät", "qr", "tablet", wait["compare"]!.GetValue<string>()), (asked!.Name, asked.Via, asked.Form, asked.Compare));
+        var id = paired["device"]!.GetValue<string>();
+        var stored = _devices.Find(id)!;
+        Assert.Equal((RemoteTier.Control, "tablet", "Testgerät"), (stored.Tier, stored.Form, stored.Name));
+        var key = RemoteCrypto.Hmac(secret, "key", nonceS, nonceC);
+        Assert.Equal(key, stored.Key);
+
+        // The new device signs in with its key.
+        var ready = (await SignIn(server, key, id)).Ready;
+        Assert.Equal("control", ready["tier"]!.GetValue<string>());
+        // The window is used up: a second proof is refused.
+        var (again, _) = await Challenge(Connect(server));
+        await again.Send(new JsonObject { ["t"] = "pair", ["nonceC"] = RemoteCrypto.B64Url(RemoteCrypto.Random(16)), ["name"] = "x", ["proof"] = RemoteCrypto.B64Url(new byte[32]) });
+        await again.UntilClosed();
+        Assert.Equal(RemoteCloseCodes.PairingClosed, (int)again.CloseStatus!);
+    }
+
+    [Fact]
+    public async Task Declined_pairing_stores_nothing()
+    {
+        var server = await Start(confirm: _ => Task.FromResult<PairDecision?>(null));
+        var (client, _, _, _) = await SendPair(server);
+        var frames = await client.UntilClosed();
+        Assert.Equal(new[] { "pairWait" }, frames.Select(f => f["t"]!.GetValue<string>()));
+        Assert.Equal(RemoteCloseCodes.PairingClosed, (int)client.CloseStatus!);
+        Assert.Single(_devices.All);
+    }
+
+    [Fact]
+    public async Task Device_leaving_cancels_the_question()
+    {
+        var cancelled = new TaskCompletionSource();
+        var server = await Start(confirm: async request =>
+        {
+            using var registration = request.Cancelled.Register(() => cancelled.TrySetResult());
+            await Task.Delay(Timeout.Infinite, request.Cancelled);
+            return new PairDecision(RemoteTier.Control, null);
+        });
+        var (client, _, _, _) = await SendPair(server);
+        Assert.Equal("pairWait", (await client.Next())!["t"]!.GetValue<string>());
+        client.Socket.Abort();
+        await cancelled.Task.WaitAsync(Patience);
+        await Eventually(() => _devices.All.Count == 1, "nothing stored");
+    }
+
+    /* ---------------- start and stop ---------------- */
+
+    [Fact]
+    public async Task Stop_sends_bye_then_closes()
+    {
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        var (waiting, _) = await Challenge(Connect(server));
+        // The devices read all the time, like a browser does (a device that does not read is cut off after a second).
+        var sessionFrames = signedIn.Client.UntilClosed();
+        var waitingFrames = waiting.UntilClosed();
+        await server.StopAsync("stopped");
+        Assert.False(server.Listening);
+        Assert.Null(server.Binding);
+
+        var frames = await sessionFrames;
+        Assert.Equal("bye", Assert.Single(frames)["t"]!.GetValue<string>());
+        Assert.Equal("stopped", frames[0]["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteCloseCodes.Shutdown, (int)signedIn.Client.CloseStatus!);
+        Assert.Empty(await waitingFrames);
+        Assert.Equal(RemoteCloseCodes.Shutdown, (int)waiting.CloseStatus!);
+        await Eventually(() => _hub.Count == 0, "hub empty");
+
+        // Restartable; an update says so, any other host reason ("publicProfile" …) is "stopped".
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        var next = await SignIn(server);
+        var nextFrames = next.Client.UntilClosed();
+        await server.StopAsync("update");
+        Assert.Equal("update", Assert.Single(await nextFrames)["reason"]!.GetValue<string>());
+        Assert.Equal(RemoteStartResult.Ok, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, 0, true)));
+        var third = await SignIn(server);
+        var thirdFrames = third.Client.UntilClosed();
+        await server.StopAsync("publicProfile");
+        Assert.Equal("stopped", Assert.Single(await thirdFrames)["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Busy_port_is_port_in_use()
+    {
+        using var other = new TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        var port = ((IPEndPoint)other.LocalEndpoint).Port;
+        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Empty, Pictures());
+        _servers.Add(server);
+        Assert.Equal(RemoteStartResult.PortInUse, await server.StartAsync(new RemoteBinding(IPAddress.Loopback, port, true)));
+        Assert.False(server.Listening);
+    }
+
+    [Fact]
+    public async Task Only_private_or_loopback_addresses_are_bound()
+    {
+        var server = new RemoteServer(_hub, Commands(), _devices, _ui.Run, RemoteStatic.Empty, Pictures());
+        _servers.Add(server);
+        foreach (var binding in new[]
+                 {
+                     new RemoteBinding(IPAddress.Any, 0, false), new RemoteBinding(IPAddress.IPv6Any, 0, false), new RemoteBinding(IPAddress.Parse("8.8.8.8"), 0, false),
+                     new RemoteBinding(IPAddress.Parse("169.254.1.1"), 0, false), new RemoteBinding(IPAddress.Loopback, 0, false), new RemoteBinding(IPAddress.Parse("fd12:3456::1"), 0, true),
+                     new RemoteBinding(IPAddress.Loopback, 80, true),
+                 })
+            await Assert.ThrowsAsync<ArgumentException>(() => server.StartAsync(binding));
+        Assert.False(server.Listening);
+    }
+
+}
