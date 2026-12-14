@@ -29,6 +29,12 @@ export function deviceNameParts(name: string): { main: string; detail: string | 
   return { main: text, detail: null };
 }
 
+/** A device name as words of their own (styles/new-widgets.css): lines break only between words, and a single word wider
+ * than the card ends with "…" instead of breaking inside it ("Speak|ers" on a narrow card). Spaces stay text. */
+export function nameWords(text: string) {
+  return text.split(/(\s+)/).filter(Boolean).map((part, i) => /^\s+$/.test(part) ? part : <span key={i} className="audio-device-word">{part}</span>);
+}
+
 /** Output or input devices as large buttons; tapping one makes it the Windows default (all roles). The name takes at
  * most two lines and ends with "…" (the full name is the button's name and tooltip), never cut in the middle of a word. */
 export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; label?: string }) {
@@ -45,7 +51,7 @@ export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; labe
         aria-label={device.name} title={device.name}
         onClick={async () => { if (device.active) return; setPending(device.id); try { await run("audio.default", { deviceId: device.id }); } finally { setPending(""); } }}>
         {flow === "Render" ? (/(head|kopf|ear)/i.test(device.name) ? <Headphones size={22} /> : <Volume2 size={22} />) : <Mic size={22} />}
-        <span><span className="audio-device-name">{main}</span><small>{detail ?? (active ? t("Aktiv") : "")}</small></span>
+        <span><span className="audio-device-name">{nameWords(main)}</span><small>{detail ?? (active ? t("Aktiv") : "")}</small></span>
         {active && <span className="status-dot" aria-hidden="true" />}
       </button>;
     })}

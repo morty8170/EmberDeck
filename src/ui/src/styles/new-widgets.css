@@ -4,10 +4,12 @@
 .audio-devices-widget { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .audio-devices-widget h4 { margin: 6px 0 0; font-size: max(12px, calc(13px * var(--font-scale))); color: #d9ccd4; }
 /* A device's name: at most two lines ending with "…" (the button carries the full name as its name and tooltip), broken
-   between words or hyphenated, never cut off inside a word; the button grows with it and the list scrolls. */
+   only between words (Audio.tsx nameWords: each word its own box); a single word wider than the card ends with "…"
+   instead of breaking inside it. The button grows with it and the list scrolls. Panel and device alike. */
 .audio-devices-widget .audio-devices > button { flex: none; }
 .audio-devices-widget .audio-device-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-  line-height: 1.22; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+  line-height: 1.22; overflow-wrap: normal; word-break: normal; -webkit-hyphens: manual; hyphens: manual; }
+.audio-devices-widget .audio-device-word { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 .home-controls { height: 100%; overflow-y: auto; display: grid; gap: 8px; align-content: start; }
 .home-control { display: flex; text-align: left; background: #2a252b; border: 1px solid #51464e; border-radius: 16px; color: #e9dfe2; min-width: 0; }
 .home-control > span { font-size: calc(14px * var(--font-scale)); font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; flex: 1; min-width: 0; -webkit-line-clamp: 2; }

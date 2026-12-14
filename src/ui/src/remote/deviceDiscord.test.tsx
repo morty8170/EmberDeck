@@ -99,15 +99,25 @@ describe("audio devices on a device", () => {
     expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Lautsprecher (Demo Gaming Headset)", "Demo Digital Output (2- Demo(R) Audio)"]);
     expect(buttons.map((b) => b.title)).toEqual(["Lautsprecher (Demo Gaming Headset)", "Demo Digital Output (2- Demo(R) Audio)"]);
     expect(buttons.map((b) => b.querySelector(".audio-device-name")?.textContent)).toEqual(["Lautsprecher", "Demo Digital Output"]);
+    // Each word is a box of its own, the spaces stay text: lines break only between words.
+    expect(buttons.map((b) => [...b.querySelectorAll(".audio-device-word")].map((w) => w.textContent))).toEqual([["Lautsprecher"], ["Demo", "Digital", "Output"]]);
     expect(buttons.map((b) => b.querySelector("small")?.textContent)).toEqual(["Demo Gaming Headset", "2- Demo(R) Audio"]);
     expect(buttons[0].getAttribute("aria-checked")).toBe("true");
     expect(buttons[0].querySelector(".status-dot")).not.toBeNull();
 
+    // At most two lines with "…", never broken inside a word (no hyphenation, no break-word); a single word wider than
+    // the card ends with "…" in its own box ("Speakers" on a narrow card was "Speak|ers").
     const widgets = cssRules(readFileSync(join(__dirname, "..", "styles", "new-widgets.css"), "utf8"));
     const name = widgets.find((r) => r.selector === ".audio-devices-widget .audio-device-name")!.declarations;
     expect(name).toEqual(expect.arrayContaining([
       { prop: "-webkit-line-clamp", value: "2", important: false }, { prop: "overflow", value: "hidden", important: false },
-      { prop: "hyphens", value: "auto", important: false }]));
+      { prop: "overflow-wrap", value: "normal", important: false }, { prop: "word-break", value: "normal", important: false },
+      { prop: "hyphens", value: "manual", important: false }]));
+    const word = widgets.find((r) => r.selector === ".audio-devices-widget .audio-device-word")!.declarations;
+    expect(word).toEqual(expect.arrayContaining([
+      { prop: "display", value: "inline-block", important: false }, { prop: "max-width", value: "100%", important: false },
+      { prop: "overflow", value: "hidden", important: false }, { prop: "text-overflow", value: "ellipsis", important: false },
+      { prop: "white-space", value: "nowrap", important: false }]));
     // On a narrow card of a device the marker moves into the corner and the name gets the width.
     const device = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"))
       .filter((r) => r.context.includes("@container deck-widget (max-width: 280px)") && r.selector.includes(".audio-devices-widget"));
