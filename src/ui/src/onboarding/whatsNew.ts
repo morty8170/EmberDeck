@@ -12,6 +12,34 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.28.1", [
+    "Das Deck auf dem Panel bleibt sichtbar, wenn ein Fenster maximiert wird, die Taskleiste einblendet oder ein anderes Programm ein Overlay über den Bildschirm legt. Nach einem Grafiktreiber-Reset zeichnet es sich von selbst neu.",
+    "Zwei EmberDeck-Kopien gleichzeitig stören sich nicht mehr: Nur die Kopie im Vollbild auf dem Panel stellt Helligkeit, OLED-Schutz und Taskleiste ein, und der Hauptmonitor wird nicht mehr abgedunkelt.",
+    "CPU-Temperatur: Nach einem Update startet der Sensordienst wieder. Ist er gestoppt, startest du ihn unter „Sensorstatus“ mit „Dienst starten“.",
+  ], [
+    "The deck on the panel stays visible when a window is maximised, the taskbar slides in or another program lays an overlay over the screen. After a graphics driver reset it draws itself anew.",
+    "Two EmberDeck copies at once no longer disturb each other: only the copy full screen on the panel sets brightness, OLED protection and the taskbar, and the main monitor is no longer dimmed.",
+    "CPU temperature: after an update the sensor service starts again. If it is stopped, “Start service” under “Sensor status” starts it.",
+  ], {
+    de: {
+      fixed: [
+        "Das Deck auf dem Panel konnte leer werden (nur der dunkle Hintergrund), wenn auf dem Hauptmonitor ein Fenster maximiert wurde, die automatisch ausgeblendete Taskleiste hereinglitt, ein anderes Programm den Fokus bekam oder ein Overlay über den ganzen Desktop legte. Der eingebettete Browser entscheidet nicht mehr selbst, dass das Deck verdeckt ist.",
+        "Nach einem Grafiktreiber-Reset oder -Update (zum Beispiel Win+Strg+Umschalt+B) blieb das Deck weiß, bis EmberDeck neu startete. Jetzt zeichnet es sich kurz danach neu, höchstens ein paar Mal, damit ein immer wieder abstürzender Treiber es nicht endlos neu laden lässt.",
+        "Ein Deck im Vollbild auf dem Panel erscheint beim Start (auch nach einem Update) gleich dort statt kurz als leeres Fenster auf dem Hauptmonitor; ohne angeschlossenes Panel wartet es mit dem gewohnten Hinweis im Infobereich.",
+        "Zwei EmberDeck-Kopien gleichzeitig (etwa eine Test- oder portable Kopie im Fenster neben dem installierten Deck) kommen sich nicht mehr in die Quere: Nur die Kopie im Vollbild auf ihrem Panel stellt die eigene Helligkeit einer Ansicht (DDC/CI) ein, startet den OLED-Schutz von Standby, hält den Touch-Cursor und blendet die Taskleiste des Panels aus. Eine Kopie im Fenster dunkelt den Hauptmonitor nicht mehr ab, und der Fokus wird nie zwischen zwei Kopien hin- und hergereicht. Im Fenstermodus setzen Ansichten deshalb keine eigene Helligkeit mehr, und Standby startet dort den OLED-Schutz nicht mehr von selbst.",
+        "CPU-Temperatur: Ein Update konnte den CPU-Sensordienst gestoppt zurücklassen. Das Setup startet ihn jetzt wieder, egal wie es endet, versucht einen fehlgeschlagenen Start bis zu drei Mal und vermerkt ihn für „Problem melden“. Ist der Dienst gestoppt, sagt „Sensorstatus“ das und bietet „Dienst starten“ an (Windows fragt nach Administratorrechten).",
+      ],
+    },
+    en: {
+      fixed: [
+        "The deck on the panel could go blank (only the dark background) when a window was maximised on the main monitor, the auto-hidden taskbar slid in, another program took the focus or laid an overlay over the whole desktop. The embedded browser no longer decides on its own that the deck is covered.",
+        "After a graphics driver reset or update (for example Win+Ctrl+Shift+B) the deck stayed white until EmberDeck was restarted. It now draws itself anew a moment later, a few times at most, so a driver that keeps resetting never makes it reload over and over.",
+        "A deck full screen on the panel appears there right at start (also after an update) instead of briefly as an empty window on the main monitor; without the panel connected it waits in the notification area with the usual notice.",
+        "Two EmberDeck copies at once (for example a test or portable copy in a window next to the installed deck) no longer get in each other's way: only the copy full screen on its panel sets a view's own brightness (DDC/CI), starts Standby's OLED protection, keeps the touch cursor and hides the panel's taskbar. A copy in a window no longer dims the main monitor, and the focus is never handed between two copies. So in window mode, views no longer set their own brightness and Standby no longer starts OLED protection by itself.",
+        "CPU temperature: an update could leave the CPU sensor service stopped. The setup now starts it again however it ends, tries a failing start up to three times and records it for “Report a problem”. When the service is stopped, “Sensor status” says so and offers “Start service” (Windows asks for administrator rights).",
+      ],
+    },
+  }),
   release("0.28.0", [
     "Neu (freiwillig, standardmäßig aus): EmberDeck auf Handy oder Tablet im Heimnetz. Einmal per QR-Code koppeln, am PC in der Gerätezentrale mit Live-Vorschau einrichten; ein neues Gerät darf erst nur ansehen. Die WLAN-Verbindung ist unverschlüsselt, auf echten Geräten ist es noch nicht ausprobiert.",
     "Die Einrichtung fragt zuerst, wie du EmberDeck nutzt: zweiter Bildschirm, Handy & Tablet oder beides. „Windows & Monitor“ heißt jetzt „Anzeige & Geräte“.",

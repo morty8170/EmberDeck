@@ -12,8 +12,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   could stay white until EmberDeck was restarted. It now draws itself anew a moment later, a few times at most, so a
   driver that keeps resetting never makes it reload over and over.
 - **The deck on the panel could go blank** (only the dark background, no dashboard) when another window was maximised,
-  the auto-hidden Windows taskbar slid in on the main monitor or another program took the focus; it came back only while
-  EmberDeck itself had the focus. The embedded browser no longer decides on its own that the deck is covered and stops
+  the auto-hidden Windows taskbar slid in on the main monitor, another program took the focus or laid its overlay over
+  the whole desktop; it came back only while EmberDeck itself had the focus. The embedded browser no longer decides on its own that the deck is covered and stops
   drawing it.
 - **No empty window on the main monitor at start:** a deck set to full screen on its panel (also after an update) is
   placed on the panel before it appears; if the panel is not connected, it waits in the notification area with the
