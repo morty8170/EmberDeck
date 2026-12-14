@@ -1644,6 +1644,11 @@ export const en: Record<string, string> = {
   "Freigegeben. Nach dem nächsten Ab- und Anmelden misst EmberDeck die FPS.": "Permission granted. After you sign out and back in, EmberDeck measures the FPS.",
   "Nicht freigegeben: Die Windows-Bestätigung wurde abgelehnt.": "Not granted: the Windows confirmation was declined.",
   "Windows hat noch nicht geantwortet. Ob die Freigabe geklappt hat, zeigt EmberDeck nach dem nächsten Anmelden.": "Windows has not answered yet. Whether the permission worked, EmberDeck shows after your next sign-in.",
+  // "Dienst starten" for a stopped CPU sensor service (sensorService.tsx)
+  "Dienst starten": "Start service",
+  "Der CPU-Sensordienst läuft wieder.": "The CPU sensor service is running again.",
+  "Nicht gestartet: Die Windows-Bestätigung wurde abgelehnt.": "Not started: the Windows confirmation was declined.",
+  "Der CPU-Sensordienst startet noch.": "The CPU sensor service is still starting.",
   "Windows sperren": "Lock Windows",
   "Windows-Aktion": "Windows action",
   "Windows-Aktion hat nicht rechtzeitig geantwortet. Status vor erneutem Ausführen prüfen.": "The Windows action did not answer in time. Check the state before running it again.",

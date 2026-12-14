@@ -117,6 +117,10 @@ public sealed class ProblemRulesTests
         { "SENS-CPU-SERVICE", """{"checks":{"sensors":{"cpuIssue":"noSample","cpuService":"running"}}}""", false },
         { "SENS-CPU-SERVICE", """{"checks":{"sensors":{"cpuIssue":"noSample","cpuService":"absent","cpuSupported":false}}}""", false },
         { "SENS-CPU-STOPPED", """{"checks":{"sensors":{"cpuIssue":"stale","cpuService":"stopped"}}}""", true },
+        { "SENS-CPU-STOPPED", """{"checks":{"sensors":{"cpuIssue":"serviceStopped","cpuService":"stopped","setupStartError":1053}}}""", true },
+        { "SENS-CPU-STOPPED", """{"checks":{"sensors":{"cpuIssue":"serviceStopped","cpuService":"unknown"}}}""", true },
+        { "SENS-CPU-STOPPED", """{"checks":{"sensors":{"cpuIssue":"noSample","cpuService":"running"}}}""", false },
+        { "SENS-CPU-SERVICE", """{"checks":{"sensors":{"cpuIssue":"serviceMissing","cpuService":"absent"}}}""", true },
         { "SENS-CPU-STOPPED", """{"checks":{"sensors":{"cpuIssue":"stale","cpuService":"stopped"}},"security":{"components":[{"id":"cpuSensor","state":"blocked","evidence":"service","cause":"smartAppControl"}]}}""", false },
         { "SENS-DRIVE-ADMIN", """{"checks":{"system":{"admin":false}}}""", true },
         { "SENS-DRIVE-ADMIN", """{"checks":{"system":{"admin":false}},"profile":{"layouts":{"home":{"widgets":{"storage":0}}}}}""", false },
@@ -305,8 +309,9 @@ public sealed class ProblemRulesTests
             Assert.All(rule.Areas, area => Assert.Contains(area, ReportCategories.All));
             if (rule.Action is { } action)
             {
-                Assert.Contains(action.Kind, new[] { "settings", "docs" });
+                Assert.Contains(action.Kind, new[] { "settings", "docs", "sensorService" });
                 if (action.Kind == "settings") Assert.Contains(action.Target, ProblemRuleSet.SettingsSections);
+                else if (action.Kind == "sensorService") Assert.Equal(ProblemRuleSet.StartService, action);
                 else Assert.True(GuideExists(action.Target), $"{rule.Id}: {action.Target}");
             }
         }

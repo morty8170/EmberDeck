@@ -10,23 +10,78 @@ internal static class CpuSensorAccess
     /// <summary>True when the service's publishing should be renewed now (every <see cref="CpuSample.RenewEvery"/>).</summary>
     internal static bool AskDue(DateTimeOffset asked, DateTimeOffset now) => asked == default || now < asked || now - asked >= CpuSample.RenewEvery;
 
+    /// <summary>Hints for a missing temperature that come from the service's state, not from its value. The interface
+    /// offers "Dienst starten" for <see cref="ServiceStopped"/> (src/ui/src/sensorServiceHint.tsx compares the text).</summary>
+    internal const string ServiceStopped = "Der CPU-Sensordienst ist gestoppt. „Dienst starten“ startet ihn wieder.";
+    internal const string ServiceMissing = "Der CPU-Sensordienst ist nicht installiert. Ihn richtet nur das Setup „Für alle Benutzer“ ein.";
+
     internal static (int? Temperature, string? Issue) Read()
     {
         // The service measures only while the app asks; the first request waits until a value is there.
         lock (AskGate)
             if (AskDue(_asked, DateTimeOffset.UtcNow)) { _asked = DateTimeOffset.UtcNow; FpsServiceClient.AskTemperature(FpsProtocol.PipeName); }
+        return WithServiceState(ReadSample(), CpuSensorControl.Query);
+    }
+
+    /// <summary>The next <see cref="Read"/> asks the service right away (after "Dienst starten").</summary>
+    internal static void AskAgain()
+    {
+        lock (AskGate) _asked = default;
+    }
+
+    private static (int? Temperature, string? Issue) ReadSample()
+    {
         try
         {
             using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using var key = machine.OpenSubKey(CpuSample.RegistryPath);
             if (key?.GetValue(CpuSample.ValueName) is not long sample)
-                return (null, "Der CPU-Sensordienst liefert noch keinen Messwert. Das Windows-Setup richtet ihn automatisch ein.");
+                return (null, "Der CPU-Sensordienst liefert noch keinen Messwert.");
             return Interpret(sample, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), MissingReason);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
             return (null, "Der veröffentlichte Wert des CPU-Sensordienstes ist nicht lesbar.");
         }
+    }
+
+    /// <summary>Without a temperature the service's state goes first: a stopped or missing service is the cause, whatever
+    /// its last value says. The state is asked only then (<paramref name="state"/>), not every update with a value.</summary>
+    internal static (int? Temperature, string? Issue) WithServiceState((int? Temperature, string? Issue) read, Func<CpuSensorState> state)
+    {
+        if (read.Temperature != null) return read;
+        return state() switch
+        {
+            CpuSensorState.Stopped => (null, ServiceStopped),
+            CpuSensorState.Absent => (null, ServiceMissing),
+            _ => read,
+        };
+    }
+
+    /// <summary>Where the setup records that it could not start the service (installer/EmberDeck.iss, RecordStartFailure):
+    /// "&lt;Windows error&gt; &lt;yyyy-MM-dd&gt; &lt;HH:mm:ss&gt;" in local time. A successful start removes it.</summary>
+    internal const string SetupStatusPath = @"SOFTWARE\EmberDeck.CpuSensorSetup", SetupStartErrorName = "StartError";
+
+    /// <summary>The Windows error of the setup's last failed start of the service, or null.</summary>
+    internal static int? SetupStartError()
+    {
+        try
+        {
+            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = machine.OpenSubKey(SetupStatusPath);
+            return ParseSetupStartError(key?.GetValue(SetupStartErrorName) as string);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return null; }
+    }
+
+    /// <summary>The error code of a record in the setup's format; null for anything else.</summary>
+    internal static int? ParseSetupStartError(string? text)
+    {
+        var parts = text?.Split(' ');
+        if (parts is not { Length: 3 } || !int.TryParse(parts[0], System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var code)
+            || !DateTime.TryParseExact(parts[1] + " " + parts[2], "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+            return null;
+        return code;
     }
 
     /// <summary>How long a failed read of the service still names its cause. After six misses the service writes only

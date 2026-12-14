@@ -6,6 +6,15 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **CPU temperature after an update:** an update could leave the CPU sensor service stopped, and the dashboard only
+  said the temperature was missing. The setup now starts the service again however it ends (an error, a cancel), tries
+  a failing start up to three times and records a start that did not work for **Report a problem**. When the service
+  is stopped, **Sensor status** says so and offers **Start service** (*Dienst starten*): Windows asks for administrator
+  rights and starts exactly the EmberDeck service. The hint no longer claims the setup sets the service up by itself,
+  and an installation just for you says that only the setup for all users installs it.
+
 ## [0.28.0] - 2026-12-14
 
 ### Added

@@ -127,6 +127,7 @@ public partial class MainWindow
         { "media.launch", args => _music.Launch(Arg.Str(args, "id")) },
         { "media.resume", async _ => await ResumeMusicAsync() },
         { "fps.permit", async _ => await FpsPermission.RequestAsync() },
+        { "sensor.startService", async _ => await CpuSensorControl.RequestAsync() },
         { "games.launch", async args => await LaunchGameAsync(args) },
         { "discord.windows", _ => _discord.Windows() },
         { "windows.list", _ => _windows.List() },

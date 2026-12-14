@@ -21,7 +21,7 @@ internal static class Certainty
 /// a <paramref name="General"/> rule applies in every area (Smart App Control, crashes). <paramref name="When"/> looks at
 /// the facts and must not throw on missing fields (ProblemRules catches it anyway and then skips the rule). The fix names
 /// one concrete step with the literal control; <paramref name="Action"/> opens a settings section (ids of the settings
-/// dialog) or a guide below docs/, <paramref name="Docs"/> is an existing guide and heading. <paramref name="Since"/> is
+/// dialog) or a guide below docs/, or is "Dienst starten" (ProblemRuleSet.StartService), <paramref name="Docs"/> is an existing guide and heading. <paramref name="Since"/> is
 /// the version in which the limitation became known, where that is clear.
 /// </summary>
 internal sealed record ProblemRule(
@@ -48,6 +48,8 @@ internal static class ProblemRuleSet
 
     private static FindingAction Settings(string section) => new("settings", section);
     private static FindingAction Guide(string path) => new("docs", path);
+    /// <summary>"Dienst starten" (sensor.startService, CpuSensorControl): the only action that is no place to open.</summary>
+    internal static readonly FindingAction StartService = new("sensorService", "start");
 
     // Guides and headings the rules point to (checked against docs/ by the tests).
     private const string Troubleshooting = "docs/troubleshooting.md";
@@ -270,7 +272,7 @@ internal static class ProblemRuleSet
             Guide(DocsCpu), DocsCpu),
 
         new("SENS-CPU-SERVICE", [Sensors, Widget], false, Certainty.Likely,
-            f => CpuIssue(f) is "noSample" or "stale" or "unreadable" && CpuService(f) == "absent" && !IsNot(f, "checks.sensors.cpuSupported"),
+            f => CpuIssue(f) is "noSample" or "stale" or "unreadable" or "serviceMissing" && CpuService(f) == "absent" && !IsNot(f, "checks.sensors.cpuSupported"),
             new("CPU-Sensordienst ist nicht installiert", "CPU sensor service is not installed"),
             new("Die CPU-Temperatur liest der EmberDeck-Dienst, den nur die Installation für alle Benutzer einrichtet. Bei „Nur für mich“ bleibt sie leer.",
                 "The CPU temperature is read by the EmberDeck service, which only the installation for all users sets up. With “Just for me” it stays empty."),
@@ -279,13 +281,13 @@ internal static class ProblemRuleSet
             Guide(DocsCpu), DocsCpu),
 
         new("SENS-CPU-STOPPED", [Sensors, Widget], false, Certainty.Likely,
-            f => CpuIssue(f) is "noSample" or "stale" && CpuService(f) == "stopped" && !Held(f, "cpuSensor"),
+            f => (CpuIssue(f) == "serviceStopped" || CpuIssue(f) is "noSample" or "stale" && CpuService(f) == "stopped") && !Held(f, "cpuSensor"),
             new("CPU-Sensordienst läuft nicht", "CPU sensor service is not running"),
-            new("Der EmberDeck-Dienst für die CPU-Temperatur ist installiert, aber gestoppt; deshalb fehlt der Wert.",
-                "The EmberDeck service for the CPU temperature is installed but stopped, so the value is missing."),
-            new("Den PC neu starten. Fehlt der Wert danach weiter, das Setup erneut ausführen; es repariert die Installation, deine Daten bleiben.",
-                "Restart the PC. If the value is still missing, run the setup again; it repairs the installation and your data stays."),
-            Guide(DocsCpu), DocsCpu),
+            new("Der EmberDeck-Dienst für die CPU-Temperatur ist installiert, aber gestoppt (zum Beispiel nach einem Update); deshalb fehlt der Wert.",
+                "The EmberDeck service for the CPU temperature is installed but stopped (for example after an update), so the value is missing."),
+            new("„Dienst starten“ wählen und die Windows-Abfrage bestätigen. Startet er nicht, das Setup erneut ausführen; es repariert die Installation, deine Daten bleiben.",
+                "Choose “Start service” and confirm the Windows prompt. If it does not start, run the setup again; it repairs the installation and your data stays."),
+            StartService, DocsCpu),
 
         new("SENS-DRIVE-ADMIN", [Sensors, Widget], false, Certainty.Likely,
             f => Widgets(f, "storage") > 0 && IsNot(f, "checks.system.admin"),

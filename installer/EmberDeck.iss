@@ -171,6 +171,10 @@ const
   CpuService = 'EmberDeckCpuSensor';
   ServiceKey = 'SYSTEM\CurrentControlSet\Services\EmberDeckCpuSensor';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  { Where Setup records that it could not start the sensor service (HKLM, 64-bit view; read by the app as
+    CpuSensorAccess.SetupStartError). Own key: the service's key SOFTWARE\EmberDeck.CpuSensor is volatile. }
+  SetupStatusKey = 'SOFTWARE\EmberDeck.CpuSensorSetup';
+  StartErrorName = 'StartError';
 
 type
   TServiceStatus = record
@@ -207,6 +211,11 @@ var
   AppWasRunning: Boolean;
   LastProgress: Integer;
   CancelRequested: Boolean;
+  { StopReader stopped a running sensor service in this run; cleared once it runs again. DeinitializeSetup starts it
+    again when Setup ends any other way (an error, a cancel, a closed window). }
+  ReaderStopped: Boolean;
+  { Windows' exit code of the service when it ended while starting (WaitForState), for the record below. }
+  ReaderExit: Cardinal;
 
 { The branded bootstrapper passes /PROGRESSFILE=<path> and reads progress and stages from it. }
 procedure Report(const Line: String);
@@ -303,11 +312,36 @@ begin
       for Attempt := 1 to 150 do begin
         if not QueryServiceStatus(Service, Status) then RaiseException(CustomMessage('ServiceStatusUnreadable'));
         if Status.State = Wanted then Exit;
-        if (Wanted = 4) and (Status.State = 1) then
+        if (Wanted = 4) and (Status.State = 1) then begin
+          ReaderExit := Status.Win32Exit;
           RaiseException(FmtMessage(CustomMessage('ServiceStopped'), [IntToStr(Status.Win32Exit)]));
+        end;
         Sleep(100);
       end;
+      { ERROR_SERVICE_REQUEST_TIMEOUT for the record. }
+      ReaderExit := 1053;
       RaiseException(CustomMessage('ServiceTimeout'));
+    finally
+      CloseServiceHandle(Service);
+    end;
+  finally
+    CloseServiceHandle(Manager);
+  end;
+end;
+
+{ True while the sensor service runs (or is starting); False when it is stopped or cannot be asked. }
+function ReaderRunning(): Boolean;
+var Manager, Service: THandle; Status: TServiceStatus;
+begin
+  Result := False;
+  Manager := OpenSCManager(0, 0, 1);
+  if Manager = 0 then Exit;
+  try
+    Service := OpenService(Manager, CpuService, 4);
+    if Service = 0 then Exit;
+    try
+      { SERVICE_START_PENDING 2, SERVICE_RUNNING 4 }
+      Result := QueryServiceStatus(Service, Status) and ((Status.State = 2) or (Status.State = 4));
     finally
       CloseServiceHandle(Service);
     end;
@@ -325,7 +359,47 @@ begin
   Code := ServiceControl('stop ' + CpuService);
   if (Code <> 0) and (Code <> 1062) then
     RaiseException(FmtMessage(CustomMessage('ServiceNotStopped'), [IntToStr(Code)]));
+  { 0: it ran and is stopping now (1062: it was not running). Set before waiting, so an abort from here on starts it again. }
+  if Code = 0 then ReaderStopped := True;
   WaitForState(1);
+end;
+
+{ The service could not be started: the Windows error and the time, nothing else (no names, no paths). The app shows it
+  in the diagnostic report and offers "Dienst starten". }
+procedure RecordStartFailure(Code: Integer);
+begin
+  if not RegWriteStringValue(HKLM64, SetupStatusKey, StartErrorName,
+      IntToStr(Code) + ' ' + GetDateTimeString('yyyy/mm/dd hh:nn:ss', '-', ':')) then
+    Log('Sensor service: start failure not recorded.');
+end;
+
+{ Starts the sensor service and waits until it runs. Up to three attempts two seconds apart: a service that ends at
+  once (right after a driver installation, a slow start after an update) often runs on the next try. Success clears an
+  older record; a failure is recorded (RecordStartFailure). Returns '' or the last error. Never raises. }
+function StartReader(): String;
+var Attempt, Code: Integer;
+begin
+  Result := '';
+  Code := -1;
+  for Attempt := 1 to 3 do begin
+    if Attempt > 1 then Sleep(2000);
+    ReaderExit := 0;
+    try
+      Code := ServiceControl('start ' + CpuService);
+      if (Code <> 0) and (Code <> 1056) then
+        RaiseException(FmtMessage(CustomMessage('ServiceNotStarted'), [IntToStr(Code)]));
+      WaitForState(4);
+      Result := '';
+      ReaderStopped := False;
+      RegDeleteValue(HKLM64, SetupStatusKey, StartErrorName);
+      Exit;
+    except
+      Result := GetExceptionMessage;
+      if ReaderExit <> 0 then Code := ReaderExit;
+      Log(Format('Sensor service start, attempt %d: %s', [Attempt, Result]));
+    end;
+  end;
+  RecordStartFailure(Code);
 end;
 
 { The "EmberDeck starten" checkbox is only offered when Setup does not restart it itself. }
@@ -424,11 +498,8 @@ end;
 procedure RestoreAfterCancel();
 var Code: Integer;
 begin
-  try
-    if IsAdminInstallMode and RegKeyExists(HKLM, ServiceKey) then ServiceControl('start ' + CpuService);
-  except
-    Log('Sensor service not restarted after cancel: ' + GetExceptionMessage);
-  end;
+  if IsAdminInstallMode and RegKeyExists(HKLM, ServiceKey) and (StartReader() <> '') then
+    Log('Sensor service not restarted after cancel.');
   if AppWasRunning then
     ExecAsOriginalUser(ExpandConstant('{app}\EmberDeck.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
   AppWasRunning := False;
@@ -581,7 +652,7 @@ begin
 end;
 
 procedure CurStepChanged(CurrentStep: TSetupStep);
-var Image, StartEntry: String; Code: Integer;
+var Image, StartEntry, Failure: String; Code: Integer;
 begin
   if CurrentStep = ssDone then begin Report('done'); Exit; end;
   if CurrentStep <> ssPostInstall then Exit;
@@ -603,9 +674,11 @@ begin
       CheckExistingService();
       RequireControl('description ' + CpuService + ' "' + CustomMessage('ServiceDescription') + '"');
       RequireControl('failure ' + CpuService + ' reset= 86400 actions= restart/5000/restart/30000');
-      Code := ServiceControl('start ' + CpuService);
-      if (Code <> 0) and (Code <> 1056) then RaiseException(FmtMessage(CustomMessage('ServiceNotStarted'), [IntToStr(Code)]));
-      WaitForState(4);
+      { With retries; a failure is recorded for the app and raised here for the warning below. }
+      Failure := StartReader();
+      { Tried (and recorded) here: DeinitializeSetup does not try again. }
+      ReaderStopped := False;
+      if Failure <> '' then RaiseException(Failure);
     except
       Log('Sensor service: ' + GetExceptionMessage);
       Report('warning ' + GetExceptionMessage);
@@ -706,6 +779,7 @@ begin
       StopReader();
       if RegKeyExists(HKLM, ServiceKey) then RequireControl('delete ' + CpuService);
       RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\EmberDeck.CpuSensor');
+      RegDeleteKeyIncludingSubkeys(HKLM64, SetupStatusKey);
     end
     else if not UninstallSilent and not RemoveUserRemoteRule() then
       MsgBox(CustomMessage('RemoteRuleKept'), mbInformation, MB_OK);
@@ -724,6 +798,16 @@ function WebView2Present(const Root: Integer; const Key: String): Boolean;
 var Version: String;
 begin
   Result := RegQueryStringValue(Root, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+{ Last step of every Setup run, also after an error, a cancel or a closed window: a sensor service that StopReader
+  stopped and that does not run again is started (an update used to leave it stopped when Setup ended between
+  stopping and the service step). Never for "just for me" (no service) and never when it already runs. }
+procedure DeinitializeSetup();
+begin
+  if not ReaderStopped or not IsAdminInstallMode or not RegKeyExists(HKLM, ServiceKey) or ReaderRunning() then Exit;
+  Log('Sensor service was stopped by Setup and is not running: starting it again.');
+  if StartReader() <> '' then Log('Sensor service could not be started again; recorded for EmberDeck.');
 end;
 
 function InitializeSetup(): Boolean;

@@ -149,6 +149,8 @@ internal static partial class CategoryChecks
         ["cpuService"] = Field(() => !AppInfo.CpuSensorService ? "absent" : ServiceRunning(CpuSample.ServiceName) switch { true => "running", false => "stopped", null => Unknown }),
         ["cpuSupported"] = Field(() => CpuSensorAccess.SupportedCpu()),
         ["pawnIo"] = Field(() => CpuSensorAccess.PawnIoInstalled()),
+        // The Windows error of the setup's last failed start of the service (installer, RecordStartFailure), or "none".
+        ["setupStartError"] = Field(() => CpuSensorAccess.SetupStartError() is { } code ? (JsonNode)code : "none"),
     };
 
     /// <summary>States of the optional integrations: from the facts, plus whether keys are stored (presence only, never
@@ -215,6 +217,8 @@ internal static partial class CategoryChecks
     {
         null or "" or "ok" => "ok",
         HardwareService.ImplausibleServiceTemperature => "implausible",
+        CpuSensorAccess.ServiceStopped => "serviceStopped",
+        CpuSensorAccess.ServiceMissing => "serviceMissing",
         _ when hint.Contains("liefert noch keinen Messwert", StringComparison.Ordinal) => "noSample",
         _ when hint.Contains("Intel-Prozessoren und AMD Ryzen", StringComparison.Ordinal) => "unsupported",
         _ when hint.Contains("Treiber PawnIO", StringComparison.Ordinal) => "pawnio",

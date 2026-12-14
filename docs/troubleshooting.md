@@ -139,6 +139,7 @@ of the phone and tablet guide.
 | The processor is neither Intel nor AMD from Zen on (older AMD processors are not read) | None at the moment |
 | The PawnIO driver is missing | Run the setup again (for all users) and tick the PawnIO option, or install PawnIO from its official page |
 | EmberDeck is installed just for you, so there is no service | Reinstall for all users (uninstall first; your data stays) |
+| The CPU sensor service is stopped (seen after an update) | In **Sensor status** choose **Start service** (*Dienst starten*) and confirm the Windows prompt; **Settings → Report a problem** offers the same button. If it stops again at once, run the setup again for all users; it repairs the installation and your data stays |
 | The CPU sensor service reports an impossible value (for example 0 °C), so the temperature stays empty | Create a report under **Settings → Report a problem** and share it with a bug report, naming your processor |
 | FPS are missing and **Enable** is offered (installation just for you) | Choose **Enable**, read what it does, tap **Ask Windows**, confirm the Windows prompt and sign in to Windows again. "Not granted" means the prompt was declined; if Windows did not add the account (some Microsoft and work accounts), install for all users instead |
 | FPS are missing although a game runs (the game was not detected) | Add its process name in **Settings → Automatic modes** |

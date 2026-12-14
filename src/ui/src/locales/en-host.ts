@@ -143,7 +143,13 @@ export const enHost: Record<string, string> = {
   "Bilder dürfen höchstens 40 MB groß sein.": "Pictures may be at most 40 MB.",
   "In diesem Ordner liegen keine Bilder.": "There are no pictures in this folder.",
   // Sensors, FPS, games
-  "Der CPU-Sensordienst liefert noch keinen Messwert. Das Windows-Setup richtet ihn automatisch ein.": "The CPU sensor service has no reading yet. The Windows setup sets it up automatically.",
+  "Der CPU-Sensordienst liefert noch keinen Messwert.": "The CPU sensor service has no reading yet.",
+  "Der CPU-Sensordienst ist gestoppt. „Dienst starten“ startet ihn wieder.": "The CPU sensor service is stopped. “Start service” starts it again.",
+  "Der CPU-Sensordienst ist nicht installiert. Ihn richtet nur das Setup „Für alle Benutzer“ ein.": "The CPU sensor service is not installed. Only the setup “For all users” sets it up.",
+  // "Dienst starten" (CpuSensorControl)
+  "Windows konnte den Start des CPU-Sensordienstes nicht anfragen.": "Windows could not ask to start the CPU sensor service.",
+  "Windows konnte den CPU-Sensordienst nicht starten (Fehler {code}).": "Windows could not start the CPU sensor service (error {code}).",
+  "Der CPU-Sensordienst hat sich gleich wieder beendet (Einzelheiten unter „Problem melden“).": "The CPU sensor service stopped again at once (details under “Report a problem”).",
   "Der letzte Wert des CPU-Sensordienstes ist veraltet.": "The last value of the CPU sensor service is out of date.",
   "Der veröffentlichte Wert des CPU-Sensordienstes ist nicht lesbar.": "The published value of the CPU sensor service cannot be read.",
   "Die CPU-Temperatur misst der EmberDeck-Dienst bei Intel-Prozessoren und AMD Ryzen (ab Zen).": "The EmberDeck service measures the CPU temperature on Intel processors and AMD Ryzen (Zen and later).",

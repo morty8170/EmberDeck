@@ -16,6 +16,8 @@ import { Toggle, ChoiceChips } from "../dialogs/controls";
 import { HostDiagnostics } from "../dialogs/HostDiagnostics";
 import { language, locale, msg, t } from "../i18n";
 import { snapshot as breadcrumbs } from "./breadcrumbs";
+import { SensorServiceButton } from "../sensorService";
+import { hostRole } from "../transport";
 import { guidePage } from "./guides";
 import { clearReportStart, pendingReportStart, reportStartEvent, type ReportStart } from "./launch";
 import type { ReportCategory, ReportFinding, ReportFrequency, ReportPreview, ReportRequest, VerboseState } from "./types";
@@ -239,6 +241,7 @@ function Finding({ finding, sections, onOpenTab }: { finding: ReportFinding; sec
   // The guide of the action, or the finding's own guide next to a settings button.
   const guide = action?.kind === "docs" ? action.target : finding.docs;
   const page = guidePage(guide, language());
+  const startService = action?.kind === "sensorService" && hostRole() === "panel";
   return <li className="report-finding">
     <div className="report-finding-head">
       <strong>{finding.title}</strong>
@@ -246,8 +249,9 @@ function Finding({ finding, sections, onOpenTab }: { finding: ReportFinding; sec
     </div>
     <p>{finding.explanation}</p>
     <p><b>{t("Lösung:")}</b>{" "}{finding.fix}</p>
-    {(section || page) && <div className="help-actions">
-      {section && <button className="secondary-button" onClick={() => onOpenTab(section[0])}><Settings2 size={18} />{t("„{name}“ öffnen", { name: section[1] })}</button>}
+    {(section || page || startService) && <div className="help-actions">
+      {startService && <SensorServiceButton />}
+      {section &&<button className="secondary-button" onClick={() => onOpenTab(section[0])}><Settings2 size={18} />{t("„{name}“ öffnen", { name: section[1] })}</button>}
       {page && <button className="secondary-button" onClick={() => void run("system.open", { name: page })}><BookOpen size={18} />{t("Anleitung öffnen")}</button>}
     </div>}
     {guide && !page && <p className="muted"><small>{t("Anleitung: {path}", { path: guide })}</small></p>}
