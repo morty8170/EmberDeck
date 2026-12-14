@@ -57,11 +57,13 @@ public static class RemoteUsbOpenStates
 /// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).
 /// <paramref name="InterfaceId"/> is the adapter chosen in remote.json (null = automatically);
 /// <paramref name="AddressChangedAt"/> is when the server came back on another address than before (the paired devices
-/// still look for the old one), null again after the next pairing; <paramref name="Usb"/> the USB mode.</summary>
+/// still look for the old one), null again after the next pairing; <paramref name="Usb"/> the USB mode;
+/// <paramref name="Diagnostics"/> the automatic diagnosis ("remote.diagnose", RemoteDiagnosis.cs; null where no
+/// controller builds it).</summary>
 public sealed record RemoteStatus(
     string Usage, bool Enabled, bool Listening, string? Address, int Port, string? InterfaceId, string? Reason, string Firewall, string Category,
     bool Isolated, bool StartHidden, RemotePairingInfo? Pairing, RemoteDeviceInfo[] Devices, RemoteInterfaceInfo[] Interfaces,
-    DateTimeOffset? AddressChangedAt = null, RemoteUsbInfo? Usb = null);
+    DateTimeOffset? AddressChangedAt = null, RemoteUsbInfo? Usb = null, RemoteDiagnosticsView? Diagnostics = null);
 
 /// <summary>Builds the status for the interface from the configuration and the paired devices.</summary>
 public static class RemoteStatusView

@@ -13,6 +13,7 @@ import type { PowerPlanState, SleepTimerState } from "./featureConfig";
 import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
 import type { PowerAction } from "./power";
+import type { RemoteDiagnosticsView } from "./remote/diagnostics";
 import type { FpsPermitResult } from "./FpsPermit";
 import type { SensorServiceResult } from "./sensorService";
 import type { LibraryEntry } from "./gameLibrary";
@@ -135,6 +136,9 @@ export type Commands = {
   /** The USB assistant: opens the pairing page with a one-time cable secret on the phone with this serial (adb intent);
    * `usb.opened` says whether the phone opened it. */
   "remote.usb.open": { args: { serial: string }; result: RemoteStatus };
+  /** The automatic diagnosis: `run: true` starts the checks (the answer shows them "running"; each finished check comes
+   * as the "remote" event); without it the status with the last result (`diagnostics`). */
+  "remote.diagnose": { args: { run?: boolean } | undefined; result: RemoteStatus };
   "settings.read": { args: None; result: SettingsRead };
   "project.pick": { args: None; result: string | null };
   /** A picture as data URL, scaled to `size` px (default 256). */
@@ -383,6 +387,9 @@ export interface RemoteStatus {
    * so they need pairing again. Null again after the next `remote.pair.start` or pairing. */
   addressChangedAt: string | null;
   usb: RemoteUsbStatus;
+  /** The automatic diagnosis (remote/diagnostics.ts; "remote.diagnose"): checks of the last run, the server's refusals
+   * and the phones' start reports. Absent from a host without it. */
+  diagnostics?: RemoteDiagnosticsView | null;
 }
 /** The USB mode (Android over the cable): a second listener on 127.0.0.1 and adb reverse (host: AdbBridge). */
 export interface RemoteUsbStatus {

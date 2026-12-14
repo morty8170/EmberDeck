@@ -39,6 +39,7 @@ public partial class MainWindow
         { "remote.adb.download", _ => RemoteAdbLoad() },
         { "remote.adb.cancel", _ => RemoteAdbCancel() },
         { "remote.usb.open", async args => await RemoteUsbOpen(args) },
+        { "remote.diagnose", args => RemoteDiagnose(args) },
         { "project.pick", _ => PickProject() },
         { "icon.pick", args => PickIcon(args) },
         { "file.pick", args => PickFile(args) },

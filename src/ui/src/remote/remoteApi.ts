@@ -17,6 +17,8 @@ export const removeAllRemoteDevices = () => call("remote.device.removeAll");
 export const setRemoteUsb = (enabled: boolean) => call("remote.usb", { enabled });
 /** "adb-Ordner wählen": the host's folder dialog (the status is unchanged when it was cancelled). */
 export const chooseAdbFolder = () => call("remote.adb.choose");
+/** The automatic diagnosis: `run` starts the checks (results follow through onRemoteStatus); else the last result. */
+export const diagnoseRemote = (run = false) => (run ? call("remote.diagnose", { run: true }) : call("remote.diagnose"));
 
 /** The status after every change; returns the function that stops listening. */
 export const onRemoteStatus = (fn: (status: RemoteStatus) => void) => subscribe("remote", fn);

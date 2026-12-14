@@ -113,6 +113,9 @@ public sealed class RemoteController : IDisposable
     // The page opened over the cable that still waits for the browser's request (null: none waits).
     private OpenWatch? _watch;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    // The automatic diagnosis ("remote.diagnose") and the phones' start reports (RemoteDiagnosis.cs).
+    private readonly RemoteDiagnosisRunner _diagnosis;
+    private readonly RemotePhoneLog _phone = new();
 
     /// <summary>How long the USB assistant waits, after Android took the intent, for the phone's browser to ask the loopback
     /// listener for the page; then the state is "noResponse".</summary>
@@ -134,9 +137,11 @@ public sealed class RemoteController : IDisposable
     /// <param name="download">Loads Google's platform-tools and returns their pin (AdbDownloader.DownloadAsync); null: no
     /// download. Only ever started by the person (switching the USB mode on with adb missing, or the retry).</param>
     /// <param name="delay">Waits (tests: a fake clock); default Task.Delay.</param>
+    /// <param name="checks">The diagnosis's checks; default <see cref="RemoteChecks.Standard"/>.</param>
     public RemoteController(IRemoteServer? server, RemoteHub hub, RemoteDeviceStore devices, INetworkWatch network, IFirewallRule firewall,
         string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null, Func<int, AdbChoice?, IUsbBridge>? usb = null,
-        Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        IEnumerable<IRemoteCheck>? checks = null)
     {
         _usbFactory = usb;
         _download = download;
@@ -150,6 +155,8 @@ public sealed class RemoteController : IDisposable
         _isolated = isolated;
         _configPath = configPath ?? RemoteConfig.DefaultPath;
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _diagnosis = new RemoteDiagnosisRunner(checks ?? RemoteChecks.Standard, _now);
+        _diagnosis.Changed += Raise;
         _config = RemoteConfig.Load(_configPath);
         // Until Start: off, no server, or none yet (starting).
         _reason = !UsageMode.ServerWanted(_config.Usage, _config.Enabled) ? RemoteReasons.Off : server == null ? RemoteReasons.NotAvailable : null;
@@ -893,6 +900,7 @@ public sealed class RemoteController : IDisposable
         if (!RemoteDeviceStore.ValidId(id)) throw Arg.Invalid("id");
         _devices.Remove(id);
         _hub.Revoke(id);
+        _phone.Forget(id);
         Raise();
     }
 
@@ -900,16 +908,50 @@ public sealed class RemoteController : IDisposable
     public void RemoveAllDevices()
     {
         _devices.RemoveAll();
+        _phone.Clear();
         foreach (var id in _hub.Sessions.Select(s => s.Device.Id).Distinct(StringComparer.Ordinal).ToList()) _hub.Revoke(id);
         Raise();
     }
 
     private static InvalidOperationException NotPaired() => new("Dieses Gerät ist nicht mehr gekoppelt.");
 
+    /* ---------------- diagnosis ---------------- */
+
+    /// <summary>"remote.diagnose": with <paramref name="run"/> the checks start (RemoteDiagnosisRunner, on the thread pool;
+    /// a run under way is not started twice); the status comes back at once, its <c>diagnostics</c> shows "running" for
+    /// the checks still to come, and every finished check raises <see cref="Changed"/> (the "remote" event).</summary>
+    public RemoteStatus Diagnose(bool run)
+    {
+        if (run) _diagnosis.TryStart(CheckContext);
+        return Status();
+    }
+
+    /// <summary>The run under way (null: none); tests wait for it.</summary>
+    internal Task? DiagnosisRun => _diagnosis.Current;
+
+    /// <summary>A signed-in phone reported its start (RemotePhoneReport.TryRead on its session's "diag" frame; 2.2 wires
+    /// the session to here). Kept among the newest <see cref="RemotePhoneLog.Capacity"/>, shown in the status. Any thread.</summary>
+    public void PhoneReported(RemotePhoneReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (_devices.Find(report.DeviceId) == null) return;
+        _phone.Add(report);
+        Raise();
+    }
+
+    private RemoteCheckContext CheckContext() =>
+        new(BaseStatus(), _server?.Refusals, _phone.Snapshot(), _network, _firewall, _exe, _isolated, _now());
+
+    private RemoteDiagnosticsView DiagnosticsView() =>
+        new([.. _diagnosis.Results], _diagnosis.Running, _diagnosis.LastRun, RemoteRefusalsView.From(_server?.Refusals), [.. _phone.Snapshot()]);
+
     /* ---------------- status ---------------- */
 
-    /// <summary>The status for the settings and the device centre (commands.ts: RemoteStatus).</summary>
-    public RemoteStatus Status()
+    /// <summary>The status for the settings and the device centre (commands.ts: RemoteStatus), with the diagnosis.</summary>
+    public RemoteStatus Status() => BaseStatus() with { Diagnostics = DiagnosticsView() };
+
+    /// <summary>The status without the diagnosis (what a check reads).</summary>
+    private RemoteStatus BaseStatus()
     {
         RemoteConfig config;
         string? reason;
@@ -1004,6 +1046,8 @@ public sealed class RemoteController : IDisposable
     public void Dispose()
     {
         _network.Changed -= OnNetworkChanged;
+        _diagnosis.Changed -= Raise;
+        _diagnosis.Dispose();
         if (_server != null)
         {
             _server.SessionOpened -= OnSessionOpened;

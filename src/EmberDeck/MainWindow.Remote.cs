@@ -247,6 +247,10 @@ public partial class MainWindow
     /// <summary>The USB assistant: opens the pairing page on the phone with this serial (adb, one-time cable secret).</summary>
     private async Task<object> RemoteUsbOpen(JsonNode args) => await _remote.OpenOnPhone(Arg.Str(args, "serial"));
 
+    /// <summary>The automatic diagnosis: <c>run: true</c> starts the checks (the status comes back at once, each finished
+    /// check follows as the "remote" event); without it only the status with the last result.</summary>
+    private object RemoteDiagnose(JsonNode args) => _remote.Diagnose(OptBool(args, "run") == true);
+
     /* ---------------- usage and window ---------------- */
 
     /// <summary>

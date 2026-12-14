@@ -30,6 +30,9 @@ public interface IRemoteServer
     /// <summary>The page went out with 200 on a listener (<see cref="RemoteServer.DocumentServed"/>; the request's thread):
     /// the USB assistant's proof that the phone's browser reached EmberDeck.</summary>
     event Action<RemoteDocumentServed>? DocumentServed;
+    /// <summary>The server's refusals so far (<see cref="RemoteServer.Refusals"/>) for the diagnosis; null while the server
+    /// was never built (or for a fake without them).</summary>
+    RemoteRefusalSnapshot? Refusals => null;
 }
 
 /// <summary>
@@ -78,4 +81,6 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
     public event Action<string>? SessionOpened;
     public event Action<RemoteRefusal>? Refused;
     public event Action<RemoteDocumentServed>? DocumentServed;
+    /// <summary>Never builds the server: none built means nothing refused yet.</summary>
+    public RemoteRefusalSnapshot? Refusals => Built?.Refusals;
 }

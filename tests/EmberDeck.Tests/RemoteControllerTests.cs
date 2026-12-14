@@ -1184,6 +1184,50 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal(1, built);
     }
 
+    /* ---------------- diagnosis (2.3) ---------------- */
+
+    [Fact]
+    public async Task Diagnose_runs_the_checks_and_raises_the_status()
+    {
+        var controller = Controller();
+        await controller.Start();
+        Assert.Empty(controller.Status().Diagnostics!.Checks);
+        Assert.Null(controller.Status().Diagnostics!.LastRun);
+        var changes = 0;
+        controller.Changed += () => Interlocked.Increment(ref changes);
+        // Without run: only the status.
+        Assert.False(controller.Diagnose(false).Diagnostics!.Running);
+        Assert.Null(controller.DiagnosisRun);
+        var started = controller.Diagnose(true);
+        Assert.Equal(RemoteCheckIds.All.Count, started.Diagnostics!.Checks.Length);
+        if (controller.DiagnosisRun is { } run) await run;
+        var done = controller.Status().Diagnostics!;
+        Assert.False(done.Running);
+        Assert.Equal(_clock, done.LastRun);
+        Assert.Equal(RemoteCheckIds.All, done.Checks.Select(c => c.Id));
+        Assert.Equal(RemoteCheckStates.Ok, done.Checks.Single(c => c.Id == RemoteCheckIds.ListenerLan).State);
+        Assert.Equal(RemoteCheckStates.Ok, done.Checks.Single(c => c.Id == RemoteCheckIds.NetworkProfile).State);
+        Assert.Equal(RemoteCheckCodes.Off, done.Checks.Single(c => c.Id == RemoteCheckIds.UsbAdb).Code);
+        Assert.True(changes >= 2);
+        // A fake server without refusals: every count is zero.
+        Assert.Equal(0, done.Refusals.Total);
+        Assert.Equal(RemoteRefusalCodes.All.Count, done.Refusals.Counts.Count);
+    }
+
+    [Fact]
+    public void Phone_reports_only_of_paired_devices_and_gone_with_the_device()
+    {
+        var controller = Controller();
+        const string id = "dev-AAAAAAAAAAAAAAAAAAAA";
+        Pair(id);
+        controller.PhoneReported(new RemotePhoneReport("dev-BBBBBBBBBBBBBBBBBBBB", "E-BOOT-ERROR", RemotePhoneStages.Boot, "lan", T0));
+        Assert.Empty(controller.Status().Diagnostics!.Phone);
+        controller.PhoneReported(new RemotePhoneReport(id, "E-INIT-TIMEOUT", RemotePhoneStages.Init, "lan", T0));
+        Assert.Equal("E-INIT-TIMEOUT", Assert.Single(controller.Status().Diagnostics!.Phone).Code);
+        controller.RemoveDevice(id);
+        Assert.Empty(controller.Status().Diagnostics!.Phone);
+    }
+
     /* ---------------- fakes ---------------- */
 
     private sealed class FakeNetwork : INetworkWatch
