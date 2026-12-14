@@ -51,7 +51,7 @@ describe("phone page around the dashboard", () => {
     // The card moves with the burn-in shift, and so do the dot, the chip and the banner (finding B-5; the page dots and
     // the grid note sit inside the shifted workspace).
     expect(rule(".remote-card")).toContain("translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
-    expect(rule(".remote-status")).toContain("translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
+    expect(rule(".remote-link-state")).toContain("translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px)");
     expect(rule(".remote-banner")).toContain("translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px)");
     // Under the card nothing of the dashboard can be reached (finding B-9).
     expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(true);

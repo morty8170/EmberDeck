@@ -12,6 +12,19 @@
   /* The burn-in shift (Standby.tsx) moves the content by at most this much; the dashboard keeps that much room. */
   --device-shift-room-x: 6px;
   --device-shift-room-y: 4px;
+  /* The strip above the cards: below the safe area a small gap, then a row as tall as the audio island's capsule
+     (DeviceIsland.tsx, top centre) with the connection state at its right (ConnectionState.tsx), then the gap to the
+     cards. Neither ever lies on a card. Without the audio island (Einstellungen: "Audio-Insel" off) only the connection
+     state's row (below). The gap above is larger than the burn-in shift, so the island never touches the edge. */
+  --device-bar-top: 6px;
+  --device-island-w: 126px;
+  --device-island-h: 36px;
+  --device-status-h: var(--device-island-h);
+  --device-bar: calc(var(--device-bar-top) + var(--device-island-h) + 6px);
+}
+:root:has(.app[data-role="device"][data-island="off"]) {
+  --device-status-h: 16px;
+  --device-bar: calc(var(--device-bar-top) + var(--device-status-h) + 6px);
 }
 /* The device center's preview (remote/previewInsets.ts): the safe area of the phone or tablet drawn around the page, so
    its cut-out and bars cover no content. Only while the root says so; env() is 0 in the PC's frame, and plain lengths
@@ -27,9 +40,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-hold, .remote-standby { display: contents; }
 
 /* The dashboard inside the safe area, with room for the burn-in shift on every side (it never pushes a card to the
-   edge); a narrow band at the top keeps the connection dot and chip off the cards. */
+   edge); the strip at the top (--device-bar) keeps the audio island and the connection state off the cards. */
 .app[data-role="device"] {
-  padding: calc(var(--safe-top) + 18px) calc(var(--safe-right) + var(--device-shift-room-x))
+  padding: calc(var(--safe-top) + var(--device-bar)) calc(var(--safe-right) + var(--device-shift-room-x))
     calc(var(--safe-bottom) + var(--device-shift-room-y)) calc(var(--safe-left) + var(--device-shift-room-x));
 }
 /* The burn-in shift: the workspace carries the cards, the page dots and the grid note with it. */
@@ -80,17 +93,23 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .device-view-heading { display: flex; align-items: center; gap: 8px; padding: 12px 14px 0; }
 .device-view-card .mode-card-body { flex: 1; min-height: 0; }
 
-/* Connection: a small dot top right, the chip for an unencrypted link, "Verbinde …" over old data, and a calm card
-   while the PC is away. Everything that stays on screen for long takes part in the burn-in shift. */
-.remote-status { position: fixed; top: calc(var(--safe-top) + 2px); right: calc(var(--safe-right) + 10px); z-index: var(--z-banner);
+/* Connection: a small dot at the right of the strip above the cards, the chip for an unencrypted link, "Verbinde …"
+   over old data, and a calm card while the PC is away. Everything that stays on screen for long takes part in the
+   burn-in shift. While the audio island is shown the dot and chip stay right of it: on a narrow screen the chip then
+   takes two lines (they fit the strip's height) instead of reaching under the island. */
+.remote-link-state { position: fixed; top: calc(var(--safe-top) + var(--device-bar-top)); right: calc(var(--safe-right) + 10px); z-index: var(--z-banner);
+  height: var(--device-status-h); max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 20px);
   display: flex; align-items: center; gap: 6px; pointer-events: none;
-  translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
-.remote-dot { width: 8px; height: 8px; border-radius: 50%; background: #4fbf7a; box-shadow: 0 0 0 2px #0006; }
-.remote-status[data-state="connecting"] .remote-dot { background: #e3b341; }
-.remote-status[data-state="closed"] .remote-dot, .remote-status[data-state="unpaired"] .remote-dot { background: #8a8f9a; }
-.remote-status[data-state="outdated"] .remote-dot { background: var(--accent); }
-.remote-chip { padding: 0 7px; border-radius: 999px; background: #0008; color: #c9ced8; font-size: 10px; line-height: 14px; letter-spacing: .01em; }
-.remote-banner { position: fixed; top: calc(var(--safe-top) + 22px); left: 50%; translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); z-index: var(--z-system); margin: 0;
+  translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .2s; }
+:root:has(.device-island) .remote-link-state { max-width: calc(50vw - var(--device-island-w) / 2 - 12px - var(--safe-right) - 10px); }
+.remote-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #4fbf7a; box-shadow: 0 0 0 2px #0006; }
+.remote-link-state[data-state="connecting"] .remote-dot { background: #e3b341; }
+.remote-link-state[data-state="closed"] .remote-dot, .remote-link-state[data-state="unpaired"] .remote-dot { background: #8a8f9a; }
+.remote-link-state[data-state="outdated"] .remote-dot { background: var(--accent); }
+.remote-chip { min-width: 0; padding: 1px 8px; border-radius: 999px; background: #0008; color: #c9ced8; font-size: 10px; line-height: 13px; letter-spacing: .01em;
+  text-align: center; overflow-wrap: anywhere; }
+/* Below the strip, over the tops of the cards whose data it calls old; it never covers the island or the dot. */
+.remote-banner { position: fixed; top: calc(var(--safe-top) + var(--device-bar) + 4px); left: 50%; translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); z-index: var(--z-system); margin: 0;
   display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #1b1c22; border: 1px solid #ffffff1f;
   color: #e8eaef; font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 16px #0006; }
 .remote-overlay { position: fixed; inset: 0; z-index: var(--z-system); display: grid; place-items: center; padding: 24px; background: #101114; }
@@ -102,6 +121,104 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-card strong { font-size: calc(18px * var(--font-scale)); font-weight: 500; }
 .remote-card p { margin: 0; color: #a4a8b2; }
 .remote-card .remote-card-hint { color: #d8dce4; font-size: calc(14px * var(--font-scale)); }
+
+/* The audio island on a device (DeviceIsland.tsx; the panel's island in styles/nowplaying.css stays as it is): a slim
+   pure black capsule like a phone's own island, centred in the strip above the cards, the cover as a small circle and
+   the live bars; opened, a black panel growing out of it over the cards until it closes. Black in every theme. */
+.device-island { position: fixed; top: calc(var(--safe-top) + var(--device-bar-top)); left: 50%; z-index: var(--z-overlay); color: #fff /* keep-color */;
+  translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
+/* The dot and chip lie on a layer above the whole dashboard (its sheets and dialogs included, which stay inside the
+   dashboard's layer). While the opened island, a sheet or a dialog takes the screen they step aside, so they never lie
+   on it or its buttons (its close button, for example); they come back as soon as it closes. */
+:root:has(.device-island.open, [role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]) .remote-link-state { opacity: 0; }
+.di-pill { display: flex; align-items: center; justify-content: space-between; width: var(--device-island-w); height: var(--device-island-h);
+  padding: 0 14px 0 6px; border: 0; border-radius: calc(var(--device-island-h) / 2); background: #000 /* keep-color */; color: #fff /* keep-color */;
+  box-shadow: 0 0 0 1px #ffffff14, 0 4px 14px #0007 /* keep-color */; }
+.di-pill:focus-visible, .di-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.di-cover { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
+  background: #ffffff1f /* keep-color */; color: #ffffffb0 /* keep-color */; }
+.di-cover img { width: 100%; height: 100%; object-fit: cover; }
+.di-bars { height: 14px; gap: 2px; color: var(--accent); }
+.di-bars i { width: 3px; }
+.di-paused { color: #ffffffa0 /* keep-color */; }
+.di-player { display: flex; flex-direction: column; gap: 10px; width: min(360px, 94vw); padding: 16px 20px 14px; border-radius: 40px;
+  background: #000 /* keep-color */; color: #fff /* keep-color */; box-shadow: 0 0 0 1px #ffffff14, 0 14px 40px #000b /* keep-color */; outline: none; }
+.di-head { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; }
+.di-cover.big { width: 56px; height: 56px; border-radius: 14px; }
+.di-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.di-text strong { font-size: calc(16px * var(--font-scale)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.di-text span { font-size: calc(13px * var(--font-scale)); color: #ffffffa8 /* keep-color */; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.di-player .np-timeline { font-size: calc(11px * var(--font-scale)); color: #ffffffa8 /* keep-color */; }
+.di-player .np-track { height: 4px; }
+.di-controls { display: flex; justify-content: center; align-items: center; gap: 20px; }
+.di-controls button { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff /* keep-color */; }
+.di-controls button:disabled { opacity: .35; }
+.di-controls .di-play { width: 56px; height: 56px; background: #fff /* keep-color */; color: #000 /* keep-color */; }
+@media (prefers-reduced-motion: no-preference) {
+  .device-island:not([data-still]) .di-pill { animation: di-in .3s cubic-bezier(.3, 1.3, .4, 1); }
+  .device-island:not([data-still]) .di-player { animation: di-open .4s cubic-bezier(.3, 1.2, .4, 1); }
+}
+@keyframes di-in { from { scale: .7; opacity: 0; } }
+@keyframes di-open {
+  from { clip-path: inset(0 calc(50% - var(--device-island-w) / 2) calc(100% - var(--device-island-h)) round calc(var(--device-island-h) / 2)); }
+  to { clip-path: inset(0 round 40px); }
+}
+
+/* The hint to turn the device (RotateHint.tsx): a calm full-screen surface over the dashboard and the island, under the
+   connection state (its dot stays), its cards and banner, the device sheet and standby. The device in the picture
+   turns only with motion allowed; still, it shows the orientation asked for. */
+.remote-rotate { position: fixed; inset: 0; z-index: calc(var(--z-overlay) + 5); display: grid; place-items: center; overflow-y: auto; background: #101114;
+  padding: calc(var(--safe-top) + 24px) calc(var(--safe-right) + 24px) calc(var(--safe-bottom) + 24px) calc(var(--safe-left) + 24px); }
+.remote-rotate-card { max-width: 440px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; color: #f1f1f3;
+  translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
+.remote-rotate-icon { display: grid; place-items: center; width: 76px; height: 76px; margin-bottom: 4px; color: var(--accent); }
+.remote-rotate[data-to="landscape"] .remote-rotate-icon svg { rotate: -90deg; }
+.remote-rotate-card strong { font-size: calc(20px * var(--font-scale)); font-weight: 600; }
+.remote-rotate-card p { margin: 0; color: #b6bcc8; font-size: calc(15px * var(--font-scale)); line-height: 1.45; }
+.remote-rotate-card .remote-rotate-lock { color: #8f96a3; font-size: calc(13px * var(--font-scale)); }
+@media (prefers-reduced-motion: no-preference) {
+  .remote-rotate:not([data-still]) .remote-rotate-icon svg { animation: remote-turn-landscape 2.8s ease-in-out infinite; }
+  .remote-rotate[data-to="portrait"]:not([data-still]) .remote-rotate-icon svg { animation-name: remote-turn-portrait; }
+}
+@keyframes remote-turn-landscape { 0%, 18% { rotate: 0deg; } 50%, 86% { rotate: -90deg; } 100% { rotate: 0deg; } }
+@keyframes remote-turn-portrait { 0%, 18% { rotate: -90deg; } 50%, 86% { rotate: 0deg; } 100% { rotate: -90deg; } }
+
+/* Discord outside a call on a device (DiscordIdle.tsx): who is signed in at the top, the state in the middle of the
+   card, the microphone and the sound as plain read-only lines at the bottom (no switches). Small cards keep the title. */
+.discord-idle { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.discord-idle-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.discord-idle-avatar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #ffffff12; color: #c9ced8; }
+.discord-idle-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.discord-idle-who > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.discord-idle-who strong { font-size: calc(15px * var(--font-scale)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.discord-idle-who small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.discord-idle[data-ready] .discord-idle-who small::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #4fbf7a; }
+.discord-idle-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; text-align: center; }
+.discord-idle-main > svg { color: var(--muted); opacity: .75; margin-bottom: 2px; }
+.discord-idle-main strong { font-size: calc(17px * var(--font-scale)); font-weight: 600; }
+.discord-idle-main span { max-width: 36ch; color: var(--muted); font-size: calc(13px * var(--font-scale)); line-height: 1.4; }
+.discord-idle-state { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+.discord-idle-state li { display: flex; align-items: center; gap: 6px; }
+.discord-idle-state svg { width: 16px; height: 16px; }
+.discord-idle-state li[data-off] { color: var(--accent); }
+@container deck-widget (max-height: 250px) {
+  .discord-idle-main > svg, .discord-idle-main span { display: none; }
+}
+
+/* The audio devices on a narrow card of a device (widgets/Audio.tsx): less padding and a smaller symbol, the active
+   marker in the corner, so the name gets the width for whole words (styles/new-widgets.css: two lines at most); on the
+   narrowest cards the name before the symbol (the marker, the frame and the colour still show the active one). The list
+   fades out at the bottom where it scrolls on. */
+.app[data-role="device"] .audio-devices-widget { -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), transparent); mask-image: linear-gradient(#000 calc(100% - 14px), transparent); }
+@container deck-widget (max-width: 280px) {
+  .app[data-role="device"] .audio-devices-widget .audio-devices > button { position: relative; gap: 8px; padding: 8px 18px 8px 10px; }
+  .app[data-role="device"] .audio-devices-widget .audio-devices > button > svg { width: 18px; height: 18px; }
+  .app[data-role="device"] .audio-devices-widget .audio-devices > button > .status-dot { position: absolute; top: 9px; right: 8px; }
+}
+@container deck-widget (max-width: 175px) {
+  .app[data-role="device"] .audio-devices-widget .audio-devices > button { padding-left: 12px; }
+  .app[data-role="device"] .audio-devices-widget .audio-devices > button > svg { display: none; }
+}
 
 /* Pairing. */
 .remote-pair { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;

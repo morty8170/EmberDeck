@@ -9,6 +9,7 @@ import type { PreviewEdit } from "./remote/previewEdit";
 import { deviceFontScale, resolveDeviceLayout, shownDeviceLayout } from "./deviceLayouts";
 import { viewportForm } from "./remote/device";
 import { DeviceModePage } from "./remote/DeviceViews";
+import { layoutOrientation } from "./remote/orientation";
 import { LazyDeviceCenter, LazyPairDialog } from "./devices/lazy";
 import { useDeviceCenter } from "./devices/useDeviceCenter";
 import { hostRole } from "./transport";
@@ -65,6 +66,9 @@ import { WindowGrip } from "./shell/WindowGrip";
 const StableWidgetGrid = memo(WidgetGrid);
 const StableModePage = memo(ModePage);
 const StableMediaIsland = memo(MediaIsland);
+// A phone's or tablet's own audio island (remote/DeviceIsland.tsx), loaded there only, so the panel's start stays as it
+// was. It is optional: while it loads, or should its file be missing, nothing shows in its place.
+const StableDeviceIsland = memo(lazyPart(() => import("./remote/DeviceIsland").then((m) => m.DeviceIsland), { frame: () => null }));
 const StableWallpaper = memo(Wallpaper);
 
 // Parts most starts never show load when they are first needed (lazyPart.tsx), which keeps the start bundle within
@@ -174,7 +178,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   // Text grows with the window's pixel size; the user's font size multiplies on top (shell/useDisplay.ts), on a device
   // also the layout's text size.
   const textScale = useTextScale() * (deviceLayout ? deviceFontScale(deviceLayout) : 1);
-  const orientation = useOrientation(deviceLayout?.orientation ?? profile.settings.orientation);
+  // A device follows its layout's orientation ("Automatisch" without a choice), never the panel's (remote/orientation.ts).
+  const orientation = useOrientation(deviceLayout ? layoutOrientation(deviceLayout) : profile.settings.orientation);
   const columns = deviceLayout?.columns ?? profile.settings.columns;
   // PC actions in the menu bar (optional entries) ask first like the tiles do.
   const { start: startPower, dialog: powerDialog } = usePowerTiles();
@@ -353,6 +358,8 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       data-decor={decor.cardDecor ? "on" : "off"}
       data-motion={decor.motion}
       data-role={device ? "device" : undefined}
+      // A device keeps a strip above the cards for its audio island (remote.css); without the island a narrower one.
+      data-island={device && profile.settings.audioIsland === false ? "off" : undefined}
       // No automatic on-screen keyboard when a text field is touched: typing happens on the real keyboard.
       // Touch on the panel must not leave the mouse cursor here: the host moves it back to where the
       // real mouse was (see TouchCursorGuard). A phone has no PC cursor to guard.
@@ -442,8 +449,9 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       </div>
       {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
           on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
-          Start page that already shows a media widget (it would only cover that widget's own controls). */}
-      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !gridEditing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <StableMediaIsland />}
+          Start page that already shows a media widget (it would only cover that widget's own controls). A device has its
+          own, slimmer island in a strip kept free above the cards (remote/DeviceIsland.tsx). */}
+      {profile.settings.audioIsland !== false && !centerMain && !["media", "standby", "development", "discord"].includes(mode) && !gridEditing &&!(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && (device ? <StableDeviceIsland /> : <StableMediaIsland />)}
       {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
       <div className="theme-front" aria-hidden="true">
         {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}

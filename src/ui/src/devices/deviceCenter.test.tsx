@@ -207,6 +207,21 @@ describe("device center", () => {
     expect(previewProfile(lastPreview().profile, lastPreview().layoutId).deviceLayouts![0]).toMatchObject({ fontScale: 1, orientation: "landscape" });
   });
 
+  it("turns the preview to a fixed orientation chosen, also after it was turned by hand", async () => {
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-phone" })]), profileWith([layout()]));
+    const size = () => shown.querySelector(".device-preview-size")?.textContent;
+    expect(size()).toBe("393 × 852");
+    await click(getByRole("button", "Drehen", shown));
+    expect(size()).toBe("852 × 393");
+    await click(getByRole("radio", "Hochformat", shown));
+    expect(size()).toBe("393 × 852");
+    await click(getByRole("radio", "Querformat", shown));
+    expect(size()).toBe("852 × 393");
+    // Turned the other way by hand it stays so: the preview then shows the device's hint to turn it.
+    await click(getByRole("button", "Drehen", shown));
+    expect(size()).toBe("393 × 852");
+  });
+
   it("renames and removes a device on the host", async () => {
     const shown = await renderCenter(statusOf([device(), tablet()]));
     const name = getByRole("textbox", "Name", shown);

@@ -1,5 +1,6 @@
-// The phone's link to the PC, said calmly: a small dot at the top (and the "Unverschlüsselt (WLAN)" chip over plain
-// HTTP); "Verbinde …" as a small banner as soon as a link that was there is being checked or rebuilt (back from the lock
+// The phone's link to the PC, said calmly: a small dot at the top right of the strip above the cards (and the
+// "Unverschlüsselt (WLAN)" chip over plain HTTP; remote.css keeps both off the cards and the audio island); "Verbinde …"
+// as a small banner as soon as a link that was there is being checked or rebuilt (back from the lock
 // screen, a dropped link; the dashboard marks its data as old meanwhile, RemoteApp.tsx); "PC schläft oder ist aus ·
 // zuletzt verbunden HH:MM" only after two failed attempts or ASLEEP_AFTER_MS without a link (the transport keeps trying,
 // 5 s up to every 30 s, and at once when the phone comes back to the front; one failed try that the HTTP fallback mends
@@ -72,7 +73,8 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
     {lastConnected ? t("Verbinde … · Daten von {time}", { time: timeOf(lastConnected) }) : t("Verbinde …")}</p>;
   else if (away) notice = <Card icon={<LoaderCircle size={30} className="spin" />} title={t("Verbinde …")} />;
   return <>
-    <div className="remote-status" data-state={state}>
+    {/* Its own class: "remote-status" belongs to the PC's settings area (styles/remote-settings.css). */}
+    <div className="remote-link-state" data-state={state}>
       <span className="remote-dot" role="img" aria-label={label} title={label} />
       {link.secure === false && <span className="remote-chip">{t("Unverschlüsselt (WLAN)")}</span>}
     </div>

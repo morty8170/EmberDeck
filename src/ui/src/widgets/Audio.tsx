@@ -9,7 +9,24 @@ import type { AudioDevice, AudioSession, Widget } from "../types";
 import { t } from "../i18n";
 import { Empty } from "./Basics";
 
-/** Output or input devices as large buttons; tapping one makes it the Windows default (all roles). */
+/** A Windows endpoint name such as "Lautsprecher (Demo Headset)" as its name and its device; the brackets at the end may
+ * hold brackets themselves ("Digital Output (2- Demo(R) Audio)"). Without such brackets the whole name, no device. */
+export function deviceNameParts(name: string): { main: string; detail: string | null } {
+  const text = name.trim();
+  if (!text.endsWith(")")) return { main: text, detail: null };
+  let depth = 0;
+  for (let i = text.length - 1; i >= 0; i--) {
+    if (text[i] === ")") depth++;
+    else if (text[i] === "(" && --depth === 0) {
+      const main = text.slice(0, i).trim(), detail = text.slice(i + 1, -1).trim();
+      return main && detail ? { main, detail } : { main: text, detail: null };
+    }
+  }
+  return { main: text, detail: null };
+}
+
+/** Output or input devices as large buttons; tapping one makes it the Windows default (all roles). The name takes at
+ * most two lines and ends with "…" (the full name is the button's name and tooltip), never cut in the middle of a word. */
 export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; label?: string }) {
   const { run } = useDeckActions();
   const audio = useSnapshot((s) => s.audio);
@@ -19,10 +36,12 @@ export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; labe
   return <div className="audio-devices" role="radiogroup" aria-label={label ?? (flow === "Render" ? t("Ausgabegerät") : t("Mikrofon"))}>
     {devices.map((device) => {
       const active = device.active || pending === device.id;
+      const { main, detail } = deviceNameParts(device.name);
       return <button key={device.id} role="radio" aria-checked={active} className={active ? "active" : ""} disabled={!!pending}
+        aria-label={device.name} title={device.name}
         onClick={async () => { if (device.active) return; setPending(device.id); try { await run("audio.default", { deviceId: device.id }); } finally { setPending(""); } }}>
         {flow === "Render" ? (/(head|kopf|ear)/i.test(device.name) ? <Headphones size={22} /> : <Volume2 size={22} />) : <Mic size={22} />}
-        <span>{device.name.replace(/\s*\([^)]*\)\s*$/, "") || device.name}<small>{device.name.match(/\(([^)]*)\)\s*$/)?.[1] ?? (active ? t("Aktiv") : "")}</small></span>
+        <span><span className="audio-device-name">{main}</span><small>{detail ?? (active ? t("Aktiv") : "")}</small></span>
         {active && <span className="status-dot" aria-hidden="true" />}
       </button>;
     })}
