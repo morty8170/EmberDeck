@@ -43,8 +43,9 @@ Step-by-step guide: [Getting started](https://github.com/{{REPO}}/blob/v{{VERSIO
   by the developer. Reports are very welcome.
 - Several parts are tested automatically but not yet live, among them saving before closing, Home Assistant over HTTPS,
   approvals of external Claude sessions, audio profiles and removing EmberDeck from the app.
-- Phone and tablet display: the connection over Wi-Fi is unencrypted, so use it only in your own home network. It is
-  not yet tested on every real phone or tablet, and Safari/WebKit is not covered by the automated tests.
+- Phone and tablet display (optional, off by default): the connection over Wi-Fi is unencrypted, so use it only in
+  your own home network. So far a pre-release build was tried on one iPhone; Android phones, iPads and other tablets
+  are covered by automated tests only, and Safari/WebKit is not part of the automated tests.
 - Discord voice features need your own Discord application.
 - The release files are not code-signed yet (a publicly trusted certificate is being worked on, no date yet).
   **Settings → Security & compatibility** shows whether Windows blocks any part of EmberDeck.

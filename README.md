@@ -147,7 +147,7 @@ preview, hide widgets per device or give a device its own layout, and decide wha
 look; **Control**, **PC actions** and **Launch programs** are granted per device, the last two off by default.
 
 Limits: the Wi-Fi connection is not encrypted (plain HTTP in your home network), the screen is not kept awake
-automatically over Wi-Fi, and the feature has not been tried on real phones and tablets yet (automated tests only).
+automatically over Wi-Fi, and so far a pre-release build was tried on one iPhone only (otherwise automated tests).
 Requirements, rights and all limits: [Phone and tablet display](docs/phone-and-tablet.md).
 
 ## Installation
@@ -217,7 +217,7 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   Steam, Spotify and Discord text channels still need checks with real accounts (see [BUGS.md](BUGS.md)).
 - Releases are not code-signed yet (a publicly trusted certificate is being worked on, no date yet). With Smart App
   Control on, Windows may block EmberDeck; [Windows security and EmberDeck](docs/windows-security.md) explains it.
-- Phone and tablet display (optional): not yet tried on real phones and tablets (automated tests only); the Wi-Fi
+- Phone and tablet display (optional): so far tried on one iPhone only (otherwise automated tests); the Wi-Fi
   connection is unencrypted (plain HTTP in your home network), also for **Launch programs** and **PC actions** once
   you allow them; no automatic keep-awake over Wi-Fi; no full screen on the iPhone; needs iOS or iPadOS 17, or Chrome
   122 on Android 10. Details: [Limits](docs/phone-and-tablet.md#limits).

@@ -149,7 +149,7 @@ darf nur ansehen; **Bedienen**, **PC-Aktionen** und **Programme starten** gibst 
 sind standardmäßig aus.
 
 Grenzen: Die WLAN-Verbindung ist nicht verschlüsselt (einfaches HTTP im Heimnetz), der Bildschirm wird über WLAN nicht
-automatisch wach gehalten, und auf echten Handys und Tablets ist die Funktion noch nicht ausprobiert (nur automatische
+automatisch wach gehalten, und ausprobiert ist bisher nur eine Vorabversion auf einem iPhone (sonst automatische
 Tests). Voraussetzungen, Rechte und alle Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md).
 
 ## Installation
@@ -225,7 +225,7 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
 - Releases sind noch nicht signiert (ein öffentlich vertrauenswürdiges Zertifikat ist in Arbeit, noch ohne Termin). Mit
   eingeschalteter Intelligenter App-Steuerung kann Windows EmberDeck blockieren; das erklärt
   [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
-- Handy- und Tablet-Anzeige (freiwillig): noch nicht auf echten Handys und Tablets ausprobiert (nur automatische
+- Handy- und Tablet-Anzeige (freiwillig): bisher nur auf einem iPhone ausprobiert (sonst automatische
   Tests); die WLAN-Verbindung ist unverschlüsselt (einfaches HTTP im Heimnetz), auch für **Programme starten** und
   **PC-Aktionen**, sobald du sie freigibst; kein automatisches Wachhalten über WLAN; kein Vollbild auf dem iPhone;
   braucht iOS bzw. iPadOS 17 oder Chrome 122 unter Android 10. Details: [Grenzen](docs/phone-and-tablet.de.md#grenzen).

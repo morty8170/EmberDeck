@@ -9,8 +9,8 @@ am PC.
 
 > [!IMPORTANT]
 > Die Verbindung über WLAN ist **unverschlüsselt** (einfaches HTTP im Heimnetz). Sie ist für ein Netz gedacht, dem du
-> vertraust. Lies [Rechte und Datenschutz](#rechte-und-datenschutz) und [Grenzen](#grenzen), bevor du sie nutzt. Die
-> Funktion ist bisher nur mit automatischen Tests geprüft, noch nicht auf echten Handys und Tablets.
+> vertraust. Lies [Rechte und Datenschutz](#rechte-und-datenschutz) und [Grenzen](#grenzen), bevor du sie nutzt. Bisher
+> ist nur eine Vorabversion auf einem iPhone ausprobiert; alles andere ist nur mit automatischen Tests geprüft.
 
 <p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen ohne Marke: Audio-Insel im Streifen über den Karten, Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Systemwerte, Mikro stumm und Shortcut-Kacheln in zwei Spalten (Demogerät mit „Programme starten“), aus erfundenen Demodaten (englische Oberfläche)"></p>
 
@@ -456,9 +456,9 @@ Hilft das nicht: **Einstellungen → Problem melden** ([so funktioniert es](trou
 
 Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.md)):
 
-- Noch nicht auf echten iPhones, iPads oder Android-Geräten, anderen Routern (Client-Isolation, Mesh) oder mit VPNs
-  ausprobiert; geprüft ist sie mit automatischen Tests und einem Test-Client. Rückmeldungen von echten Handys und
-  Tablets sind willkommen.
+- Bisher nur eine Vorabversion auf einem iPhone ausprobiert; noch nicht auf iPads, Android-Geräten, anderen Routern
+  (Client-Isolation, Mesh) oder mit VPNs; der Rest ist mit automatischen Tests und einem Test-Client geprüft.
+  Rückmeldungen von echten Handys und Tablets sind willkommen.
 - Die WLAN-Verbindung ist **unverschlüsselt** (HTTP). HTTPS gibt es nicht.
 - Kein automatisches Wachhalten über WLAN (kein Wake Lock), kein Service Worker, keine echte Android-Installation der
   Seite, keine Zwischenablage.

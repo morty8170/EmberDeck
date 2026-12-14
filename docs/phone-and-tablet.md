@@ -8,8 +8,8 @@ the dashboard over your home network and, if you allow it, controls a few things
 
 > [!IMPORTANT]
 > The connection over Wi-Fi is **not encrypted** (plain HTTP in your home network). It is meant for a network you
-> trust. Read [Rights and privacy](#rights-and-privacy) and [Limits](#limits) before you use it. The feature has been
-> checked with automated tests only, not yet on real phones and tablets.
+> trust. Read [Rights and privacy](#rights-and-privacy) and [Limits](#limits) before you use it. So far a pre-release
+> build was tried on one iPhone; everything else is checked with automated tests only.
 
 <p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, system values, mute mic and shortcut tiles in two columns (demo device with Launch programs), from invented demo data"></p>
 
@@ -463,8 +463,9 @@ Still stuck: **Settings → Report a problem** ([how it works](troubleshooting.m
 
 Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 
-- Not yet tried on real iPhones, iPads or Android devices, other routers (client isolation, mesh) or VPNs; it is
-  checked with automated tests and a test client. Reports from real phones and tablets are welcome.
+- So far a pre-release build was tried on one iPhone only; not yet on iPads, Android devices, other routers (client
+  isolation, mesh) or VPNs; the rest is checked with automated tests and a test client. Reports from real phones and
+  tablets are welcome.
 - The Wi-Fi connection is **unencrypted** (HTTP). HTTPS is not available.
 - No automatic keep-awake over Wi-Fi (no wake lock), no service worker and no real Android installation of the page,
   no clipboard use.
