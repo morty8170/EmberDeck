@@ -80,7 +80,9 @@ const specs: Readonly<Record<DeviceForm, Readonly<Record<BezelLook, Spec>>>> = {
     ios: {
       rim: 12, screenRadius: 48,
       buttons: [{ edge: "left", at: .2, length: .07 }, { edge: "left", at: .29, length: .07 }, { edge: "right", at: .24, length: .11 }],
-      cutout: { shape: "pill", width: 108, height: 32, top: 12 }, camera: null,
+      // The proportions of a phone's pill cut-out (about 126 × 37 at 393 px across, 11 px below the edge); the device
+      // page's audio island sits centred under it (remote.css).
+      cutout: { shape: "pill", width: 126, height: 37, top: 11 }, camera: null,
       bar: { portrait: 134, landscape: 200, height: 5, bottom: 8 },
       insets: { portrait: { top: 59, right: 0, bottom: 34, left: 0 }, landscape: { top: 0, right: 59, bottom: 21, left: 59 } },
     },

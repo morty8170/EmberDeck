@@ -12,6 +12,7 @@ import { widgetCatalog } from "../profile";
 import type { AgentState, Widget } from "../types";
 import { DeviceLaunchContext, useRefusal, type Refusal } from "../widgetContext";
 import type { AgentCounts } from "./deviceData";
+import { DiscordIdle } from "./DiscordIdle";
 import { widgetAvailability } from "./remoteSupport";
 import { useLinkState } from "./useLink";
 
@@ -42,17 +43,18 @@ export function RemoteGate({ widget, children }: { widget: Widget; children: Rea
   return <DeviceLaunchContext.Provider value={launch}>{children}</DeviceLaunchContext.Provider>;
 }
 
-/** Who is in the Discord call, read-only: muting, channels and servers stay on the PC. */
+/** Who is in the Discord call, read-only: muting, channels and servers stay on the PC. Outside a call the calm idle
+ * state (DiscordIdle.tsx). */
 function DiscordCall() {
   useDemand("discord");
   const { discord, discordSpeaking } = useSnapshotOf("discord", "discordSpeaking");
   const members = discord?.voice?.voice_states ?? [];
   const inCall = !!discord?.ready && !!discord.voice?.id;
+  if (!inCall) return <DiscordIdle discord={discord} />;
   return <div className="remote-discord discord-panel compact">
     <div className="discord-profile"><div className="discord-avatar"><DiscordLogo size={26} /></div>
-      <div><strong>{inCall ? discord.voice!.name : t("Kein Gespräch aktiv")}</strong>
-        {inCall && <span>{t("{length} im Sprachkanal", { length: members.length })}</span>}</div></div>
-    {inCall && <div className="discord-room"><VoiceGrid members={members} speaking={discordSpeaking ?? []} self={discord.user?.id} fit /></div>}
+      <div><strong>{discord.voice!.name}</strong><span>{t("{length} im Sprachkanal", { length: members.length })}</span></div></div>
+    <div className="discord-room"><VoiceGrid members={members} speaking={discordSpeaking ?? []} self={discord.user?.id} fit /></div>
   </div>;
 }
 

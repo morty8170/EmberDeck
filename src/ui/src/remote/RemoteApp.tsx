@@ -1,7 +1,8 @@
 // The phone and tablet interface (remote.html, decision E13): pairing until the device holds a key, then the PC's
 // dashboard (App in the role "remote", or "preview" in the device center's frame) with the screens around it – the
-// connection state, standby and screen saver, "Identifizieren" and the device sheet (long press on the rim, or the
-// "Dieses Gerät" button for keyboard and screen reader). Standby covers everything, the connection cards included, and
+// connection state, standby and screen saver, "Identifizieren", the device sheet (long press on the rim, or the
+// "Dieses Gerät" button for keyboard and screen reader) and the hint to turn the device for a layout with a fixed
+// orientation (RotateHint.tsx). Standby covers everything, the connection cards included, and
 // runs on a phone from the start, also while the PC is away (with the last known settings of its layout).
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,7 +24,9 @@ import { PairScreen } from "./PairScreen";
 import { cablePage } from "./pairing";
 import type { PreviewEditing } from "./previewEdit";
 import type { RemoteLink } from "./remoteLink";
+import { layoutOrientation, turnTo, useScreenShape } from "./orientation";
 import { RemoteGate } from "./RemoteWidgets";
+import { RotateHint } from "./RotateHint";
 import { cleanStandby, Standby, type StandbySettings } from "./Standby";
 import { RemoteLinkContext, useLinkState } from "./useLink";
 
@@ -115,14 +118,19 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
   // The device centre edits an own layout in its preview: the grid takes moves and sends them there (previewEdit.ts).
   const edit = useSyncExternalStore(editing?.subscribe ?? noEditing, editing?.get ?? notEditing);
   const previewEdit = useMemo(() => editing && edit ? { ...edit, send: editing.send, Bridge: editing.Bridge } : undefined, [editing, edit]);
+  // A layout with a fixed orientation on a device held the other way: the hint instead of the squeezed raster (also in
+  // the preview, which shows what the device shows). Gone as soon as the device is turned.
+  const shape = useScreenShape();
+  const turn = ready ? turnTo(layoutOrientation(layout), shape) : null;
   return <WidgetGateContext.Provider value={RemoteGate}>
     {/* No screen saver in the preview: the device center shows it live. */}
     <Standby settings={standby} enabled={phone}>
       {phone && <button className="remote-sheet-open" onClick={openSheet}>{t("Dieses Gerät")}</button>}
-      <div className="remote-hold" data-stale={stale || undefined} inert={(phone && covered) || undefined} {...(previewEdit?.on ? {} : hold)}>
+      <div className="remote-hold" data-stale={stale || undefined} inert={(phone && covered) || !!turn || undefined} {...(previewEdit?.on ? {} : hold)}>
         <App previewEdit={previewEdit} sheet={(nav) => sheet && <DeviceSheet nav={nav} platform={device.platform} wake={wake} onClose={closeSheet}
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
       </div>
+      {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
       {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} />}
     </Standby>
     {phone && <IdentifyOverlay />}

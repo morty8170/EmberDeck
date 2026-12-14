@@ -193,6 +193,11 @@ menu).
   start page, **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00), **Screensaver** (**Bildschirmschoner**: off,
   clock or black) after a number of minutes, **Pixel shift** (**Pixelverschiebung**), rights, data areas and **Remove
   device** (**Gerät entfernen**).
+- **Orientation** (**Ausrichtung**): **Automatic** follows how you hold the device. With **Portrait** or
+  **Landscape**, a device held the other way shows a calm full-screen note to turn it, for example **Rotate to
+  landscape** (**Ins Querformat drehen**), with a hint about the rotation lock, instead of a squeezed layout; it goes as
+  soon as you turn the device. A web page cannot turn the screen by itself. The PC's own orientation setting never
+  applies to a phone or tablet.
 
 Hidden widgets and device layouts are part of the profile (without secrets), so a profile export may carry them; the
 pairing keys never are.
@@ -218,7 +223,9 @@ EmberDeck keeps this deliberately small.
 - **Home Assistant from a phone:** only lights, switches, input switches, fans, covers and media players. Scripts and
   scenes only with **Home Assistant scripts** for that device. Thermostats are shown but not operated; no locks,
   alarms or cameras.
-- **Discord:** the voice channel can be shown, but muting and the other Discord buttons work only on the PC.
+- **Discord:** the voice channel can be shown, but muting and the other Discord buttons work only on the PC. Outside a
+  call the card shows who is signed in on the PC, whether the microphone and the sound are on (read-only), and that the
+  people in a call appear once you join a voice channel in Discord on the PC.
 - **Data areas** (**Datenbereiche**), per device: **System**, **Media**, **Weather**, **Games**, **Smart home**, **AI
   agents**, **Calendar**, **Notes**, **Photos**, **Notifications** and **Discord voice channel**. A new device gets the
   first six; **calendar, notes, photos, notifications and the Discord voice channel are off by default**. What is
@@ -227,7 +234,8 @@ EmberDeck keeps this deliberately small.
   verfügbar**). Never empty or invented values.
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (Wi-Fi)** (**Unverschlüsselt
-  (WLAN)**).
+  (WLAN)**) in a slim strip above the cards. While music plays on the PC, the audio island sits in the middle of that
+  strip as a small black capsule; tap it for the title and, with **Control**, play, pause and skip.
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
   screen reader) to open the **device sheet**: choose page or view, get help with keeping the screen awake, or **Forget
   device** (**Gerät vergessen**). Everything else is set up on the PC.

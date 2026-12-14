@@ -86,6 +86,14 @@ describe("device frame geometry", () => {
     expect(g.insets).toEqual({ top: 59, right: 0, bottom: 34, left: 0 });
   });
 
+  it("gives the pill cut-out a phone's proportions, with the page's audio island centred under it", () => {
+    const g = bezelGeometry(deviceSizes.iphone, "portrait");
+    expect([g.cutout!.width, g.cutout!.height, g.cutout!.y]).toEqual([126, 37, 11]);
+    // The audio island (remote.css) starts a few pixels below the safe area, centred like the cut-out: it never touches it.
+    expect(g.cutout!.y + g.cutout!.height).toBeLessThan(g.insets.top);
+    expect(centreX(g.cutout!)).toBe(g.screen.width / 2);
+  });
+
   it("draws the Android phone with squarer corners, a round camera hole, buttons right and a navigation bar", () => {
     const g = bezelGeometry(deviceSizes.android, "portrait");
     const ios = bezelGeometry(deviceSizes.iphone, "portrait");

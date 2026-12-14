@@ -18,6 +18,7 @@ import { deviceSizeLabel, deviceSizes, fromDevice, oriented, type DeviceSize, ty
 import { PreviewFrame } from "../preview/PreviewFrame";
 import { defaultPreviewScopes } from "../preview/previewHost";
 import { useRadioGroup } from "../radioGroup";
+import { layoutOrientation } from "../remote/orientation";
 import { CenterHints } from "./CenterHints";
 import { DeviceBar, type CenterChoice } from "./DeviceBar";
 import { DeviceEditTools } from "./DeviceEditTools";
@@ -125,6 +126,10 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
 
   const [view, setView] = useState<View | null>(null);
   const current = view?.key === keyOf(choice) ? view : startView(choice, device, layout?.orientation);
+  // A fixed orientation just chosen ("Ausrichtung") turns the preview to it; turned the other way ("Drehen") it shows
+  // the device's hint to turn it (remote/RotateHint.tsx).
+  const fixed = layout?.orientation;
+  useEffect(() => { if (fixed === "landscape" || fixed === "portrait") setView((v) => v && { ...v, orientation: fixed }); }, [fixed]);
   const [previewLayout, setPreviewLayout] = useState<string | null>(null);
   const reported = fromDevice(device?.viewport);
   const size: DeviceSize = current.size === "device" ? reported ?? deviceSizes[typicalSize(device?.form ?? "phone")] : deviceSizes[current.size];
@@ -134,7 +139,7 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   const shown = oriented(size, current.orientation);
   // Editing the device's own layout in the preview, in the raster of the device size shown (as the page in the frame
   // computes it), never the window's. Another device ends the session (useDeviceLayoutEditor.ts).
-  const raster: Raster = { portrait: resolveOrientation(layout?.orientation ?? profile.settings.orientation, shown.width, shown.height) === "portrait",
+  const raster: Raster = { portrait: resolveOrientation(layoutOrientation(layout), shown.width, shown.height) === "portrait",
     columns: layout?.columns ?? profile.settings.columns };
   const editor = useDeviceLayoutEditor(keyOf(choice), device ? layout : null, raster);
 

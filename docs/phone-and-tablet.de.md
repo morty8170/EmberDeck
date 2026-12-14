@@ -189,6 +189,10 @@ EmberDeck-Fenster am PC zur Gerätezentrale; bei **Beides** öffnet sie sich als
 - **Weiteres je Gerät:** Name, **Textgröße**, **Ausrichtung** (automatisch, Hochformat, Querformat), **Automatische
   Ansichten** (an oder aus), **Startseite**, **Nacht abdunkeln** (22 bis 7 Uhr), **Bildschirmschoner** (aus, Uhr oder
   Schwarz) nach einer Anzahl Minuten, **Pixelverschiebung**, Rechte, Datenbereiche und **Gerät entfernen**.
+- **Ausrichtung:** **Automatisch** folgt dem Gerät, wie du es hältst. Mit **Hochformat** oder **Querformat** zeigt ein
+  anders gehaltenes Gerät statt eines gequetschten Layouts einen ruhigen Hinweis über den ganzen Bildschirm, zum
+  Beispiel **Ins Querformat drehen**, mit einem Tipp zur Drehsperre; er verschwindet, sobald du das Gerät drehst. Eine
+  Webseite kann den Bildschirm nicht selbst drehen. Die Ausrichtung des PCs gilt nie für Handy oder Tablet.
 
 Ausgeblendete Widgets und Geräte-Layouts gehören zum Profil (ohne Geheimnisse) und können deshalb in einem
 Profil-Export stehen; die Kopplungsschlüssel nie.
@@ -215,13 +219,17 @@ EmberDeck hält das bewusst klein.
   Skripte und Szenen nur mit **Home-Assistant-Skripte** für dieses Gerät. Thermostate werden angezeigt, aber nicht
   bedient; keine Schlösser, Alarmanlagen oder Kameras.
 - **Discord:** Der Sprachkanal lässt sich anzeigen, Stummschalten und die anderen Discord-Knöpfe gehen aber nur am PC.
+  Ohne Gespräch zeigt die Karte, wer am PC angemeldet ist, ob Mikrofon und Ton an sind (nur lesend) und dass die
+  Teilnehmer erscheinen, sobald du am PC in Discord einem Sprachkanal beitrittst.
 - **Datenbereiche** je Gerät: **System**, **Medien**, **Wetter**, **Spiele**, **Smart Home**, **KI-Agenten**,
   **Kalender**, **Notizen**, **Fotos**, **Mitteilungen** und **Discord-Sprachkanal**. Ein neues Gerät bekommt die ersten
   sechs; **Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal sind standardmäßig aus.** Was
   ausgeschaltet ist, verlässt den PC nicht: Ein Widget dieses Bereichs zeigt eine ruhige Fläche **Für dieses Gerät nicht
   freigegeben**. Ein Widget, das nur am PC funktioniert, zeigt **Auf dem PC verfügbar**. Nie leere oder erfundene Werte.
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
-- Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt (WLAN)**.
+- Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt (WLAN)**
+  in einem schmalen Streifen über den Karten. Läuft am PC Musik, sitzt die Audio-Insel als kleine schwarze Kapsel in
+  der Mitte dieses Streifens; antippen zeigt den Titel und mit **Bedienen** Wiedergabe, Pause und Titelsprung.
 - Langes Drücken auf den Rand des Handy-Bildschirms (oder der Knopf **Dieses Gerät** für Tastatur und Screenreader)
   öffnet das **Geräte-Blatt**: Seite oder Ansicht wählen, Hilfe zum Wachhalten, **Gerät vergessen**. Alles Weitere
   richtest du am PC ein.
