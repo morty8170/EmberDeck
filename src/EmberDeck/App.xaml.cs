@@ -84,7 +84,7 @@ public partial class App : Application
                 if (start == StartMode.Exit) { Shutdown(); return; }
             }
             var main = new MainWindow(e.Args); MainWindow = main; main.ListenForShow(mutexName + ".Show");
-            if (start == StartMode.Hidden) main.ShowHidden(); else main.Show();
+            if (start == StartMode.Hidden) main.ShowHidden(); else main.ShowPlaced(); // a panel deck: placed on its panel first
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

@@ -80,6 +80,7 @@ public partial class MainWindow
     {
         if (SetFrame(WindowFrame.TitleBar(PanelFullscreen, _panelMissing)) && _titleBar) PlaceNormal();
         _focus?.SetPanel(!_titleBar);
+        UpdateCursorGuard();
     }
     /// <summary>Sets the frame; true when it changed. The interface learns it ("titleBar": no drag strip under a title bar).</summary>
     private bool SetFrame(bool titleBar)
@@ -228,7 +229,46 @@ public partial class MainWindow
         var plan = UsageMode.Window(_usage, fullscreen, fullscreen && settings?["hideTaskbar"]?.GetValue<bool>() != false, _panelMissing);
         TaskbarService.Apply(new WindowInteropHelper(this).Handle, plan.HideTaskbar);
     }
-    private async Task<object> ToggleOledAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(Arg.Str(args, "id"), new WindowInteropHelper(this).Handle, Arg.UInt(args, "key", 0x4F), Arg.Flag(args, "exitOnInput")); return _oled.Active; }
+    /// <summary>The configured panel, read fresh (null without full screen or when it is not connected).</summary>
+    private MonitorInfo? ConfiguredPanel() =>
+        PanelFullscreen ? MonitorService.Resolve(_profile?["settings"]?["displayId"]?.GetValue<string>(), MonitorService.Read()) : null;
+    /// <summary>The panel this deck is full screen on right now (DeckScope.OnPanel: borderless, shown, on the panel's
+    /// monitor; monitors read fresh), or null: during the start, in window mode, while the panel is missing.</summary>
+    private MonitorInfo? PanelShown()
+    {
+        if (!PanelFullscreen || _panelMissing || _titleBar || !IsVisible) return null;
+        var panel = ConfiguredPanel();
+        var handle = new WindowInteropHelper(this).Handle;
+        var screen = handle == IntPtr.Zero ? null : Try("screen", () => System.Windows.Forms.Screen.FromHandle(handle).DeviceName, null);
+        return panel != null && DeckScope.OnPanel(PanelFullscreen, _panelMissing, _titleBar, IsVisible, screen, panel.DeviceName) ? panel : null;
+    }
+    private readonly PanelBrightnessWish _brightnessWish = new();
+    /// <summary>"display.viewBrightness": the view's own value only on the panel the deck is on; a wish for the panel made
+    /// before it got there waits (PanelBrightnessWish) and is set by <see cref="ApplyHeldBrightness"/>.</summary>
+    private Task<uint?> ViewBrightnessAsync(string id, uint? value) =>
+        _viewBrightness.ApplyAsync(id, _brightnessWish.Admit(PanelShown()?.Id, ConfiguredPanel()?.Id, id, value));
+    /// <summary>A kept brightness wish, once the deck is on its panel (every 2 s with the placement check).</summary>
+    private void ApplyHeldBrightness()
+    {
+        if (!_brightnessWish.Pending || _brightnessWish.Due(PanelShown()?.Id) is not { } due) return;
+        _viewBrightness.ApplyAsync(due.Id, due.Value).Forget("view-brightness");
+    }
+    /// <summary>The touch cursor guard only for the deck full screen on its panel (DeckScope.CursorGuard): borderless
+    /// means on the panel (the frame follows the placing).</summary>
+    private void UpdateCursorGuard() => _cursorGuard.Enabled = DeckScope.CursorGuard(ProfileStore.KeepCursor(_profile), PanelFullscreen && !_panelMissing && !_titleBar);
+    /// <summary>OLED protection: never from a panel deck that is not on its panel yet, never over another EmberDeck's
+    /// full-screen deck (DeckScope.OledRefusal).</summary>
+    private async Task<object> ToggleOledAsync(JsonNode args)
+    {
+        if (!_oled.Active)
+        {
+            // An unknown monitor ends here with the usual message ("not connected"), before any other check.
+            var target = MonitorService.Find(Arg.Str(args, "id"));
+            if (DeckScope.OledRefusal(PanelFullscreen, PanelShown() != null, DeckScope.OtherDeckOn(target)) is { } refusal) throw new InvalidOperationException(refusal);
+        }
+        return await ToggleOledNowAsync(args);
+    }
+    private async Task<object> ToggleOledNowAsync(JsonNode args) { if (_oled.Active) _oled.Stop(); else await _oled.StartAsync(Arg.Str(args, "id"), new WindowInteropHelper(this).Handle, Arg.UInt(args, "key", 0x4F), Arg.Flag(args, "exitOnInput")); return _oled.Active; }
     private object Minimize() { HideDeck(); return true; }
     /// <summary>Hotkey and notification-area icon: hide EmberDeck or bring it back without stealing focus from a game.</summary>
     private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }
@@ -289,6 +329,7 @@ public partial class MainWindow
         // A failed monitor read keeps the last list and does not move the window (an empty list would hide it).
         var monitors = Try("monitors", () => MonitorService.Read(), null);
         if (monitors != null) { _lastMonitors = monitors; KeepOnPanel(monitors); }
+        Try("view-brightness", ApplyHeldBrightness);
     }
     /// <summary>Shows the deck (notification-area icon, hotkey, a second start, a notice). A panel that counted as missing
     /// is looked for first: if it is back (before DisplayChanged said so), the deck goes onto it borderless instead of
@@ -297,6 +338,28 @@ public partial class MainWindow
     {
         ShowActivated = activate; if (_panelMissing) RestoreDisplay(); Reveal(); RestoreDisplay();
         if (activate) Activate();
+    }
+    /// <summary>The first Show of a normal start (DeckScope.Start): a deck for a connected panel is placed on it before it
+    /// is shown, so no empty window appears on the main monitor while the embedded browser starts (also after an update).
+    /// A deck whose panel is missing is shown outside every screen; the start then hides it with the notice
+    /// (RestoreDisplay). A normal window shows as before.</summary>
+    public void ShowPlaced()
+    {
+        var id = _profile?["settings"]?["displayId"]?.GetValue<string>();
+        var panel = PanelFullscreen ? MonitorService.Resolve(id, MonitorService.Read()) : null;
+        switch (DeckScope.Start(PanelFullscreen, panel != null))
+        {
+            case StartPlace.Panel:
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                MonitorService.Place(this, panel!);
+                break;
+            case StartPlace.Outside:
+                ShowActivated = false;
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = SystemParameters.VirtualScreenLeft - Width - 100; Top = SystemParameters.VirtualScreenTop - Height - 100;
+                break;
+        }
+        Show();
     }
     private readonly HiddenStart _hiddenStart = new();
     /// <summary>Autostart for phones and tablets ("Mit Windows starten (unsichtbar im Infobereich)"): the window is created

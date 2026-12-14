@@ -112,7 +112,9 @@ public partial class MainWindow
         { "display.brightness", async args => await (Arg.OptUInt(args, "value") is { } brightness
             ? SetBrightnessByHandAsync(Arg.Str(args, "id"), brightness)
             : Task.Run(() => MonitorService.Brightness(Arg.Str(args, "id")))).WaitAsync(TimeSpan.FromSeconds(5)) },
-        { "display.viewBrightness", async args => await _viewBrightness.ApplyAsync(Arg.Str(args, "id"), Arg.OptUInt(args, "value")).WaitAsync(TimeSpan.FromSeconds(10)) },
+        // A view's own brightness only on the panel the deck is full screen on; elsewhere (start, window mode, another
+        // copy on the main monitor) only the way back; a wish for the panel waits until the deck is on it (ViewBrightnessAsync).
+        { "display.viewBrightness", async args => await ViewBrightnessAsync(Arg.Str(args, "id"), Arg.OptUInt(args, "value")).WaitAsync(TimeSpan.FromSeconds(10)) },
         { "oled.toggle", async args => await ToggleOledAsync(args) },
         { "autostart.set", args => SetAutostart(args) },
         { "system.open", args => OpenSystem(args) },

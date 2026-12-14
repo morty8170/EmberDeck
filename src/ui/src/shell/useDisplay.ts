@@ -71,7 +71,9 @@ export function useStandbyOled(mode: Mode, profile: Profile, onPanel = true) {
     if (mode !== "standby" || !onPanel || hostRole() !== "panel") { standbyOled.current = false; return; }
     const check = () => {
       const snapshot = store.get();
-      if (standbyOled.current || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
+      // Only the deck full screen on its panel (no title bar): a copy in a window (a second EmberDeck, window mode) would
+      // black out the panel another copy shows.
+      if (standbyOled.current || snapshot.titleBar !== false || !standbyOledAllowed(mode, snapshot, profile.settings)) return;
       const { target, tile } = oledTarget(profile, snapshot);
       if (!target) return;
       standbyOled.current = true;

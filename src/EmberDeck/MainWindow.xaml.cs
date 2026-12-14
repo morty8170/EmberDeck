@@ -174,7 +174,8 @@ public partial class MainWindow : Window
             LauncherService.BeforeKeys = null; _focus?.Dispose();
             // EmberDeck gives back the Windows taskbar setting whenever it ends (it applies it again at the next start),
             // as the signed-in user: an uninstaller elevated with another account could not do that for this profile.
-            try { TaskbarService.Restore(); }
+            // Only what this copy changed (or nothing else runs): a test or developer copy never undoes the panel deck's.
+            try { TaskbarService.RestoreOnExit(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { Log.Error("taskbar", ex); }
         };
     }

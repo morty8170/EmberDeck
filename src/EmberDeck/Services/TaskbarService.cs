@@ -30,13 +30,19 @@ public static class TaskbarService
     /// so then only the panel's own taskbar window is hidden.</summary>
     internal static bool UseGlobalSetting(int secondaryDisplays) => secondaryDisplays == 1;
 
+    /// <summary>Whether this copy gives the taskbar back (TaskbarOwnership): what it changed itself, or once at its first
+    /// look when no other EmberDeck runs. Another copy in a window never undoes the panel deck's.</summary>
+    private static readonly TaskbarOwnership Ownership = new();
+
     public static void Apply(IntPtr window, bool enabled)
     {
         try
         {
-            if (!enabled) { _settingFor = null; Restore(); return; }
+            if (!enabled) { _settingFor = null; if (Ownership.Release(DeckScope.OthersRunning)) Restore(); return; }
+            Ownership.Seen();
             var monitor = MonitorFromWindow(window, 2);
             if (monitor == IntPtr.Zero || IsPrimary(monitor)) return;
+            Ownership.Changed();
             var secondaries = System.Windows.Forms.Screen.AllScreens.Count(s => !s.Primary);
             var situation = $"{monitor}|{secondaries}";
             if (_settingFor != situation)
@@ -70,6 +76,14 @@ public static class TaskbarService
     {
         foreach (var tray in Hidden) if (IsWindow(tray)) ShowWindow(tray, 8);
         Hidden.Clear();
+    }
+
+    /// <summary>EmberDeck ends: gives back what this copy changed; a copy that changed nothing gives the setting back only
+    /// when no other EmberDeck runs (the panel deck of another copy keeps its panel free).</summary>
+    public static void RestoreOnExit()
+    {
+        if (Ownership.ReleaseOnExit(DeckScope.OthersRunning)) Restore();
+        else ShowHidden();
     }
 
     /// <summary>Gives back what EmberDeck changed: the Windows setting and any taskbar it hid.</summary>
