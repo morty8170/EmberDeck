@@ -70,10 +70,42 @@ public partial class MainWindow
         // Counted for "Problem melden" by kind (GPU restarts are only counted: Chromium starts the GPU process again).
         Services.Report.ProcessFailures.Record(kind, e.Reason);
         // A crashed renderer or a hanging page: load the page again. The browser process ended: the control cannot be
-        // used again and is replaced. Other processes (GPU, utilities, a wallpaper frame) recover on their own.
-        if (kind is not (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive or CoreWebView2ProcessFailedKind.BrowserProcessExited)) return;
-        var browserGone = kind == CoreWebView2ProcessFailedKind.BrowserProcessExited;
-        Dispatcher.BeginInvoke(async () => await RecoverWebViewAsync(browserGone));
+        // used again and is replaced. The GPU process ended (graphics driver reset): Chromium starts it again, but the
+        // page could stay white; it is drawn anew a moment later (WebViewRecovery). Others recover on their own.
+        var step = WebViewRecovery.Decide(kind);
+        Services.Report.Breadcrumbs.Add("webview", "failed", $"{kind}:{step}");
+        switch (step)
+        {
+            case RecoveryStep.Reload or RecoveryStep.Replace:
+                Dispatcher.BeginInvoke(async () => await RecoverWebViewAsync(step == RecoveryStep.Replace));
+                break;
+            case RecoveryStep.RedrawAfterGpu:
+                Dispatcher.BeginInvoke(async () => await RedrawAfterGpuAsync());
+                break;
+        }
+    }
+    // GPU resets come in bursts (a driver reset can end the GPU process several times): at most 4 redraws in 10 minutes,
+    // apart from the crash budget above, so a reset never uses up the healing of real crashes.
+    private readonly RestartBudget _gpuRedraws = new(WebViewRecovery.GpuRedraws, WebViewRecovery.GpuWindow);
+    private bool _gpuRedrawPending;
+    /// <summary>After the GPU process ended: wait until Chromium has its new GPU process (WebViewRecovery.GpuSettle),
+    /// then load the page again so the deck is drawn anew instead of staying white. Several failures in that time give one
+    /// redraw; beyond the budget it stops (logged once per window), no reload loop.</summary>
+    private async Task RedrawAfterGpuAsync()
+    {
+        if (_closed || _gpuRedrawPending) return;
+        _gpuRedrawPending = true;
+        try
+        {
+            await Task.Delay(WebViewRecovery.GpuSettle);
+            if (_closed || _recovering || Browser.CoreWebView2 is not { } core) return;
+            if (!_gpuRedraws.TryUse(DateTime.UtcNow)) { Log.Warn("webview-gpu", new InvalidOperationException(), "budget"); return; }
+            Services.Report.Breadcrumbs.Add("webview", "gpu-redraw");
+            _publisher.ResendFull();
+            core.Reload();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { Log.Error("webview-gpu", ex); }
+        finally { _gpuRedrawPending = false; }
     }
     private async Task RecoverWebViewAsync(bool browserGone)
     {
