@@ -40,11 +40,13 @@ verbindet sich von selbst neu.
 - Das Handy zeigt eine Kopie der Daten, die der PC ohnehin liest. EmberDeck liest keine Kontakte, Fotos oder Dateien vom
   Handy.
 - Die Hardware-Karte zeigt am Handy dasselbe wie die Vorschau in der Gerätezentrale: Prozessor, Grafikkarte und
-  Arbeitsspeicher mit Modell und den belegten RAM (Laufwerksnamen und der WLAN-Name bleiben am PC). **+N** im
-  Audiomixer und der Name der Kachel **Lautstärke** öffnen am Handy den Mixer als Liste; der Balken der
-  Lautstärke-Kachel stellt die Lautstärke ein (Antippen oder seitlich ziehen; Scrollen über einen Balken ändert nichts).
+  Arbeitsspeicher mit Modell und den belegten RAM (Laufwerksnamen, der WLAN-Name und die Namen von Akku-Geräten bleiben
+  am PC; die Akku-Karte nennt sie nach ihrer Art, etwa **Maus** oder **Headset**). **+N** im Audiomixer und der Name
+  der Kachel **Lautstärke** öffnen am Handy den Mixer als Liste; der Balken der Lautstärke-Kachel stellt die
+  Lautstärke ein (Antippen oder seitlich ziehen; Scrollen über einen Balken ändert nichts).
   Lautstärke ändern braucht **Bedienen**; mit **Nur ansehen** zeigen Kachel und Mixer, auch in der Vorschau, die Werte
-  mit einem Schloss, und ein Antippen sagt, wo es sich freigeben lässt.
+  mit einem Schloss, und ein Antippen sagt, wo es sich freigeben lässt. Die Karte **Audiogerät** zeigt nur ganze
+  Einträge, jeden Namen auf bis zu zwei Zeilen; passen nicht alle, blättert **+N weitere** durch sie.
 - Ist der PC aus oder schläft, sagt das Handy es ruhig (zum Beispiel **PC schläft oder ist aus · zuletzt verbunden
   22:14**) und versucht es weiter; ist der PC zurück, geht es ohne Zutun weiter.
 - Nach einem EmberDeck-Update lädt das Handy selbst neu (**EmberDeck wurde aktualisiert – lädt neu in 5 s**).

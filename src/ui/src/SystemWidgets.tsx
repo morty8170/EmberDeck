@@ -107,6 +107,9 @@ const typeIcons: Record<string, ComponentType<{ size?: number; strokeWidth?: num
   mouse: Mouse, keyboard: Keyboard, headset: Headphones, controller: Gamepad2, speaker: Speaker, phone: Smartphone, pc: Laptop, other: Bluetooth,
 };
 const typeLabel = (type: string) => ({ mouse: t("Maus"), keyboard: t("Tastatur"), headset: t("Headset"), controller: t("Controller"), speaker: t("Lautsprecher"), phone: t("Telefon"), pc: t("Dieser PC") } as Record<string, string>)[type] ?? t("Gerät");
+/** A battery device's name; a phone or tablet gets none (ruling R46: often a Bluetooth name a person gave it) and shows
+ * the kind in its own language instead. */
+const batteryName = (device: { name: string; type?: string }) => device.name ? t(device.name) : typeLabel(device.type ?? "other");
 /** Readable names of the battery sources a widget may report as failed. */
 const providerLabel = (p: string) => ({ "Windows.Gaming.Input": t("Controller"), "Logitech HID++": "Logitech", Windows: t("Dieser PC") } as Record<string, string>)[p] ?? p;
 const connectionLabel = (c: string) => ({ bluetooth: "Bluetooth", receiver: t("Funkempfänger"), usb: t("Kabel"), wireless: t("Kabellos"), system: t("Eingebaut") } as Record<string, string>)[c] ?? c;
@@ -119,11 +122,12 @@ function BatteryRow({ device, warn }: { device: BatteryDevice; warn: number }) {
   const Icon = typeIcons[device.type] ?? Bluetooth;
   const band = batteryBand(device.level, warn);
   const state = device.level == null ? t("Kein Akkuwert") : !device.connected ? t("Zuletzt {n} %", { n: device.level }) : device.charging ? t("Lädt · {n} %", { n: device.level }) : `${device.approximate ? "≈ " : ""}${device.level} %`;
-  return <div className={`battery-row band-${band} ${device.connected ? "" : "offline"}`} role="group" aria-label={`${t(device.name)}: ${state}`}>
+  return <div className={`battery-row band-${band} ${device.connected ? "" : "offline"}`} role="group" aria-label={`${batteryName(device)}: ${state}`}>
     <span className="battery-device-icon"><Icon size={22} strokeWidth={1.7} /></span>
     <span className="battery-text">
-      <strong>{t(device.name)}</strong>
-      <small>{[typeLabel(device.type), connectionLabel(device.connection), !device.connected ? t("nicht verbunden") : null].filter(Boolean).join(" · ")}</small>
+      <strong>{batteryName(device)}</strong>
+      {/* Without a name the kind is the title already. */}
+      <small>{[device.name ? typeLabel(device.type) : null, connectionLabel(device.connection), !device.connected ? t("nicht verbunden") : null].filter(Boolean).join(" · ")}</small>
       {device.level != null && <span className="battery-bar" aria-hidden="true"><i style={{ width: `${device.level}%` }} /></span>}
     </span>
     <span className="battery-value"><BatteryIcon level={device.level} charging={device.charging} /><strong>{device.level == null ? "—" : `${device.approximate ? "≈" : ""}${device.level}`}</strong>{device.level != null && <small>%</small>}</span>
@@ -148,7 +152,7 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
     </ul>
     <p className="muted">{t("Andere Hersteller (z. B. Razer, Corsair, SteelSeries) nutzen eigene Protokolle; deren Akkustand zeigt EmberDeck nicht an, statt ihn zu schätzen.")}</p>
     {!!state?.unsupported.length && <><h3>{t("Gefunden, aber nicht lesbar")}</h3>
-      <ul className="battery-help">{state.unsupported.map((u) => <li key={u.name}><strong>{u.name}</strong> · {t(u.reason)}</li>)}</ul></>}
+      <ul className="battery-help">{state.unsupported.map((u, index) => <li key={`${index}-${u.name}`}><strong>{u.name || t("Gerät")}</strong> · {t(u.reason)}</li>)}</ul></>}
   </Dialog>;
   if (!state) return <div ref={root} className="batteries-widget"><Empty icon={LoaderCircle} title={t("Akkus werden gesucht …")} /></div>;
   if (!devices.length) return <div ref={root} className="batteries-widget">
@@ -164,7 +168,7 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
     const first = [...devices].filter((d) => d.level != null).sort((a, b) => (a.level ?? 101) - (b.level ?? 101))[0] ?? devices[0];
     const Icon = typeIcons[first.type] ?? Bluetooth;
     return <div ref={root} className="batteries-widget tiny">
-      <span className={`battery-tiny band-${batteryBand(first.level, warn)}`} aria-label={`${t(first.name)}: ${first.level == null ? t("Kein Akkuwert") : first.level + " %"}`}>
+      <span className={`battery-tiny band-${batteryBand(first.level, warn)}`} aria-label={`${batteryName(first)}: ${first.level == null ? t("Kein Akkuwert") : first.level + " %"}`}>
         <Icon size={24} strokeWidth={1.7} /><strong>{first.level == null ? "—" : first.level}</strong>{first.level != null && <small>%</small>}{first.charging && <Zap size={14} />}
       </span>
       {devices.length > 1 && <small className="battery-more">{t("+{n} weitere", { n: devices.length - 1 })}</small>}
@@ -174,7 +178,7 @@ export function BatteriesWidget({ widget }: { widget: Widget }) {
   return <div ref={root} className={`batteries-widget ${compact ? "compact" : ""}`}>
     {compact ? <div className="battery-chips">{devices.map((d) => {
       const Icon = typeIcons[d.type] ?? Bluetooth;
-      return <span key={d.id} className={`battery-chip band-${batteryBand(d.level, warn)} ${d.connected ? "" : "offline"}`} title={t(d.name)} aria-label={`${t(d.name)}: ${d.level == null ? t("Kein Akkuwert") : d.level + " %"}`}>
+      return <span key={d.id} className={`battery-chip band-${batteryBand(d.level, warn)} ${d.connected ? "" : "offline"}`} title={batteryName(d)} aria-label={`${batteryName(d)}: ${d.level == null ? t("Kein Akkuwert") : d.level + " %"}`}>
         <Icon size={20} strokeWidth={1.7} /><strong>{d.level == null ? "—" : `${d.level}`}</strong>{d.charging && <Zap size={13} />}
       </span>;
     })}</div>

@@ -5,7 +5,9 @@
 import { Smartphone, Tablet } from "lucide-react";
 import { t } from "../i18n";
 import type { Platform } from "./device";
+import { deviceLabel } from "./grants";
 import type { Shape } from "./orientation";
+import { useDeviceName } from "./useLink";
 
 /** The extra line for a device that may not turn: the rotation lock of its platform. An iPhone's lock only holds
  * portrait, so it matters only on the way to landscape. */
@@ -25,7 +27,10 @@ export function RotateHint({ to, form, platform, still = false }: {
   still?: boolean;
 }) {
   const Icon = form === "tablet" ? Tablet : Smartphone;
-  const device = form === "tablet" ? t("dieses Tablet") : t("dieses Handy");
+  // The name the PC stores for this device (the way leads to its entry in the device centre, R43); before the PC said it,
+  // the device's form.
+  const name = useDeviceName();
+  const device = name ? deviceLabel(name) : form === "tablet" ? t("dieses Tablet") : t("dieses Handy");
   const lock = lockLine(platform, to);
   return <div className="remote-rotate" role="status" aria-live="polite" data-to={to} data-still={still || undefined}>
     <div className="remote-rotate-card">

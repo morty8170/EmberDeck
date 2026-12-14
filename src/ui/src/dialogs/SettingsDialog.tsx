@@ -19,7 +19,6 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { cardFor, settingIndex, type SettingEntry } from "../settingsSearch";
 import { AgentSettings } from "../AgentSettings";
 import { AudioProfilesSettings } from "../AudioProfilesPanel";
-import { SecurityPanel } from "../SecurityPanel";
 import { securityHint } from "../security";
 import { BackgroundArt, backgroundCatalog, type BackgroundId } from "../Backgrounds";
 import { resolveDecor } from "../themePacks";
@@ -37,7 +36,6 @@ import { ModeSettings } from "./ModeSettings";
 import { IntegrationSettings, WeatherLocation } from "./ConnectionSettings";
 import { openWidgetSettings } from "./WidgetSettings";
 import { highlightLabel } from "./searchHit";
-import { ProblemReportPanel } from "../report/ProblemReportPanel";
 import { reportStartEvent } from "../report/launch";
 import { addBreadcrumb } from "../report/breadcrumbs";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
@@ -50,6 +48,11 @@ import { notOnPhone } from "../notOnPhone";
 const remoteSettings = notOnPhone("dialogs/RemoteSettings.tsx", () => import("./RemoteSettings"));
 const RemoteSettings = lazyPart(() => remoteSettings().then((m) => m.RemoteSettings));
 const RemoteUsageSettings = lazyPart(() => remoteSettings().then((m) => m.RemoteUsageSettings));
+// "Problem melden" (also from the tray menu and an error's "Bericht erstellen") and "Sicherheit & Kompatibilität" are
+// opened rarely: they load with the settings window as well, which keeps the panel's start within its budget once the
+// phone and tablet parts joined (bundleBudget.ts, integration of user test 1).
+const ProblemReportPanel = lazyPart(notOnPhone("report/ProblemReportPanel.tsx", () => import("../report/ProblemReportPanel").then((m) => m.ProblemReportPanel)));
+const SecurityPanel = lazyPart(notOnPhone("SecurityPanel.tsx", () => import("../SecurityPanel").then((m) => m.SecurityPanel)));
 
 /** Page name: typed into a local draft and saved once on leaving the field or Enter (one undo step, not one per key);
  *  an empty name becomes "Seite N" again. */
@@ -175,7 +178,7 @@ export function SettingsDialog({
   const current = compact ? tab : tab || "themes";
   // "Anzeige & Geräte": where EmberDeck shows (panel, phone and tablet, or both) decides what the panel options mean.
   const remote = useRemoteStatus(current === "display");
-  useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); }, []);
+  useEffect(() => { RemoteSettings.preload(); RemoteUsageSettings.preload(); ProblemReportPanel.preload(); SecurityPanel.preload(); }, []);
   const panelUsage = !remote.status || remote.status.usage === "panel";
   // "Problem melden" keeps the last steps in the interface; the section's own id only (report/breadcrumbs.ts).
   useEffect(() => { addBreadcrumb("settings", "section", current || "overview"); }, [current]);

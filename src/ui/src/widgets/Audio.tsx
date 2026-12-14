@@ -6,7 +6,7 @@ import { AudioProfilesSection } from "../AudioProfilesPanel";
 import { useDeckActions, useSnapshot, useSnapshotOf } from "../DeckContext";
 import { allPages } from "../deviceLayouts";
 import { Dialog } from "../dialogs/Dialog";
-import { controlHint, useMayControl } from "../remote/deviceControl";
+import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { hostRole } from "../transport";
 import type { AudioDevice, AudioSession, Widget } from "../types";
 import { t } from "../i18n";
@@ -116,7 +116,8 @@ const deviceShort = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1] ?? name
 function useChannel(channel: MixChannel) {
   const { run, toast } = useDeckActions();
   const mayControl = useMayControl();
-  const refuse = () => toast(t(controlHint));
+  const hint = useControlHint();
+  const refuse = () => toast(hint);
   const set = (change: { volume?: number; mute?: boolean }) => {
     if (!mayControl) { refuse(); return; }
     if (!channel.sessionIds) void run("audio.set", { deviceId: channel.deviceId, ...change });
@@ -190,9 +191,10 @@ export function DeviceMixerSheet({ selection, onClose }: { selection?: Widget; o
   const [everything, setEverything] = useState(false);
   const { output, audioError, channels } = useMixerChannels(everything ? undefined : selection);
   const mayControl = useMayControl();
+  const hint = useControlHint();
   return <Dialog icon={<SlidersVertical size={24} />} title={t("Dein Audiomixer")} subtitle={t("Lautstärke je Programm, Ausgabegerät und Mikrofon.")}
     onClose={onClose} className="device-mixer">
-    {!mayControl && <p className="device-mixer-hint" role="note"><LockKeyhole size={16} aria-hidden="true" />{t(controlHint)}</p>}
+    {!mayControl && <p className="device-mixer-hint" role="note"><LockKeyhole size={16} aria-hidden="true" />{hint}</p>}
     {!output ? <p className="muted">{audioError || t("Kein aktives Ausgabegerät.")}</p>
       : <ul className="device-mixer-list" aria-label={t("Lautstärken")}>{channels.map((channel) => <MixRow key={channel.key} channel={channel} />)}</ul>}
     {selection && <button className="text-button mixer-all-toggle" aria-pressed={everything} onClick={() => setEverything((v) => !v)}>

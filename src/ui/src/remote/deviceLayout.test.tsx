@@ -77,7 +77,7 @@ function setDeck(orientation: Orientation | undefined | "none", change: (p: Prof
     run: vi.fn(async () => undefined), update: vi.fn(), toast: vi.fn(), undo: vi.fn(), redo: vi.fn(), replace: vi.fn(), setEditing: vi.fn(), restartHistory: vi.fn(), dismissToast: vi.fn(),
   };
 }
-const phonePage = () => render(<RemoteApp link={fakeLink()} pairSecret={null} device={iphone} />, { strict: false });
+const phonePage = (patch: Partial<LinkState> = {}) => render(<RemoteApp link={fakeLink(patch)} pairSecret={null} device={iphone} />, { strict: false });
 const hint = () => document.querySelector<HTMLElement>(".remote-rotate");
 
 beforeEach(() => {
@@ -191,6 +191,17 @@ describe("a layout with a fixed orientation", () => {
     await act(async () => { window.dispatchEvent(new Event("resize")); });
     expect(hint()).toBeNull();
     expect(document.querySelector(".remote-hold")?.hasAttribute("inert")).toBe(false);
+  });
+
+  it("names the device as the PC stores it, in German and English (integration: ready.name, R43)", async () => {
+    setDeck("landscape");
+    screen(430, 932);
+    await phonePage({ name: "Testgerät" });
+    expect(hint()?.textContent).toContain("Ändern lässt sich das am PC unter Geräte & Layouts → „Testgerät“ → Ausrichtung.");
+    cleanup();
+    setLanguage("en");
+    await phonePage({ name: "Testgerät" });
+    expect(hint()?.textContent).toContain("You can change this on the PC under Devices & layouts → “Testgerät” → Orientation.");
   });
 
   it("shows no hint when the shapes match or the layout follows the screen", async () => {

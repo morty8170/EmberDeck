@@ -199,9 +199,9 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
 - Releases are not code-signed yet (a publicly trusted certificate is being worked on, no date yet). With Smart App
   Control on, Windows may block EmberDeck; [Windows security and EmberDeck](docs/windows-security.md) explains it.
 - Phone and tablet display (optional): not yet tried on real phones and tablets (automated tests only); the Wi-Fi
-  connection is unencrypted (plain HTTP in your home network); no automatic keep-awake over Wi-Fi; no full screen on
-  the iPhone; programs cannot be started from a phone over Wi-Fi; needs iOS or iPadOS 17, or Chrome 122 on Android 10.
-  Details: [Limits](docs/phone-and-tablet.md#limits).
+  connection is unencrypted (plain HTTP in your home network), also for **Launch programs** and **PC actions** once
+  you allow them; no automatic keep-awake over Wi-Fi; no full screen on the iPhone; needs iOS or iPadOS 17, or Chrome
+  122 on Android 10. Details: [Limits](docs/phone-and-tablet.md#limits).
 
 The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 

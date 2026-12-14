@@ -71,16 +71,8 @@ public sealed class SessionLock : IDisposable
     }
 
     /// <summary>Reads WTSINFOEX_LEVEL1's state (WTSActive = 0) and flags (WTS_SESSIONSTATE_LOCK = 0, _UNLOCK = 1, else
-    /// unknown; correct since Windows 8): true locked or not active, false unlocked at a screen, null unknown.</summary>
-    internal static bool? Locked(int state, int flags) => flags switch
-    {
-        1 => state != WtsActive,
-        0 => true,
-        _ => null,
-    };
-
-    /// <summary>The same flags as a presence: active and unlocked is <see cref="SessionPresence.Unlocked"/>, active and
-    /// locked <see cref="SessionPresence.LockedHere"/>, everything else (not active, unknown flags)
+    /// unknown; correct since Windows 8) as a presence: active and unlocked is <see cref="SessionPresence.Unlocked"/>,
+    /// active and locked <see cref="SessionPresence.LockedHere"/>, everything else (not active, unknown flags)
     /// <see cref="SessionPresence.Away"/>.</summary>
     internal static SessionPresence PresenceOf(int state, int flags) => state != WtsActive ? SessionPresence.Away : flags switch
     {

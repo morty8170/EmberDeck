@@ -488,6 +488,37 @@ public sealed partial class RemoteProjectionTests
         Assert.DoesNotContain("Familie Muster", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Battery_device_names_stay_on_the_PC_only_the_kind_goes()
+    {
+        // Ruling R46, extended at the integration: a battery device's name is often a Bluetooth name a person gave it; the
+        // device gets an empty name and shows the kind (type) in its own language. Found devices whose battery cannot be
+        // read lose their names too; their count and reason stay.
+        var state = O("""
+            {"batteries":{"devices":[{"id":"bt-1","name":"Kopfhörer von Max Muster","type":"headset","connection":"bluetooth","level":80,"charging":false,"connected":true,"source":"Bluetooth"},
+                                     {"id":"lg-2","name":"MX Testmaus","type":"mouse","connection":"receiver","level":null,"charging":null,"connected":false,"source":"Logitech HID++","approximate":true}],
+                          "unsupported":[{"name":"Controller von Erika Muster","reason":"Eigenes Protokoll des Herstellers."}],"at":1}}
+            """);
+        var projected = RemoteProjection.Snapshot(state, RemoteScopes.System, new RemoteHandles(), Base);
+        var devices = projected["batteries"]!["devices"]!.AsArray();
+        Assert.Equal(2, devices.Count);
+        Assert.All(devices, device => Assert.Equal("", device!["name"]!.GetValue<string>()));
+        Assert.Equal("headset", devices[0]!["type"]!.GetValue<string>());
+        Assert.Equal(80, devices[0]!["level"]!.GetValue<int>());
+        Assert.Equal("mouse", devices[1]!["type"]!.GetValue<string>());
+        Assert.True(devices[1]!["approximate"]!.GetValue<bool>());
+        Assert.NotEqual("bt-1", devices[0]!["id"]!.GetValue<string>());
+        var unsupported = projected["batteries"]!["unsupported"]!.AsArray();
+        Assert.Single(unsupported);
+        Assert.Equal("", unsupported[0]!["name"]!.GetValue<string>());
+        Assert.Equal("Eigenes Protokoll des Herstellers.", unsupported[0]!["reason"]!.GetValue<string>());
+        var text = projected.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        Assert.DoesNotContain("Muster", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Testmaus", text, StringComparison.Ordinal);
+        // Without the data area System nothing of it goes.
+        Assert.False(RemoteProjection.Snapshot(state, RemoteScopes.Media, new RemoteHandles(), Base).ContainsKey("batteries"));
+    }
+
     /// <summary>The shared hardware vector (src/ui/src/remote/hardware-vector-v1.json, also read by
     /// hardwareProjection.test.tsx, which draws the hardware widget from both sides of it).</summary>
     private static JsonObject HardwareVector() => O(Repository.Read("src/ui/src/remote/hardware-vector-v1.json"));

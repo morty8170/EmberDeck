@@ -13,7 +13,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   server only on one private address of a real network adapter, only while Windows calls the network Private, behind
   a Windows Firewall rule (**EmberDeck Remote Display**) limited to the local subnet; when the PC's address changes, the
   server moves to the new one and says that paired devices need pairing again. Pairing uses a QR code (or a short code
-  for the iPhone's Home Screen app) and a comparison code that you confirm in a Windows dialog on the PC. A new device
+  for the iPhone's Home Screen app) and a comparison code that you confirm in a dialog on the PC, in EmberDeck's dark
+  look (system colours with a Windows contrast theme). A new device
   may only look (**View only**, *Nur ansehen*); **Control** (*Bedienen*), granted per device, allows music, volume,
   the audio device, the sleep timer and Home Assistant lights, switches, input switches, fans, covers and media players
   (scripts and scenes only with **Home Assistant scripts**, *Home-Assistant-Skripte*). **PC actions** (*PC-Aktionen*),
@@ -25,9 +26,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   never operated from a device. Data areas per device: calendar, notes, photos, notifications and the Discord voice
   channel are off by default. A widget or button that a right or data area keeps from a device says **Not shared with
   this device** (*Für dieses Gerät nicht freigegeben*) and where to allow it ("… on the PC under Devices & layouts →
-  the device's name → Data areas → …"), a widget that stays on the PC says why, and the device sheet shows the device's rights
-  read only. If Safari leaves the live connection
-  hanging, the page switches to a slower HTTP connection by itself. Links in widgets open in the phone's own browser;
+  the device's name → Data areas → …"), a widget that stays on the PC says why, and the device sheet shows the
+  device's rights read only. If Safari leaves the live connection hanging, the page switches to a slower HTTP
+  connection by itself. Links in widgets open in the phone's own browser;
   nothing is set up on a device (empty widgets say **Set up on the PC.**, *Am PC einrichten.*). The Wi-Fi connection
   is not encrypted, and the feature has not been tried on real phones and tablets yet. See
   [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits.
@@ -53,6 +54,14 @@ behaviour; a patch version (0.x.y) only fixes things.
   preview; text size, orientation, automatic views, start page, dimming at night, a screensaver, pixel shift, **Rights**
   (*Rechte*) and **Data areas** (*Datenbereiche*), each one tap away from the top of the device's settings. **Preview
   without a device** shows typical phones and tablets before one is paired. Everything is stored on the PC.
+- **On the phone or tablet itself:** a slim strip above the cards holds the connection dot and **Unencrypted
+  (Wi-Fi)** (*Unverschlüsselt (WLAN)*), never on a card, and steps aside while a sheet or dialog is open; while music
+  plays, the audio island sits in it as a small black capsule like a phone's own island (tap it for the title and, with
+  **Control**, playback). **Orientation** (*Ausrichtung*) **Automatic** follows how the device is held and never takes
+  the PC's orientation; with a fixed orientation, a device held the other way shows a note to turn it, where to change
+  it on the PC and a hint about the rotation lock. Discord outside a call shows that it is connected, microphone and
+  sound read only, and that a call appears once you join a voice channel on the PC. The **Audio device** (*Audiogerät*)
+  card shows whole entries and pages through the rest with **+N more** (*+N weitere*).
 - **A tour that fits the usage:** after the setup with **Phone & tablet**, the short tour explains the device centre
   (pairing, the live preview in its frame, customising and hiding widgets, rights and data areas, **Settings → Phone &
   tablet**) instead of the panel's menu bar and pages, which that window does not show; with **Both** it follows the
@@ -102,8 +111,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   name and **+N** on the audio mixer open the mixer as a list, the mixer's single strip is compact, and changing a
   volume needs **Control** (*Bedienen*): with **View only** the tile and the mixer show the levels with a lock and a
   touch says where to allow it (also in the device centre's preview); scrolling over a bar changes nothing. The
-  hardware card on a phone or tablet now shows the same as the preview (model names, RAM in use); drive names and the
-  Wi-Fi name are never sent to a device.
+  hardware card on a phone or tablet now shows the same as the preview (model names, RAM in use); drive names, the
+  Wi-Fi name and the names of battery devices are never sent to a device (its batteries card names them by their
+  kind, such as **Mouse**, *Maus*, or **Headset**).
 - The settings area **Windows & monitor** is now **Display & devices** (*Anzeige & Geräte*) and has the choice
   **Show EmberDeck on** (*EmberDeck zeigen auf*): second screen, phone and tablet, or both. The new area **Phone &
   tablet** (*Handy & Tablet*) manages the server and paired devices; the menu of the notification area icon has

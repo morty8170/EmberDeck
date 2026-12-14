@@ -141,8 +141,9 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   belegte Arbeitsspeicher, Laufwerksbuchstaben und die Art der Netzwerkverbindung (WLAN oder Kabel). Sensor-Kennungen
   behalten ihren Aufbau aus festen Wörtern und kleinen Zahlen (zum Beispiel `/gpu-nvidia/0/load/0`), damit die
   Hardware-Karte Prozessor, Grafikkarte und Arbeitsspeicher unterscheiden kann; ein Gerätepfad oder Laufwerksbuchstabe
-  darin wird durch einen zufälligen Platzhalter ersetzt. Namen, die du deinen Laufwerken gegeben hast, und der Name
-  deiner Netzwerkverbindung (WLAN-Name) werden nie gesendet.
+  darin wird durch einen zufälligen Platzhalter ersetzt. Namen, die du deinen Laufwerken gegeben hast, der Name deiner
+  Netzwerkverbindung (WLAN-Name) und die Namen von Akku-Geräten (oft Bluetooth-Namen) werden nie gesendet; die
+  Akku-Karte am Gerät nennt sie nach ihrer Art (Maus, Tastatur, Headset, Controller …).
 - **Was ein Gerät darf:** Ein neues Gerät darf nur ansehen (**Nur ansehen**). Mit **Bedienen**, je Gerät freigegeben,
   kann es Musik (auch Spotify und die Wahl des Players), Lautstärke und Stummschalten, das Audiogerät und den
   Sleep-Timer steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und

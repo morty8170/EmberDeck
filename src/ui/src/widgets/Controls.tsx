@@ -7,7 +7,7 @@ import { TileGrid, usePowerTiles } from "../PowerWidget";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
 import { OledIcon } from "../DeckIcons";
 import { allPages } from "../deviceLayouts";
-import { controlHint, useMayControl } from "../remote/deviceControl";
+import { useControlHint, useMayControl } from "../remote/deviceControl";
 import { PowerPlanTile } from "../SystemWidgets";
 import { FitLabel } from "../FitLabel";
 import { hostRole } from "../transport";
@@ -74,7 +74,8 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
   const pct = Math.round(volume * 100);
   const muted = draft === null && !!output?.mute;
   const state = !output ? t("Kein Gerät") : muted ? t("Stumm") : `${pct} %`;
-  const refuse = () => toast(t(controlHint));
+  const hint = useControlHint();
+  const refuse = () => toast(hint);
   const set = (next: number) => {
     if (!output) return;
     if (!mayControl) { refuse(); return; }

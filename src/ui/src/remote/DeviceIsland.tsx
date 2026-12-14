@@ -14,8 +14,9 @@ import { hostRole } from "../transport";
 import type { HostRole } from "../transportTypes";
 import { useLinkState } from "./useLink";
 
-/** Whether the opened island offers previous, play and next: on a phone or tablet only with "Bedienen" (or "Starten");
- * the preview does not know the device's tier and shows them like the widgets' own buttons. */
+/** Whether the opened island offers previous, play and next: on a phone or tablet only with "Bedienen" (or "Programme
+ * starten"); the preview follows the shown device's tier as well (its {t:"scopes"} frame, "Nur ansehen": none) and,
+ * without a device, shows them like the widgets' own buttons. */
 export function islandControls(role: HostRole, tier: RemoteTierName | null | undefined): boolean {
   if (role === "remote") return tier === "control" || tier === "launch";
   return tier !== "view";

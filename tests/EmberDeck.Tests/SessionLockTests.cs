@@ -7,20 +7,6 @@ namespace EmberDeck.Tests;
 public sealed class SessionLockTests
 {
     [Theory]
-    [InlineData(0, 1, false)] // active, unlocked
-    [InlineData(0, 0, true)]  // active, locked
-    [InlineData(4, 1, true)]  // disconnected (another user in front, a remote session cut off)
-    [InlineData(1, 1, true)]  // connected but not at a screen
-    public void Session_flags_say_locked_or_not(int state, int flags, bool locked) => Assert.Equal(locked, SessionLock.Locked(state, flags));
-
-    [Fact]
-    public void Unknown_flags_are_no_answer()
-    {
-        Assert.Null(SessionLock.Locked(0, -1));
-        Assert.Null(SessionLock.Locked(0, 2));
-    }
-
-    [Theory]
     [InlineData(0, 1, SessionPresence.Unlocked)]   // active, unlocked
     [InlineData(0, 0, SessionPresence.LockedHere)] // active, locked: the lock screen shows this session
     [InlineData(4, 1, SessionPresence.Away)]       // disconnected (another user in front, a remote session cut off)

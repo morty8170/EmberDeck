@@ -369,6 +369,19 @@ describe("preview frame between panel and phone page", () => {
     expect(again.network).toBe(cut.network);
   });
 
+  it("leaves out the battery devices' names, like the device's projection (ruling R46, extended at the integration)", () => {
+    const panel = { ...snapshot(), batteries: {
+      devices: [{ id: "bt-1", name: "Kopfhörer von Max Muster", type: "headset", connection: "bluetooth", level: 80, charging: false, connected: true, source: "Bluetooth" }],
+      unsupported: [{ name: "Controller von Erika Muster", reason: "Eigenes Protokoll des Herstellers." }], at: 1 } } as unknown as Snapshot;
+    const cut = previewSnapshot(panel, ["system"]);
+    expect(cut.batteries?.devices).toEqual([{ id: "bt-1", name: "", type: "headset", connection: "bluetooth", level: 80, charging: false, connected: true, source: "Bluetooth" }]);
+    expect(cut.batteries?.unsupported).toEqual([{ name: "", reason: "Eigenes Protokoll des Herstellers." }]);
+    expect(JSON.stringify(cut)).not.toContain("Muster");
+    expect(previewSnapshot(panel, ["system"]).batteries).toBe(cut.batteries);
+    // The panel itself keeps the names.
+    expect(panel.batteries?.devices[0].name).toBe("Kopfhörer von Max Muster");
+  });
+
   it("knows the read allowlist and cuts the state and profile like a device's", () => {
     expect([...previewReads].sort()).toEqual(["audio.spectrum", "demand.set", "feeds.read", "games.cover", "games.library", "github.details", "github.repos",
       "github.stars", "ha.events", "ha.watch", "markets.quotes", "media.apps", "network.ping", "photos.list", "spotify.read", "weather.read"]);

@@ -206,9 +206,9 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
   eingeschalteter Intelligenter App-Steuerung kann Windows EmberDeck blockieren; das erklärt
   [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
 - Handy- und Tablet-Anzeige (freiwillig): noch nicht auf echten Handys und Tablets ausprobiert (nur automatische
-  Tests); die WLAN-Verbindung ist unverschlüsselt (einfaches HTTP im Heimnetz); kein automatisches Wachhalten über
-  WLAN; kein Vollbild auf dem iPhone; Programme lassen sich vom Handy über WLAN nicht starten; braucht iOS bzw.
-  iPadOS 17 oder Chrome 122 unter Android 10. Details: [Grenzen](docs/phone-and-tablet.de.md#grenzen).
+  Tests); die WLAN-Verbindung ist unverschlüsselt (einfaches HTTP im Heimnetz), auch für **Programme starten** und
+  **PC-Aktionen**, sobald du sie freigibst; kein automatisches Wachhalten über WLAN; kein Vollbild auf dem iPhone;
+  braucht iOS bzw. iPadOS 17 oder Chrome 122 unter Android 10. Details: [Grenzen](docs/phone-and-tablet.de.md#grenzen).
 
 Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (Englisch).
 

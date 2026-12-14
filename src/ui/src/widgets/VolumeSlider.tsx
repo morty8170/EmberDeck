@@ -71,6 +71,13 @@ export function VolumeSlider({ label, value, onCommit, readOnly = false, onRefus
       onPointerMove={(e) => {
         const g = gesture.current;
         if (!g || g.id !== e.pointerId) return;
+        // A mouse moving without a pressed button: the button was let go outside the bar before a drag began (no
+        // pointerup here), so this is no gesture any more – hovering never sets a level.
+        if (e.pointerType === "mouse" && e.buttons === 0) {
+          gesture.current = null;
+          if (g.dragging) { dragging.current = false; setDraft(value); }
+          return;
+        }
         if (!g.dragging) {
           const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
           // Mostly vertical: the page's scroll, not this bar (also where the page cannot scroll: no level then either).

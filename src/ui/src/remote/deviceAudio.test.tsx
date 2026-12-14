@@ -3,19 +3,27 @@
 // mixer as a sheet of rows (the PC's large mixer is a PC dialog); the tile sets the volume itself (a tap on the bar,
 // arrow keys, − and +). Changing needs the tier "Bedienen": with "Nur ansehen" the values are read-only and the page
 // says where to allow it, without sending anything. Invented devices and apps, handles like the host's.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import type { RemoteTierName } from "../commands";
+import { setLanguage } from "../i18n";
 import { normalizeSnapshot } from "../snapshotStore";
+import { cssRules } from "../test/cssRules";
 import { cleanup, click, getByRole, key, queryByRole, render } from "../test/dom";
 import { setTransport } from "../transport";
 import type { Snapshot, Widget, WidgetKind } from "../types";
+import { RefusalTextContext } from "../widgetContext";
 import { WidgetContent } from "../widgets";
-import { controlHint } from "./deviceControl";
+import { commandWay, refusedText } from "./grants";
 import { createPreviewLink, type LinkState, type RemoteLink } from "./remoteLink";
 import { RemoteLinkContext } from "./useLink";
+
+/** The way to "Bedienen" for this device, as every refusal on the page names it (R43, grants.ts), with its stored name. */
+const controlHint = "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Bedienen freigeben.";
 
 const OUT = "hOUTPUT000000000a", MIC = "hMICROPHONE00000b";
 const snapshot = (mute = false): Snapshot => normalizeSnapshot({
@@ -35,15 +43,20 @@ const snapshot = (mute = false): Snapshot => normalizeSnapshot({
 
 function fakeLink(tier: RemoteTierName | null): RemoteLink {
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
-    scopes: ["system", "media"], secure: false, tier, name: null, haScripts: null, pcActions: null, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    scopes: ["system", "media"], secure: false, tier, name: "Testgerät", haScripts: false, pcActions: false, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
 const widget = (kind: WidgetKind): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 2, h: 2, config: {} });
 const onOpen = vi.fn();
+/** The phone page around a widget as RemoteApp provides it: the link and the refusal texts from its rights. */
+function onPage(link: RemoteLink, children: ReactNode) {
+  const refusal = (method: string) => refusedText(link.get(), commandWay(method, link.get()));
+  return <RemoteLinkContext.Provider value={link}><RefusalTextContext.Provider value={refusal}>{children}</RefusalTextContext.Provider></RemoteLinkContext.Provider>;
+}
 /** A widget as Grid draws it: with onOpen (on a device App ignores it: there is no PC dialog to open). */
 const show = (kind: WidgetKind, tier?: RemoteTierName | null) => render(tier === undefined
   ? <WidgetContent widget={widget(kind)} onOpen={onOpen} />
-  : <RemoteLinkContext.Provider value={fakeLink(tier)}><WidgetContent widget={widget(kind)} onOpen={onOpen} /></RemoteLinkContext.Provider>);
+  : onPage(fakeLink(tier), <WidgetContent widget={widget(kind)} onOpen={onOpen} />));
 const onDevice = (role: "remote" | "panel") => setTransport({ kind: role === "panel" ? "webview" : "socket", send: () => undefined,
   onMessage: () => undefined, ready: () => true, onState: (fn: (state: "open") => void) => { fn("open"); return () => undefined; } } as never, role);
 const calls = () => fakeDeck.actions.run.mock.calls.filter(([method]) => method === "audio.set").map(([, args]) => args);
@@ -120,6 +133,29 @@ describe("the mixer card", () => {
   });
 });
 
+describe("the sheet and the connection state", () => {
+  // Integration item 3: the connection state lies on a layer above the dashboard and steps aside for every sheet and
+  // dialog (remote.css, user test finding 12); before the merge it lay on the mixer sheet's close button. The open sheet
+  // has to be one of the things the rule names, and nothing of it is left once it closes.
+  const rule = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"), "remote.css")
+    .find((r) => r.selector.endsWith(".remote-link-state") && r.declarations.some((d) => d.prop === "opacity" && d.value === "0"));
+  const opened = /:has\((.*)\)\s+\.remote-link-state$/.exec(rule?.selector ?? "")?.[1].split(",").map((s) => s.trim()) ?? [];
+  const asideFor = () => opened.filter((selector) => document.querySelector(selector));
+
+  it("takes the connection state aside while the mixer sheet is open", async () => {
+    expect(opened.length).toBeGreaterThan(2);
+    onDevice("remote");
+    await show("mixer", "control");
+    expect(asideFor()).toEqual([]);
+    await click(getByRole("button", /weitere im Mixer öffnen$/));
+    const open = sheet()!;
+    expect(asideFor().length).toBeGreaterThan(0);
+    expect(asideFor().every((selector) => open.matches(selector) || open.querySelector(selector))).toBe(true);
+    await click(getByRole("button", "Schließen", open));
+    expect(asideFor()).toEqual([]);
+  });
+});
+
 describe("the sideways bar and scrolling (review U3, I2)", () => {
   /** A bar of the sheet whose track spans x 100-300. */
   const bar = (name: string) => {
@@ -166,6 +202,26 @@ describe("the sideways bar and scrolling (review U3, I2)", () => {
     expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.25 });
   });
 
+  it("a mouse moving without a pressed button ends the gesture: hovering never sets a level (integration item 5)", async () => {
+    await openSheet("control");
+    const spotify = bar("Spotify Lautstärke");
+    const mouse = (type: string, x: number, buttons: number) =>
+      act(async () => { spotify.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: 10, pointerId: 9, pointerType: "mouse", buttons })); });
+    // Pressed on the bar, let go outside it (no pointerup here), then back over the bar without a button.
+    await mouse("pointerdown", 220, 1);
+    await mouse("pointermove", 280, 0);
+    await mouse("pointermove", 120, 0);
+    await mouse("pointerup", 120, 0);
+    expect(calls()).toEqual([]);
+    expect(spotify.getAttribute("aria-valuenow")).toBe("60");
+    // A drag with the button held still follows the mouse.
+    await mouse("pointerdown", 220, 1);
+    await mouse("pointermove", 260, 1);
+    expect(calls()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 }]);
+    await mouse("pointerup", 260, 0);
+    expect(calls()).toHaveLength(1);
+  });
+
   it("with “Nur ansehen” a scroll over a bar says nothing; only a tap or a sideways drag gets the hint", async () => {
     await openSheet("view");
     const spotify = bar("Spotify Lautstärke");
@@ -187,8 +243,8 @@ describe("the preview of a device", () => {
     const page = { parent, location: { origin: "https://emberdeck.local" }, addEventListener: (_: string, h: (e: MessageEvent) => void) => handlers.push(h), localStorage: undefined };
     const link = createPreviewLink(page as unknown as Window);
     setTransport(link.transport, "preview");
-    for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data: { t: "scopes", scopes: ["media"], tier: "view" } } as unknown as MessageEvent);
-    await render(<RemoteLinkContext.Provider value={link}><WidgetContent widget={widget("volume")} onOpen={onOpen} /></RemoteLinkContext.Provider>);
+    for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data: { t: "scopes", scopes: ["media"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false } } as unknown as MessageEvent);
+    await render(onPage(link, <WidgetContent widget={widget("volume")} onOpen={onOpen} />));
     expect(getByRole("slider", "Lautstärke").getAttribute("aria-disabled")).toBe("true");
     expect(document.body.textContent).toContain("Nur ansehen");
     await click(getByRole("button", "Lautstärke erhöhen"));
@@ -243,5 +299,16 @@ describe("the volume tile", () => {
     expect(calls()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
     expect(getByRole("slider", "Lautstärke").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("names the device and the way in English too (integration, R43)", async () => {
+    setLanguage("en");
+    try {
+      onDevice("remote");
+      await show("volume", "view");
+      await click(getByRole("button", "Increase Volume"));
+      expect(calls()).toEqual([]);
+      expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Not shared with this device – enable it on the PC under Devices & layouts → “Testgerät” → Rights → Control.");
+    } finally { setLanguage("de"); }
   });
 });

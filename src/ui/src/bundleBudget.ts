@@ -35,6 +35,8 @@ export const notOnPhoneParts: readonly { module: string; why: string }[] = [
   { module: "dialogs/RemoteSettings.tsx", why: "the settings area \"Handy & Tablet\": a device never opens the settings" },
   { module: "devices/DeviceCenter.tsx", why: "the device centre: the PC's" },
   { module: "devices/PairDialog.tsx", why: "the pairing dialog: the PC's" },
+  { module: "report/ProblemReportPanel.tsx", why: "the settings area \"Problem melden\": a device never opens the settings" },
+  { module: "SecurityPanel.tsx", why: "the settings area for security and compatibility: a device never opens the settings" },
   { module: "remote/preview-edit/", why: "the preview's editor (Task 19b): remoteMain.tsx loads it in the preview frame only" },
 ];
 

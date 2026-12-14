@@ -156,8 +156,12 @@ public static partial class RemoteProjection
     {
         if (node is not JsonObject o) return null;
         var batteries = new JsonObject();
-        Put(batteries, o, "devices", d => Each(d, device => WithId(Pick(device, "name", "type", "connection", "level", "charging", "connected", "source", "approximate"), device, "id", RemoteHandles.Battery, ctx)));
-        Put(batteries, o, "unsupported", u => Each(u, item => item is JsonObject ? new JsonObject { ["name"] = Str(item["name"]), ["reason"] = Text(item["reason"]) } : null));
+        // The name of a battery device (often a Bluetooth name a person gave it, "<Name>'s headset") stays on the PC
+        // (ruling R46): an empty name, so the device shows the kind (mouse, keyboard, headset, controller …) in its own
+        // language instead (SystemWidgets.tsx); the same for devices found whose battery cannot be read.
+        Put(batteries, o, "devices", d => Each(d, device => WithId(Pick(device, "type", "connection", "level", "charging", "connected", "source", "approximate") is { } kept
+            ? With(kept, "name", "") : null, device, "id", RemoteHandles.Battery, ctx)));
+        Put(batteries, o, "unsupported", u => Each(u, item => item is JsonObject ? new JsonObject { ["name"] = "", ["reason"] = Text(item["reason"]) } : null));
         Put(batteries, o, "at", Scalar);
         Put(batteries, o, "error", Text);
         Put(batteries, o, "failedProviders", f => Strings(f));
