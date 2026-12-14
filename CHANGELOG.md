@@ -19,7 +19,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   installed deck on the panel) no longer get in each other's way: only the copy that is full screen on its panel sets a
   view's own brightness (DDC/CI), starts the Standby OLED protection, keeps the touch cursor and hides the panel's
   taskbar. A copy in a window no longer dims the main monitor, never blacks out the monitor another copy's deck is on,
-  does not give back the taskbar setting the panel deck holds, and the focus is never handed between two copies.
+  does not give back the taskbar setting the panel deck holds, and the focus is never handed between two copies. This
+  also means: in window mode, views no longer set their own brightness and Standby no longer starts OLED protection by
+  itself. A brightness chosen for the panel's view right at start is set as soon as the deck is on the panel.
 
 ## [0.28.0] - 2026-12-14
 

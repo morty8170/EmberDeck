@@ -104,8 +104,8 @@ public sealed class FocusGuard : IDisposable
         if (GetForegroundWindow() != _window) return false;
         var target = LastForeign;
         // Not a minimised window (it would pop up) and none on the deck's own monitor (it would cover the deck).
-        return target != IntPtr.Zero && IsWindow(target) && IsWindowVisible(target) && !IsIconic(target)
-            && MonitorFromWindow(target, 2) != MonitorFromWindow(_window, 2) && SetForegroundWindow(target);
+        return target != IntPtr.Zero && DeckScope.GiveBackTo(IsWindow(target), IsWindowVisible(target), IsIconic(target),
+            MonitorFromWindow(target, 2) == MonitorFromWindow(_window, 2)) && SetForegroundWindow(target);
     }
 
     private uint _namedPid;

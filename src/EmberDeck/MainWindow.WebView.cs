@@ -20,9 +20,10 @@ public partial class MainWindow
         // WEBVIEW2_* variables would override the options below (for example a DevTools port).
         foreach (var name in UiSecurity.ClearWebViewOverrides()) Log.Error("webview-environment", new InvalidOperationException("WebView2-Umgebungsvariable entfernt"), name);
 #endif
-        // Always: the deck keeps painting while other windows change elsewhere (WebViewArguments.Rendering).
-        var options = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = WebViewArguments.Join(null) };
-        if (debugArg != null && int.TryParse(debugArg.Split('=')[1], out var port) && port is >= 1024 and <= 65535) options.AdditionalBrowserArguments = WebViewArguments.Join("--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port);
+        // A panel deck keeps painting while other windows change elsewhere (WebViewArguments.Rendering); a normal window
+        // keeps Chromium's saving while it is covered.
+        var options = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = WebViewArguments.Join(PanelFullscreen, null) };
+        if (debugArg != null && int.TryParse(debugArg.Split('=')[1], out var port) && port is >= 1024 and <= 65535) options.AdditionalBrowserArguments = WebViewArguments.Join(PanelFullscreen, "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port);
         var environment = await CoreWebView2Environment.CreateAsync(null, AppPaths.FilePath("webview"), options);
         await Browser.EnsureCoreWebView2Async(environment);
         var core = Browser.CoreWebView2;

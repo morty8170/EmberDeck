@@ -247,7 +247,8 @@ window or program.
 **Also turn on OLED protection** (**Auch OLED-Schutz einschalten**, under the Standby rule, off by default) blacks out
 the other screen as well when Standby starts after the idle time, like the OLED tile. It waits while music or a video
 plays, while a game or another full-screen app is open (Windows reports full screen, presentation or "busy") and while
-the Gaming, Media or Discord view would apply. Any click, tap or key ends it.
+the Gaming, Media or Discord view would apply. Any click, tap or key ends it. It starts only while EmberDeck is full
+screen on its panel, never from a window (a second EmberDeck copy in a window never blacks out the panel).
 
 ## Shortcuts, PC actions and hotkeys
 
@@ -388,7 +389,8 @@ tablet** or **Both**; the change takes effect at once and says what happens.
   Panel-Helligkeit je Ansicht**) gives single views their own hardware brightness, for example a dark Standby. When such
   a view ends, views set to **As before** (**Wie vorher**) get the brightness from before back, also after quitting, a
   crash or the PC's sleep. If you changed the brightness yourself in the meantime (monitor buttons, another tool or the
-  slider in the settings), your value stays.
+  slider in the settings), your value stays. A view sets its own brightness only while EmberDeck is full screen on its
+  panel; in a window (also a second EmberDeck copy) it only gives a brightness back, so the main monitor is never dimmed.
 
 - **Notification area:** EmberDeck runs from the notification area next to the clock (it may be under **Show hidden
   icons**) instead of the taskbar. Click the icon to show or hide the deck; its menu offers **Show EmberDeck**

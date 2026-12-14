@@ -40,6 +40,18 @@ public static class DeckScope
         : panelFullscreen && !onPanel ? Loc.T("Der OLED-Schutz startet erst, wenn EmberDeck auf seinem Panel ist.", "OLED protection starts only once EmberDeck is on its panel.")
         : null;
 
+    /// <summary>Whether the deck is on its panel now: meant for full screen there, the panel connected, borderless, shown
+    /// and on the panel's monitor (the screen Windows counts the window to). No exact size check: after a new scaling or
+    /// resolution, or when Windows refused the exact bounds (KeepOnPanel), the deck is still on its panel.</summary>
+    public static bool OnPanel(bool panelFullscreen, bool panelMissing, bool titleBar, bool visible, string? windowScreen, string? panelScreen) =>
+        panelFullscreen && !panelMissing && !titleBar && visible && windowScreen != null
+        && string.Equals(windowScreen, panelScreen, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The window of another program the foreground goes back to: still there and visible, not minimised (it
+    /// would pop up) and not on the deck's own monitor (it would cover the deck).</summary>
+    public static bool GiveBackTo(bool exists, bool visible, bool minimised, bool onDeckMonitor) =>
+        exists && visible && !minimised && !onDeckMonitor;
+
     /// <summary>The touch cursor guard (TouchCursorGuard) works only for the deck that is full screen on its panel: a copy
     /// in a window would move the cursor after every touch on another copy's panel.</summary>
     public static bool CursorGuard(bool keepCursor, bool onPanel) => keepCursor && onPanel;
@@ -102,6 +114,66 @@ public static class DeckScope
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
 }
 
+/// <summary>
+/// A view's own brightness the deck could not set yet: the interface sends each wish once (useViewBrightness), and while
+/// the deck is not on its panel (start, a moment after a display change) the host only gives brightness back. A wish for
+/// the configured panel is kept and set once the deck is on it (KeepPlaced); any newer wish replaces it.
+/// </summary>
+public sealed class PanelBrightnessWish
+{
+    private (string Id, uint Value)? _held;
+
+    /// <summary>A wish is waiting for the deck to reach its panel.</summary>
+    public bool Pending => _held != null;
+
+    /// <summary>The value to set now for the wish (<paramref name="id"/>, <paramref name="value"/>): the value on the
+    /// panel the deck is on (<paramref name="shownPanelId"/>), otherwise null (only the way back). A wish with its own value
+    /// for the configured panel (<paramref name="panelId"/>) is kept for later; every wish replaces a kept one.</summary>
+    public uint? Admit(string? shownPanelId, string? panelId, string id, uint? value)
+    {
+        _held = null;
+        var now = DeckScope.ViewBrightness(shownPanelId, id, value);
+        if (now == null && value is { } wanted && panelId != null && string.Equals(panelId, id, StringComparison.OrdinalIgnoreCase)) _held = (id, wanted);
+        return now;
+    }
+
+    /// <summary>The kept wish, once the deck is on that panel (taken: it is set once).</summary>
+    public (string Id, uint Value)? Due(string? shownPanelId)
+    {
+        if (_held is not { } held || shownPanelId == null || !string.Equals(held.Id, shownPanelId, StringComparison.OrdinalIgnoreCase)) return null;
+        _held = null;
+        return held;
+    }
+}
+
+/// <summary>
+/// Whether this EmberDeck may give back the Windows taskbar (TaskbarService): it changed it itself (it is the panel deck
+/// that hides its panel's taskbar), or it looks for the first time and no other EmberDeck runs (a crash left the setting
+/// off). A copy in a window never undoes what another copy's panel deck holds.
+/// </summary>
+public sealed class TaskbarOwnership
+{
+    private bool _changed, _looked;
+
+    /// <summary>This copy hides the panel's taskbar (or decided the Windows setting) from now on.</summary>
+    public void Changed() { _changed = true; _looked = true; }
+
+    /// <summary>This copy wants the taskbar hidden (even before its window is on the panel): its first look is over.</summary>
+    public void Seen() => _looked = true;
+
+    /// <summary>Hiding is off for this copy: true when it gives the taskbar back now (then nothing is held any more).</summary>
+    public bool Release(Func<bool> othersRunning)
+    {
+        var first = !_looked; _looked = true;
+        var restore = DeckScope.RestoreTaskbar(_changed, first, !_changed && first && othersRunning());
+        if (restore) _changed = false;
+        return restore;
+    }
+
+    /// <summary>EmberDeck ends: true when it gives the setting back (it changed it, or no other EmberDeck runs).</summary>
+    public bool ReleaseOnExit(Func<bool> othersRunning) => _changed || !othersRunning();
+}
+
 /// <summary>Arguments for the embedded browser (WebView2), merged with the Debug build's DevTools arguments.</summary>
 public static class WebViewArguments
 {
@@ -110,9 +182,17 @@ public static class WebViewArguments
     /// full screen on a second monitor; on this PC every recalculation (another window maximised or the auto-hidden
     /// taskbar shown on the main monitor, the foreground changing, another EmberDeck starting) left the panel blank until
     /// the deck had the focus again. The deck must paint whenever it is shown; when it is really hidden the host says so
-    /// itself (UpdateDeckVisibility: Browser.Visibility, the 10-second pace).</summary>
+    /// itself (UpdateDeckVisibility: Browser.Visibility, the 10-second pace). Only for a deck that starts full screen on
+    /// its panel: a normal window that is really covered keeps Chromium's saving (no frames, less GPU and battery). A
+    /// later change of the setting takes effect with the next start of the embedded browser.</summary>
     public const string Rendering = "--disable-features=CalculateNativeWinOcclusion";
 
-    /// <summary>The arguments: always <see cref="Rendering"/>, plus <paramref name="debug"/> when set.</summary>
-    public static string Join(string? debug) => string.IsNullOrWhiteSpace(debug) ? Rendering : Rendering + " " + debug;
+    /// <summary>The arguments: <see cref="Rendering"/> for a panel deck, plus <paramref name="debug"/> when set; null when
+    /// there are none.</summary>
+    public static string? Join(bool panelDeck, string? debug)
+    {
+        var parts = new[] { panelDeck ? Rendering : null, string.IsNullOrWhiteSpace(debug) ? null : debug }.Where(x => x != null);
+        var joined = string.Join(" ", parts);
+        return joined.Length == 0 ? null : joined;
+    }
 }

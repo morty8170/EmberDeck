@@ -33,7 +33,59 @@ public sealed class DeckScopeTests
         Assert.Null(DeckScope.ViewBrightness(panelId: null, id: "main", value: 40));
         Assert.Null(DeckScope.ViewBrightness(panelId: null, id: "panel", value: 40));
         Assert.Null(DeckScope.ViewBrightness(panelId: "panel", id: "panel", value: null));
-        Assert.Matches(new Regex(@"""display\.viewBrightness"".*DeckScope\.ViewBrightness\(PanelShown\(\)\?\.Id"), Source("src/EmberDeck/MainWindow.Bridge.cs"));
+        // Wiring: the command goes through the kept wish, which decides with the panel the deck is on and the configured one.
+        Assert.Matches(new Regex(@"""display\.viewBrightness"", async args => await ViewBrightnessAsync\("), Source("src/EmberDeck/MainWindow.Bridge.cs"));
+        var window = Source("src/EmberDeck/MainWindow.Window.cs");
+        Assert.Contains("_brightnessWish.Admit(PanelShown()?.Id, ConfiguredPanel()?.Id, id, value)", window, StringComparison.Ordinal);
+        Assert.Contains("Try(\"view-brightness\", ApplyHeldBrightness);", window, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_wish_for_the_panel_made_before_the_deck_got_there_is_set_once_it_is_on_it()
+    {
+        var wish = new PanelBrightnessWish();
+        // Start (or a moment after a display change): not on the panel yet, the wish for the panel waits; nothing is dimmed.
+        Assert.Null(wish.Admit(shownPanelId: null, panelId: "panel", id: "panel", value: 10));
+        Assert.True(wish.Pending);
+        Assert.Null(wish.Due(shownPanelId: null));
+        Assert.Null(wish.Due(shownPanelId: "other"));
+        Assert.Equal(("panel", 10u), wish.Due(shownPanelId: "PANEL"));
+        // Set once.
+        Assert.False(wish.Pending);
+        Assert.Null(wish.Due(shownPanelId: "panel"));
+        // On the panel: set now, nothing kept.
+        Assert.Equal(40u, wish.Admit(shownPanelId: "panel", panelId: "panel", id: "panel", value: 40));
+        Assert.False(wish.Pending);
+        // A wish for the main monitor (the window sits there) is never kept: only the way back.
+        Assert.Null(wish.Admit(shownPanelId: null, panelId: "panel", id: "main", value: 10));
+        Assert.False(wish.Pending);
+        // A newer wish replaces a kept one; "as before" (null) drops it.
+        wish.Admit(shownPanelId: null, panelId: "panel", id: "panel", value: 10);
+        Assert.Null(wish.Admit(shownPanelId: null, panelId: "panel", id: "panel", value: null));
+        Assert.False(wish.Pending);
+        // Window mode (no configured panel): nothing kept.
+        Assert.Null(wish.Admit(shownPanelId: null, panelId: null, id: "panel", value: 10));
+        Assert.False(wish.Pending);
+    }
+
+    [Fact]
+    public void On_the_panel_means_its_monitor_not_its_exact_bounds()
+    {
+        Assert.True(DeckScope.OnPanel(panelFullscreen: true, panelMissing: false, titleBar: false, visible: true, windowScreen: @"\\.\DISPLAY1", panelScreen: @"\\.\display1"));
+        // On another monitor (start on the main monitor), with a title bar, hidden, panel missing, window mode: not on the panel.
+        Assert.False(DeckScope.OnPanel(true, false, false, true, @"\\.\DISPLAY2", @"\\.\DISPLAY1"));
+        Assert.False(DeckScope.OnPanel(true, false, true, true, @"\\.\DISPLAY1", @"\\.\DISPLAY1"));
+        Assert.False(DeckScope.OnPanel(true, false, false, false, @"\\.\DISPLAY1", @"\\.\DISPLAY1"));
+        Assert.False(DeckScope.OnPanel(true, true, false, true, @"\\.\DISPLAY1", @"\\.\DISPLAY1"));
+        Assert.False(DeckScope.OnPanel(false, false, false, true, @"\\.\DISPLAY1", @"\\.\DISPLAY1"));
+        Assert.False(DeckScope.OnPanel(true, false, false, true, null, @"\\.\DISPLAY1"));
+        // PanelShown uses it with fresh monitors, without the exact size check (Fits) that fails after a scaling change.
+        var shown = Source("src/EmberDeck/MainWindow.Window.cs");
+        var body = shown[shown.IndexOf("private MonitorInfo? PanelShown()", StringComparison.Ordinal)..];
+        body = body[..body.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("DeckScope.OnPanel(", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fits", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("_lastMonitors", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -67,6 +119,48 @@ public sealed class DeckScopeTests
         Assert.False(DeckScope.Foreign(pid: 0, ownPid: 10, processName: null));
         // A process whose name cannot be read (ended meanwhile) still counts as foreign; GiveBackForeground checks it is there.
         Assert.True(DeckScope.Foreign(pid: 20, ownPid: 10, processName: null));
+        // The foreground goes back only to a window that is there, visible, not minimised and not on the deck's monitor.
+        Assert.True(DeckScope.GiveBackTo(exists: true, visible: true, minimised: false, onDeckMonitor: false));
+        Assert.False(DeckScope.GiveBackTo(exists: false, visible: true, minimised: false, onDeckMonitor: false));
+        Assert.False(DeckScope.GiveBackTo(exists: true, visible: false, minimised: false, onDeckMonitor: false));
+        Assert.False(DeckScope.GiveBackTo(exists: true, visible: true, minimised: true, onDeckMonitor: false));
+        Assert.False(DeckScope.GiveBackTo(exists: true, visible: true, minimised: false, onDeckMonitor: true));
+        // Wiring: FocusGuard asks both rules.
+        var guard = Source("src/EmberDeck/Services/FocusGuard.cs");
+        Assert.Contains("DeckScope.Foreign(pid, _ownProcess, _namedProcess)", guard, StringComparison.Ordinal);
+        Assert.Contains("DeckScope.GiveBackTo(IsWindow(target), IsWindowVisible(target), IsIconic(target)", guard, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Taskbar_ownership_follows_what_this_copy_changed()
+    {
+        var others = 0;
+        Func<bool> running(bool value) => () => { others++; return value; };
+        // A copy in a window next to the panel deck: never gives the taskbar back, not at its first look, not later, not at exit.
+        var window = new TaskbarOwnership();
+        Assert.False(window.Release(running(true)));
+        Assert.False(window.Release(running(false)));
+        Assert.False(window.ReleaseOnExit(running(true)));
+        // Alone after a crash: gives it back once at its first look, then no more every 2 s.
+        var alone = new TaskbarOwnership();
+        Assert.True(alone.Release(running(false)));
+        Assert.False(alone.Release(running(false)));
+        // The panel deck: gives back what it changed (the option switched off, the window mode), once.
+        var deck = new TaskbarOwnership();
+        deck.Changed();
+        Assert.True(deck.ReleaseOnExit(running(true)));
+        Assert.True(deck.Release(running(true)));
+        Assert.False(deck.Release(running(false)));
+        // A deck that wants it hidden but is not on the panel yet has had its first look: no crash restore later.
+        var starting = new TaskbarOwnership();
+        starting.Seen();
+        Assert.False(starting.Release(running(false)));
+        // At exit, a copy that changed nothing gives back only when no other EmberDeck runs.
+        Assert.True(new TaskbarOwnership().ReleaseOnExit(running(false)));
+        Assert.True(others > 0);
+        var taskbar = Source("src/EmberDeck/Services/TaskbarService.cs");
+        Assert.Contains("if (Ownership.Release(DeckScope.OthersRunning)) Restore();", taskbar, StringComparison.Ordinal);
+        Assert.Contains("if (Ownership.ReleaseOnExit(DeckScope.OthersRunning)) Restore();", taskbar, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,15 +176,20 @@ public sealed class DeckScopeTests
     }
 
     [Fact]
-    public void The_embedded_browser_keeps_painting_while_other_windows_change()
+    public void The_panel_deck_keeps_painting_while_other_windows_change_a_normal_window_keeps_the_saving()
     {
-        Assert.Equal("--disable-features=CalculateNativeWinOcclusion", WebViewArguments.Join(null));
-        Assert.Equal("--disable-features=CalculateNativeWinOcclusion", WebViewArguments.Join(" "));
-        Assert.Equal("--disable-features=CalculateNativeWinOcclusion --remote-debugging-address=127.0.0.1 --remote-debugging-port=9223",
-            WebViewArguments.Join("--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223"));
-        // Set in code for every build (Release clears WEBVIEW2_* variables, so an environment variable cannot do it).
+        const string debug = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=9223";
+        Assert.Equal("--disable-features=CalculateNativeWinOcclusion", WebViewArguments.Join(panelDeck: true, null));
+        Assert.Equal("--disable-features=CalculateNativeWinOcclusion", WebViewArguments.Join(panelDeck: true, " "));
+        Assert.Equal("--disable-features=CalculateNativeWinOcclusion " + debug, WebViewArguments.Join(panelDeck: true, debug));
+        // A normal window: Chromium may stop drawing it while it is really covered (less GPU and battery).
+        Assert.Null(WebViewArguments.Join(panelDeck: false, null));
+        Assert.Equal(debug, WebViewArguments.Join(panelDeck: false, debug));
+        // Set in code for every build (Release clears WEBVIEW2_* variables, so an environment variable cannot do it),
+        // decided by the panel setting when the browser environment is created.
         var webView = Source("src/EmberDeck/MainWindow.WebView.cs");
-        Assert.Contains("new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = WebViewArguments.Join(null) }", webView, StringComparison.Ordinal);
+        Assert.Contains("new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = WebViewArguments.Join(PanelFullscreen, null) }", webView, StringComparison.Ordinal);
+        Assert.Contains("WebViewArguments.Join(PanelFullscreen, \"--remote-debugging-address=127.0.0.1", webView, StringComparison.Ordinal);
         Assert.DoesNotContain("AdditionalBrowserArguments = \"", webView, StringComparison.Ordinal);
     }
 }
