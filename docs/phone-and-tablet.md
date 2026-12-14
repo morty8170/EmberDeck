@@ -11,7 +11,7 @@ the dashboard over your home network and, if you allow it, controls a few things
 > trust. Read [Rights and privacy](#rights-and-privacy) and [Limits](#limits) before you use it. The feature has been
 > checked with automated tests only, not yet on real phones and tablets.
 
-<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: clock, weather, music and system values from invented demo data"></p>
+<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, system values, mute mic and a shortcuts card saying where to allow it, from invented demo data"></p>
 
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
@@ -222,6 +222,8 @@ pairing keys never are.
 ## Rights and privacy
 
 EmberDeck keeps this deliberately small.
+
+<p align="center"><img src="media/device-rights.webp" width="80%" alt="Device centre, Rights of the demo iPhone: Control chosen, Launch programs offered below it, Home Assistant scripts off, and PC actions switched on with the note that the Wi-Fi connection is unencrypted (demo values)"></p>
 
 - **What the device may do** (**Was das Gerät darf**, in the device's **Rights**, **Rechte**): a new device gets
   **View only** (**Nur ansehen**): it shows the dashboard and operates nothing. **Control** (**Bedienen**), granted per

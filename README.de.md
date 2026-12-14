@@ -1,15 +1,16 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark-de.webp">
-    <img src="docs/assets/banner-light-de.webp" width="100%" alt="EmberDeck-Logo und Name neben einem kleinen Touchpanel mit dem EmberDeck-Dashboard: Uhr, Wetter, Musik, CPU-, GPU- und RAM-Auslastung, Lautstärke und Shortcuts">
+    <img src="docs/assets/banner-light-de.webp" width="100%" alt="EmberDeck-Logo und Name neben einem kleinen Touchpanel mit dem EmberDeck-Dashboard (Uhr, Wetter, Musik, CPU-, GPU- und RAM-Auslastung, Lautstärke und Shortcuts) und einem Handy in einem allgemeinen Rahmen mit demselben Dashboard">
   </picture>
 </p>
 
 <h3 align="center">Dein zweiter Bildschirm bekommt eine Aufgabe.</h3>
 
 <p align="center">
-  EmberDeck macht aus einem kleinen Touchscreen oder einem übrigen Monitor ein Live-Dashboard für deinen Windows-PC:
-  Leistung, Musik, Audio, Spiele und Shortcuts auf einen Blick, alles nur einen Tipp entfernt.
+  EmberDeck macht aus einem kleinen Touchscreen, einem übrigen Monitor oder, wenn du willst, einem Handy oder Tablet im
+  Heimnetz ein Live-Dashboard für deinen Windows-PC: Leistung, Musik, Audio, Spiele und Shortcuts auf einen Blick,
+  alles nur einen Tipp entfernt.
 </p>
 
 <p align="center">
@@ -131,6 +132,25 @@ ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas.
   <img src="docs/media/theme-sakura-light.webp" width="32%" alt="Übersicht im hellen Theme Kirschblüte">
   <img src="docs/media/theme-cyber.webp" width="32%" alt="Übersicht im Theme Neon-Horizont mit Neonraster und Skyline">
 </p>
+
+## Handy und Tablet (freiwillig)
+
+<p align="center">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen: schmale Audio-Insel über den Karten, Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Hardware, Mikro stumm und eine Shortcuts-Karte, die sagt, wo man sie freigibt, alles erfundene Demodaten (englische Oberfläche)">
+  <img src="docs/media/clip-phone.webp" width="72%" alt="Koppeln in der Gerätezentrale am PC: Gerät koppeln zeigt QR-Code und kurzen Code, das Demo-Handy ist gekoppelt und darf erst nur ansehen, Einrichten zeigt seine Live-Vorschau (Demodaten; der Vergleichscode wird in einem eigenen Windows-Dialog bestätigt, nicht im Bild; englische Oberfläche)">
+</p>
+
+Kein zweiter Monitor, oder das Dashboard auch in der Hand? Ein iPhone, iPad oder Android-Handy bzw. -Tablet im Heimnetz
+kann es zeigen, im Browser, ohne App aus dem Store, ohne Konto und ohne Cloud-Dienst: Dein PC liefert die Seite selbst,
+nur im eigenen Netz (ein Android-Gerät auch per USB-Kabel). Standardmäßig ist es **aus**. Ein Gerät koppelst du einmal
+per QR-Code und bestätigst am PC einen Vergleichscode. In **Geräte & Layouts** am PC siehst du eine Live-Vorschau,
+blendest Widgets je Gerät aus oder gibst einem Gerät ein eigenes Layout und legst fest, was es darf: Ein neues Gerät
+darf nur ansehen; **Bedienen**, **PC-Aktionen** und **Programme starten** gibst du je Gerät frei, die beiden letzten
+sind standardmäßig aus.
+
+Grenzen: Die WLAN-Verbindung ist nicht verschlüsselt (einfaches HTTP im Heimnetz), der Bildschirm wird über WLAN nicht
+automatisch wach gehalten, und auf echten Handys und Tablets ist die Funktion noch nicht ausprobiert (nur automatische
+Tests). Voraussetzungen, Rechte und alle Grenzen: [Handy und Tablet als Anzeige](docs/phone-and-tablet.de.md).
 
 ## Installation
 

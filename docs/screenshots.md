@@ -83,18 +83,21 @@
 The phone and tablet pictures show the optional [phone and tablet display](phone-and-tablet.md) with invented devices
 (Demo-iPhone, Demo-iPad, Demo-Pixel) and the documentation address `192.0.2.10`; the QR code and the short code are
 demo values that open nothing. The phone and the tablet are the device centre's live preview: the real phone page in a
-generic drawn frame (no brand), not a photo of a real device.
+generic drawn frame (no brand), not a photo of a real device. For these pictures the demo Home page has the volume
+tile and the audio device in place of the media card, so the phone shows its audio island in the strip above the
+cards (with a media card on the page the island stays hidden, as on the panel). The connection dot and **Unencrypted
+(Wi-Fi)** appear only on a real phone or tablet, not in the preview.
 
 | | |
 | --- | --- |
-| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
-| Phone, portrait (automatic layout like the PC; PC-only widgets say **Available on the PC**) | Tablet, landscape |
-| ![Device centre with three demo devices, the live preview in the neutral frame of a paired device and the chosen device's name, layout and hidden widgets](media/device-center.webp) | ![Settings area Phone and tablet: ready, the address for the device's browser, Pair device and the paired devices](media/remote-settings.webp) |
-| The device centre (**Phone & tablet** alone: the PC window) | **Settings → Phone & tablet** |
-| ![Pairing dialog with QR code, time left, address, the short code for the iPhone's Home Screen app, the hint for pairing over a USB cable and its button](media/remote-settings-pair.webp) | ![Settings section Over USB (Android): the USB connection allowed, ready, and the checklist done with Demo-Pixel connected over USB](media/remote-settings-usb.webp) |
-| **Pair device** (demo QR code and code) | **Over USB (Android)**, the USB assistant finished (demo state) |
-| ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) | |
-| The setup's first question | |
+| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and the shortcuts card saying where to allow it](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
+| Phone, portrait (automatic layout like the PC; a widget a right keeps from the device says where to allow it) | Tablet, landscape |
+| ![Device centre with three demo devices, the live preview of the chosen phone and its name, connection, level and settings](media/device-center.webp) | ![Device centre, Rights of the demo iPhone: Control chosen, Launch programs offered, Home Assistant scripts off, PC actions on with the note that the Wi-Fi connection is unencrypted](media/device-rights.webp) |
+| The device centre (**Phone & tablet** alone: the PC window) | **Rights** per device (demo state: **PC actions** allowed) |
+| ![Settings area Phone and tablet: ready, the address for the device's browser, the note that Wi-Fi is unencrypted, Pair device and the paired devices](media/remote-settings.webp) | ![Pairing dialog with QR code, time left, address, the short code for the iPhone's Home Screen app, the hint for pairing over a USB cable and its button](media/remote-settings-pair.webp) |
+| **Settings → Phone & tablet** | **Pair device** (demo QR code and code) |
+| ![Settings section Over USB (Android): the USB connection allowed, ready, and the checklist done with Demo-Pixel connected over USB](media/remote-settings-usb.webp) | ![Setup step How do you want to use EmberDeck with Phone and tablet marked](media/setup-usage.webp) |
+| **Over USB (Android)**, the USB assistant finished (demo state) | The setup's first question |
 
 ## Clips
 
@@ -102,4 +105,6 @@ Short videos (MP4, no sound) of the same flows as the animated pictures in the R
 [switching views](media/clip-views.mp4) ·
 [editing the layout](media/clip-edit.mp4) ·
 [changing the theme](media/clip-themes.mp4) ·
-[the setup](media/clip-setup.mp4)
+[the setup](media/clip-setup.mp4) ·
+[pairing a phone](media/clip-phone.mp4) (the comparison code is confirmed in a Windows dialog of its own, which the
+clip does not show; the phone appears in the device centre's live preview)

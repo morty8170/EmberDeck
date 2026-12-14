@@ -12,7 +12,7 @@ am PC.
 > vertraust. Lies [Rechte und Datenschutz](#rechte-und-datenschutz) und [Grenzen](#grenzen), bevor du sie nutzt. Die
 > Funktion ist bisher nur mit automatischen Tests geprüft, noch nicht auf echten Handys und Tablets.
 
-<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen ohne Marke: Uhr, Wetter, Musik und Systemwerte aus erfundenen Demodaten (englische Oberfläche)"></p>
+<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen ohne Marke: Audio-Insel im Streifen über den Karten, Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Systemwerte, Mikro stumm und eine Shortcuts-Karte mit dem Weg zur Freigabe, aus erfundenen Demodaten (englische Oberfläche)"></p>
 
 - [So funktioniert es](#so-funktioniert-es)
 - [Voraussetzungen](#voraussetzungen)
@@ -217,6 +217,8 @@ Profil-Export stehen; die Kopplungsschlüssel nie.
 ## Rechte und Datenschutz
 
 EmberDeck hält das bewusst klein.
+
+<p align="center"><img src="media/device-rights.webp" width="80%" alt="Gerätezentrale, Rechte des Demo-iPhones: Bedienen gewählt, darunter Programme starten angeboten, Home-Assistant-Skripte aus und PC-Aktionen eingeschaltet mit dem Hinweis auf die unverschlüsselte WLAN-Verbindung (Demowerte, englische Oberfläche)"></p>
 
 - **Was das Gerät darf** (in den **Rechten** des Geräts): Ein neues Gerät bekommt **Nur ansehen**: Es zeigt das
   Dashboard und bedient nichts. **Bedienen**, je Gerät freigegeben, erlaubt zusätzlich genau das: Musik (Wiedergabe,

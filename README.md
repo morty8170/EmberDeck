@@ -1,15 +1,16 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.webp">
-    <img src="docs/assets/banner-light.webp" width="100%" alt="EmberDeck logo and name next to a small touch panel showing the EmberDeck dashboard: clock, weather, music player, CPU, GPU and RAM load, volume and shortcuts">
+    <img src="docs/assets/banner-light.webp" width="100%" alt="EmberDeck logo and name next to a small touch panel showing the EmberDeck dashboard (clock, weather, music player, CPU, GPU and RAM load, volume and shortcuts) and a phone in a generic frame showing the same dashboard">
   </picture>
 </p>
 
 <h3 align="center">Your second screen, put to work.</h3>
 
 <p align="center">
-  EmberDeck turns a small touchscreen or a spare monitor into a live dashboard for your Windows PC:
-  performance, music, audio, games and shortcuts at a glance, each one tap or click away.
+  EmberDeck turns a small touchscreen, a spare monitor or, if you like, a phone or tablet in your home network into a
+  live dashboard for your Windows PC: performance, music, audio, games and shortcuts at a glance, each one tap or
+  click away.
 </p>
 
 <p align="center">
@@ -130,6 +131,24 @@ normal use the layout is locked, so a tap never moves anything by accident.
   <img src="docs/media/theme-sakura-light.webp" width="32%" alt="Overview in the light Cherry blossom theme">
   <img src="docs/media/theme-cyber.webp" width="32%" alt="Overview in the Neon horizon theme with a neon grid and skyline">
 </p>
+
+## Phone and tablet (optional)
+
+<p align="center">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="The EmberDeck dashboard on a phone in portrait, in a generic drawn phone frame: the slim audio island above the cards, clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and a shortcuts card that says where to allow it, all invented demo data">
+  <img src="docs/media/clip-phone.webp" width="72%" alt="Pairing in the device centre on the PC: Pair device shows a QR code and a short code, the demo phone is paired and may only look at first, and Set up shows its live preview (demo data; the comparison code is confirmed in a Windows dialog of its own, not shown)">
+</p>
+
+No second monitor, or want the dashboard in your hand as well? An iPhone, iPad or Android phone or tablet on your
+home network can show it, in its browser, without an app store app, an account or a cloud service: your PC serves the
+page itself, only in your own network (an Android device can also use a USB cable). It is **off by default**. You pair
+a device once with a QR code and confirm a comparison code on the PC. In **Devices & layouts** on the PC you see a live
+preview, hide widgets per device or give a device its own layout, and decide what it may do: a new device may only
+look; **Control**, **PC actions** and **Launch programs** are granted per device, the last two off by default.
+
+Limits: the Wi-Fi connection is not encrypted (plain HTTP in your home network), the screen is not kept awake
+automatically over Wi-Fi, and the feature has not been tried on real phones and tablets yet (automated tests only).
+Requirements, rights and all limits: [Phone and tablet display](docs/phone-and-tablet.md).
 
 ## Installation
 

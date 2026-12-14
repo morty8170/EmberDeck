@@ -242,15 +242,18 @@ proof: review every image before committing it. The demo profiles switch **Reduc
 current `settings.schema`, so the one-time migrations leave them alone): the pictures and clips show each theme's
 full look. The first-run setup pictures start from a fresh profile and show the default (animations off).
 
-The phone and tablet pictures (`-Only setup-usage,remote-settings,device-center,phone-portrait,tablet-landscape`) use the
-shim's demo status for **Phone & tablet**: three paired devices with neutral names (Demo-iPhone, Demo-iPad, Demo-Pixel),
-the documentation address `192.0.2.10` and an invented pairing code; **Over USB (Android)** shows a finished state
-(the tool loaded earlier, Demo-Pixel on the cable, no download running; `remote-settings-usb`). Every `remote.*` command
-is answered by the shim, so the host's own server, firewall rule, device list and `adb` stay untouched and nothing is
-downloaded. The phone and tablet themselves are taken from
-the device centre's live preview, the real phone page in its drawn frame (`phone-portrait`, `tablet-landscape`); the
-privacy check covers that frame too. Single-element pictures are taken at twice their size, and
-`Optimize-Media.ps1` scales pictures down to at most 1920 pixels but never up.
+The phone and tablet pictures (`-Only setup-usage,remote-settings,device-center,device-rights,phone-portrait,tablet-landscape`,
+and the clip `clip-phone`) use the shim's demo status for **Phone & tablet**: three paired devices with neutral names
+(Demo-iPhone, Demo-iPad, Demo-Pixel), the documentation address `192.0.2.10` and an invented pairing code; **Over USB
+(Android)** shows a finished state (the tool loaded earlier, Demo-Pixel on the cable, no download running;
+`remote-settings-usb`). Every `remote.*` command is answered by the shim, so the host's own server, firewall rule,
+device list and `adb` stay untouched and nothing is downloaded. `device-rights` grants **PC actions** to the demo
+iPhone for that one picture. In `clip-phone` the shim plays a device arriving after **Pair device**: the comparison
+code is confirmed in a Windows dialog of the host, which a capture of the WebView cannot show, so the clip goes from
+the QR code straight to "… is paired." The phone and tablet themselves are taken from the device centre's live
+preview, the real phone page in its drawn frame (`phone-portrait`, `tablet-landscape`); the privacy check covers that
+frame too. Single-element pictures are taken at twice their size, and `Optimize-Media.ps1` scales pictures down to at
+most 1920 pixels but never up. The README banners and the social preview place `phone-portrait` beside the panel.
 
 The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if
 that is set up; none of it reaches the pictures. It is started with `--no-agents`, so it connects no AI agent (no
