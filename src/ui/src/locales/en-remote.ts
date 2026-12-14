@@ -518,4 +518,10 @@ export const enRemote: Record<string, string> = {
   "Manche Banking-Apps starten nicht, solange USB-Debugging an ist.": "Some banking apps do not start while USB debugging is on.",
   // Keeping the screen on (remote/KeepAwakeHelp.tsx, onboarding/KeepAwakeStep.tsx)
   "Per USB-Kabel bleibt der Bildschirm von selbst an (am PC: Einstellungen → Handy & Tablet → „Per USB (Android)“).": "Over a USB cable the screen stays on by itself (on the PC: Settings → Phone & tablet → “Over USB (Android)”).",
+  // ---- Tour of what's new in 0.28 (onboarding/newsTour.ts; "Anzeige & Geräte" is above) ----
+  "Handy & Tablet (optional)": "Phone & tablet (optional)",
+  "Neu: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein und koppelst ein Gerät per QR-Code. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.": "New: an iPhone, iPad or Android device on the same Wi-Fi shows your dashboard. Off by default; here you switch it on and pair a device with a QR code. The card “New: EmberDeck on a phone or tablet” guides you through the setup if you like. The Wi-Fi connection is not encrypted.",
+  "„Windows & Monitor“ heißt jetzt „Anzeige & Geräte“. Unter „EmberDeck zeigen auf“ wählst du zweiten Bildschirm, Handy & Tablet oder beides.": "“Windows & monitor” is now called “Display & devices”. Under “Show EmberDeck on” you choose second screen, phone & tablet, or both.",
+  "Lautstärke auf der Kachel": "Volume on the tile",
+  "Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und +. Ihr Name öffnet weiter den Mixer.": "The Volume tile now sets the volume itself: tap or drag its bar, on wider tiles also − and +. Its name still opens the mixer.",
 };

@@ -43,6 +43,15 @@ const tours: Record<string, TourStep[]> = {
     { enter: "settings", target: '[data-tour="settings-tab-report"]', title: msg("Problem melden"), text: msg("Etwas klappt nicht? Unter Einstellungen → Problem melden sucht EmberDeck bekannte Ursachen und erstellt einen Bericht ohne persönliche Daten, den du im Discord-Forum teilen kannst. Hochgeladen wird nichts.") },
     later,
   ],
+  // 0.28: phone and tablet (optional, off), the renamed area "Anzeige & Geräte" and the volume tile that sets the volume.
+  // The setup itself is offered by the card "Neu: EmberDeck auf Handy oder Tablet" after this tour (remoteOffer.ts);
+  // the tour only names it. The volume tile may not be on the first page: then its card is centred.
+  "0.28.0": [
+    { enter: "settings", target: '[data-tour="settings-tab-remote"]', title: msg("Handy & Tablet (optional)"), text: msg("Neu: iPhone, iPad oder Android im selben WLAN zeigen dein Dashboard. Standardmäßig aus; hier schaltest du es ein und koppelst ein Gerät per QR-Code. Die Karte „Neu: EmberDeck auf Handy oder Tablet“ führt dich auf Wunsch durch die Einrichtung. Die WLAN-Verbindung ist unverschlüsselt.") },
+    { enter: "settings", target: '[data-tour="settings-tab-display"]', title: msg("Anzeige & Geräte"), text: msg("„Windows & Monitor“ heißt jetzt „Anzeige & Geräte“. Unter „EmberDeck zeigen auf“ wählst du zweiten Bildschirm, Handy & Tablet oder beides.") },
+    { enter: "start", target: ".volume-tile", title: msg("Lautstärke auf der Kachel"), text: msg("Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und +. Ihr Name öffnet weiter den Mixer.") },
+    later,
+  ],
 };
 // Once per step object: the closing step is shared, and a second call would wrap an already translated text.
 for (const step of new Set(Object.values(tours).flat())) localize(step, ["title", "text"]);

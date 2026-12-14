@@ -45,7 +45,8 @@ behaviour; a patch version (0.x.y) only fixes things.
   **Set up** (*Einrichten*) runs only the phone and tablet steps of the setup (your profile is saved first, **Cancel**
   restores it); a template picked there becomes a layout for the phone or tablet and leaves your PC dashboard as it is.
   **Later** (*Später*) shows the card once more after 7 days, and **Later** on that card ends it; **Not interested**
-  (*Kein Interesse*) hides it for good.
+  (*Kein Interesse*) hides it for good. Before it, the short tour of what's new (also in **Help & info**) points at
+  **Settings → Phone & tablet**, **Display & devices** and the volume tile.
 - **Device centre on the PC** (*Geräte & Layouts*): with **Phone & tablet** alone it is the PC window, with **Both** a
   large dialog. A live preview shows what a phone or tablet shows, in its real size inside a generic drawn phone
   or tablet (iOS style with a pill-shaped camera cut-out, Android style with a round camera hole, a neutral frame for a

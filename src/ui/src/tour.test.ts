@@ -60,7 +60,7 @@ describe("0.25.1 repeats the 0.25 tour", () => {
     expect(hasNewsTour("0.25.2")).toBe(true);
     expect(newsTour(undefined, "0.25.2")!.steps.length).toBe(newsTour(undefined, "0.25.1")!.steps.length);
     expect(newsTour("0.25.1", "0.25.2")).toBeNull();
-    expect(hasNewsTour("0.28.0")).toBe(false); // a new minor version without a tour has none
+    expect(hasNewsTour("0.29.0")).toBe(false); // a new minor version without a tour has none
   });
   it("shows every step once when updating across several versions", () => {
     expect(newsVersions("0.24.0", "0.25.1")).toEqual(["0.25.0", "0.25.1"]);
@@ -114,5 +114,23 @@ describe("the 0.27 tour (the new section Problem melden)", () => {
     expect(hasNewsTour("0.27.2")).toBe(true);
     expect(titles(undefined, "0.27.2")).toEqual(["Problem melden", "Später noch einmal"]);
     expect(newsTour("0.27.0", "0.27.1")).toBeNull();
+  });
+});
+
+describe("the 0.28 tour (phone and tablet, Anzeige & Geräte, the volume tile)", () => {
+  const titles = (seen: string | undefined, current: string) => newsTour(seen, current)?.steps.map((s) => s.title) ?? [];
+  it("shows the settings areas first and ends with Später noch einmal", () => {
+    const steps = newsTour("0.27.0", "0.28.0")!.steps;
+    expect(steps.map((s) => s.title)).toEqual(["Handy & Tablet (optional)", "Anzeige & Geräte", "Lautstärke auf der Kachel", "Später noch einmal"]);
+    expect(steps[0]).toMatchObject({ enter: "settings", target: '[data-tour="settings-tab-remote"]' });
+    expect(steps[1]).toMatchObject({ enter: "settings", target: '[data-tour="settings-tab-display"]' });
+    // The card about phone and tablet offers the setup after the tour; the step only names it.
+    expect(steps[0].text).toContain("Neu: EmberDeck auf Handy oder Tablet");
+    expect(steps[0].text).toContain("unverschlüsselt");
+  });
+  it("follows the 0.27 tour after a skipped version and stays in Hilfe & Info for 0.28.x", () => {
+    expect(titles("0.26.1", "0.28.0")).toEqual(["Problem melden", "Handy & Tablet (optional)", "Anzeige & Geräte", "Lautstärke auf der Kachel", "Später noch einmal"]);
+    expect(hasNewsTour("0.28.1")).toBe(true);
+    expect(newsTour("0.28.0", "0.28.1")).toBeNull();
   });
 });

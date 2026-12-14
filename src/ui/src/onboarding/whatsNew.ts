@@ -12,6 +12,52 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.28.0", [
+    "Neu (freiwillig, standardmäßig aus): EmberDeck auf Handy oder Tablet im Heimnetz. Einmal per QR-Code koppeln, am PC in der Gerätezentrale mit Live-Vorschau einrichten; ein neues Gerät darf erst nur ansehen. Die WLAN-Verbindung ist unverschlüsselt, auf echten Geräten ist es noch nicht ausprobiert.",
+    "Die Einrichtung fragt zuerst, wie du EmberDeck nutzt: zweiter Bildschirm, Handy & Tablet oder beides. „Windows & Monitor“ heißt jetzt „Anzeige & Geräte“.",
+    "Die Lautstärke-Kachel stellt die Lautstärke jetzt selbst ein, und das Wetter hat einen eigenen Schalter „Wetter anzeigen“.",
+  ], [
+    "New (optional, off by default): EmberDeck on a phone or tablet in your home network. Pair once with a QR code and set it up on the PC in the device centre with a live preview; a new device may only look at first. The Wi-Fi connection is not encrypted, and it has not been tried on real devices yet.",
+    "The setup first asks how you use EmberDeck: second screen, phone & tablet, or both. “Windows & monitor” is now called “Display & devices”.",
+    "The Volume tile now sets the volume itself, and the weather has its own switch “Show weather”.",
+  ], {
+    de: {
+      added: [
+        "Handy & Tablet (freiwillig, standardmäßig aus): Ein iPhone, iPad oder Android-Gerät im Heimnetz zeigt das Dashboard, statt oder neben einem zweiten Monitor. Gekoppelt wird per QR-Code (oder kurzem Code) und einem Vergleichscode, den du am PC bestätigst. Der kleine Server läuft nur an einer privaten Adresse, solange Windows das Netz „Privat“ nennt. Noch nicht auf echten Handys und Tablets ausprobiert.",
+        "Gerätezentrale („Geräte & Layouts“) mit Live-Vorschau im gezeichneten Gerät: automatisch wie dein PC-Dashboard, mit je Gerät ausgeblendeten Widgets, oder ein eigenes Layout je Gerät, direkt in der Vorschau bearbeitet. Dazu Textgröße, Ausrichtung, Startseite und Standby je Gerät.",
+        "Rechte je Gerät: Ein neues Gerät darf nur ansehen. „Bedienen“ (Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart-Home-Schalter), „PC-Aktionen“ und „Programme starten“ gibst du je Gerät frei, die beiden letzten standardmäßig aus und mit Mitteilung am PC. Kalender, Notizen, Fotos, Mitteilungen und Discord bleiben aus, bis du sie erlaubst.",
+        "Android per USB-Kabel (freiwillig): Ein Assistent findet „adb“ oder lädt Googles Platform-Tools (geprüft) und koppelt das Handy über das Kabel; dort bleibt der Bildschirm von selbst an.",
+        "Installer und Einrichtung fragen, wie du EmberDeck nutzt. Nach dem Update erscheint die Karte „Neu: EmberDeck auf Handy oder Tablet“, bis du sie beantwortest; nichts schaltet sich von selbst ein. „Problem melden“ hat einen Abschnitt „Handy & Tablet“ ohne Adressen und Namen.",
+      ],
+      changed: [
+        "Die Lautstärke-Kachel stellt die Lautstärke selbst ein: Leiste antippen oder ziehen, auf breiten Kacheln auch − und + (5-%-Schritte). Ihr Name öffnet weiter den Mixer.",
+        "Wetter: In der Einrichtung und unter Einstellungen → Wetter gibt es den Schalter „Wetter anzeigen“; ein gewählter Ort schaltet das Wetter nicht mehr von selbst ein. Eingeschaltetes Wetter bleibt an.",
+        "„Windows & Monitor“ heißt „Anzeige & Geräte“ und hat „EmberDeck zeigen auf“. Neu ist der Bereich „Handy & Tablet“. Im Fenster hat EmberDeck jetzt eine normale Windows-Titelleiste.",
+        "Datenschutz: „Kein EmberDeck-Server im Internet; ein freiwilliger lokaler Server im eigenen Netz, standardmäßig aus.“ Servereinstellungen und Kopplungsdaten stehen nie im Profil, in Exporten, Sicherungen oder Berichten.",
+      ],
+      fixed: [
+        "Claude Code (optional): Eine Freigabe externer Sitzungen, die gleich nach dem Erscheinen der Karte beantwortet wurde, ging auf einem ausgelasteten PC manchmal verloren.",
+      ],
+    },
+    en: {
+      added: [
+        "Phone & tablet (optional, off by default): an iPhone, iPad or Android device in your home network shows the dashboard, instead of or next to a second monitor. Pairing uses a QR code (or a short code) and a comparison code that you confirm on the PC. The small server runs only on a private address while Windows calls the network Private. Not yet tried on real phones and tablets.",
+        "Device centre (“Devices & layouts”) with a live preview in a drawn device: automatic like your PC dashboard, with widgets hidden per device, or an own layout per device, edited right in the preview. Plus text size, orientation, start page and standby per device.",
+        "Rights per device: a new device may only look. “Control” (music, volume, audio device, sleep timer, smart home switches), “PC actions” and “Launch programs” are granted per device, the last two off by default and with a notice on the PC. Calendar, notes, photos, notifications and Discord stay off until you allow them.",
+        "Android over a USB cable (optional): an assistant finds “adb” or loads Google's Platform-Tools (checked) and pairs the phone over the cable; there the screen stays on by itself.",
+        "The installer and the setup ask how you use EmberDeck. After the update, the card “New: EmberDeck on a phone or tablet” appears until you answer it; nothing switches on by itself. “Report a problem” has a section “Phone & tablet” without addresses or names.",
+      ],
+      changed: [
+        "The Volume tile sets the volume itself: tap or drag its bar, on wider tiles also − and + (5 % steps). Its name still opens the mixer.",
+        "Weather: the setup and Settings → Weather have the switch “Show weather”; choosing a place no longer switches the weather on by itself. Weather that is on stays on.",
+        "“Windows & monitor” is now “Display & devices” with “Show EmberDeck on”. The new section “Phone & tablet” is next to it. In a window, EmberDeck now has a normal Windows title bar.",
+        "Privacy: “No EmberDeck server on the internet; an optional local server in your own network, off by default.” Server settings and pairing data are never part of the profile, exports, backups or reports.",
+      ],
+      fixed: [
+        "Claude Code (optional): an approval of an external session answered right after its card appeared could get lost on a busy PC.",
+      ],
+    },
+  }),
   release("0.27.0", [
     "Neu: Einstellungen → Problem melden sucht bekannte Ursachen und erstellt einen Bericht ohne persönliche Daten für das Discord-Forum. Hochgeladen wird nichts.",
     "„Bewegung reduzieren“ ist jetzt standardmäßig an, und die Helligkeit des Panels kommt nach einer Ansicht mit eigener Helligkeit (z. B. Standby) zurück.",
