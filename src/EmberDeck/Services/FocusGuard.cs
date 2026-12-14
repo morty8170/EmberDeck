@@ -103,14 +103,22 @@ public sealed class FocusGuard : IDisposable
     {
         if (GetForegroundWindow() != _window) return false;
         var target = LastForeign;
-        return target != IntPtr.Zero && IsWindow(target) && IsWindowVisible(target) && SetForegroundWindow(target);
+        // Not a minimised window (it would pop up) and none on the deck's own monitor (it would cover the deck).
+        return target != IntPtr.Zero && IsWindow(target) && IsWindowVisible(target) && !IsIconic(target)
+            && MonitorFromWindow(target, 2) != MonitorFromWindow(_window, 2) && SetForegroundWindow(target);
     }
 
+    private uint _namedPid;
+    private string? _namedProcess;
+    /// <summary>A window of another program: not this EmberDeck and not another EmberDeck copy (DeckScope.Foreign), so
+    /// two decks never hand the foreground back and forth. The last process name is kept (foreground changes come often).</summary>
     private bool IsForeign(IntPtr window)
     {
         if (window == IntPtr.Zero) return false;
         GetWindowThreadProcessId(window, out var pid);
-        return pid != 0 && pid != _ownProcess;
+        if (pid == 0 || pid == _ownProcess) return false;
+        if (pid != _namedPid) { _namedProcess = DeckScope.NameOf(pid); _namedPid = pid; }
+        return DeckScope.Foreign(pid, _ownProcess, _namedProcess);
     }
 
     private void OnForeground(IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint thread, uint time)
@@ -129,6 +137,8 @@ public sealed class FocusGuard : IDisposable
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr param);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);

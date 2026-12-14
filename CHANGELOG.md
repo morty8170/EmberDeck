@@ -6,6 +6,21 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The deck on the panel could go blank** (only the dark background, no dashboard) when another window was maximised,
+  the auto-hidden Windows taskbar slid in on the main monitor or another program took the focus; it came back only while
+  EmberDeck itself had the focus. The embedded browser no longer decides on its own that the deck is covered and stops
+  drawing it.
+- **No empty window on the main monitor at start:** a deck set to full screen on its panel (also after an update) is
+  placed on the panel before it appears; if the panel is not connected, it waits in the notification area with the
+  usual notice instead of showing a window first.
+- **Two EmberDeck copies at once** (for example a test or portable copy with its own data folder in a window next to the
+  installed deck on the panel) no longer get in each other's way: only the copy that is full screen on its panel sets a
+  view's own brightness (DDC/CI), starts the Standby OLED protection, keeps the touch cursor and hides the panel's
+  taskbar. A copy in a window no longer dims the main monitor, never blacks out the monitor another copy's deck is on,
+  does not give back the taskbar setting the panel deck holds, and the focus is never handed between two copies.
+
 ## [0.28.0] - 2026-12-14
 
 ### Added

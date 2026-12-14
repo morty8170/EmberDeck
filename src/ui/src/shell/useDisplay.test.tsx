@@ -22,7 +22,7 @@ import type { Mode, Monitor, Profile, Snapshot } from "../types";
 import { useGlassQuality, useStandbyClock, useStandbyOled, useTextScale, useViewBrightness } from "./useDisplay";
 
 const monitor = (id: string, deviceName: string): Monitor => ({ id, deviceName, primary: false, x: 0, y: 0, width: 1280, height: 720 });
-const twoMonitors = { ...emptySnapshot, monitors: [monitor("deck", "DISPLAY1"), monitor("main", "DISPLAY2")], dashboardDeviceName: "DISPLAY1" } as Snapshot;
+const twoMonitors = { ...emptySnapshot, monitors: [monitor("deck", "DISPLAY1"), monitor("main", "DISPLAY2")], dashboardDeviceName: "DISPLAY1", titleBar: false } as Snapshot;
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 beforeEach(() => {
@@ -171,6 +171,17 @@ describe("useStandbyOled", () => {
     expect(oled()).toEqual([]);
     host.oledAllowed = true;
     await act(async () => { fakeDeck.actions.patchSnapshot({ time: "2026-12-12T03:00:00Z" } as Partial<Snapshot>); });
+    expect(oled()).toHaveLength(1);
+  });
+
+  it("never blacks out a monitor from a window (title bar): that is another copy's panel", async () => {
+    // Two copies at once: the one in a window on the main monitor must not cover the panel the other one shows.
+    fakeDeck.reset({ snapshot: { ...twoMonitors, titleBar: true } as Snapshot });
+    await render(<Probe mode="standby" profile={defaultProfile()} />);
+    await act(async () => { fakeDeck.actions.patchSnapshot({ oledActive: false }); });
+    expect(oled()).toEqual([]);
+    // Full screen on the panel again (borderless): the next host update starts it.
+    await act(async () => { fakeDeck.actions.patchSnapshot({ titleBar: false } as Partial<Snapshot>); });
     expect(oled()).toHaveLength(1);
   });
 });

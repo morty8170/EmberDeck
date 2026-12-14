@@ -140,7 +140,7 @@ public sealed class WindowFrameTests
         Assert.True(usage > 0 && frame > usage, "the frame follows the usage read by InitRemote");
         Assert.True(ctor.IndexOf("_profile = _profiles.Read();", StringComparison.Ordinal) < frame);
         var app = Repository.Read("src/EmberDeck/App.xaml.cs");
-        Assert.Matches(new Regex(@"var main = new MainWindow\(e\.Args\);[^\n]*\n\s+if \(start == StartMode\.Hidden\) main\.ShowHidden\(\); else main\.Show\(\);"), app.Replace("\r\n", "\n"));
+        Assert.Matches(new Regex(@"var main = new MainWindow\(e\.Args\);[^\n]*\n\s+if \(start == StartMode\.Hidden\) main\.ShowHidden\(\); else main\.ShowPlaced\(\);"), app.Replace("\r\n", "\n"));
 
         // The frame a start gets, for every usage and setting: borderless exactly when it goes full screen on its panel.
         foreach (var usage2 in new[] { RemoteUsage.Panel, RemoteUsage.Both, RemoteUsage.Devices })

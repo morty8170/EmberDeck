@@ -30,13 +30,27 @@ public static class TaskbarService
     /// so then only the panel's own taskbar window is hidden.</summary>
     internal static bool UseGlobalSetting(int secondaryDisplays) => secondaryDisplays == 1;
 
+    /// <summary>This process hid a taskbar or decided the Windows setting (it is the panel deck); and whether it has looked
+    /// once (DeckScope.RestoreTaskbar).</summary>
+    private static bool _changedHere, _looked;
+
+    /// <summary>Whether this copy may give the taskbar back now: what it changed itself, or once at its first look when
+    /// no other EmberDeck runs (a crash left the setting off). Another copy in a window never undoes the panel deck's.</summary>
+    private static bool MayRestore()
+    {
+        var first = !_looked; _looked = true;
+        return DeckScope.RestoreTaskbar(_changedHere, first, !_changedHere && first && DeckScope.OthersRunning());
+    }
+
     public static void Apply(IntPtr window, bool enabled)
     {
         try
         {
-            if (!enabled) { _settingFor = null; Restore(); return; }
+            if (!enabled) { _settingFor = null; if (MayRestore()) { Restore(); _changedHere = false; } return; }
+            _looked = true;
             var monitor = MonitorFromWindow(window, 2);
             if (monitor == IntPtr.Zero || IsPrimary(monitor)) return;
+            _changedHere = true;
             var secondaries = System.Windows.Forms.Screen.AllScreens.Count(s => !s.Primary);
             var situation = $"{monitor}|{secondaries}";
             if (_settingFor != situation)
@@ -70,6 +84,14 @@ public static class TaskbarService
     {
         foreach (var tray in Hidden) if (IsWindow(tray)) ShowWindow(tray, 8);
         Hidden.Clear();
+    }
+
+    /// <summary>EmberDeck ends: gives back what this copy changed; a copy that changed nothing gives the setting back only
+    /// when no other EmberDeck runs (the panel deck of another copy keeps its panel free).</summary>
+    public static void RestoreOnExit()
+    {
+        if (_changedHere || !DeckScope.OthersRunning()) Restore();
+        else ShowHidden();
     }
 
     /// <summary>Gives back what EmberDeck changed: the Windows setting and any taskbar it hid.</summary>

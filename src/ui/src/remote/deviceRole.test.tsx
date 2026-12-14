@@ -150,7 +150,8 @@ describe("the dashboard on a device", () => {
 
   it("remote role does not set pc brightness or oled", async () => {
     const monitors = [{ id: "monitor-1", deviceName: "Testmonitor 1" }, { id: "monitor-2", deviceName: "Testmonitor 2" }] as unknown as Snapshot["monitors"];
-    setDeck((p) => { p.settings.viewBrightness = { standard: 40, standby: 10 } as Profile["settings"]["viewBrightness"]; }, { monitors, dashboardDeviceName: "Testmonitor 1" });
+    // The PC deck full screen on its panel (no title bar): only that one may start the Standby black-out.
+    setDeck((p) => { p.settings.viewBrightness = { standard: 40, standby: 10 } as Profile["settings"]["viewBrightness"]; }, { monitors, dashboardDeviceName: "Testmonitor 1", titleBar: false });
     oled.allowed = true;
     function Probe({ mode }: { mode: Mode }) {
       useViewBrightness(true, mode, 40);

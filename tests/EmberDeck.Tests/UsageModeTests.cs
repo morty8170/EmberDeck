@@ -151,7 +151,7 @@ public sealed class UsageModeTests
         var app = Repository.Read("src/EmberDeck/App.xaml.cs");
         Assert.Contains("start = UsageMode.Autostart(remote.Usage, remote.StartHidden, checks == 0 || await PanelPresentAsync(checks));", app, StringComparison.Ordinal);
         Assert.Contains("if (start == StartMode.Exit) { Shutdown(); return; }", app, StringComparison.Ordinal);
-        Assert.Contains("if (start == StartMode.Hidden) main.ShowHidden(); else main.Show();", app, StringComparison.Ordinal);
+        Assert.Contains("if (start == StartMode.Hidden) main.ShowHidden(); else main.ShowPlaced();", app, StringComparison.Ordinal);
         // Hidden: loaded like any window (interface, updates, server), without activation, taskbar button or a place on a
         // screen, and hidden as soon as the embedded browser runs (so the page learns it is hidden), before anything else.
         var window = Repository.Read("src/EmberDeck/MainWindow.Window.cs");
