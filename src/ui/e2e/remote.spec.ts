@@ -116,11 +116,12 @@ test.describe("panel", () => {
   });
 });
 
-type Target = { name: string; profile: (typeof devices)[string]; launch: () => Promise<Browser>; deviceName: string };
+/** `autoName`: the name the page gives itself when it pairs without asking (remote/device.ts defaultDeviceName). */
+type Target = { name: string; profile: (typeof devices)[string]; launch: () => Promise<Browser>; deviceName: string; autoName: string };
 const targets: Target[] = [
   // Microsoft Edge (Chromium) as installed with Windows: no browser download.
-  { name: "Chromium (Pixel 7)", profile: devices["Pixel 7"], launch: () => chromium.launch({ channel: "msedge" }), deviceName: "Testgerät Pixel" },
-  { name: "WebKit (iPhone 15)", profile: devices["iPhone 15"], launch: () => webkit.launch(), deviceName: "Testgerät iPhone" },
+  { name: "Chromium (Pixel 7)", profile: devices["Pixel 7"], launch: () => chromium.launch({ channel: "msedge" }), deviceName: "Testgerät Pixel", autoName: "Android" },
+  { name: "WebKit (iPhone 15)", profile: devices["iPhone 15"], launch: () => webkit.launch(), deviceName: "Testgerät iPhone", autoName: "iPhone" },
 ];
 
 for (const target of targets) test.describe(target.name, () => {
@@ -146,24 +147,27 @@ for (const target of targets) test.describe(target.name, () => {
     await browser?.close();
   });
 
-  test("pairs over the QR address and receives the snapshot", async () => {
+  test("pairs by itself on the localhost page with the one-time secret and receives the snapshot", async () => {
+    // The address the USB assistant opens on the phone (and the QR code's, here on localhost): the page on localhost
+    // takes the secret from the address and pairs at once with its own name, asking nothing (remote/PairScreen.tsx,
+    // cable); the PC still confirms, here by itself in this test copy (Nur ansehen, the first phone layout).
+    const before = new Set((await status()).devices.map((d) => d.id));
     const offer = (await native<Status>("remote.pair.start")).pairing;
     expect(offer?.url).toMatch(new RegExp(`^http://localhost:${phonePort}/#pair=`));
     await phone.goto(offer!.url);
-    // Safari on an iPhone first suggests the home screen; the browser works as well.
-    const guide = phone.getByRole("button", { name: "Im Browser fortfahren" });
-    if (await guide.isVisible().catch(() => false)) await guide.click();
-    await phone.getByLabel("Name dieses Geräts").fill(target.deviceName);
-    await phone.getByRole("button", { name: "Koppeln" }).click();
-    // The host confirms by itself in this test copy (Nur ansehen, the first phone layout).
     await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
-    const paired = (await status()).devices.find((d) => d.name === target.deviceName);
-    expect(paired).toBeTruthy();
-    expect(paired!.tier).toBe("view");
-    expect(paired!.layoutId).toBe(phoneLayout.id);
-    deviceId = paired!.id;
+    // Nothing was typed: no name field and no code field was needed on the way.
+    await expect(phone.getByLabel("Name dieses Geräts")).toHaveCount(0);
+    const added = (await status()).devices.filter((d) => !before.has(d.id));
+    expect(added).toHaveLength(1);
+    const paired = added[0];
+    expect(paired.name).toBe(target.autoName);
+    expect(paired.tier).toBe("view");
+    expect(paired.layoutId).toBe(phoneLayout.id);
+    deviceId = paired.id;
     await expect.poll(async () => (await status()).devices.find((d) => d.id === deviceId)?.connected).toBe(true);
-    // The snapshot arrived: the clock shows and the address holds no pairing secret any more.
+    // The pairing window is used up, the snapshot arrived (the clock shows) and the address holds no secret any more.
+    expect((await status()).pairing).toBeNull();
     await expect(phone.locator('.grid-stack-item[gs-id="e2e-clock"]')).toBeVisible();
     expect(new URL(phone.url()).hash).toBe("");
   });
@@ -226,5 +230,27 @@ for (const target of targets) test.describe(target.name, () => {
     expect(elapsed, `session ended after ${elapsed} ms`).toBeLessThanOrEqual(1_000);
     expect((await status()).devices.some((d) => d.id === deviceId)).toBe(false);
     deviceId = "";
+  });
+
+  test("pairs again with the short code and a name of its own on the same page", async () => {
+    // The removed device's page offers the form again: no secret is left in it, so it asks for the short code from the
+    // PC ("Per USB-Kabel (Android): … auf der localhost-Seite mit dem kurzen Code koppeln") and takes the name typed.
+    await expect(phone.getByText("Gerät wurde entfernt – neu koppeln")).toBeVisible();
+    const offer = (await native<Status>("remote.pair.start")).pairing;
+    expect(offer?.code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    // Safari on an iPhone first suggests the home screen; the browser works as well.
+    const guide = phone.getByRole("button", { name: "Im Browser fortfahren" });
+    if (await guide.isVisible().catch(() => false)) await guide.click();
+    await phone.getByLabel("Name dieses Geräts").fill(target.deviceName);
+    await phone.getByLabel("Code vom PC").fill(offer!.code);
+    await phone.getByRole("button", { name: "Koppeln" }).click();
+    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
+    const paired = (await status()).devices.find((d) => d.name === target.deviceName);
+    expect(paired).toBeTruthy();
+    expect(paired!.tier).toBe("view");
+    expect(paired!.layoutId).toBe(phoneLayout.id);
+    deviceId = paired!.id;
+    await expect.poll(async () => (await status()).devices.find((d) => d.id === deviceId)?.connected).toBe(true);
+    expect((await status()).pairing).toBeNull();
   });
 });
