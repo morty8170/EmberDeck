@@ -15,6 +15,8 @@ public partial class MainWindow
     // Nobody at the PC (locked, switched away): a device starts nothing then.
     private readonly SessionLock _sessionLock = new();
     private RemoteController _remote = null!;
+    /// <summary>The controller's server (built on its first start); "Problem melden" reads its refusals.</summary>
+    private IRemoteServer _remoteServer = null!;
     /// <summary>The usage the window follows (remote.json; never the profile).</summary>
     private RemoteUsage _usage;
     /// <summary>Stopping the server when EmberDeck closes (started with the close, waited for at the end).</summary>
@@ -41,7 +43,8 @@ public partial class MainWindow
             Log.Info("remote", "loopback test");
         }
 #endif
-        _remote = new RemoteController(CreateRemoteServer(), _remoteHub, _remoteDevices, network, new FirewallRule(),
+        _remoteServer = CreateRemoteServer();
+        _remote = new RemoteController(_remoteServer, _remoteHub, _remoteDevices, network, new FirewallRule(),
             Environment.ProcessPath ?? "", AppPaths.Isolated, usb: usb, download: download);
         _usage = _remote.Config.Usage;
         _remote.Changed += () => Dispatcher.BeginInvoke(RemoteChanged);

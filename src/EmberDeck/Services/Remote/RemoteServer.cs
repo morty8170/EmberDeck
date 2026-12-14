@@ -435,7 +435,14 @@ public sealed partial class RemoteServer : IAsyncDisposable
         var path = query < 0 ? raw : raw[..query];
         var route = RemoteRouteClasses.Of(path);
         if (string.IsNullOrEmpty(host)) { Refuse(context, StatusCodes.Status400BadRequest, RemoteRefusalCodes.HostMissing, route, binding); return; }
-        if (!hostAllowed) { Refuse(context, StatusCodes.Status421MisdirectedRequest, RemoteRefusalCodes.HostMismatch, route, binding); return; }
+        if (!hostAllowed)
+        {
+            // A document navigation gets the same fixed help page as a 403 (only the code, nothing of the request); the
+            // rest, also a script's request after DNS rebinding (Sec-Fetch-Dest: empty), stays empty.
+            if (WantsPage(request, path)) await PageAsync(context, StatusCodes.Status421MisdirectedRequest, RemoteRefusalCodes.HostMismatch, route, binding).ConfigureAwait(false);
+            else Refuse(context, StatusCodes.Status421MisdirectedRequest, RemoteRefusalCodes.HostMismatch, route, binding);
+            return;
+        }
 
         // Sent by browsers only to secure origins: checked when present, never required. Another site passes only with a
         // real top-level navigation to "/" (RemoteSecurity.IsAllowedFetch, THREAT_MODEL T21), the same on both listeners.
@@ -514,11 +521,18 @@ public sealed partial class RemoteServer : IAsyncDisposable
     /// already; nothing of the request goes into the answer.</summary>
     private async Task ForbiddenAsync(HttpContext context, string code, string route, string path, RemoteBinding binding)
     {
+        if (!WantsPage(context.Request, path)) { Refuse(context, StatusCodes.Status403Forbidden, code, route, binding); return; }
+        await PageAsync(context, StatusCodes.Status403Forbidden, code, route, binding).ConfigureAwait(false);
+    }
+
+    /// <summary>A refusal with the fixed help page (<see cref="RemoteForbiddenPage"/>: the status and the reason code only),
+    /// counted and logged like <see cref="Refuse"/>. The security headers are set already.</summary>
+    private async Task PageAsync(HttpContext context, int status, string code, string route, RemoteBinding binding)
+    {
         NoteRefusal(code, route, binding.Loopback);
         var response = context.Response;
-        if (!WantsPage(context.Request, path)) { Status(response, StatusCodes.Status403Forbidden); return; }
-        var page = RemoteForbiddenPage.For(code);
-        response.StatusCode = StatusCodes.Status403Forbidden;
+        var page = RemoteForbiddenPage.For(code, status);
+        response.StatusCode = status;
         response.ContentType = "text/html; charset=utf-8";
         response.ContentLength = page.Length;
         await response.Body.WriteAsync(page, context.RequestAborted).ConfigureAwait(false);

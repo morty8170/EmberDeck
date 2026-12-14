@@ -161,8 +161,12 @@ for connections from your own home network. It is described in [Phone and tablet
   off, the kind of binding (none, home network, loopback), state and reason, firewall rule, network category, whether
   the address changed, the USB and `adb` state, where `adb` was found (chosen folder, EmberDeck's download, Android
   SDK, an installation or `PATH`, never the folder itself), whether the forwarding is active, USB devices per state,
-  devices per right, connected devices (secure and insecure) and automatic and customised layouts; never addresses,
-  ports, adapter or device names, serial numbers, pairing codes or layout names.
+  devices per right, connected devices (secure and insecure) and automatic and customised layouts, plus the connection
+  diagnosis: how often the server refused a request per fixed reason code, the last refusal (code, kind of request,
+  listener, how long ago), how long ago each listener served the page, the state of the last opening over USB, the
+  result of each automatic check (id, state, code and fixed detail words) and the phones' start reports (code, stage,
+  how long ago; a phone only as "device 1", "device 2"); never addresses, hosts, ports, adapter or device names, serial
+  numbers, paths, pairing codes or layout names.
 - **Router:** never forward the port in your router. EmberDeck never opens router ports itself (no UPnP).
 - **Over USB (Android):** with **Allow the USB connection** (**USB-Verbindung erlauben**) on, EmberDeck runs `adb`
   (Google's tool) to forward the phone's `localhost` to this PC over the cable; it opens the pairing page on the phone

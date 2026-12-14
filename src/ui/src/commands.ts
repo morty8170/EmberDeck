@@ -419,10 +419,13 @@ export interface RemoteUsbStatus {
   opened?: { serial: string; ok: boolean; state: RemoteUsbOpenState; code?: string | null } | null;
 }
 /** "opening": asked, the server waits for the browser's request (host: RemoteController.OpenWindow, 12 s);
- * "confirmed": the loopback listener served the page; "refused": it refused the page (`code`); "noResponse": no request
- * came (a browser that blocks it, another app took the link, the adb rule was gone – it is set again); "failed":
- * Android did not take the intent. */
-export type RemoteUsbOpenState = "opening" | "confirmed" | "refused" | "noResponse" | "failed";
+ * "confirmed": the page this opening sent paired over the cable with exactly its one-time secret (the PC now asks with
+ * the comparison code); "loaded": a page went out on the loopback listener, but not yet proven to be this phone's (a
+ * second phone on the cable, a browser on the PC); "refused": it refused the page (`code`); "noResponse": no request
+ * came in time (a browser that blocks it or asks which app opens the link, another app took the link, the adb rule was
+ * gone – it is set again); while the cable secret holds (120 s) a later page or pairing still changes "noResponse" and
+ * "refused"; "failed": Android did not take the intent, or adb failed. */
+export type RemoteUsbOpenState = "opening" | "confirmed" | "loaded" | "refused" | "noResponse" | "failed";
 
 /** Host → interface events (MainWindow Emit, StatePublisher). */
 export type Events = {

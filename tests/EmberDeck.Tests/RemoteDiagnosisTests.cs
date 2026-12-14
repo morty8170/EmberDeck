@@ -153,7 +153,7 @@ public sealed class RemoteDiagnosisTests
     /* ---------------- the base checks ---------------- */
 
     private static RemoteDiagnosticCheck Run(string id, RemoteCheckContext context) =>
-        RemoteChecks.Standard.Single(c => c.Id == id).RunAsync(context, CancellationToken.None).Result;
+        FakeProbes.Checks().Single(c => c.Id == id).RunAsync(context, CancellationToken.None).Result;
 
     [Fact]
     public void Base_checks_read_the_network_side_of_the_status()
@@ -161,7 +161,7 @@ public sealed class RemoteDiagnosisTests
         Assert.Equal(RemoteCheckStates.Ok, Run(RemoteCheckIds.NetworkProfile, Context(Status())).State);
         Assert.Equal(RemoteCheckCodes.ProfilePublic, Run(RemoteCheckIds.NetworkProfile, Context(Status(false, RemoteReasons.PublicProfile, category: "public"))).Code);
         Assert.Equal(RemoteCheckCodes.ProfileDomain, Run(RemoteCheckIds.NetworkProfile, Context(Status(category: "domain"))).Code);
-        Assert.Equal(RemoteCheckCodes.RuleMissing, Run(RemoteCheckIds.FirewallRule, Context(Status(false, RemoteReasons.NoFirewallRule, "missing"))).Code);
+        // The firewall rule is read again (here: unreadable); the rest in RemoteNetworkChecksTests.
         Assert.Equal(RemoteCheckCodes.RuleUnreadable, Run(RemoteCheckIds.FirewallRule, Context(Status(firewall: "unknown"))).Code);
         Assert.Equal(RemoteCheckCodes.AdapterMissing, Run(RemoteCheckIds.AdapterChoice, Context(Status(interfaceId: "{gone}"))).Code);
         Assert.Equal(RemoteCheckCodes.NoAddress, Run(RemoteCheckIds.AdapterChoice, Context(Status(false, RemoteReasons.NoAddress))).Code);
@@ -171,9 +171,6 @@ public sealed class RemoteDiagnosisTests
         Assert.Equal((RemoteCheckCodes.NotListening, "publicProfile"), (notListening.Code, notListening.Params![RemoteCheckParams.Reason]));
         var port = Run(RemoteCheckIds.PortFree, Context(Status(false, RemoteReasons.PortReserved)));
         Assert.Equal((RemoteCheckCodes.PortReserved, "lan"), (port.Code, port.Params![RemoteCheckParams.Listener]));
-        // The probes of 2.1 are not built yet.
-        foreach (var id in new[] { RemoteCheckIds.FirewallBlocking, RemoteCheckIds.AdapterVirtual, RemoteCheckIds.SelfReachLan })
-            Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.NotRun), (Run(id, Context(Status())).State, Run(id, Context(Status())).Code));
     }
 
     [Fact]

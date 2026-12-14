@@ -33,10 +33,14 @@ const usageChoices: { value: RemoteUsageName; label: string; detail: string; don
 ];
 const tierNames: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
 
-/** The actions of both places; each takes the status the host answers with. */
+/** The actions of both places; each takes the status the host answers with. `declined`: the last "Freigeben" came back
+ * without a rule although the host reported no error, i.e. the Windows prompt (UAC) was declined or closed
+ * (FirewallRule.AddAsync answers false then; a netsh error comes as an error of its own). */
 function useRemoteActions(take: Remote["take"]) {
   const { run, toast } = useDeckActions();
+  const [declined, setDeclined] = useState(false);
   return {
+    declined,
     usage: async (usage: RemoteUsageName) => {
       const next = await run("remote.usage", { usage });
       if (!take(next)) return;
@@ -46,7 +50,10 @@ function useRemoteActions(take: Remote["take"]) {
     firewall: async (action: "add" | "remove") => {
       const next = await run("remote.firewall", { action });
       if (!take(next)) return;
-      if (action === "add" && next.firewall === "ok") toast(t("Firewall-Freigabe angelegt."));
+      if (action === "add") {
+        setDeclined(next.firewall !== "ok");
+        toast(next.firewall === "ok" ? t("Firewall-Freigabe angelegt.") : t("Firewall-Freigabe nicht angelegt: Windows hat nicht zugestimmt."));
+      }
       if (action === "remove" && next.firewall !== "ok") toast(t("Firewall-Freigabe entfernt."));
     },
     configure: async (change: { port?: number; interfaceId?: string | null; startHidden?: boolean; enabled?: boolean }) =>
@@ -87,13 +94,38 @@ function pairBlock(s: RemoteStatus): string | null {
   return notListeningReason(s) ?? t("Erst muss der Server bereit sein.");
 }
 
-/** What stands in the way, each with what helps: a public or company network, a missing firewall rule (where no other
- * button for it is near), a changed address. Nothing while EmberDeck shows on the panel only. */
+/** The Windows prompt for the firewall rule was declined (just now, or as the host's diagnosis last found it) and the
+ * rule is still missing: what happened and the next step. */
+function uacDeclined(status: RemoteStatus, actions: Actions) {
+  if (status.firewall === "ok") return false;
+  return actions.declined || (status.diagnostics?.checks ?? []).some((c) => c.id === "firewall-rule" && c.code === "uac-declined");
+}
+function UacDeclinedHint({ status, actions, button }: { status: RemoteStatus; actions: Actions; button: boolean }) {
+  if (!uacDeclined(status, actions)) return null;
+  return <div className="info-box remote-hint" role="alert">
+    <strong>{t("Windows hat die Firewall-Freigabe nicht erlaubt")}</strong>
+    <p>{t("Die Windows-Abfrage wurde abgelehnt oder geschlossen. Erneut „Freigeben“ wählen und die Abfrage mit „Ja“ bestätigen. Ohne Administratorrechte legt ein Administrator die Freigabe an, zum Beispiel durch die Installation „für alle Benutzer“.")}</p>
+    {button && <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Erneut freigeben")}</button>}
+  </div>;
+}
+
+/** What stands in the way, each with what helps: a public or company network, a profile Windows does not name, a
+ * missing firewall rule (where no other button for it is near) or a declined prompt for it, a changed address. Nothing
+ * while EmberDeck shows on the panel only. */
 function RemoteHints({ status, actions, firewall = false }: { status: RemoteStatus; actions: Actions; firewall?: boolean }) {
   if (status.usage === "panel") return null;
   const domain = !status.listening && status.category === "domain";
-  const isPublic = !status.listening && !domain && (status.category === "public" || status.reason === "publicProfile");
+  const isPublic = !status.listening && status.category === "public";
+  // The host says "publicProfile" also when Windows names no profile: that one gets its own words, never "Öffentlich".
+  const unknownProfile = !status.listening && status.reason === "publicProfile" && status.category !== "public" && status.category !== "domain";
+  const declined = firewall && uacDeclined(status, actions);
   return <>
+    {firewall && <UacDeclinedHint status={status} actions={actions} button />}
+    {unknownProfile && <div className="info-box remote-hint" role="note">
+      <strong>{t("Windows nennt kein Netzwerkprofil")}</strong>
+      <p>{t("EmberDeck öffnet einen Zugang nur in einem Netzwerk, das Windows als „Privat“ führt. Windows hat für dieses Netzwerk noch kein Profil genannt, etwa weil es das Netzwerk noch erkennt. Kurz warten oder das Profil in Windows unter „Eigenschaften“ des Netzwerks auf „Privat“ stellen.")}</p>
+      <button className="secondary-button" onClick={actions.openNetwork}><Wifi size={16} aria-hidden="true" />{t("Netzwerk in Windows öffnen")}</button>
+    </div>}
     {isPublic && <div className="info-box remote-hint" role="note">
       <strong>{t("Das Netzwerk ist in Windows „Öffentlich“")}</strong>
       <p>{t("In öffentlichen Netzen öffnet EmberDeck keinen Zugang. Ist es dein Heimnetz: in Windows unter „Eigenschaften“ des Netzwerks das Profil auf „Privat“ stellen. EmberDeck startet dann von selbst.")}</p>
@@ -103,7 +135,7 @@ function RemoteHints({ status, actions, firewall = false }: { status: RemoteStat
       <strong>{t("Firmennetz (Domäne)")}</strong>
       <p>{t("In Firmennetzen öffnet EmberDeck keinen Zugang. Handy und Tablet funktionieren nur im eigenen Heimnetz.")}</p>
     </div>}
-    {firewall && status.firewall === "missing" && <div className="info-box remote-hint" role="note">
+    {firewall && !declined && status.firewall === "missing" && <div className="info-box remote-hint" role="note">
       <strong>{t("Firewall-Freigabe fehlt")}</strong>
       <p>{t("Ohne sie erreicht kein Gerät den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für private Netzwerke im eigenen Subnetz.")}</p>
       <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>
@@ -261,6 +293,7 @@ export function RemoteSettings() {
       <p className="muted">{status.firewall === "missing"
         ? t("Fehlt. Ohne sie erreicht kein Gerät den PC. Windows fragt einmal nach Administratorrechten; die Freigabe gilt nur für private Netzwerke im eigenen Subnetz.")
         : t("Unbekannt: EmberDeck konnte die Regel nicht lesen.")}</p>
+      <UacDeclinedHint status={status} actions={actions} button={false} />
       <button className="secondary-button" onClick={() => void actions.firewall("add")}><ShieldCheck size={16} aria-hidden="true" />{t("Freigeben")}</button>
     </>}
     {status.usage !== "panel" && <Toggle label={t("Unsichtbar im Infobereich starten")} checked={status.startHidden}

@@ -282,6 +282,66 @@ describe("USB assistant", () => {
     expect(box().textContent).toContain("Für einen neuen kurzen Code „Erneut am Handy öffnen“ wählen.");
   });
 
+  it("calls a page that merely reached the PC “erreicht”, and keeps the address in view with several phones on the cable", async () => {
+    const pairing = { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" };
+    const one = [{ serial: "TESTSERIAL01", state: "device" as const, reversed: true }];
+    const two = [...one, { serial: "TESTSERIAL02", state: "device" as const, reversed: true }];
+    const loaded = (devices: typeof one) => status({ reverse: true, devices, opened: { serial: "TESTSERIAL01", ok: true, state: "loaded" } }, { pairing });
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "remote.usb.open") { current = loaded(one); return current; }
+      return method === "remote.status" ? current : method === "settings.read" ? { autostartAvailable: true, autostartEnabled: false } : undefined;
+    });
+    current = status({ reverse: true, devices: one }, { pairing });
+    await open();
+    const box = () => step("Seite am Handy öffnen und koppeln");
+    expect(box().textContent).toContain("Eine Seite hat den PC über das Kabel erreicht.");
+    expect(box().textContent).not.toContain("Am Handy geöffnet.");
+    expect(box().querySelector(".device-pair-address")).toBeNull();
+    expect(getByRole("button", "Erneut am Handy öffnen", box())).toBeTruthy();
+    // A second phone forwarded: the page may be the other one's – address and short code stay in view.
+    await hostSends(loaded(two));
+    expect(box().textContent).toContain("Mehrere Geräte hängen am Kabel.");
+    expect(box().querySelector(".device-pair-address")?.textContent).toBe("http://localhost:47823");
+    expect(box().querySelector(".device-pair-code")?.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
+    // "Nichts angekommen" is only for now: a late page still continues by itself.
+    await hostSends(status({ reverse: true, devices: one, opened: { serial: "TESTSERIAL01", ok: true, state: "noResponse" } }, { pairing }));
+    expect(box().textContent).toContain("Kommt die Seite am Handy noch (etwa nach der Wahl des Browsers), geht es hier von selbst weiter.");
+  });
+
+  it("drops the old result once the paired phone disconnects, and opens again by itself after the phone was away", async () => {
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] });
+    await open();
+    expect(calls("remote.usb.open")).toHaveLength(1);
+    const box = () => step("Seite am Handy öffnen und koppeln");
+    await hostSends({ ...current, devices: [phone()] });
+    expect(states().at(-1)).toBe("done");
+    // Disconnected (on the PC or the phone): not the old "Am Handy geöffnet …", but the way to connect again.
+    await hostSends({ ...current, devices: [phone({ connected: false })] });
+    expect(box().textContent).not.toContain("Am Handy geöffnet.");
+    expect(box().textContent).toContain("Das Handy ist nicht mehr verbunden.");
+    expect(getByRole("button", "Erneut am Handy öffnen", box())).toBeTruthy();
+    expect(calls("remote.usb.open")).toHaveLength(1);
+    // Unplugged and plugged in again: the assistant starts over for it and opens the page by itself.
+    await hostSends({ ...current, usb: usbOf({ reverse: false, devices: [] }) });
+    await hostSends({ ...current, usb: usbOf({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] }) });
+    expect(calls("remote.usb.open")).toHaveLength(2);
+    expect(box().textContent).not.toContain("Das Handy ist nicht mehr verbunden.");
+  });
+
+  it("never stays on “Öffnet …” when opening fails", async () => {
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      // The bridge says the call failed (run shows the error and resolves without a status).
+      if (method === "remote.usb.open") return undefined;
+      return method === "remote.status" ? current : method === "settings.read" ? { autostartAvailable: true, autostartEnabled: false } : undefined;
+    });
+    current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] });
+    await open();
+    await settle();
+    const box = step("Seite am Handy öffnen und koppeln");
+    expect(box.textContent).not.toContain("Öffnet die Seite am Handy …");
+    expect(getByRole("button", "Erneut am Handy öffnen", box)).toBeTruthy();
+  });
+
   it("names a phone that is not found after 20 s, with the vendors' driver pages as links only", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     current = status({ adb: "ok" });

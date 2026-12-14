@@ -164,6 +164,40 @@ describe("Anzeige & Geräte: EmberDeck zeigen auf", () => {
     expect(toast()).toHaveBeenCalledWith("Firewall-Freigabe angelegt.");
   });
 
+  it("says when the Windows prompt for the firewall rule was declined, with the next step", async () => {
+    current = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing" });
+    // Declined: the host reports no error and answers with the rule still missing (FirewallRule.AddAsync → false).
+    run().mockImplementation(async (method: string, args?: unknown) => method === "remote.firewall" ? current : answer(method, (args ?? {}) as Record<string, unknown>));
+    await open("display");
+    await click(getByRole("button", "Freigeben", pane().querySelector<HTMLElement>(".remote-hint")!));
+    expect(toast()).toHaveBeenCalledWith("Firewall-Freigabe nicht angelegt: Windows hat nicht zugestimmt.");
+    expect(toast()).not.toHaveBeenCalledWith("Firewall-Freigabe angelegt.");
+    const alert = getByRole("alert", /Windows hat die Firewall-Freigabe nicht erlaubt/);
+    expect(alert.textContent).toContain("Erneut „Freigeben“ wählen und die Abfrage mit „Ja“ bestätigen.");
+    expect(alert.textContent).toContain("für alle Benutzer");
+    // It replaces the plain "missing" hint, and asking again works from it.
+    expect([...pane().querySelectorAll(".remote-hint")].some((h) => h.textContent?.includes("Firewall-Freigabe fehlt"))).toBe(false);
+    run().mockImplementation(async (method: string, args?: unknown) => answer(method, (args ?? {}) as Record<string, unknown>));
+    await click(getByRole("button", "Erneut freigeben", alert));
+    expect(calls("remote.firewall")).toEqual([{ action: "add" }, { action: "add" }]);
+    expect(toast()).toHaveBeenLastCalledWith("Firewall-Freigabe angelegt.");
+    expect(queryByRole("alert", /Windows hat die Firewall-Freigabe nicht erlaubt/)).toBeNull();
+  });
+
+  it("shows a declined prompt the host's diagnosis found, in the firewall part of the area", async () => {
+    current = status({ listening: false, address: null, reason: "noFirewallRule", firewall: "missing", diagnostics: {
+      checks: [{ id: "firewall-rule", state: "fail", code: "uac-declined", params: null }], running: false, lastRun: "2026-12-15T12:00:00Z",
+      refusals: { counts: {} as never, total: 0, last: null, documentServed: { loopback: null, lan: null } }, phone: [] } });
+    await open("remote");
+    const alert = getByRole("alert", /Windows hat die Firewall-Freigabe nicht erlaubt/);
+    // The firewall part has its own "Freigeben" right below: no second button in the hint.
+    expect(queryByRole("button", "Erneut freigeben", alert)).toBeNull();
+    expect(allByRole("button", pane()).filter((b) => b.textContent === "Freigeben")).toHaveLength(2);
+    // The rule is there now: the hint goes although the old diagnosis still says so.
+    await hostSends({ ...current, firewall: "ok", listening: true, address: "192.0.2.20", reason: null });
+    expect(queryByRole("alert", /Windows hat die Firewall-Freigabe nicht erlaubt/)).toBeNull();
+  });
+
   it("keeps the panel settings and says when they wait for a panel", async () => {
     current = status({ usage: "devices" });
     await open("display");
@@ -217,6 +251,17 @@ describe("Handy & Tablet", () => {
     await hostSends(status({ listening: false, address: null, reason: "publicProfile", category: "domain" }));
     expect(pane().querySelector(".remote-hint")?.textContent).toContain("Firmennetz");
     expect(queryByRole("button", "Netzwerk in Windows öffnen")).toBeNull();
+  });
+
+  it("never calls a profile Windows does not name public", async () => {
+    current = status({ listening: false, address: null, reason: "publicProfile", category: "unknown" });
+    await open("remote");
+    expect(pane().querySelector('.remote-status-row [role="status"]')?.textContent).toBe("Eingeschaltet, aber noch nicht erreichbar: Windows nennt für das Netzwerk kein Profil.");
+    expect(pane().textContent).not.toContain("Öffentlich");
+    const hint = pane().querySelector<HTMLElement>(".remote-hint")!;
+    expect(hint.textContent).toContain("Windows nennt kein Netzwerkprofil");
+    await click(getByRole("button", "Netzwerk in Windows öffnen", hint));
+    expect(calls("system.open")).toEqual([{ name: "network" }]);
   });
 
   it("says honestly: switched on but not reachable, with the reason and the way, and why pairing waits", async () => {

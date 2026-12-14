@@ -41,17 +41,22 @@ public static class RemoteUsbOpenStates
 {
     /// <summary>adb is asked, or Android took the intent and the server waits for the browser's request.</summary>
     public const string Opening = "opening";
-    /// <summary>The page went out with 200 on the loopback listener: the phone's browser reached EmberDeck.</summary>
+    /// <summary>The page this opening sent to the phone paired over the cable with exactly its one-time cable secret
+    /// (RemotePairing.CableProven): that phone's browser reached EmberDeck; the PC now asks with the comparison code.</summary>
     public const string Confirmed = "confirmed";
+    /// <summary>A page went out with 200 on the loopback listener during the opening, but nothing says yet whose it is (a
+    /// second phone on the cable reloading, a browser on the PC itself on localhost): "Seite geladen", not proof.</summary>
+    public const string Loaded = "loaded";
     /// <summary>The server refused the page on the loopback listener (the code says why).</summary>
     public const string Refused = "refused";
     /// <summary>Android took the intent but no request for the page came within RemoteController.OpenWindow (a browser
-    /// that blocks it, another app took the link, the adb rule is gone).</summary>
+    /// that blocks it, another app took the link, the adb rule is gone). Only an interim state: a page or pairing that
+    /// arrives later, while the cable secret is valid, still turns it into "loaded" or "confirmed".</summary>
     public const string NoResponse = "noResponse";
     /// <summary>Android did not take the intent (no browser, adb failed).</summary>
     public const string Failed = "failed";
 
-    public static readonly IReadOnlyList<string> All = [Opening, Confirmed, Refused, NoResponse, Failed];
+    public static readonly IReadOnlyList<string> All = [Opening, Confirmed, Loaded, Refused, NoResponse, Failed];
 }
 
 /// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).

@@ -5,9 +5,11 @@ namespace EmberDeck.Services.Remote;
 /// settings show (<see cref="RemoteStatus"/>) and the profile's device layouts, as an allowlist of states and counts.
 /// Never an address, port, adapter, interface id, device name or id, USB serial number, key, pairing address or code,
 /// layout name or adb folder. Every text is one of a fixed set of words ("other" for anything else), so no text from
-/// elsewhere can end up in the report. With the server's <see cref="RemoteRefusalSnapshot"/> the section also holds
-/// <c>refusals</c>: a count per fixed reason code, the last refusal (code, route class, listener, time) and when each
-/// listener last served the page – never a host, origin, header or path.
+/// elsewhere can end up in the report. With the server's <see cref="RemoteRefusalSnapshot"/> (or the status's diagnosis)
+/// the section also holds <c>refusals</c>: a count per fixed reason code, the last refusal (code, route class, listener,
+/// time) and when each listener last served the page – never a host, origin, header or path. <c>usb.opened</c> is the
+/// state of the last opening over the cable; <c>diagnosis</c> the automatic diagnosis (checks with fixed parameter words,
+/// phone reports with the device only as a number).
 /// </summary>
 public static class RemoteDiagnostics
 {
@@ -44,37 +46,122 @@ public static class RemoteDiagnostics
         }
     }
 
-    /// <param name="refusals">The server's refusals (<see cref="RemoteServer.Refusals"/>); null leaves <c>refusals</c> out.</param>
+    /// <param name="refusals">The server's refusals (<see cref="RemoteServer.Refusals"/>); null takes them from the status's
+    /// diagnosis (<see cref="RemoteDiagnosticsView.Refusals"/>) and leaves <c>refusals</c> out when that is missing too.</param>
     public static JsonObject From(RemoteStatus status, JsonNode? profile, RemoteRefusalSnapshot? refusals = null)
     {
         var facts = Base(status, profile);
-        if (refusals != null) facts["refusals"] = Refusals(refusals);
+        var view = refusals != null ? RemoteRefusalsView.From(refusals) : status.Diagnostics?.Refusals;
+        if (view != null) facts["refusals"] = Refusals(view);
+        if (status.Diagnostics is { } diagnosis) facts["diagnosis"] = Diagnosis(diagnosis);
         return facts;
     }
 
     internal static readonly HashSet<string> RefusalCodes = [.. RemoteRefusalCodes.All];
     internal static readonly HashSet<string> RouteClasses = [.. RemoteRouteClasses.All];
+    internal static readonly HashSet<string> Listeners = ["loopback", "lan"];
+    internal static readonly HashSet<string> OpenStates = [.. RemoteUsbOpenStates.All];
+    internal static readonly HashSet<string> CheckIds = [.. RemoteCheckIds.All];
+    internal static readonly HashSet<string> CheckStates = [.. RemoteCheckStates.All];
+    internal static readonly HashSet<string> CheckCodes = [.. RemoteCheckCodes.All];
+    internal static readonly HashSet<string> PhoneCodes = [.. RemotePhoneCodes.All];
+    internal static readonly HashSet<string> PhoneStages = [.. RemotePhoneStages.All];
+    /// <summary>The kind words a check may give for an adapter (never its name).</summary>
+    internal static readonly HashSet<string> AdapterKinds = ["ethernet", "wifi", "virtual", "vpn", "other"];
+    /// <summary>At most this many checks and phone reports in the report.</summary>
+    internal const int MaxChecks = 32, MaxPhone = RemotePhoneLog.Capacity;
+
+    /// <summary>A check parameter's value when it is one of the words its name allows ("count": digits only), "other" for
+    /// anything else – so a parameter can never carry an adapter or host name, even one that passes the contract's pattern.</summary>
+    internal static string ParamValue(string name, string? value)
+    {
+        if (value is null) return "other";
+        HashSet<string>? allowed = name switch
+        {
+            RemoteCheckParams.Category => Categories,
+            RemoteCheckParams.AdapterKind => AdapterKinds,
+            RemoteCheckParams.Reason => Reasons,
+            RemoteCheckParams.Refusal => RefusalCodes,
+            RemoteCheckParams.Route => RouteClasses,
+            RemoteCheckParams.Listener => Listeners,
+            RemoteCheckParams.BootCode => PhoneCodes,
+            RemoteCheckParams.Stage => PhoneStages,
+            _ => null,
+        };
+        if (allowed != null) return allowed.Contains(value) ? value : "other";
+        return name == RemoteCheckParams.Count && value.Length is > 0 and <= 9 && value.All(char.IsAsciiDigit) ? value : "other";
+    }
 
     /// <summary>The refusals as fixed words, counts and UTC times to the second.</summary>
-    private static JsonObject Refusals(RemoteRefusalSnapshot snapshot)
+    private static JsonObject Refusals(RemoteRefusalsView view)
     {
         var counts = new JsonObject();
-        foreach (var code in RemoteRefusalCodes.All) counts[code] = snapshot.Counts.TryGetValue(code, out var n) ? n : 0;
-        var last = snapshot.Last is { } refusal
+        foreach (var code in RemoteRefusalCodes.All) counts[code] = Count(view.Counts, code);
+        var last = view.Last is { } refusal
             ? new JsonObject
             {
                 ["code"] = OneOf(refusal.Code, RefusalCodes),
                 ["route"] = OneOf(refusal.RouteClass, RouteClasses),
-                ["listener"] = refusal.Loopback ? "loopback" : "lan",
+                ["listener"] = OneOf(refusal.Listener, Listeners),
                 ["at"] = Time(refusal.At),
             }
             : null;
         return new JsonObject
         {
-            ["total"] = RemoteRefusalCodes.All.Sum(c => snapshot.Counts.TryGetValue(c, out var n) ? n : 0),
+            ["total"] = RemoteRefusalCodes.All.Sum(c => Count(view.Counts, c)),
             ["counts"] = counts,
             ["last"] = last,
-            ["documentServed"] = new JsonObject { ["loopback"] = Time(snapshot.DocumentLoopback), ["lan"] = Time(snapshot.DocumentLan) },
+            ["documentServed"] = new JsonObject { ["loopback"] = Time(view.DocumentServed?.Loopback), ["lan"] = Time(view.DocumentServed?.Lan) },
+        };
+    }
+
+    private static long Count(IReadOnlyDictionary<string, long>? counts, string code) =>
+        counts != null && counts.TryGetValue(code, out var n) && n > 0 ? n : 0;
+
+    /// <summary>The automatic diagnosis: whether it runs, when the last run ended, each check (id, state, code and only the
+    /// allowed parameters) and the phones' reports. A phone is only "device 1, 2, …" in the order of its first report
+    /// here (newest first); never its id or name.</summary>
+    private static JsonObject Diagnosis(RemoteDiagnosticsView view)
+    {
+        var checks = new JsonArray();
+        foreach (var check in (view.Checks ?? []).Where(c => c != null).Take(MaxChecks))
+        {
+            JsonObject? parameters = null;
+            if (check.Params is { Count: > 0 })
+            {
+                parameters = [];
+                foreach (var name in RemoteCheckParams.All)
+                    if (check.Params.TryGetValue(name, out var value)) parameters[name] = ParamValue(name, value);
+            }
+            checks.Add(new JsonObject
+            {
+                ["id"] = OneOf(check.Id, CheckIds),
+                ["state"] = OneOf(check.State, CheckStates),
+                ["code"] = OneOf(check.Code, CheckCodes),
+                ["params"] = parameters,
+            });
+        }
+        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+        var phone = new JsonArray();
+        foreach (var report in (view.Phone ?? []).Where(r => r != null).Take(MaxPhone))
+        {
+            var key = report.DeviceId ?? "";
+            if (!numbers.TryGetValue(key, out var number)) numbers[key] = number = numbers.Count + 1;
+            phone.Add(new JsonObject
+            {
+                ["device"] = number,
+                ["code"] = OneOf(report.Code, PhoneCodes),
+                ["stage"] = OneOf(report.Stage, PhoneStages),
+                ["listener"] = OneOf(report.Listener, Listeners),
+                ["at"] = Time(report.At),
+            });
+        }
+        return new JsonObject
+        {
+            ["running"] = view.Running,
+            ["lastRun"] = Time(view.LastRun),
+            ["checks"] = checks,
+            ["phone"] = phone,
         };
     }
 
@@ -112,6 +199,10 @@ public static class RemoteDiagnostics
                 ["source"] = OneOf(usb?.Source, AdbSources),
                 ["reverse"] = usb?.Reverse == true,
                 ["devices"] = usbDevices,
+                // The last opening of the pairing page over the cable: its state and the refusal code, never the serial.
+                ["opened"] = usb?.Opened is { } opened
+                    ? new JsonObject { ["state"] = OneOf(opened.State, OpenStates), ["ok"] = opened.Ok, ["code"] = OneOf(opened.Code, RefusalCodes) }
+                    : null,
             },
             ["devices"] = devices,
             ["connected"] = new JsonObject

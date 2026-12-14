@@ -18,6 +18,10 @@ public sealed record PairingOffer(string QrSecretB64, string ManualCode, DateTim
     /// #pair=… on the phone through adb): 128 bits, valid until <see cref="Expires"/> (120 s), used up with the window,
     /// accepted only on the loopback listener. Null when the window was opened without it.</summary>
     public string? CableSecretB64 { get; init; }
+    /// <summary>Which window this offer opened (a number counted up per window, never a secret): the USB assistant tells
+    /// its own opening's pairing over the cable from any other (<see cref="RemotePairing.CableProven"/>,
+    /// <see cref="RemotePairing.CableValid"/>).</summary>
+    public long Window { get; init; }
 }
 
 /// <summary>A proof that was right, waiting for the host's confirmation. <paramref name="Name"/> is the name exactly as
@@ -54,8 +58,9 @@ public sealed class RemotePairing
     /// <summary>Longest device name accepted in a pair frame (characters).</summary>
     public const int NameLimit = 64;
 
-    private sealed class Window(byte[] qr, DateTimeOffset qrExpires, byte[] manual, DateTimeOffset manualExpires, byte[]? cable, string? cableName)
+    private sealed class Window(long id, byte[] qr, DateTimeOffset qrExpires, byte[] manual, DateTimeOffset manualExpires, byte[]? cable, string? cableName)
     {
+        public long Id { get; } = id;
         public byte[] Qr { get; } = qr;
         public DateTimeOffset QrExpires { get; } = qrExpires;
         public byte[] Manual { get; } = manual;
@@ -77,6 +82,7 @@ public sealed class RemotePairing
     private readonly object _gate = new();
     private readonly Func<int, byte[]> _random;
     private Window? _window;
+    private long _windows;
     private readonly List<DateTimeOffset> _closedByGuessing = [];
     private DateTimeOffset? _lockedUntil;
 
@@ -98,11 +104,13 @@ public sealed class RemotePairing
             var qr = _random(QrSecretBytes);
             var manual = _random(RemoteCrypto.ManualCodeBytes);
             var wire = cable ? _random(QrSecretBytes) : null;
-            _window = new Window(qr.ToArray(), now + QrLifetime, manual.ToArray(), now + ManualLifetime, wire?.ToArray(), cable ? cableName : null);
+            var id = ++_windows;
+            _window = new Window(id, qr.ToArray(), now + QrLifetime, manual.ToArray(), now + ManualLifetime, wire?.ToArray(), cable ? cableName : null);
             var offer = new PairingOffer(RemoteCrypto.B64Url(qr), RemoteCrypto.Base32Code(manual), now + QrLifetime)
             {
                 ManualExpires = now + ManualLifetime,
                 CableSecretB64 = wire is null ? null : RemoteCrypto.B64Url(wire),
+                Window = id,
             };
             CryptographicOperations.ZeroMemory(qr);
             CryptographicOperations.ZeroMemory(manual);
@@ -139,8 +147,33 @@ public sealed class RemotePairing
     /// </summary>
     public PairResult TryVerify(string nonceS, JsonNode? message, DateTimeOffset now, out PendingPair? pending, bool loopback = false)
     {
+        var result = Verify(nonceS, message, now, out pending, loopback, out var proven);
+        if (proven is { } window)
+        {
+            try { CableProven?.Invoke(window); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote-pairing", "cable handler: " + ex.GetType().Name); }
+        }
+        return result;
+    }
+
+    /// <summary>A right proof with the cable secret of the window with this number arrived over the loopback listener
+    /// (raised on the connection's thread, after the window is used up, before the host is asked): the page EmberDeck
+    /// opened over the cable for exactly this window reached the PC. Carries no secret.</summary>
+    public event Action<long>? CableProven;
+
+    /// <summary>The window with this number is still the open one and its cable secret is valid for at least
+    /// <paramref name="left"/> more (the USB assistant opens the same address again instead of a new window).</summary>
+    public bool CableValid(long window, DateTimeOffset now, TimeSpan left)
+    {
+        lock (_gate)
+            return !Locked(now) && _window is { Cable: not null } open && open.Id == window && now + left < open.QrExpires;
+    }
+
+    private PairResult Verify(string nonceS, JsonNode? message, DateTimeOffset now, out PendingPair? pending, bool loopback, out long? proven)
+    {
         ArgumentException.ThrowIfNullOrEmpty(nonceS);
         pending = null;
+        proven = null;
         lock (_gate)
         {
             if (Locked(now)) return PairResult.Locked;
@@ -161,6 +194,7 @@ public sealed class RemotePairing
             else return Wrong(window, now);
 
             pending = new PendingPair(name, via, RemoteCrypto.Hmac(secret, "key", nonceS, nonceC), RemoteCrypto.CompareCode(secret, nonceS, nonceC));
+            if (via == "cable") proven = window.Id;
             CloseWindow();
             return PairResult.Ok;
         }

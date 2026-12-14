@@ -4,9 +4,10 @@
 // person's one click: with no adb found the host loads Google's platform-tools (checked: manifest checksum, signature,
 // pinned; AdbDownloader). Everything after that runs by itself and the live checklist follows the host's status:
 // the tool, the phone on the cable (vendor hints, a driver hint after 20 s without a device), "zulassen" on the phone,
-// the page opened on the phone with a one-time pairing secret (remote.usb.open; "geöffnet" only once the page reached
-// the PC, else the refusal code or "nichts angekommen" with the address to type and the short code; the PC still
-// confirms with the comparison code), done – with the optional tier "Programme starten" (over the cable and, since ruling R44, over Wi-Fi:
+// the page opened on the phone with a one-time pairing secret (remote.usb.open; "geöffnet" only once that page paired
+// over the cable with exactly this secret, "Seite erreicht" for a page that merely reached the PC – with several phones
+// forwarded the address stays in view –, else the refusal code or "nichts angekommen" with the address to type and the
+// short code, which a late page still turns around; the PC still confirms with the comparison code), done – with the optional tier "Programme starten" (over the cable and, since ruling R44, over Wi-Fi:
 // with the warning that Wi-Fi is unencrypted, devices/UsbSection.tsx). The status says what is true:
 // the listener (its reason from devices/statusLine.ts), adb, the devices adb lists (one paired over the network is listed
 // but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
@@ -105,17 +106,28 @@ function ManualAddress({ status }: { status: RemoteStatus }) {
   </div>;
 }
 
-/** Step 4's result: "geöffnet" only once the page reached the PC (host: RemoteController.OpenOnPhone); otherwise what
- * happened and the next step. */
-function OpenResult({ sending, opened, status, showAddress, onShowAddress }: {
+/** Step 4's result: "geöffnet" only once this phone paired over the cable with the opening's own secret (host:
+ * RemoteController.OpenOnPhone); a page that merely reached the PC is "loaded" (with several phones on the cable it may be
+ * another one's, so the address and the short code stay in view); otherwise what happened and the next step. */
+function OpenResult({ sending, opened, status, showAddress, onShowAddress, several, gone }: {
   sending: boolean; opened: RemoteUsbStatus["opened"]; status: RemoteStatus; showAddress: boolean; onShowAddress: () => void;
+  several: boolean; gone: boolean;
 }) {
   if (sending) return <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />{t("Öffnet die Seite am Handy …")}</p>;
+  // Paired before and disconnected since: the old result says nothing any more.
+  if (gone) return <p className="muted" role="status">{t("Das Handy ist nicht mehr verbunden. Zum neuen Verbinden die Seite erneut am Handy öffnen.")}</p>;
   if (!opened) return null;
   const state = openStateOf(opened);
   if (state === "opening") return <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />
     {t("Die Seite ist am Handy aufgerufen. Warte, bis sie den PC erreicht …")}</p>;
   if (state === "confirmed") return <p className="muted" role="status">{t("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.")}</p>;
+  if (state === "loaded") return <div role="status">
+    <p className="muted">{t("Eine Seite hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem Vergleichscode.")}</p>
+    {several && <>
+      <p className="muted">{t("Mehrere Geräte hängen am Kabel. Kommt keine Abfrage, die Adresse am richtigen Handy von Hand eintippen.")}</p>
+      <ManualAddress status={status} />
+    </>}
+  </div>;
   if (state === "failed") return <div className="info-box" role="note">
     <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
     {status.pairing && <p className="device-pair-code">{status.pairing.code}</p>}
@@ -127,6 +139,7 @@ function OpenResult({ sending, opened, status, showAddress, onShowAddress }: {
     </> : <>
       <p>{t("Vom Handy ist nichts am PC angekommen.")}</p>
       <p>{t("Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. EmberDeck prüft die USB-Weiterleitung neu. Danach erneut öffnen oder die Adresse von Hand eintippen.")}</p>
+      <p>{t("Kommt die Seite am Handy noch (etwa nach der Wahl des Browsers), geht es hier von selbst weiter.")}</p>
     </>}
     {showAddress ? <ManualAddress status={status} />
       : <button className="secondary-button" onClick={onShowAddress}>{t("Adresse zum Abtippen anzeigen")}</button>}
@@ -160,6 +173,22 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   const openFor = running && toolReady && !done ? forwarded?.serial : undefined;
   const tried = useRef(new Set<string>());
   const [opening, setOpening] = useState(false);
+  // The phone was connected over USB and is not any more (disconnected on the PC or the phone): the last result is old.
+  const [gone, setGone] = useState(false);
+  const wasDone = useRef(false);
+  useEffect(() => {
+    if (done) { wasDone.current = true; setGone(false); return; }
+    if (wasDone.current) { wasDone.current = false; setGone(true); }
+  }, [done]);
+  // The phone or its forwarding went away (unplugged, the rule gone): when it is back, the assistant starts over for it
+  // and opens the page by itself again.
+  const forwardedSerial = forwarded?.serial;
+  const lastForwarded = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const before = lastForwarded.current;
+    lastForwarded.current = forwardedSerial;
+    if (before && before !== forwardedSerial) { tried.current.delete(before); setGone(false); }
+  }, [forwardedSerial]);
   // The pairing window the assistant opens (remote.usb.open) ends when the assistant goes away before the phone is
   // paired, as the pairing dialog's does. Checked a moment later, so StrictMode's trial unmount ends nothing.
   const windowState = useRef({ opened: false, paired: false });
@@ -180,8 +209,10 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   const openOnPhone = (serial: string) => {
     setOpening(true);
     setShowAddress(false);
+    setGone(false);
     windowState.current.opened = true;
-    void run("remote.usb.open", { serial }).then((next) => { setOpening(false); take(next); });
+    // Never stuck on "Öffnet …" when the call fails (the button to open again comes back).
+    void run("remote.usb.open", { serial }).then(take).finally(() => setOpening(false));
   };
   // "Programme starten" switched off again returns to the level the device had before (never quietly more rights): the
   // last level below "launch" seen here, so a change made elsewhere (the device centre) counts too; once restored it is
@@ -209,8 +240,10 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     return () => window.clearTimeout(timer);
   }, [waiting]);
 
-  const opened = usb.opened && usb.opened.serial === forwarded?.serial ? usb.opened : null;
+  const opened = !gone && usb.opened && usb.opened.serial === forwarded?.serial ? usb.opened : null;
   const openState = opened ? openStateOf(opened) : null;
+  // More than one phone forwarded: a page that reached the PC may be another one's.
+  const several = onCable.filter((d) => d.state === "device" && d.reversed).length > 1;
   // "Adresse zum Abtippen anzeigen": once asked for, it stays until the next opening.
   const [showAddress, setShowAddress] = useState(false);
   const stepState = (isDone: boolean, isActive: boolean): StepState => isDone ? "done" : isActive ? "active" : "todo";
@@ -265,7 +298,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
         {asking && !ready && <p className="usb-allow" role="note">{t("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).")}</p>}
       </Step>
       <Step state={openStep} title={t("Seite am Handy öffnen und koppeln")}>
-        {openStep === "active" && <OpenResult sending={opening} opened={opened} status={status}
+        {openStep === "active" && <OpenResult sending={opening} opened={opened} status={status} several={several} gone={gone && !!forwarded}
           showAddress={showAddress} onShowAddress={() => setShowAddress(true)} />}
         {openStep === "active" && !forwarded && !opening && <p className="muted">{t("Wartet auf die Weiterleitung zum Handy …")}</p>}
         {openStep === "active" && forwarded && !opening && openState !== "opening" && <button className="secondary-button usb-open-again" onClick={() => openOnPhone(forwarded.serial)}>

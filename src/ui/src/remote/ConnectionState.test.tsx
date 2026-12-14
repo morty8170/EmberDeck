@@ -20,8 +20,12 @@ const show = (patch: Partial<LinkState>, reload = vi.fn()) =>
 const later = (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
 const overlayText = () => document.querySelector(".remote-overlay")?.textContent ?? null;
 
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 13, 22, 30)); sessionStorage.clear(); });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+beforeEach(() => {
+  vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 13, 22, 30)); sessionStorage.clear();
+  // The check whether the PC answers at all: here it never does (a PC that sleeps), unless a test says otherwise.
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("connection state on a phone", () => {
   it("shows a dot and the unencrypted chip while connected, nothing over the dashboard", async () => {
@@ -134,6 +138,59 @@ describe("connection state on a phone", () => {
     await render(view(true));
     expect(overlayText()).toBeNull();
     expect(cover).toHaveBeenLastCalledWith(false);
+  });
+
+  it("counts the wait for the first data from the session's start, also after a switch to the HTTP fallback", async () => {
+    const view = (sessionAt: number) => <RemoteLinkContext.Provider value={linkWith({ state: "open", sessionAt })}>
+      <ConnectionState ready={false} /></RemoteLinkContext.Provider>;
+    await render(view(Date.now()));
+    await later(INIT_TIMEOUT_MS - 1000);
+    // A new session (the HTTP fallback took over): the count starts again.
+    await render(view(Date.now()));
+    await later(2000);
+    expect(overlayText()).toBeNull();
+    await later(INIT_TIMEOUT_MS);
+    expect(overlayText()).toContain("Code: E-INIT-TIMEOUT");
+  });
+
+  it("says PC antwortet nicht with Neu verbinden instead of the sleeping PC when the PC still answers", async () => {
+    const reload = vi.fn();
+    const probe = vi.fn(() => Promise.resolve(true));
+    const view = (patch: Partial<LinkState>) => <RemoteLinkContext.Provider value={linkWith(patch)}>
+      <ConnectionState reload={reload} probe={probe} /></RemoteLinkContext.Provider>;
+    // Not asked while the link is only being rebuilt (the banner).
+    await render(view({ state: "connecting", everOpen: true, attemptsFailed: 1, awaySince: Date.now() }));
+    expect(probe).not.toHaveBeenCalled();
+    // Away long enough: asked, and the PC answers – EmberDeck's link hangs, the PC is awake.
+    await render(view({ state: "connecting", everOpen: true, attemptsFailed: 2, awaySince: Date.now() }));
+    await later(0);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(overlayText()).toContain("PC antwortet nicht");
+    expect(overlayText()).toContain("Der PC ist erreichbar, aber EmberDeck nimmt die Verbindung nicht an.");
+    expect(overlayText()).not.toContain("PC schläft");
+    const button = [...document.querySelectorAll(".remote-overlay button")].find((b) => b.textContent === "Neu verbinden") as HTMLButtonElement;
+    button.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+    // Asked again after the next failed attempt; a PC that answers nothing sleeps.
+    probe.mockImplementation(() => Promise.resolve(false));
+    await render(view({ state: "closed", everOpen: true, attemptsFailed: 3, awaySince: Date.now() }));
+    await later(0);
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(overlayText()).toContain("PC schläft oder ist aus");
+  });
+
+  it("asks the PC for one small file of its own, without cache, and gives up after a while", async () => {
+    const { pageAnswers, PROBE_WAIT_MS } = await import("./ConnectionState");
+    const ok = vi.fn(() => Promise.resolve({ ok: true } as Response));
+    expect(await pageAnswers(ok as unknown as typeof fetch)).toBe(true);
+    expect(ok).toHaveBeenCalledWith("/manifest.webmanifest", expect.objectContaining({ cache: "no-store", credentials: "omit" }));
+    expect(await pageAnswers((() => Promise.resolve({ ok: false } as Response)) as unknown as typeof fetch)).toBe(false);
+    expect(await pageAnswers((() => Promise.reject(new Error("down"))) as unknown as typeof fetch)).toBe(false);
+    // A request that hangs is aborted.
+    const hanging = vi.fn((_: string, init?: RequestInit) => new Promise<Response>((_, fail) => init?.signal?.addEventListener("abort", () => fail(new Error("aborted")))));
+    const answer = pageAnswers(hanging as unknown as typeof fetch);
+    await later(PROBE_WAIT_MS + 10);
+    expect(await answer).toBe(false);
   });
 
   it("never says PC antwortet nicht once the data is there", async () => {

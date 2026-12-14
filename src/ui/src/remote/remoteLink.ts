@@ -44,6 +44,9 @@ export interface LinkState {
   attemptsFailed: number;
   /** Since when the link is not open (ms since 1970; null while open or unpaired). */
   awaySince: number | null;
+  /** When the PC last opened a session for this page (its `ready`, ms since 1970): also after a switch to the HTTP
+   * fallback, whose session opens only once its stream is attached. The wait for the first data counts from here. */
+  sessionAt?: number | null;
   /** "Identifizieren" on the PC: the name to show large for a few seconds. */
   identify: { name: string; at: number } | null;
 }
@@ -132,7 +135,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused" });
     },
-    onReady: (info) => s.set({ ...rightsOf(info), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen() }),
+    onReady: (info) => s.set({ ...rightsOf(info), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() }),
     onControl: (frame) => { if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } }); },
   });
   transport.onState((state) => {

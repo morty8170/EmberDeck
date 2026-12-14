@@ -14,4 +14,8 @@ export const enUsb: Record<string, string> = {
   "Am Handy in die Adresszeile des Browsers eintippen:": "Type into the browser's address bar on the phone:",
   "Dann auf der Seite mit diesem kurzen Code koppeln, nicht per QR:": "Then pair on the page with this short code, not with the QR code:",
   "Für einen neuen kurzen Code „Erneut am Handy öffnen“ wählen.": "For a new short code, choose “Open on the phone again”.",
+  "Kommt die Seite am Handy noch (etwa nach der Wahl des Browsers), geht es hier von selbst weiter.": "If the page still comes up on the phone (for example after choosing the browser), this continues by itself.",
+  "Eine Seite hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem Vergleichscode.": "A page reached the PC over the cable. Once the phone pairs, the PC asks for the comparison code.",
+  "Mehrere Geräte hängen am Kabel. Kommt keine Abfrage, die Adresse am richtigen Handy von Hand eintippen.": "Several devices are on the cable. If no request comes, type the address by hand on the right phone.",
+  "Das Handy ist nicht mehr verbunden. Zum neuen Verbinden die Seite erneut am Handy öffnen.": "The phone is no longer connected. To connect again, open the page on the phone again.",
 };

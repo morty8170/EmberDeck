@@ -92,6 +92,43 @@ public sealed class RemotePairingTests : IDisposable
     }
 
     [Fact]
+    public void Only_a_pairing_with_the_cable_secret_names_its_window_and_a_window_tells_whether_its_secret_still_holds()
+    {
+        // The USB assistant's proof that its own opening reached the phone (finding M2): the window's number, no secret.
+        var pairing = new RemotePairing();
+        var proven = new List<long>();
+        pairing.CableProven += proven.Add;
+        var first = pairing.Start(T0, cable: true);
+        var second = pairing.Start(T0, cable: true);
+        Assert.NotEqual(first.Window, second.Window);
+        // The old window is gone: its secret no longer holds; the new one holds until 120 s minus what is asked for.
+        Assert.False(pairing.CableValid(first.Window, T0, TimeSpan.Zero));
+        Assert.True(pairing.CableValid(second.Window, T0.AddSeconds(89), TimeSpan.FromSeconds(30)));
+        Assert.False(pairing.CableValid(second.Window, T0.AddSeconds(91), TimeSpan.FromSeconds(30)));
+        // QR secret or short code: a pairing, but no proof of the cable opening.
+        var viaCode = NonceS();
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(viaCode, Pair(Manual(second.ManualCode), viaCode), T0.AddSeconds(2), out _, loopback: true));
+        Assert.Empty(proven);
+        Assert.False(pairing.CableValid(second.Window, T0.AddSeconds(2), TimeSpan.Zero));
+        // The cable secret over the cable names exactly its window, once; the window is used up.
+        var third = pairing.Start(T0, cable: true);
+        var wire = NonceS();
+        Assert.Equal(PairResult.Ok, pairing.TryVerify(wire, Pair(RemoteCrypto.FromB64Url(third.CableSecretB64!), wire), T0.AddSeconds(3), out _, loopback: true));
+        Assert.Equal([third.Window], proven);
+        Assert.False(pairing.CableValid(third.Window, T0.AddSeconds(3), TimeSpan.Zero));
+        // A window without a cable secret never holds one.
+        var plain = pairing.Start(T0);
+        Assert.False(pairing.CableValid(plain.Window, T0, TimeSpan.Zero));
+        // A handler that throws changes nothing of the pairing.
+        var throwing = new RemotePairing();
+        throwing.CableProven += _ => throw new InvalidOperationException("handler");
+        var offer = throwing.Start(T0, cable: true);
+        var nonce = NonceS();
+        Assert.Equal(PairResult.Ok, throwing.TryVerify(nonce, Pair(RemoteCrypto.FromB64Url(offer.CableSecretB64!), nonce), T0.AddSeconds(1), out var pending, loopback: true));
+        Assert.Equal("cable", pending!.Via);
+    }
+
+    [Fact]
     public void Offer_has_a_128_bit_qr_secret_and_an_80_bit_manual_code()
     {
         var offer = new RemotePairing().Start(T0);

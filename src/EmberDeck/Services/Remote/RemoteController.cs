@@ -110,22 +110,44 @@ public sealed class RemoteController : IDisposable
     /// <summary>SetUsb calls so far: a turn starts the download only for the newest one.</summary>
     private int _usbAsks;
     private RemoteUsbOpened? _opened;
-    // The page opened over the cable that still waits for the browser's request (null: none waits).
+    // The page opened over the cable whose result is still open: until its pairing over the cable arrived, a newer opening,
+    // or its cable secret ran out (null: none).
     private OpenWatch? _watch;
+    // The last opening's window and device: opened again for the same device while its cable secret is still valid, the
+    // same address goes out again (a new window would make the page already open on the phone useless).
+    private (string Serial, PairingOffer Offer)? _cable;
+    // RemotePairing.CableProven is watched from the first opening on (the server is built by then).
+    private RemotePairing? _pairingWatched;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     // The automatic diagnosis ("remote.diagnose") and the phones' start reports (RemoteDiagnosis.cs).
     private readonly RemoteDiagnosisRunner _diagnosis;
     private readonly RemotePhoneLog _phone = new();
 
     /// <summary>How long the USB assistant waits, after Android took the intent, for the phone's browser to ask the loopback
-    /// listener for the page; then the state is "noResponse".</summary>
+    /// listener for the page; then the state is "noResponse" (until a later page or pairing changes it).</summary>
     public static readonly TimeSpan OpenWindow = TimeSpan.FromSeconds(12);
 
-    /// <summary>One opening of the pairing page over the cable: its serial and the end of its wait.</summary>
-    private sealed class OpenWatch(string serial)
+    /// <summary>Opening again reuses the last window only while its cable secret stays valid at least this long (the page
+    /// has to load and pair with it).</summary>
+    public static readonly TimeSpan ReuseLeft = TimeSpan.FromSeconds(30);
+
+    /// <summary>One opening of the pairing page over the cable: its serial, its pairing window (number), when its cable
+    /// secret runs out, and the end of its wait (cancelled and disposed once, by <see cref="End"/>).</summary>
+    private sealed class OpenWatch(string serial, long window, DateTimeOffset expires)
     {
+        private readonly CancellationTokenSource _cancel = new();
+        private int _ended;
         public string Serial { get; } = serial;
-        public CancellationTokenSource Cancel { get; } = new();
+        public long Window { get; } = window;
+        public DateTimeOffset Expires { get; } = expires;
+        public CancellationToken Token => _cancel.Token;
+
+        public void End()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) != 0) return;
+            _cancel.Cancel();
+            _cancel.Dispose();
+        }
     }
 
     /// <param name="server">The local server; null where it cannot run (status "notAvailable").</param>
@@ -495,8 +517,15 @@ public sealed class RemoteController : IDisposable
     /// the PC as always. "am start" ending with 0 proves nothing (the browser may show a refusal or never ask): the state
     /// is "opening" until the loopback listener serves the page ("confirmed") or refuses it ("refused" with its code), and
     /// "noResponse" when no request came within <see cref="OpenWindow"/> – then the adb rule is read back and set again.
-    /// "failed": Android did not take the intent. The assistant shows the address and the short code for every state but
-    /// "confirmed". The wait is armed before adb is called (the browser may ask before "am start" returns).</summary>
+    /// Only the pairing over the cable with exactly this opening's one-time secret proves that this phone got there
+    /// ("confirmed", <see cref="RemotePairing.CableProven"/>); a page served on the loopback listener alone is "loaded" (it
+    /// may be a second phone on the cable reloading, or a browser on the PC). Until the cable secret runs out (120 s) a late
+    /// page, refusal or pairing still changes "noResponse" (or "refused") – a phone that first asks which app opens the link
+    /// is not reported as lost. "failed": Android did not take the intent, or adb failed. The assistant shows the address
+    /// and the short code for every state but "confirmed". The wait is armed before adb is called (the browser may ask
+    /// before "am start" returns). Opened again for the same device while the window's cable secret stays valid
+    /// (<see cref="ReuseLeft"/>), the same address goes out again: a new window would turn away the page that may be
+    /// loading on the phone right now.</summary>
     public async Task<RemoteStatus> OpenOnPhone(string serial)
     {
         ArgumentNullException.ThrowIfNull(serial);
@@ -508,26 +537,45 @@ public sealed class RemoteController : IDisposable
         // Ready and forwarded: EmberDeck's own rule stands for exactly this device (else its localhost may be another app's).
         var device = bridge.Status.Devices.FirstOrDefault(d => d.Serial == serial && d.State == "device" && d.Reversed)
             ?? throw new InvalidOperationException("Dieses Gerät ist gerade nicht per USB bereit.");
-        var offer = _server.Pairing.Start(_now(), cable: true, cableName: device.Model);
+        var pairing = _server.Pairing;
         lock (_gate)
         {
-            _offer = offer;
-            _addressChangedAt = null;
+            if (_pairingWatched != pairing)
+            {
+                if (_pairingWatched != null) _pairingWatched.CableProven -= OnCableProven;
+                pairing.CableProven += OnCableProven;
+                _pairingWatched = pairing;
+            }
         }
-        var watch = new OpenWatch(serial);
+        (string Serial, PairingOffer Offer)? last;
+        lock (_gate) last = _cable;
+        var offer = last is { } kept && kept.Serial == serial && pairing.CableValid(kept.Offer.Window, _now(), ReuseLeft)
+            ? kept.Offer
+            : pairing.Start(_now(), cable: true, cableName: device.Model);
+        var watch = new OpenWatch(serial, offer.Window, offer.Expires);
         OpenWatch? before;
         lock (_gate)
         {
+            _offer = offer;
+            _cable = (serial, offer);
+            _addressChangedAt = null;
             (before, _watch) = (_watch, watch);
             _opened = new RemoteUsbOpened(serial, true, RemoteUsbOpenStates.Opening);
         }
-        before?.Cancel.Cancel();
+        before?.End();
         Raise();
-        var opened = await bridge.OpenAsync(serial, PairUrl(loopback, offer.CableSecretB64!)).ConfigureAwait(false);
+        bool opened;
+        try { opened = await bridge.OpenAsync(serial, PairUrl(loopback, offer.CableSecretB64!)).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Never left on "opening" without a wait (the assistant would hide "Erneut am Handy öffnen").
+            Log.Info("remote-usb", "open on device: " + ex.GetType().Name);
+            opened = false;
+        }
         bool waits;
         lock (_gate)
         {
-            // Still this opening's wait: the browser did not answer yet (an answer already ended it).
+            // Still this opening: no newer one replaced it, its pairing did not end it.
             waits = _watch == watch;
             if (waits && !opened)
             {
@@ -536,54 +584,92 @@ public sealed class RemoteController : IDisposable
             }
         }
         if (waits && opened) WaitForPage(watch, bridge).Forget("remote-usb-open");
+        else if (waits) watch.End();
         Raise();
         return Status();
     }
 
     /// <summary>No request for the page within <see cref="OpenWindow"/>: "noResponse", and the adb rule is read back (it
-    /// may be gone). An answer of the server or a newer opening ends the wait first.</summary>
+    /// may be gone). The opening is watched on until its cable secret runs out; the pairing, a newer opening or the end of
+    /// EmberDeck ends the wait first.</summary>
     private async Task WaitForPage(OpenWatch watch, IUsbBridge bridge)
     {
-        try { await _delay(OpenWindow, watch.Cancel.Token).ConfigureAwait(false); }
+        var token = watch.Token;
+        try { await _delay(OpenWindow, token).ConfigureAwait(false); }
         catch (OperationCanceledException) { return; }
+        bool silent;
+        lock (_gate)
+        {
+            if (_watch != watch) return;
+            // Nothing came yet: an interim state (a later page or pairing still counts).
+            silent = _opened?.State == RemoteUsbOpenStates.Opening;
+            if (silent) _opened = new RemoteUsbOpened(watch.Serial, true, RemoteUsbOpenStates.NoResponse);
+        }
+        if (silent)
+        {
+            Log.Info("remote-usb", "open on device: " + RemoteUsbOpenStates.NoResponse);
+            try { bridge.VerifySoon(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote-usb", "verify: " + ex.GetType().Name); }
+            Raise();
+        }
+        var left = watch.Expires - _now();
+        if (left > TimeSpan.Zero)
+        {
+            try { await _delay(left, token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+        }
+        // The cable secret ran out: nothing can prove this opening any more; its state stays as it is.
         lock (_gate)
         {
             if (_watch != watch) return;
             _watch = null;
-            _opened = new RemoteUsbOpened(watch.Serial, true, RemoteUsbOpenStates.NoResponse);
         }
-        Log.Info("remote-usb", "open on device: " + RemoteUsbOpenStates.NoResponse);
-        try { bridge.VerifySoon(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote-usb", "verify: " + ex.GetType().Name); }
-        Raise();
+        watch.End();
     }
 
-    /// <summary>The loopback listener served the page (the request's thread): the phone's browser reached EmberDeck.</summary>
+    /// <summary>The loopback listener served the page (the request's thread): some browser on the cable (or on the PC)
+    /// reached EmberDeck – "loaded", not yet proof that it is the phone this opening went to.</summary>
     private void OnDocumentServed(RemoteDocumentServed served)
     {
-        if (served.Loopback) Answered(RemoteUsbOpenStates.Confirmed, null);
+        if (served.Loopback)
+            Answered(RemoteUsbOpenStates.Loaded, null, [RemoteUsbOpenStates.Opening, RemoteUsbOpenStates.NoResponse, RemoteUsbOpenStates.Refused]);
     }
 
     /// <summary>The loopback listener refused the page itself (the request's thread); refusals of other paths or of the LAN
-    /// listener say nothing about the opening.</summary>
+    /// listener say nothing about the opening, nor does one after a page went out.</summary>
     private void OnRefused(RemoteRefusal refusal)
     {
-        if (refusal.Loopback && refusal.RouteClass == RemoteRouteClasses.Doc) Answered(RemoteUsbOpenStates.Refused, refusal.Code);
+        if (refusal.Loopback && refusal.RouteClass == RemoteRouteClasses.Doc)
+            Answered(RemoteUsbOpenStates.Refused, refusal.Code, [RemoteUsbOpenStates.Opening, RemoteUsbOpenStates.NoResponse]);
     }
 
-    /// <summary>Ends a waiting opening with the server's answer (any thread; the status goes to the UI thread through
-    /// <see cref="Changed"/>). Logs only the state and the fixed code.</summary>
-    private void Answered(string state, string? code)
+    /// <summary>A pairing over the cable with the secret of window <paramref name="window"/> (the connection's thread): when
+    /// it is this opening's, its phone got there – "confirmed", and the wait ends.</summary>
+    private void OnCableProven(long window)
     {
         OpenWatch? watch;
         lock (_gate)
         {
             watch = _watch;
-            if (watch == null) return;
+            if (watch == null || watch.Window != window) return;
             _watch = null;
+            _opened = new RemoteUsbOpened(watch.Serial, true, RemoteUsbOpenStates.Confirmed);
+        }
+        watch.End();
+        Log.Info("remote-usb", "open on device: " + RemoteUsbOpenStates.Confirmed);
+        Raise();
+    }
+
+    /// <summary>The server's answer to a watched opening (any thread; the status goes to the UI thread through
+    /// <see cref="Changed"/>), only from one of the states in <paramref name="from"/>. The opening stays watched (only its
+    /// pairing proves it). Logs only the state and the fixed code.</summary>
+    private void Answered(string state, string? code, string[] from)
+    {
+        lock (_gate)
+        {
+            if (_watch is not { } watch || _opened is not { } now || now.Serial != watch.Serial || !from.Contains(now.State)) return;
             _opened = new RemoteUsbOpened(watch.Serial, true, state, code);
         }
-        watch.Cancel.Cancel();
         Log.Info("remote-usb", "open on device: " + state + (code != null ? " " + code : ""));
         Raise();
     }
@@ -1056,8 +1142,10 @@ public sealed class RemoteController : IDisposable
         }
         IUsbBridge? bridge;
         OpenWatch? watch;
-        lock (_gate) (bridge, watch, _watch) = (_usb, _watch, null);
-        watch?.Cancel.Cancel();
+        RemotePairing? pairing;
+        lock (_gate) (bridge, watch, _watch, pairing, _pairingWatched) = (_usb, _watch, null, _pairingWatched, null);
+        watch?.End();
+        if (pairing != null) pairing.CableProven -= OnCableProven;
         if (bridge != null) bridge.Changed -= Raise;
         // A download that still runs ends with EmberDeck (it leaves nothing behind).
         CancelDownload();

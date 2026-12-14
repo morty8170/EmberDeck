@@ -158,7 +158,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out; }
 .remote-card > svg { color: var(--accent); }
 .remote-card strong { font-size: calc(18px * var(--font-scale)); font-weight: 500; }
-.remote-card p { margin: 0; color: #a4a8b2; }
+/* Light enough to stay readable under the night dimming (.remote-dim, 45 % black over everything, E24): about 4.8:1 on
+   the card then, about 14:1 by day. */
+.remote-card p { margin: 0; color: #e4e7ec; }
 .remote-card .remote-card-hint { color: #d8dce4; font-size: calc(14px * var(--font-scale)); }
 /* A start code (remote/bootCodes.ts) to read out or look up; the card's buttons keep a touch target of 48 px. */
 .remote-card .remote-card-code { font-family: ui-monospace, Consolas, monospace; font-size: calc(14px * var(--font-scale)); user-select: text; }

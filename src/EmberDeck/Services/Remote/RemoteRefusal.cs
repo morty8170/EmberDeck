@@ -132,17 +132,26 @@ internal sealed class RemoteRefusalLog
     }
 }
 
-/// <summary>The fixed help page of a 403 to a document navigation (German and English, no script, no external
-/// resource): only the reason code from <see cref="RemoteRefusalCodes.All"/>, never anything of the request. Inline
-/// styles are covered by the header CSP's <c>style-src 'unsafe-inline'</c>.</summary>
+/// <summary>The fixed help page of a 403, or of the 421 for a wrong address (<see cref="RemoteRefusalCodes.HostMismatch"/>),
+/// to a document navigation (German and English, no script, no external resource): only the status and the reason code
+/// from <see cref="RemoteRefusalCodes.All"/>, never anything of the request (host, path, headers). Built once at start.
+/// Inline styles are covered by the header CSP's <c>style-src 'unsafe-inline'</c>.</summary>
 internal static class RemoteForbiddenPage
 {
-    private static readonly Dictionary<string, byte[]> Pages = RemoteRefusalCodes.All.ToDictionary(c => c, Build, StringComparer.Ordinal);
+    private static readonly Dictionary<string, byte[]> Pages = RemoteRefusalCodes.All.ToDictionary(c => c, c => Build(c, 403), StringComparer.Ordinal);
+    private static readonly byte[] Misdirected = Build(RemoteRefusalCodes.HostMismatch, 421);
 
-    /// <summary>The page's bytes for <paramref name="code"/> (one of the fixed codes).</summary>
-    public static byte[] For(string code) => Pages[code];
+    /// <summary>The page's bytes for <paramref name="code"/> (one of the fixed codes) with <paramref name="status"/> 403, or
+    /// 421 for <see cref="RemoteRefusalCodes.HostMismatch"/> only.</summary>
+    /// <exception cref="ArgumentException">Another status, or 421 with another code.</exception>
+    public static byte[] For(string code, int status = 403) => status switch
+    {
+        403 => Pages[code],
+        421 when code == RemoteRefusalCodes.HostMismatch => Misdirected,
+        _ => throw new ArgumentException("No help page for this status.", nameof(status)),
+    };
 
-    private static byte[] Build(string code) => Encoding.UTF8.GetBytes(
+    private static byte[] Build(string code, int status) => Encoding.UTF8.GetBytes(
         "<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         + "<meta name=\"color-scheme\" content=\"dark\"><title>EmberDeck</title></head>"
         + "<body style=\"margin:0;padding:24px 16px;background:#111318;color:#f1f2f4;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif\">"
@@ -151,6 +160,6 @@ internal static class RemoteForbiddenPage
         + "<p style=\"margin:0 0 1.5rem\">Öffne die Adresse in EmberDeck neu oder tippe sie von Hand in die Adresszeile des Browsers ein.</p>"
         + "<h2 lang=\"en\" style=\"font-size:1.25rem;margin:0 0 .5rem\">EmberDeck refused this page</h2>"
         + "<p lang=\"en\" style=\"margin:0 0 1.5rem\">Open the address again from EmberDeck or type it into the browser's address bar by hand.</p>"
-        + "<p style=\"margin:0;color:#a7abb4;font-size:.875rem\">Grund / Reason: <code>" + code + "</code> (403)</p>"
+        + "<p style=\"margin:0;color:#a7abb4;font-size:.875rem\">Grund / Reason: <code>" + code + "</code> (" + status.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")</p>"
         + "</main></body></html>");
 }

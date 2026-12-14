@@ -22,7 +22,7 @@ export const REMOTE_CHECK_CODES = [
   "profile-public", "profile-domain", "profile-unknown",
   "rule-missing", "rule-unreadable", "uac-declined",
   "block-rule", "third-party-firewall",
-  "no-address", "address-changed", "adapter-missing", "adapter-virtual",
+  "no-address", "address-changed", "adapter-missing", "adapter-virtual", "adapter-multiple",
   "not-listening", "not-available", "port-in-use", "port-reserved",
   "self-unreachable",
   "adb-missing", "adb-hash-changed", "adb-version-mismatch", "adb-failed",

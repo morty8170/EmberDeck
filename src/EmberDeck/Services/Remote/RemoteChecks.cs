@@ -1,28 +1,32 @@
 namespace EmberDeck.Services.Remote;
 
+using EmberDeck.Services.Remote.Checks;
 using static RemoteCheckStates;
 using C = RemoteCheckCodes;
 using P = RemoteCheckParams;
 
 /// <summary>
-/// The checks of "remote.diagnose" (RemoteDiagnosisRunner). The base (2.3) reads only what the status, the server's
-/// refusals and the phones' reports know already. The probes of their own (firewall-blocking, adapter-virtual,
-/// self-reach-lan, a declined UAC prompt for firewall-rule) are placeholders that answer "unknown"/"not-run": 2.1
-/// replaces such an entry in <see cref="Standard"/> with its own <see cref="IRemoteCheck"/> class, under the same id.
+/// The checks of "remote.diagnose" (RemoteDiagnosisRunner). The base (2.3) reads what the status, the server's refusals
+/// and the phones' reports know already; the PC network checks of 2.1 (Checks/NetworkChecks.cs) read the profile and the
+/// firewall rule again and probe the firewall's block rules, another firewall product, the adapters, the port's
+/// listeners and the server over its own LAN address (Checks/NetworkProbes.cs, read only).
 /// </summary>
 public static class RemoteChecks
 {
-    /// <summary>Every check, once per id of <see cref="RemoteCheckIds.All"/>.</summary>
-    public static IReadOnlyList<IRemoteCheck> Standard { get; } =
+    /// <summary>Every check, once per id of <see cref="RemoteCheckIds.All"/>, with the real probes.</summary>
+    public static IReadOnlyList<IRemoteCheck> Standard { get; } = With(new FirewallProbe(), new AdapterProbe(), new PortProbe(), new SelfProbe());
+
+    /// <summary>The standard list with the given probes (tests pass fakes).</summary>
+    public static IReadOnlyList<IRemoteCheck> With(IFirewallProbe firewall, IAdapterProbe adapters, IPortProbe ports, ISelfProbe self) =>
     [
-        new StatusCheck(RemoteCheckIds.NetworkProfile, NetworkProfile),
-        new StatusCheck(RemoteCheckIds.FirewallRule, FirewallRuleState),
-        NotBuilt(RemoteCheckIds.FirewallBlocking),
+        new NetworkProfileCheck(),
+        new FirewallRuleCheck(),
+        new FirewallBlockingCheck(firewall),
         new StatusCheck(RemoteCheckIds.AdapterChoice, AdapterChoice),
-        NotBuilt(RemoteCheckIds.AdapterVirtual),
+        new AdapterVirtualCheck(adapters),
         new StatusCheck(RemoteCheckIds.ListenerLan, ListenerLan),
-        new StatusCheck(RemoteCheckIds.PortFree, PortFree),
-        NotBuilt(RemoteCheckIds.SelfReachLan),
+        new PortFreeCheck(ports),
+        new SelfReachCheck(self),
         new StatusCheck(RemoteCheckIds.UsbAdb, UsbAdb),
         new StatusCheck(RemoteCheckIds.UsbDevice, UsbDevices),
         new StatusCheck(RemoteCheckIds.UsbReverse, UsbReverse),
@@ -37,34 +41,8 @@ public static class RemoteChecks
         public Task<RemoteDiagnosticCheck> RunAsync(RemoteCheckContext context, CancellationToken cancel) => Task.FromResult(read(context));
     }
 
-    private static StatusCheck NotBuilt(string id) => new(id, _ => R(id, Unknown, C.NotRun));
-
     private static RemoteDiagnosticCheck R(string id, string state, string code, params (string, string)[] parameters) =>
         RemoteDiagnosticCheck.Of(id, state, code, parameters);
-
-    internal static RemoteDiagnosticCheck NetworkProfile(RemoteCheckContext c)
-    {
-        const string id = RemoteCheckIds.NetworkProfile;
-        var category = c.Status.Category;
-        return category switch
-        {
-            "private" => R(id, Ok, C.Ok, (P.Category, category)),
-            "public" => R(id, Fail, C.ProfilePublic, (P.Category, category)),
-            "domain" => R(id, Fail, C.ProfileDomain, (P.Category, category)),
-            _ => R(id, Unknown, C.ProfileUnknown, (P.Category, "unknown")),
-        };
-    }
-
-    internal static RemoteDiagnosticCheck FirewallRuleState(RemoteCheckContext c)
-    {
-        const string id = RemoteCheckIds.FirewallRule;
-        return c.Status.Firewall switch
-        {
-            "ok" => R(id, Ok, C.Ok),
-            "missing" => R(id, Fail, C.RuleMissing),
-            _ => R(id, Unknown, C.RuleUnreadable),
-        };
-    }
 
     internal static RemoteDiagnosticCheck AdapterChoice(RemoteCheckContext c)
     {
@@ -73,7 +51,10 @@ public static class RemoteChecks
         if (s.InterfaceId != null && s.Interfaces.All(i => i.Id != s.InterfaceId)) return R(id, Fail, C.AdapterMissing);
         if (s.Reason == RemoteReasons.NoAddress) return R(id, Fail, C.NoAddress);
         if (s.Reason == RemoteReasons.AddressChanged || s.AddressChangedAt != null) return R(id, Warn, C.AddressChanged);
-        if (s.Listening || s.Interfaces.Length > 0) return R(id, Ok, C.Ok, (P.Count, s.Interfaces.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var count = (P.Count, s.Interfaces.Select(i => i.Id).Distinct(StringComparer.Ordinal).Count().ToString(System.Globalization.CultureInfo.InvariantCulture));
+        // Chosen automatically between adapters in different networks: the phone may be in the other one.
+        if (s.InterfaceId == null && NetworkChecks.ApartNetworks(s.Interfaces)) return R(id, Warn, C.AdapterMultiple, count);
+        if (s.Listening || s.Interfaces.Length > 0) return R(id, Ok, C.Ok, count);
         return R(id, Unknown, C.NotRun);
     }
 
@@ -143,21 +124,29 @@ public static class RemoteChecks
         return usb.Listening && usb.Devices.Any(d => d.State == "device") ? R(id, Fail, C.ReverseMissing) : R(id, Unknown, C.NotRun);
     }
 
-    /// <summary>The newer of the last served page and the last refusal of the page itself decides; without either, a cable
-    /// opening that got no request says "no-request".</summary>
+    /// <summary>A pairing window this old without any request for the page is a hint that phones do not get through.</summary>
+    internal static readonly TimeSpan PairingQuiet = TimeSpan.FromSeconds(30);
+
+    /// <summary>The newer of the last served page and the last refusal of the page itself decides; while a pairing window
+    /// is open only signals since it opened count. Without either, a cable opening that got no request says "no-request",
+    /// and a pairing window open for <see cref="PairingQuiet"/> on the LAN without a request says "not-reached" (warn).</summary>
     internal static RemoteDiagnosticCheck PhoneReached(RemoteCheckContext c)
     {
         const string id = RemoteCheckIds.PhoneReached;
         var refusals = c.Refusals;
-        var served = Max(refusals?.DocumentLoopback, refusals?.DocumentLan);
-        var refused = refusals?.Last is { RouteClass: RemoteRouteClasses.Doc } last ? last : null;
+        var pairing = c.Status.Pairing is { } offer ? offer.ManualExpires - RemotePairing.ManualLifetime : (DateTimeOffset?)null;
+        DateTimeOffset? Since(DateTimeOffset? at) => at != null && (pairing == null || at >= pairing) ? at : null;
+        var loopback = Since(refusals?.DocumentLoopback);
+        var lan = Since(refusals?.DocumentLan);
+        var served = Max(loopback, lan);
+        var refused = refusals?.Last is { RouteClass: RemoteRouteClasses.Doc } last && Since(last.At) != null ? last : null;
         if (refused != null && (served == null || refused.At > served))
             return R(id, Fail, C.PageRefused, (P.Refusal, refused.Code), (P.Route, refused.RouteClass), (P.Listener, refused.Loopback ? "loopback" : "lan"));
         if (served != null)
-            return R(id, Ok, C.Ok, (P.Listener, served == refusals!.DocumentLoopback ? "loopback" : "lan"));
-        return c.Status.Usb?.Opened?.State == RemoteUsbOpenStates.NoResponse
-            ? R(id, Fail, C.NoRequest, (P.Listener, "loopback"))
-            : R(id, Unknown, C.NotReached);
+            return R(id, Ok, C.Ok, (P.Listener, served == loopback ? "loopback" : "lan"));
+        if (c.Status.Usb?.Opened?.State == RemoteUsbOpenStates.NoResponse) return R(id, Fail, C.NoRequest, (P.Listener, "loopback"));
+        if (pairing is { } start && c.Status.Listening && c.Now - start >= PairingQuiet) return R(id, Warn, C.NotReached, (P.Listener, "lan"));
+        return R(id, Unknown, C.NotReached);
     }
 
     internal static RemoteDiagnosticCheck PhoneBoot(RemoteCheckContext c)

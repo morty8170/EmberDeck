@@ -13,6 +13,9 @@ public interface IFirewallRule
     Task<bool> AddAsync(int port, string exe, bool testCopy);
     /// <summary>Removes this copy's rule (UAC prompt). False when the prompt was declined or there was none.</summary>
     Task<bool> RemoveAsync(int port, string exe, bool testCopy);
+    /// <summary>When the last "Freigeben" ended with a declined (or closed) Windows prompt; null after a rule was added
+    /// and before any attempt. The diagnosis says "uac-declined" from it (firewall-rule).</summary>
+    DateTimeOffset? AddDeclinedAt => null;
 }
 
 /// <summary>
@@ -95,7 +98,7 @@ public sealed class FirewallRule : IFirewallRule
         return false;
     }
 
-    private static bool SameProgram(string? application, string exe)
+    internal static bool SameProgram(string? application, string exe)
     {
         if (string.IsNullOrWhiteSpace(application)) return false;
         try { return string.Equals(Path.GetFullPath(Environment.ExpandEnvironmentVariables(application)), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase); }
@@ -142,10 +145,24 @@ public sealed class FirewallRule : IFirewallRule
     internal static string RemoveArguments(string exe, bool testCopy) =>
         $"advfirewall firewall delete rule name=\"{Name(testCopy)}\" dir=in program=\"{CheckedExe(exe)}\"";
 
+    private long _addDeclinedTicks; // UTC ticks, 0: none
+
+    public DateTimeOffset? AddDeclinedAt
+    {
+        get
+        {
+            var ticks = Interlocked.Read(ref _addDeclinedTicks);
+            return ticks > 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
+        }
+    }
+
     public async Task<bool> AddAsync(int port, string exe, bool testCopy)
     {
         var code = await RunAsync(AddArguments(port, exe, testCopy));
+        // Declined (null) is remembered for the diagnosis; added clears it. A netsh error throws and changes nothing.
+        if (code is null) Interlocked.Exchange(ref _addDeclinedTicks, DateTimeOffset.UtcNow.UtcTicks);
         if (code is { } exit && exit != 0) throw new InvalidOperationException("Windows hat die Firewall-Freigabe nicht angelegt.");
+        if (code == 0) Interlocked.Exchange(ref _addDeclinedTicks, 0);
         return code == 0;
     }
 

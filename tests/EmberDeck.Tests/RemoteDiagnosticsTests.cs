@@ -157,7 +157,148 @@ public sealed class RemoteDiagnosticsTests
         Assert.Contains("== Technische Details ==", report.Text, StringComparison.Ordinal);
         Assert.Contains("WebView2: 131.0.2903.112", report.Text, StringComparison.Ordinal);
         // The host reads the section through Collect, never with a catch of its own that could let a failure through.
-        Assert.Contains("RemoteDiagnostics.Collect(RemoteStatusNow, profile)", Repository.Read("src/EmberDeck/MainWindow.Report.cs"), StringComparison.Ordinal);
+        // It hands over the server's refusals too (review finding M3), read lazily inside Collect.
+        Assert.Contains("RemoteDiagnostics.Collect(RemoteStatusNow, profile, () => _remoteServer.Refusals)", Repository.Read("src/EmberDeck/MainWindow.Report.cs"), StringComparison.Ordinal);
+        Assert.Contains("_remote = new RemoteController(_remoteServer,", Repository.Read("src/EmberDeck/MainWindow.Remote.cs"), StringComparison.Ordinal);
+    }
+
+    // Documentation address (TEST-NET-1), a host and a device name with a person's name in it; built at run time.
+    private static readonly string DocAddress = new IPAddress([192, 0, 2, 10]).ToString();
+    private const string Host = "example.local";
+    private const string Galaxy = "Galaxy von CanaryUser";
+    private const string HostWord = "DESKTOP-CANARY7";
+    private const string Fragment = "#pair=CanaryFragmentKey";
+
+    private static string[] MoreCanaries => [DocAddress, Host, Galaxy, HostWord, Fragment, "CanaryFragmentKey", "CanaryUser"];
+
+    private static void NoCanaryAtAll(string text)
+    {
+        NoCanary(text);
+        var leaked = MoreCanaries.Where(c => text.Contains(c, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Assert.True(leaked.Length == 0, "leaked: " + string.Join(", ", leaked));
+    }
+
+    /// <summary>A status with the diagnosis the controller builds: refusals, an opening over the cable, checks (one with a
+    /// host-like parameter value that passes the contract's pattern) and phone reports of two devices.</summary>
+    private static RemoteStatus DiagnosedStatus()
+    {
+        var now = ReportCanaries.Now;
+        var counts = RemoteRefusalCodes.All.ToDictionary(c => c, _ => 0L);
+        counts[RemoteRefusalCodes.Origin] = 4;
+        counts[RemoteRefusalCodes.Busy] = 1;
+        var refusals = new RemoteRefusalsView(counts, 5, new RemoteRefusalLastView(RemoteRefusalCodes.Origin, RemoteRouteClasses.Doc, "lan", now.AddMinutes(-5)),
+            new RemoteDocumentServedView(now.AddSeconds(-30), null));
+        RemoteDiagnosticCheck[] checks =
+        [
+            RemoteDiagnosticCheck.Of(RemoteCheckIds.NetworkProfile, RemoteCheckStates.Fail, RemoteCheckCodes.ProfilePublic, (RemoteCheckParams.Category, "public")),
+            RemoteDiagnosticCheck.Of(RemoteCheckIds.AdapterVirtual, RemoteCheckStates.Warn, RemoteCheckCodes.AdapterVirtual, (RemoteCheckParams.AdapterKind, HostWord)),
+            RemoteDiagnosticCheck.Of(RemoteCheckIds.PhoneReached, RemoteCheckStates.Fail, RemoteCheckCodes.PageRefused,
+                (RemoteCheckParams.Refusal, RemoteRefusalCodes.Origin), (RemoteCheckParams.Route, RemoteRouteClasses.Doc), (RemoteCheckParams.Count, "4")),
+            RemoteDiagnosticCheck.Of(RemoteCheckIds.SelfReachLan, RemoteCheckStates.Running, RemoteCheckCodes.NotRun),
+        ];
+        RemotePhoneReport[] phone =
+        [
+            new(DeviceId + "1", "E-INIT-TIMEOUT", RemotePhoneStages.Init, "lan", now.AddSeconds(-40)),
+            new(DeviceId + "2", null, RemotePhoneStages.Ready, "loopback", now.AddMinutes(-3)),
+            new(DeviceId + "1", "E-LOAD-FAILED", RemotePhoneStages.Load, "lan", now.AddHours(-2)),
+        ];
+        var status = Status();
+        return status with
+        {
+            Devices = [.. status.Devices, Device("1", "view", true, true) with { Name = Galaxy }],
+            Pairing = status.Pairing! with { Url = $"http://{Host}:47823/{Fragment}" },
+            Usb = status.Usb! with { Opened = new RemoteUsbOpened(DocAddress + ":5555", true, RemoteUsbOpenStates.Refused, RemoteRefusalCodes.FetchSite) },
+            Diagnostics = new RemoteDiagnosticsView(checks, false, now.AddMinutes(-2), refusals, phone),
+        };
+    }
+
+    [Fact]
+    public async Task Report_shows_refusals_opening_checks_and_phone_reports_as_codes_and_ages()
+    {
+        var facts = RemoteDiagnostics.From(DiagnosedStatus(), Profile());
+        NoCanaryAtAll(facts.ToJsonString());
+        Assert.Equal(5, facts["refusals"]!["total"]!.GetValue<long>());
+        Assert.Equal("refused", facts["usb"]!["opened"]!["state"]!.GetValue<string>());
+        Assert.Equal("other", facts["diagnosis"]!["checks"]![1]!["params"]!["adapterKind"]!.GetValue<string>());
+        Assert.Equal(1, facts["diagnosis"]!["phone"]![2]!["device"]!.GetValue<int>());
+
+        var report = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts));
+        NoCanaryAtAll(report.Text);
+        var lines = report.Text.Split('\n');
+        Assert.Contains("USB-Öffnung: refused | Android ja | Code fetch-site", lines);
+        Assert.Contains("Abweisungen: 5 (origin 4, busy 1)", lines);
+        Assert.Contains("Letzte Abweisung: origin | Route doc | Listener lan | vor 5 min", lines);
+        Assert.Contains("Seite ausgeliefert: loopback vor 30 s, lan -", lines);
+        Assert.Contains("Diagnose: läuft nein | letzter Lauf vor 2 min | Prüfungen 4", lines);
+        Assert.Contains("Prüfung network-profile: fail (profile-public; category=public)", lines);
+        Assert.Contains("Prüfung adapter-virtual: warn (adapter-virtual; adapterKind=other)", lines);
+        Assert.Contains("Prüfung phone-reached: fail (page-refused; refusal=origin, route=doc, count=4)", lines);
+        Assert.Contains("Prüfung self-reach-lan: running (not-run)", lines);
+        Assert.Contains("Handy-Meldungen: 3", lines);
+        Assert.Contains("Handy-Meldung Gerät 1: E-INIT-TIMEOUT | Stufe init | Listener lan | vor 40 s", lines);
+        Assert.Contains("Handy-Meldung Gerät 2: - | Stufe ready | Listener loopback | vor 3 min", lines);
+        Assert.Contains("Handy-Meldung Gerät 1: E-LOAD-FAILED | Stufe load | Listener lan | vor 2 h", lines);
+
+        var english = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts), english: true);
+        NoCanaryAtAll(english.Text);
+        Assert.Contains("Refusals: 5 (origin 4, busy 1)", english.Text, StringComparison.Ordinal);
+        Assert.Contains("Last refusal: origin | Route doc | Listener lan | 5 min ago", english.Text, StringComparison.Ordinal);
+        Assert.Contains("USB opening: refused | Android yes | Code fetch-site", english.Text, StringComparison.Ordinal);
+        Assert.Contains("Check phone-reached: fail (page-refused; refusal=origin, route=doc, count=4)", english.Text, StringComparison.Ordinal);
+        Assert.Contains("Phone report device 2: - | stage ready | Listener loopback | 3 min ago", english.Text, StringComparison.Ordinal);
+
+        // With this PC's redactor the new lines stay: none of them looks personal.
+        var redacted = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportCanaries.Redactor(), WithRemote(facts));
+        Assert.Contains("Handy-Meldung Gerät 1: E-INIT-TIMEOUT | Stufe init | Listener lan | vor 40 s", redacted.Text, StringComparison.Ordinal);
+        Assert.Contains("Abweisungen: 5 (origin 4, busy 1)", redacted.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_servers_refusals_win_over_the_status_and_none_leaves_them_out()
+    {
+        var at = ReportCanaries.Now;
+        var counts = RemoteRefusalCodes.All.ToDictionary(c => c, _ => 0L);
+        counts[RemoteRefusalCodes.Rate] = 7;
+        var snapshot = new RemoteRefusalSnapshot(counts, new RemoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, true, at), null, at);
+        Assert.Equal(7, RemoteDiagnostics.From(DiagnosedStatus(), null, snapshot)["refusals"]!["total"]!.GetValue<long>());
+        Assert.Equal(5, RemoteDiagnostics.From(DiagnosedStatus(), null)["refusals"]!["total"]!.GetValue<long>());
+        var plain = RemoteDiagnostics.From(Status(), null);
+        Assert.Null(plain["refusals"]);
+        Assert.Null(plain["diagnosis"]);
+        Assert.Null(plain["usb"]!["opened"]);
+    }
+
+    [Fact]
+    public async Task New_remote_lines_write_only_known_values()
+    {
+        // Facts that reached the report some other way, with addresses, hosts, names and fragments in every new field.
+        var facts = RemoteDiagnostics.From(Status(), Profile());
+        facts["usb"]!["opened"] = new JsonObject { ["state"] = Host, ["ok"] = true, ["code"] = DocAddress, ["serial"] = Serial };
+        facts["refusals"] = new JsonObject
+        {
+            ["total"] = 2, ["counts"] = new JsonObject { ["auth"] = 2, [Host] = 9 },
+            ["last"] = new JsonObject { ["code"] = Fragment, ["route"] = "/" + Host, ["listener"] = DocAddress, ["at"] = "x", ["host"] = Host },
+            ["documentServed"] = new JsonObject { ["loopback"] = Galaxy, ["lan"] = null },
+        };
+        facts["diagnosis"] = new JsonObject
+        {
+            ["running"] = true, ["lastRun"] = null, ["adapter"] = Adapter,
+            ["checks"] = new JsonArray(new JsonObject
+            {
+                ["id"] = Host, ["state"] = Galaxy, ["code"] = DocAddress,
+                ["params"] = new JsonObject { ["category"] = Host, ["count"] = DocAddress, ["listener"] = Fragment, ["name"] = Galaxy },
+            }),
+            ["phone"] = new JsonArray(new JsonObject { ["device"] = Galaxy, ["deviceId"] = DeviceId, ["name"] = Galaxy, ["code"] = Host, ["stage"] = DocAddress, ["listener"] = Fragment }),
+        };
+        var report = await ReportCanaries.BuildAsync(ReportCanaries.Request(), ReportRedactor.None, WithRemote(facts));
+        NoCanaryAtAll(report.Text);
+        var lines = report.Text.Split('\n');
+        Assert.Contains("USB-Öffnung: ? | Android ja | Code ?", lines);
+        Assert.Contains("Abweisungen: 2 (auth 2)", lines);
+        Assert.Contains("Letzte Abweisung: ? | Route ? | Listener ? | -", lines);
+        Assert.Contains("Seite ausgeliefert: loopback -, lan -", lines);
+        Assert.Contains("Prüfung ?: ? (?; category=other, listener=other, count=other)", lines);
+        Assert.Contains("Handy-Meldung Gerät ?: ? | Stufe ? | Listener ? | -", lines);
     }
 
     [Fact]

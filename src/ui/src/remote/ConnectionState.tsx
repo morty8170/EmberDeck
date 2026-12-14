@@ -7,8 +7,12 @@
 // at once says nothing); still away after NEW_ADDRESS_ATTEMPTS attempts or NEW_ADDRESS_AFTER_MS, the card asks whether
 // the PC has a new address and keeps the device sheet in reach; after an EmberDeck update on the PC "EmberDeck wurde
 // aktualisiert – lädt neu in 5 s" (E23, at most two reloads a minute). A removed device is handled by the pairing screen.
-// Open, but the PC's first data (init) still missing after INIT_TIMEOUT_MS: the card "PC antwortet nicht" with the reason,
-// the code E-INIT-TIMEOUT and "Neu verbinden" (a reload, which builds the link anew) instead of the splash for good.
+// Open, but the PC's first data (init) still missing INIT_TIMEOUT_MS after the PC opened the session (its `ready`; also
+// after a switch to the HTTP fallback, whose session opens only once its stream is attached): the card "PC antwortet
+// nicht" with the reason, the code E-INIT-TIMEOUT and "Neu verbinden" (a reload, which builds the link anew) instead of
+// the splash for good. Away long enough for "PC schläft", the page asks the PC for one of its small files: when that
+// answers, the PC is awake and only EmberDeck's link hangs, so the card says "PC antwortet nicht" with "Neu verbinden"
+// instead (a PC that sleeps or is off answers nothing at all).
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { CloudOff, LoaderCircle, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
@@ -43,26 +47,61 @@ export const timeOf = (ms: number) => {
 function sessionStore(): Storage | undefined { try { return globalThis.sessionStorage; } catch { return undefined; } }
 const reloadPage = () => location.reload();
 
-/** True once the link has been open for INIT_TIMEOUT_MS without the PC's first data (`waiting`). */
-function useInitOverdue(waiting: boolean): boolean {
+/** True once the link has been open for INIT_TIMEOUT_MS without the PC's first data (`waiting`), counted from the
+ * session's start (`since`: a new session, as after the switch to the HTTP fallback, starts the count again). */
+function useInitOverdue(waiting: boolean, since: number | null | undefined): boolean {
   const [overdue, setOverdue] = useState(false);
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setTimeout(() => setOverdue(true), INIT_TIMEOUT_MS);
-    // A new wait (the link back after a drop) counts from its own start.
+    // A new wait (the link back after a drop, a new session) counts from its own start.
     return () => { window.clearTimeout(timer); setOverdue(false); };
-  }, [waiting]);
+  }, [waiting, since]);
   return waiting && overdue;
+}
+
+/** How long the check of the PC's small file may take. */
+export const PROBE_WAIT_MS = 5_000;
+/** The file the check asks for: small, without data of the PC, served by EmberDeck as long as it runs. */
+const PROBE_PATH = "/manifest.webmanifest";
+
+/** Asks this page's own origin for a small file (no cache): true when EmberDeck on the PC answers at all. */
+export async function pageAnswers(fetchImpl: typeof fetch | undefined = globalThis.fetch): Promise<boolean> {
+  if (typeof fetchImpl !== "function") return false;
+  const abort = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = window.setTimeout(() => abort?.abort(), PROBE_WAIT_MS);
+  try {
+    const response = await fetchImpl(PROBE_PATH, { cache: "no-store", credentials: "omit", signal: abort?.signal });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/** While the link counts as away (`asleep`): whether the PC still answers (EmberDeck's link hangs, the PC is awake). Asked
+ * again after every failed attempt. */
+function usePcAnswers(asleep: boolean, attempts: number, probe: () => Promise<boolean>): boolean {
+  const [answers, setAnswers] = useState(false);
+  useEffect(() => {
+    if (!asleep) { setAnswers(false); return; }
+    let live = true;
+    void probe().then((ok) => { if (live) setAnswers(ok); }, () => { if (live) setAnswers(false); });
+    return () => { live = false; };
+  }, [asleep, attempts, probe]);
+  return asleep && answers;
 }
 
 /** `onSheet`: opens the device sheet (kept in reach under a long-away card); `sheetOpen`: the sheet is open, so no card
  * covers it; `onCover`: told whether a card covers the dashboard now (RemoteApp makes the dashboard inert meanwhile);
- * `ready`: the PC's first data is there (DeckContext; undefined: not watched). */
-export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover, ready }: {
-  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void; ready?: boolean;
+ * `ready`: the PC's first data is there (DeckContext; undefined: not watched); `probe`: asks whether EmberDeck on the PC
+ * answers at all (default: one of its small files). */
+export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover, ready, probe = pageAnswers }: {
+  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void; ready?: boolean; probe?: () => Promise<boolean>;
 }) {
   const link = useLinkState();
-  const initOverdue = useInitOverdue(!!link && link.role === "remote" && link.state === "open" && ready === false);
+  const initOverdue = useInitOverdue(!!link && link.role === "remote" && link.state === "open" && ready === false, link?.sessionAt);
   const away = link?.state === "connecting" || link?.state === "closed";
   const now = useAwayClock(away ? link?.awaySince ?? null : null);
   const remote = !!link && link.role === "remote";
@@ -71,6 +110,7 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   const awayFor = away && awaySince != null ? Math.max(0, now - awaySince) : 0;
   const asleep = away && (attemptsFailed >= 2 || awayFor >= ASLEEP_AFTER_MS);
   const newAddress = away && (attemptsFailed >= NEW_ADDRESS_ATTEMPTS || awayFor >= NEW_ADDRESS_AFTER_MS);
+  const stalled = usePcAnswers(remote && asleep && link?.state !== "outdated", attemptsFailed, probe);
   // A card (not the small banner) covers the dashboard: outdated, the PC away, or never connected yet.
   const covers = remote && (link?.state === "outdated" || (!sheetOpen && (asleep || initOverdue || (away && !link?.everOpen))));
   useEffect(() => { onCover?.(covers); }, [covers, onCover]);
@@ -83,6 +123,10 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   else if (initOverdue) notice = <Card icon={<MonitorOff size={34} strokeWidth={1.4} />} title={t("PC antwortet nicht")}
     detail={t("Die Verbindung zum PC steht, aber EmberDeck am PC schickt keine Daten. Läuft EmberDeck am PC noch? Sonst dort neu starten.")}>
     <p className="remote-card-code">{t("Code: {code}", { code: BOOT_CODES.initTimeout })}</p>
+    <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
+  </Card>;
+  else if (stalled) notice = <Card icon={<MonitorOff size={34} strokeWidth={1.4} />} title={t("PC antwortet nicht")}
+    detail={t("Der PC ist erreichbar, aber EmberDeck nimmt die Verbindung nicht an. Neu verbinden; hilft das nicht, EmberDeck am PC neu starten.")}>
     <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
   </Card>;
   else if (asleep) notice = <Card icon={<CloudOff size={34} strokeWidth={1.4} />} dim={everOpen}

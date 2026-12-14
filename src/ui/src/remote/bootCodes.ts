@@ -29,8 +29,9 @@ export type BootCode = (typeof BOOT_CODES)[keyof typeof BOOT_CODES];
 export const BOOT_TIMEOUT_MS = 15_000;
 /** remoteMain.tsx: the interface's file still not there after this long, from the entry's start. */
 export const LOAD_TIMEOUT_MS = 15_000;
-/** ConnectionState.tsx: link open, but no init answer after this long. */
-export const INIT_TIMEOUT_MS = 10_000;
+/** ConnectionState.tsx: the PC opened the session, but no init answer after this long (counted from the session's
+ * `ready`; generous, since a PC that just started may take a while for its first answer). */
+export const INIT_TIMEOUT_MS = 15_000;
 
 export type BootState = "module" | "mounted" | "failed" | "idle" | "old";
 

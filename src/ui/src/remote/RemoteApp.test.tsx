@@ -30,10 +30,12 @@ beforeEach(() => {
   localStorage.clear();
   // Language before the profile is there: the one this device used last.
   localStorage.setItem("emberdeck-language", "de");
+  // The check whether the PC answers at all (ConnectionState): it does not, the PC sleeps.
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
   // The PC never answers: the dashboard is not ready.
   setTransport({ kind: "socket", send: () => undefined, onMessage: () => undefined, ready: () => true, onState: () => () => undefined }, "remote");
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("phone page around the dashboard", () => {
   it("covers the PC-is-away card with standby at night, before the PC ever answered", async () => {

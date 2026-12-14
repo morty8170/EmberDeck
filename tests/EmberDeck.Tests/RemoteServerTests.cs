@@ -444,8 +444,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
     }
 
     /// <summary>A 403 to a document navigation is the fixed help page: German and English, the reason code, no script and
-    /// nothing of the request (under DNS rebinding a foreign page could read the body). HEAD, other destinations, the
-    /// socket, /api/* and /m/ stay empty, so do 400 and 421.</summary>
+    /// nothing of the request (under DNS rebinding a foreign page could read the body); so is a 421 (wrong address) to a
+    /// document navigation, with its own code. HEAD, other destinations, the socket, /api/* and /m/ stay empty, so does
+    /// 400, and so does every other 421.</summary>
     [Fact]
     public async Task Forbidden_page_is_fixed_html_without_reflection()
     {
@@ -478,9 +479,35 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Contains("<code>origin</code>", origin.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("evil", origin.Body, StringComparison.Ordinal);
 
-        // Empty: HEAD, other destinations, no Accept, the socket, /api/*, /m/, 400 and 421.
+        // A wrong address (421) to a document navigation: the same fixed page with its own code and status, the headers of
+        // the server's own host, nothing of the foreign host, path or headers.
+        var port = server.Binding!.Port;
+        var misdirected = await Get(server, $"/?{Mark}=1", $"evil-{Mark}.example:" + port, extra: $"Sec-Fetch-Site: cross-site\n{Navigation}Accept: text/html\nX-Test: {Mark}\n");
+        var misdirectedToo = await Get(server, "/assets/remote-Ab12Cd34.js", "other.example:" + port, extra: "Accept: text/html\n");
+        foreach (var page in new[] { misdirected, misdirectedToo })
+        {
+            Assert.Equal(421, page.Status);
+            Assert.Equal("text/html; charset=utf-8", page.Headers["Content-Type"]);
+            Assert.Equal(Encoding.UTF8.GetByteCount(page.Body), int.Parse(page.Headers["Content-Length"]));
+            AssertSecurityHeaders(page, host);
+            Assert.DoesNotContain(Mark, page.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("example", page.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(host, page.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("<script", page.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("<code>host-mismatch</code> (421)", page.Body, StringComparison.Ordinal);
+            Assert.Contains("tippe sie von Hand", page.Body, StringComparison.Ordinal);
+        }
+        Assert.Equal(misdirected.Body, misdirectedToo.Body);
+
+        // Empty: HEAD, other destinations, no Accept, the socket, /api/*, /m/, 400, and 421 to anything but a document
+        // navigation (a script's request after DNS rebinding, HEAD, the socket, /api/*).
         foreach (var (what, response) in new[]
         {
+            ("421 fetch", await Get(server, "/", "evil.example:" + port, extra: "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: cors\nSec-Fetch-Dest: empty\nAccept: text/html\n")),
+            ("421 HEAD", await Raw(server, $"HEAD / HTTP/1.1\nHost: evil.example:{port}\n{Navigation}Accept: text/html\nConnection: close\n")),
+            ("421 api", await Get(server, "/api/session", "evil.example:" + port, extra: $"{Navigation}Accept: text/html\n")),
+            ("421 ws", await Get(server, "/ws", "evil.example:" + port, extra: $"{Navigation}Accept: text/html\n")),
+            ("421 no accept", await Get(server, "/", "evil.example:" + port)),
             ("HEAD", await Raw(server, $"HEAD / HTTP/1.1\nHost: {host}\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: navigate\nSec-Fetch-Dest: iframe\nConnection: close\n")),
             ("script", await Get(server, "/assets/remote-Ab12Cd34.js", extra: "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: no-cors\nSec-Fetch-Dest: script\n")),
             ("no accept", await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n")),
@@ -488,7 +515,6 @@ public sealed class RemoteServerTests : IAsyncDisposable
             ("api", await Get(server, "/api/session", extra: $"Sec-Fetch-Site: cross-site\n{Navigation}")),
             ("picture", await Get(server, "/m/x/cover/y", extra: $"Sec-Fetch-Site: cross-site\n{Navigation}")),
             ("400", await Raw(server, $"GET / HTTP/1.0\n{Navigation}Accept: text/html\nConnection: close\n")),
-            ("421", await Get(server, "/", "evil.example:" + server.Binding!.Port, extra: $"Sec-Fetch-Site: cross-site\n{Navigation}Accept: text/html\n")),
         })
         {
             Assert.True(response.Status is 403 or 400 or 421, $"{what}: {response.Status}");

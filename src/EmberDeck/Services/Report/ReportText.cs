@@ -313,6 +313,54 @@ internal static partial class ReportText
         yield return $"{w.T("Verbunden", "Connected")}: {N(Num(At(connected, "total")))} ({w.T("sicher", "secure")} {N(Num(At(connected, "secure")))}, {w.T("unsicher", "insecure")} {N(Num(At(connected, "insecure")))})";
         var layouts = At(remote, "layouts");
         yield return $"{w.T("Geräte-Layouts", "Device layouts")}: {w.T("automatisch", "automatic")} {N(Num(At(layouts, "auto")))}, {w.T("eigen", "custom")} {N(Num(At(layouts, "custom")))}";
+
+        // The last opening of the pairing page over the cable (state, whether Android took it, the refusal code).
+        var opened = At(usb, "opened");
+        yield return opened is JsonObject
+            ? $"{w.T("USB-Öffnung", "USB opening")}: {Word(At(opened, "state"), RemoteDiagnostics.OpenStates)} | Android {w.YesNo(Bool(At(opened, "ok")))} | Code {Word(At(opened, "code"), RemoteDiagnostics.RefusalCodes)}"
+            : $"{w.T("USB-Öffnung", "USB opening")}: -";
+
+        // The server's refusals: counts per code (only codes that occurred), the last one, when each listener served the page.
+        if (At(remote, "refusals") is JsonObject refusals)
+        {
+            var counts = At(refusals, "counts");
+            var seen = RemoteRefusalCodes.All.Select(c => (Code: c, Count: Num(At(counts, c)) ?? 0)).Where(c => c.Count > 0).ToArray();
+            yield return $"{w.T("Abweisungen", "Refusals")}: {N(Num(At(refusals, "total")))}{(seen.Length > 0 ? " (" + string.Join(", ", seen.Select(c => $"{c.Code} {N(c.Count)}")) + ")" : "")}";
+            var last = At(refusals, "last");
+            yield return last is JsonObject
+                ? $"{w.T("Letzte Abweisung", "Last refusal")}: {Word(At(last, "code"), RemoteDiagnostics.RefusalCodes)} | Route {Word(At(last, "route"), RemoteDiagnostics.RouteClasses)} | "
+                    + $"Listener {Word(At(last, "listener"), RemoteDiagnostics.Listeners)} | {w.Ago(Time(At(last, "at")))}"
+                : $"{w.T("Letzte Abweisung", "Last refusal")}: -";
+            var served = At(refusals, "documentServed");
+            yield return $"{w.T("Seite ausgeliefert", "Page served")}: loopback {w.Ago(Time(At(served, "loopback")))}, lan {w.Ago(Time(At(served, "lan")))}";
+        }
+        else yield return $"{w.T("Abweisungen", "Refusals")}: -";
+
+        // The automatic diagnosis: each check with its code and only the allowed parameter words, then the phones' reports.
+        if (At(remote, "diagnosis") is not JsonObject diagnosis)
+        {
+            yield return $"{w.T("Diagnose", "Diagnosis")}: -";
+            yield break;
+        }
+        var checks = (At(diagnosis, "checks") as JsonArray ?? []).Take(RemoteDiagnostics.MaxChecks).ToArray();
+        yield return $"{w.T("Diagnose", "Diagnosis")}: {w.T("läuft", "running")} {w.YesNo(Bool(At(diagnosis, "running")))} | {w.T("letzter Lauf", "last run")} {w.Ago(Time(At(diagnosis, "lastRun")))} | "
+            + $"{w.T("Prüfungen", "checks")} {checks.Length.ToString(CultureInfo.InvariantCulture)}";
+        foreach (var check in checks)
+        {
+            var parameters = At(check, "params") is JsonObject given
+                ? RemoteCheckParams.All.Where(given.ContainsKey).Select(p => $"{p}={RemoteDiagnostics.ParamValue(p, Str(given[p]))}").ToArray()
+                : [];
+            yield return $"{w.T("Prüfung", "Check")} {Word(At(check, "id"), RemoteDiagnostics.CheckIds)}: {Word(At(check, "state"), RemoteDiagnostics.CheckStates)} "
+                + $"({Word(At(check, "code"), RemoteDiagnostics.CheckCodes)}{(parameters.Length > 0 ? "; " + string.Join(", ", parameters) : "")})";
+        }
+        var phone = (At(diagnosis, "phone") as JsonArray ?? []).Take(RemoteDiagnostics.MaxPhone).ToArray();
+        yield return $"{w.T("Handy-Meldungen", "Phone reports")}: {phone.Length.ToString(CultureInfo.InvariantCulture)}";
+        foreach (var report in phone)
+        {
+            var device = Num(At(report, "device")) is { } n && n is >= 1 and <= RemoteDiagnostics.MaxPhone && n == Math.Floor(n) ? N(n) : "?";
+            yield return $"{w.T("Handy-Meldung Gerät", "Phone report device")} {device}: {Word(At(report, "code"), RemoteDiagnostics.PhoneCodes)} | "
+                + $"{w.T("Stufe", "stage")} {Word(At(report, "stage"), RemoteDiagnostics.PhoneStages)} | Listener {Word(At(report, "listener"), RemoteDiagnostics.Listeners)} | {w.Ago(Time(At(report, "at")))}";
+        }
     }
 
     private static IEnumerable<string> CheckLines(JsonObject facts, Words w)

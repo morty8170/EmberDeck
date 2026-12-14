@@ -25,7 +25,8 @@ public static class RemoteCheckIds
     public const string ListenerLan = "listener-lan";
     /// <summary>The port is free for the LAN and the USB listener (not taken, not reserved by Windows).</summary>
     public const string PortFree = "port-free";
-    /// <summary>EmberDeck reaches its own page over the LAN address (2.1).</summary>
+    /// <summary>The server answers on its LAN address (2.1: a HEAD request of the PC itself). Traffic of the PC to itself
+    /// does not pass the firewall: "ok" means "the server answers", not "a phone reaches the PC".</summary>
     public const string SelfReachLan = "self-reach-lan";
     /// <summary>adb is found, checked and runs (USB mode).</summary>
     public const string UsbAdb = "usb-adb";
@@ -85,6 +86,9 @@ public static class RemoteCheckCodes
     public const string AddressChanged = "address-changed";
     public const string AdapterMissing = "adapter-missing";
     public const string AdapterVirtual = "adapter-virtual";
+    /// <summary>Chosen automatically among adapters in different networks (Ethernet and WLAN apart): the phone may be in
+    /// the other one.</summary>
+    public const string AdapterMultiple = "adapter-multiple";
     // listener-lan, port-free
     public const string NotListening = "not-listening";
     public const string NotAvailable = "not-available";
@@ -116,7 +120,7 @@ public static class RemoteCheckCodes
         ProfilePublic, ProfileDomain, ProfileUnknown,
         RuleMissing, RuleUnreadable, UacDeclined,
         BlockRule, ThirdPartyFirewall,
-        NoAddress, AddressChanged, AdapterMissing, AdapterVirtual,
+        NoAddress, AddressChanged, AdapterMissing, AdapterVirtual, AdapterMultiple,
         NotListening, NotAvailable, PortInUse, PortReserved,
         SelfUnreachable,
         AdbMissing, AdbHashChanged, AdbVersionMismatch, AdbFailed,

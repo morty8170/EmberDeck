@@ -71,6 +71,8 @@ if (link && role !== "inert") {
     .catch((error: unknown) => {
       settled = true;
       window.clearTimeout(slow);
+      // The entry handles this itself (reload or E-LOAD-FAILED): boot.js must not show E-BOOT-ERROR for the report first.
+      markBoot("failed");
       if (typeof reportError === "function") reportError(error);
       handleLoadFailure({ root: root(), storage, reload: () => location.reload(), language: german ? "de" : "en", now: Date.now() });
     });
