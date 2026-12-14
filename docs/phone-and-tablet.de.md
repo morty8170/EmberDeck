@@ -134,9 +134,9 @@ Beim Koppeln verbindest du ein Handy oder Tablet mit diesem PC. Das machst du ei
    Kopplung bliebe nicht erhalten.
 4. Das Handy zeigt seinen Namen (änderbar) und einen **Vergleichscode**. Der PC öffnet einen Windows-Dialog **Gerät
    koppeln?** mit Name, Art des Geräts, Kopplungsweg und demselben Code. Vergleiche die Codes, wähle die Rechte (**Nur
-   ansehen**, vorausgewählt, oder **Bedienen (Musik, Lautstärke, Smart Home)**) und das Layout (**Neues automatisches
-   Layout** oder ein vorhandenes) und bestätige mit **Zulassen**. Vorausgewählt ist **Abbrechen**. Erst nach dieser
-   Bestätigung wird das Gerät gespeichert. Was jede Stufe genau erlaubt, steht unter
+   ansehen**, vorausgewählt, oder **Bedienen**: Musik, Lautstärke und Smart Home auch vom Gerät aus) und das Layout
+   (**Neues automatisches Layout** oder ein vorhandenes) und bestätige mit **Zulassen**. Vorausgewählt ist
+   **Abbrechen**. Erst nach dieser Bestätigung wird das Gerät gespeichert. Was jede Stufe genau erlaubt, steht unter
    [Rechte und Datenschutz](#rechte-und-datenschutz).
 5. Danach zeigt das Handy das Dashboard. Rechte, Layout und Datenbereiche änderst du jederzeit in der Gerätezentrale.
 

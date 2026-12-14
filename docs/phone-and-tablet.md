@@ -136,9 +136,9 @@ Pairing connects one phone or tablet to this PC. You do it once per device.
    in Safari itself: the Home Screen app does not share the browser's data, so a pairing made there is not kept.
 4. The phone shows its name (you can change it) and a **comparison code**. The PC opens a Windows dialog **Pair this
    device?** (**Gerät koppeln?**) with the device's name, its kind, how it pairs and the same code. Compare the codes,
-   choose the rights (**View only**, **Nur ansehen**, preselected, or **Control (music, volume, smart home)**,
-   **Bedienen (Musik, Lautstärke, Smart Home)**) and the layout (a **New automatic layout**, **Neues automatisches
-   Layout**, or an existing one), then choose **Allow** (**Zulassen**). **Cancel** (**Abbrechen**) is the default
+   choose the rights (**View only**, **Nur ansehen**, preselected, or **Control**, **Bedienen**: music, volume and smart
+   home from the device as well) and the layout (a **New automatic layout**, **Neues automatisches Layout**, or an
+   existing one), then choose **Allow** (**Zulassen**). **Cancel** (**Abbrechen**) is the default
    button. Only after this confirmation the device is saved. What each level allows exactly is listed under
    [Rights and privacy](#rights-and-privacy).
 5. The phone then shows the dashboard. Rights, layout and data areas can be changed any time in the device centre.
