@@ -138,6 +138,8 @@ describe("tour chapters", () => {
     // The device centre first; editing the Start pages (what an automatic layout shows) and the themes stay reachable.
     expect(ids("devices")).toEqual(["devices", "edit", "themes"]);
     expect(ids("both")).toEqual(expect.arrayContaining(["basics", "edit", "themes", "views", "media", "smarthome", "ai", "devices"]));
+    // "Beides": the same order as its first tour (the panel's editing, then the device centre).
+    expect(ids("both").slice(0, 3)).toEqual(firstTourFor("both"));
     // The panel alone (or a PC that does not say its usage) as before: no device centre.
     expect(ids("panel")).not.toContain("devices");
     expect(ids(null)).toEqual(ids("panel"));
@@ -158,11 +160,17 @@ describe("tour chapters", () => {
   it("walks the device centre: pairing, live preview, customising, rights and data areas, then the settings", () => {
     const steps = chapterById("devices")!.steps;
     expect(steps.map((s) => s.target)).toEqual([
-      '[data-tour="device-bar"]', '[data-tour="device-preview"]', '[data-tour="device-settings"]', '[data-tour="device-rights"]',
+      '[data-tour="device-bar"]', '[data-tour="device-preview"]', '[data-tour="device-layout"]', '[data-tour="device-rights"]',
       '[data-tour="settings-tab-remote"]',
     ]);
-    // "Rechte" exists only for a paired device; without one the side panel (which says so) is highlighted.
-    expect(steps[3].fallback).toBe('[data-tour="device-settings"]');
+    // "Layout" and "Rechte" exist only for a paired device; without one the side panel is highlighted, and the card says
+    // what changes once one is paired instead of describing controls that are not there (review I2).
+    for (const step of [steps[2], steps[3]]) {
+      expect(step.fallback).toBe('[data-tour="device-settings"]');
+      expect(step.fallbackText).toBeTruthy();
+      expect(step.fallbackText).not.toMatch(/diesem Gerät|hier fest/);
+    }
+    expect(steps.filter((s) => s.fallback).length).toBe(2);
     // Each step brings the app where its control is (the centre, or the settings), so going back works as well.
     expect(steps.map((s) => s.enter)).toEqual(["devices", "devices", "devices", "devices", "settings-remote"]);
     expect(chapterById("devices")!.exit).toBe("close-dialogs");

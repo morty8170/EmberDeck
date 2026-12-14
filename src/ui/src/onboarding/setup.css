@@ -157,8 +157,11 @@
 @container (min-width: 500px) { .connections-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .connections-grid > .integration-card.wide, .connections-grid > .integration-card:last-child:nth-child(even) { grid-column: 1 / -1; }
 .connections-grid > .integration-card > .secondary-button:last-child { margin-top: auto; }
-/* Fields keep their own height in a card that a taller neighbour stretches (an opened guide): the spare room stays at
-   the bottom instead of opening gaps between the fields (.field grows in flex rows elsewhere). */
+/* An opened guide (Home Assistant, Discord) makes its card long: then every card keeps its own height, instead of the
+   neighbour standing tall and empty beside it with its button far below its text. */
+.connections-grid:has(.integration-guide[open]) { align-items: start; }
+/* Fields keep their own height in a card a taller neighbour stretches: the spare room stays at the bottom instead of
+   opening gaps between the fields (.field grows in flex rows elsewhere). */
 .connections-grid .integration-card .field { flex: none; }
 /* The weather card: its switch, then the place and the unit side by side where there is room. */
 .weather-card .toggle-row { min-height: 56px; padding: 2px 0; }

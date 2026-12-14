@@ -105,7 +105,7 @@ function LayoutPart({ device, devices, layout, edit, editor }: {
   const full = (profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts;
   const unusedElsewhere: LayoutOption[] = (profile.deviceLayouts ?? []).filter((l) => l.form !== device.form && !edit.inUse(l.id))
     .map((l) => ({ value: l.id, label: l.name, detail: "", deletable: true }));
-  return <Section title={t("Layout")}>
+  return <Section title={t("Layout")} tour="device-layout">
     <p className="device-layout-mode">
       <strong>{layout?.mode === "custom" ? t("Angepasst") : t("Automatisch (wie PC)")}</strong>
       <small>{layout?.mode === "custom" ? t("Eigene Seiten für dieses Layout.") : t("Zeigt das Start-Dashboard des PCs. Neue Widgets erscheinen von selbst.")}</small>

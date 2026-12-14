@@ -342,7 +342,8 @@ describe("connections step", () => {
     await flip();
     expect(profile().settings.weather).toMatchObject({ enabled: false, name: "Sampletown", latitude: 50, longitude: 10 });
     expect(placeField()).toBeNull();
-    expect(weatherCard().textContent).toContain("Aus.");
+    // Off with a place: it says which place comes back with the switch.
+    expect(weatherCard().textContent).toContain("Aus. Eingeschaltet zeigt EmberDeck das Wetter für Sampletown.");
   });
 
   it("switches a saved place on at once, and a place typed in is never the way to switch it on", async () => {
@@ -353,6 +354,13 @@ describe("connections step", () => {
     await flip();
     expect(profile().settings.weather.enabled).toBe(true);
     expect(placeField()!.value).toBe("Sampletown");
+  });
+
+  it("leaves the search empty for coordinates without a place name (never the raw \"Mein Standort\")", async () => {
+    setDeck("integrations", [panel], (p) => { p.settings.weather = { ...p.settings.weather, enabled: true, name: "Mein Standort", latitude: 50, longitude: 10 }; });
+    await render(setup());
+    expect(weatherSwitch().checked).toBe(true);
+    expect(placeField()!.value).toBe("");
   });
 
   it("lays the cards out in one grid: weather across the top, two columns of equal height, no half-empty last row", async () => {
@@ -375,6 +383,17 @@ describe("connections step", () => {
     // … rows whose cards share the height, with the fields of a stretched card at their own height (no gaps) …
     expect(declared("align-items", "stretch").length).toBeGreaterThan(0);
     expect(declared("flex", "none").some((r) => r.selector.endsWith(".field"))).toBe(true);
+    // … except while a guide is open: then every card keeps its own height (review I1: the neighbour of an opened Discord
+    // guide stood tall and empty). The rule must match the grid exactly then, and not without an open guide.
+    // (happy-dom does not evaluate :has() in matches(), so its two parts are checked on their own.)
+    const loose = declared("align-items", "start").map((r) => /^(.+):has\((.+)\)$/.exec(r.selector)).find(Boolean)!;
+    expect(loose.slice(1)).toEqual([".connections-grid", ".integration-guide[open]"]);
+    expect(grid.matches(loose[1])).toBe(true);
+    expect(grid.querySelector(loose[2])).toBeNull();
+    const guide = grid.querySelector<HTMLDetailsElement>("details.integration-guide")!;
+    guide.setAttribute("open", "");
+    expect(grid.querySelector(loose[2])).toBe(guide);
+    guide.removeAttribute("open");
     // … and the weather card plus a card left alone in the last row across the full width.
     const full = declared("grid-column", "1 / -1").map((r) => r.selector).join(",");
     expect(cards[0].matches(full)).toBe(true);

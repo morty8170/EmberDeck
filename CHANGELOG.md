@@ -82,11 +82,14 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Changed
 
-- **Setup, step Connections:** the weather has its own switch **Show weather** (*Wetter anzeigen*); the place search
-  and the unit appear once it is on. Typing a place no longer switches the weather on by itself, and the card says
-  whether the weather is off, on for a place, or still waiting for one. The cards of the step share one grid: rows of
-  the same height, and a card left alone in the last row takes the full width. Coordinates stay in **Settings →
-  Weather**.
+- **Weather switch in the setup and in Settings → Weather:** both have the same switch **Show weather** (*Wetter
+  anzeigen*, before **Fetch weather**, *Wetter abrufen*, which stayed locked without a place); the place search and the
+  unit (in the settings also the coordinates) appear once it is on. Choosing or typing a place no longer switches the
+  weather on by itself, and the switch says whether the weather is off, on for a place, or still waiting for one.
+  Weather that is on stays on after the update.
+- **Setup, step Connections:** the cards share one grid: rows of the same height (while a guide is open, every card
+  keeps its own height), and a card left alone in the last row takes the full width. Coordinates are only in
+  **Settings → Weather**.
 - The settings area **Windows & monitor** is now **Display & devices** (*Anzeige & Geräte*) and has the choice
   **Show EmberDeck on** (*EmberDeck zeigen auf*): second screen, phone and tablet, or both. The new area **Phone &
   tablet** (*Handy & Tablet*) manages the server and paired devices; the menu of the notification area icon has

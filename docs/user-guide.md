@@ -533,7 +533,7 @@ The sections are grouped under five headings:
 | Connections | Integrations | SteamGridDB key, **Open game library**, Discord application, optional online services |
 | Connections | AI agents | Claude Code (optional): **Connect local Claude**, reporting every answer, approvals of external sessions, refreshing the limits automatically; the same switches as in the AI Center |
 | Connections | Home Assistant | Address, token, entities, test |
-| Connections | Weather | Location and unit |
+| Connections | Weather | **Show weather** first, then location, unit and coordinates |
 | Connections | Notifications | Sources, pop-ups, sound, do not disturb |
 | Help & security | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
 | Help & security | Report a problem | Looks for known causes and creates a text report without personal data for the Discord bug forum ([how it works](troubleshooting.md#reporting-a-problem)), detailed log for the next session, system overview (installation, sensors, this PC's values, log) |

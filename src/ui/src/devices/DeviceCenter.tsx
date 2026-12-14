@@ -172,10 +172,11 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
     <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={choose} paused={paused} note={note}
       hint={status && <CenterHints status={status} />} />
     <div className="device-center-body">
-      {/* data-tour: the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts) highlights the preview and the side. */}
-      <div className={`device-preview${editor.editing ? " editing" : ""}`} data-tour="device-preview">
+      <div className={`device-preview${editor.editing ? " editing" : ""}`}>
         {editor.editing && <DeviceEditTools editor={editor} />}
-        <div ref={stage} className="device-preview-stage">
+        {/* data-tour: the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts) highlights the preview (its card
+            then goes beside it, not over the tools below) and the side. */}
+        <div ref={stage} className="device-preview-stage" data-tour="device-preview">
           <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes}
             launch={!!device && device.tier === "launch" && device.secure}
             editable={editor.editing} editPage={editor.pageRequest} onEdit={editor.onFrame} />

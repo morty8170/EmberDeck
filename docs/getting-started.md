@@ -97,8 +97,9 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
    screen, so no display step). Changes are visible immediately. **Animations** start at **Off** (**Aus**, reduced
    motion is on by default); **Calm**, **Gentle** or **Lively** bring particles and motion.
 6. **Connections**: weather, Home Assistant, Discord and the status of AI tools, sensors and games.
-   Everything here is optional and can be done later. The weather starts off: switch on **Show weather** and then
-   search for your place (the card says when it still waits for one). Home Assistant and Discord each have a folded
+   Everything here is optional and can be done later. The weather starts off: switch on **Show weather** (*Wetter
+   anzeigen*) and then search for your place (the card says when it still waits for one). Home Assistant and Discord
+   each have a folded
    step-by-step guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see
    [integrations](integrations.md).
 

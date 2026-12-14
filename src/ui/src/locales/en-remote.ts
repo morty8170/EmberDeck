@@ -219,11 +219,6 @@ export const enRemote: Record<string, string> = {
   "Handy und Tablet erreichen den PC dann gleich nach dem Anmelden, ohne dass ein Fenster aufgeht.": "Phones and tablets then reach the PC right after you sign in, without a window opening.",
   "Auf dem gewählten Bildschirm; ohne ihn unsichtbar im Infobereich, damit Handy und Tablet den PC erreichen.": "On the chosen screen; without it hidden in the notification area, so phones and tablets reach the PC.",
   "EmberDeck läuft im Infobereich. Einstellungen und Vorschau findest du über das Symbol unten rechts.": "EmberDeck runs in the notification area. You find settings and the preview through the icon at the bottom right.",
-  // The weather card of the step "Verbindungen": its own switch first, the place after it (onboarding/Setup.tsx).
-  "Wetter anzeigen": "Show weather",
-  "Aus. Eingeschaltet wählst du einen Ort; das Wetter kommt dann von Open-Meteo.": "Off. Switched on, you choose a place; the weather then comes from Open-Meteo.",
-  "An: Wetter für {name}.": "On: weather for {name}.",
-  "Noch ohne Ort: Wähle einen Ort, sonst bleibt das Wetter aus.": "No place yet: choose a place, otherwise the weather stays off.",
   // ---- The tour after the setup, by usage (onboarding/tourChapters.ts, shell/HintCards.tsx) ----
   "In einer Minute zeigt EmberDeck dir die Gerätezentrale: Gerät koppeln, Vorschau, Anpassen, Rechte und die Einstellungen für Handy & Tablet. Abbrechen geht jederzeit.": "In one minute EmberDeck shows you the device centre: pairing a device, the preview, customising, rights and the settings for phone & tablet. You can stop at any time.",
   "In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach die Gerätezentrale für Handy & Tablet. Abbrechen geht jederzeit.": "In two minutes EmberDeck shows you the menu bar, pages and editing widgets, then the device centre for phone & tablet. You can stop at any time.",
@@ -233,8 +228,10 @@ export const enRemote: Record<string, string> = {
   "So zeigt das gewählte Gerät dein Dashboard: im Rahmen des Geräts, in seiner Größe und mit deinen echten Daten. Darunter drehst du die Vorschau oder wählst eine andere Größe.": "This is how the chosen device shows your dashboard: in the device's frame, in its size and with your real data. Below it you rotate the preview or choose another size.",
   "Anpassen und ausblenden": "Customise and hide",
   "Ein Tipp auf ein Widget in der Vorschau blendet es nur auf diesem Gerät aus. Unter „Layout“ gibt „Anpassen“ dem Gerät eigene Seiten; Textgröße, Ausrichtung und Standby stehen darunter.": "A tap on a widget in the preview hides it on this device only. Under “Layout”, “Customise” gives the device pages of its own; text size, orientation and standby are below.",
+  "Ohne gekoppeltes Gerät zeigt die Vorschau ein typisches Gerät dieser Größe. Ist eines gekoppelt, blendest du mit einem Tipp in der Vorschau Widgets nur für das Gerät aus, gibst ihm mit „Anpassen“ eigene Seiten und stellst Textgröße, Ausrichtung und Standby ein.": "Without a paired device the preview shows a typical device of this size. Once one is paired, a tap in the preview hides widgets for that device only, “Customise” gives it pages of its own, and you set text size, orientation and standby.",
   "Rechte und Datenbereiche": "Rights and data areas",
   "Für jedes gekoppelte Gerät legst du hier fest, was es darf (unter „Rechte“) und welche Daten es bekommt (unter „Datenbereiche“). Was ausgeschaltet ist, verlässt den PC nicht.": "For every paired device you set here what it may do (under “Rights”) and which data it gets (under “Data areas”). What is switched off does not leave the PC.",
+  "Rechte und Datenbereiche legst du für jedes Gerät fest, sobald es gekoppelt ist: was es darf und welche Daten es bekommt. Was ausgeschaltet ist, verlässt den PC nicht.": "You set rights and data areas for every device once it is paired: what it may do and which data it gets. What is switched off does not leave the PC.",
   "Einstellungen „Handy & Tablet“": "Settings “Phone & tablet”",
   "Hier schaltest du den Zugang für Handy und Tablet an oder aus, siehst die Adresse und die gekoppelten Geräte und öffnest „Geräte & Layouts“ wieder.": "Here you switch access for phones and tablets on or off, see the address and the paired devices and open “Devices & layouts” again.",
   // ---- The one-time card after the update (shell/HintCards.tsx, onboarding/remoteOffer.ts) ----

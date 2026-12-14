@@ -89,28 +89,59 @@ export function DiscordApplicationFields({ status, onStatus }: { status?: Integr
     </div>
   </>;
 }
-/** The weather place in the settings: the switch, the search, the unit and the coordinates. The first-run setup has its own
- * card with the switch first (onboarding/Setup.tsx) and shares the search. */
-export function WeatherLocation() {
+/** The weather switch, the same in the settings and in the first-run setup (Nutzertest 1, ruling R45): "Wetter anzeigen"
+ * comes first, the place only once it is on, and a typed or chosen place never switches the weather on by itself. The
+ * profile keeps the weather off until there is a place (no weather at 0° N, 0° E; profile.ts, migration 2): switched on
+ * without one, `on` is only this switch's state and `state` says that it waits for a place. Off keeps the place for later;
+ * a profile with the weather on stays on. `coordinates`: the place can also be typed as coordinates (the settings). */
+export function useWeatherSwitch({ coordinates = false }: { coordinates?: boolean } = {}) {
   const { update } = useDeckActions();
-  const profile = useProfile();
-  const weather = profile.settings.weather;
-  function choose(place: Place) {
-    update(p => { p.settings.weather = {...p.settings.weather, enabled:true, name:place.name, latitude:place.latitude, longitude:place.longitude}; });
-  }
+  const weather = useProfile().settings.weather;
+  const [wanted, setWanted] = useState(weather.enabled);
+  const on = wanted || weather.enabled;
+  const hasPlace = placeChosen(weather);
+  return {
+    weather, on,
+    /** The place's name for the search field; empty for none, or for coordinates without a name ("Mein Standort"). */
+    placeName: hasPlace && weather.name !== "Mein Standort" ? weather.name : "",
+    state: !on
+      ? hasPlace ? t("Aus. Eingeschaltet zeigt EmberDeck das Wetter für {name}.", { name: t(weather.name) }) : t("Aus. Eingeschaltet wählst du einen Ort; das Wetter kommt dann von Open-Meteo.")
+      : weather.enabled ? t("An: Wetter für {name}.", { name: t(weather.name) })
+      : coordinates ? t("Noch ohne Ort: Wähle einen Ort oder trage Koordinaten ein, sonst bleibt das Wetter aus.")
+      : t("Noch ohne Ort: Wähle einen Ort, sonst bleibt das Wetter aus."),
+    toggle: (next: boolean) => {
+      setWanted(next);
+      update((p) => { p.settings.weather.enabled = next && placeChosen(p.settings.weather); });
+    },
+    /** A place chosen while the switch is on (the search is only there then). */
+    choose: (place: Place) => update((p) => {
+      p.settings.weather = { ...p.settings.weather, enabled: true, name: place.name, latitude: place.latitude, longitude: place.longitude };
+    }),
+    /** Coordinates typed while the switch is on: on as soon as they name a place. */
+    setCoordinate: (key: "latitude" | "longitude", value: number) => update((p) => {
+      p.settings.weather[key] = value;
+      p.settings.weather.enabled = placeChosen(p.settings.weather);
+    }),
+    setUnit: (unit: "celsius" | "fahrenheit") => update((p) => { p.settings.weather.unit = unit; }),
+  };
+}
+/** The weather in the settings: the switch first, then the search, the unit and the coordinates (useWeatherSwitch). */
+export function WeatherLocation() {
+  const weather = useWeatherSwitch({ coordinates: true });
+  const { latitude, longitude, unit } = weather.weather;
   return <section>
     <h3>{t("Dein Wetter")}</h3>
-    {/* Without a place the coordinates are 0/0 (a point in the Atlantic): the switch only works once one is chosen. */}
-    <Toggle label={t("Wetter abrufen")} checked={weather.enabled && placeChosen(weather)} disabled={!weather.enabled && !placeChosen(weather)}
-      detail={placeChosen(weather) ? undefined : t("Erst einen Ort suchen oder Koordinaten eintragen.")}
-      onChange={enabled => update(p => {p.settings.weather.enabled = enabled && placeChosen(p.settings.weather);})}/>
-    <PlaceSearch initial={weather.name === "Mein Standort" ? "" : weather.name} onChoose={choose} />
-    <ChoiceChips label={t("Einheit")} value={weather.unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
-      onChange={(unit) => update(p => {p.settings.weather.unit = unit;})} />
-    <details><summary>{t("Koordinaten")}</summary><div className="form-row">
-      {(["latitude","longitude"] as const).map(key => <label className="field" key={key}>{key === "latitude" ? t("Breitengrad") : t("Längengrad")}
-        <input type="number" step=".0001" value={weather[key]} onChange={e => update(p => {p.settings.weather[key] = Number(e.target.value);})}/></label>)}
-    </div></details><p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
+    <Toggle label={t("Wetter anzeigen")} detail={weather.state} checked={weather.on} onChange={weather.toggle} />
+    {weather.on && <>
+      <PlaceSearch initial={weather.placeName} onChoose={weather.choose} />
+      <ChoiceChips label={t("Einheit")} value={unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
+        onChange={weather.setUnit} />
+      <details><summary>{t("Koordinaten")}</summary><div className="form-row">
+        {(["latitude","longitude"] as const).map(key => <label className="field" key={key}>{key === "latitude" ? t("Breitengrad") : t("Längengrad")}
+          <input type="number" step=".0001" value={key === "latitude" ? latitude : longitude} onChange={e => weather.setCoordinate(key, Number(e.target.value))}/></label>)}
+      </div></details>
+      <p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
+    </>}
   </section>;
 }
 /** The place search: a field with suggestions from Open-Meteo (through the host, only after a short pause in typing),
