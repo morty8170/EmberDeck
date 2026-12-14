@@ -85,15 +85,14 @@ The phone and tablet pictures show the optional [phone and tablet display](phone
 demo values that open nothing. The phone and the tablet are the device centre's live preview of a paired demo device:
 the real phone page in the generic frame drawn for a paired device (no brand), not a photo of a real device. For these
 pictures the demo devices have **Launch programs**, so every card is live, the shortcut tiles too, and the demo Home
-page has the volume tile and the audio device in place of the media card and the shortcuts in place of the PC
-controls, so the phone shows its audio island in the strip above the cards (with a media card on the page the island
-stays hidden, as on the panel). A card that a right
-keeps from a device says where to allow it (see **Rights** below). The connection dot and **Unencrypted (Wi-Fi)**
-appear only on a real phone or tablet, not in the preview.
+page has the volume tile and the audio device in place of the media card and mute mic in place of the PC controls, so
+the phone shows its audio island in the strip above the cards (with a media card on the page the island stays hidden,
+as on the panel). A card that a right keeps from a device says where to allow it (see **Rights** below). The
+connection dot and **Unencrypted (Wi-Fi)** appear only on a real phone or tablet, not in the preview.
 
 | | |
 | --- | --- |
-| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, hardware and the shortcut tiles](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
+| ![The EmberDeck dashboard on a phone in portrait in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and the shortcut tiles in two columns](media/phone-portrait.webp) | ![The EmberDeck dashboard on a tablet in landscape in a generic tablet frame](media/tablet-landscape.webp) |
 | Phone, portrait (automatic layout like the PC; demo level **Launch programs**) | Tablet, landscape |
 | ![Device centre with three demo devices, the live preview of the chosen phone and its name, connection, level and settings](media/device-center.webp) | ![Device centre, Rights of the demo iPhone: Control chosen, Launch programs offered, Home Assistant scripts off, PC actions on with the note that the Wi-Fi connection is unencrypted; the preview's shortcut card says where to allow it](media/device-rights.webp) |
 | The device centre (**Phone & tablet** alone: the PC window) | **Rights** per device (demo state: **Control** with **PC actions**; the shortcut card in the preview says where to allow **Launch programs**) |

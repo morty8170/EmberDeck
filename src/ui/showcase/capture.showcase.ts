@@ -403,18 +403,16 @@ test("report", async () => {
 
 /** The device scenes: the Balanced page without its media card and without the PC-only controls card. With a media card
  *  on the page the device's audio island stays hidden (as on the panel); without it the island sits in the strip above
- *  the cards. The volume tile (with its bar) and the audio device take the media card's place; the shortcuts take the
- *  controls' place as well, so on a phone they get the full width (on a half-width phone card the tiles stack in one
- *  column and cut their labels, see the release report). Only the PC's demo page changes; a device follows it. */
+ *  the cards. The volume tile (with its bar) and the audio device take the media card's place, mute mic the controls'.
+ *  On a phone the shortcuts keep their half-width card (two columns of tiles there). Only the PC's demo page changes;
+ *  a device follows it automatically. */
 function deviceDashboard(p: Profile) {
   const page = p.layouts.standard[0];
   const media = page.widgets.find((w) => w.kind === "media"), controls = page.widgets.find((w) => w.kind === "controls");
-  const shortcuts = page.widgets.find((w) => w.kind === "shortcuts");
-  if (!media || !controls || !shortcuts) throw new Error("The Balanced demo page has changed: media, controls or shortcuts card missing.");
+  if (!media || !controls) throw new Error("The Balanced demo page has changed: media or controls card missing.");
   page.widgets.push({ id: "demo-audiodevices", kind: "audiodevices", x: media.x + 3, y: media.y, w: 3, h: media.h, config: {} });
   Object.assign(media, { kind: "volume", w: 3, config: {} });
-  page.widgets = page.widgets.filter((w) => w !== controls);
-  Object.assign(shortcuts, { x: controls.x, w: controls.w + shortcuts.w });
+  Object.assign(controls, { kind: "micmute", config: {} });
 }
 
 // Phone and tablet (optional "Handy & Tablet"): the settings area with the pairing, the device centre and the phone page
