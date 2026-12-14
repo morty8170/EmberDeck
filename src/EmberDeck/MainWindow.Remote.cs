@@ -101,7 +101,8 @@ public partial class MainWindow
 
     /// <summary>What the remote command table needs from this window: the state for "init", the session's picture path,
     /// the leases of a device, each held as <c>Holders.Remote(session)</c> (the panel's commands keep theirs), and for the
-    /// tier "Starten" the session lock, the game start that never asks on the PC and the notice after a start.</summary>
+    /// tier "Starten" the session lock, the game start that never asks on the PC and the notice after a start; for the PC
+    /// actions where the session is and their notice.</summary>
     private RemoteHostHooks RemoteHooks() => new()
     {
         Snapshot = () => _publisher.Snapshot,
@@ -111,6 +112,7 @@ public partial class MainWindow
         Ping = SetPing,
         Watch = WatchEntities,
         SessionLocked = () => _sessionLock.IsLocked,
+        Session = () => _sessionLock.Presence,
         LaunchGame = async id => await _games.LaunchAsync(id, RemoteRefused.PcOnly),
         Launched = NoticeLaunch,
         PcAction = NoticePcAction,

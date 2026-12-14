@@ -23,7 +23,7 @@ import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
 import { formLabel } from "./labels";
 import { HiddenWidgets } from "./HiddenWidgets";
 import { openPairing } from "./openDeviceCenter";
-import { connectionLabel, LaunchWarning } from "./UsbSection";
+import { connectionLabel, LaunchWarning, WifiWarning } from "./UsbSection";
 import type { DeviceEditor } from "./useDeviceLayoutEditor";
 
 const tierDetails: Record<RemoteTierName, string> = {
@@ -232,6 +232,8 @@ export function DevicePanel({ device, status, take, edit, editor }: {
           ? t("Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren vom Gerät aus – jeweils mit Rückfrage am Gerät (außer „Bildschirme aus“). Am PC erscheint eine Mitteilung.")
           : t("Braucht mindestens „Bedienen“.")}
         onChange={(pcActions) => void setDevice({ pcActions })} />
+      {/* The same Wi-Fi note as for "Programme starten" (shown above already with that level). */}
+      {control && device.pcActions && device.tier !== "launch" && <WifiWarning />}
     </Section>
 
     <Section title={t("Datenbereiche")} anchor={anchors.scopes}>

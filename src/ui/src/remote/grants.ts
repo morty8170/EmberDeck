@@ -13,7 +13,8 @@ import type { LinkState } from "./remoteLink";
 import { remoteKinds, rightFor, supportOf, widgetAvailability } from "./remoteSupport";
 import { scopeNames, type Scope } from "./scopes";
 
-/** The tiers as the device centre names them (DevicePanel.tsx, RemoteSettings.tsx). */
+/** The tiers as the device centre names them (DevicePanel.tsx; RemoteSettings.tsx keeps its own copy of the same words
+ * so the settings do not load this file). */
 export const tierLabels: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
 
 /** The data areas as the device centre names them, in its order. */

@@ -169,6 +169,17 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         var read = Assert.Single(new RemoteDeviceStore(File_).All);
         Assert.False(read.PcActions);
         Assert.False(read.HaScripts);
+        // Review I-2: an entry with "Nur ansehen" and both grants true (an older store) loads with both off.
+        var viewOnly = """{"version":1,"devices":[{"id":"dev-ok-AAAAAAAAAAAAAAAAA","name":"Tablet","form":"tablet","tier":"view","scopes":63,"pcActions":true,"haScripts":true,"key":"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"}]}""";
+        File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(viewOnly), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
+        var again = new RemoteDeviceStore(File_);
+        var view = Assert.Single(again.All);
+        Assert.False(view.PcActions);
+        Assert.False(view.HaScripts);
+        // A write under "Nur ansehen" keeps them off as well, whatever the record says.
+        Assert.True(again.Update(view with { PcActions = true, HaScripts = true }));
+        Assert.False(Assert.Single(new RemoteDeviceStore(File_).All).PcActions);
+        Assert.False(again.Find(view.Id)!.HaScripts);
     }
 
     [Fact]

@@ -19,7 +19,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   (scripts and scenes only with **Home Assistant scripts**, *Home-Assistant-Skripte*). **PC actions** (*PC-Aktionen*),
   a switch of its own per device (off by default, from **Control** on), lets the device use the **PC actions** widget
   (lock, displays off, sleep, hibernate, sign out, restart, shut down) with the same confirmations as on the panel and a
-  notice on the PC naming the device. The power plan, brightness, OLED protection, do not disturb and thermostats are
+  notice on the PC naming the device, never more than Windows itself offers: also while Windows is locked, except sign
+  out, and only lock and displays off while someone else may be using the PC. Turning off **Control** turns both own
+  switches off for good. The power plan, brightness, OLED protection, do not disturb and thermostats are
   never operated from a device. Data areas per device: calendar, notes, photos, notifications and the Discord voice
   channel are off by default. A widget or button that a right or data area keeps from a device says **Not shared with
   this device** (*Für dieses Gerät nicht freigegeben*) and where to allow it ("… on the PC under Devices & layouts →

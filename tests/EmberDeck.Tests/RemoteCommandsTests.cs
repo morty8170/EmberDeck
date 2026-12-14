@@ -99,6 +99,8 @@ public sealed class RemoteCommandsTests
         /// comes first).</summary>
         public readonly List<string> PcNotices = [];
         public bool Locked;
+        /// <summary>Where the Windows session is, for the PC actions.</summary>
+        public SessionPresence Presence = SessionPresence.Unlocked;
         /// <summary>Game ids the quiet start refuses as the PC would ask first (an imported entry).</summary>
         public readonly HashSet<string> AskingGames = [];
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
@@ -126,6 +128,7 @@ public sealed class RemoteCommandsTests
             Watch = (holder, entities) => Leases.Add($"watch {holder} {string.Join(",", entities.Order(StringComparer.Ordinal))}"),
             Version = "9.9.9",
             SessionLocked = () => Locked,
+            Session = () => Presence,
             LaunchGame = id => { if (AskingGames.Contains(id)) throw RemoteRefused.PcOnly(); Games.Add(id); return Task.FromResult<string?>("Lantern Woods"); },
             Launched = (caller, method, label) => Notices.Add($"{caller.Device.Name}|{method}|{label}"),
             PcAction = (caller, action) => PcNotices.Add($"{caller.Device.Name}|{action}|{Calls.Count(c => c.Name == "power.action")}"),
@@ -518,10 +521,10 @@ public sealed class RemoteCommandsTests
     [Fact]
     public async Task Pc_actions_run_exactly_the_widgets_actions_with_the_grant()
     {
-        // With the grant and at least "Bedienen": every action of the PC actions widget, over Wi-Fi too and also while
-        // Windows is locked (no lock rule as for starts); the host gets exactly the action, built anew, and the notice
-        // "ausgelöst von …" goes out before the action runs.
-        var host = new Host { Locked = true };
+        // With the grant and at least "Bedienen", at an unlocked screen: every action of the PC actions widget, over
+        // Wi-Fi too; the host gets exactly the action, built anew, and the notice "ausgelöst von …" goes out before the
+        // action runs. (Locked or away: Pc_actions_follow_what_windows_offers_where_the_session_is.)
+        var host = new Host();
         var table = host.Table();
         var wifi = new Caller(RemoteTier.Control, pcActions: true);
         foreach (var action in PowerService.Actions)
@@ -536,6 +539,68 @@ public sealed class RemoteCommandsTests
             await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(wifi, "power.action", A(args)));
         Assert.Equal(before, host.Calls.Count);
         Assert.Equal(PowerService.Actions.Length + 1, host.PcNotices.Count);
+    }
+
+    [Theory]
+    // Unlocked at the screen: everything.
+    [InlineData(SessionPresence.Unlocked, "lock", true)]
+    [InlineData(SessionPresence.Unlocked, "displayoff", true)]
+    [InlineData(SessionPresence.Unlocked, "sleep", true)]
+    [InlineData(SessionPresence.Unlocked, "hibernate", true)]
+    [InlineData(SessionPresence.Unlocked, "restart", true)]
+    [InlineData(SessionPresence.Unlocked, "shutdown", true)]
+    [InlineData(SessionPresence.Unlocked, "logoff", true)]
+    // This session's lock screen: what its power button offers, never signing out.
+    [InlineData(SessionPresence.LockedHere, "lock", true)]
+    [InlineData(SessionPresence.LockedHere, "displayoff", true)]
+    [InlineData(SessionPresence.LockedHere, "sleep", true)]
+    [InlineData(SessionPresence.LockedHere, "hibernate", true)]
+    [InlineData(SessionPresence.LockedHere, "restart", true)]
+    [InlineData(SessionPresence.LockedHere, "shutdown", true)]
+    [InlineData(SessionPresence.LockedHere, "logoff", false)]
+    // Away (fast user switching, disconnected) or unreadable: someone else may be at the PC; only lock and displays off.
+    [InlineData(SessionPresence.Away, "lock", true)]
+    [InlineData(SessionPresence.Away, "displayoff", true)]
+    [InlineData(SessionPresence.Away, "sleep", false)]
+    [InlineData(SessionPresence.Away, "hibernate", false)]
+    [InlineData(SessionPresence.Away, "restart", false)]
+    [InlineData(SessionPresence.Away, "shutdown", false)]
+    [InlineData(SessionPresence.Away, "logoff", false)]
+    public async Task Pc_actions_follow_what_windows_offers_where_the_session_is(SessionPresence presence, string action, bool runs)
+    {
+        var host = new Host { Presence = presence };
+        var table = host.Table();
+        var caller = new Caller(RemoteTier.Control, pcActions: true);
+        if (runs)
+        {
+            await table.RunAsync(caller, "power.action", A($$"""{"action":"{{action}}"}"""));
+            Assert.Equal($$"""{"action":"{{action}}"}""", host.Only("power.action").Args.ToJsonString());
+            Assert.Equal([$"Testgerät|{action}|0"], host.PcNotices);
+        }
+        else
+        {
+            // "Der PC ist gesperrt.", before any notice and without the host's action.
+            Assert.Equal(LockedText, (await Refused(table, caller, "power.action", $$"""{"action":"{{action}}"}""")).Message);
+            Assert.Empty(host.Calls);
+            Assert.Empty(host.PcNotices);
+        }
+    }
+
+    [Fact]
+    public async Task Pc_actions_without_the_session_hook_count_as_away()
+    {
+        // A table built without the session's presence: only locking and switching the displays off (fail-closed).
+        var host = new Host();
+        var table = RemoteCommandTable.Build(host.Commands(), () => host.Profile, new RemoteHostHooks
+        {
+            Snapshot = () => [], ImageBase = _ => "/m/CAP", Demand = (_, _, _) => { }, Spectrum = (_, _) => { }, Ping = (_, _) => { }, Watch = (_, _) => { },
+        });
+        var caller = new Caller(RemoteTier.Control, pcActions: true);
+        foreach (var action in new[] { "sleep", "hibernate", "restart", "shutdown", "logoff" })
+            Assert.Equal(LockedText, (await Refused(table, caller, "power.action", $$"""{"action":"{{action}}"}""")).Message);
+        await table.RunAsync(caller, "power.action", A("""{"action":"lock"}"""));
+        await table.RunAsync(caller, "power.action", A("""{"action":"displayoff"}"""));
+        Assert.Equal(["lock", "displayoff"], host.Calls.Select(c => c.Args["action"]!.GetValue<string>()));
     }
 
     [Fact]

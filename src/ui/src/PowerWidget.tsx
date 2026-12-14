@@ -63,7 +63,10 @@ export function usePowerTiles() {
     const role = hostRole();
     if (role === "preview") return;
     void Promise.resolve(run("power.action", { action })).then((done) => {
-      if (role === "remote" && done) toast(t("„{action}“ am PC ausgelöst.", { action: powerActions[action].title }));
+      if (role !== "remote") return;
+      // Windows refused it (hibernate switched off, for example): the device says so instead of nothing.
+      if (done === true) toast(t("„{action}“ am PC ausgelöst.", { action: powerActions[action].title }));
+      else if (done === false) toast(t("Aktion fehlgeschlagen."));
     });
   };
   const start = (action: PowerAction) => powerActions[action].confirm ? setAsk(action) : send(action);

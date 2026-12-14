@@ -212,9 +212,14 @@ EmberDeck hält das bewusst klein.
   Hinweis **Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.**
 - **PC-Aktionen** (eigener Schalter unter **Rechte**, standardmäßig aus, wirkt ab **Bedienen**): Das Gerät darf dann das
   Widget **PC-Aktionen** wie am Panel benutzen: Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu
-  starten und Herunterfahren – auch über WLAN und auch bei gesperrtem Windows. Jede Aktion außer **Bildschirme aus**
-  fragt vorher am Gerät nach, genau wie am Panel, und eine Windows-Mitteilung am PC nennt das Gerät (zum Beispiel
-  „„Neu starten“ – ausgelöst von „iPhone“.“). Ohne den Schalter sagt das Widget, wo man ihn einschaltet.
+  starten und Herunterfahren – auch über WLAN. Nie mehr, als Windows selbst anbietet: Bei gesperrtem Windows alles außer
+  **Abmelden** (der Sperrbildschirm bietet kein Abmelden); ist deine Sitzung nicht am Bildschirm (jemand anderes per
+  schnellem Benutzerwechsel angemeldet, eine getrennte Remotesitzung) oder ihr Zustand nicht lesbar, nur **Sperren** und
+  **Bildschirme aus**. Alles andere sagt **Der PC ist gesperrt.** Jede Aktion außer **Bildschirme aus** fragt vorher am
+  Gerät nach, genau wie am Panel, und eine Windows-Mitteilung am PC nennt das Gerät (zum Beispiel „„Neu starten“ –
+  ausgelöst von „iPhone“.“); bei gesperrtem PC oder nach einem Neustart sieht diese Mitteilung niemand. Ohne den
+  Schalter sagt das Widget, wo man ihn einschaltet. Zurück auf **Nur ansehen** schaltet ihn (und
+  **Home-Assistant-Skripte**) aus; er bleibt aus, wenn du danach wieder **Bedienen** wählst.
 - **Nie vom Handy:** Einstellungen, Zugangsdaten, Freigaben der KI-Agenten, Updates, Dateien, Fenster und die übrige
   Steuerung des PCs selbst: Energiesparplan, Monitorhelligkeit, OLED-Schutz und Nicht stören.
 - **Home Assistant vom Handy:** nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer.

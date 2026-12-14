@@ -150,7 +150,8 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   an; Stummschalten und die anderen Knöpfe gehen nur am PC.
 - **Die eigenen Rechte des Geräts:** Beim Verbinden erfährt ein Gerät seinen am PC gespeicherten Namen und was es darf
   (Stufe, Datenbereiche, **Home-Assistant-Skripte**, **PC-Aktionen**), damit es sie im Geräte-Blatt zeigen und sagen
-  kann, wo am PC etwas Abgelehntes freigegeben wird. Nichts über andere Geräte.
+  kann, wo am PC etwas Abgelehntes freigegeben wird. Nichts über andere Geräte. Im WLAN ist der Name wie alles dort
+  mitlesbar; ein Gerätename ohne deinen echten Namen ist deshalb sinnvoll.
 - **Was wo liegt:** die Servereinstellungen in `remote.json` und die gekoppelten Geräte in `remote-devices.bin` (Windows
   DPAPI, siehe Tabelle oben); beides nur in deinem Datenordner. Layouts je Gerät (ausgeblendete Widgets, Anordnung,
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem

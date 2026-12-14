@@ -824,6 +824,33 @@ public sealed class RemoteControllerTests : IDisposable
     }
 
     [Fact]
+    public void Nur_ansehen_switches_the_own_grants_off_for_good()
+    {
+        // Review I-2: "Bedienen" with PC actions and Home Assistant scripts, then "Nur ansehen": both off in the store (as
+        // every surface shows them), the session closed; back to "Bedienen" they stay off until they are chosen again.
+        var controller = Controller();
+        var device = Pair("dev-AAAAAAAAAAAAAAAAAAAA");
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.Control, null, true, false, null, PcActions: true));
+        Assert.True(_devices.Find(device.Id)!.PcActions);
+        Assert.True(_devices.Find(device.Id)!.HaScripts);
+        var session = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.View, null, null, false, null));
+        Assert.True(session.IsClosed);
+        Assert.False(_devices.Find(device.Id)!.PcActions);
+        Assert.False(_devices.Find(device.Id)!.HaScripts);
+        Assert.False(controller.Status().Devices.Single().PcActions);
+        var again = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.Control, null, null, false, null));
+        Assert.True(again.IsClosed);
+        Assert.False(_devices.Find(device.Id)!.PcActions);
+        Assert.False(_devices.Find(device.Id)!.HaScripts);
+        // Asked for under "Nur ansehen" (an old interface, a hand-made request): stored off all the same.
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.View, null, true, false, null, PcActions: true));
+        Assert.False(_devices.Find(device.Id)!.PcActions);
+        Assert.False(_devices.Find(device.Id)!.HaScripts);
+    }
+
+    [Fact]
     public void Device_changes_are_read_strictly()
     {
         static JsonNode Args(string json) => JsonNode.Parse(json)!;

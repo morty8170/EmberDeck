@@ -760,19 +760,22 @@ public sealed class RemoteController : IDisposable
     /// Home Assistant scripts, PC actions or name change, they are closed at once (they hold no lease any more and run no
     /// further command) and the device signs in again with the stored record within about a second (its ready frame
     /// names the new rights, so its refusals point the right way, R43); a new layout alone reaches them directly
-    /// (RemoteHub.Reassign).
+    /// (RemoteHub.Reassign). The grants of their own (Home Assistant scripts, PC actions) need "Bedienen": back to
+    /// "Nur ansehen" they are switched off for good, so a later "Bedienen" never brings them back without a new choice.
     /// </summary>
     public void SetDevice(RemoteDeviceChange change)
     {
         ArgumentNullException.ThrowIfNull(change);
         var old = _devices.Find(change.Id) ?? throw NotPaired();
+        var tier = change.Tier ?? old.Tier;
+        var grants = RemoteDeviceStore.GrantsApply(tier);
         var next = old with
         {
             Name = change.Name ?? old.Name,
-            Tier = change.Tier ?? old.Tier,
+            Tier = tier,
             Scopes = change.Scopes ?? old.Scopes,
-            HaScripts = change.HaScripts ?? old.HaScripts,
-            PcActions = change.PcActions ?? old.PcActions,
+            HaScripts = grants && (change.HaScripts ?? old.HaScripts),
+            PcActions = grants && (change.PcActions ?? old.PcActions),
             LayoutId = change.LayoutGiven ? change.LayoutId : old.LayoutId,
         };
         if (!_devices.Update(next)) throw NotPaired();

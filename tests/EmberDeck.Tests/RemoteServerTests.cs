@@ -906,10 +906,11 @@ public sealed class RemoteServerTests : IAsyncDisposable
     public async Task A_changed_pc_actions_grant_closes_without_using_the_old_one()
     {
         // "PC-Aktionen" (R42) counts like every other right: the next command closes the session, the sign-in after it
-        // names the new grant.
+        // names the new grant. "Bedienen" first: the grant counts only from there on (stored off under "Nur ansehen").
+        Assert.True(_devices.Update(Device(RemoteTier.Control)));
         var server = await Start();
         var signedIn = await SignIn(server);
-        Assert.True(_devices.Update(Device() with { PcActions = true }));
+        Assert.True(_devices.Update(Device(RemoteTier.Control) with { PcActions = true }));
         await signedIn.Command("c1", "media.apps");
         Assert.Empty(await signedIn.Client.UntilClosed());
         Assert.Equal(WebSocketCloseStatus.NormalClosure, signedIn.Client.CloseStatus);

@@ -217,9 +217,14 @@ EmberDeck keeps this deliberately small.
   your own home network.** (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.**).
 - **PC actions** (**PC-Aktionen**, a switch of its own under **Rights**, off by default, takes effect from **Control**
   on): the device may then use the **PC actions** widget like the panel: lock, displays off, sleep, hibernate, sign out,
-  restart and shut down – over Wi-Fi too and also while Windows is locked. Every action except **Displays off** asks
+  restart and shut down – over Wi-Fi too. Never more than Windows itself offers: while your Windows is locked, everything
+  but **Sign out** (the lock screen has no sign-out); while your session is not at the screen (someone else signed in
+  with fast user switching, a disconnected remote session) or its state cannot be read, only **Lock** and **Displays
+  off**. Anything else says **The PC is locked.** (**Der PC ist gesperrt.**). Every action except **Displays off** asks
   first on the device, exactly as on the panel, and a Windows notification on the PC names the device (for example
-  "“Restart” – triggered from “iPhone”."). Without the switch the widget says where to turn it on.
+  "“Restart” – triggered from “iPhone”."); while the PC is locked or after it restarts, nobody sees that notice.
+  Without the switch the widget says where to turn it on. Going back to **View only** turns it (and **Home Assistant
+  scripts**) off; it stays off when you choose **Control** again.
 - **Never from a phone:** settings, credentials, AI agent approvals, updates, files, windows, and the rest of the PC's
   own controls: the power plan, monitor brightness, OLED protection and do not disturb.
 - **Home Assistant from a phone:** only lights, switches, input switches, fans, covers and media players. Scripts and

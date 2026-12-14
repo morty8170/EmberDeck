@@ -87,13 +87,16 @@ describe("PC actions on a device", () => {
     expect(sentActions()).toEqual([{ action: "restart" }, { action: "displayoff" }]);
   });
 
-  it("asks first for a single tile too (hibernate)", async () => {
+  it("asks first for a single tile too (hibernate), and says when Windows refused it", async () => {
+    // Windows answers false (hibernate switched off): the device says so instead of nothing (review M1).
+    fakeDeck.actions.run.mockImplementation(async (method: string) => method === "power.action" ? false : undefined);
     await onDevice({}, power({ powerAction: "hibernate" }));
     await click(tile("hibernate"));
     expect(dialogTitle()).toBe("Ruhezustand?");
     await arm();
     await click(confirmButton("Ruhezustand"));
     expect(sentActions()).toEqual([{ action: "hibernate" }]);
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Aktion fehlgeschlagen.");
   });
 
   it("never sends from the device centre's preview", async () => {

@@ -48,6 +48,10 @@ public sealed class RemoteHostHooks
     /// <summary>The Windows session is locked or not at this screen right now (SessionLock): a device starts nothing then.
     /// Without it every start counts as locked.</summary>
     public Func<bool> SessionLocked { get; init; } = () => true;
+    /// <summary>Where the Windows session is (SessionLock.Presence), for the PC actions: Windows offers no sign-out on its
+    /// lock screen, and while the session is not at this screen someone else may be using the PC. Without it every PC
+    /// action but locking and switching the displays off is refused (fail-closed).</summary>
+    public Func<SessionPresence> Session { get; init; } = () => SessionPresence.Away;
     /// <summary>Starts a game of the library without any question on the PC (GameService.LaunchAsync) and answers its title;
     /// a game that would ask first (from an imported profile, a guessed start file) is refused with
     /// <see cref="RemoteRefused.PcOnly"/>. Null: no game starts from a device.</summary>
@@ -178,8 +182,8 @@ public sealed partial class RemoteCommandTable
         ["sleep.extend"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.extend", new() { ["minutes"] = Arg.Number(c.Args, "minutes", 0) })),
         ["sleep.cancel"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.cancel", [])),
         // The PC actions widget's actions, only with the device's own grant "PC-Aktionen" (R42, off by default; it lifts
-        // ruling R40 for this grant only): over Wi-Fi too and also while Windows is locked (locking, screens off and the
-        // rest need nobody at the PC); the widget asks first on the device as on the panel, a notice names the device.
+        // ruling R40 for this grant only): over Wi-Fi too; while Windows is locked or away only what Windows itself offers
+        // there (PcActionAllowed); the widget asks first on the device as on the panel, a notice names the device.
         ["power.action"] = Control(RemoteScopes.None, (t, c) => t.RunPcAction(c)),
         // Not "discord.action": the host's mute and deafen switch over, so a device could turn the PC's microphone on.
         // ---- Launch ("Starten"): granted per device; over USB and Wi-Fi (R44), not while Windows is locked (RunAsync) ----
@@ -530,15 +534,29 @@ public sealed partial class RemoteCommandTable
     };
 
     /// <summary>"PC-Aktionen" (R42): one action of the PC actions widget, only with the device's own grant (the tier
-    /// "Bedienen" is checked already). The host's own "power.action" runs exactly that action, built anew; the notice on
-    /// the PC goes out first (the PC may be gone right after).</summary>
+    /// "Bedienen" is checked already) and never more than Windows itself offers where the session is
+    /// (<see cref="PcActionAllowed"/>, else "Der PC ist gesperrt."). The host's own "power.action" runs exactly that
+    /// action, built anew; the notice on the PC goes out first (the PC may be gone right after).</summary>
     private async Task<JsonNode?> RunPcAction(Call c)
     {
         if (!c.Caller.Device.PcActions) throw RemoteRefused.NotGranted();
         var action = Choice(c.Args, "action", PcActions);
+        if (!PcActionAllowed(action, _hooks.Session())) throw RemoteRefused.Locked();
         _hooks.PcAction?.Invoke(c.Caller, action);
         return await Host("power.action", new() { ["action"] = action });
     }
+
+    /// <summary>Whether a PC action may run where the Windows session is. Locking and switching the displays off always.
+    /// Signing out only at an unlocked screen: Windows' lock screen offers no sign-out (it would end every program of the
+    /// locked session). Sleep, hibernate, restart and shut down also at the lock screen of this session (its power button
+    /// offers them), but not while the session is away or unreadable: someone else may be working at the PC, and these
+    /// would skip the warning Windows gives that person.</summary>
+    internal static bool PcActionAllowed(string action, SessionPresence presence) => action switch
+    {
+        "lock" or "displayoff" => true,
+        "logoff" => presence == SessionPresence.Unlocked,
+        _ => presence != SessionPresence.Away,
+    };
 
     /* ---------------- launch ---------------- */
 

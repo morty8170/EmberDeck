@@ -10,9 +10,14 @@ import { t } from "../i18n";
 export const connectionLabel = (device: RemoteDeviceInfo) =>
   !device.connected ? null : device.secure ? t("per USB") : t("WLAN (unverschlüsselt)");
 
-/** Shown while "Programme starten" is on: over Wi-Fi the page and its commands travel unencrypted. */
-export function LaunchWarning({ tier }: { tier: RemoteTierName }) {
-  if (tier !== "launch") return null;
+/** Over Wi-Fi the page and its commands travel unencrypted: shown beside every right that acts on the PC while it is on
+ * ("Programme starten", "PC-Aktionen"; threat model T31). */
+export function WifiWarning() {
   return <p className="info-box warn" role="note"><TriangleAlert size={16} aria-hidden="true" />
     <span>{t("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.")}</span></p>;
+}
+
+/** Shown while "Programme starten" is on. */
+export function LaunchWarning({ tier }: { tier: RemoteTierName }) {
+  return tier === "launch" ? <WifiWarning /> : null;
 }

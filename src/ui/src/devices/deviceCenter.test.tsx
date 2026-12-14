@@ -72,7 +72,9 @@ function host(initial: RemoteStatus) {
     if (method === "remote.status") return status;
     if (method === "remote.device.set") {
       if (hostMode.refuse) return undefined;
-      const apply = () => { status = { ...status, devices: status.devices.map((d) => d.id === a.id ? { ...d, ...a } as RemoteDeviceInfo : d) }; return status; };
+      // As the host: the grants of their own are stored off under "Nur ansehen" (RemoteController.SetDevice).
+      const merged = (d: RemoteDeviceInfo) => { const next = { ...d, ...a } as RemoteDeviceInfo; return next.tier === "view" ? { ...next, haScripts: false, pcActions: false } : next; };
+      const apply = () => { status = { ...status, devices: status.devices.map((d) => d.id === a.id ? merged(d) : d) }; return status; };
       if (hostMode.hold) return new Promise((resolve) => held.push(() => resolve(apply())));
       return apply();
     }
@@ -248,10 +250,15 @@ describe("device center", () => {
     expect(calls("profile.save")).toEqual([]);
     expect(pcActions().checked).toBe(true);
     expect(lastPreview().rights).toEqual({ name: "Testgerät", tier: "control", haScripts: false, pcActions: true });
-    // Back to "Nur ansehen": shown off (the host refuses it then), the stored grant stays for later.
+    // On: the same Wi-Fi note as for "Programme starten" (review M3).
+    expect(rights.textContent).toContain("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.");
+    // Back to "Nur ansehen": off (the host stores it off then, review I-2), and "Bedienen" again does not bring it back.
     await click(getByRole("radio", /^Nur ansehen/, rights));
     expect(pcActions().checked).toBe(false);
     expect(pcActions().disabled).toBe(true);
+    expect(rights.textContent).not.toContain("Im WLAN ist die Verbindung unverschlüsselt.");
+    await click(getByRole("radio", /^Bedienen/, rights));
+    expect(pcActions().checked).toBe(false);
   });
 
   it("reaches “Rechte” and “Datenbereiche” from the top of the panel (R43)", async () => {
@@ -268,6 +275,14 @@ describe("device center", () => {
     const focused = vi.spyOn(HTMLElement.prototype, "focus");
     await click(getByRole("button", "Datenbereiche", jump));
     expect((focused.mock.contexts.at(-1) as HTMLElement | undefined)?.textContent).toBe("Datenbereiche");
+  });
+
+  it("says in the list of widgets why one stays on the PC (review M6)", async () => {
+    const profile = profileWith();
+    profile.layouts.standard[0].widgets.push({ ...newWidget("oled", 8, 0), id: "w-oled" });
+    const shown = await renderCenter(statusOf([device()]), profile);
+    const list = shown.querySelector<HTMLElement>(".device-hidden-list")!;
+    expect(list.textContent).toContain("Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
   });
 
   it("keeps the chosen device when another one connects, and the remove question stays with its device", async () => {

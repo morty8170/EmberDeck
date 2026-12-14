@@ -6,6 +6,7 @@ import { useId } from "react";
 import { Toggle } from "../dialogs/controls";
 import { t } from "../i18n";
 import { widgetCatalog } from "../profile";
+import { pcOnlyReasons } from "../remote/grants";
 import { widgetAvailability } from "../remote/remoteSupport";
 import type { Scope } from "../remote/scopes";
 import type { Page, Widget } from "../types";
@@ -13,10 +14,15 @@ import type { Page, Widget } from "../types";
 /** What the person calls a widget: its own title, else the name of its kind. */
 export const widgetName = (widget: Widget) => widget.config.title?.trim() || t(widgetCatalog[widget.kind]?.name ?? widget.kind);
 
-/** Why a widget shows a calm surface on this device instead of itself (remote/remoteSupport.ts), or nothing. */
+/** Why a widget shows a calm surface on this device instead of itself (remote/remoteSupport.ts), or nothing; a widget
+ * that stays on the PC by design with the same short reason the device shows (remote/grants.ts). */
 function availabilityNote(widget: Widget, scopes: readonly Scope[], launch: boolean, pcActions: boolean) {
   const shown = widgetAvailability(widget, scopes, launch, pcActions);
-  return shown === "pc-only" ? t("Auf dem PC verfügbar") : shown === "not-shared" ? t("Für dieses Gerät nicht freigegeben") : undefined;
+  if (shown === "pc-only") {
+    const reason = pcOnlyReasons[widget.kind];
+    return reason ? t("{reason}. {detail}", { reason: t("Auf dem PC verfügbar"), detail: t(reason) }) : t("Auf dem PC verfügbar");
+  }
+  return shown === "not-shared" ? t("Für dieses Gerät nicht freigegeben") : undefined;
 }
 
 export function HiddenWidgets({ pages, hidden, scopes, launch = false, pcActions = false, onToggle }: {

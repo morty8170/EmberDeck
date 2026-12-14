@@ -143,7 +143,8 @@ for connections from your own home network. It is described in [Phone and tablet
   and its other buttons work only on the PC.
 - **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
   do (level, data areas, **Home Assistant scripts**, **PC actions**), so it can show them in its sheet and say where
-  on the PC something refused is allowed. Nothing about other devices.
+  on the PC something refused is allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything
+  else there, so a device name without your real name is a good idea.
 - **What is stored where:** the server's settings in `remote.json` and the paired devices in `remote-devices.bin`
   (Windows DPAPI, see the table above); both are only in your data folder. Layouts per device (hidden widgets,
   arrangement, own pages, text size and standby settings; no secrets) are part of `profile.json` and may appear in a
