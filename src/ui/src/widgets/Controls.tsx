@@ -88,7 +88,7 @@ function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
   const open = device ? () => setSheet(true) : onOpen;
   const Icon = muted ? VolumeX : Volume2;
   return <div className="deck-tile solo volume-tile" data-readonly={!mayControl || undefined}>
-    <button className="volume-tile-open" disabled={!open} onClick={() => open?.()}
+    <button className="volume-tile-open" disabled={!open} onClick={() => open?.()} title={open ? t("Mixer öffnen") : undefined}
       aria-label={t("Lautstärke {state}, Mixer öffnen", { state: mayControl ? state : `${state} · ${t("Nur ansehen")}` })}>
       <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
       <span className="deck-tile-text"><strong>{t("Lautstärke")}</strong>

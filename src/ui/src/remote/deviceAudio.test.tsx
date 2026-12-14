@@ -14,7 +14,7 @@ import { setTransport } from "../transport";
 import type { Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { controlHint } from "./deviceControl";
-import type { LinkState, RemoteLink } from "./remoteLink";
+import { createPreviewLink, type LinkState, type RemoteLink } from "./remoteLink";
 import { RemoteLinkContext } from "./useLink";
 
 const OUT = "hOUTPUT000000000a", MIC = "hMICROPHONE00000b";
@@ -117,6 +117,83 @@ describe("the mixer card", () => {
     await act(async () => { fader.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientY: 10, pointerId: 2 })); });
     expect(calls()).toEqual([]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the sideways bar and scrolling (review U3, I2)", () => {
+  /** A bar of the sheet whose track spans x 100-300. */
+  const bar = (name: string) => {
+    const slider = getByRole("slider", name, sheet()!);
+    slider.querySelector<HTMLElement>(".volume-slider-track")!.getBoundingClientRect = () =>
+      ({ left: 100, width: 200, right: 300, top: 0, bottom: 6, height: 6, x: 100, y: 0, toJSON: () => ({}) });
+    return slider;
+  };
+  const pointer = (target: Element, type: string, x: number, y: number) =>
+    act(async () => { target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7 })); });
+  const openSheet = async (tier: RemoteTierName) => {
+    onDevice("remote");
+    await show("mixer", tier);
+    await click(getByRole("button", /weitere im Mixer öffnen$/));
+  };
+
+  it("a scroll that starts on a bar changes nothing (the browser takes it over: pointercancel)", async () => {
+    await openSheet("control");
+    const spotify = bar("Spotify Lautstärke");
+    await pointer(spotify, "pointerdown", 290, 10);
+    await pointer(spotify, "pointercancel", 290, 10);
+    await pointer(spotify, "pointerdown", 290, 10);
+    await pointer(spotify, "pointermove", 292, 40);
+    await pointer(spotify, "pointercancel", 292, 40);
+    expect(calls()).toEqual([]);
+    expect(spotify.getAttribute("aria-valuenow")).toBe("60");
+  });
+
+  it("a sideways drag follows the finger once it is clearly sideways; a tap sets the level when the finger lifts", async () => {
+    await openSheet("control");
+    const spotify = bar("Spotify Lautstärke");
+    await pointer(spotify, "pointerdown", 220, 10);
+    // A few pixels are no drag yet.
+    await pointer(spotify, "pointermove", 223, 11);
+    expect(calls()).toEqual([]);
+    await pointer(spotify, "pointermove", 260, 12);
+    expect(calls()).toEqual([{ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.8 }]);
+    await pointer(spotify, "pointerup", 260, 12);
+    expect(calls()).toHaveLength(1);
+    // A tap: nothing on the way down, the level once on the way up.
+    await pointer(spotify, "pointerdown", 150, 10);
+    expect(calls()).toHaveLength(1);
+    await pointer(spotify, "pointerup", 150, 10);
+    expect(calls().at(-1)).toEqual({ deviceId: OUT, sessionId: "hSESSIONMUSIK0002", volume: 0.25 });
+  });
+
+  it("with “Nur ansehen” a scroll over a bar says nothing; only a tap or a sideways drag gets the hint", async () => {
+    await openSheet("view");
+    const spotify = bar("Spotify Lautstärke");
+    await pointer(spotify, "pointerdown", 290, 10);
+    await pointer(spotify, "pointermove", 291, 40);
+    await pointer(spotify, "pointercancel", 291, 40);
+    expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
+    await pointer(spotify, "pointerdown", 150, 10);
+    await pointer(spotify, "pointerup", 150, 10);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(1);
+    expect(calls()).toEqual([]);
+  });
+});
+
+describe("the preview of a device", () => {
+  it("shows the volume read-only for a “Nur ansehen” device, as the device does (review U3, I3)", async () => {
+    const handlers: ((e: MessageEvent) => void)[] = [];
+    const parent = { postMessage: vi.fn() };
+    const page = { parent, location: { origin: "https://emberdeck.local" }, addEventListener: (_: string, h: (e: MessageEvent) => void) => handlers.push(h), localStorage: undefined };
+    const link = createPreviewLink(page as unknown as Window);
+    setTransport(link.transport, "preview");
+    for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data: { t: "scopes", scopes: ["media"], tier: "view" } } as unknown as MessageEvent);
+    await render(<RemoteLinkContext.Provider value={link}><WidgetContent widget={widget("volume")} onOpen={onOpen} /></RemoteLinkContext.Provider>);
+    expect(getByRole("slider", "Lautstärke").getAttribute("aria-disabled")).toBe("true");
+    expect(document.body.textContent).toContain("Nur ansehen");
+    await click(getByRole("button", "Lautstärke erhöhen"));
+    expect(calls()).toEqual([]);
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(controlHint);
   });
 });
 

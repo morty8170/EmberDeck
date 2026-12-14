@@ -394,7 +394,98 @@ public sealed partial class RemoteProjectionTests
         // The structure stays (the interface finds the graphics card by it), the device path becomes a handle.
         Assert.Matches(@"^/gpu-intel-integrated/h[A-Za-z0-9_-]{16}/load/0$", sensor["id"]!.GetValue<string>());
         Assert.Matches(@"^drive/h[A-Za-z0-9_-]{16}$", ids[1]!.GetValue<string>());
-        Assert.DoesNotContain("pci#", JsonSerializer.Serialize(ids), StringComparison.Ordinal);
+        Assert.DoesNotContain("pci#", JsonSerializer.Serialize(ids), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>A sensor id through the projection (state), with every handle written as "h".</summary>
+    private static string ProjectedSensorId(string id) =>
+        HandlePart().Replace(RemoteProjection.Snapshot(new JsonObject { ["sensors"] = new JsonArray(new JsonObject { ["id"] = id, ["name"] = "x", ["value"] = 1 }) },
+            RemoteScopes.System, new RemoteHandles(), Base)["sensors"]![0]!["id"]!.GetValue<string>(), "h");
+
+    [GeneratedRegex(@"(?<=^|/)h[A-Za-z0-9_-]{16}(?=/|$)")]
+    private static partial Regex HandlePart();
+
+    [Fact]
+    public void Sensor_ids_keep_only_known_words_and_small_numbers()
+    {
+        // Review U3, I4 and ruling R46: an allowlist of words, not a pattern. Real forms of LibreHardwareMonitor 0.9.6
+        // and EmberDeck's own sources keep their structure ...
+        foreach (var id in new[]
+        {
+            "windows/cpu/load", "windows/ram/used", "windows/ram/total", "windows/network/rate", "/intelcpu/0/temperature/package",
+            "/amdcpu/0/temperature/2", "/intelcpu/0/load/0", "/gpu-nvidia/0/load/0", "/gpu-amd/1/clock/1", "/gpu-intel/0/load/0",
+            "/nvme/0/temperature/0", "/ssd/1/load/30", "/hdd/2/data/32", "/memory/dimm/0/temperature/0", "/ram/data/0", "/vram/data/0",
+            "/gpu-nvidia/0/smalldata/3", "/gpu-nvidia/0/fan/1", "/gpu-nvidia/0/throughput/1",
+        })
+            Assert.Equal(id, ProjectedSensorId(id));
+        // ... everything else becomes a handle: a device path (also in upper case), a drive letter, a four-digit index,
+        // upper case, "_" or "." in a word, a line break, and any word that is not on the list (a host name, a name given
+        // by hand, a future hardware kind).
+        foreach (var (id, expected) in new[]
+        {
+            (@"/gpu-intel-integrated/\\?\PCI#VEN_8086&DEV_0000#0&00000000&0&10#{00000000-0000-0000-0000-000000000000}/load/0", "/gpu-intel-integrated/h/load/0"),
+            (@"drive/C:\", "drive/h"), ("/intelcpu/1000/load/0", "/intelcpu/h/load/0"), ("/GPU-NVIDIA/0/load/0", "/h/0/load/0"),
+            ("/gpu_nvidia/0/load/0", "/h/0/load/0"), ("/gpu.nvidia/0/load/0", "/h/0/load/0"), ("/intelcpu/0/load\n/0", "/intelcpu/0/h/0"),
+            ("/myworkstation/0/load/0", "/h/0/load/0"), ("/nic/0/throughput/7", "/h/0/throughput/7"), ("/lpc/nct6798d/0/fan/1", "/h/h/0/fan/1"),
+        })
+            Assert.Equal(expected, ProjectedSensorId(id));
+    }
+
+    [Fact]
+    public void Sensor_id_words_follow_LibreHardwareMonitor()
+    {
+        // Every sensor type of LibreHardwareMonitor (its ids carry the type in lower case) is a known word; a new type
+        // after an update fails here until it is classified (until then its sensors keep a handle: nothing leaks).
+        var types = Enum.GetNames<LibreHardwareMonitor.Hardware.SensorType>().Select(n => n.ToLowerInvariant()).ToList();
+        Assert.True(types.Count >= 15, string.Join(", ", types));
+        var missing = types.Where(type => !RemoteFieldPolicy.SensorIdWords.Contains(type)).ToList();
+        Assert.True(missing.Count == 0, "Sensor types not in SensorIdWords: " + string.Join(", ", missing));
+        // The hardware words are LibreHardwareMonitor's own identifiers: each one stands as a string in its library.
+        // String literals are UTF-16 in the library's metadata, at even or odd offsets: read it both ways.
+        var bytes = File.ReadAllBytes(typeof(LibreHardwareMonitor.Hardware.SensorType).Assembly.Location);
+        var library = System.Text.Encoding.Unicode.GetString(bytes) + "\n" + System.Text.Encoding.Unicode.GetString(bytes, 1, bytes.Length - 1);
+        foreach (var word in new[] { "intelcpu", "amdcpu", "gpu-nvidia", "gpu-amd", "gpu-intel", "gpu-intel-integrated", "memory", "dimm", "vram", "nvme", "ssd", "hdd" })
+        {
+            Assert.True(RemoteFieldPolicy.SensorIdWords.Contains(word), word);
+            Assert.Contains(word, library, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Sensor_and_drive_choices_need_the_data_area_System()
+    {
+        // Review U3, I1 and ruling R46: the chosen sensors (structured ids) and drives of a widget only with System.
+        var profile = Profile(Widget("w1", "sensors", """{"sensorIds":["/gpu-nvidia/0/load/0","windows/ram/load"],"storageDrives":["C:\\","D:\\"],"display":"graph"}"""));
+        var noSystem = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.Media, new RemoteHandles(), Base, null))["config"]!.AsObject();
+        Assert.False(noSystem.ContainsKey("sensorIds"));
+        Assert.False(noSystem.ContainsKey("storageDrives"));
+        Assert.Equal("graph", noSystem["display"]?.GetValue<string>());
+        var system = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.System, new RemoteHandles(), Base, null))["config"]!;
+        Same("""["/gpu-nvidia/0/load/0","windows/ram/load"]""", system["sensorIds"]);
+        Same("""["C:\\","D:\\"]""", system["storageDrives"]);
+    }
+
+    [Fact]
+    public void Drive_labels_and_the_network_name_stay_on_the_PC()
+    {
+        // Ruling R46: the drive letter goes (needed to tell drives apart), the label a person gave the drive does not (the
+        // device shows the model or the kind instead); of the network only the kind of connection and the measurements.
+        var state = O("""
+            {"storage":{"drives":[{"letter":"D:\\","label":"Steuerunterlagen","format":"NTFS","total":100,"free":40,"media":"ssd","model":"Demo SSD 1TB","ready":true}],"at":1},
+             "network":{"connected":true,"name":"WLAN Familie Muster","wireless":true,"linkMbps":866,"downBytes":10,"upBytes":5,"pingRouter":2,"pingInternet":18,"lossPercent":0}}
+            """);
+        var projected = RemoteProjection.Snapshot(state, RemoteScopes.System, new RemoteHandles(), Base);
+        var drive = projected["storage"]!["drives"]![0]!;
+        Assert.Equal(@"D:\", drive["letter"]!.GetValue<string>());
+        Assert.Equal("", drive["label"]!.GetValue<string>());
+        Assert.Equal("Demo SSD 1TB", drive["model"]!.GetValue<string>());
+        var network = projected["network"]!.AsObject();
+        Assert.False(network.ContainsKey("name"));
+        Assert.True(network["wireless"]!.GetValue<bool>());
+        Assert.Equal(18, network["pingInternet"]!.GetValue<int>());
+        var text = projected.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        Assert.DoesNotContain("Steuerunterlagen", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Familie Muster", text, StringComparison.Ordinal);
     }
 
     /// <summary>The shared hardware vector (src/ui/src/remote/hardware-vector-v1.json, also read by
@@ -430,7 +521,7 @@ public sealed partial class RemoteProjectionTests
         // The same between two updates.
         Same(vector["device"]!.ToJsonString(), Numbered(RemoteProjection.Patch(vector["state"]!.AsObject(), RemoteScopes.System, handles, Base)));
         // The device path of the integrated graphics never leaves the PC.
-        Assert.DoesNotContain("pci#", device.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("pci#", device.ToJsonString(), StringComparison.OrdinalIgnoreCase);
         // Without the data area System: nothing of it.
         var media = RemoteProjection.Snapshot(vector["state"]!.AsObject(), RemoteScopes.Media, new RemoteHandles(), Base);
         Assert.False(media.ContainsKey("sensors"));

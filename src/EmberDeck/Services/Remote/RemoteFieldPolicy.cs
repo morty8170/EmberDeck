@@ -161,7 +161,8 @@ public static partial class RemoteFieldPolicy
         ["mixerPinned"] = RemoteScopes.None,
         ["mixerHidden"] = RemoteScopes.None,
         ["controlTiles"] = RemoteScopes.None,
-        ["sensorIds"] = RemoteScopes.None,
+        // Structured ids (SensorIdWords): only with System (review U3, I1).
+        ["sensorIds"] = RemoteScopes.System,
         ["hardwareNames"] = RemoteScopes.None,
         ["display"] = RemoteScopes.None,
         ["warning"] = RemoteScopes.None,
@@ -194,7 +195,8 @@ public static partial class RemoteFieldPolicy
         ["photoFit"] = RemoteScopes.None,
         ["photoRound"] = RemoteScopes.None,
         ["photoInfo"] = RemoteScopes.None,
-        ["storageDrives"] = RemoteScopes.None,
+        // Drive letters: only with System (ruling R46).
+        ["storageDrives"] = RemoteScopes.System,
         ["storageWarn"] = RemoteScopes.None,
         ["storageDetails"] = RemoteScopes.None,
         ["batteryDevices"] = RemoteScopes.None,
@@ -220,6 +222,25 @@ public static partial class RemoteFieldPolicy
     public static readonly FrozenSet<string> NeverWidgetConfigKeys = new[]
     {
         "pinnedSession", "monitorId", "exitOnInput", "hotkey", "timerDnd", "custom", "longPress", "batteryNotify", "friendFavorites",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>The words a sensor id may keep on its way to a device (ruling R46, E11 relaxed for the data area System):
+    /// EmberDeck's own sources (HardwareService: "windows/ram/total", "drive/…", the CPU service's "…/temperature/package"),
+    /// LibreHardwareMonitor's hardware identifiers of what EmberDeck reads (processors, graphics cards, memory, drives) and
+    /// its sensor types in lower case (its ids read "/&lt;hardware&gt;/&lt;number&gt;/&lt;sensor type&gt;/&lt;number&gt;").
+    /// Besides these only numbers of at most three digits stay; any other part (a device path, a drive letter, a word not
+    /// listed here) becomes a handle (RemoteProjection.SensorId). An allowlist, not a pattern: a word a person chose can
+    /// never pass. RemoteProjectionTests compares the sensor types with LibreHardwareMonitor's and finds the hardware words
+    /// in its library.</summary>
+    public static readonly FrozenSet<string> SensorIdWords = new[]
+    {
+        // EmberDeck's own (HardwareService, CpuSensorAccess).
+        "windows", "cpu", "ram", "network", "drive", "load", "used", "total", "rate", "package",
+        // LibreHardwareMonitor's hardware (CPU, GPU, memory and storage are read; mainboard and network are not).
+        "intelcpu", "amdcpu", "gpu-nvidia", "gpu-amd", "gpu-intel", "gpu-intel-integrated", "memory", "dimm", "vram", "nvme", "ssd", "hdd",
+        // LibreHardwareMonitor's sensor types (SensorType, lower case).
+        "voltage", "current", "power", "clock", "temperature", "frequency", "fan", "flow", "control", "level", "factor", "data",
+        "smalldata", "throughput", "timespan", "timing", "energy", "noise", "conductivity", "humidity",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Picture hosts of the dashboard whose addresses a device gets rewritten to the session's capability path

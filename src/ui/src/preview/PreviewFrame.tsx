@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LoaderCircle, RotateCcw } from "lucide-react";
 import { call, subscribe } from "../bridge";
-import type { Command } from "../commands";
+import type { Command, RemoteTierName } from "../commands";
 import { useDeckStatus, useProfile, useSnapshotStore } from "../DeckContext";
 import { useElementSize } from "../featureHooks";
 import { t } from "../i18n";
@@ -29,6 +29,8 @@ export interface PreviewFrameProps {
   scopes: readonly PreviewScope[];
   /** A paired device with the tier "Programme starten" on a secure (USB) session: its launch tiles show live. */
   launch?: boolean;
+  /** The paired device's tier: with "Nur ansehen" the preview shows volumes read-only, as the device does. None: no device. */
+  tier?: RemoteTierName;
   /** Editing in the preview: only then does it take taps and keys, and the page edits its grid (remote/previewEdit.ts). */
   editable?: boolean;
   /** While editing: the page to show (a new `seq` asks again). */
@@ -46,7 +48,7 @@ const SHADOW_ROOM = 8;
 /** A page that has not started after this long counts as failed: the preview says so and offers to load it again. */
 export const PREVIEW_START_MS = 10_000;
 
-export function PreviewFrame({ layoutId, size, orientation, scopes, launch = false, editable = false, editPage = null, onEdit, profile: override }: PreviewFrameProps) {
+export function PreviewFrame({ layoutId, size, orientation, scopes, launch = false, tier, editable = false, editPage = null, onEdit, profile: override }: PreviewFrameProps) {
   const saved = useProfile();
   const profile = override ?? saved;
   const store = useSnapshotStore();
@@ -56,7 +58,7 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
   const host = useRef<PreviewHost | null>(null);
   const bezel = bezelGeometry(size, orientation);
   const insets = bezel.insets;
-  const config = (): PreviewConfig => ({ profile, layoutId, scopes, launch, version, app, insets, edit: { on: editable, page: editable ? editPage : null } });
+  const config = (): PreviewConfig => ({ profile, layoutId, scopes, launch, tier, version, app, insets, edit: { on: editable, page: editable ? editPage : null } });
   const latest = useRef<PreviewConfig>(config());
   const edits = useRef(onEdit);
   // Until the page has started and had a moment to draw, a calm surface stands in for the black screen; a page that never
@@ -87,7 +89,7 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
   }, [store, attempt]);
   const scopeKey = scopes.join(",");
   const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
-  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, launch, version, app, insetsKey, editable, editPage?.seq]);
+  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, launch, tier, version, app, insetsKey, editable, editPage?.seq]);
 
   const box = useElementSize(space);
   const shown = oriented(size, orientation);

@@ -193,6 +193,28 @@ describe("preview link", () => {
     expect(link.get().scopes).toEqual(["weather"]);
   });
 
+  it("takes the device's tier from the scopes frame; the link counts as secure only for launch over USB (review U3, I3)", () => {
+    const handlers: ((e: MessageEvent) => void)[] = [];
+    const parent = { postMessage: vi.fn() };
+    const page = { parent, location: { origin: "https://emberdeck.local" }, addEventListener: (_: string, h: (e: MessageEvent) => void) => handlers.push(h), localStorage: undefined };
+    const link = createPreviewLink(page as unknown as Window);
+    const frame = (data: unknown) => { for (const h of handlers) h({ origin: "https://emberdeck.local", source: parent, data } as unknown as MessageEvent); };
+    frame({ t: "scopes", scopes: ["media"], tier: "view" });
+    expect(link.get()).toMatchObject({ tier: "view", secure: null });
+    frame({ t: "scopes", scopes: ["media"], tier: "control" });
+    expect(link.get()).toMatchObject({ tier: "control", secure: null });
+    frame({ t: "scopes", scopes: ["media"], tier: "launch", secure: true });
+    expect(link.get()).toMatchObject({ tier: "launch", secure: true });
+    // Launch over Wi-Fi: the tier, but no secure link (its tiles stay on the PC, as on the device).
+    frame({ t: "scopes", scopes: ["media"], tier: "launch" });
+    expect(link.get()).toMatchObject({ tier: "launch", secure: null });
+    // Nothing it does not know, and no tier at all (the setup's preview).
+    frame({ t: "scopes", scopes: ["media"], tier: "admin", secure: true });
+    expect(link.get()).toMatchObject({ tier: null, secure: null });
+    frame({ t: "scopes", scopes: ["media"] });
+    expect(link.get()).toMatchObject({ tier: null, secure: null });
+  });
+
   it("takes the drawn frame's safe area from the panel onto the page's root", () => {
     const handlers: ((e: MessageEvent) => void)[] = [];
     const parent = { postMessage: vi.fn() };

@@ -161,8 +161,11 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
     const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; secure?: unknown; tier?: unknown } | null;
     if (!frame || typeof frame !== "object") return;
     if (frame.t === "scopes") {
-      const launch = frame.secure === true && frame.tier === "launch";
-      s.set({ scopes: parseScopes(frame.scopes), secure: launch ? true : null, tier: launch ? "launch" : null });
+      // The paired device's tier as the device has it (a "Nur ansehen" preview shows volumes read-only); the link counts
+      // as secure only for launch tiles over USB.
+      const tier = (["view", "control", "launch"] as const).find((name) => name === frame.tier) ?? null;
+      const launch = frame.secure === true && tier === "launch";
+      s.set({ scopes: parseScopes(frame.scopes), secure: launch ? true : null, tier });
     }
     else if (frame.t === "insets") applyPreviewInsets(page.document?.documentElement, frame.insets);
   });

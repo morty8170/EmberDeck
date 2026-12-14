@@ -69,9 +69,10 @@
 .app .volume-tile .volume-step { flex: none; width: 40px; min-width: 40px; height: 40px; min-height: 40px; border-radius: 12px; }
 .app .volume-tile[data-readonly] .volume-step, .app .volume-tile[data-readonly] .volume-slider { opacity: .55; }
 .app .volume-tile-lock { margin-right: 4px; vertical-align: -2px; }
-/* Narrow tiles (a 2 × 2 card on a phone is about 110 px): the bar alone, − and + would leave it no room; "Nur ansehen"
-   is the lock only (a touch says the rest). */
-@container tile (max-width: 159.98px) { .app .volume-tile .volume-step, .app .volume-tile-readonly { display: none; } }
+/* Narrow tiles (a 2 × 2 card on a phone: about 110 px across, 175 px in portrait): the bar alone, − and + would leave it
+   about 50 px; "Nur ansehen" is the lock only below 160 px (a touch says the rest). */
+@container tile (max-width: 179.98px) { .app .volume-tile .volume-step { display: none; } }
+@container tile (max-width: 159.98px) { .app .volume-tile-readonly { display: none; } }
 /* Short tiles: the icon beside the text, so the bar keeps its 40 px. */
 @container tile (max-height: 139.98px) {
   .app .volume-tile-open { flex-direction: row; gap: 8px; padding-top: 4px; }

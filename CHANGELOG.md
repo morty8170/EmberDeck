@@ -81,8 +81,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   (5 % steps); a change unmutes a muted output, as in Windows. Its name still opens the mixer. On a phone or tablet the
   name and **+N** on the audio mixer open the mixer as a list, the mixer's single strip is compact, and changing a
   volume needs **Control** (*Bedienen*): with **View only** the tile and the mixer show the levels with a lock and a
-  touch says where to allow it. The hardware card on a phone or tablet now shows the same as the preview (model names,
-  RAM in use).
+  touch says where to allow it (also in the device centre's preview); scrolling over a bar changes nothing. The
+  hardware card on a phone or tablet now shows the same as the preview (model names, RAM in use); drive names and the
+  Wi-Fi name are never sent to a device.
 - The settings area **Windows & monitor** is now **Display & devices** (*Anzeige & Geräte*) and has the choice
   **Show EmberDeck on** (*EmberDeck zeigen auf*): second screen, phone and tablet, or both. The new area **Phone &
   tablet** (*Handy & Tablet*) manages the server and paired devices; the menu of the notification area icon has

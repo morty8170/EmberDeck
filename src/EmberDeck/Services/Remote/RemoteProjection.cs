@@ -88,7 +88,9 @@ public static partial class RemoteProjection
         ["sensorsStale"] = (n, _) => Scalar(n),
         ["cpuTemperatureIssue"] = (n, _) => Text(n),
         ["hardwareNames"] = (n, _) => Pick(n, "cpu", "memory"),
-        ["network"] = (n, _) => Pick(n, "connected", "name", "wireless", "linkMbps", "downBytes", "upBytes", "pingRouter", "pingInternet", "lossPercent"),
+        // Without "name": the connection's name (Wi-Fi network, a name given by hand) stays on the PC (ruling R46); the kind
+        // of connection (wireless) and the measurements go.
+        ["network"] = (n, _) => Pick(n, "connected", "wireless", "linkMbps", "downBytes", "upBytes", "pingRouter", "pingInternet", "lossPercent"),
         ["storage"] = (n, _) => Storage(n),
         ["batteries"] = Batteries,
         ["powerPlan"] = PowerPlan,
@@ -111,12 +113,13 @@ public static partial class RemoteProjection
     /// <summary>State keys with a projection (the test compares them with <see cref="RemoteFieldPolicy.SnapshotKeys"/>).</summary>
     internal static IEnumerable<string> ProjectedKeys => Projectors.Keys;
 
-    /// <summary>A sensor id as a device gets it, the same in the state and in a widget's sensorIds. The hardware card
-    /// recognises the processor, graphics card and memory rows by the structure of the id, EmberDeck's own
-    /// ("windows/ram/total") and LibreHardwareMonitor's ("/gpu-nvidia/0/load/0": kind of hardware, its number, sensor
-    /// type, number), so a part that is a lower-case word or a small number stays as it is; any other part (the device
-    /// path in the integrated graphics' id, a drive letter) becomes a handle of its own. Without that the device found no
-    /// CPU, GPU or RAM row and showed neither model names nor the RAM's use (first test on an iPhone).</summary>
+    /// <summary>A sensor id as a device gets it, the same in the state and in a widget's sensorIds (both only with the
+    /// data area System). The hardware card recognises the processor, graphics card and memory rows by the structure of
+    /// the id, EmberDeck's own ("windows/ram/total") and LibreHardwareMonitor's ("/gpu-nvidia/0/load/0": kind of hardware,
+    /// its number, sensor type, number), so a part that is a known word (<see cref="RemoteFieldPolicy.SensorIdWords"/>) or
+    /// a number of at most three digits stays as it is; any other part (the device path in the integrated graphics' id, a
+    /// drive letter, an unknown word) becomes a handle of its own. Without that the device found no CPU, GPU or RAM row and
+    /// showed neither model names nor the RAM's use (first test on an iPhone; ruling R46).</summary>
     private static string SensorId(string id, Ctx ctx)
     {
         if (id.Length > 512) return ctx.Handle(RemoteHandles.Sensor, id);
@@ -125,7 +128,7 @@ public static partial class RemoteProjection
         {
             // The empty part before a leading slash ("/gpu-nvidia/…").
             if (i == 0 && parts[i].Length == 0 && parts.Length > 1) continue;
-            if (!SensorIdPartPattern().IsMatch(parts[i])) parts[i] = ctx.Handle(RemoteHandles.Sensor, parts[i]);
+            if (!RemoteFieldPolicy.SensorIdWords.Contains(parts[i]) && !SmallNumberPattern().IsMatch(parts[i])) parts[i] = ctx.Handle(RemoteHandles.Sensor, parts[i]);
         }
         return string.Join('/', parts);
     }
@@ -140,7 +143,10 @@ public static partial class RemoteProjection
     {
         if (node is not JsonObject o) return null;
         var storage = new JsonObject();
-        Put(storage, o, "drives", d => Each(d, drive => Pick(drive, "letter", "label", "format", "total", "free", "media", "model", "bus", "health", "temperature", "life", "read", "write", "ready")));
+        // The drive letter goes (it tells the drives apart); the label a person gave the drive does not (ruling R46): an
+        // empty label, so the device shows the drive's model or kind in its own language instead (SystemWidgets.tsx).
+        Put(storage, o, "drives", d => Each(d, drive => Pick(drive, "letter", "format", "total", "free", "media", "model", "bus", "health", "temperature", "life", "read", "write", "ready") is { } kept
+            ? With(kept, "label", "") : null));
         Put(storage, o, "at", Scalar);
         Put(storage, o, "error", Text);
         return storage;
@@ -664,8 +670,7 @@ public static partial class RemoteProjection
     [GeneratedRegex(@"^[a-z_]+\.[a-z0-9_]+$")]
     private static partial Regex EntityPattern();
 
-    // A part of a sensor id that names no device: a lower-case word (with up to three hyphenated parts such as
-    // "gpu-intel-integrated") or a number of at most three digits.
-    [GeneratedRegex(@"^(?:[a-z]{2,24}(?:-[a-z]{2,24}){0,3}|[0-9]{1,3})$")]
-    private static partial Regex SensorIdPartPattern();
+    // A number in a sensor id (hardware or sensor index): at most three digits, no line break at the end (\z, not $).
+    [GeneratedRegex(@"^[0-9]{1,3}\z")]
+    private static partial Regex SmallNumberPattern();
 }
