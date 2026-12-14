@@ -273,6 +273,8 @@ public sealed class RemotePairingTests : IDisposable
         Assert.Equal(RemoteTier.Control, stored.Tier);
         Assert.Equal(RemoteScopes.Default, stored.Scopes);
         Assert.False(stored.HaScripts);
+        // "PC-Aktionen" is never part of a pairing: only the device centre turns it on (R42).
+        Assert.False(stored.PcActions);
         Assert.Equal("layout-kitchen", stored.LayoutId);
         Assert.Equal(new Viewport(1024, 1366, 2), stored.LastViewport);
         Assert.Equal(key, stored.Key);

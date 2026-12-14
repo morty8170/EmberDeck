@@ -1,6 +1,7 @@
-// The device center's preview shows a device's launch tiles as the device does: live only for a paired device with the
-// tier "Programme starten" whose current session is secure (USB). The panel's preview host tells the page with the
-// {t:"scopes"} frame; the page takes exactly that, nothing else it is sent. Invented windows and data.
+// The device center's preview shows a device's launch tiles, PC actions and refusals as the device does: the panel's
+// preview host tells the page the shown device's rights with the {t:"scopes"} frame (tier, name, grants; since ruling
+// R44 the tier alone decides the launch tiles, over USB or Wi-Fi), and the page takes exactly that, checked field by
+// field. Invented windows and data.
 import { describe, expect, it, vi } from "vitest";
 import { createPreviewHost, PREVIEW_ORIGIN, type PreviewConfig } from "../preview/previewHost";
 import { defaultProfile } from "../profile";
@@ -24,34 +25,43 @@ function fakeWindow() {
   return self;
 }
 
-describe("launch tiles in the preview", () => {
-  it("the host tells the page secure + launch only for such a device, and again when it changes", async () => {
+describe("rights in the preview", () => {
+  it("the host tells the page the shown device's rights, and again when they change", async () => {
     const panel = fakeWindow(), frame = fakeWindow();
     frame.parent = panel;
-    const config: PreviewConfig = { profile: defaultProfile(), layoutId: null, scopes: ["system"], version: "0.0.0", app: null, launch: true };
+    const rights = { name: "Testgerät", tier: "launch", haScripts: false, pcActions: false } as const;
+    const config: PreviewConfig = { profile: defaultProfile(), layoutId: null, scopes: ["system"], version: "0.0.0", app: null, rights };
     const host = createPreviewHost({ target: () => frame as unknown as Window, events: panel as unknown as Window, store: createSnapshotStore(emptySnapshot),
       call: async () => undefined, onSpectrum: () => () => undefined }, config);
     panel.deliver({ id: "i", method: "init", args: {} }, frame);
     await Promise.resolve();
-    expect(frame.posted).toContainEqual({ t: "scopes", scopes: ["system"], secure: true, tier: "launch" });
+    expect(frame.posted).toContainEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "launch", haScripts: false, pcActions: false });
     frame.posted.length = 0;
-    host.configure({ ...config, launch: false });
+    // "PC-Aktionen" switched on in the device centre: the frame hears it at once.
+    host.configure({ ...config, rights: { ...rights, tier: "control", pcActions: true } });
+    expect(frame.posted).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "control", haScripts: false, pcActions: true }]);
+    frame.posted.length = 0;
+    // The same rights again: nothing new. A typical size without a device: data areas only.
+    host.configure({ ...config, rights: { ...rights, tier: "control", pcActions: true } });
+    expect(frame.posted).toEqual([]);
+    host.configure({ ...config, rights: undefined });
     expect(frame.posted).toEqual([{ t: "scopes", scopes: ["system"] }]);
     host.dispose();
   });
 
-  it("the page takes secure and the tier only together and only as sent", () => {
+  it("the page takes the rights only as sent, field by field", () => {
     const page = fakeWindow(), parent = fakeWindow();
     page.parent = parent;
     const link = createPreviewLink(page as unknown as Window);
-    page.deliver({ t: "scopes", scopes: ["system"], secure: true, tier: "launch" }, parent);
-    expect(link.get()).toMatchObject({ secure: true, tier: "launch" });
+    page.deliver({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "launch", haScripts: true, pcActions: true }, parent);
+    expect(link.get()).toMatchObject({ tier: "launch", name: "Testgerät", haScripts: true, pcActions: true, secure: null });
     page.deliver({ t: "scopes", scopes: ["system"] }, parent);
-    expect(link.get()).toMatchObject({ secure: null, tier: null });
-    page.deliver({ t: "scopes", scopes: ["system"], secure: true, tier: "control" }, parent);
-    expect(link.get()).toMatchObject({ secure: null, tier: null });
+    expect(link.get()).toMatchObject({ tier: null, name: null, haScripts: null, pcActions: null });
+    // Anything that is not of the right type counts as not known.
+    page.deliver({ t: "scopes", scopes: ["system"], name: 5, tier: "admin", haScripts: "yes", pcActions: 1 }, parent);
+    expect(link.get()).toMatchObject({ tier: null, name: null, haScripts: null, pcActions: null });
     // Only the panel parent of its own origin is heard.
-    page.deliver({ t: "scopes", scopes: ["system"], secure: true, tier: "launch" }, parent, "https://evil.example");
-    expect(link.get()).toMatchObject({ secure: null, tier: null });
+    page.deliver({ t: "scopes", scopes: ["system"], tier: "launch", pcActions: true }, parent, "https://evil.example");
+    expect(link.get()).toMatchObject({ tier: null, pcActions: null });
   });
 });

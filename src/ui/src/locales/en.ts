@@ -4,6 +4,7 @@ import { enAgents } from "./en-agents";
 import { enFeatures } from "./en-features";
 import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
+import { enRights } from "./en-rights";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2031,4 +2032,6 @@ export const en: Record<string, string> = {
   ...enReport,
   // Phone and tablet display: device layouts, the remote interface, the device center and its preview.
   ...enRemote,
+  // A phone's rights: the way to a refused right, PC actions, launching over Wi-Fi (R42–R44).
+  ...enRights,
 };

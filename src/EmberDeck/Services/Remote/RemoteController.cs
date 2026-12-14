@@ -22,8 +22,9 @@ public static class RemoteReasons
 }
 
 /// <summary>A change of a paired device from the settings or the device centre ("remote.device.set"): a field that is
-/// null stays as it is; <see cref="LayoutGiven"/> with <see cref="LayoutId"/> null removes the layout assignment.</summary>
-public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tier, RemoteScopes? Scopes, bool? HaScripts, bool LayoutGiven, string? LayoutId)
+/// null stays as it is; <see cref="LayoutGiven"/> with <see cref="LayoutId"/> null removes the layout assignment;
+/// <see cref="PcActions"/> is the grant "PC-Aktionen" (R42).</summary>
+public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tier, RemoteScopes? Scopes, bool? HaScripts, bool LayoutGiven, string? LayoutId, bool? PcActions = null)
 {
     /// <summary>The command's arguments, checked: a wrong type or value is an invalid request.</summary>
     public static RemoteDeviceChange Read(JsonNode args)
@@ -40,10 +41,11 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
             _ => throw Arg.Invalid("scopes"),
         };
         var haScripts = Field(args, "haScripts") is null ? (bool?)null : Arg.Bool(args, "haScripts");
+        var pcActions = Field(args, "pcActions") is null ? (bool?)null : Arg.Bool(args, "pcActions");
         var layoutGiven = args is JsonObject fields && fields.ContainsKey("layoutId");
         var layoutId = Arg.OptStr(args, "layoutId");
         if (layoutId != null && !(layoutId.Length is > 0 and <= 64 && layoutId.All(c => c is > ' ' and <= '~'))) throw Arg.Invalid("layoutId");
-        return new RemoteDeviceChange(id, name, tier, scopes, haScripts, layoutGiven, layoutId);
+        return new RemoteDeviceChange(id, name, tier, scopes, haScripts, layoutGiven, layoutId, pcActions);
     }
 
     private static JsonNode? Field(JsonNode args, string field) => args is JsonObject fields ? fields[field] : throw Arg.Invalid(field);
@@ -755,9 +757,10 @@ public sealed class RemoteController : IDisposable
 
     /// <summary>
     /// Changes a paired device ("remote.device.set"). Its live sessions never keep old rights: when its tier, data areas,
-    /// Home Assistant scripts or name change, they are closed at once (they hold no lease any more and run no further
-    /// command) and the device signs in again with the stored record within about a second; a new layout alone reaches
-    /// them directly (RemoteHub.Reassign).
+    /// Home Assistant scripts, PC actions or name change, they are closed at once (they hold no lease any more and run no
+    /// further command) and the device signs in again with the stored record within about a second (its ready frame
+    /// names the new rights, so its refusals point the right way, R43); a new layout alone reaches them directly
+    /// (RemoteHub.Reassign).
     /// </summary>
     public void SetDevice(RemoteDeviceChange change)
     {
@@ -769,11 +772,13 @@ public sealed class RemoteController : IDisposable
             Tier = change.Tier ?? old.Tier,
             Scopes = change.Scopes ?? old.Scopes,
             HaScripts = change.HaScripts ?? old.HaScripts,
+            PcActions = change.PcActions ?? old.PcActions,
             LayoutId = change.LayoutGiven ? change.LayoutId : old.LayoutId,
         };
         if (!_devices.Update(next)) throw NotPaired();
         var stored = _devices.Find(change.Id) ?? next;
-        var signInAgain = stored.Name != old.Name || stored.Tier != old.Tier || stored.Scopes != old.Scopes || stored.HaScripts != old.HaScripts;
+        var signInAgain = stored.Name != old.Name || stored.Tier != old.Tier || stored.Scopes != old.Scopes || stored.HaScripts != old.HaScripts
+            || stored.PcActions != old.PcActions;
         if (signInAgain)
             foreach (var session in _hub.Sessions.Where(s => s.Device.Id == change.Id).ToList()) _hub.Remove(session);
         else if (stored.LayoutId != old.LayoutId) _hub.Reassign(change.Id, stored.LayoutId);

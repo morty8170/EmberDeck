@@ -1,8 +1,10 @@
 // What a phone or tablet does with each widget kind (phase 1). "live": the widget itself, fed by the host with the
 // device's cut-down state; it may use only the commands listed here (the host's RemoteCommands allows them for devices)
 // and reads only the listed configuration fields (RemoteFieldPolicy sends them). remoteContract.test.ts compares both
-// lists with the host. "pc-only": a calm surface "Auf dem PC verfügbar" instead, never an empty or invented widget.
-// A live widget whose data areas are not all shared with the device shows "Für dieses Gerät nicht freigegeben".
+// lists with the host. "pc-only": a calm surface "Auf dem PC verfügbar" with the reason instead (grants.ts), never an
+// empty or invented widget. A live widget whose data areas are not all shared with the device, and a widget that only a
+// right of the device makes live (remoteLaunch, remotePcActions), shows "Für dieses Gerät nicht freigegeben" with the way
+// to the switch on the PC (R43).
 import type { Command } from "../commands";
 import type { Widget, WidgetConfig, WidgetKind } from "../types";
 import type { Scope } from "./scopes";
@@ -57,13 +59,13 @@ export const remoteSupport: Record<WidgetKind, KindSupport> = {
   photos: live(["photos"], ["photos.list"], ["photoSource", "photoSeconds", "photoOrder", "photoTransition", "photoFit", "photoRound", "photoInfo"]),
   // The kitchen timer counts and rings on the PC; the sleep timer is a variant (timer:sleep below).
   timer: pcOnly("the kitchen timer runs, rings and notifies on the PC"),
-  shortcuts: pcOnly("starting programs needs a secure link (USB) and the tier Launch: see remoteLaunch"),
+  shortcuts: pcOnly("starting programs needs the tier Launch: see remoteLaunch"),
   windows: pcOnly("the window switcher moves windows on the PC"),
   custom: pcOnly("built widgets carry addresses, shortcuts and programs; a device gets them with an empty configuration"),
   controls: pcOnly("monitor brightness, OLED protection and do-not-disturb belong to the PC"),
   oled: pcOnly("OLED protection of the PC's monitors never acts from a device"),
   dnd: pcOnly("do-not-disturb of the PC"),
-  power: pcOnly("shutting down or restarting the PC is never done from a device"),
+  power: pcOnly("the PC actions need the device's own grant \"PC-Aktionen\" (R42): see remotePcActions"),
   powerplan: pcOnly("switching the PC's power plan stays on the PC"),
   limits: pcOnly("usage limits of the agents are not sent to devices"),
   notifications: pcOnly("Windows notifications are not sent to devices in phase 1"),
@@ -75,29 +77,48 @@ export const remoteVariants = {
   "timer:sleep": live(["media"], ["sleep.start", "sleep.extend", "sleep.pause", "sleep.resume", "sleep.cancel"], ["timerMode"]),
 } satisfies Record<string, KindSupport>;
 
-/** Over a secure link (USB) with the tier "Programme starten" (Launch): the shortcut tiles start saved entries by id, the
- * game tiles start games (the host refuses whatever the PC would ask about first: "Nur am PC möglich."). */
+/** With the tier "Programme starten" (Launch; over USB and, since ruling R44, over Wi-Fi): the shortcut tiles start saved
+ * entries by id, the game tiles start games (the host refuses whatever the PC would ask about first: "Nur am PC
+ * möglich."). */
 export const remoteLaunch = {
   shortcuts: live([], ["shortcut.start"], ["shortcutGroup"]),
   game: live(["games"], ["games.library", "games.cover", "games.launch"], []),
 } satisfies Partial<Record<WidgetKind, KindSupport>>;
 
-/** Every entry with its name (kinds and variants, with `launch` also the Launch entries), for the checks. */
-export const remoteKinds = (launch = false): [string, KindSupport][] => [...Object.entries(remoteSupport), ...Object.entries(remoteVariants),
-  ...(launch ? Object.entries(remoteLaunch).map(([kind, entry]): [string, KindSupport] => [`${kind}:launch`, entry]) : [])];
+/** With the device's own grant "PC-Aktionen" (ruling R42; the tier "Bedienen" at least): the PC actions widget runs
+ * exactly the actions it offers on the PC (PowerWidget.tsx), each asked first in the widget as on the panel. */
+export const remotePcActions = {
+  power: live([], ["power.action"], ["powerAction"]),
+} satisfies Partial<Record<WidgetKind, KindSupport>>;
 
-/** `launch`: the link is secure and the device has the tier Launch. */
-export function supportOf(widget: Widget, launch = false): KindSupport {
+/** Every entry with its name (kinds and variants; with `granted` also the entries of the tier Launch and of the grant
+ * "PC-Aktionen"), for the checks. */
+export const remoteKinds = (granted = false): [string, KindSupport][] => [...Object.entries(remoteSupport), ...Object.entries(remoteVariants),
+  ...(granted ? [
+    ...Object.entries(remoteLaunch).map(([kind, entry]): [string, KindSupport] => [`${kind}:launch`, entry]),
+    ...Object.entries(remotePcActions).map(([kind, entry]): [string, KindSupport] => [`${kind}:pcActions`, entry]),
+  ] : [])];
+
+/** `launch`: the device has the tier Launch; `pcActions`: the grant "PC-Aktionen" with the tier "Bedienen" at least. */
+export function supportOf(widget: Widget, launch = false, pcActions = false): KindSupport {
   if (widget.kind === "timer" && widget.config.timerMode === "sleep") return remoteVariants["timer:sleep"];
   if (launch && widget.kind in remoteLaunch) return remoteLaunch[widget.kind as keyof typeof remoteLaunch];
+  if (pcActions && widget.kind in remotePcActions) return remotePcActions[widget.kind as keyof typeof remotePcActions];
   return remoteSupport[widget.kind] ?? pcOnly("unknown kind");
+}
+
+/** The right that makes a kind live that is PC-only without it ("launch": the tier "Programme starten", "pcActions": the
+ * grant "PC-Aktionen"), or null. Such a widget is "not-shared" without the right, with the way to it (R43). */
+export function rightFor(widget: Widget): "launch" | "pcActions" | null {
+  if (remoteSupport[widget.kind]?.support !== "pc-only") return null;
+  return widget.kind in remoteLaunch ? "launch" : widget.kind in remotePcActions ? "pcActions" : null;
 }
 
 export type WidgetAvailability = "live" | "pc-only" | "not-shared";
 
 /** What the device shows for a widget. `scopes` null: not known, the widget shows what arrives. */
-export function widgetAvailability(widget: Widget, scopes: readonly Scope[] | null, launch = false): WidgetAvailability {
-  const entry = supportOf(widget, launch);
-  if (entry.support === "pc-only") return "pc-only";
+export function widgetAvailability(widget: Widget, scopes: readonly Scope[] | null, launch = false, pcActions = false): WidgetAvailability {
+  const entry = supportOf(widget, launch, pcActions);
+  if (entry.support === "pc-only") return rightFor(widget) ? "not-shared" : "pc-only";
   return scopes && !entry.scopes.every((scope) => scopes.includes(scope)) ? "not-shared" : "live";
 }

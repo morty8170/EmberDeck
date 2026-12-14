@@ -47,15 +47,15 @@ export function GameLibrary() {
   useEffect(() => { const timer = setInterval(() => setStamp((n) => n + 1), 120_000); return () => clearInterval(timer); }, []);
   const favorites = profile.settings.games?.favorites ?? [];
   const games = all ? sortGames(all, "recent", favorites) : null;
-  // A phone or the preview only shows the library: editing it stays on the PC, and a game starts from a device only over
-  // USB with the tier Launch (the gate says so through DeviceLaunchContext; the host checks it again).
+  // A phone or the preview only shows the library: editing it stays on the PC, and a game starts from a device only with
+  // the tier Launch, over USB or Wi-Fi (R44; the gate says so through DeviceLaunchContext; the host checks it again).
   const device = hostRole() !== "panel";
   const startable = useContext(DeviceLaunchContext) || !device;
   const { refused, notice, start } = useDeviceStart();
   const noteId = useId();
   const launch = async (game: LibraryGame) => {
     setStarting(game.id);
-    if (device) await start(game.id, game.title, () => call("games.launch", { id: game.id })); else await launchGame(game);
+    if (device) await start(game.id, game.title, () => call("games.launch", { id: game.id }), "games.launch"); else await launchGame(game);
     window.setTimeout(() => setStarting((current) => (current === game.id ? "" : current)), 5000);
   };
   const dialog = open && !device && <GamesLibraryDialog onClose={() => setOpen(false)} />;

@@ -23,7 +23,7 @@ import { cleanup, click, getByRole, queryByRole, render, settle } from "../test/
 import { openDeviceCenter } from "./openDeviceCenter";
 
 const device: RemoteDeviceInfo = {
-  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, layoutId: "dl-custom",
+  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: "dl-custom",
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z",
 };
 const status: RemoteStatus = { usage: "both", enabled: true, listening: true, address: "192.0.2.20", port: 47823, reason: null,

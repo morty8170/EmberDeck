@@ -1,6 +1,7 @@
 // What a phone or tablet draws in place of a widget (WidgetGateContext in widgetContext.ts): the widget itself when it
-// is live on devices and its data area is shared, otherwise a calm surface that says why, never an empty or invented
-// widget. The agents' widget shows status and counts only, which is all a device gets.
+// is live on devices and its data area is shared, otherwise a calm surface that says why – the reason it stays on the PC,
+// or the way to the switch on the PC that would show it (grants.ts, R43) – never an empty or invented widget. The
+// agents' widget shows status and counts only, which is all a device gets.
 import type { ReactNode } from "react";
 import { Bot, LockKeyhole, Monitor } from "lucide-react";
 import { useSnapshot, useSnapshotOf } from "../DeckContext";
@@ -10,31 +11,38 @@ import { VoiceGrid } from "../widgets/Discord";
 import { t } from "../i18n";
 import { widgetCatalog } from "../profile";
 import type { AgentState, Widget } from "../types";
-import { DeviceLaunchContext, useRefusal, type Refusal } from "../widgetContext";
+import { DeviceLaunchContext, useRefusal } from "../widgetContext";
 import type { AgentCounts } from "./deviceData";
-import { widgetAvailability } from "./remoteSupport";
+import { launchGranted, wayText, widgetShown, type WidgetShown } from "./grants";
+import "./grants.css";
 import { useLinkState } from "./useLink";
 
-/** The calm surface for a widget that is not shown: it names the widget (its catalogue name) and says why. */
-export function RemotePlaceholder({ kind, widget }: { kind: Refusal; widget: Widget }) {
-  const Icon = kind === "pc-only" ? Monitor : LockKeyhole;
+/** The calm surface for a widget that is not shown: it names the widget (its catalogue name), says why and, when a right
+ * of the device would show it, where on the PC that right is switched on. */
+export function RemotePlaceholder({ shown, widget }: { shown: Exclude<WidgetShown, { kind: "live" }>; widget: Widget }) {
+  const link = useLinkState();
+  const Icon = shown.kind === "pc-only" ? Monitor : LockKeyhole;
   const name = widgetCatalog[widget.kind]?.name;
-  const reason = kind === "pc-only" ? t("Auf dem PC verfügbar") : t("Für dieses Gerät nicht freigegeben");
-  return <div className="remote-placeholder" data-kind={kind} role="note"
-    aria-label={name ? t("{widget} – {reason}", { widget: t(name), reason }) : undefined}>
+  const reason = shown.kind === "pc-only" ? t("Auf dem PC verfügbar") : t("Für dieses Gerät nicht freigegeben");
+  const detail = shown.kind === "pc-only" ? shown.reason : wayText(link, shown.way);
+  const said = t("{reason}. {detail}", { reason, detail });
+  return <div className="remote-placeholder" data-kind={shown.kind} role="note"
+    aria-label={name ? t("{widget} – {reason}", { widget: t(name), reason: said }) : said}>
     <Icon size={26} strokeWidth={1.4} aria-hidden="true" />
     {name && <strong className="remote-placeholder-name">{t(name)}</strong>}
     <span>{reason}</span>
+    <small className="remote-placeholder-way">{detail}</small>
   </div>;
 }
 
-/** The gate for every widget on the phone page. Shortcut and game tiles start only over USB with the tier Launch. */
+/** The gate for every widget on the phone page. Shortcut and game tiles start with the tier "Programme starten" (over USB
+ * and Wi-Fi, R44), the PC actions with the grant "PC-Aktionen" (R42). */
 export function RemoteGate({ widget, children }: { widget: Widget; children: ReactNode }) {
   const link = useLinkState();
   const refusal = useRefusal(widget.id);
-  const launch = link?.secure === true && link.tier === "launch";
-  const shown = refusal ?? widgetAvailability(widget, link?.scopes ?? null, launch);
-  if (shown !== "live") return <RemotePlaceholder kind={shown} widget={widget} />;
+  const shown = widgetShown(widget, link, refusal);
+  if (shown.kind !== "live") return <RemotePlaceholder shown={shown} widget={widget} />;
+  const launch = launchGranted(link);
   if (widget.kind === "agents") return <AgentStatus widget={widget} />;
   if (widget.kind === "discord") return <DiscordCall />;
   // Notes and lists are read on a device, never edited there (a change would only vanish with the next profile).

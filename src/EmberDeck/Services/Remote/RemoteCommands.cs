@@ -5,17 +5,20 @@ using System.Text.RegularExpressions;
 namespace EmberDeck.Services.Remote;
 
 /// <summary>A command a phone or tablet may not run. Three texts only, German like every host text (English in
-/// en-host.ts): never from a device (or not over this link), not for this device, not while the PC is locked.</summary>
+/// en-host.ts): never from a device, not for this device, not while the PC is locked. The device itself adds where on
+/// the PC a refused right or data area is enabled (R43, src/ui/src/remote/grants.ts: it knows its rights from the
+/// ready frame); the host's texts stay as they are.</summary>
 public sealed class RemoteRefused(string message) : InvalidOperationException(message)
 {
     /// <summary>Never from a phone or tablet, whatever its rights: settings, profile, credentials, AI agents and their
     /// approvals, updates, files, windows, whole actions ("shortcut.run") – everything that is not on the allowlist, the
-    /// parts of an allowed command that stay on the PC (shutting it down, joining a Discord channel …), starts over a link
-    /// that is not secure (SR-25) and saved tiles the PC would ask about first (SR-17).</summary>
+    /// parts of an allowed command that stay on the PC (joining a Discord channel …) and saved tiles the PC would ask
+    /// about first (SR-17).</summary>
     public static RemoteRefused PcOnly() => new RemoteRefused("Nur am PC möglich.");
 
     /// <summary>On the allowlist, but not for this device: its tier ("Nur ansehen"), a data area it lacks, something
-    /// that is not on its dashboard, a Home Assistant script or scene without the grant.</summary>
+    /// that is not on its dashboard, a Home Assistant script or scene without the grant, a PC action without the grant
+    /// "PC-Aktionen".</summary>
     public static RemoteRefused NotGranted() => new RemoteRefused("Für dieses Gerät nicht freigegeben.");
 
     /// <summary>A start while the Windows session is locked or not at this screen: nobody at the PC would see it.</summary>
@@ -53,17 +56,22 @@ public sealed class RemoteHostHooks
     /// command and what started (the tile's label, the game's title, the music app's name, "Steam"; null when the host
     /// chose it, as for "media.resume" without a last app).</summary>
     public Action<IRemoteCaller, string, string?>? Launched { get; init; }
+    /// <summary>A device runs a PC action ("PC-Aktionen", R42): the caller (its stored name for the notice "ausgelöst
+    /// von …" on the PC, never logged) and the action ("lock", "restart" …). Called before the action runs, so the notice
+    /// is out before the PC locks, sleeps or shuts down.</summary>
+    public Action<IRemoteCaller, string>? PcAction { get; init; }
 }
 
 /// <summary>
 /// The commands a phone or tablet may send (E10, E11, A7): a fixed allowlist, never a blocklist. Each entry names the
 /// tier it needs (View, every paired device: what the dashboard shows; Control, granted per device: media, volume,
-/// Home Assistant entities on its dashboard, the sleep timer, locking the PC; Launch, granted per device: saved shortcut
-/// tiles by id, games of the library, music apps, Steam's own windows) and its data area (<see cref="RemoteScopes"/>).
-/// A start needs, besides the tier, a secure link (the USB mode's loopback, later TLS; never plain HTTP in the network,
-/// SR-25) and a Windows session that is not locked, and only entries the PC would start without asking (SR-17).
-/// Anything else – settings, profile, credentials, agents, approvals, updates, files, windows, whole actions – is
-/// refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
+/// Home Assistant entities on its dashboard, the sleep timer, and with the device's own grant "PC-Aktionen" (R42) the
+/// actions of the PC actions widget; Launch, granted per device: saved shortcut tiles by id, games of the library, music
+/// apps, Steam's own windows) and its data area (<see cref="RemoteScopes"/>).
+/// A start needs, besides the tier, a Windows session that is not locked, and only entries the PC would start without
+/// asking (SR-17); since ruling R44 it works over Wi-Fi as over USB (the person chose it, with a warning on the PC:
+/// threat model T31). Anything else – settings, profile, credentials, agents, approvals, updates, files, windows, whole
+/// actions – is refused with "Nur am PC möglich.". Arguments are checked and built anew: what names
 /// something of the dashboard (feeds, repositories, symbols, the weather place, Home Assistant entities, picture
 /// sources) comes from the saved profile and the device's dashboard (<see cref="RemoteDashboard"/>), Windows ids from
 /// the session's <see cref="RemoteHandles"/>; the device's own values for those are never passed on. Leases hold for
@@ -128,6 +136,9 @@ public sealed partial class RemoteCommandTable
     /// <summary>Shortcut kinds a device may start: a program, a folder, a web page (scripts, keys and Windows settings stay
     /// on the PC).</summary>
     private static readonly FrozenSet<string> StartableKinds = new[] { "app", "folder", "url" }.ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>The actions of the PC actions widget (PowerWidget.tsx, powerActions; a test compares both and PowerService):
+    /// exactly what a device with the grant "PC-Aktionen" may run (R42). Anything else is an invalid request.</summary>
+    private static readonly FrozenSet<string> PcActions = new[] { "lock", "sleep", "displayoff", "hibernate", "logoff", "restart", "shutdown" }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The allowlist.</summary>
     private static readonly FrozenDictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal)
@@ -166,10 +177,12 @@ public sealed partial class RemoteCommandTable
         ["sleep.resume"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.resume", [])),
         ["sleep.extend"] = Control(RemoteScopes.Media, async (t, c) => await t.Host("sleep.extend", new() { ["minutes"] = Arg.Number(c.Args, "minutes", 0) })),
         ["sleep.cancel"] = Control(RemoteScopes.Media, async (t, _) => await t.Host("sleep.cancel", [])),
-        // Not "power.action" (ruling R40, least privilege): no device widget locks the PC or switches its screens off, and
-        // sleeping, restarting, shutting down or signing out stay on the PC anyway.
+        // The PC actions widget's actions, only with the device's own grant "PC-Aktionen" (R42, off by default; it lifts
+        // ruling R40 for this grant only): over Wi-Fi too and also while Windows is locked (locking, screens off and the
+        // rest need nobody at the PC); the widget asks first on the device as on the panel, a notice names the device.
+        ["power.action"] = Control(RemoteScopes.None, (t, c) => t.RunPcAction(c)),
         // Not "discord.action": the host's mute and deafen switch over, so a device could turn the PC's microphone on.
-        // ---- Launch ("Starten"): granted per device; only over a secure link, not while Windows is locked (RunAsync) ----
+        // ---- Launch ("Starten"): granted per device; over USB and Wi-Fi (R44), not while Windows is locked (RunAsync) ----
         // A saved tile by its id; target, arguments and start folder come from the saved profile only (SR-17).
         ["shortcut.start"] = Launch(RemoteScopes.None, (t, c) => t.StartShortcut(c)),
         ["games.launch"] = Launch(RemoteScopes.Games, (t, c) => t.LaunchGame(c)),
@@ -204,22 +217,21 @@ public sealed partial class RemoteCommandTable
     internal static RemoteScopes ScopesOf(string name) => Entries[name].Scopes;
     internal static IEnumerable<string> DemandTopics => DemandScopes.Keys;
     internal static IReadOnlyDictionary<string, FrozenSet<string>> HaActions => HaCallActions;
+    internal static IReadOnlySet<string> PcActionNames => PcActions;
 
     /// <summary>Runs <paramref name="method"/> for <paramref name="caller"/>, or throws <see cref="RemoteRefused"/>
-    /// (not on the allowlist, not for this device, not over this link, not while the PC is locked) or an invalid request
+    /// (not on the allowlist, not for this device, not while the PC is locked) or an invalid request
     /// (<see cref="Arg.Invalid"/>). The answer is already reduced for the device.</summary>
     public async Task<JsonNode?> RunAsync(IRemoteCaller caller, string? method, JsonNode? args)
     {
         ArgumentNullException.ThrowIfNull(caller);
         if (method is null || !Entries.TryGetValue(method, out var entry)) throw RemoteRefused.PcOnly();
         if (!Enum.IsDefined(caller.Tier) || caller.Tier < entry.Tier || !RemoteFieldPolicy.Granted(caller.Scopes, entry.Scopes)) throw RemoteRefused.NotGranted();
-        if (entry.Tier == RemoteTier.Launch)
-        {
-            // SR-25: plain HTTP in the network is never enough to start something, only the USB mode's loopback (later TLS).
-            if (!caller.Secure) throw RemoteRefused.PcOnly();
-            // Nobody at the PC would see what starts.
-            if (_hooks.SessionLocked()) throw RemoteRefused.Locked();
-        }
+        // Ruling R44: the level "Programme starten" takes effect over Wi-Fi as over USB (until then SR-25 asked for the
+        // USB mode's loopback). The person turns it on per device, warned on the PC that Wi-Fi is unencrypted (threat
+        // model T31); everything else below and in each start stays as it was.
+        // Nobody at the PC would see what starts.
+        if (entry.Tier == RemoteTier.Launch && _hooks.SessionLocked()) throw RemoteRefused.Locked();
         var fields = args switch { null => new JsonObject(), JsonObject given => given, _ => throw Arg.Invalid("args") };
         var answer = await entry.Run(this, new Call(caller, fields));
         return RemoteProjection.Answer(answer, caller.Scopes, caller.Handles, _hooks.ImageBase(caller));
@@ -516,6 +528,17 @@ public sealed partial class RemoteCommandTable
         ["minutes"] = Arg.Number(args, "minutes", 0),
         ["fade"] = Arg.Int(args, "fade", 0),
     };
+
+    /// <summary>"PC-Aktionen" (R42): one action of the PC actions widget, only with the device's own grant (the tier
+    /// "Bedienen" is checked already). The host's own "power.action" runs exactly that action, built anew; the notice on
+    /// the PC goes out first (the PC may be gone right after).</summary>
+    private async Task<JsonNode?> RunPcAction(Call c)
+    {
+        if (!c.Caller.Device.PcActions) throw RemoteRefused.NotGranted();
+        var action = Choice(c.Args, "action", PcActions);
+        _hooks.PcAction?.Invoke(c.Caller, action);
+        return await Host("power.action", new() { ["action"] = action });
+    }
 
     /* ---------------- launch ---------------- */
 

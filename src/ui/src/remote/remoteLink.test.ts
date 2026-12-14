@@ -152,6 +152,22 @@ describe("socket link", () => {
     expect(link.get()).toMatchObject({ tier: null, secure: null });
   });
 
+  it("takes its stored name and own grants from ready, for the way to a refused right (R43)", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    expect(link.get()).toMatchObject({ name: null, haScripts: null, pcActions: null });
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], secure: false, layout: null, appVersion: "9.9.9", name: "Testgerät", haScripts: false, pcActions: true });
+    expect(link.get()).toMatchObject({ tier: "control", name: "Testgerät", haScripts: false, pcActions: true });
+    // Signed in again with other rights (the PC changed them): the new ones; anything of the wrong type is not known.
+    last().serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "", haScripts: "true", pcActions: 1 });
+    expect(link.get()).toMatchObject({ name: null, haScripts: null, pcActions: null });
+  });
+
   it("runs over HTTP when Safari's socket hangs, with the same link state", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const host = httpHost();

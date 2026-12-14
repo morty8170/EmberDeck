@@ -14,16 +14,19 @@ import type { Page, Widget } from "../types";
 export const widgetName = (widget: Widget) => widget.config.title?.trim() || t(widgetCatalog[widget.kind]?.name ?? widget.kind);
 
 /** Why a widget shows a calm surface on this device instead of itself (remote/remoteSupport.ts), or nothing. */
-function availabilityNote(widget: Widget, scopes: readonly Scope[]) {
-  const shown = widgetAvailability(widget, scopes);
+function availabilityNote(widget: Widget, scopes: readonly Scope[], launch: boolean, pcActions: boolean) {
+  const shown = widgetAvailability(widget, scopes, launch, pcActions);
   return shown === "pc-only" ? t("Auf dem PC verfügbar") : shown === "not-shared" ? t("Für dieses Gerät nicht freigegeben") : undefined;
 }
 
-export function HiddenWidgets({ pages, hidden, scopes, onToggle }: {
+export function HiddenWidgets({ pages, hidden, scopes, launch = false, pcActions = false, onToggle }: {
   /** The PC's Start pages (profile.layouts.standard). */
   pages: readonly Page[];
   hidden: readonly string[];
   scopes: readonly Scope[];
+  /** The device has the tier "Programme starten" / the grant "PC-Aktionen" (with "Bedienen"). */
+  launch?: boolean;
+  pcActions?: boolean;
   onToggle: (widgetId: string, hide: boolean) => void;
 }) {
   const listId = useId();
@@ -37,7 +40,7 @@ export function HiddenWidgets({ pages, hidden, scopes, onToggle }: {
       {all.length === 0 && <p className="muted">{t("Das Start-Dashboard hat noch keine Widgets.")}</p>}
       {pages.map((page, index) => page.widgets.length > 0 && <div key={page.id} className="device-hidden-page">
         {pages.length > 1 && <span className="field-label">{page.name || t("Seite {v}", { v: index + 1 })}</span>}
-        {page.widgets.map((widget) => <Toggle key={widget.id} label={widgetName(widget)} detail={availabilityNote(widget, scopes)}
+        {page.widgets.map((widget) => <Toggle key={widget.id} label={widgetName(widget)} detail={availabilityNote(widget, scopes, launch, pcActions)}
           checked={!hidden.includes(widget.id)} onChange={(show) => onToggle(widget.id, !show)} />)}
       </div>)}
     </div>

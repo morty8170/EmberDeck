@@ -23,7 +23,7 @@ public sealed class RemoteDeviceStoreTests : IDisposable
     public void Store_roundtrip_is_encrypted()
     {
         var store = new RemoteDeviceStore(File_);
-        var device = Device() with { Tier = RemoteTier.Control, Scopes = RemoteScopes.Default | RemoteScopes.Calendar, HaScripts = true, LayoutId = "layout-1" };
+        var device = Device() with { Tier = RemoteTier.Control, Scopes = RemoteScopes.Default | RemoteScopes.Calendar, HaScripts = true, LayoutId = "layout-1", PcActions = true };
         store.Add(device);
 
         var raw = File.ReadAllBytes(File_);
@@ -47,6 +47,7 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.Equal(RemoteTier.Control, read.Tier);
         Assert.Equal(RemoteScopes.Default | RemoteScopes.Calendar, read.Scopes);
         Assert.True(read.HaScripts);
+        Assert.True(read.PcActions);
         Assert.Equal("layout-1", read.LayoutId);
         Assert.Equal(new Viewport(390, 844, 3), read.LastViewport);
         Assert.Equal(device.Key, read.Key);
@@ -149,6 +150,25 @@ public sealed class RemoteDeviceStoreTests : IDisposable
         Assert.Equal("tablet", device.Form);
         Assert.Equal(RemoteScopes.Default, device.Scopes);
         Assert.Null(device.LastViewport);
+        // Written before "PC-Aktionen" existed (no field), or with a value that is not true: off (R42).
+        Assert.False(device.PcActions);
+        Assert.False(device.HaScripts);
+    }
+
+    [Fact]
+    public void The_pc_actions_grant_is_stored_and_off_unless_given()
+    {
+        var store = new RemoteDeviceStore(File_);
+        store.Add(Device());
+        Assert.False(Assert.Single(new RemoteDeviceStore(File_).All).PcActions);
+        Assert.True(store.Update(Device() with { Tier = RemoteTier.Control, PcActions = true }));
+        Assert.True(Assert.Single(new RemoteDeviceStore(File_).All).PcActions);
+        // Only a real true counts.
+        var json = """{"version":1,"devices":[{"id":"dev-ok-AAAAAAAAAAAAAAAAA","name":"Tablet","form":"tablet","tier":"control","scopes":63,"pcActions":"true","haScripts":1,"key":"QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI","pairedAt":"2026-12-13T12:00:00+00:00","lastSeen":"2026-12-13T12:00:00+00:00"}]}""";
+        File.WriteAllBytes(File_, ProtectedData.Protect(Encoding.UTF8.GetBytes(json), RemoteDeviceStore.Entropy, DataProtectionScope.CurrentUser));
+        var read = Assert.Single(new RemoteDeviceStore(File_).All);
+        Assert.False(read.PcActions);
+        Assert.False(read.HaScripts);
     }
 
     [Fact]

@@ -188,7 +188,9 @@ EmberDeck-Fenster am PC zur Gerätezentrale; bei **Beides** öffnet sie sich als
     danach).
 - **Weiteres je Gerät:** Name, **Textgröße**, **Ausrichtung** (automatisch, Hochformat, Querformat), **Automatische
   Ansichten** (an oder aus), **Startseite**, **Nacht abdunkeln** (22 bis 7 Uhr), **Bildschirmschoner** (aus, Uhr oder
-  Schwarz) nach einer Anzahl Minuten, **Pixelverschiebung**, Rechte, Datenbereiche und **Gerät entfernen**.
+  Schwarz) nach einer Anzahl Minuten, **Pixelverschiebung**, **Rechte**, **Datenbereiche** und **Gerät entfernen**.
+  Eine Knopfreihe oben in den Einstellungen des Geräts springt direkt zu **Rechte**, **Datenbereiche**, **Layout**,
+  **Anzeige** und **Standby**.
 
 Ausgeblendete Widgets und Geräte-Layouts gehören zum Profil (ohne Geheimnisse) und können deshalb in einem
 Profil-Export stehen; die Kopplungsschlüssel nie.
@@ -199,32 +201,41 @@ Profil-Export stehen; die Kopplungsschlüssel nie.
 
 EmberDeck hält das bewusst klein.
 
-- **Was das Gerät darf:** Ein neues Gerät bekommt **Nur ansehen**: Es zeigt das Dashboard und bedient nichts.
-  **Bedienen**, je Gerät freigegeben, erlaubt zusätzlich genau das: Musik (Wiedergabe, Pause, Titel springen,
-  Player wählen, Spotify), Lautstärke und Stummschalten, Audiogerät wechseln, den Sleep-Timer sowie in Home Assistant
-  Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer (auch deren Helligkeit, Stufe oder
-  Position). **Home-Assistant-Skripte** ist ein
-  eigener Schalter für Skripte und Szenen. **Programme starten (nur per USB)** (standardmäßig aus) erlaubt zusätzlich
-  genau das: gespeicherte Verknüpfungskacheln, Spiele, eine Musik-App starten oder fortsetzen und das Steam-Fenster
-  öffnen. Es wirkt nur, solange das Gerät per USB-Kabel verbunden ist, nie über WLAN (siehe
-  [Android per USB](#android-per-usb)).
-- **Nie vom Handy:** Einstellungen, Zugangsdaten, Freigaben der KI-Agenten, Updates, Dateien, Fenster und die
-  Steuerung des PCs selbst: PC sperren, Bildschirme aus, Herunterfahren oder Neustarten, Energiesparplan,
-  Monitorhelligkeit, OLED-Schutz und Nicht stören.
+- **Was das Gerät darf** (in den **Rechten** des Geräts): Ein neues Gerät bekommt **Nur ansehen**: Es zeigt das
+  Dashboard und bedient nichts. **Bedienen**, je Gerät freigegeben, erlaubt zusätzlich genau das: Musik (Wiedergabe,
+  Pause, Titel springen, Player wählen, Spotify), Lautstärke und Stummschalten, Audiogerät wechseln, den Sleep-Timer
+  sowie in Home Assistant Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer (auch deren
+  Helligkeit, Stufe oder Position). **Home-Assistant-Skripte** ist ein eigener Schalter für Skripte und Szenen.
+  **Programme starten** (standardmäßig aus) erlaubt zusätzlich genau das: gespeicherte Verknüpfungskacheln, die der PC
+  ohne Rückfrage startet, Spiele, eine Musik-App starten oder fortsetzen und das Steam-Fenster öffnen – über WLAN
+  ebenso wie per USB-Kabel, nie bei gesperrtem Windows, immer mit Mitteilung am PC. Beim Einschalten erscheint der
+  Hinweis **Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.**
+- **PC-Aktionen** (eigener Schalter unter **Rechte**, standardmäßig aus, wirkt ab **Bedienen**): Das Gerät darf dann das
+  Widget **PC-Aktionen** wie am Panel benutzen: Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu
+  starten und Herunterfahren – auch über WLAN und auch bei gesperrtem Windows. Jede Aktion außer **Bildschirme aus**
+  fragt vorher am Gerät nach, genau wie am Panel, und eine Windows-Mitteilung am PC nennt das Gerät (zum Beispiel
+  „„Neu starten“ – ausgelöst von „iPhone“.“). Ohne den Schalter sagt das Widget, wo man ihn einschaltet.
+- **Nie vom Handy:** Einstellungen, Zugangsdaten, Freigaben der KI-Agenten, Updates, Dateien, Fenster und die übrige
+  Steuerung des PCs selbst: Energiesparplan, Monitorhelligkeit, OLED-Schutz und Nicht stören.
 - **Home Assistant vom Handy:** nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer.
   Skripte und Szenen nur mit **Home-Assistant-Skripte** für dieses Gerät. Thermostate werden angezeigt, aber nicht
   bedient; keine Schlösser, Alarmanlagen oder Kameras.
 - **Discord:** Der Sprachkanal lässt sich anzeigen, Stummschalten und die anderen Discord-Knöpfe gehen aber nur am PC.
 - **Datenbereiche** je Gerät: **System**, **Medien**, **Wetter**, **Spiele**, **Smart Home**, **KI-Agenten**,
   **Kalender**, **Notizen**, **Fotos**, **Mitteilungen** und **Discord-Sprachkanal**. Ein neues Gerät bekommt die ersten
-  sechs; **Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal sind standardmäßig aus.** Was
-  ausgeschaltet ist, verlässt den PC nicht: Ein Widget dieses Bereichs zeigt eine ruhige Fläche **Für dieses Gerät nicht
-  freigegeben**. Ein Widget, das nur am PC funktioniert, zeigt **Auf dem PC verfügbar**. Nie leere oder erfundene Werte.
+  sechs; **Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal sind standardmäßig aus.**
+  **Mitteilungen** wirkt noch nicht: Mitteilungen bleiben in dieser Version am PC. Was ausgeschaltet ist, verlässt den
+  PC nicht. Nie leere oder erfundene Werte.
+- **Was abgelehnt wird, sagt am Handy, wo man es freigibt.** Ein Widget oder Knopf, dessen Recht oder Datenbereich aus
+  ist, zeigt **Für dieses Gerät nicht freigegeben** und den Weg, zum Beispiel **Am PC unter Geräte & Layouts →
+  „iPhone“ → Datenbereiche → Discord-Sprachkanal freigeben.** Ein Widget, das nur am PC funktioniert, zeigt **Auf dem
+  PC verfügbar** mit dem Grund, zum Beispiel dass Mitteilungen oder Steam-Freunde aus Datenschutzgründen am PC bleiben.
 - Videos und Web-Wallpaper werden auf dem Handy nicht gezeigt.
 - Das Handy zeigt einen kleinen Punkt für den Verbindungszustand und einen dezenten Hinweis **Unverschlüsselt (WLAN)**.
 - Langes Drücken auf den Rand des Handy-Bildschirms (oder der Knopf **Dieses Gerät** für Tastatur und Screenreader)
-  öffnet das **Geräte-Blatt**: Seite oder Ansicht wählen, Hilfe zum Wachhalten, **Gerät vergessen**. Alles Weitere
-  richtest du am PC ein.
+  öffnet das **Geräte-Blatt**: Seite oder Ansicht wählen, sehen, was der PC diesem Gerät erlaubt (Rechte, PC-Aktionen,
+  Home-Assistant-Skripte und Datenbereiche, nur lesend, mit dem Weg zum Ändern), Hilfe zum Wachhalten, **Gerät
+  vergessen**. Alles Weitere richtest du am PC ein.
 
 Was gespeichert und gesendet wird, steht in [Datenschutz](PRIVACY.de.md#handy-und-tablet-freiwilliger-lokaler-server).
 Kurz: Die Servereinstellungen in `remote.json` und die Kopplungsdaten in `remote-devices.bin` (Windows DPAPI) sind nie Teil
@@ -339,7 +350,7 @@ danach geht eine Live-Checkliste von selbst weiter:
    dem kurzen Code koppeln, nicht per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät
    koppeln** geht auch, wenn nur das Kabel bereit ist.
 5. **Fertig**: die Seite am Handy auf den Startbildschirm legen (Chrome-Menü → **Zum Startbildschirm hinzufügen**). Der
-   Schalter **Programme starten (nur per USB)** (standardmäßig aus) lässt sich gleich dort einschalten.
+   Schalter **Programme starten** (standardmäßig aus) lässt sich gleich dort einschalten.
 
 Die Seite auf `localhost` ist für das Handy eine neue Adresse: Es koppelt sich noch einmal und erscheint in der
 Gerätezentrale als eigenes Gerät. Der Abschnitt listet außerdem jedes Gerät, das `adb` sieht – **verbunden**, **Am Handy
@@ -349,9 +360,9 @@ Prüfsumme geprüft, und ändern sie sich, sagt EmberDeck das und startet nichts
 EmberDecks eigene Kopie auf einen neueren `adb`-Server eines anderen Werkzeugs, lädt **Werkzeug aktualisieren** die
 aktuelle Version auf demselben Weg.
 
-**Programme vom Handy starten.** In der Gerätezentrale hat jedes Gerät die Stufe **Programme starten (nur per USB)**,
-standardmäßig aus. Mit ihr, und nur solange das Gerät per Kabel verbunden ist, starten die Shortcut-Kacheln und die
-Spielebibliothek am Handy etwas am PC:
+**Programme vom Handy starten.** In der Gerätezentrale hat jedes Gerät die Stufe **Programme starten**, standardmäßig
+aus. Mit ihr – über WLAN ebenso wie per Kabel – starten die Shortcut-Kacheln und die Spielebibliothek am Handy etwas am
+PC:
 
 - Nur gespeicherte Kacheln, die der PC ohne Rückfrage startet: Programme, Ordner und Webseiten ohne Argumente und ohne
   abweichenden Startordner. Importierte Einträge, Skripte, Tastenkürzel und Aktionsketten bleiben am PC; eine solche
@@ -360,8 +371,9 @@ Spielebibliothek am Handy etwas am PC:
 - Nie, solange Windows gesperrt ist (**Der PC ist gesperrt.**).
 - Am PC erscheint eine Windows-Mitteilung, was gestartet wurde und von welchem Gerät.
 
-Über WLAN lässt sich die Stufe einstellen, wirkt aber nicht; die Gerätezentrale sagt dann **Wirkt nur, wenn das Gerät
-per USB verbunden ist.** Für ein verbundenes Gerät zeigt sie **per USB** oder **WLAN (unverschlüsselt)**.
+Im WLAN ist die Verbindung unverschlüsselt: Beim Einschalten der Stufe erscheint **Im WLAN ist die Verbindung
+unverschlüsselt. Nur im eigenen Heimnetz einschalten.** Für ein verbundenes Gerät zeigt die Gerätezentrale **per USB**
+oder **WLAN (unverschlüsselt)**.
 
 Bitte beachten:
 
@@ -374,9 +386,10 @@ Bitte beachten:
   sichere Verbindung. Ein Android-Emulator auf demselben PC zählt wie das Kabel.
 - Solange keine Weiterleitung steht (Kabel ab, USB-Modus aus), könnte eine andere App auf dem Handy unter
   `http://localhost:47823` eine eigene Seite ausliefern, den dort im Browser gespeicherten Geräteschlüssel lesen und
-  sich später über das Kabel als dieses Gerät anmelden. Sie kann dann nur, was das Gerät darf: mit **Programme starten
-  (nur per USB)** nur gespeicherte Kacheln ohne Rückfrage, nur bei entsperrtem PC, immer mit Mitteilung am PC. Ein
-  Gerät, dem du nicht mehr traust, entfernst du am PC. Einzelheiten im [Bedrohungsmodell](security/THREAT_MODEL.md).
+  sich später über das Kabel als dieses Gerät anmelden. Sie kann dann nur, was das Gerät darf: mit **Programme
+  starten** nur gespeicherte Kacheln ohne Rückfrage, nur bei entsperrtem PC, immer mit Mitteilung am PC; mit
+  **PC-Aktionen** die Aktionen des Widgets **PC-Aktionen**, ebenfalls mit Mitteilung am PC. Ein Gerät, dem du nicht mehr
+  traust, entfernst du am PC. Einzelheiten im [Bedrohungsmodell](security/THREAT_MODEL.md).
 - Öffnet EmberDeck die Seite am Handy, könnte dort eine App, die Weblinks annimmt, den Link mit dem Einmal-Code statt
   des Browsers bekommen und sich an seiner Stelle koppeln; sie zeigte sogar den richtigen Vergleichscode, der PC kann
   sie also nicht unterscheiden. Bestätige am PC nur, wenn das Handy EmberDecks Seite im Browser zeigt, und entferne ein
@@ -421,15 +434,19 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Keine Vollbild-Funktion auf dem iPhone; die Bildschirmausrichtung lässt sich unter iOS nicht sperren (nutze die
   Rotationssperre des Systems).
 - Ein iPhone lässt sich nur per WLAN anbinden, nicht per Kabel.
-- Programme starten vom Handy geht nur per USB (Android, mit der Stufe **Programme starten (nur per USB)**, nur
-  gespeicherte Kacheln und Spiele, die der PC ohne Rückfrage startet, Musik-Apps und das Steam-Fenster), nie über WLAN.
-- Die Steuerung des PCs selbst (sperren, Bildschirme aus, Energie, Helligkeit, OLED-Schutz, Nicht stören) geht nie vom
-  Handy.
+- Programme starten vom Handy braucht die Stufe **Programme starten** für dieses Gerät (nur gespeicherte Kacheln und
+  Spiele, die der PC ohne Rückfrage startet, Musik-Apps und das Steam-Fenster). Über WLAN gehen diese Befehle wie alles
+  dort unverschlüsselt: Wer deinen WLAN-Verkehr verändern kann, könnte die Seite verändern und sie mit dem Schlüssel
+  dieses Geräts senden. Schalte die Stufe nur im eigenen Heimnetz ein.
+- Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren brauchen den Schalter
+  **PC-Aktionen** für dieses Gerät (mit **Bedienen**); derselbe WLAN-Hinweis gilt. Energiesparplan, Helligkeit,
+  OLED-Schutz und Nicht stören gehen nie vom Handy.
 - Discord lässt sich auf dem Handy nur anzeigen; Stummschalten und die anderen Discord-Knöpfe gehen nur am PC.
 - Home Assistant vom Handy: nur Licht, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und Mediaplayer; Skripte und
   Szenen nur mit deiner Freigabe; Thermostate nur zum Ansehen; keine Schlösser, Alarmanlagen oder Kameras.
-- Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal sind je Gerät standardmäßig aus. Videos und
-  Web-Wallpaper werden auf dem Handy nicht gezeigt.
+- Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal sind je Gerät standardmäßig aus; der Datenbereich
+  **Mitteilungen** wirkt noch nicht (Mitteilungen bleiben am PC). Videos und Web-Wallpaper werden auf dem Handy nicht
+  gezeigt.
 - Eine Windows-Firewall-Regel, die den Port sperrt, wird nicht erkannt, und eine über einen externen Hyper-V-Switch
   geteilte Netzwerkkarte liefert EmberDeck keine nutzbare Adresse.
 - Ein gekoppeltes Gerät zeigt die Vorschau immer in einem neutralen Rahmen (EmberDeck kennt seine Plattform nicht).

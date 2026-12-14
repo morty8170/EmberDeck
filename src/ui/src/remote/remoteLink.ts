@@ -30,6 +30,11 @@ export interface LinkState {
   secure: boolean | null;
   /** The device's tier as the PC said in `ready` (null: not known). */
   tier: RemoteTierName | null;
+  /** The device's name as the PC stores it (`ready`; null: not known), for the way to a refused right (grants.ts, R43). */
+  name: string | null;
+  /** Its own grants as the PC said in `ready`: Home Assistant scripts and "PC-Aktionen" (R42); null: not known. */
+  haScripts: boolean | null;
+  pcActions: boolean | null;
   /** The last time the link was there (ms since 1970), also from an earlier visit. */
   lastConnected: number | null;
   /** The link was open at least once since the page loaded. */
@@ -63,6 +68,19 @@ function readSeen(): number | null {
 }
 function writeSeen(time: number) { try { globalThis.localStorage?.setItem(seenKey(), String(time)); } catch { /* storage unavailable: this visit only */ } }
 
+const tiers: readonly RemoteTierName[] = ["view", "control", "launch"];
+/** What the PC says about this device's rights (the ready frame, or the preview's `{t:"scopes"}` frame), checked field by
+ * field: anything that is not of the right type counts as not known. */
+export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown }) {
+  return {
+    scopes: parseScopes(info.scopes),
+    tier: tiers.find((tier) => tier === info.tier) ?? null,
+    name: typeof info.name === "string" && info.name.trim() ? info.name : null,
+    haScripts: typeof info.haScripts === "boolean" ? info.haScripts : null,
+    pcActions: typeof info.pcActions === "boolean" ? info.pcActions : null,
+  };
+}
+
 function store(initial: LinkState) {
   let state = initial;
   const listeners = new Set<() => void>();
@@ -94,7 +112,8 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   const credentials = loadCredentials();
   const s = store({
     role: "remote", state: credentials ? "connecting" : "unpaired", paired: !!credentials, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: credentials ? now() : null, identify: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null,
+    lastConnected: readSeen(), everOpen: false, attemptsFailed: 0, awaySince: credentials ? now() : null, identify: null,
   });
   const seen = () => { const time = now(); writeSeen(time); return time; };
   // The transport checks a link that says it is open ("connecting" from "open", socketTransport's probe): a check that
@@ -113,8 +132,7 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       clearCredentials();
       s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused" });
     },
-    onReady: (info) => s.set({ scopes: parseScopes(info.scopes), secure: typeof info.secure === "boolean" ? info.secure : null,
-      tier: (["view", "control", "launch"] as const).find((tier) => tier === info.tier) ?? null, everOpen: true, lastConnected: seen() }),
+    onReady: (info) => s.set({ ...rightsOf(info), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen() }),
     onControl: (frame) => { if (frame.t === "identify") s.set({ identify: { name: typeof frame.name === "string" ? frame.name : "", at: now() } }); },
   });
   transport.onState((state) => {
@@ -146,24 +164,23 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
   };
 }
 
-/** The device center's preview: the panel window is the host; it tells the data areas of the shown device with a
- * `{t:"scopes"}` frame (with `secure: true, tier: "launch"` for a device whose USB session may start tiles, so the preview
- * shows them as that device does) and the safe area of the device frame drawn around the page with `{t:"insets"}`
- * (preview/previewHost.ts). Never pairs, never forgets, never starts anything (widgets/deviceStart.ts). */
+/** The device center's preview: the panel window is the host; it tells the rights of the shown device with a
+ * `{t:"scopes"}` frame (data areas, tier, name and grants as the device's own ready frame has them, so the preview shows
+ * launch tiles, PC actions and the way to a refused right as that device does) and the safe area of the device frame
+ * drawn around the page with `{t:"insets"}` (preview/previewHost.ts). Never pairs, never forgets, never starts anything
+ * (widgets/deviceStart.ts, PowerWidget.tsx). */
 export function createPreviewLink(page: Parameters<typeof createPreviewTransport>[0] & { document?: { documentElement: InsetsRoot } } = window): RemoteLink {
   const transport = createPreviewTransport(page);
   const open = transport.ready();
   const s = store({
     role: "preview", state: open ? "open" : "closed", paired: true, pairing: false, compare: null, problem: null,
-    scopes: null, secure: null, tier: null, lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
+    scopes: null, secure: null, tier: null, name: null, haScripts: null, pcActions: null,
+    lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
   });
   transport.onMessage((data) => {
-    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; secure?: unknown; tier?: unknown } | null;
+    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; secure?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown } | null;
     if (!frame || typeof frame !== "object") return;
-    if (frame.t === "scopes") {
-      const launch = frame.secure === true && frame.tier === "launch";
-      s.set({ scopes: parseScopes(frame.scopes), secure: launch ? true : null, tier: launch ? "launch" : null });
-    }
+    if (frame.t === "scopes") s.set({ ...rightsOf(frame), secure: frame.secure === true ? true : null });
     else if (frame.t === "insets") applyPreviewInsets(page.document?.documentElement, frame.insets);
   });
   return { transport, get: s.get, subscribe: s.subscribe, pair: () => undefined, forget: () => undefined };

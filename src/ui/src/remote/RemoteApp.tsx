@@ -11,12 +11,13 @@ import { shownDeviceLayout } from "../deviceLayouts";
 import { RootBoundary } from "../ErrorBoundary";
 import { t } from "../i18n";
 import { onRim, safeAreaInsets } from "../shell/useSwipes";
-import { WidgetGateContext } from "../widgetContext";
+import { RefusalTextContext, WidgetGateContext } from "../widgetContext";
 import "../styles/index";
 import "./remote.css";
 import { ConnectionState } from "./ConnectionState";
 import { currentDevice, viewportForm, type DeviceInfo } from "./device";
 import { DeviceSheet } from "./DeviceSheet";
+import { commandWay, refusedText } from "./grants";
 import { IdentifyOverlay } from "./IdentifyOverlay";
 import { useWakeLock } from "./KeepAwakeHelp";
 import { PairScreen } from "./PairScreen";
@@ -38,10 +39,14 @@ export function RemoteApp({ link, pairSecret, device = currentDevice(), editing 
   const state = useSyncExternalStore(link.subscribe, link.get);
   // The QR secret is single-use: dropped as soon as it went to the PC (a later pairing screen offers only the code).
   const [qr, setQr] = useState(pairSecret);
+  // A command refused for this device names the way to the switch on the PC, with the rights it has right now (R43).
+  const refusal = useCallback((method: string) => refusedText(link.get(), commandWay(method, link.get())), [link]);
   return <RemoteLinkContext.Provider value={link}>
-    {state.role === "remote" && !state.paired
-      ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} />
-      : <DeckProvider><RemoteDashboard link={link} device={device} editing={editing} /></DeckProvider>}
+    <RefusalTextContext.Provider value={refusal}>
+      {state.role === "remote" && !state.paired
+        ? <PairScreen link={link} secret={qr} device={device} onSecretUsed={() => setQr(null)} cable={cablePage(location)} />
+        : <DeckProvider><RemoteDashboard link={link} device={device} editing={editing} /></DeckProvider>}
+    </RefusalTextContext.Provider>
   </RemoteLinkContext.Provider>;
 }
 const noEditing = () => () => undefined;

@@ -113,6 +113,7 @@ public partial class MainWindow
         SessionLocked = () => _sessionLock.IsLocked,
         LaunchGame = async id => await _games.LaunchAsync(id, RemoteRefused.PcOnly),
         Launched = NoticeLaunch,
+        PcAction = NoticePcAction,
     };
 
     /// <summary>The window runs: the server starts if the usage, the switch and the network allow it.</summary>
@@ -312,9 +313,9 @@ public partial class MainWindow
             () => OpenRemote("center"));
     }
 
-    /// <summary>A device started something (tier "Starten", over USB): a Windows notification with the device's stored
-    /// name and what started (the tile's label, the game's title, the music app, Steam; for "media.resume" without a last
-    /// app the music playback); the log only notes which kind of start it was.</summary>
+    /// <summary>A device started something (tier "Starten", over USB or Wi-Fi, R44): a Windows notification with the
+    /// device's stored name and what started (the tile's label, the game's title, the music app, Steam; for "media.resume"
+    /// without a last app the music playback); the log only notes which kind of start it was.</summary>
     private void NoticeLaunch(IRemoteCaller caller, string method, string? label)
     {
         Log.Info("remote", "launch: " + method);
@@ -327,6 +328,32 @@ public partial class MainWindow
                 : Loc.T($"„{what}“ gestartet von „{name}“.", $"“{what}” started from “{name}”."),
             () => OpenRemote("center"));
     }
+
+    /// <summary>A device runs a PC action ("PC-Aktionen", R42): a Windows notification "ausgelöst von „&lt;Gerät&gt;“" with
+    /// the action's name as the PC actions widget calls it, before the action runs; the log only notes which action.</summary>
+    private void NoticePcAction(IRemoteCaller caller, string action)
+    {
+        Log.Info("remote", "pc action: " + action);
+        if (_closed || _tray == null) return;
+        var name = caller.Device.Name;
+        var what = PcActionName(action);
+        _tray.Notify(Loc.T("PC-Aktion vom Gerät", "PC action from a device"),
+            Loc.T($"„{what}“ – ausgelöst von „{name}“.", $"“{what}” – triggered from “{name}”."),
+            () => OpenRemote("center"));
+    }
+
+    /// <summary>The names of PowerWidget.tsx (powerActions), in the host's language.</summary>
+    internal static string PcActionName(string action) => action switch
+    {
+        "lock" => Loc.T("Sperren", "Lock"),
+        "sleep" => Loc.T("Energiesparen", "Sleep"),
+        "displayoff" => Loc.T("Bildschirme aus", "Displays off"),
+        "hibernate" => Loc.T("Ruhezustand", "Hibernate"),
+        "logoff" => Loc.T("Abmelden", "Sign out"),
+        "restart" => Loc.T("Neu starten", "Restart"),
+        "shutdown" => Loc.T("Herunterfahren", "Shut down"),
+        _ => action,
+    };
 
     /// <summary>"update.install": once the installer runs, the devices get bye "update" (they reload after the update).
     /// If EmberDeck is still running after <see cref="UpdateTakeover"/>, the update did not happen and the server comes

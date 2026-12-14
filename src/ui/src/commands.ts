@@ -117,7 +117,8 @@ export type Commands = {
   /** The answer carries `pairing`. */
   "remote.pair.start": { args: None; result: RemoteStatus };
   "remote.pair.cancel": { args: None; result: RemoteStatus };
-  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; layoutId?: string | null }; result: RemoteStatus };
+  /** `pcActions`: the grant "PC-Aktionen" (R42, off by default; the tier "control" at least makes it take effect). */
+  "remote.device.set": { args: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; layoutId?: string | null }; result: RemoteStatus };
   "remote.device.identify": { args: { id: string }; result: true };
   "remote.device.remove": { args: { id: string }; result: RemoteStatus };
   "remote.device.removeAll": { args: None; result: RemoteStatus };
@@ -188,7 +189,8 @@ export type Commands = {
   "weather.read": { args: Profile["settings"]["weather"]; result: Weather };
   "shortcut.run": { args: Shortcut | Pick<Shortcut, "type" | "target">; result: true };
   /** A saved shortcut by its id only: the host reads target, arguments and start folder from the saved profile. The
-   * panel may use it; a phone or tablet only over USB with the tier "Starten" (widgets/shortcutStart.ts). */
+   * panel may use it; a phone or tablet only with the tier "Programme starten" (over USB and Wi-Fi, R44;
+   * widgets/shortcutStart.ts). */
   "shortcut.start": { args: { id: string }; result: true };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
@@ -358,7 +360,8 @@ export type RemoteTierName = "view" | "control" | "launch";
 export type RemoteScopeName = "system" | "media" | "weather" | "games" | "homeAssistant" | "agents" | "calendar" | "notes" | "photos" | "notifications" | "discordVoice";
 export interface RemoteDeviceInfo {
   id: string; name: string; form: "phone" | "tablet"; tier: RemoteTierName; scopes: RemoteScopeName[];
-  haScripts: boolean; layoutId: string | null; viewport: { w: number; h: number; dpr: number } | null;
+  /** Grants of their own: Home Assistant scripts and scenes, and "PC-Aktionen" (R42); both need the tier "control". */
+  haScripts: boolean; pcActions: boolean; layoutId: string | null; viewport: { w: number; h: number; dpr: number } | null;
   connected: boolean; secure: boolean; pairedAt: string; lastSeen: string;
 }
 export interface RemoteStatus {

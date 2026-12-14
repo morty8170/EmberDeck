@@ -1,8 +1,9 @@
 namespace EmberDeck.Services.Remote;
 
-/// <summary>A paired device as the interface sees it. Never carries the device key (RemoteDevice is not serialised).</summary>
+/// <summary>A paired device as the interface sees it. Never carries the device key (RemoteDevice is not serialised).
+/// <paramref name="PcActions"/>: the grant "PC-Aktionen" (R42).</summary>
 public sealed record RemoteDeviceInfo(
-    string Id, string Name, string Form, string Tier, string[] Scopes, bool HaScripts, string? LayoutId,
+    string Id, string Name, string Form, string Tier, string[] Scopes, bool HaScripts, bool PcActions, string? LayoutId,
     Viewport? Viewport, bool Connected, bool Secure, DateTimeOffset PairedAt, DateTimeOffset LastSeen);
 
 /// <summary>A running pairing offer: the address to open, the code, and when each expires.</summary>
@@ -85,7 +86,7 @@ public static class RemoteStatusView
     }
 
     public static RemoteDeviceInfo Info(RemoteDevice device, bool connected = false, bool secure = false) => new(
-        device.Id, device.Name, device.Form, TierText(device.Tier), ScopeTexts(device.Scopes), device.HaScripts, device.LayoutId,
+        device.Id, device.Name, device.Form, TierText(device.Tier), ScopeTexts(device.Scopes), device.HaScripts, device.PcActions, device.LayoutId,
         device.LastViewport, connected, secure, device.PairedAt, device.LastSeen);
 
     /// <summary>The status while no server runs: not listening, reason "notAvailable".</summary>

@@ -808,6 +808,18 @@ public sealed class RemoteControllerTests : IDisposable
         controller.SetDevice(new RemoteDeviceChange(device.Id, null, null, null, null, true, null));
         Assert.Null(third.LayoutId);
 
+        // "PC-Aktionen" (R42) on and off: stored, shown in the status, and the session signs in again each time.
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, null, null, null, false, null, PcActions: true));
+        Assert.True(third.IsClosed);
+        Assert.True(_devices.Find(device.Id)!.PcActions);
+        Assert.True(controller.Status().Devices.Single().PcActions);
+        var fourth = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, null, null, null, false, null, PcActions: true));
+        Assert.False(fourth.IsClosed);
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, null, null, null, false, null, PcActions: false));
+        Assert.True(fourth.IsClosed);
+        Assert.False(_devices.Find(device.Id)!.PcActions);
+
         Assert.Throws<InvalidOperationException>(() => controller.SetDevice(new RemoteDeviceChange("dev-ZZZZZZZZZZZZZZZZZZZZ", "x", null, null, null, false, null)));
     }
 
@@ -818,10 +830,14 @@ public sealed class RemoteControllerTests : IDisposable
         var change = RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","tier":"control","scopes":["system","media"],"haScripts":true,"layoutId":null}"""));
         Assert.Equal(new RemoteDeviceChange("dev-AAAAAAAAAAAAAAAAAAAA", null, RemoteTier.Control, RemoteScopes.System | RemoteScopes.Media, true, true, null), change);
         Assert.False(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA"}""")).LayoutGiven);
+        Assert.Null(change.PcActions);
+        Assert.True(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":true}""")).PcActions);
+        Assert.False(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":false}""")).PcActions);
         foreach (var bad in new[]
         {
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","tier":"admin"}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","scopes":["system","files"]}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","scopes":"system"}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","haScripts":"yes"}""",
+            """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":1}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":"true"}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","layoutId":""}""", """{"id":"../x"}""", """{}""",
         })
             Assert.Throws<InvalidDataException>(() => RemoteDeviceChange.Read(Args(bad)));

@@ -191,8 +191,10 @@ menu).
     (with **Undo** right after it).
 - **More per device:** name, text size, orientation (automatic, portrait, landscape), **Automatic views** (on or off),
   start page, **Dim at night** (**Nacht abdunkeln**, 22:00 to 7:00), **Screensaver** (**Bildschirmschoner**: off,
-  clock or black) after a number of minutes, **Pixel shift** (**Pixelverschiebung**), rights, data areas and **Remove
-  device** (**Gerät entfernen**).
+  clock or black) after a number of minutes, **Pixel shift** (**Pixelverschiebung**), **Rights** (**Rechte**),
+  **Data areas** (**Datenbereiche**) and **Remove device** (**Gerät entfernen**). A row of buttons at the top of the
+  device's settings jumps straight to **Rights**, **Data areas**, **Layout**, **Display** (**Anzeige**) and
+  **Standby**.
 
 Hidden widgets and device layouts are part of the profile (without secrets), so a profile export may carry them; the
 pairing keys never are.
@@ -203,34 +205,45 @@ pairing keys never are.
 
 EmberDeck keeps this deliberately small.
 
-- **What the device may do** (**Was das Gerät darf**): a new device gets **View only** (**Nur ansehen**): it shows the
-  dashboard and operates nothing. **Control** (**Bedienen**), granted per device, also allows exactly this: music
-  (play, pause, skip, choosing the player, Spotify), volume and mute, switching the audio device, the sleep timer, and
-  Home Assistant lights, switches, input switches, fans, covers and media players (also their brightness, speed or
-  position). **Home Assistant scripts**
-  (**Home-Assistant-Skripte**) is a separate switch for scripts and scenes. **Launch programs (USB only)**
-  (**Programme starten (nur per USB)**, off by default) adds exactly this: saved shortcut tiles, games, starting or
-  resuming a music app and opening Steam's window. It takes effect only while the device is connected over the USB
-  cable, never over Wi-Fi (see [Android over USB](#android-over-usb)).
-- **Never from a phone:** settings, credentials, AI agent approvals, updates, files, windows, and the PC's own
-  controls: locking the PC, turning the screens off, shutting down or restarting, the power plan, monitor brightness,
-  OLED protection and do not disturb.
+- **What the device may do** (**Was das Gerät darf**, in the device's **Rights**, **Rechte**): a new device gets
+  **View only** (**Nur ansehen**): it shows the dashboard and operates nothing. **Control** (**Bedienen**), granted per
+  device, also allows exactly this: music (play, pause, skip, choosing the player, Spotify), volume and mute, switching
+  the audio device, the sleep timer, and Home Assistant lights, switches, input switches, fans, covers and media
+  players (also their brightness, speed or position). **Home Assistant scripts** (**Home-Assistant-Skripte**) is a
+  separate switch for scripts and scenes. **Launch programs** (**Programme starten**, off by default) adds exactly
+  this: saved shortcut tiles that start without a question on the PC, games, starting or resuming a music app and
+  opening Steam's window – over Wi-Fi as well as over the USB cable, never while Windows is locked, always with a
+  notice on the PC. Turning it on shows the warning **Over Wi-Fi the connection is unencrypted. Only turn this on in
+  your own home network.** (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.**).
+- **PC actions** (**PC-Aktionen**, a switch of its own under **Rights**, off by default, takes effect from **Control**
+  on): the device may then use the **PC actions** widget like the panel: lock, displays off, sleep, hibernate, sign out,
+  restart and shut down – over Wi-Fi too and also while Windows is locked. Every action except **Displays off** asks
+  first on the device, exactly as on the panel, and a Windows notification on the PC names the device (for example
+  "“Restart” – triggered from “iPhone”."). Without the switch the widget says where to turn it on.
+- **Never from a phone:** settings, credentials, AI agent approvals, updates, files, windows, and the rest of the PC's
+  own controls: the power plan, monitor brightness, OLED protection and do not disturb.
 - **Home Assistant from a phone:** only lights, switches, input switches, fans, covers and media players. Scripts and
   scenes only with **Home Assistant scripts** for that device. Thermostats are shown but not operated; no locks,
   alarms or cameras.
 - **Discord:** the voice channel can be shown, but muting and the other Discord buttons work only on the PC.
 - **Data areas** (**Datenbereiche**), per device: **System**, **Media**, **Weather**, **Games**, **Smart home**, **AI
   agents**, **Calendar**, **Notes**, **Photos**, **Notifications** and **Discord voice channel**. A new device gets the
-  first six; **calendar, notes, photos, notifications and the Discord voice channel are off by default**. What is
-  switched off never leaves the PC: a widget of that area shows a calm area **Not shared with this device** (**Für
-  dieses Gerät nicht freigegeben**). A widget that only works on the PC shows **Available on the PC** (**Auf dem PC
-  verfügbar**). Never empty or invented values.
+  first six; **calendar, notes, photos, notifications and the Discord voice channel are off by default**.
+  **Notifications** has no effect yet: notifications stay on the PC in this version. What is switched off never leaves
+  the PC. Never empty or invented values.
+- **When something is refused, the phone says where to allow it.** A widget or button whose right or data area is off
+  shows **Not shared with this device** (**Für dieses Gerät nicht freigegeben**) and the way, for example "Enable it on
+  the PC under Devices & layouts → “iPhone” → Data areas → Discord voice channel." (**Am PC unter Geräte & Layouts →
+  „iPhone“ → Datenbereiche → Discord-Sprachkanal freigeben.**). A widget that only works on the PC shows **Available on
+  the PC** (**Auf dem PC verfügbar**) with the reason, for example that notifications or Steam friends stay on the PC
+  for privacy.
 - Videos and web wallpapers are not shown on phones.
 - The phone shows a small dot for the connection state and a discreet note **Unencrypted (Wi-Fi)** (**Unverschlüsselt
   (WLAN)**).
 - Long-press the edge of the phone's screen (or use the button **This device**, **Dieses Gerät**, with a keyboard or a
-  screen reader) to open the **device sheet**: choose page or view, get help with keeping the screen awake, or **Forget
-  device** (**Gerät vergessen**). Everything else is set up on the PC.
+  screen reader) to open the **device sheet**: choose page or view, see what the PC allows this device (rights, PC
+  actions, Home Assistant scripts and data areas, read only, with where to change them), get help with keeping the
+  screen awake, or **Forget device** (**Gerät vergessen**). Everything else is set up on the PC.
 
 What is stored and sent is listed in [Privacy](PRIVACY.md#phone-and-tablet-optional-local-server). In short: the server
 settings in `remote.json` and the pairing data in `remote-devices.bin` (Windows DPAPI) are never part of the profile,
@@ -343,7 +356,7 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
    phone and pair **on the localhost page with the short code, not with the QR code** (a QR code of the Wi-Fi address
    would pair the Wi-Fi page). **Pair device** (**Gerät koppeln**) works while only the cable is ready, too.
 5. **Done** (**Fertig**): add the page to the phone's home screen (Chrome menu → **Add to Home screen**). The switch
-   **Launch programs (USB only)** (**Programme starten (nur per USB)**, off by default) can be turned on right there.
+   **Launch programs** (**Programme starten**, off by default) can be turned on right there.
 
 The page on `localhost` is a new address for the phone, so it pairs once more and appears as a device of its own in
 the device centre. The section also lists every device `adb` sees – **connected** (**verbunden**), **Allow on the
@@ -354,9 +367,9 @@ their checksums, and if they change, EmberDeck says so and runs nothing until yo
 EmberDeck's own copy meets a newer `adb` server of another tool, **Update the tool** (**Werkzeug aktualisieren**)
 loads the current version the same way.
 
-**Starting programs from the phone.** In the device centre every device has the level **Launch programs (USB only)**
-(**Programme starten (nur per USB)**), off by default. With it, and only while the device is connected by cable, the
-shortcut tiles and the game library on the phone start things on the PC:
+**Starting programs from the phone.** In the device centre every device has the level **Launch programs**
+(**Programme starten**), off by default. With it – over Wi-Fi as well as over the cable – the shortcut tiles and the
+game library on the phone start things on the PC:
 
 - Only saved tiles that the PC starts without asking: programs, folders and web pages without arguments and without a
   different start folder. Imported entries, scripts, key combinations and action chains stay on the PC; such a tile
@@ -365,9 +378,10 @@ shortcut tiles and the game library on the phone start things on the PC:
 - Never while Windows is locked (the phone says **The PC is locked.**, **Der PC ist gesperrt.**).
 - The PC shows a Windows notification with what was started and from which device.
 
-Over Wi-Fi the level can be set but does nothing; the device centre then says **Only takes effect while the device is
-connected over USB.** (**Wirkt nur, wenn das Gerät per USB verbunden ist.**). For a connected device it shows **over
-USB** (**per USB**) or **Wi-Fi (unencrypted)** (**WLAN (unverschlüsselt)**).
+Over Wi-Fi the connection is unencrypted: turning the level on shows **Over Wi-Fi the connection is unencrypted. Only
+turn this on in your own home network.** (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz
+einschalten.**). For a connected device the device centre shows **over USB** (**per USB**) or **Wi-Fi (unencrypted)**
+(**WLAN (unverschlüsselt)**).
 
 Please note:
 
@@ -379,8 +393,9 @@ Please note:
   connection. An Android emulator on the same PC counts like the cable.
 - While no forwarding is active (cable out, USB mode off), another app on the phone could serve its own page at
   `http://localhost:47823`, read the device key EmberDeck keeps in the browser there, and later sign in over the cable
-  as that device. What it could do is limited to that device's rights: with **Launch programs (USB only)** only
-  saved tiles without a question, only while the PC is unlocked, always with a notice on the PC. Remove a device you
+  as that device. What it could do is limited to that device's rights: with **Launch programs** only saved tiles
+  without a question, only while the PC is unlocked, always with a notice on the PC; with **PC actions** the actions of
+  the **PC actions** widget, again with a notice on the PC. Remove a device you
   no longer trust on the PC. Details in the [threat model](security/THREAT_MODEL.md) (German).
 - When EmberDeck opens the page on the phone, an app there that takes web links could receive the link with the
   one-time code instead of the browser and pair in its place; it would even show the right comparison code, so the PC
@@ -425,15 +440,19 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - No full-screen function on the iPhone; the screen orientation cannot be locked on iOS (set the system rotation lock
   instead).
 - An iPhone can only be connected over Wi-Fi, not by cable.
-- Starting programs from the phone works only over USB (Android, with the level **Launch programs (USB only)**: only
-  saved tiles and games the PC starts without asking, music apps and Steam's window), never over Wi-Fi.
-- The PC's own controls (lock, screens off, power, brightness, OLED protection, do not disturb) never work from a
-  phone.
+- Starting programs from the phone needs the level **Launch programs** for that device (only saved tiles and games the
+  PC starts without asking, music apps and Steam's window). Over Wi-Fi these commands travel unencrypted, like
+  everything else there: someone who can change your Wi-Fi traffic could change the page and send them with that
+  device's key. Turn the level on only in your own home network.
+- Locking, displays off, sleep, hibernate, sign out, restart and shut down need the switch **PC actions** for that
+  device (with **Control**); the same Wi-Fi note applies. The power plan, brightness, OLED protection and do not
+  disturb never work from a phone.
 - Discord can only be shown on a phone; muting and the other Discord buttons work only on the PC.
 - Home Assistant from the phone: lights, switches, input switches, fans, covers and media players only; scripts and
   scenes only with your release; thermostats are shown only; no locks, alarms or cameras.
-- Calendar, notes, photos, notifications and the Discord voice channel are off for each device by default. Videos and
-  web wallpapers are not shown on phones.
+- Calendar, notes, photos, notifications and the Discord voice channel are off for each device by default; the
+  **Notifications** data area has no effect yet (notifications stay on the PC). Videos and web wallpapers are not shown
+  on phones.
 - A Windows Firewall rule that blocks the port is not detected, and a network card shared through a Hyper-V external
   switch gives EmberDeck no usable address.
 - A paired device is always drawn in a neutral frame in the preview (EmberDeck does not know its platform).

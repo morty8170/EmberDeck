@@ -1,0 +1,12 @@
+/* The way to a refused right (R43) and the device's rights in its sheet (grants.ts). Own file beside remote.css so the
+   rights' few rules stay in one place. */
+.remote-placeholder-way { max-width: 34em; color: var(--muted); font-size: calc(12px * var(--font-scale)); line-height: 1.35; overflow-wrap: anywhere; }
+.remote-placeholder[data-kind="not-shared"] .remote-placeholder-way { color: var(--text); opacity: .82; }
+.remote-sheet-rights dl { display: grid; gap: 6px; margin: 0; }
+.remote-sheet-rights dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.remote-sheet-rights dt { color: #a4a8b2; }
+.remote-sheet-rights dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+/* The data areas: a list under its label, read from the left. */
+.remote-sheet-rights dl > div[data-list] { flex-direction: column; }
+.remote-sheet-rights dl > div[data-list] dd { text-align: left; overflow-wrap: normal; }
+.remote-sheet-rights p { margin: 10px 0 0; font-size: 12px; }

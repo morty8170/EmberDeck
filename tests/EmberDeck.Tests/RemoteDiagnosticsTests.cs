@@ -31,7 +31,7 @@ public sealed class RemoteDiagnosticsTests
     }
 
     private static RemoteDeviceInfo Device(string suffix, string tier, bool connected, bool secure) => new(
-        DeviceId + suffix, DeviceName + suffix, "phone", tier, ["system", "media"], false, "layout-" + LayoutName, new Viewport(390, 844, 3),
+        DeviceId + suffix, DeviceName + suffix, "phone", tier, ["system", "media"], false, false, "layout-" + LayoutName, new Viewport(390, 844, 3),
         connected, secure, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
 
     private static RemoteStatus Status() => new(

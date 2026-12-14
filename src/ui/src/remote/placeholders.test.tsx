@@ -9,49 +9,101 @@ import { WidgetContent } from "../widgets";
 import { clearRefused, markRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { cleanup, render } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
+import { setLanguage } from "../i18n";
+import { pcOnlyReasons } from "./grants";
 import type { LinkState, RemoteLink } from "./remoteLink";
+import { remoteKinds, rightFor } from "./remoteSupport";
 import { RemoteGate } from "./RemoteWidgets";
 import { RemoteLinkContext } from "./useLink";
 import type { Scope } from "./scopes";
 
-function fakeLink(scopes: Scope[] | null): RemoteLink {
-  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes, secure: false,
-    lastConnected: null, everOpen: true, identify: null } as LinkState;
+function fakeLink(scopes: Scope[] | null, rights: Partial<LinkState> = {}): RemoteLink {
+  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null, scopes, secure: false, tier: null,
+    name: null, haScripts: null, pcActions: null, lastConnected: null, everOpen: true, identify: null, ...rights } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config });
-const onPhone = (w: Widget, scopes: Scope[] | null) => render(
-  <RemoteLinkContext.Provider value={fakeLink(scopes)}>
+const onPhone = (w: Widget, scopes: Scope[] | null, rights: Partial<LinkState> = {}) => render(
+  <RemoteLinkContext.Provider value={fakeLink(scopes, rights)}>
     <WidgetGateContext.Provider value={RemoteGate}><WidgetFrame widget={w}><WidgetContent widget={w} /></WidgetFrame></WidgetGateContext.Provider>
   </RemoteLinkContext.Provider>);
 const placeholder = () => document.querySelector<HTMLElement>(".remote-placeholder");
+const way = () => placeholder()?.querySelector(".remote-placeholder-way")?.textContent;
 
 beforeEach(() => { fakeDeck.reset(); clearRefused(); });
 afterEach(() => cleanup());
 
 describe("widgets on a device", () => {
-  it("pc-only widget shows calm placeholder", async () => {
-    await onPhone(widget("shortcuts"), ["system", "media"]);
-    // It names the widget that is missing here, and its accessible name says both.
-    expect(placeholder()?.textContent).toBe("ShortcutsAuf dem PC verfügbar");
-    expect(placeholder()?.querySelector("strong")?.textContent).toBe("Shortcuts");
-    expect(placeholder()?.getAttribute("aria-label")).toBe("Shortcuts – Auf dem PC verfügbar");
+  it("pc-only widget shows calm placeholder with its reason", async () => {
+    await onPhone(widget("oled"), ["system", "media"]);
+    // It names the widget that is missing here, says briefly why, and its accessible name says all of it.
+    expect(placeholder()?.querySelector("strong")?.textContent).toBe("OLED-Schutz");
+    expect(placeholder()?.querySelector("span")?.textContent).toBe("Auf dem PC verfügbar");
+    expect(way()).toBe("Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("OLED-Schutz – Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
     expect(placeholder()?.dataset.kind).toBe("pc-only");
-    // Nothing of the widget itself (no shortcut buttons, no empty state that invites to add some).
+    // Nothing of the widget itself.
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
     await onPhone(widget("custom", {}), null);
-    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbar");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarEigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
+    cleanup();
+    // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed.
+    await onPhone(widget("notifications"), ["system", "notifications"]);
+    expect(way()).toBe("Mitteilungen bleiben in dieser Version am PC, weil sie Persönliches enthalten können.");
   });
 
-  it("scope off shows not-shared placeholder", async () => {
-    await onPhone(widget("weather"), ["system", "media"]);
-    expect(placeholder()?.textContent).toBe("WetterFür dieses Gerät nicht freigegeben");
-    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben");
+  it("every PC-only kind says why it stays on the PC", () => {
+    const pcOnly = remoteKinds().filter(([name, entry]) => entry.support === "pc-only" && !rightFor(widget(name as WidgetKind))).map(([name]) => name);
+    expect(pcOnly.length).toBeGreaterThan(5);
+    expect(pcOnly.filter((kind) => !pcOnlyReasons[kind as WidgetKind])).toEqual([]);
+    // A kind a right makes live names the way instead.
+    expect(Object.keys(pcOnlyReasons)).not.toContain("power");
+    expect(Object.keys(pcOnlyReasons)).not.toContain("shortcuts");
+  });
+
+  it("scope off shows not-shared placeholder with the way to the switch on the PC (R43)", async () => {
+    await onPhone(widget("weather"), ["system", "media"], { name: "Testgerät" });
+    expect(placeholder()?.querySelector("span")?.textContent).toBe("Für dieses Gerät nicht freigegeben");
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Wetter freigeben.");
+    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben. Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Wetter freigeben.");
     expect(placeholder()?.dataset.kind).toBe("not-shared");
     cleanup();
     await onPhone(widget("notes", { notes: [] }), ["system", "media", "weather"]);
     expect(placeholder()?.dataset.kind).toBe("not-shared");
+    // Name not known yet: "dieses Gerät".
+    expect(way()).toBe("Am PC unter Geräte & Layouts → dieses Gerät → Datenbereiche → Notizen freigeben.");
+    cleanup();
+    // The finding on the iPhone: Discord said "nicht freigegeben" but not where.
+    await onPhone(widget("discord"), ["system", "media"], { name: "Testgerät", tier: "control" });
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Discord-Sprachkanal freigeben.");
+    cleanup();
+    // Both areas of the calendar, when both are off.
+    await onPhone(widget("calendar"), ["system"], { name: "Testgerät" });
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Smart Home, Kalender freigeben.");
+  });
+
+  it("names the right that shows the PC actions and the shortcut tiles", async () => {
+    await onPhone(widget("power"), ["system"], { name: "Testgerät", tier: "control", pcActions: false });
+    expect(placeholder()?.dataset.kind).toBe("not-shared");
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → PC-Aktionen freigeben.");
+    cleanup();
+    // "Nur ansehen": the grant alone is not enough, the way names both.
+    await onPhone(widget("power"), ["system"], { name: "Testgerät", tier: "view", pcActions: true });
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Bedienen, PC-Aktionen freigeben.");
+    cleanup();
+    await onPhone(widget("shortcuts"), ["system"], { name: "Testgerät", tier: "control" });
+    expect(way()).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme starten freigeben.");
+    expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
+  });
+
+  it("says the way in English, too", async () => {
+    setLanguage("en");
+    try {
+      await onPhone(widget("discord"), ["system"], { name: "Testgerät" });
+      expect(placeholder()?.querySelector("span")?.textContent).toBe("Not shared with this device");
+      expect(way()).toBe("Enable it on the PC under Devices & layouts → “Testgerät” → Data areas → Discord voice channel.");
+    } finally { setLanguage("de"); }
   });
 
   it("shows notes read-only once the device may see them", async () => {

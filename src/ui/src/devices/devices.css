@@ -62,7 +62,10 @@
 .device-panel-head h2 { margin: 0; font-size: calc(20px * var(--font-scale)); overflow-wrap: anywhere; }
 .device-panel-head p { margin: 2px 0 0; color: var(--muted); }
 .device-section { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
-.device-section h3 { margin: 0; font-size: calc(15px * var(--font-scale)); }
+.device-section h3 { margin: 0; font-size: calc(15px * var(--font-scale)); scroll-margin-top: 8px; }
+/* The sections one tap away (DevicePanel.tsx JumpBar): "Rechte" and "Datenbereiche" first, the way a phone names (R43). */
+.device-jump { display: flex; flex-wrap: wrap; gap: 6px; }
+.device-jump .device-size { min-height: 40px; padding: 6px 12px; font-size: max(12px, calc(13px * var(--font-scale))); }
 .device-layout-mode { display: grid; gap: 2px; margin: 0; }
 .device-layout-mode small { color: var(--muted); }
 .device-shared { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

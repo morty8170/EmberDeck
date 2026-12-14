@@ -75,10 +75,10 @@ public sealed class RemoteCommandsTests
         return names;
     }
 
-    private sealed class Caller(RemoteTier tier, RemoteScopes scopes = RemoteScopes.Default, string? layoutId = "auto-1", bool haScripts = false, bool secure = false) : IRemoteCaller
+    private sealed class Caller(RemoteTier tier, RemoteScopes scopes = RemoteScopes.Default, string? layoutId = "auto-1", bool haScripts = false, bool secure = false, bool pcActions = false) : IRemoteCaller
     {
         public string SessionId => "s1";
-        public RemoteDevice Device { get; } = new("d1", "Testgerät", "phone", tier, scopes, haScripts, layoutId, null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+        public RemoteDevice Device { get; } = new("d1", "Testgerät", "phone", tier, scopes, haScripts, layoutId, null, new byte[32], DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch) { PcActions = pcActions };
         public RemoteTier Tier => tier;
         public RemoteScopes Scopes => scopes;
         public RemoteHandles Handles { get; } = new();
@@ -95,7 +95,12 @@ public sealed class RemoteCommandsTests
         public readonly List<string> Games = [];
         /// <summary>The notices "gestartet von …" on the PC.</summary>
         public readonly List<string> Notices = [];
+        /// <summary>The notices "ausgelöst von …" of PC actions, each with the host's power calls made so far (the notice
+        /// comes first).</summary>
+        public readonly List<string> PcNotices = [];
         public bool Locked;
+        /// <summary>Game ids the quiet start refuses as the PC would ask first (an imported entry).</summary>
+        public readonly HashSet<string> AskingGames = [];
         public JsonNode? Profile = JsonNode.Parse(ProfileJson);
         public JsonObject State = new();
 
@@ -121,8 +126,9 @@ public sealed class RemoteCommandsTests
             Watch = (holder, entities) => Leases.Add($"watch {holder} {string.Join(",", entities.Order(StringComparer.Ordinal))}"),
             Version = "9.9.9",
             SessionLocked = () => Locked,
-            LaunchGame = id => { Games.Add(id); return Task.FromResult<string?>("Lantern Woods"); },
+            LaunchGame = id => { if (AskingGames.Contains(id)) throw RemoteRefused.PcOnly(); Games.Add(id); return Task.FromResult<string?>("Lantern Woods"); },
             Launched = (caller, method, label) => Notices.Add($"{caller.Device.Name}|{method}|{label}"),
+            PcAction = (caller, action) => PcNotices.Add($"{caller.Device.Name}|{action}|{Calls.Count(c => c.Name == "power.action")}"),
         });
 
         public (string Name, JsonObject Args) Only(string name) => Assert.Single(Calls, c => c.Name == name);
@@ -192,22 +198,46 @@ public sealed class RemoteCommandsTests
     ];
 
     [Fact]
-    public async Task Launch_refused_over_lan()
+    public async Task Launch_works_over_wifi_with_the_level()
     {
-        // SR-25: plain HTTP in the home network is never secure enough to start programs, whatever the device's tier.
+        // Ruling R44 (changed on purpose; until then SR-25 refused every start over plain HTTP in the home network): the
+        // level "Programme starten" takes effect over Wi-Fi as over USB, with the same notices on the PC.
         var host = new Host();
         var table = host.Table();
-        foreach (var (method, args) in Starts)
-            Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, secure: false), method, args)).Message);
-        Assert.Empty(host.Calls);
-        Assert.Empty(host.Games);
-        Assert.Empty(host.Notices);
-
-        // The same device over the USB link (loopback, secure) starts them.
-        foreach (var (method, args) in Starts) await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), method, A(args));
+        var wifi = new Caller(RemoteTier.Launch, secure: false);
+        foreach (var (method, args) in Starts) await table.RunAsync(wifi, method, A(args));
         Assert.Equal(["shortcut.run", "media.apps", "media.launch", "media.resume", "steam.open"], host.Calls.Select(c => c.Name));
         Assert.Equal(["steam:730"], host.Games);
         Assert.Equal(5, host.Notices.Count);
+        // The same device over the USB link (loopback, secure) starts them as before.
+        foreach (var (method, args) in Starts) await table.RunAsync(new Caller(RemoteTier.Launch, secure: true), method, A(args));
+        Assert.Equal(10, host.Notices.Count);
+    }
+
+    [Fact]
+    public async Task Launch_over_wifi_keeps_every_other_limit()
+    {
+        // R44 drops only the USB requirement: without the level, while Windows is locked, for tiles the PC would ask
+        // about, without shortcut tiles on the device's dashboard and for games the PC would ask about, nothing starts.
+        var host = new Host();
+        var table = host.Table();
+        foreach (var tier in new[] { RemoteTier.View, RemoteTier.Control })
+            foreach (var (method, args) in Starts)
+                Assert.Equal(NotGranted, (await Refused(table, new Caller(tier, secure: false), method, args)).Message);
+        var wifi = new Caller(RemoteTier.Launch, secure: false);
+        foreach (var id in new[] { "sc-args", "sc-script", "sc-keys", "sc-chain", "sc-imported", "sc-other-folder", "sc-system", "sc-share" })
+            Assert.Equal(PcOnly, (await Refused(table, wifi, "shortcut.start", $$"""{"id":"{{id}}"}""")).Message);
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, layoutId: "custom-1", secure: false), "shortcut.start", """{"id":"sc1"}""")).Message);
+        host.AskingGames.Add("imported:1");
+        Assert.Equal(PcOnly, (await Refused(table, wifi, "games.launch", """{"id":"imported:1"}""")).Message);
+        // The payload's target never counts, over Wi-Fi either.
+        await table.RunAsync(wifi, "shortcut.start", A("""{"id":"sc1","target":"C:\\Windows\\System32\\cmd.exe","arguments":"/c evil"}"""));
+        Assert.Equal("""{"id":"sc1","label":"Editor","type":"app","target":"C:\\Tools\\editor.exe"}""", host.Only("shortcut.run").Args.ToJsonString());
+        host.Locked = true;
+        foreach (var (method, args) in Starts)
+            Assert.Equal(LockedText, (await Refused(table, wifi, method, args)).Message);
+        Assert.Empty(host.Games);
+        Assert.Equal(["Testgerät|shortcut.start|Editor"], host.Notices);
     }
 
     [Fact]
@@ -471,17 +501,52 @@ public sealed class RemoteCommandsTests
     }
 
     [Fact]
-    public async Task Power_actions_are_never_remote()
+    public async Task Pc_actions_are_refused_without_the_grant()
     {
-        // Ruling R40 (least privilege): no device widget locks the PC or switches its screens off, so a device gets none
-        // of the power actions, whatever its tier.
+        // Ruling R42 (it lifts R40 for this grant only): without "PC-Aktionen" a device gets none of the power actions,
+        // whatever its tier and link; with the grant but only "Nur ansehen", none either.
         var host = new Host();
         var table = host.Table();
-        foreach (var caller in new[] { new Caller(RemoteTier.Control), new Caller(RemoteTier.Launch, secure: true) })
-            foreach (var action in PowerService.Actions.Append("format"))
-                Assert.Equal(PcOnly, (await Refused(table, caller, "power.action", $$"""{"action":"{{action}}"}""")).Message);
+        foreach (var caller in new[] { new Caller(RemoteTier.Control), new Caller(RemoteTier.Launch, secure: true), new Caller(RemoteTier.Launch, secure: false),
+                     new Caller(RemoteTier.View, pcActions: true) })
+            foreach (var action in PowerService.Actions)
+                Assert.Equal(NotGranted, (await Refused(table, caller, "power.action", $$"""{"action":"{{action}}"}""")).Message);
         Assert.Empty(host.Calls);
-        Assert.DoesNotContain("power.action", RemoteCommandTable.Names);
+        Assert.Empty(host.PcNotices);
+    }
+
+    [Fact]
+    public async Task Pc_actions_run_exactly_the_widgets_actions_with_the_grant()
+    {
+        // With the grant and at least "Bedienen": every action of the PC actions widget, over Wi-Fi too and also while
+        // Windows is locked (no lock rule as for starts); the host gets exactly the action, built anew, and the notice
+        // "ausgelöst von …" goes out before the action runs.
+        var host = new Host { Locked = true };
+        var table = host.Table();
+        var wifi = new Caller(RemoteTier.Control, pcActions: true);
+        foreach (var action in PowerService.Actions)
+            await table.RunAsync(wifi, "power.action", A($$"""{"action":"{{action}}","window":"123","force":true}"""));
+        Assert.Equal(PowerService.Actions.Select(action => $$"""{"action":"{{action}}"}"""), host.Calls.Select(c => c.Args.ToJsonString()));
+        Assert.Equal(PowerService.Actions.Select((action, i) => $"Testgerät|{action}|{i}"), host.PcNotices);
+        await table.RunAsync(new Caller(RemoteTier.Launch, pcActions: true), "power.action", A("""{"action":"lock"}"""));
+
+        // Anything else is an invalid request: nothing runs, no notice.
+        var before = host.Calls.Count;
+        foreach (var args in new[] { """{"action":"format"}""", """{"action":"LOCK"}""", "{}", """{"action":5}""" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(wifi, "power.action", A(args)));
+        Assert.Equal(before, host.Calls.Count);
+        Assert.Equal(PowerService.Actions.Length + 1, host.PcNotices.Count);
+    }
+
+    [Fact]
+    public void Pc_actions_are_the_widgets_and_the_power_services_actions()
+    {
+        // The host's list, PowerService and the PC actions widget (PowerWidget.tsx, powerActions) name the same actions.
+        Assert.Equal(PowerService.Actions.Order(StringComparer.Ordinal), RemoteCommandTable.PcActionNames.Order(StringComparer.Ordinal));
+        var widget = Repository.Read("src/ui/src/PowerWidget.tsx");
+        var block = widget[widget.IndexOf("export const powerActions = {", StringComparison.Ordinal)..widget.IndexOf("} as const satisfies", StringComparison.Ordinal)];
+        var offered = Regex.Matches(block, @"^\s*([a-z]+):\s*\{", RegexOptions.Multiline).Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(RemoteCommandTable.PcActionNames.Order(StringComparer.Ordinal), offered);
     }
 
     [Fact]
@@ -535,7 +600,9 @@ public sealed class RemoteCommandsTests
             ["sleep.resume"] = (RemoteTier.Control, RemoteScopes.Media),
             ["sleep.extend"] = (RemoteTier.Control, RemoteScopes.Media),
             ["sleep.cancel"] = (RemoteTier.Control, RemoteScopes.Media),
-            // Launch: only over a secure link and not while Windows is locked (RunAsync), saved tiles by id only.
+            // Besides the tier the device's own grant "PC-Aktionen" (R42).
+            ["power.action"] = (RemoteTier.Control, RemoteScopes.None),
+            // Launch: over USB and Wi-Fi (R44), not while Windows is locked (RunAsync), saved tiles by id only.
             ["shortcut.start"] = (RemoteTier.Launch, RemoteScopes.None),
             ["games.launch"] = (RemoteTier.Launch, RemoteScopes.Games),
             ["media.launch"] = (RemoteTier.Launch, RemoteScopes.Media),

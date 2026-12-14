@@ -31,7 +31,7 @@ export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
     return () => observer.disconnect();
   }, [expanded]);
-  // A phone or tablet (only shown there over USB with the tier Launch, remote/RemoteWidgets.tsx) starts a tile by its id;
+  // A phone or tablet (only shown there with the tier Launch, over USB or Wi-Fi: remote/RemoteWidgets.tsx) starts a tile by its id;
   // the PC reads the rest from the saved profile. It has no "Alle" dialog: the tiles scroll (remote.css).
   const device = hostRole() !== "panel";
   const { refused, notice, start } = useDeviceStart();

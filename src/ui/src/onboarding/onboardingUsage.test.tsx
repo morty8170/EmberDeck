@@ -36,7 +36,7 @@ const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({
   usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false }, ...over,
 });
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
-  id: "dev-1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system", "media", "weather", "games", "homeAssistant", "agents"], haScripts: false,
+  id: "dev-1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system", "media", "weather", "games", "homeAssistant", "agents"], haScripts: false, pcActions: false,
   layoutId: null, viewport: { w: 390, h: 844, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-13T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
 });
 const pairing = () => ({ url: "http://192.0.2.5:47823/#p=AbCdEfGhIjKlMnOpQrStUv", code: "7KQ4-9MZ2-XW3D", expires: new Date(Date.now() + 120_000).toISOString(), manualExpires: new Date(Date.now() + 600_000).toISOString() });

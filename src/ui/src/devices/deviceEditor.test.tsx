@@ -30,7 +30,7 @@ import { DeviceCenter } from "./DeviceCenter";
 
 const defaultScopes: RemoteDeviceInfo["scopes"] = ["system", "media", "weather", "games", "homeAssistant", "agents"];
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
-  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, layoutId: null,
+  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, pcActions: false, layoutId: null,
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
 });
 const statusOf = (devices: RemoteDeviceInfo[]): RemoteStatus => ({

@@ -1,17 +1,18 @@
 // The device centre's part of "Per USB (Android)" (rulings R25, R30): how the chosen device is connected ("per USB" for a
-// secure session over the cable, otherwise "WLAN (unverschlüsselt)") and, with the tier "Programme starten (nur per
-// USB)" (DevicePanel.tsx, set like every tier with remote.device.set), the note that it acts only over the cable. The
-// tier stays selectable over Wi-Fi; the host refuses every start there. The page on the phone's localhost is an origin of
-// its own, so over the cable the phone pairs as a device of its own: that entry is the one to allow.
-import type { RemoteDeviceInfo } from "../commands";
+// secure session over the cable, otherwise "WLAN (unverschlüsselt)"), and the warning beside the tier "Programme
+// starten" (DevicePanel.tsx, the USB assistant RemoteUsb.tsx; set like every tier with remote.device.set): since ruling
+// R44 it takes effect over Wi-Fi as over the cable, and over Wi-Fi the connection is unencrypted (threat model T31).
+import { TriangleAlert } from "lucide-react";
+import type { RemoteDeviceInfo, RemoteTierName } from "../commands";
 import { t } from "../i18n";
 
 /** How the device is connected right now (null while it is not). */
 export const connectionLabel = (device: RemoteDeviceInfo) =>
   !device.connected ? null : device.secure ? t("per USB") : t("WLAN (unverschlüsselt)");
 
-export function LaunchNote({ device }: { device: RemoteDeviceInfo }) {
-  if (device.tier !== "launch" || device.secure) return null;
-  return <p className="muted" role="note">{t("Wirkt nur, wenn das Gerät per USB verbunden ist.")}{" "}
-    {t("Per USB koppelt sich das Gerät als eigenes Gerät; dort freigeben.")}</p>;
+/** Shown while "Programme starten" is on: over Wi-Fi the page and its commands travel unencrypted. */
+export function LaunchWarning({ tier }: { tier: RemoteTierName }) {
+  if (tier !== "launch") return null;
+  return <p className="info-box warn" role="note"><TriangleAlert size={16} aria-hidden="true" />
+    <span>{t("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.")}</span></p>;
 }

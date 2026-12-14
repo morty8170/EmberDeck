@@ -17,7 +17,7 @@ import { bezelGeometry } from "./bezel";
 import { DeviceBezel } from "./DeviceBezel";
 import { fitScale, oriented, type DeviceSize, type PreviewOrientation } from "./deviceSizes";
 import type { PreviewEditEvent } from "../remote/previewEdit";
-import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewEditState, type PreviewHost, type PreviewScope } from "./previewHost";
+import { createPreviewHost, PREVIEW_SRC, type PreviewConfig, type PreviewEditState, type PreviewHost, type PreviewRights, type PreviewScope } from "./previewHost";
 
 export interface PreviewFrameProps {
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
@@ -27,8 +27,9 @@ export interface PreviewFrameProps {
   orientation: PreviewOrientation;
   /** The device's data areas: the preview gets the state cut like the device's. */
   scopes: readonly PreviewScope[];
-  /** A paired device with the tier "Programme starten" on a secure (USB) session: its launch tiles show live. */
-  launch?: boolean;
+  /** A paired device's tier, name and grants: launch tiles and PC actions show live as on the device, refusals name the
+   * same way (previewHost.ts). None: a typical size without a device. */
+  rights?: PreviewRights;
   /** Editing in the preview: only then does it take taps and keys, and the page edits its grid (remote/previewEdit.ts). */
   editable?: boolean;
   /** While editing: the page to show (a new `seq` asks again). */
@@ -46,7 +47,7 @@ const SHADOW_ROOM = 8;
 /** A page that has not started after this long counts as failed: the preview says so and offers to load it again. */
 export const PREVIEW_START_MS = 10_000;
 
-export function PreviewFrame({ layoutId, size, orientation, scopes, launch = false, editable = false, editPage = null, onEdit, profile: override }: PreviewFrameProps) {
+export function PreviewFrame({ layoutId, size, orientation, scopes, rights, editable = false, editPage = null, onEdit, profile: override }: PreviewFrameProps) {
   const saved = useProfile();
   const profile = override ?? saved;
   const store = useSnapshotStore();
@@ -56,7 +57,7 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
   const host = useRef<PreviewHost | null>(null);
   const bezel = bezelGeometry(size, orientation);
   const insets = bezel.insets;
-  const config = (): PreviewConfig => ({ profile, layoutId, scopes, launch, version, app, insets, edit: { on: editable, page: editable ? editPage : null } });
+  const config = (): PreviewConfig => ({ profile, layoutId, scopes, rights, version, app, insets, edit: { on: editable, page: editable ? editPage : null } });
   const latest = useRef<PreviewConfig>(config());
   const edits = useRef(onEdit);
   // Until the page has started and had a moment to draw, a calm surface stands in for the black screen; a page that never
@@ -86,8 +87,9 @@ export function PreviewFrame({ layoutId, size, orientation, scopes, launch = fal
     return () => { window.clearTimeout(timer); window.cancelAnimationFrame(paint); created.dispose(); host.current = null; };
   }, [store, attempt]);
   const scopeKey = scopes.join(",");
+  const rightsKey = rights ? `${rights.name}|${rights.tier}|${rights.haScripts}|${rights.pcActions}` : "";
   const insetsKey = `${insets.top},${insets.right},${insets.bottom},${insets.left}`;
-  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, launch, version, app, insetsKey, editable, editPage?.seq]);
+  useEffect(() => { host.current?.configure(latest.current); }, [profile, layoutId, scopeKey, rightsKey, version, app, insetsKey, editable, editPage?.seq]);
 
   const box = useElementSize(space);
   const shown = oriented(size, orientation);

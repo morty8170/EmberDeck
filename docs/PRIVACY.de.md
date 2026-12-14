@@ -141,11 +141,16 @@ nimmt EmberDeck Verbindungen aus deinem eigenen Heimnetz an. Beschrieben ist es 
   kann es Musik (auch Spotify und die Wahl des Players), Lautstärke und Stummschalten, das Audiogerät und den
   Sleep-Timer steuern und in Home Assistant Lichter, Schalter, Eingabe-Schalter, Ventilatoren, Abdeckungen und
   Mediaplayer bedienen (Skripte und Szenen nur mit dem zusätzlichen Schalter **Home-Assistant-Skripte**). Mit
-  **Programme starten (nur per USB)**, und nur über das USB-Kabel, kann es außerdem gespeicherte Verknüpfungskacheln
-  und Spiele starten, eine Musik-App starten oder fortsetzen und das Steam-Fenster öffnen. Nie Einstellungen,
-  Zugangsdaten, Freigaben, Updates, Dateien, Fenster, die Steuerung des PCs selbst (sperren, Bildschirme aus, Energie,
-  Energiesparplan, Helligkeit, OLED-Schutz, Nicht stören), Thermostate, Schlösser, Alarmanlagen oder Kameras. Discord
-  zeigt ein Gerät nur an; Stummschalten und die anderen Knöpfe gehen nur am PC.
+  **Programme starten**, über WLAN oder das USB-Kabel, kann es außerdem gespeicherte Verknüpfungskacheln und Spiele
+  starten, eine Musik-App starten oder fortsetzen und das Steam-Fenster öffnen. Mit **PC-Aktionen** (eigener Schalter)
+  kann es den PC sperren, die Bildschirme ausschalten, Energiesparen, Ruhezustand, Abmelden, Neu starten und
+  Herunterfahren. Beides ist standardmäßig aus und wird nur am PC eingestellt; über WLAN gehen diese Befehle wie alles
+  dort unverschlüsselt. Nie Einstellungen, Zugangsdaten, Freigaben, Updates, Dateien, Fenster, Energiesparplan,
+  Helligkeit, OLED-Schutz, Nicht stören, Thermostate, Schlösser, Alarmanlagen oder Kameras. Discord zeigt ein Gerät nur
+  an; Stummschalten und die anderen Knöpfe gehen nur am PC.
+- **Die eigenen Rechte des Geräts:** Beim Verbinden erfährt ein Gerät seinen am PC gespeicherten Namen und was es darf
+  (Stufe, Datenbereiche, **Home-Assistant-Skripte**, **PC-Aktionen**), damit es sie im Geräte-Blatt zeigen und sagen
+  kann, wo am PC etwas Abgelehntes freigegeben wird. Nichts über andere Geräte.
 - **Was wo liegt:** die Servereinstellungen in `remote.json` und die gekoppelten Geräte in `remote-devices.bin` (Windows
   DPAPI, siehe Tabelle oben); beides nur in deinem Datenordner. Layouts je Gerät (ausgeblendete Widgets, Anordnung,
   eigene Seiten, Textgröße und Standby-Einstellungen; keine Geheimnisse) gehören zu `profile.json` und können in einem

@@ -16,10 +16,15 @@ behaviour; a patch version (0.x.y) only fixes things.
   for the iPhone's Home Screen app) and a comparison code that you confirm in a Windows dialog on the PC. A new device
   may only look (**View only**, *Nur ansehen*); **Control** (*Bedienen*), granted per device, allows music, volume,
   the audio device, the sleep timer and Home Assistant lights, switches, input switches, fans, covers and media players
-  (scripts and scenes only with **Home Assistant scripts**, *Home-Assistant-Skripte*). The PC's own controls (lock,
-  screens off, power, brightness, OLED protection, do not disturb) and thermostats are never operated from a device.
-  Data areas per device: calendar, notes, photos, notifications and the Discord voice channel are off by default, and
-  a widget of an area that is off says so instead of showing empty values. If Safari leaves the live connection
+  (scripts and scenes only with **Home Assistant scripts**, *Home-Assistant-Skripte*). **PC actions** (*PC-Aktionen*),
+  a switch of its own per device (off by default, from **Control** on), lets the device use the **PC actions** widget
+  (lock, displays off, sleep, hibernate, sign out, restart, shut down) with the same confirmations as on the panel and a
+  notice on the PC naming the device. The power plan, brightness, OLED protection, do not disturb and thermostats are
+  never operated from a device. Data areas per device: calendar, notes, photos, notifications and the Discord voice
+  channel are off by default. A widget or button that a right or data area keeps from a device says **Not shared with
+  this device** (*Für dieses Gerät nicht freigegeben*) and where to allow it ("… on the PC under Devices & layouts →
+  the device's name → Data areas → …"), a widget that stays on the PC says why, and the device sheet shows the device's rights
+  read only. If Safari leaves the live connection
   hanging, the page switches to a slower HTTP connection by itself. Links in widgets open in the phone's own browser;
   nothing is set up on a device (empty widgets say **Set up on the PC.**, *Am PC einrichten.*). The Wi-Fi connection
   is not encrypted, and the feature has not been tried on real phones and tablets yet. See
@@ -43,9 +48,9 @@ behaviour; a patch version (0.x.y) only fixes things.
   or tablet (iOS style with a pill-shaped camera cut-out, Android style with a round camera hole, a neutral frame for a
   paired device of unknown platform) that turns with the device and keeps the dashboard clear of the drawn cut-out and
   bars. Per device: an automatic layout that follows your PC dashboard, with widgets you hide by tapping them in the
-  preview; text size, orientation, automatic views, start page, dimming at night, a screensaver, pixel shift, rights
-  and data areas. **Preview without a device** shows typical phones and tablets before one is paired. Everything is
-  stored on the PC.
+  preview; text size, orientation, automatic views, start page, dimming at night, a screensaver, pixel shift, **Rights**
+  (*Rechte*) and **Data areas** (*Datenbereiche*), each one tap away from the top of the device's settings. **Preview
+  without a device** shows typical phones and tablets before one is paired. Everything is stored on the PC.
 - **Android over USB (optional, off by default):** **Settings → Phone & tablet → Over USB (Android)** (*Per USB
   (Android)*) connects an Android phone or tablet through a USB cable (`adb reverse` to `localhost`) instead of the
   Wi-Fi; over the cable the page keeps the screen awake by itself. Switching on **Allow the USB connection**
@@ -57,12 +62,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   is in **Pair device → Over a USB cable (Android)** (*Gerät koppeln → Per USB-Kabel (Android)*). **Choose adb folder**
   (*adb-Ordner wählen*) moved under **Advanced** (*Erweitert*). Devices paired for wireless debugging are listed as
   **USB cable only.** (*Nur per USB-Kabel.*) and never forwarded. Pairing works while only the cable is ready.
-- **Starting programs from a phone over USB:** the device centre shows how a device is connected (**over USB**,
-  *per USB*, or **Wi-Fi (unencrypted)**, *WLAN (unverschlüsselt)*) and has the level **Launch programs (USB only)**
-  (*Programme starten (nur per USB)*), off by default. With it, the shortcut tiles and the game library on a phone
-  connected by cable start saved entries that the PC starts without asking, never while Windows is locked, with a
-  notice on the PC; other tiles say **Only possible on the PC.** (*Nur am PC möglich.*). Not yet tried with a real
-  Android device. See [Android over USB](docs/phone-and-tablet.md#android-over-usb).
+- **Starting programs from a phone:** the device centre shows how a device is connected (**over USB**, *per USB*, or
+  **Wi-Fi (unencrypted)**, *WLAN (unverschlüsselt)*) and has the level **Launch programs** (*Programme starten*), off
+  by default; turning it on warns that the Wi-Fi connection is unencrypted. With it, over Wi-Fi as well as over the
+  cable, the shortcut tiles and the game library on a phone start saved entries that the PC starts without asking,
+  never while Windows is locked, with a notice on the PC; other tiles say **Only possible on the PC.** (*Nur am PC
+  möglich.*). Not yet tried on real phones. See [Android over USB](docs/phone-and-tablet.md#android-over-usb).
 - **Own layout per device, edited right in the preview:** **Customise** (*Anpassen*) copies what the device shows into
   pages of its own; then you move and resize widgets in the live preview and add widgets, change their settings and add
   or remove pages for that device only, with undo, redo and **Discard** (*Verwerfen*) as in the PC's layout editor.
