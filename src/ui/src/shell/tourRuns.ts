@@ -2,12 +2,12 @@
 import { isNewsChapter } from "../onboarding/newsTour";
 import type { TourRun } from "../onboarding/Tour";
 import { chapterById, chaptersFor } from "../onboarding/tourChapters";
-import type { Onboarding, Profile, Snapshot } from "../types";
+import type { Onboarding, Profile, Snapshot, Usage } from "../types";
 
-/** The run for the tour: the given chapters, or all that fit this profile and PC. With given chapters it continues
- * where the tour was paused when that chapter is among them. Null when no chapter fits. */
-export function tourRunFor(profile: Profile, snapshot: Snapshot, ids?: string[]): TourRun | null {
-  const all = chaptersFor(profile, snapshot);
+/** The run for the tour: the given chapters, or all that fit this profile, PC and usage (null: not known). With given
+ * chapters it continues where the tour was paused when that chapter is among them. Null when no chapter fits. */
+export function tourRunFor(profile: Profile, snapshot: Snapshot, ids?: string[], usage?: Usage | null): TourRun | null {
+  const all = chaptersFor(profile, snapshot, { usage });
   const list = ids ? ids.map(chapterById).filter((c): c is NonNullable<typeof c> => !!c) : all;
   if (!list.length) return null;
   const resume = profile.settings.onboarding?.tour?.resume;

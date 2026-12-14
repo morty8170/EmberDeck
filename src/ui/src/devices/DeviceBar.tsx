@@ -34,7 +34,8 @@ export function DeviceBar({ devices, profile, choice, onChoose, paused, note, hi
   const list = devices ?? [];
   const deviceRadios = useRadioGroup(list.map((d) => d.id), choice.kind === "device" ? choice.id : undefined);
   const sizeRadios = useRadioGroup(deviceSizeIds, choice.kind === "size" ? choice.id : undefined);
-  return <nav className="device-bar" aria-label={t("Geräte & Layouts")}>
+  // data-tour: the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts) starts here.
+  return <nav className="device-bar" aria-label={t("Geräte & Layouts")} data-tour="device-bar">
     {note ?? (list.length
       ? <div className="device-bar-group" role="radiogroup" aria-label={t("Geräte")} onKeyDown={deviceRadios.onKeyDown}>
         {list.map((device, index) => {

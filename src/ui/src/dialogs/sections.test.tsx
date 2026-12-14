@@ -138,15 +138,27 @@ describe("connections (ConnectionSettings)", () => {
     expect(onStatus).toHaveBeenCalledWith({ configured: true, consoleFallback: false });
   });
 
-  it("keeps the weather off until a place is chosen, and a chosen place switches it on", async () => {
+  // Ruling R45 (Nutzertest 1): the settings behave like the setup. "Wetter anzeigen" comes first, the place after it, a
+  // place never switches the weather on by itself, and the switch says honestly what is on.
+  const weatherSwitch = () => getByRole("switch", "Wetter anzeigen") as HTMLInputElement;
+  const placeField = () => document.querySelector<HTMLInputElement>('input[role="combobox"]');
+  it("switches the weather on with its own switch, the place after it; a chosen place does not switch it on by itself", async () => {
     const place: Place = { id: 7, name: "Sampletown", latitude: 50.5, longitude: 10.25, country: "Exampleland" };
     answer({ "weather.search": [place] });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await render(<WeatherLocation />);
     expect(getByRole("heading", "Dein Wetter")).toBeTruthy();
-    expect((getByRole("switch", "Wetter abrufen") as HTMLInputElement).disabled).toBe(true);
-    expect(text()).toContain("Erst einen Ort suchen oder Koordinaten eintragen.");
-    await type(getByRole("combobox", /^Ortsname/), "Sampletown");
+    // Off, and not locked: no field to type a place into while it is off.
+    expect(weatherSwitch().disabled).toBe(false);
+    expect(weatherSwitch().checked).toBe(false);
+    expect(placeField()).toBeNull();
+    expect(text()).toContain("Aus. Eingeschaltet wählst du einen Ort; das Wetter kommt dann von Open-Meteo.");
+    await click(weatherSwitch());
+    // On without a place: it says that it waits for one, and the profile keeps the weather off (no weather at 0/0).
+    expect(weatherSwitch().checked).toBe(true);
+    expect(fakeDeck.profile.settings.weather.enabled).toBe(false);
+    expect(text()).toContain("Noch ohne Ort: Wähle einen Ort oder trage Koordinaten ein, sonst bleibt das Wetter aus.");
+    await type(placeField()!, "Sampletown");
     // Searched only after a pause in typing.
     expect(fakeDeck.actions.run).not.toHaveBeenCalledWith("weather.search", expect.anything());
     await act(async () => { vi.advanceTimersByTime(600); });
@@ -154,7 +166,30 @@ describe("connections (ConnectionSettings)", () => {
     expect(fakeDeck.actions.run).toHaveBeenCalledWith("weather.search", { name: "Sampletown" });
     await click(getByRole("option", /^Sampletown/));
     expect(fakeDeck.profile.settings.weather).toMatchObject({ enabled: true, name: "Sampletown", latitude: 50.5, longitude: 10.25 });
-    expect((getByRole("switch", "Wetter abrufen") as HTMLInputElement).checked).toBe(true);
+    expect(text()).toContain("An: Wetter für Sampletown.");
+    // Off keeps the place for later and says so.
+    await click(weatherSwitch());
+    expect(fakeDeck.profile.settings.weather).toMatchObject({ enabled: false, name: "Sampletown", latitude: 50.5, longitude: 10.25 });
+    expect(placeField()).toBeNull();
+    expect(text()).toContain("Aus. Eingeschaltet zeigt EmberDeck das Wetter für Sampletown.");
+  });
+
+  it("keeps an existing profile's weather on, and coordinates typed with the switch on count as a place", async () => {
+    const profile = fakeDeck.profile;
+    profile.settings.weather = { ...profile.settings.weather, enabled: true, name: "Sampletown", latitude: 50.5, longitude: 10.25 };
+    fakeDeck.reset({ profile });
+    await render(<WeatherLocation />);
+    expect(weatherSwitch().checked).toBe(true);
+    expect(text()).toContain("An: Wetter für Sampletown.");
+    expect(placeField()!.value).toBe("Sampletown");
+    // Coordinates at 0/0 are no place: the switch stays on and waits; real ones switch the weather on again.
+    const coordinate = (name: string) => [...document.querySelectorAll<HTMLInputElement>('input[type="number"]')].find((i) => i.closest("label")?.textContent?.startsWith(name))!;
+    await type(coordinate("Breitengrad"), "0");
+    await type(coordinate("Längengrad"), "0");
+    expect(fakeDeck.profile.settings.weather.enabled).toBe(false);
+    expect(weatherSwitch().checked).toBe(true);
+    await type(coordinate("Breitengrad"), "48.1");
+    expect(fakeDeck.profile.settings.weather).toMatchObject({ enabled: true, latitude: 48.1, longitude: 0 });
   });
 });
 

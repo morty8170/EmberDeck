@@ -7,13 +7,17 @@ import { HintCard } from "../HintCard";
 import { t } from "../i18n";
 import { autoUpdateNote } from "../onboarding/updatePolicy";
 import { releaseFor } from "../onboarding/whatsNew";
-import type { UpdateMode, UpdateState } from "../types";
+import type { UpdateMode, UpdateState, Usage } from "../types";
 
-/** After the setup: a one-minute tour on the dashboard, or not. */
-export function TourOfferCard({ onStart, onDecline }: { onStart: () => void; onDecline: () => void }) {
+/** After the setup: a short tour, or not. It says what the tour of this usage shows (onboarding/tourChapters.ts,
+ * firstTourFor): the dashboard on a panel, the device centre for phone and tablet alone, both for "Beides". */
+export function TourOfferCard({ onStart, onDecline, usage = null }: { onStart: () => void; onDecline: () => void; usage?: Usage | null }) {
+  const text = usage === "devices" ? t("In einer Minute zeigt EmberDeck dir die Gerätezentrale: Gerät koppeln, Vorschau, Anpassen, Rechte und die Einstellungen für Handy & Tablet. Abbrechen geht jederzeit.")
+    : usage === "both" ? t("In zwei Minuten zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets, danach die Gerätezentrale für Handy & Tablet. Abbrechen geht jederzeit.")
+    : t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.");
   return <HintCard label={t("Tour anbieten")} onDismiss={onDecline}>
     <h2>{t("Kurze Tour gefällig?")}</h2>
-    <p>{t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.")}</p>
+    <p>{text}</p>
     <div className="hint-card-actions">
       <button className="secondary-button" onClick={onDecline}>{t("Nein, danke")}</button>
       <button className="primary-button" onClick={onStart}>{t("Tour starten")}</button>

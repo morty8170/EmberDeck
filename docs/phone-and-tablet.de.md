@@ -104,6 +104,11 @@ Dashboard-Vorlage). Bei **Beides** kommt zuerst der Bildschirm-Schritt, dann Sch
 übernimmt trotzdem die Wahl aus dem Installer und schaltet den Server ein; ein Gerät koppelst du dann unter
 **Einstellungen → Handy & Tablet**.
 
+Danach bietet EmberDeck eine kurze Tour an. Bei **Handy & Tablet** erklärt sie die Gerätezentrale, die dann das
+PC-Fenster ist: **Gerät koppeln**, die Live-Vorschau im Geräterahmen, Anpassen und Ausblenden, **Rechte** und
+**Datenbereiche** und zuletzt **Einstellungen → Handy & Tablet**. Bei **Beides** folgt sie auf die Tour des Panels. Unter
+**Einstellungen → Hilfe & Info** steht sie als Kapitel **Handy & Tablet**.
+
 ### Nach einem Update
 
 Nutzt du EmberDeck schon auf einem zweiten Bildschirm, ändert sich nichts von selbst: Die Nutzungsart bleibt, der Server

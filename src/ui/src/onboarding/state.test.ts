@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultProfile, validateProfile } from "../profile";
-import type { Snapshot } from "../types";
+import type { Snapshot, Usage } from "../types";
 import { defaultUsage, firstRunProfile, needsSetup, nextStep, previousStep, setupSteps, setupUsage, showWhatsNew, stepsFor, validOnboarding, withInstallerChoice } from "./state";
-import { chaptersFor } from "./tourChapters";
+import { chapterById, chaptersFor, firstTourFor } from "./tourChapters";
 
 describe("onboarding state", () => {
   it("a profile from before 0.14 (no onboarding field) never starts the setup", () => {
@@ -127,5 +127,52 @@ describe("tour chapters", () => {
     p.settings.onboarding = { tour: { done: ["basics"] } };
     expect(chaptersFor(p, snapshot(), { pendingOnly: true }).map((c) => c.id)).not.toContain("basics");
     expect(chaptersFor(p, snapshot()).map((c) => c.id)).toContain("basics");
+  });
+  it("follows the usage: phone and tablet alone explain the device centre, never the panel's menu bar or grid", () => {
+    // Nutzertest 1, finding 3: with "Handy & Tablet" the window is the device centre (no panel dashboard, a menu bar with
+    // only "Gerät koppeln" and "Einstellungen"); the tour walked through the panel's menu bar and views anyway.
+    const p = defaultProfile();
+    p.settings.onboarding = { interests: ["gaming", "media", "ai", "smarthome"] };
+    p.settings.dockItems = [...p.settings.dockItems, "agents"];
+    const ids = (usage?: Usage | null) => chaptersFor(p, snapshot({ haStatus: "Verbunden" }), { usage }).map((c) => c.id);
+    // The device centre first; editing the Start pages (what an automatic layout shows) and the themes stay reachable.
+    expect(ids("devices")).toEqual(["devices", "edit", "themes"]);
+    expect(ids("both")).toEqual(expect.arrayContaining(["basics", "edit", "themes", "views", "media", "smarthome", "ai", "devices"]));
+    // "Beides": the same order as its first tour (the panel's editing, then the device centre).
+    expect(ids("both").slice(0, 3)).toEqual(firstTourFor("both"));
+    // The panel alone (or a PC that does not say its usage) as before: no device centre.
+    expect(ids("panel")).not.toContain("devices");
+    expect(ids(null)).toEqual(ids("panel"));
+    expect(ids()).toEqual(ids("panel"));
+  });
+  it("offers a first tour that fits the usage", () => {
+    expect(firstTourFor("panel")).toEqual(["basics", "edit"]);
+    expect(firstTourFor(null)).toEqual(["basics", "edit"]);
+    expect(firstTourFor("devices")).toEqual(["devices"]);
+    expect(firstTourFor("both")).toEqual(["basics", "edit", "devices"]);
+    // Every chapter of a first tour is one that fits that usage.
+    const p = defaultProfile();
+    for (const usage of ["panel", "devices", "both"] as const) {
+      const fitting = chaptersFor(p, snapshot(), { usage }).map((c) => c.id);
+      for (const id of firstTourFor(usage)) expect(fitting, `${usage}: ${id}`).toContain(id);
+    }
+  });
+  it("walks the device centre: pairing, live preview, customising, rights and data areas, then the settings", () => {
+    const steps = chapterById("devices")!.steps;
+    expect(steps.map((s) => s.target)).toEqual([
+      '[data-tour="device-bar"]', '[data-tour="device-preview"]', '[data-tour="device-layout"]', '[data-tour="device-rights"]',
+      '[data-tour="settings-tab-remote"]',
+    ]);
+    // "Layout" and "Rechte" exist only for a paired device; without one the side panel is highlighted, and the card says
+    // what changes once one is paired instead of describing controls that are not there (review I2).
+    for (const step of [steps[2], steps[3]]) {
+      expect(step.fallback).toBe('[data-tour="device-settings"]');
+      expect(step.fallbackText).toBeTruthy();
+      expect(step.fallbackText).not.toMatch(/diesem Gerät|hier fest/);
+    }
+    expect(steps.filter((s) => s.fallback).length).toBe(2);
+    // Each step brings the app where its control is (the centre, or the settings), so going back works as well.
+    expect(steps.map((s) => s.enter)).toEqual(["devices", "devices", "devices", "devices", "settings-remote"]);
+    expect(chapterById("devices")!.exit).toBe("close-dialogs");
   });
 });

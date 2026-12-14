@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, MonitorSmartphone, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
-import { DiscordApplicationFields, Toggle, WeatherLocation } from "../dialogs";
+import { ChoiceChips, DiscordApplicationFields, PlaceSearch, Toggle, useWeatherSwitch } from "../dialogs";
 import { useDemand } from "../featureHooks";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { applyScheme, applyStyle } from "../themes";
@@ -439,11 +439,34 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
     : fps.needsPermission ? [false, t("Für FPS braucht Windows einmalig deine Freigabe; sie gilt ab der nächsten Anmeldung.")] : [false, fps.status];
   if (wants("gaming")) cards.push(<StatusCard key="games" icon={Gamepad2} title={t("Spiele")} lines={[[!!games, games === null ? t("Bibliothek wird gelesen …") : games ? t("{games} Spiele gefunden.", { games: games }) : t("Keine Spielebibliothek gefunden (Steam, Epic, GOG, Xbox …).")], fpsLine]}
     action={fps?.needsPermission ? <button className="secondary-button" onClick={fpsPermit.ask}>{t("FPS freischalten")}</button> : undefined} />);
-  return <div className="integration-grid">
-    <div className="integration-card wide"><WeatherLocation coordinatesAfterPlace /></div>
-    {cards}
-    {fpsPermit.dialog}
+  // One grid of the same cards (setup.css): the weather across the top, the others in rows of two of one height, and a
+  // card left alone in the last row across the full width.
+  return <div className="integration-step">
+    <div className="integration-grid connections-grid">
+      <WeatherCard />
+      {cards}
+    </div>
     {!cards.length && <p className="setup-note">{t("Für deine Auswahl ist keine weitere Verbindung nötig. Home Assistant, Discord und mehr kannst du jederzeit unter Einstellungen ergänzen, dort jeweils mit Schritt-für-Schritt-Anleitung.")}</p>}
+    {fpsPermit.dialog}
+  </div>;
+}
+
+/** The weather with its own switch first and the place after it (Nutzertest 1: it could not be switched on here and went on
+ * by itself once a place was typed), the same switch as in the settings (useWeatherSwitch, dialogs/ConnectionSettings.tsx),
+ * in a card like the others and without the coordinates. */
+function WeatherCard() {
+  const weather = useWeatherSwitch();
+  return <div className="integration-card wide weather-card">
+    <h3><CloudSun size={20} />{t("Wetter")}</h3>
+    <Toggle label={t("Wetter anzeigen")} detail={weather.state} checked={weather.on} onChange={weather.toggle} />
+    {weather.on && <>
+      <div className="weather-fields">
+        <div className="weather-place"><PlaceSearch initial={weather.placeName} onChoose={weather.choose} /></div>
+        <ChoiceChips label={t("Einheit")} value={weather.weather.unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
+          onChange={weather.setUnit} />
+      </div>
+      <p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
+    </>}
   </div>;
 }
 

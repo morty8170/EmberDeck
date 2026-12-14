@@ -12,7 +12,7 @@ import { shallowEqual } from "../snapshotStore";
 import { DiscordLogo } from "../DeckIcons";
 import { useDemand } from "../featureHooks";
 import { applyStyle } from "../themes";
-import type { Profile } from "../types";
+import type { Profile, Usage } from "../types";
 import { applyPreset, capabilitiesFrom, capabilityKeys, presetById } from "./presets";
 import { firstRunProfile } from "./state";
 import { chaptersFor } from "./tourChapters";
@@ -26,12 +26,14 @@ import { ConfirmDialog } from "../ConfirmDialog";
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
 
-export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: {
+export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour, usage = null }: {
   onRerunSetup: () => void;
   onStartTour: (chapterIds?: string[]) => void;
   onOpenTab: (tab: string) => void;
   /** The tour of this version's new things (only versions that have one). */
   onNewsTour?: () => void;
+  /** The PC's usage (null while unknown): with "Handy & Tablet" alone the chapters about the panel's grid are left out. */
+  usage?: Usage | null;
 }) {
   const { run, replace, update, toast } = useDeckActions();
   const profile = useProfile();
@@ -54,7 +56,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab, onNewsTour }: 
   const [asking, setAsking] = useState<"design" | "layout" | "all" | "uninstall" | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [feedback, setFeedback] = useState(false);
-  const chapters = chaptersFor(profile, snapshot);
+  const chapters = chaptersFor(profile, snapshot, { usage });
   const done = new Set(profile.settings.onboarding?.tour?.done ?? []);
   const pending = chapters.filter((c) => !done.has(c.id));
   const resume = profile.settings.onboarding?.tour?.resume;

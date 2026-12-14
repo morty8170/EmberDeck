@@ -11,7 +11,7 @@ interface Rect { x: number; y: number; w: number; h: number }
 
 const PAD = 8;
 /** Targets name controls by their German accessible name; in English the name is the translated one. */
-const localSelector = (selector: string) =>
+export const localSelector = (selector: string) =>
   selector.replace(/\[aria-label(\$|\^|\*)?="([^"]+)"\]/g, (_all, op: string | undefined, label: string) => `[aria-label${op ?? ""}="${t(label).replace(/["\\]/g, "\\$&")}"]`);
 function findTarget(selector?: string): HTMLElement | null {
   if (!selector) return null;
@@ -84,11 +84,16 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     if (action) onAction(action);
   }, [run.chapter, run.step, step, chapter, onAction]);
 
+  const target = step?.target, fallback = step?.fallback;
+  // Whether the step's own target is in the page; the follow-up below renders again when that changes (the card's text is
+  // read from the page while rendering, so it is right from the step's first frame on, also for screen readers).
+  const [, setTargetThere] = useState(false);
   // Follow the target (it may appear a moment later, e.g. after a dialog opened, or move on resize).
   useLayoutEffect(() => {
     let frame = 0, last = "", scrolledTo: HTMLElement | null = null;
     const tick = () => {
-      const el = findTarget(step?.target);
+      setTargetThere(!!target && !!document.querySelector(localSelector(target)));
+      const el = findTarget(target) ?? findTarget(fallback);
       // A target inside a scrolling list (e.g. "Hilfe & Info" at the end of the settings list) is brought into view.
       // Again whenever the element changes: a view that re-renders (settings overview → section list) replaces it.
       if (el && el !== scrolledTo) { scrolledTo = el; el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
@@ -100,7 +105,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     };
     tick();
     return () => window.clearTimeout(frame);
-  }, [step?.target]);
+  }, [target, fallback]);
 
   const go = useCallback((delta: 1 | -1) => {
     let c = run.chapter, s = run.step + delta;
@@ -146,6 +151,9 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   // Card next to the target, always fully on screen (see placeCard).
   const cardW = Math.min(440, vw - 32), cardH = card.current?.offsetHeight ?? 260;
   const style: React.CSSProperties = placeCard(rect, vw, vh, cardW, cardH);
+  // The fallback stands in for a missing target (a section only a paired device has): the card says what that control is
+  // for (`fallbackText`), not what the missing one would do.
+  const standIn = !!fallback && !!target && !document.querySelector(localSelector(target));
   const total = run.chapters.reduce((n, c) => n + c.steps.length, 0);
   const position = run.chapters.slice(0, run.chapter).reduce((n, c) => n + c.steps.length, 0) + run.step + 1;
   return <div className="tour" aria-live="polite">
@@ -162,7 +170,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
         <button className="icon-button small" aria-label={t("Tour beenden")} onClick={() => onEnd(done.current)}><X size={18} /></button>
       </div>
       <h2>{step.title}</h2>
-      <p>{step.text}</p>
+      <p>{standIn && step.fallbackText ? step.fallbackText : step.text}</p>
       <div className="tour-progress" aria-hidden="true"><i style={{ width: `${(position / total) * 100}%` }} /></div>
       <div className="tour-actions">
         <button className="tour-pause" onClick={() => onPause(run, done.current)}>{t("Später weiter")}</button>
