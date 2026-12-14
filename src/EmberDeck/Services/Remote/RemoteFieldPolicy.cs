@@ -148,8 +148,9 @@ public static partial class RemoteFieldPolicy
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Widget configuration fields (WidgetConfig in types.ts) a device may get, with the data area each needs.
-    /// Sensor, battery and power plan ids become handles; news feeds lose their addresses (feeds.read takes them from
-    /// the saved profile). Never here: <see cref="NeverWidgetConfigKeys"/>.</summary>
+    /// Battery and power plan ids become handles, sensor ids keep their structure with handles for the parts that name a
+    /// device (as in the state); news feeds lose their addresses (feeds.read takes them from the saved profile). Never
+    /// here: <see cref="NeverWidgetConfigKeys"/>.</summary>
     public static readonly FrozenDictionary<string, RemoteScopes> WidgetConfigKeys = new Dictionary<string, RemoteScopes>
     {
         ["title"] = RemoteScopes.None,

@@ -288,6 +288,8 @@ export const enRemote: Record<string, string> = {
   "Verbinde … · Daten von {time}": "Connecting … · data from {time}",
   "Ein Widget passt auf diesem Gerät nicht – am PC anordnen.": "One widget does not fit on this device – arrange it on the PC.",
   "{count} Widgets passen auf diesem Gerät nicht – am PC anordnen.": "{count} widgets do not fit on this device – arrange them on the PC.",
+  // Volume tile and mixer on a device (widgets/Audio.tsx, widgets/Controls.tsx, remote/deviceControl.ts)
+  "Lautstärke ändern ist für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → dieses Gerät → Rechte „Bedienen“ wählen.": "Changing the volume is not allowed for this device – on the PC, choose “Control” under Devices & layouts → this device → Rights.",
   // ---- Device centre on the PC (devices/) ----
   // Texts it shares with the settings and the setup (pairing, device rows, status) stand in their sections above.
   "Geräte & Layouts": "Devices & layouts",

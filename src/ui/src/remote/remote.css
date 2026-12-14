@@ -73,6 +73,32 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .app[data-role="device"] .media-player-small .media-buttons { grid-column: 1 / -1; }
 }
 
+/* The mixer card on a device: compact strips, centred beside "+N" (which opens the mixer sheet). On an iPhone a single
+   strip filled half the card with an empty border around a wide fader (first test on an iPhone). The PC keeps its look. */
+/* Centred with auto margins, not justify-content: those become 0 when the row is too narrow (a half-width card in
+   portrait), so nothing is cut off on the left. */
+.app[data-role="device"] .widget .mixer-board.fit .mix-strips > :first-child { margin-left: auto; }
+.app[data-role="device"] .widget .mixer-board.fit .mix-strips > :last-child { margin-right: auto; }
+.app[data-role="device"] .widget .mix-strip { max-width: 92px; padding: 8px 4px; }
+.app[data-role="device"] .widget .fader-track { width: clamp(34px, 56%, 44px); }
+.app[data-role="device"] .widget .mix-more { flex: 0 1 72px; min-width: 52px; }
+/* The mixer sheet (widgets/Audio.tsx DeviceMixerSheet): one row per channel, mute beside the name and the bar. */
+.device-mixer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.device-mixer-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 10px;
+  border-radius: 16px; background: #ffffff07; border: 1px solid #ffffff12; }
+.device-mixer-row.kind-output { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 7%, #ffffff05); }
+.app .device-mixer-row .mix-mute { width: 48px; min-width: 48px; height: 48px; min-height: 48px; border-radius: 14px; background: #ffffff0a; border: 1px solid #ffffff17; }
+.app .device-mixer-row .mix-mute[aria-pressed="true"] { background: #ef6a5e2e; border-color: #ef6a5e80; color: #ffb0a6; }
+.app .device-mixer-row .mix-mute[aria-disabled="true"], .device-mixer-row .volume-slider[aria-disabled="true"] { opacity: .55; }
+.device-mixer-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.device-mixer-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-left: 9px; }
+.device-mixer-name strong { flex: none; max-width: 70%; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device-mixer-name small { min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device-mixer-row.muted .device-mixer-name strong { color: var(--muted); }
+.device-mixer-hint { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #2a2218; color: #f6d2b3; }
+.device-mixer-hint svg { flex-shrink: 0; margin-top: 3px; }
+.device-mixer .mixer-all-toggle { margin-top: 12px; min-height: 44px; }
+
 /* The automatic views on a device: cards of pseudo widgets (DeviceViews.tsx). */
 .device-view { height: 100%; display: grid; gap: var(--gap, 12px); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   grid-auto-rows: minmax(160px, 1fr); overflow: hidden; }

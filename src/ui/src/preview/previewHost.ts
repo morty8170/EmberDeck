@@ -29,10 +29,13 @@ export type PreviewScope = "system" | "media" | "weather" | "games" | "homeAssis
 /** What a newly paired device sees (RemoteScopes.Default). */
 export const defaultPreviewScopes: readonly PreviewScope[] = ["system", "media", "weather", "games", "homeAssistant", "agents"];
 
-/** The state's keys per data area. Everything else stays on the PC (window titles and idle time, security, updates,
- * monitors, the OLED cover, the panel's device name, Home Assistant's check lines); only the clock is always there. */
-const scopeKeys: Record<PreviewScope, readonly (keyof Snapshot)[]> = {
-  system: ["sensors", "sensorError", "sensorsAt", "sensorsStale", "cpuTemperatureIssue", "hardwareNames", "network", "resources", "storage", "batteries", "powerPlan"],
+/** The state's keys per data area, exactly the host's for a device (RemoteFieldPolicy.SnapshotKeys; remoteContract.test.ts
+ * compares both). Everything else stays on the PC (window titles and idle time, security, updates, monitors, the OLED
+ * cover, the panel's device name, Home Assistant's check lines, EmberDeck's own resources); only the clock is always
+ * there. Within the keys the preview passes the panel's values: the sensor ids keep the structure the device gets too
+ * (RemoteProjection.SensorId), so the hardware card shows the same (hardwareProjection.test.tsx). */
+export const previewScopeKeys: Readonly<Record<PreviewScope, readonly (keyof Snapshot)[]>> = {
+  system: ["sensors", "sensorError", "sensorsAt", "sensorsStale", "cpuTemperatureIssue", "hardwareNames", "network", "storage", "batteries", "powerPlan"],
   media: ["media", "mediaError", "mediaLast", "audio", "audioError", "sleepTimer"],
   games: ["game", "fps"],
   homeAssistant: ["haStatus", "haControls"],
@@ -40,7 +43,7 @@ const scopeKeys: Record<PreviewScope, readonly (keyof Snapshot)[]> = {
   discordVoice: ["discord", "discordSpeaking"],
   weather: [], calendar: [], notes: [], photos: [], notifications: [],
 };
-const alwaysKeys: readonly (keyof Snapshot)[] = ["time"];
+export const previewAlwaysKeys: readonly (keyof Snapshot)[] = ["time"];
 
 /** Commands a device that may only look gets (the "View" tier of RemoteCommands.cs, remoteContract.test.ts compares
  * both); the panel forwards them to the host. Not "feeds.images": the preview's news pictures come from the panel's own
@@ -64,7 +67,7 @@ const HOLDER = "preview";
 export function previewSnapshot(snapshot: Snapshot, scopes: readonly PreviewScope[]): Partial<Snapshot> {
   const out: Record<string, unknown> = {};
   const all = snapshot as unknown as Record<string, unknown>;
-  for (const key of [...alwaysKeys, ...scopes.flatMap((scope) => scopeKeys[scope] ?? [])])
+  for (const key of [...previewAlwaysKeys, ...scopes.flatMap((scope) => previewScopeKeys[scope] ?? [])])
     if (all[key] !== undefined) out[key] = all[key];
   return out as Partial<Snapshot>;
 }

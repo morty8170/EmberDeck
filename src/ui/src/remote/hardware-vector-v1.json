@@ -1,0 +1,39 @@
+{
+  "about": "Shared test vector of the hardware a phone or tablet gets with the data area System (RemoteProjection, RemoteProjectionTests) and what the device centre's preview shows (hardwareProjection.test.tsx). Invented hardware. In device and deviceConfig, <h1>, <h2> … stand for the session's random handles (same number, same handle).",
+  "state": {
+    "hardwareNames": { "cpu": "Intel(R) Core(TM) i7-14700K", "memory": "DDR5-6000" },
+    "sensors": [
+      { "id": "windows/cpu/load", "name": "CPU gesamt", "group": "Windows", "kind": "Load", "unit": "%", "value": 23 },
+      { "id": "windows/ram/load", "name": "RAM belegt", "group": "Windows", "kind": "Load", "unit": "%", "value": 41 },
+      { "id": "windows/ram/used", "name": "RAM belegt", "group": "Windows", "kind": "Data", "unit": "GB", "value": 13.2 },
+      { "id": "windows/ram/total", "name": "RAM gesamt", "group": "Windows", "kind": "Data", "unit": "GB", "value": 31.8 },
+      { "id": "/intelcpu/0/temperature/21", "name": "CPU Package", "group": "Intel Core i7-14700K", "kind": "Temperature", "unit": "°C", "value": 48 },
+      { "id": "/gpu-nvidia/0/load/0", "name": "GPU Core", "group": "NVIDIA GeForce RTX 4070", "kind": "Load", "unit": "%", "value": 37 },
+      { "id": "/gpu-nvidia/0/temperature/0", "name": "GPU Core", "group": "NVIDIA GeForce RTX 4070", "kind": "Temperature", "unit": "°C", "value": 55 },
+      { "id": "/gpu-nvidia/0/smalldata/3", "name": "GPU Memory Total", "group": "NVIDIA GeForce RTX 4070", "kind": "SmallData", "unit": "MB", "value": 12282 },
+      { "id": "/gpu-intel-integrated/\\\\?\\pci#ven_8086&dev_0000#0&00000000&0&10#{00000000-0000-0000-0000-000000000000}/load/0", "name": "D3D 3D", "group": "Intel(R) UHD Graphics 770", "kind": "Load", "unit": "%", "value": 4 },
+      { "id": "drive/C:\\", "name": "C:\\ belegt", "group": "Laufwerke", "kind": "Load", "unit": "%", "value": 61 }
+    ]
+  },
+  "config": {
+    "sensorIds": ["windows/cpu/load", "/gpu-intel-integrated/\\\\?\\pci#ven_8086&dev_0000#0&00000000&0&10#{00000000-0000-0000-0000-000000000000}/load/0", "windows/ram/load", "drive/C:\\"]
+  },
+  "device": {
+    "hardwareNames": { "cpu": "Intel(R) Core(TM) i7-14700K", "memory": "DDR5-6000" },
+    "sensors": [
+      { "name": "CPU gesamt", "group": "Windows", "kind": "Load", "unit": "%", "value": 23, "id": "windows/cpu/load" },
+      { "name": "RAM belegt", "group": "Windows", "kind": "Load", "unit": "%", "value": 41, "id": "windows/ram/load" },
+      { "name": "RAM belegt", "group": "Windows", "kind": "Data", "unit": "GB", "value": 13.2, "id": "windows/ram/used" },
+      { "name": "RAM gesamt", "group": "Windows", "kind": "Data", "unit": "GB", "value": 31.8, "id": "windows/ram/total" },
+      { "name": "CPU Package", "group": "Intel Core i7-14700K", "kind": "Temperature", "unit": "°C", "value": 48, "id": "/intelcpu/0/temperature/21" },
+      { "name": "GPU Core", "group": "NVIDIA GeForce RTX 4070", "kind": "Load", "unit": "%", "value": 37, "id": "/gpu-nvidia/0/load/0" },
+      { "name": "GPU Core", "group": "NVIDIA GeForce RTX 4070", "kind": "Temperature", "unit": "°C", "value": 55, "id": "/gpu-nvidia/0/temperature/0" },
+      { "name": "GPU Memory Total", "group": "NVIDIA GeForce RTX 4070", "kind": "SmallData", "unit": "MB", "value": 12282, "id": "/gpu-nvidia/0/smalldata/3" },
+      { "name": "D3D 3D", "group": "Intel(R) UHD Graphics 770", "kind": "Load", "unit": "%", "value": 4, "id": "/gpu-intel-integrated/<h1>/load/0" },
+      { "name": "C:\\ belegt", "group": "Laufwerke", "kind": "Load", "unit": "%", "value": 61, "id": "drive/<h2>" }
+    ]
+  },
+  "deviceConfig": {
+    "sensorIds": ["windows/cpu/load", "/gpu-intel-integrated/<h1>/load/0", "windows/ram/load", "drive/<h2>"]
+  }
+}

@@ -39,6 +39,11 @@ verbindet sich von selbst neu.
   seinen eigenen Geräteschlüssel (im Speicher dieser Seite in seinem Browser).
 - Das Handy zeigt eine Kopie der Daten, die der PC ohnehin liest. EmberDeck liest keine Kontakte, Fotos oder Dateien vom
   Handy.
+- Widgets zeigen dasselbe wie die Vorschau in der Gerätezentrale: Die Hardware-Karte nennt Prozessor, Grafikkarte und
+  Arbeitsspeicher mit Modell und zeigt den belegten RAM. **+N** im Audiomixer und der Name der Kachel **Lautstärke**
+  öffnen am Handy den Mixer als Liste; der Balken der Lautstärke-Kachel stellt die Lautstärke ein. Lautstärke ändern
+  braucht **Bedienen**; mit **Nur ansehen** zeigen Kachel und Mixer die Werte mit einem Schloss, und ein Antippen sagt,
+  wo es sich freigeben lässt.
 - Ist der PC aus oder schläft, sagt das Handy es ruhig (zum Beispiel **PC schläft oder ist aus · zuletzt verbunden
   22:14**) und versucht es weiter; ist der PC zurück, geht es ohne Zutun weiter.
 - Nach einem EmberDeck-Update lädt das Handy selbst neu (**EmberDeck wurde aktualisiert – lädt neu in 5 s**).

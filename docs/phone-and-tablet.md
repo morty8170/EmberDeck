@@ -37,6 +37,11 @@ You open a page on the phone, pair it once, and from then on the phone shows you
   device key (in the storage of that page in its browser).
 - The phone shows a read-only copy of the data that the PC already reads. EmberDeck does not read your contacts, photos
   or files from the phone.
+- Widgets show the same as in the device centre's preview: the hardware card names the processor, graphics card and
+  memory by model and shows the RAM in use. **+N** on the audio mixer and the name of the **Volume** (**Lautstärke**)
+  tile open the mixer as a list on the phone; the volume tile's bar sets the volume. Changing a volume needs **Control**
+  (**Bedienen**); with **View only** the tile and the mixer show the levels with a lock, and a touch says where to allow
+  it.
 - If the PC is off or asleep, the phone says so calmly (for example **PC is asleep or off · last connected 22:14**)
   and keeps trying; when the PC is back it continues without you doing anything.
 - After an EmberDeck update, the phone reloads itself (**EmberDeck was updated – reloading in 5 s**).

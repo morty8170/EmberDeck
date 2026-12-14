@@ -82,6 +82,13 @@ export function visibleMixerChannels<T extends { kind: "output" | "app" | "input
   return shown.length ? shown : channels.slice(0, places);
 }
 
+/** − and + on the volume tile: to the next multiple of 5 % below or above (47 % → 45 % or 50 %), within 0-100 %. */
+export function volumeStep(value: number, direction: -1 | 1): number {
+  const pct = Math.round(value * 100);
+  const next = direction > 0 ? (Math.floor(pct / 5) + 1) * 5 : (Math.ceil(pct / 5) - 1) * 5;
+  return Math.min(100, Math.max(0, next)) / 100;
+}
+
 /** Whose app choice the large mixer uses: the mixer widget it was opened from, else one on the current page, else any. */
 export function mixerSelection(all: Widget[], page: Widget[], from: string | null): Widget | undefined {
   return all.find((w) => w.kind === "mixer" && w.id === from) ?? page.find((w) => w.kind === "mixer") ?? all.find((w) => w.kind === "mixer");

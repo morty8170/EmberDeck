@@ -153,7 +153,7 @@ export const widgetCatalog: Record<
   timer: { name: msg("Timer"), description: msg("Kurzzeitwecker (Countdown) mit Voreinstellungen, optional mit Nicht stören."), minW: 2, minH: 2, w: 4, h: 3 },
   calendar: { name: msg("Kalender"), description: msg("Nächste Termine aus Home Assistant."), minW: 3, minH: 2, w: 4, h: 3, needs: msg("Home Assistant") },
   windows: { name: msg("Fenster"), description: msg("Offene Programme nach vorne holen oder verschieben."), minW: 3, minH: 2, w: 4, h: 3 },
-  volume: { name: msg("Lautstärke"), description: msg("Aktuelle Lautstärke; ein Tipp öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },
+  volume: { name: msg("Lautstärke"), description: msg("Lautstärke direkt einstellen; der Name öffnet den Mixer."), minW: 2, minH: 2, w: 2, h: 2 },
   micmute: { name: msg("Mikro stumm"), description: msg("Windows-Mikrofon mit einem Tipp stumm schalten."), minW: 2, minH: 2, w: 2, h: 2 },
   dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Mitteilungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
   custom: { name: msg("Eigenes Widget"), description: msg("Im Baukasten zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },

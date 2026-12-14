@@ -10,7 +10,7 @@ namespace EmberDeck.Tests;
 /// <summary>What leaves the PC for a phone or tablet: an allowlist of state keys, settings and widget fields, opaque
 /// handles instead of Windows ids, picture addresses through the session's capability path, and only the device layout
 /// assigned to the device.</summary>
-public sealed class RemoteProjectionTests
+public sealed partial class RemoteProjectionTests
 {
     private const string Base = "/m/CAP";
     private const string PathCanary = @"C:\Users\<user>\App\x.exe";
@@ -384,11 +384,57 @@ public sealed class RemoteProjectionTests
     public void Ids_in_widget_fields_match_the_state_handles()
     {
         var handles = new RemoteHandles();
-        var sensor = RemoteProjection.Snapshot(O("""{"sensors":[{"id":"/gpu/0/load/0","name":"GPU","group":"Grafik","kind":"Load","unit":"%","value":12}]}"""), All, handles, Base)["sensors"]![0]!;
-        var profile = Profile(Widget("w1", "sensors", """{"sensorIds":["/gpu/0/load/0"]}"""));
+        // The integrated graphics of LibreHardwareMonitor: its id carries the adapter's device path.
+        const string integrated = @"/gpu-intel-integrated/\\?\pci#ven_8086&dev_0000#0&00000000&0&10/load/0";
+        var state = new JsonObject { ["sensors"] = new JsonArray(new JsonObject { ["id"] = integrated, ["name"] = "D3D 3D", ["group"] = "Grafik", ["kind"] = "Load", ["unit"] = "%", ["value"] = 12 }) };
+        var sensor = RemoteProjection.Snapshot(state, All, handles, Base)["sensors"]![0]!;
+        var profile = Profile(Widget("w1", "sensors", JsonSerializer.Serialize(new { sensorIds = new[] { integrated, "drive/C:\\" } })));
         var ids = FirstWidget(RemoteProjection.Profile(profile, All, handles, Base, null))["config"]!["sensorIds"]!.AsArray();
-        Assert.Equal(sensor["id"]!.GetValue<string>(), Assert.Single(ids)!.GetValue<string>());
-        Assert.NotEqual("/gpu/0/load/0", sensor["id"]!.GetValue<string>());
+        Assert.Equal(sensor["id"]!.GetValue<string>(), ids[0]!.GetValue<string>());
+        // The structure stays (the interface finds the graphics card by it), the device path becomes a handle.
+        Assert.Matches(@"^/gpu-intel-integrated/h[A-Za-z0-9_-]{16}/load/0$", sensor["id"]!.GetValue<string>());
+        Assert.Matches(@"^drive/h[A-Za-z0-9_-]{16}$", ids[1]!.GetValue<string>());
+        Assert.DoesNotContain("pci#", JsonSerializer.Serialize(ids), StringComparison.Ordinal);
+    }
+
+    /// <summary>The shared hardware vector (src/ui/src/remote/hardware-vector-v1.json, also read by
+    /// hardwareProjection.test.tsx, which draws the hardware widget from both sides of it).</summary>
+    private static JsonObject HardwareVector() => O(Repository.Read("src/ui/src/remote/hardware-vector-v1.json"));
+
+    /// <summary>The handles in a projection as &lt;h1&gt;, &lt;h2&gt; … in the order they first appear (the vector's
+    /// notation); the same handle gets the same number.</summary>
+    private static JsonNode Numbered(JsonNode output)
+    {
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        var text = HandleInId().Replace(output.ToJsonString(), m => seen.TryGetValue(m.Value, out var n) ? n : seen[m.Value] = $"<h{seen.Count + 1}>");
+        return JsonNode.Parse(text)!;
+    }
+
+    [GeneratedRegex(@"(?<=[/""])h[A-Za-z0-9_-]{16}(?=[/""])")]
+    private static partial Regex HandleInId();
+
+    [Fact]
+    public void Device_gets_the_hardware_the_preview_shows()
+    {
+        // Finding of the first test on an iPhone: the preview showed RAM and the graphics card's model, the device did
+        // not. Its sensor ids were all handles, so the hardware card found no CPU, GPU or RAM row. Model names, the RAM's
+        // use and size and the GPU's name (its sensors' group) are no personal data: with the data area System the device
+        // gets exactly what the vector says, the structure of every sensor id included.
+        var vector = HardwareVector();
+        var handles = new RemoteHandles();
+        var device = RemoteProjection.Snapshot(vector["state"]!.AsObject(), RemoteScopes.System, handles, Base);
+        var profile = Profile(Widget("w1", "sensors", vector["config"]!.ToJsonString()));
+        var config = FirstWidget(RemoteProjection.Profile(profile, RemoteScopes.System, handles, Base, null))["config"]!;
+        Same(new JsonObject { ["device"] = vector["device"]!.DeepClone(), ["deviceConfig"] = vector["deviceConfig"]!.DeepClone() }.ToJsonString(),
+            Numbered(new JsonObject { ["device"] = device, ["deviceConfig"] = config.DeepClone() }));
+        // The same between two updates.
+        Same(vector["device"]!.ToJsonString(), Numbered(RemoteProjection.Patch(vector["state"]!.AsObject(), RemoteScopes.System, handles, Base)));
+        // The device path of the integrated graphics never leaves the PC.
+        Assert.DoesNotContain("pci#", device.ToJsonString(), StringComparison.Ordinal);
+        // Without the data area System: nothing of it.
+        var media = RemoteProjection.Snapshot(vector["state"]!.AsObject(), RemoteScopes.Media, new RemoteHandles(), Base);
+        Assert.False(media.ContainsKey("sensors"));
+        Assert.False(media.ContainsKey("hardwareNames"));
     }
 
     [Fact]

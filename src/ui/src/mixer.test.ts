@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { visibleMixerChannels } from "./mixer";
+import { visibleMixerChannels, volumeStep } from "./mixer";
 
 type Channel = { key: string; kind: "output" | "app" | "input" };
 const output: Channel = { key: "out", kind: "output" };
@@ -33,5 +33,18 @@ describe("strips on a mixer card that cannot show every channel", () => {
       expect(shown.length).toBe(capacity - 1);
       expect(shown[0].key).toBe("out");
     }
+  });
+});
+
+describe("− and + on the volume tile", () => {
+  it("steps to the next multiple of 5 %, within 0-100 %", () => {
+    expect(volumeStep(0.47, 1)).toBe(0.5);
+    expect(volumeStep(0.47, -1)).toBe(0.45);
+    expect(volumeStep(0.5, 1)).toBe(0.55);
+    expect(volumeStep(0.5, -1)).toBe(0.45);
+    expect(volumeStep(0.995, 1)).toBe(1);
+    expect(volumeStep(1, 1)).toBe(1);
+    expect(volumeStep(0.02, -1)).toBe(0);
+    expect(volumeStep(0, -1)).toBe(0);
   });
 });

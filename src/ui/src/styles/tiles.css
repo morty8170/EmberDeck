@@ -56,6 +56,53 @@
 .app .widget .oled-content > .oled-hint { padding: 0 16px 14px; text-align: center; color: var(--muted); }
 @container deck-widget (max-height: 229px) { .app .widget .oled-content > .oled-hint { display: none; } }
 
+/* ===== The volume widget (widgets/Controls.tsx): the name opens the mixer, the bar and − / + set the volume ===== */
+.app .deck-tile.volume-tile { display: flex; flex-direction: column; }
+.app .deck-tile.volume-tile:active { background: transparent; }
+.app .volume-tile-open {
+  flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(2px, 4cqh, 10px); padding: clamp(6px, 6cqh, 14px) 10px 0; border: 0; border-radius: inherit; background: transparent;
+  color: inherit; text-align: center; box-sizing: border-box;
+}
+.app .volume-tile-open:active:not(:disabled) { background: #fff3dc14; }
+.app .volume-tile-controls { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px clamp(6px, 5cqw, 12px) clamp(4px, 5cqh, 10px); }
+.app .volume-tile .volume-step { flex: none; width: 40px; min-width: 40px; height: 40px; min-height: 40px; border-radius: 12px; }
+.app .volume-tile[data-readonly] .volume-step, .app .volume-tile[data-readonly] .volume-slider { opacity: .55; }
+.app .volume-tile-lock { margin-right: 4px; vertical-align: -2px; }
+/* Narrow tiles (a 2 × 2 card on a phone is about 110 px): the bar alone, − and + would leave it no room; "Nur ansehen"
+   is the lock only (a touch says the rest). */
+@container tile (max-width: 159.98px) { .app .volume-tile .volume-step, .app .volume-tile-readonly { display: none; } }
+/* Short tiles: the icon beside the text, so the bar keeps its 40 px. */
+@container tile (max-height: 139.98px) {
+  .app .volume-tile-open { flex-direction: row; gap: 8px; padding-top: 4px; }
+  .app .volume-tile-open .deck-tile-text { text-align: left; }
+  .app .volume-tile .deck-tile-icon svg { width: 22px; height: 22px; }
+}
+/* Short and narrow (a 2 × 2 card on a phone in landscape, about 105 × 98 px): without the icon, else "Lautstärke"
+   broke inside the word; the name says what the bar sets. */
+@container tile (max-height: 139.98px) and (max-width: 159.98px) {
+  .app .volume-tile .deck-tile-icon { display: none; }
+  .app .volume-tile-open .deck-tile-text { text-align: center; }
+}
+/* Very short tiles: one row; the name goes (screen readers still hear it on the button). */
+@container tile (max-height: 89.98px) {
+  .app .deck-tile.volume-tile { flex-direction: row; align-items: center; }
+  .app .volume-tile-open { flex: none; width: auto; height: 40px; padding: 0 4px 0 10px; }
+  .app .volume-tile-open .deck-tile-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app .volume-tile-controls { flex: 1 1 auto; min-width: 0; padding: 0 8px 0 0; }
+}
+/* A sideways volume bar (widgets/VolumeSlider.tsx): 40 px to touch, a thin bar to see; the knob stays inside. */
+.volume-slider {
+  position: relative; flex: 1 1 auto; min-width: 0; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 9px;
+  box-sizing: border-box; touch-action: pan-y; cursor: pointer; border-radius: 12px; outline-offset: 2px;
+}
+.volume-slider[aria-disabled="true"] { cursor: default; }
+.volume-slider-track { position: relative; flex: 1 1 auto; min-width: 0; height: 6px; border-radius: 3px; background: #ffffff1c; }
+.volume-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: var(--accent); }
+.volume-slider-knob { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: #fff4e6; translate: -50% -50%; box-shadow: 0 1px 4px #0008; pointer-events: none; }
+.volume-slider.muted .volume-slider-fill { background: #8a818a; }
+.volume-slider-value { flex: none; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; font-size: calc(14px * var(--font-scale, 1)); color: var(--muted); }
+
 /* ===== Mixer as a desk: one vertical fader per channel ===== */
 .mixer-board { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
 .mix-strips { display: flex; gap: 10px; flex: 1 1 auto; min-height: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; scroll-snap-type: x proximity; }
