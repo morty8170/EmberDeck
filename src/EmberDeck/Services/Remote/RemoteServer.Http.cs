@@ -34,7 +34,8 @@ namespace EmberDeck.Services.Remote;
 /// with every POST, never with a same-origin GET – so the stream is a POST too), Sec-Fetch-Site "same-origin" when sent,
 /// and Content-Type application/json. A cross-site page cannot send JSON or the custom header without a CORS preflight,
 /// and the preflight is refused (OPTIONS 405, never a CORS header). Bodies are at most <see cref="MaxMessage"/> bytes of
-/// strict UTF-8 and arrive within <see cref="HeaderTimeout"/>.</para>
+/// strict UTF-8 and arrive within <see cref="HeaderTimeout"/>; the body of a refused request is read and dropped within
+/// the same limits before the answer, so the browser's kept-alive connection stays usable (FinishBodyAsync).</para>
 /// <para>An HTTP session is a normal <see cref="RemoteSession"/> in the hub: the same projection, leases, revoke and stop,
 /// the device's rights read again for each command, removal through the UI queue. It takes one of the
 /// <see cref="MaxConnections"/> places, counts for <see cref="MaxSessionsPerDevice"/>, and ends when no stream was attached
@@ -226,6 +227,50 @@ public sealed partial class RemoteServer
             while (await context.Request.Body.ReadAsync(buffer, timeout.Token).ConfigureAwait(false) > 0) { }
         }
         catch (Exception ex) when (ex is BadHttpRequestException or OperationCanceledException or IOException) { /* closed after the answer */ }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    /// <summary>The rest of a request body that was not read when the answer was decided: every refusal (Host, Origin,
+    /// Sec-Fetch-Site, method, path, type or session wrong) answers before the body, and so does a failure's 500. Kestrel
+    /// reads such a rest itself after the answer to keep the connection, but only up to the server's body limit, which is
+    /// 0 (<c>Limits.MaxRequestBodySize</c>: nothing reads a body unasked). So it closed the connection behind an answer
+    /// that had promised to keep it, and the browser's next request on that connection – a POST is never sent again –
+    /// failed as a broken link: "PC unreachable" instead of, for example, the new sign-in after a 401 (CI on 0.28.0:
+    /// "The response ended prematurely" instead of 401, 403 and 404). The rest is therefore read and dropped here before
+    /// the answer goes out, within the limits of a body that is read (at most <see cref="MaxMessage"/> bytes, within
+    /// <see cref="HeaderTimeout"/>), and the connection stays. A larger stated length is drained like a too big body
+    /// (<see cref="DrainTooBigAsync"/>), and a body that does not end within the limits gets "Connection: close". Nothing
+    /// of it is looked at. Never throws.</summary>
+    private static async Task FinishBodyAsync(HttpContext context)
+    {
+        var request = context.Request;
+        // HTTP/1.1 has a body only with a length or chunked (an upgrade request never: Kestrel refuses one with a body).
+        if (request.ContentLength is not > 0 && request.Headers.TransferEncoding.Count == 0) return;
+        var response = context.Response;
+        // Cut, or the connection closes after the answer anyway (a too big body was drained already).
+        if (context.RequestAborted.IsCancellationRequested || response.Headers.Connection == "close") return;
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        {
+            // Not read at all yet.
+            if (request.ContentLength > MaxMessage)
+            {
+                if (!response.HasStarted) await DrainTooBigAsync(context).ConfigureAwait(false);
+                return;
+            }
+            limit.MaxRequestBodySize = MaxMessage;
+        }
+        var buffer = ArrayPool<byte>.Shared.Rent(16384);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(HeaderTimeout);
+            while (await request.Body.ReadAsync(buffer, timeout.Token).ConfigureAwait(false) > 0) { }
+        }
+        catch (Exception ex) when (ex is BadHttpRequestException or OperationCanceledException or IOException or InvalidOperationException)
+        {
+            // Over the limit (chunked), malformed, too slow or gone: the connection closes after the answer.
+            if (!response.HasStarted) response.Headers.Connection = "close";
+        }
         finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 

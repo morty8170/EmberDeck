@@ -397,7 +397,9 @@ public sealed partial class RemoteServer : IAsyncDisposable
         + ":" + binding.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>One request; a failure that was not answered yet becomes a 500 with the security headers (only its type
-    /// is logged).</summary>
+    /// is logged). Then the rest of a body that no handler read – every refusal answers before the body – is read and
+    /// dropped within the limits (<see cref="FinishBodyAsync"/>), so the answer arrives whole and the connection stays
+    /// usable.</summary>
     private async Task HandleAsync(HttpContext context, Running running)
     {
         try { await ServeAsync(context, running).ConfigureAwait(false); }
@@ -410,6 +412,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             foreach (var (name, value) in RemoteSecurity.Headers(OwnHost(binding))) response.Headers[name] = value;
             Status(response, StatusCodes.Status500InternalServerError);
         }
+        await FinishBodyAsync(context).ConfigureAwait(false);
     }
 
     private async Task ServeAsync(HttpContext context, Running running)

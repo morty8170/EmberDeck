@@ -182,7 +182,11 @@ public sealed class RemoteServerTests : IAsyncDisposable
             }
         }
         catch (IOException) { /* the server closed the connection */ }
-        var text = Encoding.UTF8.GetString(reader.ToArray());
+        return Parse(Encoding.UTF8.GetString(reader.ToArray()));
+    }
+
+    private static RawResponse Parse(string text)
+    {
         var split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
         Assert.True(split > 0, "No HTTP answer: " + text);
         var lines = text[..split].Split("\r\n");
@@ -1782,6 +1786,98 @@ public sealed class RemoteServerTests : IAsyncDisposable
         var otherStream = await OpenStream(server, other.Session);
         Assert.Equal(400, (await PostText(server, "/api/cmd", "[1,", other.Session)).Status);
         Assert.Equal((int)WebSocketCloseStatus.InvalidPayloadData, Assert.Single(await otherStream.UntilEnd())["code"]!.GetValue<int>());
+    }
+
+    /// <summary>Requests one after the other on one connection, each sent once the answer before it is complete, as a
+    /// browser reuses a kept-alive connection. Stops at the first answer that does not come completely (null).</summary>
+    private static async Task<List<RawResponse?>> OnOneConnection(int port, params string[] requests)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
+        var stream = tcp.GetStream();
+        var answers = new List<RawResponse?>();
+        var buffer = new byte[16384];
+        foreach (var request in requests)
+        {
+            using var data = new MemoryStream();
+            using var timeout = new CancellationTokenSource(Patience);
+            try
+            {
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(request), timeout.Token);
+                while (!Complete(data.ToArray()))
+                {
+                    var read = await stream.ReadAsync(buffer, timeout.Token);
+                    if (read == 0) break;
+                    data.Write(buffer, 0, read);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException) { /* closed, reset or no answer */ }
+            if (!Complete(data.ToArray()))
+            {
+                answers.Add(null);
+                break;
+            }
+            answers.Add(Parse(Encoding.UTF8.GetString(data.ToArray())));
+        }
+        return answers;
+    }
+
+    /// <summary>A refusal is decided before the request body is read. The body is read and dropped (at most 64 KB) before
+    /// the answer, so the connection stays usable: the browser sends its next request on it (a POST is never sent again
+    /// after a broken connection), and that request must reach the server – not a connection the server closed behind an
+    /// answer that promised to keep it (CI on 0.28.0: "The response ended prematurely" instead of 401, 403 and 404; for a
+    /// phone "PC unreachable" instead of a new sign-in). A larger body is drained like a too big one, and its refusal says
+    /// "Connection: close". The checks themselves are unchanged: every refusal keeps its status, nothing runs.</summary>
+    [Fact]
+    public async Task Refusals_keep_the_connection_usable()
+    {
+        var server = await Start();
+        var host = HostOf(server);
+        var port = server.Binding!.Port;
+        var signedIn = await HttpSignIn(server);
+        var frame = CommandFrame(signedIn.SessionKey, 1, "c1", "media.apps").ToJsonString();
+        string PostRequest(string path, string headers, string? body = null, string? to = null)
+        {
+            body ??= frame;
+            return $"POST {path} HTTP/1.1\r\nHost: {to ?? host}\r\n{headers}Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n\r\n{body}";
+        }
+        var own = $"Origin: http://{host}\r\nContent-Type: application/json\r\n";
+        var chunk = $"{Encoding.UTF8.GetByteCount(frame):x}\r\n{frame}\r\n0\r\n\r\n";
+        var cases = new (string What, string Request, int Status)[]
+        {
+            ("cmd without session", PostRequest("/api/cmd", own), 401),
+            ("cmd with an unknown session", PostRequest("/api/cmd", own + $"X-ED-Session: {RemoteCrypto.B64Url(new byte[16])}\r\n"), 401),
+            ("stream without session", PostRequest("/api/stream", own, "{}"), 401),
+            ("unknown api path", PostRequest("/api/other", own), 404),
+            ("foreign Origin", PostRequest("/api/session", "Origin: http://evil.example\r\nContent-Type: application/json\r\n"), 403),
+            ("no Origin", PostRequest("/api/session", "Content-Type: application/json\r\n"), 403),
+            ("cross-site fetch", PostRequest("/api/session", own + "Sec-Fetch-Site: cross-site\r\n"), 403),
+            ("not JSON", PostRequest("/api/session", $"Origin: http://{host}\r\nContent-Type: text/plain\r\n"), 415),
+            ("POST to the page", PostRequest("/", own), 405),
+            ("foreign Host", PostRequest("/api/session", "Origin: http://evil.example:" + port + "\r\nContent-Type: application/json\r\n", to: "evil.example:" + port), 421),
+            ("chunked cmd without session", $"POST /api/cmd HTTP/1.1\r\nHost: {host}\r\n{own}Transfer-Encoding: chunked\r\n\r\n{chunk}", 401),
+        };
+        foreach (var (what, request, status) in cases)
+        {
+            var answers = await OnOneConnection(port, request, $"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n");
+            Assert.True(answers[0] != null, what + ": no complete answer");
+            Assert.True(status == answers[0]!.Status, $"{what}: {answers[0]!.Status} instead of {status}");
+            Assert.False(answers[0]!.Headers.TryGetValue("Connection", out var connection) && connection == "close", what + ": closes");
+            Assert.True(answers.Count == 2 && answers[1] != null, what + ": the next request on the connection got no answer");
+            Assert.Equal(200, answers[1]!.Status);
+        }
+
+        // A body over 64 KB is drained like a too big one (no reset overtakes the answer), then the connection closes.
+        var big = "{\"t\":\"" + new string('x', RemoteServer.MaxMessage) + "\"}";
+        var refused = await OnOneConnection(port, PostRequest("/api/session", "Origin: http://evil.example\r\nContent-Type: application/json\r\n", big));
+        Assert.Equal(403, refused[0]?.Status);
+        Assert.Equal("close", refused[0]!.Headers["Connection"]);
+
+        // Nothing ran, and the session the refusals named is untouched: its own first command runs.
+        Assert.Equal(0, HostCalls("media.apps"));
+        var stream = await OpenStream(server, signedIn.Session);
+        Assert.Equal(202, (await PostText(server, "/api/cmd", frame, signedIn.Session)).Status);
+        Assert.Equal("c1", (await stream.Next())!["id"]!.GetValue<string>());
     }
 
     /// <summary>Finding A3-7: session ids (the X-ED-Session value), the picture capability and the session keys never reach
