@@ -401,10 +401,23 @@ test("report", async () => {
   await closeDialogs();
 });
 
+/** The device scenes: the Balanced page without its media card and without the PC-only controls card. With a media card
+ *  on the page the device's audio island stays hidden (as on the panel); without it the island sits in the strip above
+ *  the cards. The volume tile (with its bar) and the audio device take the media card's place, mute mic the controls'.
+ *  Only the PC's demo page changes; a device follows it automatically. */
+function deviceDashboard(p: Profile) {
+  const widgets = p.layouts.standard[0].widgets;
+  const media = widgets.find((w) => w.kind === "media"), controls = widgets.find((w) => w.kind === "controls");
+  if (!media || !controls) throw new Error("The Balanced demo page has changed: media or controls card missing.");
+  widgets.push({ id: "demo-audiodevices", kind: "audiodevices", x: media.x + 3, y: media.y, w: 3, h: media.h, config: {} });
+  Object.assign(media, { kind: "volume", w: 3, config: {} });
+  Object.assign(controls, { kind: "micmute", config: {} });
+}
+
 // Phone and tablet (optional "Handy & Tablet"): the settings area with the pairing, the device centre and the phone page
 // itself in its live preview. The status, the three paired devices (neutral demo names), the documentation address
 // 192.0.2.10 and the QR code come from the shim's demo (demo-data.ts: demoRemote); the host's own server stays off.
-const remoteScenes = ["remote-settings", "device-center", "phone-portrait", "tablet-landscape"];
+const remoteScenes = ["remote-settings", "device-center", "device-rights", "phone-portrait", "tablet-landscape"];
 test("phone and tablet", async () => {
   test.skip(!remoteScenes.some(wanted), "not selected");
   const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
@@ -450,12 +463,31 @@ test("phone and tablet", async () => {
       await shot("remote-settings-pair");
       await closeDialogs();
     }
-    if (wanted("device-center") || wanted("phone-portrait") || wanted("tablet-landscape")) {
-      // "Handy & Tablet" alone: the PC window is the device centre, with the first connected device chosen.
+    if (wanted("device-center") || wanted("device-rights") || wanted("phone-portrait") || wanted("tablet-landscape")) {
+      // "Handy & Tablet" alone: the PC window is the device centre, with the first connected device chosen. The reload
+      // of useProfile starts the shim's demo status afresh (usage "panel").
+      await useProfile(demoProfile("balanced", deviceDashboard));
+      await page.waitForTimeout(3000);
       await setRemote({ usage: "devices" });
       await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
       await previewReady();
       if (wanted("device-center")) await shot("device-center");
+      if (wanted("device-rights")) {
+        // The chosen device's "Rechte": Demo-iPhone with "Bedienen" and "PC-Aktionen" granted (the Wi-Fi note below
+        // it), "Programme starten" offered but off. Only the shim's demo device changes; afterwards it is as before.
+        await native("remote.device.set", { id: "demo-device-iphone", pcActions: true });
+        await expect(page.locator('[data-tour="device-rights"]')).toBeVisible({ timeout: 10_000 });
+        // A taller window, so the whole section fits from "Rechte" down to "PC-Aktionen" and its Wi-Fi note.
+        await viewport(1280, 1080);
+        await previewReady();
+        await scrollPaneTo('[data-tour="device-rights"]');
+        await page.waitForTimeout(1200);
+        await shot("device-rights");
+        await native("remote.device.set", { id: "demo-device-iphone", pcActions: false });
+        await viewport(1280, 720);
+        await scrollPaneTo(".device-panel");
+        await page.waitForTimeout(800);
+      }
       // The phone page in its live preview, large enough that the drawing is not scaled down.
       await viewport(1920, 1200);
       if (wanted("phone-portrait")) {
@@ -587,6 +619,47 @@ test("clips", async () => {
       await page.waitForTimeout(2400);
     }
   });
+  if (wanted("clip-phone")) {
+    // Pairing a phone in the device centre (with "Handy & Tablet" alone the PC window): Gerät koppeln with the demo QR
+    // code, the device arrives ("ist gekoppelt", it may only look), "Einrichten" shows its live preview. The comparison
+    // code is confirmed in a Windows dialog of the host, which a WebView capture cannot show; the pairing dialog says so
+    // ("… bestätige ihn am PC"). The shim plays the device's arrival: Demo-iPhone leaves the demo list before and comes
+    // back as a new device with "Nur ansehen"; afterwards the demo is as before.
+    const setRemote = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__showcaseSetRemote(p), patch);
+    // The same demo page as the phone pictures (the island in the strip, the volume tile with its bar).
+    await useProfile(demoProfile("balanced", deviceDashboard));
+    // The status as read now (usage "panel": the shim reports every device as not connected); they are connected again
+    // once the server runs.
+    const before = (await native<{ devices: Record<string, unknown>[] }>("remote.status")).devices
+      .map((d): Record<string, unknown> => ({ ...d, connected: true }));
+    const phone = before.find((d) => d.id === "demo-device-iphone")!;
+    try {
+      await expect(page.locator(".toast")).toHaveCount(0, { timeout: 15_000 });
+      await setRemote({ usage: "devices", devices: before.filter((d) => d !== phone) });
+      await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 30_000 });
+      await page.waitForTimeout(6000);
+      await record("clip-phone", async () => {
+        await page.waitForTimeout(800);
+        await page.locator('[data-tour="device-bar"]').getByRole("button", { name: t("Gerät koppeln"), exact: true }).click();
+        await expect(page.locator(".device-pair-code")).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(2200);
+        await setRemote({ pairing: null, devices: [...before.filter((d) => d !== phone),
+          { ...phone, tier: "view", pcActions: false, haScripts: false, pairedAt: new Date().toISOString(), lastSeen: new Date().toISOString() }] });
+        await expect(page.locator(".device-pair-done")).toBeVisible({ timeout: 10_000 });
+        await page.waitForTimeout(1600);
+        await page.locator(".device-pair-done").getByRole("button", { name: t("Einrichten"), exact: true }).click();
+        await expect(page.getByRole("radio", { name: /^Demo-iPhone,/ })).toHaveAttribute("aria-checked", "true", { timeout: 10_000 });
+        await expect(page.locator(".preview-device[data-loading]")).toHaveCount(0, { timeout: 20_000 });
+        await page.waitForTimeout(2600);
+      });
+    } finally {
+      // Back to the panel with the demo as before (also after a failure; a failure here must not hide the first one).
+      await closeDialogs().catch(() => undefined);
+      await setRemote({ usage: "panel", pairing: null, devices: before }).catch(() => undefined);
+      await useProfile(demoProfile("balanced")).catch(() => undefined);
+    }
+  }
   if (wanted("clip-setup")) {
     // The first frame is also the poster: the theme clip's toast must be gone and the setup faded in completely,
     // otherwise the poster shows the dashboard through the setup with a toast on top.

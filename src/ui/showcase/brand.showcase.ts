@@ -1,8 +1,9 @@
 // Renders the brand images from docs/assets/src (HTML/CSS) with the installed Microsoft Edge, headless:
 //   banner-dark / banner-light (README header, transparent, 2x), social-preview (1280 x 640), logo-512,
 //   download-en / download-de (README download button, transparent, 2x).
-// Needs docs/media/view-overview.webp from the capture run. Output: <EMBERDECK_SHOWCASE_OUT>/brand/*.png; the
-// Optimize-Media step converts them into docs/assets without metadata.
+// Needs docs/media/view-overview.webp and docs/media/phone-portrait.webp (the optional phone page in its generic drawn
+// frame) from the capture run. Output: <EMBERDECK_SHOWCASE_OUT>/brand/*.png; the Optimize-Media step converts them into
+// docs/assets without metadata.
 import { test, chromium } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -13,6 +14,7 @@ const assets = path.resolve("../../docs/assets");
 
 test("brand images", async () => {
   await fs.access(path.resolve("../../docs/media/view-overview.webp"));
+  await fs.access(path.resolve("../../docs/media/phone-portrait.webp"));
   const logo = await fs.readFile(path.join(assets, "logo.svg"), "utf8");
   await fs.mkdir(out, { recursive: true });
   const browser = await chromium.launch({ channel: "msedge", headless: true });

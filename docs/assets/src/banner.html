@@ -1,6 +1,8 @@
 <!doctype html>
 <!-- README header. Rendered twice (?scheme=dark / ?scheme=light) with a transparent background, so it sits on
-     GitHub's own page colour. The screenshot is the real overview capture from docs/media. -->
+     GitHub's own page colour. Both screenshots are real captures from docs/media: the Home view on the panel and the
+     optional phone page in the device centre's generic drawn frame (no brand). The panel stays in front of the eye;
+     the phone stands beside it, overlapping only the shortcut column. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -10,8 +12,9 @@
   .text { position: absolute; left: 64px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
   .lockup { font-size: 74px; }
   .line { margin-top: 24px; font-size: 26px; font-weight: 400; letter-spacing: -0.005em; line-height: 1.32; max-width: 470px; }
-  .glow { left: 560px; top: -60px; width: 800px; height: 560px; }
-  .panel { position: absolute; left: 624px; top: 36px; width: 632px; }
+  .glow { left: 540px; top: -60px; width: 820px; height: 560px; }
+  .panel { position: absolute; left: 578px; top: 40px; width: 604px; }
+  .phone { position: absolute; left: 1094px; top: 76px; width: 164px; }
   body.dark { color: var(--bone); }
   body.dark .line { color: rgb(244 236 230 / 0.72); }
   body.light { color: var(--ink); }
@@ -23,15 +26,17 @@
   <div class="glow"></div>
   <div class="text">
     <div class="lockup"><span class="mark"></span><span class="wordmark">EmberDeck</span></div>
-    <p class="line">A dashboard for the small screen next to your monitor. Touch or mouse.</p>
+    <p class="line">A dashboard for the small screen next to your monitor, or for your phone.<br>Touch or mouse.</p>
   </div>
   <div class="panel"><img src="../../media/view-overview.webp" alt=""></div>
+  <div class="phone"><img src="../../media/phone-portrait.webp" alt=""></div>
   <script>
     const query = new URLSearchParams(location.search);
     document.body.className = query.get("scheme") === "light" ? "light" : "dark";
     if (query.get("lang") === "de") {
       document.documentElement.lang = "de";
-      document.querySelector(".line").textContent = "Das Dashboard für den kleinen Bildschirm neben dem Monitor. Touch oder Maus.";
+      const line = document.querySelector(".line");
+      line.replaceChildren("Das Dashboard für den kleinen Bildschirm neben dem Monitor oder fürs Handy.", document.createElement("br"), "Touch oder Maus.");
     }
   </script>
 </body>
