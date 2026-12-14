@@ -197,9 +197,13 @@ test("Dashboard layout and controls work with explicitly isolated provider fixtu
     await page.getByRole("button",{name:"Schließen",exact:true}).click();
     await page.getByRole("button",{name:"Einstellungen",exact:true}).click();
     await page.getByRole("button",{name:"Wetter",exact:true}).click();
+    // Ruling R45: the place search appears once "Wetter anzeigen" is on; a place alone never switches the weather on.
+    await expect(page.getByRole("combobox",{name:"Ortsname",exact:true})).toHaveCount(0);
+    await page.getByRole("switch",{name:"Wetter anzeigen",exact:true}).check();
     await page.getByRole("combobox",{name:"Ortsname",exact:true}).fill("Berl");
     await page.getByRole("option",{name:/Berlin.*Deutschland/}).click();
     await expect.poll(()=>page.evaluate(()=>(window as any).fixtureProfile.settings.weather.latitude)).toBe(52.52);
+    expect(await page.evaluate(()=>(window as any).fixtureProfile.settings.weather.enabled)).toBe(true);
     await page.getByRole("button",{name:"Menüleiste",exact:true}).click();
     await page.getByRole("switch",{name:"Medien",exact:true}).check();
     await page.getByRole("button",{name:"Medien weiter nach oben",exact:true}).click();
