@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from "./preview/previewHost";
+import { controlCommands, launchCommands } from "./remote/grants";
 import { remoteHaDomains } from "./remote/haDomains";
 import { commonConfig, remoteKinds, remoteLaunch, remoteSupport, remoteVariants } from "./remote/remoteSupport";
 
@@ -100,7 +101,7 @@ describe("phone page and the host's device rules", () => {
     expect([...areas].every((area) => area in previewScopeKeys)).toBe(true);
   });
 
-  it("switches exactly the Home Assistant domains the host allows, and gets no power or thermostat action (ruling R40)", () => {
+  it("switches exactly the Home Assistant domains the host allows, and gets no thermostat action (ruling R40)", () => {
     const source = stripComments(readFileSync(commandsFile, "utf8"));
     const list = (name: string) => [...(new RegExp(`${name}\\s*=\\s*new\\[\\]\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
     const toggle = list("HaToggleDomains"), scripts = list("HaScriptDomains");
@@ -113,8 +114,32 @@ describe("phone page and the host's device rules", () => {
     expect(callDomains.every((domain) => toggle.includes(domain))).toBe(true);
     expect(callDomains).not.toContain("climate");
     expect(remoteHaDomains.has("climate")).toBe(false);
-    // No device widget locks the PC or switches its screens off.
-    expect(host.has("power.action")).toBe(false);
+  });
+
+  it("runs the PC actions as “Bedienen” with the grant “PC-Aktionen” only, exactly the widget's actions (ruling R42)", () => {
+    // R42 lifts R40 for this grant only: the host's entry needs "Bedienen" and no data area, and its handler checks the
+    // device's own grant before anything runs; its list of actions is the PC actions widget's.
+    expect(host.get("power.action")).toEqual({ tier: "Control", scopes: [] });
+    const source = stripComments(readFileSync(commandsFile, "utf8"));
+    const handler = source.slice(source.indexOf("private async Task<JsonNode?> RunPcAction(Call c)"));
+    expect(handler.indexOf("if (!c.Caller.Device.PcActions) throw RemoteRefused.NotGranted();")).toBeGreaterThan(0);
+    expect(handler.indexOf("if (!c.Caller.Device.PcActions)")).toBeLessThan(handler.indexOf('Host("power.action"'));
+    const actions = [...(/PcActions\s*=\s*new\[\]\s*\{([^}]*)\}/.exec(source)?.[1] ?? "").matchAll(/"([a-z]+)"/g)].map((m) => m[1]).sort();
+    const widget = readFileSync(join(__dirname, "PowerWidget.tsx"), "utf8");
+    const block = widget.slice(widget.indexOf("export const powerActions = {"), widget.indexOf("} as const satisfies"));
+    const offered = [...block.matchAll(/^\s*([a-z]+):\s*\{/gm)].map((m) => m[1]).sort();
+    expect(offered.length).toBe(7);
+    expect(actions).toEqual(offered);
+    // Only the PC actions widget sends it, and only with the grant (remotePcActions); no other live kind does.
+    const senders = live.filter(({ commands }) => (commands as readonly string[]).includes("power.action")).map(({ name }) => name);
+    expect(senders).toEqual(["power:pcActions"]);
+  });
+
+  it("names the right of a refused command from the host's own tiers (R43)", () => {
+    // grants.ts says "Rechte → Bedienen" or "→ Programme starten" for a refused command: its lists are the host's.
+    const tierOf = (tier: Tier) => [...host].filter(([, entry]) => entry.tier === tier).map(([name]) => name).sort();
+    expect([...controlCommands].sort()).toEqual(tierOf("Control"));
+    expect([...launchCommands].sort()).toEqual(tierOf("Launch"));
   });
 
   it("reads both host files the way they are written (the parsers themselves)", () => {

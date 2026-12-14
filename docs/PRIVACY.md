@@ -139,11 +139,17 @@ for connections from your own home network. It is described in [Phone and tablet
   (**Bedienen**), granted per device, it can control music (including Spotify and choosing the player), volume and
   mute, the audio device and the sleep timer, and operate lights, switches, input switches, fans, covers and media
   players in Home Assistant (scripts and scenes only with the extra switch **Home Assistant scripts**,
-  **Home-Assistant-Skripte**). With **Launch programs (USB only)** (**Programme starten (nur per USB)**), and only over
-  the USB cable, it can also start saved shortcut tiles and games, start or resume a music app and open Steam's
-  window. Never settings, credentials, approvals, updates, files, windows, the PC's own controls (lock, screens off,
-  power, power plan, brightness, OLED protection, do not disturb), thermostats, locks, alarms or cameras. Discord is
-  display only on a device; muting and its other buttons work only on the PC.
+  **Home-Assistant-Skripte**). With **Launch programs** (**Programme starten**), over Wi-Fi or the USB cable, it can
+  also start saved shortcut tiles and games, start or resume a music app and open Steam's window. With **PC actions**
+  (**PC-Aktionen**, a switch of its own) it can lock the PC, turn the displays off, sleep, hibernate, sign out, restart
+  and shut down. Both are off by default and only set on the PC; over Wi-Fi these commands travel unencrypted like
+  everything else there. Never settings, credentials, approvals, updates, files, windows, the power plan, brightness,
+  OLED protection, do not disturb, thermostats, locks, alarms or cameras. Discord is display only on a device; muting
+  and its other buttons work only on the PC.
+- **The device's own rights:** when it connects, a device is told its own name as stored on the PC and what it may
+  do (level, data areas, **Home Assistant scripts**, **PC actions**), so it can show them in its sheet and say where
+  on the PC something refused is allowed. Nothing about other devices. Over Wi-Fi the name can be read like everything
+  else there, so a device name without your real name is a good idea.
 - **What is stored where:** the server's settings in `remote.json` and the paired devices in `remote-devices.bin`
   (Windows DPAPI, see the table above); both are only in your data folder. Layouts per device (hidden widgets,
   arrangement, own pages, text size and standby settings; no secrets) are part of `profile.json` and may appear in a

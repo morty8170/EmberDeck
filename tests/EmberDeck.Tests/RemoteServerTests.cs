@@ -803,6 +803,10 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.False(Assert.Single(_hub.Sessions).Secure);
         Assert.Null(ready["layout"]);
         Assert.Equal(AppInfo.Version, ready["appVersion"]!.GetValue<string>());
+        // Its own grants and stored name: the device names the way to a refused right (R43) and shows them in its sheet.
+        Assert.Equal("Testgerät", ready["name"]!.GetValue<string>());
+        Assert.False(ready["haScripts"]!.GetValue<bool>());
+        Assert.False(ready["pcActions"]!.GetValue<bool>());
         await Eventually(() => { lock (opened) return opened.SequenceEqual(new[] { "Testgerät" }); }, "SessionOpened");
     }
 
@@ -896,6 +900,23 @@ public sealed class RemoteServerTests : IAsyncDisposable
         // Signed in again, the device has the new rights.
         var again = await SignIn(server);
         Assert.Equal(new[] { "system" }, again.Ready["scopes"]!.AsArray().Select(s => s!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task A_changed_pc_actions_grant_closes_without_using_the_old_one()
+    {
+        // "PC-Aktionen" (R42) counts like every other right: the next command closes the session, the sign-in after it
+        // names the new grant. "Bedienen" first: the grant counts only from there on (stored off under "Nur ansehen").
+        Assert.True(_devices.Update(Device(RemoteTier.Control)));
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        Assert.True(_devices.Update(Device(RemoteTier.Control) with { PcActions = true }));
+        await signedIn.Command("c1", "media.apps");
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+        var again = await SignIn(server);
+        Assert.True(again.Ready["pcActions"]!.GetValue<bool>());
     }
 
     [Fact]

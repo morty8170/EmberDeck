@@ -1,10 +1,12 @@
 // The device centre's side panel (decision A5): everything about the chosen device, stored on the PC. The layout part
 // (hidden widgets, text size, orientation, automatic views, start page, standby) goes into the profile, the device's own
 // part (name, layout used, rights, data areas) into the device list (remote.device.set); see deviceLayoutEdit.ts. With
-// a preview size instead of a device it says what the preview shows and offers the pairing.
-import { useEffect, useId, useState, type ReactNode } from "react";
+// a preview size instead of a device it says what the preview shows and offers the pairing. "Rechte" and "Datenbereiche"
+// are sections of their own that a jump bar at the top reaches directly: a phone names them as the way to a refused
+// widget ("Geräte & Layouts → <Gerät> → Rechte", R43).
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { QrCode, Smartphone, Tablet, Trash2 } from "lucide-react";
-import type { RemoteDeviceInfo, RemoteScopeName, RemoteStatus, RemoteTierName } from "../commands";
+import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName } from "../commands";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useDeckActions, useProfile } from "../DeckContext";
 import { deviceFontScale, maxDeviceLayouts, maxFontScale, minFontScale, resolveDeviceLayout, shownDeviceLayout } from "../deviceLayouts";
@@ -12,6 +14,7 @@ import { ChoiceChips, ChoiceList, Stepper, Toggle } from "../dialogs/controls";
 import { msg, t } from "../i18n";
 import { deviceSizeLabel, type DeviceSize, type DeviceSizeId } from "../preview/deviceSizes";
 import { useRadioGroup } from "../radioGroup";
+import { grantLabels, scopeLabels, tierLabels } from "../remote/grants";
 import { defaultStandby } from "../remote/Standby";
 import { scopeNames } from "../remote/scopes";
 import type { DeviceLayout, Orientation } from "../types";
@@ -20,29 +23,39 @@ import { devicesUsing, withHidden, type DeviceEdit } from "./deviceLayoutEdit";
 import { formLabel } from "./labels";
 import { HiddenWidgets } from "./HiddenWidgets";
 import { openPairing } from "./openDeviceCenter";
-import { connectionLabel, LaunchNote } from "./UsbSection";
+import { connectionLabel, LaunchWarning, WifiWarning } from "./UsbSection";
 import type { DeviceEditor } from "./useDeviceLayoutEditor";
 
-const tierNames: Record<RemoteTierName, string> = { view: msg("Nur ansehen"), control: msg("Bedienen"), launch: msg("Programme starten") };
 const tierDetails: Record<RemoteTierName, string> = {
   view: msg("Zeigt das Dashboard und bedient nichts."),
   control: msg("Musik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen."),
   launch: msg("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung."),
 };
-const scopeLabels: Record<RemoteScopeName, string> = {
-  system: msg("System"), media: msg("Medien"), weather: msg("Wetter"), games: msg("Spiele"), homeAssistant: msg("Smart Home"),
-  agents: msg("KI-Agenten"), calendar: msg("Kalender"), notes: msg("Notizen"), photos: msg("Fotos"), notifications: msg("Mitteilungen"),
-  discordVoice: msg("Discord-Sprachkanal"),
+/** Data areas the host does not send anything for yet: the switch is kept (for later), its note says so. */
+const scopeNotes: Partial<Record<RemoteDeviceInfo["scopes"][number], string>> = {
+  notifications: msg("Noch ohne Wirkung: Mitteilungen bleiben in dieser Version am PC."),
 };
 const saverMinutes = [1, 5, 10, 15, 30, 60];
 
-/** `tour`: a data-tour name for the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts). */
-function Section({ title, tour, children }: { title: string; tour?: string; children: ReactNode }) {
+/** `tour`: a data-tour name for the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts); `anchor`: the heading
+ * the jump bar goes to. */
+function Section({ title, tour, children, anchor }: { title: string; tour?: string; children: ReactNode; anchor?: RefObject<HTMLHeadingElement | null> }) {
   const id = useId();
   return <section className="device-section" aria-labelledby={id} data-tour={tour}>
-    <h3 id={id}>{title}</h3>
+    <h3 id={id} ref={anchor} tabIndex={anchor ? -1 : undefined}>{title}</h3>
     {children}
   </section>;
+}
+
+/** The sections of the panel, one tap away: the way a phone names ("→ Rechte", "→ Datenbereiche") is found at once. */
+function JumpBar({ targets }: { targets: readonly [string, RefObject<HTMLHeadingElement | null>][] }) {
+  const go = (target: RefObject<HTMLHeadingElement | null>) => {
+    target.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    target.current?.focus({ preventScroll: true });
+  };
+  return <nav className="device-jump" aria-label={t("Abschnitte")}>
+    {targets.map(([label, target]) => <button key={label} className="device-size" onClick={() => go(target)}>{label}</button>)}
+  </nav>;
 }
 
 /** The name, saved when the field is left or Enter is pressed (the host keeps at most 40 characters). */
@@ -89,8 +102,9 @@ function LayoutChoice({ options, value, onChange, onDelete }: {
 /** "Layout": automatic or customised (with "Anpassen", editing in the preview, "Wieder automatisch", "Neu vom PC" and
  * "Layout übernehmen von …", CustomLayoutPart.tsx), shared with other devices ("gilt für 2 Geräte") with the way to an
  * own one, which layout the device uses, and deleting a layout no device uses (asked first, then "Rückgängig"). */
-function LayoutPart({ device, devices, layout, edit, editor }: {
+function LayoutPart({ device, devices, layout, edit, editor, anchor }: {
   device: RemoteDeviceInfo; devices: readonly RemoteDeviceInfo[]; layout: DeviceLayout | null; edit: DeviceEdit; editor: DeviceEditor;
+  anchor?: RefObject<HTMLHeadingElement | null>;
 }) {
   const profile = useProfile();
   const [deleting, setDeleting] = useState<LayoutOption | null>(null);
@@ -105,7 +119,7 @@ function LayoutPart({ device, devices, layout, edit, editor }: {
   const full = (profile.deviceLayouts?.length ?? 0) >= maxDeviceLayouts;
   const unusedElsewhere: LayoutOption[] = (profile.deviceLayouts ?? []).filter((l) => l.form !== device.form && !edit.inUse(l.id))
     .map((l) => ({ value: l.id, label: l.name, detail: "", deletable: true }));
-  return <Section title={t("Layout")} tour="device-layout">
+  return <Section title={t("Layout")} tour="device-layout" anchor={anchor}>
     <p className="device-layout-mode">
       <strong>{layout?.mode === "custom" ? t("Angepasst") : t("Automatisch (wie PC)")}</strong>
       <small>{layout?.mode === "custom" ? t("Eigene Seiten für dieses Layout.") : t("Zeigt das Start-Dashboard des PCs. Neue Widgets erscheinen von selbst.")}</small>
@@ -161,23 +175,29 @@ export function DevicePanel({ device, status, take, edit, editor }: {
   const setStandby = (change: Partial<typeof standby>) => changeLayout((l) => { l.standby = { ...(l.standby ?? defaultStandby), ...change }; });
   const tiers: RemoteTierName[] = ["view", "control", "launch"];
   const minutes = saverMinutes.includes(standby.saverMinutes) ? saverMinutes : [...saverMinutes, standby.saverMinutes].sort((a, b) => a - b);
+  const control = device.tier !== "view";
+  const anchors = { layout: useRef<HTMLHeadingElement>(null), display: useRef<HTMLHeadingElement>(null), standby: useRef<HTMLHeadingElement>(null),
+    rights: useRef<HTMLHeadingElement>(null), scopes: useRef<HTMLHeadingElement>(null) };
   return <div className="device-panel">
     <header className="device-panel-head">
       <span className={`device-chip-icon dot${device.connected && !paused ? " connected" : ""}`} aria-hidden="true"><Icon size={22} /></span>
       <div>
         <h2>{device.name}</h2>
-        <p>{[formLabel(device.form), state, connectionLabel(device), t(tierNames[device.tier] ?? tierNames.view)].filter(Boolean).join(" · ")}</p>
+        <p>{[formLabel(device.form), state, connectionLabel(device), t(tierLabels[device.tier] ?? tierLabels.view)].filter(Boolean).join(" · ")}</p>
       </div>
     </header>
+    <JumpBar targets={[[t("Rechte"), anchors.rights], [t("Datenbereiche"), anchors.scopes], [t("Layout"), anchors.layout],
+      [t("Anzeige"), anchors.display], [t("Standby"), anchors.standby]]} />
     <NameField name={device.name} onSave={(name) => void setDevice({ name })} />
 
-    <LayoutPart device={device} devices={status.devices} layout={layout} edit={edit} editor={editor} />
+    <LayoutPart device={device} devices={status.devices} layout={layout} edit={edit} editor={editor} anchor={anchors.layout} />
     {shown.mode === "auto"
       ? <HiddenWidgets pages={profile.layouts.standard} hidden={shown.hidden} scopes={device.scopes}
+        launch={device.tier === "launch"} pcActions={control && device.pcActions}
         onToggle={(id, hide) => changeLayout((l) => { l.hidden = withHidden(l.hidden, id, hide); })} />
       : <p className="muted">{t("Dieses Layout hat eigene Seiten. Ausblenden gilt nur für automatische Layouts.")}</p>}
 
-    <Section title={t("Anzeige")}>
+    <Section title={t("Anzeige")} anchor={anchors.display}>
       <Stepper label={t("Textgröße")} value={Math.round(deviceFontScale(shown) * 100)} min={Math.round(minFontScale * 100)} max={Math.round(maxFontScale * 100)} step={10} unit="%"
         onChange={(value) => { if (value !== undefined) changeLayout((l) => { l.fontScale = value / 100; }); }} />
       <ChoiceChips<Orientation> label={t("Ausrichtung")} value={shown.orientation ?? "auto"}
@@ -190,7 +210,7 @@ export function DevicePanel({ device, status, take, edit, editor }: {
         onChange={(startPage) => changeLayout((l) => { l.startPage = startPage; })} />}
     </Section>
 
-    <Section title={t("Standby")}>
+    <Section title={t("Standby")} anchor={anchors.standby}>
       <Toggle label={t("Nacht abdunkeln")} detail={t("Von 22 bis 7 Uhr dunkler.")} checked={standby.dimNight} onChange={(dimNight) => setStandby({ dimNight })} />
       <ChoiceChips<"off" | "clock" | "black"> label={t("Bildschirmschoner")} value={standby.saver}
         options={[["off", t("Aus")], ["clock", t("Uhr")], ["black", t("Schwarz")]]} onChange={(saver) => setStandby({ saver })} />
@@ -200,20 +220,31 @@ export function DevicePanel({ device, status, take, edit, editor }: {
         checked={standby.shift} onChange={(shift) => setStandby({ shift })} />
     </Section>
 
-    <Section title={t("Rechte")} tour="device-rights">
+    <Section title={t("Rechte")} tour="device-rights" anchor={anchors.rights}>
       {/* Rights change only on a deliberate choice: arrows move without choosing and never go round. */}
       <ChoiceList<RemoteTierName> label={t("Was das Gerät darf")} value={device.tier} careful
-        options={tiers.map((tier) => ({ value: tier, label: tier === "launch" ? t("Programme starten (nur per USB)") : t(tierNames[tier]), detail: t(tierDetails[tier]) }))}
+        options={tiers.map((tier) => ({ value: tier, label: t(tierLabels[tier]), detail: t(tierDetails[tier]) }))}
         onChange={(tier) => { if (tier !== device.tier) void setDevice({ tier }); }} />
-      <LaunchNote device={device} />
-      {device.tier !== "view" && <Toggle label={t("Home-Assistant-Skripte")} detail={t("Erlaubt Skripte und Szenen aus den Smart-Home-Kacheln.")}
+      <LaunchWarning tier={device.tier} />
+      {control && <Toggle label={t(grantLabels.haScripts)} detail={t("Erlaubt Skripte und Szenen aus den Smart-Home-Kacheln.")}
         checked={device.haScripts} onChange={(haScripts) => void setDevice({ haScripts })} />}
+      {/* Always there, so the way a phone names ("Rechte → PC-Aktionen") leads here; it acts from "Bedienen" on (R42). */}
+      <Toggle label={t(grantLabels.pcActions)} checked={control && device.pcActions} disabled={!control}
+        detail={control
+          ? t("Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren vom Gerät aus – jeweils mit Rückfrage am Gerät (außer „Bildschirme aus“). Am PC erscheint eine Mitteilung.")
+          : t("Braucht mindestens „Bedienen“.")}
+        onChange={(pcActions) => void setDevice({ pcActions })} />
+      {/* The same Wi-Fi note as for "Programme starten" (shown above already with that level). */}
+      {control && device.pcActions && device.tier !== "launch" && <WifiWarning />}
     </Section>
 
-    <Section title={t("Datenbereiche")}>
+    <Section title={t("Datenbereiche")} anchor={anchors.scopes}>
       <p className="muted">{t("Was ausgeschaltet ist, verlässt den PC nicht. Das Gerät zeigt dort eine ruhige Fläche.")}</p>
-      {scopeNames.map((scope) => <Toggle key={scope} label={t(scopeLabels[scope])} checked={device.scopes.includes(scope)}
-        onChange={(on) => void setDevice({ scopes: scopeNames.filter((s) => s === scope ? on : device.scopes.includes(s)) })} />)}
+      {scopeNames.map((scope) => {
+        const note = scopeNotes[scope];
+        return <Toggle key={scope} label={t(scopeLabels[scope])} checked={device.scopes.includes(scope)} detail={note ? t(note) : undefined}
+          onChange={(on) => void setDevice({ scopes: scopeNames.filter((s) => s === scope ? on : device.scopes.includes(s)) })} />;
+      })}
     </Section>
 
     <button className="secondary-button device-remove" onClick={() => setRemoving(true)}><Trash2 size={18} aria-hidden="true" />{t("Gerät entfernen")}</button>

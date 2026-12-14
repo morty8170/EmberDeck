@@ -224,7 +224,7 @@ export function installShim(demo: DemoBundle) {
       case "remote.pair.cancel": remote.pairing = null; return remoteChanged();
       case "remote.device.set": {
         const device = remote.devices.find((d: any) => d.id === args?.id);
-        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
+        if (device) for (const key of ["name", "tier", "scopes", "haScripts", "pcActions", "layoutId"]) if (args[key] !== undefined) device[key] = args[key];
         return remoteChanged();
       }
       case "remote.device.identify": return true;

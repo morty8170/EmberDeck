@@ -1,7 +1,8 @@
-// Starting from a phone or tablet: shortcut and game tiles are live only over a secure link (USB) with the tier
-// "Programme starten"; a tap sends the tile's id and nothing else, and the host's refusal "Nur am PC möglich." marks that
-// tile calmly instead of a message. The screen lock is held from the start on a secure link and asked for again when the
-// page comes back. The host is a stand-in socket; invented shortcuts and games.
+// Starting from a phone or tablet: shortcut and game tiles are live only with the tier "Programme starten" – since ruling
+// R44 over Wi-Fi as over USB; a tap sends the tile's id and nothing else, and the host's refusal "Nur am PC möglich."
+// marks that tile calmly instead of a message, "nicht freigegeben" names the way once (R43). The screen lock is held from
+// the start on a secure link and asked for again when the page comes back. The host is a stand-in socket; invented
+// shortcuts and games.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
@@ -13,7 +14,8 @@ import { setTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
 import type { Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
-import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
+import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
+import { commandWay, refusedText } from "./grants";
 import { useWakeLock } from "./KeepAwakeHelp";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
@@ -22,15 +24,20 @@ import { RemoteLinkContext } from "./useLink";
 const sent: HostRequest[] = [];
 let reply: (data: unknown) => void = () => undefined;
 function fakeLink(secure: boolean | null, tier: RemoteTierName | null): RemoteLink {
-  const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
-    scopes: ["system", "media", "games"], secure, tier, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+  const state: LinkState = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+    scopes: ["system", "media", "games"], secure, tier, name: "Testgerät", haScripts: false, pcActions: false,
+    lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null };
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
 const widget = (kind: WidgetKind): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config: {} });
-const onPhone = (kind: WidgetKind, secure: boolean | null, tier: RemoteTierName | null) => render(
-  <RemoteLinkContext.Provider value={fakeLink(secure, tier)}>
+const onPhone = (kind: WidgetKind, secure: boolean | null, tier: RemoteTierName | null) => {
+  const link = fakeLink(secure, tier);
+  // As RemoteApp: the whole refusal with the way to the right (R43).
+  const refusal = (method: string) => refusedText(link.get(), commandWay(method, link.get()));
+  return render(<RemoteLinkContext.Provider value={link}><RefusalTextContext.Provider value={refusal}>
     <WidgetGateContext.Provider value={RemoteGate}><WidgetFrame widget={widget(kind)}><WidgetContent widget={widget(kind)} /></WidgetFrame></WidgetGateContext.Provider>
-  </RemoteLinkContext.Provider>);
+  </RefusalTextContext.Provider></RemoteLinkContext.Provider>);
+};
 const placeholder = () => document.querySelector<HTMLElement>(".remote-placeholder");
 /** The host answers the last request (an error text like RemoteRefused, or a result). */
 const answer = (message: { error?: string; result?: unknown }) => act(async () => { reply({ id: sent.at(-1)!.id, ...message }); });
@@ -52,16 +59,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("launch tiles on a device", () => {
-  it("shows shortcut tiles only over a secure link with the tier Launch, otherwise “Auf dem PC verfügbar”", async () => {
-    for (const [secure, tier] of [[false, "launch"], [true, "control"], [null, null]] as const) {
+  it("shows shortcut tiles with the tier Launch over USB and Wi-Fi (R44), otherwise the way to it", async () => {
+    // Changed on purpose by ruling R44: until then Wi-Fi ("secure" false) showed "Auf dem PC verfügbar" here.
+    for (const [secure, tier] of [[true, "control"], [false, "view"], [null, null]] as const) {
       await onPhone("shortcuts", secure, tier);
-      expect(placeholder()?.dataset.kind, `${secure} ${tier}`).toBe("pc-only");
+      expect(placeholder()?.dataset.kind, `${secure} ${tier}`).toBe("not-shared");
+      expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Testgerät“ → Rechte → Programme starten freigeben.");
       expect(document.querySelectorAll(".shortcut-button")).toHaveLength(0);
       cleanup();
     }
-    await onPhone("shortcuts", true, "launch");
-    expect(placeholder()).toBeNull();
-    expect([...document.querySelectorAll(".shortcut-button")].map((b) => b.getAttribute("title"))).toEqual(["Testspiel", "Testordner"]);
+    for (const secure of [true, false]) {
+      await onPhone("shortcuts", secure, "launch");
+      expect(placeholder()).toBeNull();
+      expect([...document.querySelectorAll(".shortcut-button")].map((b) => b.getAttribute("title"))).toEqual(["Testspiel", "Testordner"]);
+      cleanup();
+    }
   });
 
   it("a tap sends the id only; “Nur am PC möglich.” marks that tile calmly, no message", async () => {
@@ -95,13 +107,19 @@ describe("launch tiles on a device", () => {
     expect(getByRole("button", "Testspiel").dataset.refused).toBeUndefined();
     expect(getByRole("button", "Testspiel").hasAttribute("aria-describedby")).toBe(false);
     expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("");
-    // An area that is off for this device is said as such, not as "only on the PC".
+    // An area that is off for this device is said as such, not as "only on the PC", and names the way once (R43).
     const toasts = fakeDeck.actions.toast.mock.calls.length;
     await click(getByRole("button", "Testspiel"));
     await answer({ error: "Für dieses Gerät nicht freigegeben." });
     expect(getByRole("button", "Testspiel").querySelector("small")?.textContent).toBe("Für dieses Gerät nicht freigegeben.");
-    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe("Testspiel: Für dieses Gerät nicht freigegeben.");
-    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(toasts);
+    const way = "Für dieses Gerät nicht freigegeben – am PC unter Geräte & Layouts → „Testgerät“ → Rechte bzw. Datenbereiche freigeben.";
+    expect(document.querySelector('.sr-only[role="status"]')?.textContent).toBe(`Testspiel: ${way}`);
+    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(toasts + 1);
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith(way);
+    // Not again on the next tap of the same tile.
+    await click(getByRole("button", "Testspiel"));
+    await answer({ error: "Für dieses Gerät nicht freigegeben." });
+    expect(fakeDeck.actions.toast).toHaveBeenCalledTimes(toasts + 1);
   });
 
   it("shows launch tiles in the preview like the device does, and never sends a start from there", async () => {
@@ -114,10 +132,14 @@ describe("launch tiles on a device", () => {
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
   });
 
-  it("starts games from the library only with Launch over the cable", async () => {
-    await onPhone("game", false, "launch");
+  it("starts games from the library only with Launch, over Wi-Fi too (R44)", async () => {
+    // Without the tier the library is only looked at.
+    await onPhone("game", false, "control");
     expect(document.querySelectorAll(".game-tile")).toHaveLength(2);
     expect(document.querySelectorAll("button.game-tile")).toHaveLength(0);
+    cleanup();
+    await onPhone("game", false, "launch");
+    expect(document.querySelectorAll("button.game-tile")).toHaveLength(2);
     cleanup();
     await onPhone("game", true, "launch");
     await click(getByRole("button", "Testspiel Zwei starten"));

@@ -97,17 +97,21 @@ export function previewProfile(profile: Profile, layoutId: string | null): Profi
 /** Editing in the preview: on or off, and the page the device centre wants shown (a new `seq` asks again). */
 export type { PreviewEditState };
 
+/** The rights of the paired device the preview shows, as its own ready frame names them: its tier (launch tiles live with
+ * "Programme starten", over Wi-Fi too since R44), its stored name and its grants (the PC actions widget live with
+ * "PC-Aktionen", R42) – so the preview shows the same tiles and the same way to a refused right (R43) as the device. */
+export interface PreviewRights { name: string; tier: RemoteTierName; haScripts: boolean; pcActions: boolean }
+
 export interface PreviewConfig {
   profile: Profile;
   /** The device layout to show (profile.deviceLayouts); null: none chosen. */
   layoutId: string | null;
   scopes: readonly PreviewScope[];
-  /** Shown like the device's own link: a paired device with the tier "Programme starten" whose session is secure (USB)
-   * sees its launch tiles live ({t:"scopes"} carries both; the preview itself never sends a start). None: as over Wi-Fi. */
-  launch?: boolean;
-  /** The paired device's tier, sent with every {t:"scopes"}: a "Nur ansehen" device shows volumes read-only, so does its
-   * preview (remote/deviceControl.ts). None: no paired device (the setup's preview). */
-  tier?: RemoteTierName;
+  /** A paired device's rights, the one source of what the preview may show live ({t:"scopes"} carries them with every
+   * change): "Nur ansehen" shows volumes read-only (remote/deviceControl.ts), "Bedienen" operable, launch tiles and PC
+   * actions only with their right (the preview itself never sends a start or a PC action). None: a typical size without
+   * a device (the setup's preview), no tier at all: the page acts and the preview refuses commands itself. */
+  rights?: PreviewRights;
   version: string;
   app: AppInfo | null;
   /** Missing: not editing. */
@@ -145,6 +149,8 @@ type Request = { id: string; method: string; args: unknown };
 const isRequest = (data: unknown): data is Request =>
   !!data && typeof data === "object" && typeof (data as Request).id === "string" && typeof (data as Request).method === "string";
 const sameScopes = (a: readonly PreviewScope[], b: readonly PreviewScope[]) => a.length === b.length && a.every((scope) => b.includes(scope));
+const sameRights = (a?: PreviewRights, b?: PreviewRights) =>
+  a === b || (!!a && !!b && a.name === b.name && a.tier === b.tier && a.haScripts === b.haScripts && a.pcActions === b.pcActions);
 const noInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 const sameInsets = (a: Insets = noInsets, b: Insets = noInsets) => a.top === b.top && a.right === b.right && a.bottom === b.bottom && a.left === b.left;
 
@@ -158,8 +164,13 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
   const post = (data: unknown) => deps.target()?.postMessage(data, PREVIEW_ORIGIN);
   const reply = (id: string, result: unknown, error?: string) => post(error === undefined ? { id, result } : { id, error });
   const cut = () => previewSnapshot(deps.store.get(), config.scopes) as Record<string, unknown>;
-  const scopesFrame = () => (config.launch ? { t: "scopes", scopes: config.scopes, tier: "launch", secure: true }
-    : { t: "scopes", scopes: config.scopes, ...(config.tier ? { tier: config.tier } : {}) });
+  // No `secure`: since ruling R44 the tier alone decides the launch tiles, and a preview is never a USB session.
+  const scopesFrame = () => {
+    const rights = config.rights;
+    return rights
+      ? { t: "scopes", scopes: config.scopes, name: rights.name, tier: rights.tier, haScripts: rights.haScripts, pcActions: rights.pcActions }
+      : { t: "scopes", scopes: config.scopes };
+  };
 
   const remember = (method: string, args: Record<string, unknown>) => {
     const on = args.enabled === true;
@@ -233,7 +244,7 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       if (!started || disposed) return;
       if (next.profile !== before.profile || next.layoutId !== before.layoutId) postProfile();
       if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post(scopesFrame()); }
-      else if (!next.launch !== !before.launch || next.tier !== before.tier) post(scopesFrame());
+      else if (!sameRights(next.rights, before.rights)) post(scopesFrame());
       if (!sameInsets(next.insets, before.insets)) post({ t: "insets", insets: next.insets ?? noInsets });
       // After the profile, so a page asked for (a page just added) is already there.
       const was = before.edit ?? { on: false, page: null }, now = next.edit ?? { on: false, page: null };

@@ -152,6 +152,22 @@ describe("socket link", () => {
     expect(link.get()).toMatchObject({ tier: null, secure: null });
   });
 
+  it("takes its stored name and own grants from ready, for the way to a refused right (R43)", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    expect(link.get()).toMatchObject({ name: null, haScripts: null, pcActions: null });
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], secure: false, layout: null, appVersion: "9.9.9", name: "Testgerät", haScripts: false, pcActions: true });
+    expect(link.get()).toMatchObject({ tier: "control", name: "Testgerät", haScripts: false, pcActions: true });
+    // Signed in again with other rights (the PC changed them): the new ones; anything of the wrong type is not known.
+    last().serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "", haScripts: "true", pcActions: 1 });
+    expect(link.get()).toMatchObject({ name: null, haScripts: null, pcActions: null });
+  });
+
   it("runs over HTTP when Safari's socket hangs, with the same link state", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const host = httpHost();
@@ -193,7 +209,7 @@ describe("preview link", () => {
     expect(link.get().scopes).toEqual(["weather"]);
   });
 
-  it("takes the device's tier from the scopes frame; the link counts as secure only for launch over USB (review U3, I3)", () => {
+  it("takes the device's tier from the scopes frame; never a secure link, the tier alone decides launch (review U3, I3; R44)", () => {
     const handlers: ((e: MessageEvent) => void)[] = [];
     const parent = { postMessage: vi.fn() };
     const page = { parent, location: { origin: "https://emberdeck.local" }, addEventListener: (_: string, h: (e: MessageEvent) => void) => handlers.push(h), localStorage: undefined };
@@ -203,9 +219,9 @@ describe("preview link", () => {
     expect(link.get()).toMatchObject({ tier: "view", secure: null });
     frame({ t: "scopes", scopes: ["media"], tier: "control" });
     expect(link.get()).toMatchObject({ tier: "control", secure: null });
+    // Launch tiles follow the tier over USB and Wi-Fi alike (R44): a preview is never a secure link.
     frame({ t: "scopes", scopes: ["media"], tier: "launch", secure: true });
-    expect(link.get()).toMatchObject({ tier: "launch", secure: true });
-    // Launch over Wi-Fi: the tier, but no secure link (its tiles stay on the PC, as on the device).
+    expect(link.get()).toMatchObject({ tier: "launch", secure: null });
     frame({ t: "scopes", scopes: ["media"], tier: "launch" });
     expect(link.get()).toMatchObject({ tier: "launch", secure: null });
     // Nothing it does not know, and no tier at all (the setup's preview).

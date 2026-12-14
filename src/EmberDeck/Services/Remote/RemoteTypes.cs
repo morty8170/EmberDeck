@@ -16,7 +16,7 @@ public enum RemoteTier
     View,
     /// <summary>Also controls harmless things: media, volume, Home Assistant entities on its dashboard, sleep timer.</summary>
     Control,
-    /// <summary>Also starts saved tiles by id – only over a secure link (USB/localhost, later TLS).</summary>
+    /// <summary>Also starts saved tiles by id, over USB and (ruling R44) over Wi-Fi; never while Windows is locked.</summary>
     Launch,
 }
 
@@ -57,7 +57,13 @@ public sealed record RemoteDevice(
     Viewport? LastViewport,
     byte[] Key,
     DateTimeOffset PairedAt,
-    DateTimeOffset LastSeen);
+    DateTimeOffset LastSeen)
+{
+    /// <summary>"PC-Aktionen" (ruling R42): with at least <see cref="RemoteTier.Control"/>, the device may run the actions of
+    /// the PC actions widget (lock, screens off, sleep, hibernate, sign out, restart, shut down). Off for every new device
+    /// and for a stored one without the field.</summary>
+    public bool PcActions { get; init; }
+}
 
 /// <summary>The address the local server listens on: a private LAN address, or 127.0.0.1 for the USB mode
 /// (<paramref name="Loopback"/>).</summary>
@@ -73,6 +79,7 @@ public interface IRemoteCaller
     RemoteScopes Scopes { get; }
     /// <summary>Opaque ids of this session (audio devices and sessions, Home Assistant entities, games …).</summary>
     RemoteHandles Handles { get; }
-    /// <summary>True over loopback (USB mode) or, later, TLS; launching tiles needs it.</summary>
+    /// <summary>True over loopback (USB mode) or, later, TLS. Since ruling R44 no command depends on it (starting tiles
+    /// works over Wi-Fi too); the page shows it ("Unverschlüsselt (WLAN)") and keeps the screen on over USB.</summary>
     bool Secure { get; }
 }

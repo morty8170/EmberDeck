@@ -35,7 +35,7 @@ const snapshot = (mute = false): Snapshot => normalizeSnapshot({
 
 function fakeLink(tier: RemoteTierName | null): RemoteLink {
   const state = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
-    scopes: ["system", "media"], secure: false, tier, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
+    scopes: ["system", "media"], secure: false, tier, name: null, haScripts: null, pcActions: null, lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null } as LinkState;
   return { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: () => undefined, forget: () => undefined };
 }
 const widget = (kind: WidgetKind): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 2, h: 2, config: {} });

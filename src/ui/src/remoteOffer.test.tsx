@@ -64,7 +64,7 @@ const status = (usage: Usage, enabled: boolean, over: Partial<RemoteStatus> = {}
   usb: { enabled: false, listening: false, reason: null, adb: "unknown", source: null, devices: [], reverse: false }, ...over,
 });
 const testDevice = (): RemoteDeviceInfo => ({
-  id: "dev-1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system", "media", "weather", "games", "homeAssistant", "agents"], haScripts: false,
+  id: "dev-1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system", "media", "weather", "games", "homeAssistant", "agents"], haScripts: false, pcActions: false,
   layoutId: null, viewport: { w: 390, h: 844, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-13T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z",
 });
 /** What the PC has now; null: it does not answer "remote.status". `paired`: devices it reports. */

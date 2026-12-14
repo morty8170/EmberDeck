@@ -32,7 +32,7 @@ const status = (usb: Partial<RemoteUsbStatus> = {}, over: Partial<RemoteStatus> 
   addressChangedAt: null, usb: usbOf(usb), ...over,
 });
 const phone = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
-  id: "dev-usb-0001", name: "Testmodell", form: "phone", tier: "control", scopes: ["system"], haScripts: false, layoutId: null, viewport: null,
+  id: "dev-usb-0001", name: "Testmodell", form: "phone", tier: "control", scopes: ["system"], haScripts: false, pcActions: false, layoutId: null, viewport: null,
   connected: true, secure: true, pairedAt: "2026-12-13T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
 });
 
@@ -106,9 +106,11 @@ describe("USB assistant", () => {
   it("“Programme starten” switched off returns to the level before, never quietly to more rights", async () => {
     current = status({ reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true }] }, { devices: [phone({ tier: "view" })] });
     await open();
-    const launch = () => getByRole("switch", "Programme starten (nur per USB)", step("Fertig")) as HTMLInputElement;
+    const launch = () => getByRole("switch", "Programme starten", step("Fertig")) as HTMLInputElement;
     await click(launch());
     expect(launch().checked).toBe(true);
+    // On: the warning that the level acts over Wi-Fi too, unencrypted (R44).
+    expect(step("Fertig").textContent).toContain("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.");
     await click(launch());
     expect(launch().checked).toBe(false);
     expect(calls("remote.device.set")).toEqual([{ id: "dev-usb-0001", tier: "launch" }, { id: "dev-usb-0001", tier: "view" }]);
@@ -196,8 +198,9 @@ describe("USB assistant", () => {
     await hostSends({ ...current, devices: [phone()] });
     expect(states()).toEqual(["done", "done", "done", "done", "done"]);
     expect(step("Fertig").textContent).toContain("„Testmodell“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.");
-    const launch = getByRole("switch", "Programme starten (nur per USB)", step("Fertig")) as HTMLInputElement;
+    const launch = getByRole("switch", "Programme starten", step("Fertig")) as HTMLInputElement;
     expect(launch.checked).toBe(false);
+    expect(step("Fertig").textContent).not.toContain("Im WLAN ist die Verbindung unverschlüsselt.");
     await click(launch);
     expect(calls("remote.device.set")).toEqual([{ id: "dev-usb-0001", tier: "launch" }]);
   });

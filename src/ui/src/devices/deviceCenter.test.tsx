@@ -37,7 +37,7 @@ import { openPairingEvent } from "./openDeviceCenter";
 
 const defaultScopes: RemoteDeviceInfo["scopes"] = ["system", "media", "weather", "games", "homeAssistant", "agents"];
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
-  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, layoutId: null,
+  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, pcActions: false, layoutId: null,
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
 });
 const tablet = (over: Partial<RemoteDeviceInfo> = {}) => device({ id: "dev-tablet-0001", name: "Küchentablet", form: "tablet", viewport: { w: 820, h: 1180, dpr: 2 }, connected: false, ...over });
@@ -72,7 +72,9 @@ function host(initial: RemoteStatus) {
     if (method === "remote.status") return status;
     if (method === "remote.device.set") {
       if (hostMode.refuse) return undefined;
-      const apply = () => { status = { ...status, devices: status.devices.map((d) => d.id === a.id ? { ...d, ...a } as RemoteDeviceInfo : d) }; return status; };
+      // As the host: the grants of their own are stored off under "Nur ansehen" (RemoteController.SetDevice).
+      const merged = (d: RemoteDeviceInfo) => { const next = { ...d, ...a } as RemoteDeviceInfo; return next.tier === "view" ? { ...next, haScripts: false, pcActions: false } : next; };
+      const apply = () => { status = { ...status, devices: status.devices.map((d) => d.id === a.id ? merged(d) : d) }; return status; };
       if (hostMode.hold) return new Promise((resolve) => held.push(() => resolve(apply())));
       return apply();
     }
@@ -93,6 +95,12 @@ const frameSize = (scope: ParentNode) => `${frameOf(scope).style.width} × ${fra
 const lastPreview = () => preview.configs[preview.configs.length - 1];
 const layouts = () => fakeDeck.profile.deviceLayouts ?? [];
 const checked = (name: string, scope: ParentNode) => (getByRole("switch", name, scope) as HTMLInputElement).checked;
+/** A section of the side panel by its heading (the centre renders outside the document, so aria-labelledby is not read). */
+const section = (scope: ParentNode, title: string) => {
+  const found = [...scope.querySelectorAll<HTMLElement>("section.device-section")].find((s) => s.querySelector("h3")?.textContent === title);
+  if (!found) throw new Error(`No section ${title}`);
+  return found;
+};
 
 async function renderCenter(initial: RemoteStatus, profile = profileWith()) {
   fakeDeck.reset({ profile });
@@ -238,6 +246,58 @@ describe("device center", () => {
     expect(calls("remote.device.remove")).toEqual([{ id: "dev-phone-0001" }]);
     // The next device takes its place.
     expect(getByRole("radio", /^Küchentablet/, shown).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("“PC-Aktionen” is a switch of its own under “Rechte”, off by default and acting from “Bedienen” on (R42)", async () => {
+    const shown = await renderCenter(statusOf([device()]));
+    const rights = section(shown, "Rechte");
+    // Under "Nur ansehen" it is there (the way a phone names leads here) but cannot be switched on yet.
+    const pcActions = () => getByRole("switch", "PC-Aktionen", rights) as HTMLInputElement;
+    expect(pcActions().checked).toBe(false);
+    expect(pcActions().disabled).toBe(true);
+    expect(rights.textContent).toContain("Braucht mindestens „Bedienen“.");
+    await click(getByRole("radio", /^Bedienen/, rights));
+    expect(pcActions().disabled).toBe(false);
+    expect(rights.textContent).toContain("Sperren, Bildschirme aus, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren vom Gerät aus");
+    await click(pcActions());
+    // Only the device entry changes, never the profile; the preview shows the PC actions as the device will.
+    expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", tier: "control" }, { id: "dev-phone-0001", pcActions: true }]);
+    expect(calls("profile.save")).toEqual([]);
+    expect(pcActions().checked).toBe(true);
+    expect(lastPreview().rights).toEqual({ name: "Testgerät", tier: "control", haScripts: false, pcActions: true });
+    // On: the same Wi-Fi note as for "Programme starten" (review M3).
+    expect(rights.textContent).toContain("Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.");
+    // Back to "Nur ansehen": off (the host stores it off then, review I-2), and "Bedienen" again does not bring it back.
+    await click(getByRole("radio", /^Nur ansehen/, rights));
+    expect(pcActions().checked).toBe(false);
+    expect(pcActions().disabled).toBe(true);
+    expect(rights.textContent).not.toContain("Im WLAN ist die Verbindung unverschlüsselt.");
+    await click(getByRole("radio", /^Bedienen/, rights));
+    expect(pcActions().checked).toBe(false);
+  });
+
+  it("reaches “Rechte” and “Datenbereiche” from the top of the panel (R43)", async () => {
+    const shown = await renderCenter(statusOf([device()]));
+    const jump = shown.querySelector<HTMLElement>('nav[aria-label="Abschnitte"]')!;
+    expect(allByRole("button", jump).map(nameOf)).toEqual(["Rechte", "Datenbereiche", "Layout", "Anzeige", "Standby"]);
+    // Both are sections of their own, with their heading.
+    expect(section(shown, "Rechte")).toBeTruthy();
+    const scopes = section(shown, "Datenbereiche");
+    expect(getByRole("switch", "Discord-Sprachkanal", scopes)).toBeTruthy();
+    // The data area the host does not use yet says so.
+    expect(scopes.textContent).toContain("Noch ohne Wirkung: Mitteilungen bleiben in dieser Version am PC.");
+    // A tap takes the focus to the section's heading (the centre renders outside the document here: the call counts).
+    const focused = vi.spyOn(HTMLElement.prototype, "focus");
+    await click(getByRole("button", "Datenbereiche", jump));
+    expect((focused.mock.contexts.at(-1) as HTMLElement | undefined)?.textContent).toBe("Datenbereiche");
+  });
+
+  it("says in the list of widgets why one stays on the PC (review M6)", async () => {
+    const profile = profileWith();
+    profile.layouts.standard[0].widgets.push({ ...newWidget("oled", 8, 0), id: "w-oled" });
+    const shown = await renderCenter(statusOf([device()]), profile);
+    const list = shown.querySelector<HTMLElement>(".device-hidden-list")!;
+    expect(list.textContent).toContain("Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
   });
 
   it("keeps the chosen device when another one connects, and the remove question stays with its device", async () => {

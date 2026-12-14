@@ -28,7 +28,7 @@ import { localSelector } from "./Tour";
 import { chapterById, firstTourFor } from "./tourChapters";
 
 const device: RemoteDeviceInfo = {
-  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, layoutId: null,
+  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: null,
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z",
 };
 const statusOf = (usage: Usage, devices: RemoteDeviceInfo[]): RemoteStatus => ({ usage, enabled: true, listening: true, address: "192.0.2.20", port: 47823,

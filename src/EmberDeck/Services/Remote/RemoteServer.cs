@@ -680,7 +680,8 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     session.End(new JsonObject { ["t"] = "bye", ["reason"] = "revoked" }, RemoteCloseCodes.Revoked);
                     return;
                 }
-                if (stored.Tier != session.Tier || stored.Scopes != session.Scopes || stored.HaScripts != session.Device.HaScripts)
+                if (stored.Tier != session.Tier || stored.Scopes != session.Scopes || stored.HaScripts != session.Device.HaScripts
+                    || stored.PcActions != session.Device.PcActions)
                 {
                     // Never with the old rights: the device signs in again and gets the new ones.
                     session.Close(RemoteSession.Normal);

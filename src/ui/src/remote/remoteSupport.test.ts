@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { widgetCatalog } from "../profile";
 import type { Widget, WidgetKind } from "../types";
-import { remoteKinds, remoteSupport, supportOf, widgetAvailability } from "./remoteSupport";
+import { remoteKinds, remoteSupport, rightFor, supportOf, widgetAvailability } from "./remoteSupport";
 import { defaultScopes, parseScopes, scopeNames } from "./scopes";
 
 const widget = (kind: WidgetKind, config: Widget["config"] = {}): Widget => ({ id: `w-${kind}`, kind, x: 0, y: 0, w: 4, h: 2, config });
@@ -32,7 +32,8 @@ describe("remote support of widget kinds", () => {
   });
 
   it("decides per widget and data area", () => {
-    expect(widgetAvailability(widget("shortcuts"), defaultScopes)).toBe("pc-only");
+    // Shortcut tiles need the tier "Programme starten": without it the way to it (R43), never a bare "only on the PC".
+    expect(widgetAvailability(widget("shortcuts"), defaultScopes)).toBe("not-shared");
     expect(widgetAvailability(widget("custom", {}), null)).toBe("pc-only");
     expect(widgetAvailability(widget("weather"), defaultScopes)).toBe("live");
     expect(widgetAvailability(widget("weather"), ["system", "media"])).toBe("not-shared");
@@ -47,21 +48,36 @@ describe("remote support of widget kinds", () => {
     expect(widgetAvailability(widget("weather"), null)).toBe("live");
   });
 
-  it("starts shortcut and game tiles only over a secure link with the tier Launch", () => {
-    // Without Launch (Wi-Fi, or the tier not granted): shortcuts stay on the PC, games are only looked at.
-    expect(widgetAvailability(widget("shortcuts"), defaultScopes, false)).toBe("pc-only");
+  it("starts shortcut and game tiles only with the tier Launch (over USB and Wi-Fi, R44)", () => {
+    // Without Launch: shortcuts are not shared with the device (the way names the tier), games are only looked at.
+    expect(widgetAvailability(widget("shortcuts"), defaultScopes, false)).toBe("not-shared");
+    expect(rightFor(widget("shortcuts"))).toBe("launch");
     expect(supportOf(widget("game"))).toMatchObject({ commands: ["games.library", "games.cover"] });
     // With it: shortcut tiles start by id, game tiles start games; the data area still counts.
     expect(widgetAvailability(widget("shortcuts"), defaultScopes, true)).toBe("live");
     expect(supportOf(widget("shortcuts"), true)).toMatchObject({ commands: ["shortcut.start"] });
     expect(supportOf(widget("game"), true)).toMatchObject({ commands: ["games.library", "games.cover", "games.launch"] });
     expect(widgetAvailability(widget("game"), ["system"], true)).toBe("not-shared");
-    // Nothing else changes with Launch.
+    // Nothing else changes with Launch: the PC actions need their own grant.
     expect(widgetAvailability(widget("custom", {}), defaultScopes, true)).toBe("pc-only");
-    expect(widgetAvailability(widget("power"), defaultScopes, true)).toBe("pc-only");
-    // The checks see the Launch entries only when asked (the views' "no PC-only action" check stays strict).
+    expect(widgetAvailability(widget("power"), defaultScopes, true)).toBe("not-shared");
+    // The checks see the granted entries only when asked (the views' "no PC-only action" check stays strict).
     expect(remoteKinds().map(([name]) => name)).not.toContain("shortcuts:launch");
-    expect(remoteKinds(true).map(([name]) => name)).toEqual(expect.arrayContaining(["shortcuts:launch", "game:launch"]));
+    expect(remoteKinds().map(([name]) => name)).not.toContain("power:pcActions");
+    expect(remoteKinds(true).map(([name]) => name)).toEqual(expect.arrayContaining(["shortcuts:launch", "game:launch", "power:pcActions"]));
+  });
+
+  it("shows the PC actions only with the grant “PC-Aktionen” (R42)", () => {
+    // Without the grant: not shared, with the way; with it: exactly the PC actions widget's command and its one field.
+    expect(widgetAvailability(widget("power"), defaultScopes)).toBe("not-shared");
+    expect(rightFor(widget("power"))).toBe("pcActions");
+    expect(widgetAvailability(widget("power"), defaultScopes, false, true)).toBe("live");
+    expect(supportOf(widget("power"), false, true)).toEqual({ support: "live", scopes: [], commands: ["power.action"], config: ["powerAction"] });
+    expect(widgetAvailability(widget("power", { powerAction: "lock" }), [], false, true)).toBe("live");
+    // The grant opens nothing else.
+    for (const kind of ["controls", "oled", "dnd", "powerplan", "custom", "windows"] as const)
+      expect([kind, widgetAvailability(widget(kind, {}), defaultScopes, true, true)]).toEqual([kind, "pc-only"]);
+    expect(rightFor(widget("oled"))).toBeNull();
   });
 });
 

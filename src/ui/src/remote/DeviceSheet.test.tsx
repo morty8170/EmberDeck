@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DeviceNav } from "../App";
 import { cleanup, getByRole, render } from "../test/dom";
 import { DeviceSheet } from "./DeviceSheet";
+import type { LinkState, RemoteLink } from "./remoteLink";
+import { RemoteLinkContext, useDeviceName } from "./useLink";
 
 const nav: DeviceNav = { pages: [{ id: "p1", name: "Start", widgets: [] }, { id: "p2", name: "Seite 2", widgets: [] }], pageIndex: 0,
   goToPage: vi.fn(), mode: "standard", selectMode: vi.fn(), views: ["standard", "media"] };
@@ -44,5 +46,42 @@ describe("device sheet", () => {
     const lock = document.querySelector(".remote-keep-awake")!;
     expect(lock.querySelector("h3")?.textContent).toBe("Bildschirm");
     expect(lock.querySelector("button")?.textContent).toBe("Bildschirm wach halten");
+  });
+
+  it("shows what the PC granted, read only, with where it is changed (R43)", async () => {
+    const state: LinkState = { role: "remote", state: "open", paired: true, pairing: false, compare: null, problem: null,
+      scopes: ["system", "media", "discordVoice"], secure: false, tier: "control", name: "Testgerät", haScripts: false, pcActions: true,
+      lastConnected: null, everOpen: true, attemptsFailed: 0, awaySince: null, identify: null };
+    const link = { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
+    await render(<RemoteLinkContext.Provider value={link}>
+      <DeviceSheet nav={nav} platform="iphone" wake={noWake} onClose={vi.fn()} onForget={vi.fn()} /></RemoteLinkContext.Provider>);
+    const rights = document.querySelector<HTMLElement>(".remote-sheet-rights")!;
+    expect(rights.querySelector("h3")?.textContent).toBe("Was das Gerät darf");
+    expect([...rights.querySelectorAll("dl > div")].map((row) => `${row.querySelector("dt")?.textContent}: ${row.querySelector("dd")?.textContent}`)).toEqual([
+      "Rechte: Bedienen",
+      "PC-Aktionen: an",
+      "Home-Assistant-Skripte: aus",
+      "Datenbereiche: System, Medien, Discord-Sprachkanal",
+      "Nicht freigegeben: Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen",
+    ]);
+    expect(rights.querySelector("p")?.textContent).toBe("Ändern lässt sich das am PC unter Geräte & Layouts → „Testgerät“ → Rechte bzw. Datenbereiche.");
+    // Read only: nothing to switch here.
+    expect(rights.querySelectorAll("button, input")).toHaveLength(0);
+  });
+
+  it("shows no rights while the PC has not said them", async () => {
+    await render(<DeviceSheet nav={nav} platform="iphone" wake={noWake} onClose={vi.fn()} onForget={vi.fn()} />);
+    expect(document.querySelector(".remote-sheet-rights")).toBeNull();
+  });
+
+  it("gives other texts the device's name through useDeviceName, null outside the phone page", async () => {
+    function Probe() { return <span>{useDeviceName() ?? "–"}</span>; }
+    await render(<Probe />);
+    expect(document.querySelector("span")?.textContent).toBe("–");
+    cleanup();
+    const state = { role: "remote", name: "Testgerät" } as LinkState;
+    const link = { transport: null as unknown as RemoteLink["transport"], get: () => state, subscribe: () => () => undefined, pair: vi.fn(), forget: vi.fn() };
+    await render(<RemoteLinkContext.Provider value={link}><Probe /></RemoteLinkContext.Provider>);
+    expect(document.querySelector("span")?.textContent).toBe("Testgerät");
   });
 });

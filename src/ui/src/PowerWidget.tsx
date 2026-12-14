@@ -8,6 +8,7 @@ import type { Widget } from "./types";
 import { fitTiles } from "./tiles";
 import type { PowerAction } from "./power";
 import { localize, msg, t } from "./i18n";
+import { hostRole } from "./transport";
 
 // Every action that locks, sleeps, ends or restarts the session asks first, wherever it is started (tile, PC controls,
 // menu bar, widget builder). Only "screens off" runs at once: any input brings the screens back.
@@ -52,18 +53,30 @@ export function TileGrid({ count, className = "", children }: { count: number; c
     style={{ gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${fit.rows}, minmax(0, 1fr))` } as CSSProperties}>{children}</div>;
 }
 
-/** Power tiles with their confirmation dialog, for the PC actions widget and the PC controls. */
+/** Power tiles with their confirmation dialog, for the PC actions widget and the PC controls. On a phone or tablet with
+ * the grant "PC-Aktionen" (R42; the gate shows the widget only then) the same tiles ask the same questions there, and
+ * the device says that the PC got it; the device centre's preview shows them but never sends one. */
 export function usePowerTiles() {
-  const { run } = useDeckActions();
+  const { run, toast } = useDeckActions();
   const [ask, setAsk] = useState<PowerAction | null>(null);
-  const start = (action: PowerAction) => powerActions[action].confirm ? setAsk(action) : void run("power.action", { action });
+  const send = (action: PowerAction) => {
+    const role = hostRole();
+    if (role === "preview") return;
+    void Promise.resolve(run("power.action", { action })).then((done) => {
+      if (role !== "remote") return;
+      // Windows refused it (hibernate switched off, for example): the device says so instead of nothing.
+      if (done === true) toast(t("„{action}“ am PC ausgelöst.", { action: powerActions[action].title }));
+      else if (done === false) toast(t("Aktion fehlgeschlagen."));
+    });
+  };
+  const start = (action: PowerAction) => powerActions[action].confirm ? setAsk(action) : send(action);
   const tile = (action: PowerAction, solo = false) => {
     const a = powerActions[action];
     return <DeckTile key={action} icon={a.icon} title={a.title} short={solo ? undefined : shortTitles[action]?.map((s) => t(s))} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
   };
   const dialog = ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={powerSubtitle(ask)} onClose={() => setAsk(null)}>
     <ConfirmActions label={powerActions[ask].title} danger
-      onCancel={() => setAsk(null)} onConfirm={() => { const action = ask; setAsk(null); void run("power.action", { action }); }} />
+      onCancel={() => setAsk(null)} onConfirm={() => { const action = ask; setAsk(null); send(action); }} />
   </Dialog>;
   return { tile, dialog, start };
 }

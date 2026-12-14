@@ -9,7 +9,7 @@ export const configureRemote = (opts: { port?: number; interfaceId?: string | nu
 export const remoteFirewall = (action: "add" | "remove") => call("remote.firewall", { action });
 export const startPairing = () => call("remote.pair.start");
 export const cancelPairing = () => call("remote.pair.cancel");
-export const setRemoteDevice = (change: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; layoutId?: string | null }) => call("remote.device.set", change);
+export const setRemoteDevice = (change: { id: string; name?: string; tier?: RemoteTierName; scopes?: RemoteScopeName[]; haScripts?: boolean; pcActions?: boolean; layoutId?: string | null }) => call("remote.device.set", change);
 export const identifyRemoteDevice = (id: string) => call("remote.device.identify", { id });
 export const removeRemoteDevice = (id: string) => call("remote.device.remove", { id });
 export const removeAllRemoteDevices = () => call("remote.device.removeAll");

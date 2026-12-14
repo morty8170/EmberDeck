@@ -1,15 +1,40 @@
 // The device sheet: a long press on the rim of the screen (or the "Dieses Gerät" button that keyboard and screen reader
-// users reach first) opens it. The page and the view to show, help to keep the screen on and "Gerät vergessen" –
-// deliberately nothing more, everything else is set up on the PC (decision A6). A modal dialog: focus moves into it
-// (onto the sheet itself, so no focus ring flashes up after a touch), stays inside while it is open and returns to where
-// it was when it closes (RemoteApp.tsx).
+// users reach first) opens it. The page and the view to show, what the PC granted this device (read only, with where on
+// the PC it is changed, R43), help to keep the screen on and "Gerät vergessen" – deliberately nothing more, everything
+// else is set up on the PC (decision A6). A modal dialog: focus moves into it (onto the sheet itself, so no focus ring
+// flashes up after a touch), stays inside while it is open and returns to where it was when it closes (RemoteApp.tsx).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { TriangleAlert, X } from "lucide-react";
 import type { DeviceNav } from "../App";
 import { t } from "../i18n";
 import { modeLabels } from "../types";
 import { browserSupported, type Platform } from "./device";
+import { changeText, grantLabels, scopeLabels, tierLabels } from "./grants";
+import "./grants.css";
 import { KeepAwakeHelp, type WakeLock } from "./KeepAwakeHelp";
+import { scopeNames } from "./scopes";
+import { useLinkState } from "./useLink";
+
+/** What the PC granted this device, as it said when the device signed in; read only. Nothing while it is not known. */
+function DeviceRights() {
+  const link = useLinkState();
+  if (!link?.tier || !link.scopes) return null;
+  const on = (value: boolean | null) => (value === true ? t("an") : t("aus"));
+  const shared = scopeNames.filter((scope) => link.scopes!.includes(scope)).map((scope) => t(scopeLabels[scope]));
+  const notShared = scopeNames.filter((scope) => !link.scopes!.includes(scope)).map((scope) => t(scopeLabels[scope]));
+  const control = link.tier !== "view";
+  return <section className="remote-sheet-rights" aria-labelledby="remote-sheet-rights">
+    <h3 id="remote-sheet-rights">{t("Was das Gerät darf")}</h3>
+    <dl>
+      <div><dt>{t("Rechte")}</dt><dd>{t(tierLabels[link.tier])}</dd></div>
+      <div><dt>{t(grantLabels.pcActions)}</dt><dd>{on(control && link.pcActions)}</dd></div>
+      <div><dt>{t(grantLabels.haScripts)}</dt><dd>{on(control && link.haScripts)}</dd></div>
+      <div data-list=""><dt>{t("Datenbereiche")}</dt><dd>{shared.length ? shared.join(", ") : t("Keine")}</dd></div>
+      {notShared.length > 0 && <div data-list=""><dt>{t("Nicht freigegeben")}</dt><dd>{notShared.join(", ")}</dd></div>}
+    </dl>
+    <p className="muted">{changeText(link)}</p>
+  </section>;
+}
 
 export function OldBrowserNotice() {
   if (browserSupported()) return null;
@@ -68,6 +93,7 @@ export function DeviceSheet({ nav, onClose, onForget, platform, wake }: {
             onClick={() => { nav.selectMode(mode); onClose(); }}>{modeLabels[mode]}</button>)}
         </div>
       </section>}
+      <DeviceRights />
       {onForget && <KeepAwakeHelp platform={platform} wake={wake} />}
       {onForget && <section className="remote-forget">
         {asking ? <>

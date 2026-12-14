@@ -83,12 +83,17 @@ public sealed partial class RemoteServer
         return (viewport, form);
     }
 
-    /// <summary>The ready frame of protocol v1 for a signed-in session.</summary>
+    /// <summary>The ready frame of protocol v1 for a signed-in session. Besides tier and data areas it names the device's
+    /// own grants and its stored name, so the device can say where on the PC a refused widget or command is enabled
+    /// ("Geräte &amp; Layouts → &lt;name&gt; → Rechte", R43) and shows its rights read-only in its sheet.</summary>
     private static JsonObject ReadyFrame(RemoteDevice device, RemoteSession session) => new()
     {
         ["t"] = "ready",
         ["tier"] = RemoteStatusView.TierText(device.Tier),
         ["scopes"] = new JsonArray(RemoteStatusView.ScopeTexts(device.Scopes).Select(s => (JsonNode?)JsonValue.Create(s)).ToArray()),
+        ["name"] = device.Name,
+        ["haScripts"] = device.HaScripts,
+        ["pcActions"] = device.PcActions,
         ["cap"] = session.ImageCap,
         ["secure"] = session.Secure,
         ["layout"] = device.LayoutId,

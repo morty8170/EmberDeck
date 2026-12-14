@@ -1,20 +1,22 @@
 // Component tests (happy-dom, no host) of the device centre's USB part: the connection of the chosen device ("per USB"
-// for a secure session, otherwise "WLAN (unverschlüsselt)") and the tier "Programme starten (nur per USB)", offered
-// over Wi-Fi too with its note; choosing it changes only the device entry (remote.device.set), never the profile.
-// Harness as in deviceCenter.test.tsx; invented devices.
+// for a secure session, otherwise "WLAN (unverschlüsselt)") and the tier "Programme starten" – since ruling R44 over
+// USB and Wi-Fi, with the warning that Wi-Fi is unencrypted; choosing it changes only the device entry
+// (remote.device.set), never the profile. Harness as in deviceCenter.test.tsx; invented devices.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RemoteDeviceInfo, RemoteStatus } from "../commands";
+import type { PreviewRights } from "../preview/previewHost";
 
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 vi.mock("../remote/remoteApi", async (original) => ({ ...(await original<object>()), onRemoteStatus: () => () => undefined }));
-const preview = vi.hoisted(() => ({ configs: [] as { launch?: boolean }[] }));
+const preview = vi.hoisted(() => ({ configs: [] as { rights?: PreviewRights }[] }));
 vi.mock("../preview/previewHost", async (original) => ({
   ...(await original<object>()),
-  createPreviewHost: (_deps: unknown, initial: { launch?: boolean }) => {
+  createPreviewHost: (_deps: unknown, initial: { rights?: PreviewRights }) => {
     preview.configs.push(initial);
-    return { configure: (config: { launch?: boolean }) => { preview.configs.push(config); }, dispose: () => undefined };
+    return { configure: (config: { rights?: PreviewRights }) => { preview.configs.push(config); }, dispose: () => undefined };
   },
 }));
+const warning = "Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz einschalten.";
 
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, nameOf, render, settle } from "../test/dom";
@@ -22,7 +24,7 @@ import { DeviceCenter } from "./DeviceCenter";
 import { PairDialog } from "./PairDialog";
 
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
-  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "control", scopes: ["system", "media"], haScripts: false, layoutId: null,
+  id: "dev-phone-0001", name: "Testgerät", form: "phone", tier: "control", scopes: ["system", "media"], haScripts: false, pcActions: false, layoutId: null,
   viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T10:00:00Z", ...over,
 });
 const statusOf = (devices: RemoteDeviceInfo[]): RemoteStatus => ({
@@ -64,38 +66,36 @@ describe("device centre: USB", () => {
     expect(headLine(shown)).toBe("Handy · getrennt · Bedienen");
   });
 
-  it("offers launch over Wi-Fi too, with what it allows, and sets only the device entry", async () => {
+  it("offers launch for Wi-Fi and USB alike, warns about Wi-Fi once it is on, and sets only the device entry (R44)", async () => {
     const shown = await renderCenter([device()]);
     expect(allByRole("radio", tiers(shown)).map(nameOf)).toEqual([
       "Nur ansehenZeigt das Dashboard und bedient nichts.",
       "BedienenMusik, Lautstärke und Smart Home lassen sich auch vom Gerät aus bedienen.",
-      "Programme starten (nur per USB)Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.",
+      "Programme startenStartet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.",
     ]);
-    // Off by default here (the device has "Bedienen"), and no note before it is chosen.
-    expect(shown.textContent).not.toContain("Wirkt nur, wenn das Gerät per USB verbunden ist.");
+    // Off by default here (the device has "Bedienen"), and no warning before it is chosen; never "nur per USB".
+    expect(shown.textContent).not.toContain(warning);
+    expect(shown.textContent).not.toContain("nur per USB");
     const before = fakeDeck.profile;
-    await click(getByRole("radio", /^Programme starten \(nur per USB\)/, shown));
+    await click(getByRole("radio", /^Programme starten/, shown));
     expect(calls("remote.device.set")).toEqual([{ id: "dev-phone-0001", tier: "launch" }]);
     expect(calls("profile.save")).toEqual([]);
     expect(fakeDeck.actions.update).not.toHaveBeenCalled();
     expect(fakeDeck.profile).toBe(before);
-    // Over Wi-Fi it stays selectable and says where it acts.
     expect(getByRole("radio", /^Programme starten/, shown).getAttribute("aria-checked")).toBe("true");
-    // Over Wi-Fi the device entry never gets a secure session: the cable pairs as an entry of its own.
-    expect(shown.querySelector('[role="note"]')?.textContent).toBe(
-      "Wirkt nur, wenn das Gerät per USB verbunden ist. Per USB koppelt sich das Gerät als eigenes Gerät; dort freigeben.");
-    // The preview shows the device as it is now: over Wi-Fi its launch tiles stay "Auf dem PC verfügbar".
-    expect(preview.configs.at(-1)?.launch).toBe(false);
+    // On: the warning that Wi-Fi is unencrypted, and the preview shows the launch tiles live as the device does.
+    expect(shown.textContent).toContain(warning);
+    expect(preview.configs.at(-1)?.rights).toEqual({ name: "Testgerät", tier: "launch", haScripts: false, pcActions: false });
   });
 
-  it("needs no note over the cable, and the preview shows the launch tiles live", async () => {
+  it("warns over the cable too (the level acts over Wi-Fi as well), and the preview follows the tier", async () => {
     const shown = await renderCenter([device({ secure: true, tier: "launch" })]);
     expect(headLine(shown)).toBe("Handy · verbunden · per USB · Programme starten");
-    expect(shown.textContent).not.toContain("Wirkt nur, wenn das Gerät per USB verbunden ist.");
-    expect(preview.configs.at(-1)?.launch).toBe(true);
+    expect(shown.textContent).toContain(warning);
+    expect(preview.configs.at(-1)?.rights?.tier).toBe("launch");
     cleanup();
     await renderCenter([device({ secure: true, tier: "control" })]);
-    expect(preview.configs.at(-1)?.launch).toBe(false);
+    expect(preview.configs.at(-1)?.rights?.tier).toBe("control");
   });
 });
 

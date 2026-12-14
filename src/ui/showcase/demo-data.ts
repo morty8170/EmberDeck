@@ -276,12 +276,12 @@ export const demoRemote = () => ({
   // What remote.pair.start shows (QR fragment: base64url of "demo-showcase-12", not a real secret).
   demoPairing: { url: "http://192.0.2.10:47823/#pair=ZGVtby1zaG93Y2FzZS0xMg", code: "K7QF-2M9D-X4TB-H8RW" },
   devices: [
-    { id: "demo-device-iphone", name: "Demo-iPhone", form: "phone", tier: "control", scopes: defaultScopes, haScripts: false, layoutId: null as string | null,
+    { id: "demo-device-iphone", name: "Demo-iPhone", form: "phone", tier: "control", scopes: defaultScopes, haScripts: false, pcActions: false, layoutId: null as string | null,
       viewport: { w: 393, h: 852, dpr: 3 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 12, seenMinutesAgo: 0 },
-    { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], haScripts: false, layoutId: null as string | null,
+    { id: "demo-device-ipad", name: "Demo-iPad", form: "tablet", tier: "view", scopes: [...defaultScopes, "calendar"], haScripts: false, pcActions: false, layoutId: null as string | null,
       viewport: { w: 1180, h: 820, dpr: 2 }, connected: true, secure: false, pairedAt: "", lastSeen: "", pairedDaysAgo: 9, seenMinutesAgo: 0 },
     // Paired over the USB cable (its own localhost page): connected and secure, "Programme starten" off.
-    { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, layoutId: null as string | null,
+    { id: "demo-device-pixel", name: "Demo-Pixel", form: "phone", tier: "view", scopes: defaultScopes, haScripts: false, pcActions: false, layoutId: null as string | null,
       viewport: { w: 412, h: 915, dpr: 2.625 }, connected: true, secure: true, pairedAt: "", lastSeen: "", pairedDaysAgo: 3, seenMinutesAgo: 0 },
   ],
   interfaces: [{ id: "demo-adapter", name: "Wi-Fi", address: "192.0.2.10" }],

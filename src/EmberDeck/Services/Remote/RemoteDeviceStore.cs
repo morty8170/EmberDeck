@@ -229,11 +229,17 @@ public sealed class RemoteDeviceStore
         {
             Name = CleanName(device.Name, DefaultName(device.Form)),
             Scopes = device.Scopes & KnownScopes,
+            HaScripts = GrantsApply(device.Tier) && device.HaScripts,
+            PcActions = GrantsApply(device.Tier) && device.PcActions,
             LayoutId = ValidLayoutId(device.LayoutId),
             LastViewport = ValidViewport(device.LastViewport),
             Key = (byte[])device.Key.Clone(),
         };
     }
+
+    /// <summary>The grants of their own (Home Assistant scripts, "PC-Aktionen") count only from "Bedienen" on; under
+    /// "Nur ansehen" they are stored off, so they never come back by themselves with a later "Bedienen".</summary>
+    public static bool GrantsApply(RemoteTier tier) => tier >= RemoteTier.Control;
 
     /// <summary>The name of a device that sent none.</summary>
     public static string DefaultName(string form) => form == "tablet" ? "Tablet" : Loc.T("Handy", "Phone");
@@ -265,6 +271,7 @@ public sealed class RemoteDeviceStore
                 ["tier"] = TierText(d.Tier),
                 ["scopes"] = (int)d.Scopes,
                 ["haScripts"] = d.HaScripts,
+                ["pcActions"] = d.PcActions,
                 ["layoutId"] = d.LayoutId,
                 ["lastViewport"] = d.LastViewport is { } v ? new JsonObject { ["w"] = v.W, ["h"] = v.H, ["dpr"] = v.Dpr } : null,
                 ["key"] = RemoteCrypto.B64Url(d.Key),
@@ -343,8 +350,10 @@ public sealed class RemoteDeviceStore
         if (item["lastViewport"] is JsonObject v && v["w"] is JsonValue w && w.TryGetValue<int>(out var width) && v["h"] is JsonValue h
             && h.TryGetValue<int>(out var height) && v["dpr"] is JsonValue r && r.TryGetValue<double>(out var dpr))
             viewport = ValidViewport(new Viewport(width, height, dpr));
-        var haScripts = item["haScripts"] is JsonValue ha && ha.TryGetValue<bool>(out var allowed) && allowed;
-        return new RemoteDevice(id!, CleanName(Text("name"), DefaultName(form)), form, tier, (RemoteScopes)scopes & KnownScopes, haScripts,
-            ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen);
+        // Only a real true, and only from "Bedienen" on (GrantsApply). A file written before "PC-Aktionen" existed has no
+        // such field: off, as for a new device (R42).
+        bool Granted(string field) => GrantsApply(tier) && item[field] is JsonValue grant && grant.TryGetValue<bool>(out var allowed) && allowed;
+        return new RemoteDevice(id!, CleanName(Text("name"), DefaultName(form)), form, tier, (RemoteScopes)scopes & KnownScopes, Granted("haScripts"),
+            ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen) { PcActions = Granted("pcActions") };
     }
 }

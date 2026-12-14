@@ -50,7 +50,7 @@ const snapshot = (): Snapshot => ({
   haCheck: ["x"],
 });
 
-function setUp(options: { scopes?: PreviewConfig["scopes"]; tier?: PreviewConfig["tier"]; call?: (method: string, args: unknown) => Promise<unknown> } = {}) {
+function setUp(options: { scopes?: PreviewConfig["scopes"]; rights?: PreviewConfig["rights"]; call?: (method: string, args: unknown) => Promise<unknown> } = {}) {
   const panel = fakeWindow();
   const frame = fakeWindow();
   frame.parent = panel;
@@ -60,7 +60,7 @@ function setUp(options: { scopes?: PreviewConfig["scopes"]; tier?: PreviewConfig
   const profile = defaultProfile();
   profile.deviceLayouts = [phone, tablet];
   const config: PreviewConfig = { profile, layoutId: "dl-phone", scopes: options.scopes ?? defaultPreviewScopes, version: "0.28.0", app: null,
-    ...(options.tier ? { tier: options.tier } : {}) };
+    ...(options.rights ? { rights: options.rights } : {}) };
   const host = createPreviewHost({
     target: () => frame as unknown as Window,
     events: panel as unknown as Window,
@@ -256,20 +256,22 @@ describe("preview frame between panel and phone page", () => {
     host.dispose();
   });
 
-  it("tells the page the paired device's tier, secure only for launch tiles over USB (review U3, I3)", async () => {
-    // A "Nur ansehen" device shows volumes read-only with a lock; its preview has to show the same.
-    const { ask, replies, host, config, frame } = setUp({ scopes: ["system"], tier: "view" });
+  it("tells the page the paired device's tier with every change, never a secure link (review U3, I3; R44)", async () => {
+    // A "Nur ansehen" device shows volumes read-only with a lock; its preview has to show the same. The tier comes in
+    // the device's rights (one field, one source); launch tiles follow the tier alone since ruling R44.
+    const rights = { name: "Testgerät", tier: "view", haScripts: false, pcActions: false } as const;
+    const { ask, replies, host, config, frame } = setUp({ scopes: ["system"], rights });
     await ask("init");
-    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"], tier: "view" });
+    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "view", haScripts: false, pcActions: false });
     frame.posted.length = 0;
-    host.configure({ ...config, tier: "control" });
-    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], tier: "control" }]);
+    host.configure({ ...config, rights: { ...rights, tier: "control" } });
+    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "control", haScripts: false, pcActions: false }]);
     frame.posted.length = 0;
-    host.configure({ ...config, tier: "launch", launch: true });
-    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], tier: "launch", secure: true }]);
+    host.configure({ ...config, rights: { ...rights, tier: "launch" } });
+    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], name: "Testgerät", tier: "launch", haScripts: false, pcActions: false }]);
     // Without a paired device (the setup's preview): no tier, the page acts and the preview refuses commands itself.
     frame.posted.length = 0;
-    host.configure({ ...config, tier: undefined, launch: false });
+    host.configure({ ...config, rights: undefined });
     expect(replies()).toEqual([{ t: "scopes", scopes: ["system"] }]);
     host.dispose();
   });

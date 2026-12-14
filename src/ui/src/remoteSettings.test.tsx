@@ -28,7 +28,7 @@ import type { Monitor } from "./types";
 
 const monitor: Monitor = { id: "D1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 1280, height: 720 };
 const device = (over: Partial<RemoteDeviceInfo> = {}): RemoteDeviceInfo => ({
-  id: "d1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, layoutId: null, viewport: null,
+  id: "d1", name: "Testgerät", form: "phone", tier: "view", scopes: ["system"], haScripts: false, pcActions: false, layoutId: null, viewport: null,
   connected: true, secure: false, pairedAt: "2026-12-01T10:00:00Z", lastSeen: "2026-12-13T09:00:00Z", ...over,
 });
 const status = (over: Partial<RemoteStatus> = {}): RemoteStatus => ({

@@ -16,7 +16,7 @@ import { call, nativeAvailable, onReconnectInit, subscribe } from "./bridge";
 import type { Command, CommandArgs, CommandResult, Exact, InitResult, OptionalArgsCommand, ResultOf } from "./commands";
 import { getTransport, hostRole } from "./transport";
 import { deviceProfile, deviceSnapshot } from "./remote/deviceData";
-import { clearRefused, markRefused, refusalOf } from "./widgetContext";
+import { clearRefused, markRefused, RefusalTextContext, refusalOf } from "./widgetContext";
 import { flushEvent } from "./exitFlush";
 import { applyDelta, applyPatch, createSnapshotStore, emptySnapshot, memoSelection, normalizeSnapshot, pickKeys, shallowEqual, type SnapshotStore } from "./snapshotStore";
 import { activeToasts, pushToast, type ToastAction, type ToastItem } from "./toastQueue";
@@ -215,6 +215,8 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   }, []);
   const toast = useCallback((text: string, action?: ToastAction) => showToast(text, action), [showToast]);
   const dismissToast = useCallback((id: number) => setToasts((queue) => queue.filter((item) => item.id !== id)), []);
+  // Phone, tablet: how a refused command names the way to the switch on the PC (RemoteApp provides it; null on the panel).
+  const refusalText = useContext(RefusalTextContext);
   const run = useCallback(
     async (method: Command, args: unknown = {}, options?: RunOptions): Promise<unknown> => {
       try {
@@ -229,7 +231,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         // A reload in the background must not put up a message every few seconds while a service is down (the widget
         // keeps its last values and says how old they are); an action the person started always answers.
         if (options?.quiet) return undefined;
-        const text = error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
+        // An action refused for this device names where on the PC it is switched on (R43).
+        const text = refusal === "not-shared" && refusalText ? refusalText(method)
+          : error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
         // "Problem melden" remembers which action failed (the command's name, never the message).
         addBreadcrumb("host", "failed", method);
         // Windows refused a start: one tap leads to what is blocked and what can be done. Other errors offer a report,
@@ -239,7 +243,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         return undefined;
       }
     },
-    [showToast, device],
+    [showToast, device, refusalText],
   ) as Run;
   useEffect(() => {
     // A device gets the agents as status and counts (remote/deviceData.ts); elsewhere the state passes as it is.

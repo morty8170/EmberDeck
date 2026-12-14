@@ -5,7 +5,8 @@
 // pinned; AdbDownloader). Everything after that runs by itself and the live checklist follows the host's status:
 // the tool, the phone on the cable (vendor hints, a driver hint after 20 s without a device), "zulassen" on the phone,
 // the page opened on the phone with a one-time pairing secret (remote.usb.open; the PC still confirms with the
-// comparison code), done – with the optional tier "Programme starten (nur per USB)". The status says what is true:
+// comparison code), done – with the optional tier "Programme starten" (over the cable and, since ruling R44, over Wi-Fi:
+// with the warning that Wi-Fi is unencrypted, devices/UsbSection.tsx). The status says what is true:
 // the listener (its reason from devices/statusLine.ts), adb, the devices adb lists (one paired over the network is listed
 // but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -13,6 +14,7 @@ import { Check, Circle, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbStatus } from "../commands";
 import { notListeningReason } from "../devices/statusLine";
+import { LaunchWarning } from "../devices/UsbSection";
 import { locale, msg, t } from "../i18n";
 import { useOpenLink } from "../InfoWidgets";
 import { Toggle } from "./controls";
@@ -216,9 +218,10 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
       <Step state={done ? "done" : "todo"} title={t("Fertig")}>
         {done && <>
           <p className="muted">{t("„{name}“ ist per USB verbunden. Tipp: die Seite am Handy auf den Startbildschirm legen.", { name: done.name })}</p>
-          <Toggle label={t("Programme starten (nur per USB)")} checked={done.tier === "launch"}
+          <Toggle label={t("Programme starten")} checked={done.tier === "launch"}
             detail={t("Startet nur gespeicherte Kacheln, die der PC ohne Rückfrage startet; nicht bei gesperrtem PC. Am PC erscheint eine Mitteilung.")}
             onChange={(on) => setLaunch(done, on)} />
+          <LaunchWarning tier={done.tier} />
         </>}
       </Step>
     </ol>}
