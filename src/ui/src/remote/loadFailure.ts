@@ -2,7 +2,9 @@
 // open and the old file is gone, or the link dropped during the load). The page reloads once to get the current files –
 // never in a loop (reloadGuard.ts: at most two reloads a minute) – and otherwise shows a plain notice with "Neu laden".
 // No module of the interface is loaded at this point (not even its texts), so the notice brings its few words in both of
-// the page's languages itself and is built from plain elements (no stylesheet of the interface either).
+// the page's languages itself and is built from plain elements (no stylesheet of the interface either). The same plain
+// notice says when the file takes unusually long (E-LOAD-TIMEOUT); public/assets/boot.js draws it alike before the entry.
+import { BOOT_CODES, markBoot, type BootCode } from "./bootCodes";
 import { mayReload } from "./reloadGuard";
 
 export interface LoadFailureEnv {
@@ -14,24 +16,69 @@ export interface LoadFailureEnv {
   now: number;
 }
 
+export interface StartNotice {
+  title: string;
+  detail?: string;
+  code: BootCode;
+  button: string;
+  onButton: () => void;
+}
+
+/** A plain notice in `root` (role alert): title, detail, the code and one button. Readable without any stylesheet:
+ * 16 px text or larger, a button of at least 48 px height. Only fixed texts, never an address or an error message. */
+export function showStartNotice(root: HTMLElement, notice: StartNotice) {
+  const box = document.createElement("main");
+  box.setAttribute("role", "alert");
+  box.style.cssText = "min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;"
+    + "background:#101114;color:#f1f1f3;font:16px/1.45 system-ui,sans-serif;text-align:center";
+  const title = document.createElement("p");
+  title.style.cssText = "margin:0;max-width:30em;font-size:18px;font-weight:600";
+  title.textContent = notice.title;
+  box.append(title);
+  if (notice.detail) {
+    const detail = document.createElement("p");
+    detail.style.cssText = "margin:0;max-width:30em;color:#c4c7ce";
+    detail.textContent = notice.detail;
+    box.append(detail);
+  }
+  const code = document.createElement("p");
+  code.style.cssText = "margin:0;color:#a4a8b2;font-family:ui-monospace,Consolas,monospace";
+  code.textContent = "Code: " + notice.code;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = notice.button;
+  button.style.cssText = "min-height:48px;min-width:48px;padding:12px 24px;border-radius:12px;border:0;background:#ff7a59;color:#160f0c;font:inherit;font-weight:600";
+  button.addEventListener("click", notice.onButton);
+  box.append(code, button);
+  root.replaceChildren(box);
+}
+
 /** Reloads when allowed, else shows the notice in `root`. Returns what it did. */
 export function handleLoadFailure(env: LoadFailureEnv): "reloaded" | "notice" {
   if (mayReload(env.storage, env.now)) { env.reload(); return "reloaded"; }
   const german = env.language.toLowerCase().startsWith("de");
   if (env.root) {
-    const box = document.createElement("main");
-    box.setAttribute("role", "alert");
-    box.style.cssText = "min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;"
-      + "background:#101114;color:#f1f1f3;font:16px system-ui,sans-serif;text-align:center";
-    const text = document.createElement("p");
-    text.textContent = german ? "EmberDeck ließ sich nicht laden. Bitte die Seite neu laden." : "EmberDeck could not be loaded. Please reload the page.";
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = german ? "Neu laden" : "Reload";
-    button.style.cssText = "padding:12px 20px;border-radius:12px;border:0;background:#ff7a59;color:#160f0c;font:inherit";
-    button.addEventListener("click", () => env.reload());
-    box.append(text, button);
-    env.root.replaceChildren(box);
+    markBoot("failed", env.root.ownerDocument);
+    showStartNotice(env.root, {
+      title: german ? "EmberDeck ließ sich nicht laden. Bitte die Seite neu laden." : "EmberDeck could not be loaded. Please reload the page.",
+      detail: german ? "Hilft das nicht: Handy und PC im selben WLAN? Läuft EmberDeck am PC?" : "If that does not help: are the phone and the PC on the same Wi-Fi? Is EmberDeck running on the PC?",
+      code: BOOT_CODES.loadFailed,
+      button: german ? "Neu laden" : "Reload",
+      onButton: () => env.reload(),
+    });
   }
   return "notice";
+}
+
+/** The interface's file takes unusually long (E-LOAD-TIMEOUT): a notice with "Neu laden", while the page keeps waiting
+ * (if the file arrives after all, the interface replaces the notice). */
+export function showLoadTimeout(root: HTMLElement, german: boolean, reload: () => void) {
+  showStartNotice(root, {
+    title: german ? "EmberDeck lädt ungewöhnlich lange." : "EmberDeck is taking unusually long to load.",
+    detail: german ? "Die Seite wartet weiter. Ist das WLAN schwach, hilft oft „Neu laden“. Handy und PC müssen im selben Netz sein."
+      : "The page keeps waiting. On a weak Wi-Fi, “Reload” often helps. The phone and the PC must be on the same network.",
+    code: BOOT_CODES.loadTimeout,
+    button: german ? "Neu laden" : "Reload",
+    onButton: reload,
+  });
 }

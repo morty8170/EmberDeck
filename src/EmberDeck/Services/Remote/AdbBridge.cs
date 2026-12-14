@@ -42,8 +42,12 @@ public interface IUsbBridge
     /// EmberDeck started it.</summary>
     Task StopAsync();
     /// <summary>Opens <paramref name="url"/> (EmberDeck's own localhost pairing address) in the browser of the device on
-    /// the cable with this serial (adb's VIEW intent); false when the device is not there or did not open it.</summary>
+    /// the cable with this serial (adb's VIEW intent); false when the device is not there or did not open it. True only
+    /// means Android took the intent – whether the browser reached EmberDeck says the server (RemoteController).</summary>
     Task<bool> OpenAsync(string serial, string url);
+    /// <summary>The next round reads the rules back from the devices and sets a missing one again (the opened page never
+    /// reached EmberDeck: the rule may be gone).</summary>
+    void VerifySoon();
     /// <summary>The status changed (any thread).</summary>
     event Action? Changed;
 }
@@ -104,6 +108,8 @@ public sealed partial class AdbBridge : IUsbBridge
     private volatile bool _fresh;
     // _ownServer: the adb server that runs now was started by an adb call of EmberDeck; _startedNow: in this round.
     private bool _ownServer, _mismatch, _verify, _startedNow;
+    // VerifySoon was called (any thread): the next round reads the rules back.
+    private volatile bool _verifyAsked;
     private int _rounds;
     private DateTimeOffset _nextTry;
     private volatile UsbStatus _status = UsbStatus.Unknown;
@@ -235,6 +241,11 @@ public sealed partial class AdbBridge : IUsbBridge
             _reversed.RemoveWhere(serial => !ready.Contains(serial));
             foreach (var serial in _failed.Keys.Where(serial => !ready.Contains(serial)).ToList()) _failed.Remove(serial);
             _rounds++;
+            if (_verifyAsked)
+            {
+                _verifyAsked = false;
+                _verify = true;
+            }
             if (_reversed.Count > 0 && (_verify || _rounds % VerifyEvery == 0))
             {
                 _verify = false;
@@ -329,7 +340,9 @@ public sealed partial class AdbBridge : IUsbBridge
     /// intent as a link tapped in a browser ("shell am start -a android.intent.action.VIEW -c
     /// android.intent.category.BROWSABLE -d &lt;url&gt;", so only apps that take web links answer), the serial only as listed and checked, the
     /// address only in EmberDeck's own form (<see cref="PairUrlPattern"/>). False when the device is not ready, the call
-    /// failed or the device said it could not (no browser: "Error: …"). Never logged with serial or address.</summary>
+    /// failed or the device said it could not (no browser: "Error: …"). True is no proof that the page loaded: "am start"
+    /// ends with 0 although the browser may show a refusal or never ask – RemoteController waits for the server's answer.
+    /// Never logged with serial or address.</summary>
     public async Task<bool> OpenAsync(string serial, string url)
     {
         if (!PairUrlPattern().IsMatch(url) || !SerialPattern().IsMatch(serial) || !OnCable(serial)) return false;
@@ -340,11 +353,13 @@ public sealed partial class AdbBridge : IUsbBridge
             if (_tool is not { } tool || !_reversed.Contains(serial) || !_status.Devices.Any(d => d.Serial == serial && d.State == "device")) return false;
             var run = await CallAsync(tool, ["-s", serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", url], CancellationToken.None).ConfigureAwait(false);
             var opened = run is { ExitCode: 0 } && !run.Output.Contains("Error", StringComparison.Ordinal) && !run.Error.Contains("Error", StringComparison.Ordinal);
-            Log.Info(Area, "open on device: " + (opened ? "ok" : "failed"));
+            Log.Info(Area, "open on device: " + (opened ? "intent ok" : "failed"));
             return opened;
         }
         finally { _turn.Release(); }
     }
+
+    public void VerifySoon() => _verifyAsked = true;
 
     /// <summary>A line of "reverse --list" ("&lt;transport&gt; tcp:&lt;port&gt; tcp:&lt;port&gt;") with exactly
     /// EmberDeck's rule: the second and third word, compared whole.</summary>

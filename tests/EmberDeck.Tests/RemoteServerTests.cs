@@ -378,18 +378,232 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(400, (await Raw(server, "GET / HTTP/1.1\nConnection: close\n")).Status);
     }
 
+    private const string Navigation = "Sec-Fetch-Mode: navigate\nSec-Fetch-Dest: document\n";
+
+    /// <summary>The checks of 0.1 option (a) through a real listener: <paramref name="host"/> on <paramref name="port"/>.</summary>
+    private static async Task AssertCrossSiteNavigationRule(int port, string host)
+    {
+        Task<RawResponse> Request(string path, string extra, string method = "GET") =>
+            Raw(port, $"{method} {path} HTTP/1.1\nHost: {host}\nConnection: close\n{extra}");
+        // The page Android opens through adb (measured in Chrome 124: cross-site, navigate, document, no Sec-Fetch-User).
+        foreach (var site in new[] { "cross-site", "same-site", "none", "same-origin" })
+        {
+            var page = await Request("/", $"Sec-Fetch-Site: {site}\n{Navigation}");
+            Assert.True(page.Status == 200, $"{site}: {page.Status}");
+            AssertSecurityHeaders(page, host);
+            Assert.Equal("no-store", page.Headers["Cache-Control"]);
+            Assert.StartsWith("text/html", page.Headers["Content-Type"]);
+        }
+        Assert.Equal(200, (await Request("/", $"Sec-Fetch-Site: cross-site\n{Navigation}", "HEAD")).Status);
+        // Everything else from another site stays 403.
+        foreach (var (what, path, extra) in new[]
+        {
+            ("frame", "/", "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: navigate\nSec-Fetch-Dest: iframe\n"),
+            ("no mode or dest", "/", "Sec-Fetch-Site: cross-site\n"),
+            ("same-site without dest", "/", "Sec-Fetch-Site: same-site\nSec-Fetch-Mode: navigate\n"),
+            ("script", "/assets/remote-Ab12Cd34.js", "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: no-cors\nSec-Fetch-Dest: script\n"),
+            ("asset as navigation", "/assets/remote-Ab12Cd34.js", "Sec-Fetch-Site: cross-site\n" + Navigation),
+            ("manifest", "/manifest.webmanifest", "Sec-Fetch-Site: cross-site\n" + Navigation),
+            ("icon", "/icons/icon-192.png", "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: no-cors\nSec-Fetch-Dest: image\n"),
+            ("query", "/?x=1", "Sec-Fetch-Site: cross-site\n" + Navigation),
+            ("cors fetch", "/", "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: cors\nSec-Fetch-Dest: empty\n"),
+            ("twice", "/", "Sec-Fetch-Site: cross-site\nSec-Fetch-Site: cross-site\n" + Navigation),
+            ("twice same-origin", "/", "Sec-Fetch-Site: same-origin\nSec-Fetch-Site: same-origin\n"),
+            ("unknown value", "/", "Sec-Fetch-Site: foo\n" + Navigation),
+            ("foreign Origin", "/", "Sec-Fetch-Site: cross-site\n" + Navigation + "Origin: http://evil.example\n"),
+        })
+        {
+            var refused = await Request(path, extra);
+            Assert.True(refused.Status == 403, $"{what}: {refused.Status}");
+            AssertSecurityHeaders(refused, host);
+        }
+        // A cross-site POST to the page never passes the fetch check (403 before the method's 405).
+        Assert.Equal(403, (await Request("/", "Sec-Fetch-Site: cross-site\n" + Navigation + "Content-Length: 0\n", "POST")).Status);
+        // Without Sec-Fetch-* (WLAN-HTTP) and same-origin loads nothing changes.
+        Assert.Equal(200, (await Request("/", "")).Status);
+        Assert.Equal(200, (await Request("/assets/remote-Ab12Cd34.js", "Sec-Fetch-Site: same-origin\nSec-Fetch-Mode: no-cors\nSec-Fetch-Dest: script\n")).Status);
+        Assert.Equal(403, (await Request("/", "Origin: http://evil.example\n")).Status);
+    }
+
     [Fact]
-    public async Task Cross_site_fetch_is_403()
+    public async Task Cross_site_navigation_to_root_passes_but_nothing_else()
     {
         var server = await Start();
+        await AssertCrossSiteNavigationRule(server.Binding!.Port, HostOf(server));
+    }
+
+    /// <summary>The same rule on the USB mode's loopback listener, with the phone's Host (localhost, adb reverse).</summary>
+    [Fact]
+    public async Task Cross_site_navigation_rule_is_the_same_on_the_loopback_listener()
+    {
+        var server = await Start();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var port = server.LoopbackBinding!.Port;
+        await AssertCrossSiteNavigationRule(port, "localhost:" + port);
+        await AssertCrossSiteNavigationRule(port, "127.0.0.1:" + port);
+    }
+
+    /// <summary>A 403 to a document navigation is the fixed help page: German and English, the reason code, no script and
+    /// nothing of the request (under DNS rebinding a foreign page could read the body). HEAD, other destinations, the
+    /// socket, /api/* and /m/ stay empty, so do 400 and 421.</summary>
+    [Fact]
+    public async Task Forbidden_page_is_fixed_html_without_reflection()
+    {
+        var server = await Start();
+        var host = HostOf(server);
+        const string Mark = "EVILMARK";
+        var first = await Get(server, $"/?{Mark}=1", extra: $"Sec-Fetch-Site: cross-site\n{Navigation}Accept-Language: {Mark}\nX-Test: <script>{Mark}</script>\n");
+        var second = await Get(server, "/assets/remote-Ab12Cd34.js?q=" + Mark, extra: $"Sec-Fetch-Site: same-site\n{Navigation}User-Agent: {Mark}\n");
+        foreach (var page in new[] { first, second })
+        {
+            Assert.Equal(403, page.Status);
+            Assert.Equal("text/html; charset=utf-8", page.Headers["Content-Type"]);
+            Assert.Equal(Encoding.UTF8.GetByteCount(page.Body), int.Parse(page.Headers["Content-Length"]));
+            AssertSecurityHeaders(page, host);
+            Assert.Equal("no-store", page.Headers["Cache-Control"]);
+            Assert.DoesNotContain(Mark, page.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(host, page.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("<script", page.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("http", page.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("<code>fetch-site</code>", page.Body, StringComparison.Ordinal);
+            Assert.Contains("tippe sie von Hand", page.Body, StringComparison.Ordinal);
+            Assert.Contains("type it into the browser's address bar by hand", page.Body, StringComparison.Ordinal);
+            Assert.Contains("background:#111318", page.Body, StringComparison.Ordinal);
+        }
+        // The same bytes whatever the request said.
+        Assert.Equal(first.Body, second.Body);
+        // Without Sec-Fetch-Dest: a GET that accepts HTML gets the page with the Origin code.
+        var origin = await Get(server, "/", extra: "Origin: http://evil.example\nAccept: text/html,application/xhtml+xml\n");
+        Assert.Equal(403, origin.Status);
+        Assert.Contains("<code>origin</code>", origin.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("evil", origin.Body, StringComparison.Ordinal);
+
+        // Empty: HEAD, other destinations, no Accept, the socket, /api/*, /m/, 400 and 421.
+        foreach (var (what, response) in new[]
+        {
+            ("HEAD", await Raw(server, $"HEAD / HTTP/1.1\nHost: {host}\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: navigate\nSec-Fetch-Dest: iframe\nConnection: close\n")),
+            ("script", await Get(server, "/assets/remote-Ab12Cd34.js", extra: "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: no-cors\nSec-Fetch-Dest: script\n")),
+            ("no accept", await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n")),
+            ("ws", await Get(server, "/ws", extra: $"Sec-Fetch-Site: cross-site\n{Navigation}")),
+            ("api", await Get(server, "/api/session", extra: $"Sec-Fetch-Site: cross-site\n{Navigation}")),
+            ("picture", await Get(server, "/m/x/cover/y", extra: $"Sec-Fetch-Site: cross-site\n{Navigation}")),
+            ("400", await Raw(server, $"GET / HTTP/1.0\n{Navigation}Accept: text/html\nConnection: close\n")),
+            ("421", await Get(server, "/", "evil.example:" + server.Binding!.Port, extra: $"Sec-Fetch-Site: cross-site\n{Navigation}Accept: text/html\n")),
+        })
+        {
+            Assert.True(response.Status is 403 or 400 or 421, $"{what}: {response.Status}");
+            Assert.True(response.Body == "", $"{what}: has a body");
+            Assert.Equal("0", response.Headers["Content-Length"]);
+            AssertSecurityHeaders(response, host);
+        }
+    }
+
+    /// <summary>Every refusal has a fixed code: counted per code, the last one with route class and listener, announced
+    /// through Refused, and the page's delivery through DocumentServed. The log gets only the code, the route class and
+    /// the listener, at most once a minute per code – never the Host, Origin or path.</summary>
+    [Fact]
+    public async Task Refusals_carry_fixed_codes_and_reach_the_log_throttled()
+    {
+        var server = await Start();
+        Assert.Equal(RemoteStartResult.Ok, await server.StartLoopbackAsync(0));
+        var host = HostOf(server);
+        var port = server.Binding!.Port;
+        var usb = server.LoopbackBinding!.Port;
+        var lines = new List<string>();
+        var refused = new List<RemoteRefusal>();
+        var served = new List<RemoteDocumentServed>();
+        var now = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
+        server.RefusalLog.Clock = () => now;
+        server.RefusalLog.Write = line => { lock (lines) lines.Add(line); };
+        server.Refused += r => { lock (refused) refused.Add(r); };
+        server.DocumentServed += d => { lock (served) served.Add(d); };
+
+        Assert.Equal(400, (await Raw(server, "GET / HTTP/1.0\nConnection: close\n")).Status);
+        Assert.Equal(421, (await Get(server, "/assets/remote-Ab12Cd34.js", "evil-canary.example:" + port)).Status);
+        Assert.Equal(403, (await Get(server, "/?secret-canary=1", extra: "Sec-Fetch-Site: cross-site\n")).Status);
         Assert.Equal(403, (await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n")).Status);
-        Assert.Equal(403, (await Get(server, "/", extra: "Sec-Fetch-Site: same-site\n")).Status);
-        Assert.Equal(403, (await Get(server, "/", extra: "Origin: http://evil.example\n")).Status);
-        // A navigation (typed address, bookmark, QR code) and a same-origin load pass; so does a browser that sends no
-        // Sec-Fetch-Site at all (it sends it only to secure origins, not over WLAN-HTTP).
-        Assert.Equal(200, (await Get(server, "/", extra: "Sec-Fetch-Site: none\n")).Status);
-        Assert.Equal(200, (await Get(server, "/", extra: "Sec-Fetch-Site: same-origin\n")).Status);
+        Assert.Equal(403, (await Get(server, "/", extra: "Origin: http://origin-canary.example\n")).Status);
+        Assert.Equal(403, (await Post(server, "/api/session", HelloFrame.DeepClone(), origin: null)).Status);
+        var socket = new ClientWebSocket();
+        _disposables.Add(socket);
+        socket.Options.CollectHttpResponseDetails = true;
+        Assert.Equal(403, await RefusedStatus(() => socket.ConnectAsync(new Uri($"ws://{host}/ws"), CancellationToken.None), socket));
+        Assert.Equal(403, (await Raw(usb, $"GET / HTTP/1.1\nHost: localhost:{usb}\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: navigate\nSec-Fetch-Dest: iframe\nConnection: close\n")).Status);
+        Assert.Equal(200, (await Raw(usb, $"GET / HTTP/1.1\nHost: localhost:{usb}\nSec-Fetch-Site: cross-site\n{Navigation}Connection: close\n")).Status);
         Assert.Equal(200, (await Get(server, "/")).Status);
+        // HEAD and the build files are not the page's delivery.
+        Assert.Equal(200, (await Raw(server, $"HEAD / HTTP/1.1\nHost: {host}\nConnection: close\n")).Status);
+        Assert.Equal(200, (await Get(server, "/assets/remote-Ab12Cd34.js")).Status);
+
+        var snapshot = server.Refusals;
+        Assert.Equal(RemoteRefusalCodes.All.Order(StringComparer.Ordinal), snapshot.Counts.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(1, snapshot.Counts[RemoteRefusalCodes.HostMissing]);
+        Assert.Equal(1, snapshot.Counts[RemoteRefusalCodes.HostMismatch]);
+        Assert.Equal(3, snapshot.Counts[RemoteRefusalCodes.FetchSite]);
+        Assert.Equal(1, snapshot.Counts[RemoteRefusalCodes.Origin]);
+        Assert.Equal(1, snapshot.Counts[RemoteRefusalCodes.ApiOrigin]);
+        Assert.Equal(1, snapshot.Counts[RemoteRefusalCodes.WsOrigin]);
+        Assert.Equal(8, snapshot.Total);
+        Assert.Equal(new RemoteRefusal(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, true, now), snapshot.Last);
+        Assert.Equal(now, snapshot.DocumentLoopback);
+        Assert.Equal(now, snapshot.DocumentLan);
+        lock (refused)
+        {
+            Assert.Equal(8, refused.Count);
+            Assert.Equal(new[] { "doc", "asset", "doc", "doc", "doc", "api", "ws", "doc" }, refused.Select(r => r.RouteClass));
+            Assert.Equal(new[] { false, false, false, false, false, false, false, true }, refused.Select(r => r.Loopback));
+        }
+        lock (served) Assert.Equal(new[] { true, false }, served.Select(d => d.Loopback));
+
+        // One line per code within the minute; only fixed words.
+        lock (lines)
+        {
+            Assert.Equal(new[]
+            {
+                "refused host-missing doc lan", "refused host-mismatch asset lan", "refused fetch-site doc lan", "refused origin doc lan",
+                "refused api-origin api lan", "refused ws-origin ws lan",
+            }, lines);
+        }
+        // A minute later the next one is written with the number left out (the cross-site one and the loopback one).
+        now = now.AddMinutes(1);
+        Assert.Equal(403, (await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n")).Status);
+        lock (lines)
+        {
+            Assert.Equal("refused fetch-site doc lan (+2 not logged)", lines[^1]);
+            var all = string.Join("\n", lines);
+            foreach (var canary in new[] { "canary", "127.0.0.1", "localhost", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "evil" })
+                Assert.DoesNotContain(canary, all, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // A failing handler never breaks the answer.
+        server.Refused += _ => throw new InvalidOperationException("handler");
+        server.DocumentServed += _ => throw new InvalidOperationException("handler");
+        Assert.Equal(403, (await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\n")).Status);
+        Assert.Equal(200, (await Get(server, "/")).Status);
+    }
+
+    /// <summary>The throttle on its own: one line per code and minute, codes independent, unknown codes refused.</summary>
+    [Fact]
+    public void Refusal_log_writes_one_line_per_code_and_minute()
+    {
+        var log = new RemoteRefusalLog();
+        var lines = new List<string>();
+        var now = DateTimeOffset.UnixEpoch;
+        log.Clock = () => now;
+        log.Write = lines.Add;
+        for (var i = 0; i < 1000; i++) log.Record(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Asset, false);
+        log.Record(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, true);
+        Assert.Equal(new[] { "refused fetch-site asset lan", "refused busy ws loopback" }, lines);
+        now = now.AddSeconds(59);
+        log.Record(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, true);
+        Assert.Equal(2, lines.Count);
+        now = now.AddSeconds(1);
+        log.Record(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, true);
+        Assert.Equal("refused fetch-site doc loopback (+1000 not logged)", lines[^1]);
+        Assert.Equal(1002, log.Snapshot().Counts[RemoteRefusalCodes.FetchSite]);
+        Assert.Throws<ArgumentException>(() => log.Record("127.0.0.1", RemoteRouteClasses.Doc, false));
+        Assert.Throws<ArgumentException>(() => log.Record(RemoteRefusalCodes.Origin, "/secret", false));
+        Assert.Equal(3, lines.Count);
     }
 
     [Fact]
@@ -422,6 +636,15 @@ public sealed class RemoteServerTests : IAsyncDisposable
             socket.Options.SetRequestHeader("Origin", "http://" + HostOf(server));
             socket.Options.SetRequestHeader("Sec-Fetch-Site", site);
             Assert.Equal(403, await RefusedStatus(() => socket.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), socket));
+            // The navigation exception of the page never applies to the socket.
+            var navigating = new ClientWebSocket();
+            _disposables.Add(navigating);
+            navigating.Options.CollectHttpResponseDetails = true;
+            navigating.Options.SetRequestHeader("Origin", "http://" + HostOf(server));
+            navigating.Options.SetRequestHeader("Sec-Fetch-Site", site);
+            navigating.Options.SetRequestHeader("Sec-Fetch-Mode", "navigate");
+            navigating.Options.SetRequestHeader("Sec-Fetch-Dest", "document");
+            Assert.Equal(403, await RefusedStatus(() => navigating.ConnectAsync(new Uri($"ws://{HostOf(server)}/ws"), CancellationToken.None), navigating));
         }
         var (client, _) = await Challenge(Connect(server, fetchSite: "same-origin"));
         Assert.Equal(WebSocketState.Open, client.Socket.State);
@@ -1179,6 +1402,10 @@ public sealed class RemoteServerTests : IAsyncDisposable
         // Anything else is still refused, as on the LAN (DNS rebinding).
         Assert.Equal(421, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: evil.example:{binding.Port}\nConnection: close\n")).Status);
         Assert.Equal(403, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {host}\nOrigin: http://evil.example\nConnection: close\n")).Status);
+        // The cable's way end to end: the page Android opens through adb arrives as a cross-site navigation and loads.
+        Assert.Equal(200, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {host}\nSec-Fetch-Site: cross-site\n{Navigation}Connection: close\n")).Status);
+        Assert.Equal(403, (await Raw(binding.Port, $"GET / HTTP/1.1\nHost: {host}\nSec-Fetch-Site: cross-site\n{Navigation}Origin: http://evil.example\nConnection: close\n")).Status);
+        Assert.Equal(403, (await Raw(binding.Port, $"GET /assets/remote-Ab12Cd34.js HTTP/1.1\nHost: {host}\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: no-cors\nSec-Fetch-Dest: script\nConnection: close\n")).Status);
     }
 
     [Fact]
@@ -1523,6 +1750,15 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.Equal(403, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 1, "c1", "media.apps"), signedIn.Session, origin: "http://evil.example")).Status);
         Assert.Equal(403, (await Post(server, "/api/cmd", CommandFrame(signedIn.SessionKey, 2, "c2", "media.apps"), signedIn.Session, origin: null)).Status);
         Assert.Equal(403, (await Post(server, "/api/stream", new JsonObject(), signedIn.Session, fetchSite: "cross-site")).Status);
+        // The navigation exception of the page never reaches /api/*.
+        foreach (var path in new[] { "/api/session", "/api/stream" })
+        {
+            var head = $"POST {path} HTTP/1.1\nHost: {host}\nOrigin: http://{host}\nContent-Type: application/json\nSec-Fetch-Site: cross-site\n"
+                + $"{Navigation}X-ED-Session: {signedIn.Session}\nContent-Length: 2\nConnection: close\n\n{{}}";
+            var navigating = await RawBytes(server.Binding!.Port, Encoding.ASCII.GetBytes(head.Replace("\n", "\r\n")));
+            Assert.Equal(403, navigating.Status);
+            Assert.Equal("", navigating.Body);
+        }
         Assert.Equal(0, HostCalls("media.apps"));
         Assert.Equal(200, (await Post(server, "/api/session", HelloFrame.DeepClone(), fetchSite: "same-origin")).Status);
     }
@@ -1866,6 +2102,13 @@ public sealed class RemoteServerTests : IAsyncDisposable
             Assert.True(answers.Count == 2 && answers[1] != null, what + ": the next request on the connection got no answer");
             Assert.Equal(200, answers[1]!.Status);
         }
+
+        // The 403 help page (a body) keeps the connection too.
+        var page = await OnOneConnection(port, $"GET /?x=1 HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n\r\n",
+            $"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        Assert.Equal(403, page[0]?.Status);
+        Assert.StartsWith("text/html", page[0]!.Headers["Content-Type"]);
+        Assert.Equal(200, page.Count == 2 ? page[1]?.Status : null);
 
         // A body over 64 KB is drained like a too big one (no reset overtakes the answer), then the connection closes.
         var big = "{\"t\":\"" + new string('x', RemoteServer.MaxMessage) + "\"}";

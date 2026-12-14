@@ -118,13 +118,17 @@ public sealed partial class RemoteServer
         // Origin was checked against this page already when sent; here it must be sent (every POST of a script carries
         // it), and Sec-Fetch-Site, when sent, must be same-origin (not "none": a navigation or another page's form).
         var site = request.Headers["Sec-Fetch-Site"];
-        if (request.Headers.Origin.Count != 1 || (site.Count == 1 && site[0] != "same-origin")) { Status(response, StatusCodes.Status403Forbidden); return; }
+        if (request.Headers.Origin.Count != 1 || (site.Count == 1 && site[0] != "same-origin"))
+        {
+            Refuse(context, StatusCodes.Status403Forbidden, RemoteRefusalCodes.ApiOrigin, RemoteRouteClasses.Api, binding);
+            return;
+        }
         if (!IsJson(request.ContentType)) { Status(response, StatusCodes.Status415UnsupportedMediaType); return; }
 
         switch (path)
         {
             case "/api/session":
-                await ChallengeAsync(context, running).ConfigureAwait(false);
+                await ChallengeAsync(context, running, binding).ConfigureAwait(false);
                 return;
             case "/api/auth":
                 await SignInAsync(context, running, binding).ConfigureAwait(false);
@@ -136,8 +140,8 @@ public sealed partial class RemoteServer
             Status(response, StatusCodes.Status401Unauthorized);
             return;
         }
-        if (path == "/api/stream") await StreamAsync(context, http).ConfigureAwait(false);
-        else await FrameAsync(context, http).ConfigureAwait(false);
+        if (path == "/api/stream") await StreamAsync(context, http, binding).ConfigureAwait(false);
+        else await FrameAsync(context, http, binding).ConfigureAwait(false);
     }
 
     /// <summary>application/json, with or without parameters (charset).</summary>
@@ -308,11 +312,16 @@ public sealed partial class RemoteServer
     }
 
     /// <summary>/api/session: a challenge for one sign-in try.</summary>
-    private async Task ChallengeAsync(HttpContext context, Running running)
+    private async Task ChallengeAsync(HttpContext context, Running running, RemoteBinding binding)
     {
         var (kind, hello) = await ReadBodyAsync(context).ConfigureAwait(false);
         if (kind != BodyKind.Json) { Unreadable(context, kind); return; }
-        if (running.Stop.IsCancellationRequested) { Busy(context.Response); return; }
+        if (running.Stop.IsCancellationRequested)
+        {
+            Busy(context.Response);
+            NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Api, binding.Loopback);
+            return;
+        }
         var (viewport, form) = ReadHello(hello!);
         var auth = new RemoteAuth();
         var nonceS = auth.NewChallenge();
@@ -324,7 +333,13 @@ public sealed partial class RemoteServer
             placed = running.Http.Pending.Count < MaxPendingSignIns;
             if (placed) running.Http.Pending[id] = new PendingSignIn(auth, viewport, form, Stopwatch.GetTimestamp());
         }
-        if (!placed) { auth.SignOut(); Busy(context.Response); return; }
+        if (!placed)
+        {
+            auth.SignOut();
+            Busy(context.Response);
+            NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Api, binding.Loopback);
+            return;
+        }
         var challenge = RemoteAuth.ChallengeFrame(nonceS);
         challenge["session"] = id;
         await JsonAsync(context.Response, StatusCodes.Status200OK, challenge).ConfigureAwait(false);
@@ -358,9 +373,15 @@ public sealed partial class RemoteServer
             await RefuseAsync(response, StatusCodes.Status500InternalServerError, RemoteSession.Failed).ConfigureAwait(false);
             return;
         }
-        if (result == AuthResult.Revoked) { await RefuseAsync(response, StatusCodes.Status403Forbidden, RemoteCloseCodes.Revoked).ConfigureAwait(false); return; }
+        if (result == AuthResult.Revoked)
+        {
+            NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Api, binding.Loopback);
+            await RefuseAsync(response, StatusCodes.Status403Forbidden, RemoteCloseCodes.Revoked).ConfigureAwait(false);
+            return;
+        }
         if (result != AuthResult.Ok || pending.Auth.Device is not { } device)
         {
+            NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Api, binding.Loopback);
             await RefuseAsync(response, StatusCodes.Status401Unauthorized, RemoteCloseCodes.AuthFailed).ConfigureAwait(false);
             return;
         }
@@ -397,6 +418,7 @@ public sealed partial class RemoteServer
         if (admitted == null)
         {
             pending.Auth.SignOut();
+            NoteRefusal(stopping ? RemoteRefusalCodes.Busy : RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding.Loopback);
             if (stopping) await RefuseAsync(response, StatusCodes.Status503ServiceUnavailable, RemoteCloseCodes.Shutdown).ConfigureAwait(false);
             else await RefuseAsync(response, StatusCodes.Status429TooManyRequests, RemoteCloseCodes.TooManyAttempts).ConfigureAwait(false);
             return;
@@ -419,13 +441,18 @@ public sealed partial class RemoteServer
     /* ---------------- stream and frames ---------------- */
 
     /// <summary>/api/stream: the session's frames until it ends or a newer stream takes over.</summary>
-    private async Task StreamAsync(HttpContext context, HttpSession http)
+    private async Task StreamAsync(HttpContext context, HttpSession http, RemoteBinding binding)
     {
         var response = context.Response;
         var (kind, _) = await ReadBodyAsync(context).ConfigureAwait(false);
         if (kind != BodyKind.Json) { Unreadable(context, kind); return; }
         // Opening streams counts like frames: a flood closes the session.
-        if (!http.TakeFrame()) { http.Session.Close(RemoteCloseCodes.TooManyAttempts); Status(response, StatusCodes.Status429TooManyRequests); return; }
+        if (!http.TakeFrame())
+        {
+            http.Session.Close(RemoteCloseCodes.TooManyAttempts);
+            Refuse(context, StatusCodes.Status429TooManyRequests, RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding);
+            return;
+        }
         // The answer starts (headers and the first comment) before the session's frames may be written into it.
         response.StatusCode = StatusCodes.Status200OK;
         response.ContentType = "text/event-stream; charset=utf-8";
@@ -474,7 +501,7 @@ public sealed partial class RemoteServer
     }
 
     /// <summary>/api/cmd: one frame of the session, checked like a WebSocket frame.</summary>
-    private async Task FrameAsync(HttpContext context, HttpSession http)
+    private async Task FrameAsync(HttpContext context, HttpSession http, RemoteBinding binding)
     {
         var response = context.Response;
         var session = http.Session;
@@ -483,7 +510,12 @@ public sealed partial class RemoteServer
         if (session.IsClosed) { Status(response, StatusCodes.Status401Unauthorized); return; }
         if (kind == BodyKind.TooBig) { session.Close(RemoteCloseCodes.TooBig); Status(response, StatusCodes.Status413PayloadTooLarge); return; }
         if (kind == BodyKind.NotJson) { session.Close((int)WebSocketCloseStatus.InvalidPayloadData); Status(response, StatusCodes.Status400BadRequest); return; }
-        if (!http.TakeFrame()) { session.Close(RemoteCloseCodes.TooManyAttempts); Status(response, StatusCodes.Status429TooManyRequests); return; }
+        if (!http.TakeFrame())
+        {
+            session.Close(RemoteCloseCodes.TooManyAttempts);
+            Refuse(context, StatusCodes.Status429TooManyRequests, RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding);
+            return;
+        }
         if (json!.ContainsKey("t"))
         {
             // "bye": the device leaves this session (it moved to the WebSocket or let the link go), so the place of the
@@ -502,17 +534,17 @@ public sealed partial class RemoteServer
                 break;
             default:
                 session.Close((int)WebSocketCloseStatus.PolicyViolation);
-                Status(response, StatusCodes.Status403Forbidden);
+                Refuse(context, StatusCodes.Status403Forbidden, RemoteRefusalCodes.Mac, RemoteRouteClasses.Api, binding);
                 return;
         }
         switch (http.Commands.TryStart())
         {
             case CommandAdmission.Drop:
-                Status(response, StatusCodes.Status429TooManyRequests);
+                Refuse(context, StatusCodes.Status429TooManyRequests, RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding);
                 return;
             case CommandAdmission.DropAndClose:
                 session.Close(RemoteCloseCodes.TooManyAttempts);
-                Status(response, StatusCodes.Status429TooManyRequests);
+                Refuse(context, StatusCodes.Status429TooManyRequests, RemoteRefusalCodes.Rate, RemoteRouteClasses.Api, binding);
                 return;
         }
         var id = Text(json["id"]) is { Length: <= 64 } given ? given : null;

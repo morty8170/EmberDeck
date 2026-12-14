@@ -7,9 +7,12 @@
 // at once says nothing); still away after NEW_ADDRESS_ATTEMPTS attempts or NEW_ADDRESS_AFTER_MS, the card asks whether
 // the PC has a new address and keeps the device sheet in reach; after an EmberDeck update on the PC "EmberDeck wurde
 // aktualisiert – lädt neu in 5 s" (E23, at most two reloads a minute). A removed device is handled by the pairing screen.
+// Open, but the PC's first data (init) still missing after INIT_TIMEOUT_MS: the card "PC antwortet nicht" with the reason,
+// the code E-INIT-TIMEOUT and "Neu verbinden" (a reload, which builds the link anew) instead of the splash for good.
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { CloudOff, LoaderCircle, LockOpen, RefreshCw } from "lucide-react";
+import { CloudOff, LoaderCircle, LockOpen, MonitorOff, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
+import { BOOT_CODES, INIT_TIMEOUT_MS } from "./bootCodes";
 import { mayReload } from "./reloadGuard";
 import { useLinkState } from "./useLink";
 
@@ -40,12 +43,26 @@ export const timeOf = (ms: number) => {
 function sessionStore(): Storage | undefined { try { return globalThis.sessionStorage; } catch { return undefined; } }
 const reloadPage = () => location.reload();
 
+/** True once the link has been open for INIT_TIMEOUT_MS without the PC's first data (`waiting`). */
+function useInitOverdue(waiting: boolean): boolean {
+  const [overdue, setOverdue] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setOverdue(true), INIT_TIMEOUT_MS);
+    // A new wait (the link back after a drop) counts from its own start.
+    return () => { window.clearTimeout(timer); setOverdue(false); };
+  }, [waiting]);
+  return waiting && overdue;
+}
+
 /** `onSheet`: opens the device sheet (kept in reach under a long-away card); `sheetOpen`: the sheet is open, so no card
- * covers it; `onCover`: told whether a card covers the dashboard now (RemoteApp makes the dashboard inert meanwhile). */
-export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover }: {
-  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void;
+ * covers it; `onCover`: told whether a card covers the dashboard now (RemoteApp makes the dashboard inert meanwhile);
+ * `ready`: the PC's first data is there (DeckContext; undefined: not watched). */
+export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = false, onCover, ready }: {
+  reload?: () => void; onSheet?: () => void; sheetOpen?: boolean; onCover?: (covered: boolean) => void; ready?: boolean;
 }) {
   const link = useLinkState();
+  const initOverdue = useInitOverdue(!!link && link.role === "remote" && link.state === "open" && ready === false);
   const away = link?.state === "connecting" || link?.state === "closed";
   const now = useAwayClock(away ? link?.awaySince ?? null : null);
   const remote = !!link && link.role === "remote";
@@ -55,7 +72,7 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   const asleep = away && (attemptsFailed >= 2 || awayFor >= ASLEEP_AFTER_MS);
   const newAddress = away && (attemptsFailed >= NEW_ADDRESS_ATTEMPTS || awayFor >= NEW_ADDRESS_AFTER_MS);
   // A card (not the small banner) covers the dashboard: outdated, the PC away, or never connected yet.
-  const covers = remote && (link?.state === "outdated" || (!sheetOpen && (asleep || (away && !link?.everOpen))));
+  const covers = remote && (link?.state === "outdated" || (!sheetOpen && (asleep || initOverdue || (away && !link?.everOpen))));
   useEffect(() => { onCover?.(covers); }, [covers, onCover]);
   if (!link || !remote) return null;
   const { state, everOpen, lastConnected } = link;
@@ -63,6 +80,11 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
   let notice: ReactNode = null;
   if (state === "outdated") notice = <Outdated reload={reload} />;
   else if (sheetOpen) notice = null;
+  else if (initOverdue) notice = <Card icon={<MonitorOff size={34} strokeWidth={1.4} />} title={t("PC antwortet nicht")}
+    detail={t("Die Verbindung zum PC steht, aber EmberDeck am PC schickt keine Daten. Läuft EmberDeck am PC noch? Sonst dort neu starten.")}>
+    <p className="remote-card-code">{t("Code: {code}", { code: BOOT_CODES.initTimeout })}</p>
+    <button className="primary-button" onClick={reload}><RefreshCw size={17} aria-hidden="true" />{t("Neu verbinden")}</button>
+  </Card>;
   else if (asleep) notice = <Card icon={<CloudOff size={34} strokeWidth={1.4} />} dim={everOpen}
     title={lastConnected ? t("PC schläft oder ist aus · zuletzt verbunden {time}", { time: timeOf(lastConnected) }) : t("PC schläft oder ist aus")}
     detail={t("EmberDeck verbindet sich wieder, sobald der PC erreichbar ist.")}>

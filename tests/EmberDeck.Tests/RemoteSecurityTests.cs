@@ -81,6 +81,56 @@ public sealed class RemoteSecurityTests
     [InlineData("same-site", false)] [InlineData("", false)] [InlineData(null, false)]
     public void Fetch_site_must_be_same_origin(string? site, bool ok) => Assert.Equal(ok, RemoteSecurity.IsSameOriginFetch(site));
 
+    private static string?[] One(string? value) => value == null ? [] : [value];
+
+    /// <summary>0.1 option (a): every known Sec-Fetch-Site passes for a real top-level navigation to "/" (GET or HEAD,
+    /// navigate, document) – the page Android opens through adb or a camera QR code arrives as cross-site.</summary>
+    [Theory]
+    [InlineData("same-origin", "GET")] [InlineData("same-site", "GET")] [InlineData("cross-site", "GET")] [InlineData("none", "GET")]
+    [InlineData("same-origin", "HEAD")] [InlineData("same-site", "HEAD")] [InlineData("cross-site", "HEAD")] [InlineData("none", "HEAD")]
+    public void Navigation_to_root_allows_any_known_fetch_site(string site, string method) =>
+        Assert.True(RemoteSecurity.IsAllowedFetch(One(site), One("navigate"), One("document"), method, "/"));
+
+    /// <summary>Everything that is not exactly such a navigation stays as strict as before: another site fails for every
+    /// other destination, mode, path, method, a twice sent header and an unknown value.</summary>
+    [Theory]
+    // Destination not a document (frames fail on frame-ancestors anyway; subresources must never come from another site).
+    [InlineData("cross-site", "navigate", "iframe", "GET", "/")] [InlineData("cross-site", "navigate", "embed", "GET", "/")]
+    [InlineData("cross-site", "navigate", "object", "GET", "/")] [InlineData("cross-site", "no-cors", "script", "GET", "/")]
+    [InlineData("cross-site", "no-cors", "image", "GET", "/")] [InlineData("cross-site", "cors", "empty", "GET", "/")]
+    [InlineData("same-site", "navigate", "iframe", "GET", "/")]
+    // Mode not navigate.
+    [InlineData("cross-site", "no-cors", "document", "GET", "/")] [InlineData("cross-site", "cors", "document", "GET", "/")]
+    [InlineData("cross-site", "same-origin", "document", "GET", "/")]
+    // Mode or destination missing (the old 403 of a bare cross-site request).
+    [InlineData("cross-site", null, "document", "GET", "/")] [InlineData("cross-site", "navigate", null, "GET", "/")]
+    [InlineData("cross-site", null, null, "GET", "/")]
+    // Any other path, also with a query, and the double slash.
+    [InlineData("cross-site", "navigate", "document", "GET", "/assets/remote-Ab12Cd34.js")] [InlineData("cross-site", "navigate", "document", "GET", "/manifest.webmanifest")]
+    [InlineData("cross-site", "navigate", "document", "GET", "/ws")] [InlineData("cross-site", "navigate", "document", "GET", "/m/x/y/z")]
+    [InlineData("cross-site", "navigate", "document", "GET", "/api/session")] [InlineData("cross-site", "navigate", "document", "GET", "/?x=1")]
+    [InlineData("cross-site", "navigate", "document", "GET", "//")] [InlineData("same-site", "navigate", "document", "GET", "/?")]
+    // Other methods.
+    [InlineData("cross-site", "navigate", "document", "POST", "/")] [InlineData("same-site", "navigate", "document", "PUT", "/")]
+    // Unknown values and spellings.
+    [InlineData("foo", "navigate", "document", "GET", "/")] [InlineData("", "navigate", "document", "GET", "/")]
+    [InlineData("Cross-Site", "navigate", "document", "GET", "/")] [InlineData("cross-site", "Navigate", "document", "GET", "/")]
+    [InlineData("cross-site", "navigate", "Document", "GET", "/")]
+    public void Anything_but_a_navigation_to_root_from_another_site_is_refused(string site, string? mode, string? dest, string method, string target) =>
+        Assert.False(RemoteSecurity.IsAllowedFetch(One(site), One(mode), One(dest), method, target));
+
+    [Fact]
+    public void Fetch_site_headers_sent_twice_are_refused()
+    {
+        Assert.False(RemoteSecurity.IsAllowedFetch(["same-origin", "same-origin"], One("navigate"), One("document"), "GET", "/"));
+        Assert.False(RemoteSecurity.IsAllowedFetch(One("cross-site"), ["navigate", "navigate"], One("document"), "GET", "/"));
+        Assert.False(RemoteSecurity.IsAllowedFetch(One("cross-site"), One("navigate"), ["document", "document"], "GET", "/"));
+        // No Sec-Fetch-Site at all (WLAN-HTTP) passes as before; same-origin and none pass for every request.
+        Assert.True(RemoteSecurity.IsAllowedFetch([], [], [], "GET", "/assets/remote-Ab12Cd34.js"));
+        Assert.True(RemoteSecurity.IsAllowedFetch(One("same-origin"), One("no-cors"), One("script"), "GET", "/assets/remote-Ab12Cd34.js"));
+        Assert.True(RemoteSecurity.IsAllowedFetch(One("none"), [], [], "GET", "/manifest.webmanifest"));
+    }
+
     [Fact]
     public void Headers_carry_frame_ancestors_none()
     {

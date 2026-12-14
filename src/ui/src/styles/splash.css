@@ -12,4 +12,7 @@
 /* Each tile sits exactly on its key: both are placed in the same grid cell (inline gridColumn/gridRow). */
 .splash-name { display: flex; font-size: 38px; line-height: 1; font-weight: 700; letter-spacing: -.5px; color: #f4f1ee; }
 .splash-name span { display: inline-block; will-change: transform, opacity; }
-.splash-wait { margin: 10px 0 0; font-size: 8px; color: #a9a3ad; opacity: 0; font-family: "Segoe UI", sans-serif; }
+/* The waiting hint is scaled with the lockup; on a phone --splash-k is below 1, so its size is divided by it: at least
+   16 px on the screen, as before (8 px x 2 and more) on the panel. */
+.splash-wait { margin: 10px 0 0; font-size: max(8px, calc(16px / var(--splash-k, 2))); max-width: max(200px, calc(320px / var(--splash-k, 2))); text-align: center;
+  color: #a9a3ad; opacity: 0; font-family: "Segoe UI", system-ui, sans-serif; }

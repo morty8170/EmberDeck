@@ -175,6 +175,37 @@ public sealed class RemoteDiagnosticsTests
         Assert.False(facts["usb"]!["enabled"]!.GetValue<bool>());
     }
 
+    [Fact]
+    public void Refusals_are_reported_as_codes_counts_and_times_only()
+    {
+        Assert.Null(RemoteDiagnostics.From(Status(), Profile())["refusals"]);
+        var at = new DateTimeOffset(2026, 12, 14, 13, 30, 15, 789, TimeSpan.FromHours(1));
+        var counts = RemoteRefusalCodes.All.ToDictionary(c => c, _ => 0L);
+        counts[RemoteRefusalCodes.FetchSite] = 3;
+        counts[RemoteRefusalCodes.HostMismatch] = 2;
+        counts[Lan] = 9;
+        var snapshot = new RemoteRefusalSnapshot(counts, new RemoteRefusal(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, true, at), at, null);
+        var refusals = RemoteDiagnostics.From(Status(), Profile(), snapshot)["refusals"]!;
+        NoCanary(refusals.ToJsonString());
+        Assert.Equal(5, refusals["total"]!.GetValue<long>());
+        Assert.Equal(3, refusals["counts"]!["fetch-site"]!.GetValue<long>());
+        Assert.Equal(RemoteRefusalCodes.All.Count, refusals["counts"]!.AsObject().Count);
+        Assert.Equal("fetch-site", refusals["last"]!["code"]!.GetValue<string>());
+        Assert.Equal("doc", refusals["last"]!["route"]!.GetValue<string>());
+        Assert.Equal("loopback", refusals["last"]!["listener"]!.GetValue<string>());
+        Assert.Equal("2026-12-14T12:30:15Z", refusals["last"]!["at"]!.GetValue<string>());
+        Assert.Equal("2026-12-14T12:30:15Z", refusals["documentServed"]!["loopback"]!.GetValue<string>());
+        Assert.Null(refusals["documentServed"]!["lan"]);
+
+        // A code or route that reached the snapshot some other way becomes "other".
+        var odd = new RemoteRefusalSnapshot(counts, new RemoteRefusal(DeviceName, Adapter, false, at), null, null);
+        var last = RemoteDiagnostics.Collect(Status, Profile(), () => odd)["refusals"]!["last"]!;
+        NoCanary(last.ToJsonString());
+        Assert.Equal("other", last["code"]!.GetValue<string>());
+        Assert.Equal("other", last["route"]!.GetValue<string>());
+        Assert.Equal("lan", last["listener"]!.GetValue<string>());
+    }
+
     private static ReportSources WithRemote(JsonObject remote)
     {
         var sources = ReportCanaries.Sources();

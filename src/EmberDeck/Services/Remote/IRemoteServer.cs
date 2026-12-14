@@ -24,6 +24,12 @@ public interface IRemoteServer
     RemotePairing Pairing { get; }
     /// <summary>A device signed in (its stored name, for the notice on the PC; never logged).</summary>
     event Action<string>? SessionOpened;
+    /// <summary>A request was refused (<see cref="RemoteServer.Refused"/>: fixed code, route class, listener; the request's
+    /// thread).</summary>
+    event Action<RemoteRefusal>? Refused;
+    /// <summary>The page went out with 200 on a listener (<see cref="RemoteServer.DocumentServed"/>; the request's thread):
+    /// the USB assistant's proof that the phone's browser reached EmberDeck.</summary>
+    event Action<RemoteDocumentServed>? DocumentServed;
 }
 
 /// <summary>
@@ -52,6 +58,8 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
                 if (_server is { } other) return other;
                 var server = create();
                 server.SessionOpened += name => SessionOpened?.Invoke(name);
+                server.Refused += refusal => Refused?.Invoke(refusal);
+                server.DocumentServed += served => DocumentServed?.Invoke(served);
                 _server = server;
                 return server;
             }
@@ -68,4 +76,6 @@ public sealed class LazyRemoteServer(Func<RemoteServer> create) : IRemoteServer
     public RemoteBinding? LoopbackBinding => Built?.LoopbackBinding;
     public RemotePairing Pairing => Server.Pairing;
     public event Action<string>? SessionOpened;
+    public event Action<RemoteRefusal>? Refused;
+    public event Action<RemoteDocumentServed>? DocumentServed;
 }

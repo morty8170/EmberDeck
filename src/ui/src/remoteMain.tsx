@@ -12,11 +12,14 @@
 // - Editing a layout in the preview (preview-edit/) is loaded only in the preview role, before the interface starts so
 //   it hears the panel's first `{t:"edit"}`; a phone or tablet never loads it, and its loader refuses there
 //   (notOnPhone.ts, rulings R35/R36, previewOnly.test.tsx).
+// - The start is signalled on <html data-boot> (remote/bootCodes.ts) for public/assets/boot.js, which shows a notice with
+//   a code when the entry never runs; the entry itself says when the interface's file takes too long (E-LOAD-TIMEOUT).
 import { blockLocalWrites } from "./localWrites";
 import { notOnPhone } from "./notOnPhone";
 import { setTransport } from "./transport";
+import { bootGerman, bootState, LOAD_TIMEOUT_MS, markBoot } from "./remote/bootCodes";
 import { currentDevice } from "./remote/device";
-import { handleLoadFailure } from "./remote/loadFailure";
+import { handleLoadFailure, showLoadTimeout } from "./remote/loadFailure";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
 import { socketUrl, takePairSecret } from "./remote/pairing";
 import type { PreviewEditing } from "./remote/previewEdit";
@@ -24,11 +27,22 @@ import { createPreviewLink, createSocketLink, type RemoteLink } from "./remote/r
 
 const role = pageRole(window);
 if (location.origin === PANEL_ORIGIN) blockLocalWrites(window);
+// boot.js found the browser too old and says so: nothing starts over its notice.
+const tooOld = bootState() === "old";
+if (!tooOld) markBoot("module");
+const root = () => document.getElementById("root");
+let storage: Storage | undefined;
+try { storage = sessionStorage; } catch { storage = undefined; }
+let local: Storage | undefined;
+try { local = localStorage; } catch { local = undefined; }
+const german = bootGerman(local, navigator.language ?? "");
 
 let link: RemoteLink | null = null;
 let pairSecret: string | null = null;
 let editing: Promise<PreviewEditing | undefined> | undefined;
-if (role === "preview") {
+if (tooOld) {
+  // Nothing: no transport, no #pair= taken, no interface (boot.js's notice stays).
+} else if (role === "preview") {
   const preview = createPreviewLink(window);
   link = preview;
   // The role first: the guarded loader below checks it. Without the editing the preview still shows, only not editable.
@@ -42,13 +56,26 @@ if (role === "preview") {
 if (link && role !== "inert") {
   setTransport(link.transport, role);
   const chosen = link;
+  let settled = false;
+  // A file that hangs (no answer, no error) would leave the page dark for good: after LOAD_TIMEOUT_MS a notice with
+  // "Neu laden"; the page keeps waiting, and the interface replaces the notice if the file still arrives.
+  const slow = window.setTimeout(() => { const r = root(); if (!settled && r) showLoadTimeout(r, german, () => location.reload()); }, LOAD_TIMEOUT_MS);
   void Promise.all([import("./remote/RemoteApp"), editing])
-    .then(([{ startRemote }, edits]) => startRemote(document.getElementById("root")!, chosen, pairSecret, edits))
+    .then(([{ startRemote }, edits]) => {
+      settled = true;
+      window.clearTimeout(slow);
+      startRemote(root()!, chosen, pairSecret, edits);
+      markBoot("mounted");
+    })
     // The interface's file did not load: reload once for the current files, never in a loop (remote/loadFailure.ts).
     .catch((error: unknown) => {
+      settled = true;
+      window.clearTimeout(slow);
       if (typeof reportError === "function") reportError(error);
-      let storage: Storage | undefined;
-      try { storage = sessionStorage; } catch { storage = undefined; }
-      handleLoadFailure({ root: document.getElementById("root"), storage, reload: () => location.reload(), language: navigator.language ?? "", now: Date.now() });
+      handleLoadFailure({ root: root(), storage, reload: () => location.reload(), language: german ? "de" : "en", now: Date.now() });
     });
+} else if (!tooOld) {
+  // A frame at the panel's origin that is neither the preview nor a phone: it shows nothing, not even the loading text.
+  root()?.replaceChildren();
+  markBoot("idle");
 }

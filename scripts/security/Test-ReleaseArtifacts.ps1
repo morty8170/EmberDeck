@@ -51,6 +51,8 @@ try {
         # remote-…) and every other chunk as shared-…: code both pages use and the parts loaded when first needed
         # (src/ui/src/lazyPart.tsx). Exactly Vite's 8-character hash; no subfolders, no other names or extensions.
         '^wwwroot/assets/(index|remote|shared)-[A-Za-z0-9_-]{8}\.(js|css)$',
+        # The phone page's start guard: a classic script from src/ui/public/assets (no hash; remote/bootCodes.ts).
+        '^wwwroot/assets/boot\.js$',
         # The phone page's home-screen manifest and its four icons.
         '^wwwroot/manifest\.webmanifest$', '^wwwroot/icons/(icon-192|icon-512|icon-maskable-512|apple-touch-icon-180)\.png$'
     )
@@ -58,7 +60,7 @@ try {
     foreach ($f in $files) { if (-not ($allowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Programmordner: $f") } }
     # 1a. Both pages ship complete: the panel and the phone page with their entry scripts, the phone page's manifest and
     #     icons, and the licences of ASP.NET Core (Kestrel, the local server), which ships in the same folder.
-    $required = '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/remote\.html$', '^wwwroot/assets/remote-[A-Za-z0-9_-]{8}\.js$',
+    $required = '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/remote\.html$', '^wwwroot/assets/remote-[A-Za-z0-9_-]{8}\.js$', '^wwwroot/assets/boot\.js$',
         '^wwwroot/manifest\.webmanifest$', '^wwwroot/icons/icon-192\.png$', '^wwwroot/icons/icon-512\.png$', '^wwwroot/icons/icon-maskable-512\.png$',
         '^wwwroot/icons/apple-touch-icon-180\.png$', '^licenses/AspNetCore-MIT\.txt$', '^licenses/AspNetCore-THIRD-PARTY-NOTICES\.txt$'
     foreach ($r in $required) { if (-not ($files | Where-Object { $_ -match $r })) { $problems.Add("Pflichtdatei fehlt im Programmordner: $($r.Trim('^', '$').Replace('\', ''))") } }

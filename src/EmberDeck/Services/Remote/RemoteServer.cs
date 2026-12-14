@@ -46,7 +46,9 @@ public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
 /// 404, other methods 405 without any CORS header.
 /// <para>Every request first passes the Host check (exactly the bound address and port, on loopback also localhost and
 /// [::1]: missing 400, other 421, against DNS rebinding), then Sec-Fetch-Site and Origin when the browser sends them
-/// (403); the WebSocket and /api/* also need the exact
+/// (403; another site only for a real top-level navigation to "/", <see cref="RemoteSecurity.IsAllowedFetch"/>, so the
+/// page Android opens through adb or a camera QR code loads; a 403 to a document navigation gets the fixed help page of
+/// <see cref="RemoteForbiddenPage"/>, everything else stays empty); the WebSocket and /api/* also need the exact
 /// Origin and, when sent, Sec-Fetch-Site "same-origin". Browsers send Sec-Fetch-* only to secure origins (localhost,
 /// HTTPS), so over WLAN-HTTP the Host and Origin checks carry the protection. The security headers
 /// (<see cref="RemoteSecurity.Headers"/>) go on every answer the server writes, with the checked Host or, before it
@@ -60,7 +62,9 @@ public sealed record PairDecision(RemoteTier Tier, string? LayoutChoice);
 /// thread (<c>runOnUi</c>, the same queue as the hub's removals) after the device's rights were read again from the
 /// device list: a removed device is closed with bye "revoked" and 4403, changed rights close the session (the device
 /// signs in again with the new ones), a session that is closing runs nothing. Logs hold the area, the error's type and
-/// codes only – never an address, host, origin, device name, code or nonce.</para>
+/// codes only – never an address, host, origin, device name, code or nonce. Refusals carry a fixed code
+/// (<see cref="RemoteRefusalCodes"/>): counted (<see cref="Refusals"/>), announced (<see cref="Refused"/>) and logged at
+/// most once a minute per code, with the route class and the listener only.</para>
 /// </summary>
 public sealed partial class RemoteServer : IAsyncDisposable
 {
@@ -425,19 +429,29 @@ public sealed partial class RemoteServer : IAsyncDisposable
         var host = hosts.Count == 1 ? hosts[0] : null;
         var hostAllowed = host != null && RemoteSecurity.IsAllowedHost(host, binding);
         foreach (var (name, value) in RemoteSecurity.Headers(hostAllowed ? host! : OwnHost(binding))) response.Headers[name] = value;
-        if (string.IsNullOrEmpty(host)) { Status(response, StatusCodes.Status400BadRequest); return; }
-        if (!hostAllowed) { Status(response, StatusCodes.Status421MisdirectedRequest); return; }
-
-        // Sent by browsers only to secure origins: checked when present (a cross-site request), never required.
-        var site = request.Headers["Sec-Fetch-Site"];
-        if (site.Count > 1 || (site.Count == 1 && !RemoteSecurity.IsSameOriginFetch(site[0]))) { Status(response, StatusCodes.Status403Forbidden); return; }
-        var origins = request.Headers.Origin;
-        if (origins.Count > 1 || (origins.Count == 1 && !RemoteSecurity.IsAllowedOrigin(origins[0], host!))) { Status(response, StatusCodes.Status403Forbidden); return; }
-
         // The request target exactly as sent (Kestrel's Path is decoded and normalised): never decoded here.
         var raw = context.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
         var query = raw.IndexOf('?');
         var path = query < 0 ? raw : raw[..query];
+        var route = RemoteRouteClasses.Of(path);
+        if (string.IsNullOrEmpty(host)) { Refuse(context, StatusCodes.Status400BadRequest, RemoteRefusalCodes.HostMissing, route, binding); return; }
+        if (!hostAllowed) { Refuse(context, StatusCodes.Status421MisdirectedRequest, RemoteRefusalCodes.HostMismatch, route, binding); return; }
+
+        // Sent by browsers only to secure origins: checked when present, never required. Another site passes only with a
+        // real top-level navigation to "/" (RemoteSecurity.IsAllowedFetch, THREAT_MODEL T21), the same on both listeners.
+        var site = request.Headers["Sec-Fetch-Site"];
+        if (!RemoteSecurity.IsAllowedFetch(site, request.Headers["Sec-Fetch-Mode"], request.Headers["Sec-Fetch-Dest"], request.Method, raw))
+        {
+            await ForbiddenAsync(context, RemoteRefusalCodes.FetchSite, route, path, binding).ConfigureAwait(false);
+            return;
+        }
+        var origins = request.Headers.Origin;
+        if (origins.Count > 1 || (origins.Count == 1 && !RemoteSecurity.IsAllowedOrigin(origins[0], host!)))
+        {
+            await ForbiddenAsync(context, RemoteRefusalCodes.Origin, route, path, binding).ConfigureAwait(false);
+            return;
+        }
+
         if (path.StartsWith("/api/", StringComparison.Ordinal))
         {
             await ApiAsync(context, running, binding, path).ConfigureAwait(false);
@@ -458,7 +472,11 @@ public sealed partial class RemoteServer : IAsyncDisposable
             if (!get || !context.WebSockets.IsWebSocketRequest) { Status(response, StatusCodes.Status400BadRequest); return; }
             // A WebSocket always carries Origin; it must be exactly this page. Sec-Fetch-Site, when sent, must be
             // same-origin (not "none": a socket is never a navigation).
-            if (origins.Count != 1 || (site.Count == 1 && site[0] != "same-origin")) { Status(response, StatusCodes.Status403Forbidden); return; }
+            if (origins.Count != 1 || (site.Count == 1 && site[0] != "same-origin"))
+            {
+                Refuse(context, StatusCodes.Status403Forbidden, RemoteRefusalCodes.WsOrigin, route, binding);
+                return;
+            }
             await SocketAsync(context, running, binding).ConfigureAwait(false);
             return;
         }
@@ -475,12 +493,79 @@ public sealed partial class RemoteServer : IAsyncDisposable
         if (encoding != null) response.Headers.ContentEncoding = encoding;
         response.ContentLength = body.Length;
         if (get) await response.Body.WriteAsync(body, context.RequestAborted).ConfigureAwait(false);
+        if (get && route == RemoteRouteClasses.Doc) NoteDocument(binding.Loopback);
     }
 
     private static void Status(HttpResponse response, int status)
     {
         response.StatusCode = status;
         response.ContentLength = 0;
+    }
+
+    /// <summary>A refusal without a body: the status, counted and (throttled) logged under <paramref name="code"/>.</summary>
+    private void Refuse(HttpContext context, int status, string code, string route, RemoteBinding binding)
+    {
+        Status(context.Response, status);
+        NoteRefusal(code, route, binding.Loopback);
+    }
+
+    /// <summary>A 403 of the Sec-Fetch-Site or Origin check: for a document navigation (<see cref="WantsPage"/>) the fixed
+    /// help page with the reason code (<see cref="RemoteForbiddenPage"/>), otherwise empty. The security headers are set
+    /// already; nothing of the request goes into the answer.</summary>
+    private async Task ForbiddenAsync(HttpContext context, string code, string route, string path, RemoteBinding binding)
+    {
+        NoteRefusal(code, route, binding.Loopback);
+        var response = context.Response;
+        if (!WantsPage(context.Request, path)) { Status(response, StatusCodes.Status403Forbidden); return; }
+        var page = RemoteForbiddenPage.For(code);
+        response.StatusCode = StatusCodes.Status403Forbidden;
+        response.ContentType = "text/html; charset=utf-8";
+        response.ContentLength = page.Length;
+        await response.Body.WriteAsync(page, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    /// <summary>A GET that shows its answer as a page: <c>Sec-Fetch-Dest: document</c> exactly once, or no Sec-Fetch-Dest
+    /// and an Accept with text/html; never for /api/*, /ws or /m/ (HEAD gets no body anyway).</summary>
+    private static bool WantsPage(HttpRequest request, string path)
+    {
+        if (!HttpMethods.IsGet(request.Method) || path == "/ws" || path.StartsWith("/api/", StringComparison.Ordinal) || path.StartsWith("/m/", StringComparison.Ordinal))
+            return false;
+        var dest = request.Headers["Sec-Fetch-Dest"];
+        if (dest.Count > 0) return dest.Count == 1 && dest[0] == "document";
+        return request.Headers.Accept.Any(a => a != null && a.Contains("text/html", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /* ---------------- refusals ---------------- */
+
+    /// <summary>The refusals' count and throttled log (tests set its clock and catch its lines).</summary>
+    internal RemoteRefusalLog RefusalLog { get; } = new();
+
+    /// <summary>What the server refused so far (counts per <see cref="RemoteRefusalCodes"/> code, the last refusal) and
+    /// when each listener last served the page. Holds no address, host, origin, header or path.</summary>
+    public RemoteRefusalSnapshot Refusals => RefusalLog.Snapshot();
+
+    /// <summary>A request or connection was refused (code, route class, listener, time). Raised on the request's thread
+    /// for every refusal, not throttled: a handler must be quick, thread-safe and hand over to the UI thread itself; a
+    /// failing handler is logged by its type.</summary>
+    public event Action<RemoteRefusal>? Refused;
+
+    /// <summary>The page ("/") went out with 200 to a GET on a listener (the browser reached the server). Raised on the
+    /// request's thread, like <see cref="Refused"/>.</summary>
+    public event Action<RemoteDocumentServed>? DocumentServed;
+
+    /// <summary>Counts, logs (throttled) and announces a refusal. Only fixed words.</summary>
+    internal void NoteRefusal(string code, string route, bool loopback)
+    {
+        var refusal = RefusalLog.Record(code, route, loopback);
+        try { Refused?.Invoke(refusal); }
+        catch (Exception ex) { Log.Info(Area, "refused handler: " + ex.GetType().Name); }
+    }
+
+    private void NoteDocument(bool loopback)
+    {
+        var served = RefusalLog.Served(loopback);
+        try { DocumentServed?.Invoke(served); }
+        catch (Exception ex) { Log.Info(Area, "document handler: " + ex.GetType().Name); }
     }
 
     /// <summary>/m/&lt;cap&gt;/&lt;art&gt;/&lt;key&gt;: only for the capability of a live session, only an art the
@@ -526,7 +611,12 @@ public sealed partial class RemoteServer : IAsyncDisposable
         var unsigned = new UnsignedPlace(this);
         try
         {
-            if (!placed || !unsigned.Taken) { Busy(context.Response); return; }
+            if (!placed || !unsigned.Taken)
+            {
+                Busy(context.Response);
+                NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, binding.Loopback);
+                return;
+            }
             WebSocket socket;
             try
             {
@@ -542,6 +632,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 // InvalidOperationException: Kestrel's own count of upgraded connections is full.
                 Log.Info(Area, "accept: " + ex.GetType().Name);
                 if (!context.Response.HasStarted) Busy(context.Response);
+                NoteRefusal(RemoteRefusalCodes.Busy, RemoteRouteClasses.Ws, binding.Loopback);
                 return;
             }
             using (socket)
@@ -907,9 +998,11 @@ public sealed partial class RemoteServer : IAsyncDisposable
                 case AuthResult.Ok when _auth.Device is { } device:
                     return device;
                 case AuthResult.Revoked:
+                    server.NoteRefusal(RemoteRefusalCodes.Revoked, RemoteRouteClasses.Ws, binding.Loopback);
                     await CloseAsync(RemoteCloseCodes.Revoked, null).ConfigureAwait(false);
                     return null;
                 default:
+                    server.NoteRefusal(RemoteRefusalCodes.Auth, RemoteRouteClasses.Ws, binding.Loopback);
                     await CloseAsync(RemoteCloseCodes.AuthFailed, null).ConfigureAwait(false);
                     return null;
             }
@@ -1027,6 +1120,7 @@ public sealed partial class RemoteServer : IAsyncDisposable
             }
             if (admitted is not { } session)
             {
+                if (!stopping) server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding.Loopback);
                 await CloseAsync(stopping ? RemoteCloseCodes.Shutdown : RemoteCloseCodes.TooManyAttempts, null).ConfigureAwait(false);
                 return;
             }
@@ -1045,7 +1139,12 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     // Once closing, frames are only read until the device answers the close.
                     if (session.IsClosed) continue;
                     if (BadFrame(frame) is { } bad) { session.Close(bad); continue; }
-                    if (!frames.TryTake()) { session.Close(RemoteCloseCodes.TooManyAttempts); continue; }
+                    if (!frames.TryTake())
+                    {
+                        server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding.Loopback);
+                        session.Close(RemoteCloseCodes.TooManyAttempts);
+                        continue;
+                    }
                     if (Parse(frame.Text!, FrameJson) is not { } json) { session.Close((int)WebSocketCloseStatus.InvalidPayloadData); continue; }
                     if (json.ContainsKey("t")) { session.HandleControl(json); continue; }
 
@@ -1053,12 +1152,18 @@ public sealed partial class RemoteServer : IAsyncDisposable
                     {
                         case CommandCheck.Repeated: continue;
                         case CommandCheck.Ok: break;
-                        default: session.Close((int)WebSocketCloseStatus.PolicyViolation); continue;
+                        default:
+                            server.NoteRefusal(RemoteRefusalCodes.Mac, RemoteRouteClasses.Ws, binding.Loopback);
+                            session.Close((int)WebSocketCloseStatus.PolicyViolation);
+                            continue;
                     }
                     switch (commands.TryStart())
                     {
                         case CommandAdmission.Drop: continue;
-                        case CommandAdmission.DropAndClose: session.Close(RemoteCloseCodes.TooManyAttempts); continue;
+                        case CommandAdmission.DropAndClose:
+                            server.NoteRefusal(RemoteRefusalCodes.Rate, RemoteRouteClasses.Ws, binding.Loopback);
+                            session.Close(RemoteCloseCodes.TooManyAttempts);
+                            continue;
                     }
                     var id = Text(json["id"]) is { Length: <= 64 } given ? given : null;
                     _ = server.RunCommandAsync(session, id, Text(json["method"])!, Text(json["a"])!).ContinueWith(_ => commands.Done(),

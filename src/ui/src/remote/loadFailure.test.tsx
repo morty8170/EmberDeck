@@ -29,6 +29,8 @@ describe("the phone page's interface does not load", () => {
     expect(reload).toHaveBeenCalledTimes(2);
     const notice = root!.querySelector("[role=alert]")!;
     expect(notice.textContent).toContain("EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.");
+    expect(notice.textContent).toContain("Code: E-LOAD-FAILED");
+    expect(document.documentElement.getAttribute("data-boot")).toBe("failed");
     notice.querySelector("button")!.click();
     expect(reload).toHaveBeenCalledTimes(3);
     // In English, and without a usable storage (it cannot count): the notice at once.

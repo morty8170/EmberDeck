@@ -23,6 +23,22 @@ describe("remote.html", () => {
       .every((source) => /^https:\/\/(media|slides|photos|cover|icons|games)\.emberdeck\.local$/.test(source))).toBe(true);
   });
 
+  it("is dark and says it is loading before any script runs, and guards the start without an inline script", () => {
+    // Dark at once (no white page that a browser's own dark mode turns black), readable text.
+    expect(html).toContain('<meta name="color-scheme" content="dark"/>');
+    expect(html).toMatch(/<style>[\s\S]*html,body\{[^}]*background:#101114;[^}]*color:#f1f1f3;[^}]*font:16px/);
+    // The mark and the loading text in #root (the interface replaces them), and a note without JavaScript.
+    const root = /<div id="root">([\s\S]*?)<\/div><script/.exec(html)?.[1] ?? "";
+    expect(root).toMatch(/^<main id="boot" role="status"/);
+    expect(root).toContain('<svg width="72" height="72" viewBox="0 0 120 120" aria-hidden="true">');
+    expect(root).toContain('<p id="boot-text">EmberDeck lädt …</p>');
+    expect(root).toMatch(/<noscript>.*JavaScript.*<\/noscript>/);
+    // The start guard: a classic script of its own (script-src 'self'), before the entry module; no inline script at all.
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+    expect(scripts.map(([, attrs]) => attrs.trim())).toEqual(['src="/assets/boot.js"', 'type="module" src="/src/remoteMain.tsx"']);
+    expect(scripts.every(([, , content]) => content === "")).toBe(true);
+  });
+
   it("is made for the home screen: full screen with the notch, own manifest and icon, its own entry", () => {
     expect(html).toContain('content="width=device-width,initial-scale=1,viewport-fit=cover"');
     expect(html).toContain('<meta name="apple-mobile-web-app-capable" content="yes"/>');

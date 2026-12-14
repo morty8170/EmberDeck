@@ -333,6 +333,26 @@ public sealed class AdbBridgeTests
     }
 
     [Fact]
+    public async Task Verify_soon_reads_the_rules_back_in_the_next_round_and_sets_a_missing_one()
+    {
+        // The page opened over the cable never reached EmberDeck (RemoteController: "noResponse"): the rule may be gone.
+        var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };
+        var bridge = Bridge(adb);
+        await bridge.PollAsync();
+        adb.Rules.Clear();
+        await bridge.PollAsync();
+        Assert.Equal(0, adb.Count("-s TEST0001 reverse --list"));
+        bridge.VerifySoon();
+        await bridge.PollAsync();
+        Assert.Equal(1, adb.Count("-s TEST0001 reverse --list"));
+        Assert.Equal(2, adb.Count(Reverse("TEST0001")));
+        Assert.Contains("TEST0001", adb.Rules);
+        // Once only: the round after it reads nothing back.
+        await bridge.PollAsync();
+        Assert.Equal(1, adb.Count("-s TEST0001 reverse --list"));
+    }
+
+    [Fact]
     public async Task A_server_started_by_a_reverse_call_counts_as_restarted()
     {
         var adb = new FakeAdb { Devices = List(("TEST0001", "device")) };

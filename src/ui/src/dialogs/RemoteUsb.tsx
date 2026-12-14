@@ -4,15 +4,16 @@
 // person's one click: with no adb found the host loads Google's platform-tools (checked: manifest checksum, signature,
 // pinned; AdbDownloader). Everything after that runs by itself and the live checklist follows the host's status:
 // the tool, the phone on the cable (vendor hints, a driver hint after 20 s without a device), "zulassen" on the phone,
-// the page opened on the phone with a one-time pairing secret (remote.usb.open; the PC still confirms with the
-// comparison code), done – with the optional tier "Programme starten" (over the cable and, since ruling R44, over Wi-Fi:
+// the page opened on the phone with a one-time pairing secret (remote.usb.open; "geöffnet" only once the page reached
+// the PC, else the refusal code or "nichts angekommen" with the address to type and the short code; the PC still
+// confirms with the comparison code), done – with the optional tier "Programme starten" (over the cable and, since ruling R44, over Wi-Fi:
 // with the warning that Wi-Fi is unencrypted, devices/UsbSection.tsx). The status says what is true:
 // the listener (its reason from devices/statusLine.ts), adb, the devices adb lists (one paired over the network is listed
 // but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Circle, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
-import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbStatus } from "../commands";
+import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbOpenState, RemoteUsbStatus } from "../commands";
 import { notListeningReason } from "../devices/statusLine";
 import { LaunchWarning } from "../devices/UsbSection";
 import { locale, msg, t } from "../i18n";
@@ -78,6 +79,60 @@ function usbLine(s: RemoteStatus): { tone: "ok" | "off" | "warn"; text: string }
   return { tone: "warn", text: reason ? t("Eingeschaltet, aber noch nicht erreichbar: {reason}", { reason }) : t("Eingeschaltet, aber noch nicht erreichbar.") };
 }
 
+/** Why the server refused the page opened over the cable (host: RemoteRefusalCodes), one sentence each. */
+const hostText = msg("Die Adresse kam in anderer Form an als erwartet. Tippe sie genau so ein, wie sie hier steht.");
+const refusalTexts: Record<string, string> = {
+  "fetch-site": msg("Der Browser hat die Seite als Aufruf aus einer anderen App gemeldet. Das lässt EmberDeck zum Schutz nicht zu; von Hand eingetippt klappt es."),
+  "host-mismatch": hostText,
+  "host-missing": hostText,
+  rate: msg("Zu viele Versuche in kurzer Zeit. Kurz warten, dann erneut öffnen."),
+  busy: msg("Der PC nimmt gerade keine weitere Verbindung an. Kurz warten, dann erneut öffnen."),
+};
+const refusalOther = msg("Tippe die Adresse von Hand ein und kopple mit dem kurzen Code.");
+
+/** What came of the page opened over the cable (a host without `state`: Android's answer alone). */
+const openStateOf = (opened: NonNullable<RemoteUsbStatus["opened"]>): RemoteUsbOpenState => opened.state ?? (opened.ok ? "confirmed" : "failed");
+
+/** The address to type on the phone (its own localhost, without the one-time secret) and the short code. */
+function ManualAddress({ status }: { status: RemoteStatus }) {
+  return <div className="usb-manual">
+    <p>{t("Am Handy in die Adresszeile des Browsers eintippen:")}</p>
+    <p className="device-pair-address">{`http://localhost:${status.port}`}</p>
+    {status.pairing ? <>
+      <p>{t("Dann auf der Seite mit diesem kurzen Code koppeln, nicht per QR:")}</p>
+      <p className="device-pair-code">{status.pairing.code}</p>
+    </> : <p className="muted">{t("Für einen neuen kurzen Code „Erneut am Handy öffnen“ wählen.")}</p>}
+  </div>;
+}
+
+/** Step 4's result: "geöffnet" only once the page reached the PC (host: RemoteController.OpenOnPhone); otherwise what
+ * happened and the next step. */
+function OpenResult({ sending, opened, status, showAddress, onShowAddress }: {
+  sending: boolean; opened: RemoteUsbStatus["opened"]; status: RemoteStatus; showAddress: boolean; onShowAddress: () => void;
+}) {
+  if (sending) return <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />{t("Öffnet die Seite am Handy …")}</p>;
+  if (!opened) return null;
+  const state = openStateOf(opened);
+  if (state === "opening") return <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />
+    {t("Die Seite ist am Handy aufgerufen. Warte, bis sie den PC erreicht …")}</p>;
+  if (state === "confirmed") return <p className="muted" role="status">{t("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.")}</p>;
+  if (state === "failed") return <div className="info-box" role="note">
+    <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
+    {status.pairing && <p className="device-pair-code">{status.pairing.code}</p>}
+  </div>;
+  return <div className="info-box usb-open-problem" role="alert">
+    {state === "refused" ? <>
+      <p>{t("EmberDeck hat die Seite am Handy abgewiesen (Grund: {code}).", { code: opened.code ?? "?" })}</p>
+      <p>{t(refusalTexts[opened.code ?? ""] ?? refusalOther)}</p>
+    </> : <>
+      <p>{t("Vom Handy ist nichts am PC angekommen.")}</p>
+      <p>{t("Vielleicht blockiert der Browser den Aufruf, oder eine andere App hat den Link geöffnet. EmberDeck prüft die USB-Weiterleitung neu. Danach erneut öffnen oder die Adresse von Hand eintippen.")}</p>
+    </>}
+    {showAddress ? <ManualAddress status={status} />
+      : <button className="secondary-button" onClick={onShowAddress}>{t("Adresse zum Abtippen anzeigen")}</button>}
+  </div>;
+}
+
 type StepState = "done" | "active" | "todo";
 function Step({ state, title, children }: { state: StepState; title: string; children?: ReactNode }) {
   return <li className="usb-step" data-state={state} aria-current={state === "active" ? "step" : undefined}>
@@ -124,6 +179,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   }, [run]);
   const openOnPhone = (serial: string) => {
     setOpening(true);
+    setShowAddress(false);
     windowState.current.opened = true;
     void run("remote.usb.open", { serial }).then((next) => { setOpening(false); take(next); });
   };
@@ -154,6 +210,9 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   }, [waiting]);
 
   const opened = usb.opened && usb.opened.serial === forwarded?.serial ? usb.opened : null;
+  const openState = opened ? openStateOf(opened) : null;
+  // "Adresse zum Abtippen anzeigen": once asked for, it stays until the next opening.
+  const [showAddress, setShowAddress] = useState(false);
   const stepState = (isDone: boolean, isActive: boolean): StepState => isDone ? "done" : isActive ? "active" : "todo";
   const toolStep = stepState(toolReady, true);
   const cableStep = stepState(onCable.length > 0, toolReady);
@@ -206,14 +265,11 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
         {asking && !ready && <p className="usb-allow" role="note">{t("Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).")}</p>}
       </Step>
       <Step state={openStep} title={t("Seite am Handy öffnen und koppeln")}>
-        {openStep === "active" && (opening ? <p className="muted"><LoaderCircle size={15} className="spin" aria-hidden="true" />{t("Öffnet die Seite am Handy …")}</p>
-          : opened?.ok ? <p className="muted">{t("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.")}</p>
-          : opened ? <div className="info-box" role="note">
-            <p>{t("Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.", { port: status.port })}</p>
-            {status.pairing && <p className="device-pair-code">{status.pairing.code}</p>}
-          </div> : null)}
+        {openStep === "active" && <OpenResult sending={opening} opened={opened} status={status}
+          showAddress={showAddress} onShowAddress={() => setShowAddress(true)} />}
         {openStep === "active" && !forwarded && !opening && <p className="muted">{t("Wartet auf die Weiterleitung zum Handy …")}</p>}
-        {openStep === "active" && forwarded && !opening && <button className="text-button" onClick={() => openOnPhone(forwarded.serial)}><RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}
+        {openStep === "active" && forwarded && !opening && openState !== "opening" && <button className="secondary-button usb-open-again" onClick={() => openOnPhone(forwarded.serial)}>
+          <RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}
       </Step>
       <Step state={done ? "done" : "todo"} title={t("Fertig")}>
         {done && <>

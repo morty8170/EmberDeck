@@ -59,9 +59,12 @@ public sealed class RemoteControllerTests : IDisposable
         bool usbEnabled = false, Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null)
     {
         new RemoteConfig(usage, enabled, RemoteConfig.DefaultPort, null, true, usbEnabled).Save(ConfigPath);
-        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge, download);
+        _controller = new RemoteController(noServer ? null : server ?? _server, _hub, _devices, _network, _firewall, Exe, isolated, ConfigPath, () => _clock, Bridge, download, _waits.Wait);
         return _controller;
     }
+
+    /// <summary>The controller's waits (the open window): recorded, ended by the test (a fake clock).</summary>
+    private readonly FakeWaits _waits = new();
 
     /// <summary>The adb sides start with no adb found (Check and the first round say "missing").</summary>
     private bool _adbMissing;
@@ -747,11 +750,98 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Matches(AdbBridge.PairUrlPattern(), url);
         Assert.StartsWith("http://localhost:47823/#pair=", url);
         Assert.DoesNotContain(url, status.Pairing!.Url);
-        Assert.Equal(new RemoteUsbOpened("TEST0001", true), status.Usb!.Opened);
+        // Android took the intent; whether the page loaded says the server (waiting now).
+        Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Opening), status.Usb!.Opened);
         Assert.True(_server.Pairing.IsOpen(T0));
         // The phone did not open it: the status says so (the assistant then shows address and code).
         bridge.Opens = false;
-        Assert.Equal(new RemoteUsbOpened("TEST0001", false), (await controller.OpenOnPhone("TEST0001")).Usb!.Opened);
+        Assert.Equal(new RemoteUsbOpened("TEST0001", false, RemoteUsbOpenStates.Failed), (await controller.OpenOnPhone("TEST0001")).Usb!.Opened);
+        // The first opening's wait ended with the second one: its window changes nothing any more.
+        _waits.EndAll();
+        await Task.Delay(20);
+        Assert.Equal(RemoteUsbOpenStates.Failed, controller.Status().Usb!.Opened!.State);
+        Assert.Equal(0, bridge.Verifies);
+    }
+
+    private async Task<(RemoteController Controller, FakeUsb Bridge)> ReadyToOpen()
+    {
+        var controller = Controller(usbEnabled: true);
+        await controller.Start();
+        var bridge = LastBridge;
+        bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true)], true);
+        return (controller, bridge);
+    }
+
+    [Fact]
+    public async Task An_intent_without_a_request_for_the_page_ends_as_no_response_after_the_window()
+    {
+        // "am start" ended with 0 (the old false success), but the browser never asked the loopback listener.
+        var (controller, bridge) = await ReadyToOpen();
+        var changes = 0;
+        controller.Changed += () => Interlocked.Increment(ref changes);
+        var status = await controller.OpenOnPhone("TEST0001");
+        Assert.Equal(RemoteUsbOpenStates.Opening, status.Usb!.Opened!.State);
+        // Waits exactly the window, on the fake clock; nothing changes before it ends.
+        Assert.Equal([RemoteController.OpenWindow], _waits.Asked);
+        Assert.Equal(TimeSpan.FromSeconds(12), RemoteController.OpenWindow);
+        Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
+        Assert.Equal(0, bridge.Verifies);
+        var before = Volatile.Read(ref changes);
+        _waits.EndAll();
+        await Eventually(() => controller.Status().Usb!.Opened!.State == RemoteUsbOpenStates.NoResponse, "no response after the window");
+        Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.NoResponse), controller.Status().Usb!.Opened);
+        // The adb rule is read back and set again, and the interface hears of it.
+        await Eventually(() => Volatile.Read(ref bridge.Verifies) == 1 && Volatile.Read(ref changes) > before, "the rule read back and the change raised");
+        // A late page after the window changes nothing (the next opening waits again).
+        _server.Serve(loopback: true);
+        Assert.Equal(RemoteUsbOpenStates.NoResponse, controller.Status().Usb!.Opened!.State);
+    }
+
+    [Fact]
+    public async Task A_refused_page_ends_the_wait_with_the_servers_code()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        await controller.OpenOnPhone("TEST0001");
+        // Refusals elsewhere say nothing about the opening: the LAN listener, a build file, the WebSocket.
+        _server.Refuse(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, loopback: false);
+        _server.Refuse(RemoteRefusalCodes.Origin, RemoteRouteClasses.Asset, loopback: true);
+        _server.Refuse(RemoteRefusalCodes.WsOrigin, RemoteRouteClasses.Ws, loopback: true);
+        Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
+        _server.Refuse(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, loopback: true);
+        Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Refused, RemoteRefusalCodes.FetchSite), controller.Status().Usb!.Opened);
+        // The window that ends later changes nothing.
+        _waits.EndAll();
+        await Task.Delay(20);
+        Assert.Equal(RemoteUsbOpenStates.Refused, controller.Status().Usb!.Opened!.State);
+        Assert.Equal(0, bridge.Verifies);
+    }
+
+    [Fact]
+    public async Task A_served_page_confirms_the_opening_also_before_adb_returns()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        // The page on the LAN listener is another device's.
+        await controller.OpenOnPhone("TEST0001");
+        _server.Serve(loopback: false);
+        Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
+        _server.Serve(loopback: true);
+        Assert.Equal(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Confirmed), controller.Status().Usb!.Opened);
+        // The browser may ask before "am start" returns: the wait is armed before adb is called.
+        bridge.DuringOpen = () => _server.Serve(loopback: true);
+        var status = await controller.OpenOnPhone("TEST0001");
+        Assert.Equal(RemoteUsbOpenStates.Confirmed, status.Usb!.Opened!.State);
+        _waits.EndAll();
+        await Task.Delay(20);
+        Assert.Equal(RemoteUsbOpenStates.Confirmed, controller.Status().Usb!.Opened!.State);
+        Assert.Equal(0, bridge.Verifies);
+    }
+
+    [Fact]
+    public void The_open_states_are_the_contracts_words()
+    {
+        Assert.Equal(["opening", "confirmed", "refused", "noResponse", "failed"], RemoteUsbOpenStates.All);
+        var json = System.Text.Json.JsonSerializer.Serialize(new RemoteUsbOpened("TEST0001", true, RemoteUsbOpenStates.Refused, RemoteRefusalCodes.FetchSite), JsonOptions.Default);
+        Assert.Equal("{\"serial\":\"TEST0001\",\"ok\":true,\"state\":\"refused\",\"code\":\"fetch-site\"}", json);
     }
 
     [Fact]
@@ -1188,6 +1278,38 @@ public sealed class RemoteControllerTests : IDisposable
         }
 
         public void Open(string name) => SessionOpened?.Invoke(name);
+
+        public event Action<RemoteRefusal>? Refused;
+        public event Action<RemoteDocumentServed>? DocumentServed;
+        /// <summary>A refusal as the real server announces it (code, route class, listener).</summary>
+        public void Refuse(string code, string route, bool loopback) => Refused?.Invoke(new RemoteRefusal(code, route, loopback, T0));
+        /// <summary>The page went out with 200 on a listener.</summary>
+        public void Serve(bool loopback) => DocumentServed?.Invoke(new RemoteDocumentServed(loopback, T0));
+    }
+
+    /// <summary>The controller's waits on a fake clock: each asked time is recorded; <see cref="EndAll"/> lets the running
+    /// ones end, a cancelled one ends as cancelled.</summary>
+    private sealed class FakeWaits
+    {
+        private readonly object _gate = new();
+        private readonly List<TimeSpan> _asked = [];
+        private readonly List<TaskCompletionSource> _running = [];
+        public List<TimeSpan> Asked { get { lock (_gate) return [.. _asked]; } }
+
+        public Task Wait(TimeSpan span, CancellationToken cancel)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            cancel.Register(() => done.TrySetCanceled(cancel));
+            lock (_gate) { _asked.Add(span); _running.Add(done); }
+            return done.Task;
+        }
+
+        public void EndAll()
+        {
+            List<TaskCompletionSource> running;
+            lock (_gate) { running = [.. _running]; _running.Clear(); }
+            foreach (var done in running) done.TrySetResult();
+        }
     }
 
     /// <summary>The adb side of the USB mode: records its port, choice, checks, starts and stops.</summary>
@@ -1220,11 +1342,16 @@ public sealed class RemoteControllerTests : IDisposable
         /// <summary>What adb was asked to open, per serial; <see cref="Opens"/> decides whether the phone opened it.</summary>
         public readonly List<(string Serial, string Url)> Opened = [];
         public bool Opens = true;
+        /// <summary>Runs while "am start" runs (the browser may ask for the page before it returns).</summary>
+        public Action? DuringOpen;
         public Task<bool> OpenAsync(string serial, string url)
         {
             lock (Opened) Opened.Add((serial, url));
+            DuringOpen?.Invoke();
             return Task.FromResult(Opens);
         }
+        public int Verifies;
+        public void VerifySoon() => Interlocked.Increment(ref Verifies);
     }
 
     private sealed class FakeFirewall : IFirewallRule

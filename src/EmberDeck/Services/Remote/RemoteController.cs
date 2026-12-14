@@ -110,6 +110,20 @@ public sealed class RemoteController : IDisposable
     /// <summary>SetUsb calls so far: a turn starts the download only for the newest one.</summary>
     private int _usbAsks;
     private RemoteUsbOpened? _opened;
+    // The page opened over the cable that still waits for the browser's request (null: none waits).
+    private OpenWatch? _watch;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+
+    /// <summary>How long the USB assistant waits, after Android took the intent, for the phone's browser to ask the loopback
+    /// listener for the page; then the state is "noResponse".</summary>
+    public static readonly TimeSpan OpenWindow = TimeSpan.FromSeconds(12);
+
+    /// <summary>One opening of the pairing page over the cable: its serial and the end of its wait.</summary>
+    private sealed class OpenWatch(string serial)
+    {
+        public string Serial { get; } = serial;
+        public CancellationTokenSource Cancel { get; } = new();
+    }
 
     /// <param name="server">The local server; null where it cannot run (status "notAvailable").</param>
     /// <param name="exe">This EmberDeck.exe (the firewall rule names it).</param>
@@ -119,12 +133,14 @@ public sealed class RemoteController : IDisposable
     /// null: no USB mode.</param>
     /// <param name="download">Loads Google's platform-tools and returns their pin (AdbDownloader.DownloadAsync); null: no
     /// download. Only ever started by the person (switching the USB mode on with adb missing, or the retry).</param>
+    /// <param name="delay">Waits (tests: a fake clock); default Task.Delay.</param>
     public RemoteController(IRemoteServer? server, RemoteHub hub, RemoteDeviceStore devices, INetworkWatch network, IFirewallRule firewall,
         string exe, bool isolated, string? configPath = null, Func<DateTimeOffset>? now = null, Func<int, AdbChoice?, IUsbBridge>? usb = null,
-        Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null)
+        Func<IProgress<AdbDownloadProgress>, CancellationToken, Task<AdbChoice>>? download = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         _usbFactory = usb;
         _download = download;
+        _delay = delay ?? ((span, token) => Task.Delay(span, token));
         _server = server;
         _hub = hub ?? throw new ArgumentNullException(nameof(hub));
         _devices = devices ?? throw new ArgumentNullException(nameof(devices));
@@ -138,7 +154,12 @@ public sealed class RemoteController : IDisposable
         // Until Start: off, no server, or none yet (starting).
         _reason = !UsageMode.ServerWanted(_config.Usage, _config.Enabled) ? RemoteReasons.Off : server == null ? RemoteReasons.NotAvailable : null;
         _network.Changed += OnNetworkChanged;
-        if (_server != null) _server.SessionOpened += OnSessionOpened;
+        if (_server != null)
+        {
+            _server.SessionOpened += OnSessionOpened;
+            _server.Refused += OnRefused;
+            _server.DocumentServed += OnDocumentServed;
+        }
     }
 
     /// <summary>Something the status shows changed (any thread).</summary>
@@ -464,8 +485,11 @@ public sealed class RemoteController : IDisposable
     /// <summary>"remote.usb.open": the assistant's step "Seite am Handy öffnen". Opens a pairing window with a one-time
     /// secret for the cable (RemotePairing, valid 120 s, once, loopback only) and lets adb open
     /// http://localhost:&lt;port&gt;/#pair=… in the browser of the device with this serial; the pairing is then confirmed on
-    /// the PC as always. The status says whether the phone opened it (else the assistant shows the address and the short
-    /// code).</summary>
+    /// the PC as always. "am start" ending with 0 proves nothing (the browser may show a refusal or never ask): the state
+    /// is "opening" until the loopback listener serves the page ("confirmed") or refuses it ("refused" with its code), and
+    /// "noResponse" when no request came within <see cref="OpenWindow"/> – then the adb rule is read back and set again.
+    /// "failed": Android did not take the intent. The assistant shows the address and the short code for every state but
+    /// "confirmed". The wait is armed before adb is called (the browser may ask before "am start" returns).</summary>
     public async Task<RemoteStatus> OpenOnPhone(string serial)
     {
         ArgumentNullException.ThrowIfNull(serial);
@@ -483,10 +507,78 @@ public sealed class RemoteController : IDisposable
             _offer = offer;
             _addressChangedAt = null;
         }
+        var watch = new OpenWatch(serial);
+        OpenWatch? before;
+        lock (_gate)
+        {
+            (before, _watch) = (_watch, watch);
+            _opened = new RemoteUsbOpened(serial, true, RemoteUsbOpenStates.Opening);
+        }
+        before?.Cancel.Cancel();
+        Raise();
         var opened = await bridge.OpenAsync(serial, PairUrl(loopback, offer.CableSecretB64!)).ConfigureAwait(false);
-        lock (_gate) _opened = new RemoteUsbOpened(serial, opened);
+        bool waits;
+        lock (_gate)
+        {
+            // Still this opening's wait: the browser did not answer yet (an answer already ended it).
+            waits = _watch == watch;
+            if (waits && !opened)
+            {
+                _watch = null;
+                _opened = new RemoteUsbOpened(serial, false, RemoteUsbOpenStates.Failed);
+            }
+        }
+        if (waits && opened) WaitForPage(watch, bridge).Forget("remote-usb-open");
         Raise();
         return Status();
+    }
+
+    /// <summary>No request for the page within <see cref="OpenWindow"/>: "noResponse", and the adb rule is read back (it
+    /// may be gone). An answer of the server or a newer opening ends the wait first.</summary>
+    private async Task WaitForPage(OpenWatch watch, IUsbBridge bridge)
+    {
+        try { await _delay(OpenWindow, watch.Cancel.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return; }
+        lock (_gate)
+        {
+            if (_watch != watch) return;
+            _watch = null;
+            _opened = new RemoteUsbOpened(watch.Serial, true, RemoteUsbOpenStates.NoResponse);
+        }
+        Log.Info("remote-usb", "open on device: " + RemoteUsbOpenStates.NoResponse);
+        try { bridge.VerifySoon(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Info("remote-usb", "verify: " + ex.GetType().Name); }
+        Raise();
+    }
+
+    /// <summary>The loopback listener served the page (the request's thread): the phone's browser reached EmberDeck.</summary>
+    private void OnDocumentServed(RemoteDocumentServed served)
+    {
+        if (served.Loopback) Answered(RemoteUsbOpenStates.Confirmed, null);
+    }
+
+    /// <summary>The loopback listener refused the page itself (the request's thread); refusals of other paths or of the LAN
+    /// listener say nothing about the opening.</summary>
+    private void OnRefused(RemoteRefusal refusal)
+    {
+        if (refusal.Loopback && refusal.RouteClass == RemoteRouteClasses.Doc) Answered(RemoteUsbOpenStates.Refused, refusal.Code);
+    }
+
+    /// <summary>Ends a waiting opening with the server's answer (any thread; the status goes to the UI thread through
+    /// <see cref="Changed"/>). Logs only the state and the fixed code.</summary>
+    private void Answered(string state, string? code)
+    {
+        OpenWatch? watch;
+        lock (_gate)
+        {
+            watch = _watch;
+            if (watch == null) return;
+            _watch = null;
+            _opened = new RemoteUsbOpened(watch.Serial, true, state, code);
+        }
+        watch.Cancel.Cancel();
+        Log.Info("remote-usb", "open on device: " + state + (code != null ? " " + code : ""));
+        Raise();
     }
 
     /// <summary>"remote.adb.choose": the platform-tools folder the person chose, with its hashes (AdbLocator.Choose); a
@@ -912,9 +1004,16 @@ public sealed class RemoteController : IDisposable
     public void Dispose()
     {
         _network.Changed -= OnNetworkChanged;
-        if (_server != null) _server.SessionOpened -= OnSessionOpened;
+        if (_server != null)
+        {
+            _server.SessionOpened -= OnSessionOpened;
+            _server.Refused -= OnRefused;
+            _server.DocumentServed -= OnDocumentServed;
+        }
         IUsbBridge? bridge;
-        lock (_gate) bridge = _usb;
+        OpenWatch? watch;
+        lock (_gate) (bridge, watch, _watch) = (_usb, _watch, null);
+        watch?.Cancel.Cancel();
         if (bridge != null) bridge.Changed -= Raise;
         // A download that still runs ends with EmberDeck (it leaves nothing behind).
         CancelDownload();

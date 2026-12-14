@@ -407,9 +407,15 @@ export interface RemoteUsbStatus {
   /** The download of Google's platform-tools: running (bytes so far / in all), failed with its reason ("offline",
    * "manifest", "redirect", "size", "checksum", "archive", "signature", "disk", "failed") or done. Absent: none. */
   download?: { state: "running" | "failed" | "done"; done: number; total: number; error: string | null } | null;
-  /** The last time EmberDeck opened the pairing page on a phone, and whether the phone opened it. */
-  opened?: { serial: string; ok: boolean } | null;
+  /** The last time EmberDeck opened the pairing page on a phone: `ok` – Android took the intent; `state` – what came of it
+   * (host: RemoteUsbOpenStates); `code` – the server's refusal code for "refused" (host: RemoteRefusalCodes), else null. */
+  opened?: { serial: string; ok: boolean; state: RemoteUsbOpenState; code?: string | null } | null;
 }
+/** "opening": asked, the server waits for the browser's request (host: RemoteController.OpenWindow, 12 s);
+ * "confirmed": the loopback listener served the page; "refused": it refused the page (`code`); "noResponse": no request
+ * came (a browser that blocks it, another app took the link, the adb rule was gone – it is set again); "failed":
+ * Android did not take the intent. */
+export type RemoteUsbOpenState = "opening" | "confirmed" | "refused" | "noResponse" | "failed";
 
 /** Host → interface events (MainWindow Emit, StatePublisher). */
 export type Events = {

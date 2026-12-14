@@ -30,9 +30,29 @@ public sealed record RemoteUsbInfo(bool Enabled, bool Listening, string? Reason,
 /// with the reason (<see cref="AdbDownloadException.Code"/>), or "done".</summary>
 public sealed record RemoteAdbDownload(string State, long Done, long Total, string? Error);
 
-/// <summary>EmberDeck opened the pairing page on the phone with this serial (<paramref name="Ok"/>) or the phone did not
-/// open it (no browser, intent refused: the assistant shows the address and the short code instead).</summary>
-public sealed record RemoteUsbOpened(string Serial, bool Ok);
+/// <summary>EmberDeck asked the phone with this serial to open the pairing page: Android took the intent
+/// (<paramref name="Ok"/>; false: no browser, intent refused) and what came of it (<paramref name="State"/>, one of
+/// <see cref="RemoteUsbOpenStates"/>; <paramref name="Code"/>: the server's refusal code from
+/// <see cref="RemoteRefusalCodes"/> for "refused", else null). Holds no address and no secret.</summary>
+public sealed record RemoteUsbOpened(string Serial, bool Ok, string State, string? Code = null);
+
+/// <summary>What became of the pairing page opened over the cable (commands.ts: RemoteUsbStatus.opened.state).</summary>
+public static class RemoteUsbOpenStates
+{
+    /// <summary>adb is asked, or Android took the intent and the server waits for the browser's request.</summary>
+    public const string Opening = "opening";
+    /// <summary>The page went out with 200 on the loopback listener: the phone's browser reached EmberDeck.</summary>
+    public const string Confirmed = "confirmed";
+    /// <summary>The server refused the page on the loopback listener (the code says why).</summary>
+    public const string Refused = "refused";
+    /// <summary>Android took the intent but no request for the page came within RemoteController.OpenWindow (a browser
+    /// that blocks it, another app took the link, the adb rule is gone).</summary>
+    public const string NoResponse = "noResponse";
+    /// <summary>Android did not take the intent (no browser, adb failed).</summary>
+    public const string Failed = "failed";
+
+    public static readonly IReadOnlyList<string> All = [Opening, Confirmed, Refused, NoResponse, Failed];
+}
 
 /// <summary>What the "Handy &amp; Tablet" settings and the device centre show (commands.ts: RemoteStatus).
 /// <paramref name="InterfaceId"/> is the adapter chosen in remote.json (null = automatically);

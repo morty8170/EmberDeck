@@ -160,6 +160,9 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-card strong { font-size: calc(18px * var(--font-scale)); font-weight: 500; }
 .remote-card p { margin: 0; color: #a4a8b2; }
 .remote-card .remote-card-hint { color: #d8dce4; font-size: calc(14px * var(--font-scale)); }
+/* A start code (remote/bootCodes.ts) to read out or look up; the card's buttons keep a touch target of 48 px. */
+.remote-card .remote-card-code { font-family: ui-monospace, Consolas, monospace; font-size: calc(14px * var(--font-scale)); user-select: text; }
+.remote-card .primary-button { min-height: 48px; }
 
 /* The audio island on a device (DeviceIsland.tsx; the panel's island in styles/nowplaying.css stays as it is): a slim
    pure black capsule like a phone's own island, centred in the strip above the cards, the cover as a small circle and

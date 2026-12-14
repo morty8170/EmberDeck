@@ -5,6 +5,7 @@ import { enFeatures } from "./en-features";
 import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
+import { enUsb } from "./en-usb";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2043,4 +2044,6 @@ export const en: Record<string, string> = {
   ...enRemote,
   // A phone's rights: the way to a refused right, PC actions, launching over Wi-Fi (R42–R44).
   ...enRights,
+  // The USB assistant's check whether the page opened over the cable reached the PC (0.29).
+  ...enUsb,
 };

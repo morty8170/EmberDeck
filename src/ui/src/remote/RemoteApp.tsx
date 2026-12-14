@@ -136,7 +136,7 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
           onForget={phone ? () => { setSheet(false); link.forget(); } : undefined} />} />
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
-      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} />}
+      {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;

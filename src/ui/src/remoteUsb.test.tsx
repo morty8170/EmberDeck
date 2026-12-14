@@ -57,7 +57,7 @@ beforeEach(() => {
     if (method === "remote.adb.choose") { current = status({ adb: "ok", source: "chosen" }); return current; }
     if (method === "remote.adb.download") { current = status({ adb: "missing", source: null, download: { state: "running", done: 0, total: 0, error: null } }); return current; }
     if (method === "remote.adb.cancel") { current = status({ adb: "missing", source: null, download: null }); return current; }
-    if (method === "remote.usb.open") { current = { ...current, usb: { ...current.usb, opened: { serial: String(a.serial), ok: true } } }; return current; }
+    if (method === "remote.usb.open") { current = { ...current, usb: { ...current.usb, opened: { serial: String(a.serial), ok: true, state: "confirmed" } } }; return current; }
     if (method === "remote.device.set") { current = { ...current, devices: current.devices.map((d) => d.id === a.id ? { ...d, ...a } as RemoteDeviceInfo : d) }; return current; }
     return undefined;
   });
@@ -209,7 +209,7 @@ describe("USB assistant", () => {
     fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
       if (method === "remote.usb.open") {
         current = { ...current, pairing: { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" },
-          usb: { ...current.usb, opened: { serial: String((args as { serial: string }).serial), ok: false } } };
+          usb: { ...current.usb, opened: { serial: String((args as { serial: string }).serial), ok: false, state: "failed" } } };
         return current;
       }
       return method === "remote.status" ? current : method === "settings.read" ? { autostartAvailable: true, autostartEnabled: false } : undefined;
@@ -222,6 +222,64 @@ describe("USB assistant", () => {
     expect(box.querySelector("svg.pairing-qr, canvas")).toBeNull();
     await click(getByRole("button", "Erneut am Handy öffnen", box));
     expect(calls("remote.usb.open")).toHaveLength(2);
+  });
+
+  it("says “geöffnet” only once the page reached the PC, else the refusal or that nothing arrived, with the next steps", async () => {
+    const pairing = { url: "http://localhost:47823/#pair=AAAAAAAAAAAAAAAAAAAAAA", code: "ABCD-EFGH-JKMN-PQRS", expires: "2026-12-13T10:02:00Z", manualExpires: "2026-12-13T10:10:00Z" };
+    const ready = { reverse: true, devices: [{ serial: "TESTSERIAL01", state: "device" as const, reversed: true }] };
+    const opened = (state: NonNullable<RemoteUsbStatus["opened"]>["state"], code: string | null = null) =>
+      status({ ...ready, opened: { serial: "TESTSERIAL01", ok: true, state, code } }, { pairing });
+    // "am start" ended with 0: the host waits for the browser's request – no "geöffnet", no button to open again yet.
+    fakeDeck.actions.run.mockImplementation(async (method: string) => {
+      if (method === "remote.usb.open") { current = opened("opening"); return current; }
+      return method === "remote.status" ? current : method === "settings.read" ? { autostartAvailable: true, autostartEnabled: false } : undefined;
+    });
+    current = status(ready, { pairing });
+    await open();
+    const box = () => step("Seite am Handy öffnen und koppeln");
+    expect(box().textContent).toContain("Die Seite ist am Handy aufgerufen. Warte, bis sie den PC erreicht …");
+    expect(box().textContent).not.toContain("Am Handy geöffnet.");
+    expect(queryByRole("button", "Erneut am Handy öffnen")).toBeNull();
+
+    // The server refused the page: the code, one sentence why, and the address to type with the short code on request.
+    await hostSends(opened("refused", "fetch-site"));
+    const alert = box().querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toContain("EmberDeck hat die Seite am Handy abgewiesen (Grund: fetch-site).");
+    expect(alert.textContent).toContain("Der Browser hat die Seite als Aufruf aus einer anderen App gemeldet.");
+    expect(alert.querySelector(".device-pair-address")).toBeNull();
+    await click(getByRole("button", "Adresse zum Abtippen anzeigen", alert));
+    // Large and readable, the phone's own localhost without the one-time secret, and the short code (not the QR).
+    expect(box().querySelector(".device-pair-address")?.textContent).toBe("http://localhost:47823");
+    expect(box().textContent).not.toContain("#pair=");
+    expect(box().querySelector(".device-pair-code")?.textContent).toBe("ABCD-EFGH-JKMN-PQRS");
+    expect(box().querySelector("svg.pairing-qr, canvas")).toBeNull();
+    expect(queryByRole("button", "Adresse zum Abtippen anzeigen")).toBeNull();
+    // An unknown code still gets a way.
+    await hostSends(opened("refused", "something-new"));
+    expect(box().textContent).toContain("Tippe die Adresse von Hand ein und kopple mit dem kurzen Code.");
+
+    // Nothing arrived within the window: said plainly, with both next steps as buttons (touch size from the button classes).
+    await hostSends(opened("noResponse"));
+    expect(box().textContent).toContain("Vom Handy ist nichts am PC angekommen.");
+    expect(box().textContent).toContain("EmberDeck prüft die USB-Weiterleitung neu.");
+    const again = getByRole("button", "Erneut am Handy öffnen", box());
+    expect(again.className).toContain("secondary-button");
+    // Opening again forgets the shown address until it is asked for again.
+    await click(again);
+    expect(calls("remote.usb.open")).toHaveLength(2);
+    await hostSends(opened("noResponse"));
+    expect(box().querySelector(".device-pair-address")).toBeNull();
+    expect(getByRole("button", "Adresse zum Abtippen anzeigen", box()).className).toContain("secondary-button");
+
+    // The page reached the PC: now it is "geöffnet".
+    await hostSends(opened("confirmed"));
+    expect(box().textContent).toContain("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.");
+    expect(box().querySelector('[role="alert"]')).toBeNull();
+
+    // A window that has ended: the way to a new short code.
+    await hostSends({ ...opened("noResponse"), pairing: null });
+    await click(getByRole("button", "Adresse zum Abtippen anzeigen", box()));
+    expect(box().textContent).toContain("Für einen neuen kurzen Code „Erneut am Handy öffnen“ wählen.");
   });
 
   it("names a phone that is not found after 20 s, with the vendors' driver pages as links only", async () => {

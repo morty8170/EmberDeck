@@ -3,7 +3,7 @@ using System.Net.Sockets;
 
 namespace EmberDeck.Services.Remote;
 
-/// <summary>Pure checks for the remote display server: which addresses may be bound, which Host/Origin values are accepted, response headers.</summary>
+/// <summary>Pure checks for the remote display server: which addresses may be bound, which Host/Origin/Sec-Fetch values are accepted, response headers.</summary>
 public static class RemoteSecurity
 {
     /// <summary>Only private LAN addresses (10/8, 172.16/12, 192.168/16, fc00::/7). Never wildcard, loopback, CGNAT, link-local or public.</summary>
@@ -36,6 +36,28 @@ public static class RemoteSecurity
 
     /// <summary>Sec-Fetch-Site: same-origin, or none (user-initiated navigation such as typing the address or opening a bookmark).</summary>
     public static bool IsSameOriginFetch(string? secFetchSite) => secFetchSite is "same-origin" or "none";
+
+    /// <summary>The four values of Sec-Fetch-Site browsers send (exact spelling).</summary>
+    public static bool IsKnownFetchSite(string? secFetchSite) => secFetchSite is "same-origin" or "same-site" or "cross-site" or "none";
+
+    /// <summary>A real top-level navigation to the page: GET or HEAD, the raw request target exactly "/" (no query), exactly
+    /// one <c>Sec-Fetch-Mode: navigate</c> and exactly one <c>Sec-Fetch-Dest: document</c>.</summary>
+    public static bool IsDocumentNavigation(IReadOnlyList<string?> mode, IReadOnlyList<string?> dest, string method, string rawTarget) =>
+        method is "GET" or "HEAD" && rawTarget == "/" && mode.Count == 1 && mode[0] == "navigate" && dest.Count == 1 && dest[0] == "document";
+
+    /// <summary>The Sec-Fetch-Site check of every request (THREAT_MODEL T21): none sent passes (WLAN-HTTP, older
+    /// browsers); exactly one <c>same-origin</c> or <c>none</c> passes; any other known value (<c>same-site</c>,
+    /// <c>cross-site</c>) passes only for a real top-level navigation to "/" (<see cref="IsDocumentNavigation"/>) – Android
+    /// browsers report the page EmberDeck opens with <c>adb shell am start</c> or a camera QR code as cross-site. Twice
+    /// sent, an unknown value, and every subresource, picture, WebSocket or /api/* request from another site fail. The
+    /// Origin check, the WebSocket's and /api/*'s own stricter checks come on top.</summary>
+    public static bool IsAllowedFetch(IReadOnlyList<string?> site, IReadOnlyList<string?> mode, IReadOnlyList<string?> dest, string method, string rawTarget)
+    {
+        if (site.Count == 0) return true;
+        if (site.Count > 1) return false;
+        if (IsSameOriginFetch(site[0])) return true;
+        return IsKnownFetchSite(site[0]) && IsDocumentNavigation(mode, dest, method, rawTarget);
+    }
 
     /// <summary>Security headers for every response of the remote server.</summary>
     public static IReadOnlyDictionary<string, string> Headers(string host) => new Dictionary<string, string>

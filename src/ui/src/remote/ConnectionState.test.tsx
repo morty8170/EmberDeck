@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "../test/dom";
 import { ASLEEP_AFTER_MS, ConnectionState, NEW_ADDRESS_AFTER_MS, NEW_ADDRESS_ATTEMPTS, RELOAD_SECONDS } from "./ConnectionState";
 import type { LinkState, RemoteLink } from "./remoteLink";
+import { INIT_TIMEOUT_MS } from "./bootCodes";
 import { RELOAD_KEY } from "./reloadGuard";
 import { RemoteLinkContext } from "./useLink";
 
@@ -111,5 +112,33 @@ describe("connection state on a phone", () => {
     for (let i = 0; i < RELOAD_SECONDS; i++) await later(1000);
     expect(held).not.toHaveBeenCalled();
     expect(overlayText()).toContain("Bitte noch einmal von Hand neu laden.");
+  });
+
+  it("says PC antwortet nicht with the code and Neu verbinden when the link is open but the PC's first data does not come", async () => {
+    const reload = vi.fn();
+    const cover = vi.fn();
+    const view = (ready: boolean) => <RemoteLinkContext.Provider value={linkWith({ state: "open" })}>
+      <ConnectionState reload={reload} ready={ready} onCover={cover} /></RemoteLinkContext.Provider>;
+    await render(view(false));
+    await later(INIT_TIMEOUT_MS - 100);
+    expect(overlayText()).toBeNull();
+    await later(200);
+    expect(overlayText()).toContain("PC antwortet nicht");
+    expect(overlayText()).toContain("EmberDeck am PC schickt keine Daten");
+    expect(overlayText()).toContain("Code: E-INIT-TIMEOUT");
+    expect(cover).toHaveBeenLastCalledWith(true);
+    const button = [...document.querySelectorAll(".remote-overlay button")].find((b) => b.textContent === "Neu verbinden") as HTMLButtonElement;
+    button.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The data arrives after all: the card goes.
+    await render(view(true));
+    expect(overlayText()).toBeNull();
+    expect(cover).toHaveBeenLastCalledWith(false);
+  });
+
+  it("never says PC antwortet nicht once the data is there", async () => {
+    await render(<RemoteLinkContext.Provider value={linkWith({ state: "open" })}><ConnectionState ready /></RemoteLinkContext.Provider>);
+    await later(INIT_TIMEOUT_MS * 3);
+    expect(overlayText()).toBeNull();
   });
 });
