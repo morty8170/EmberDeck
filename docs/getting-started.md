@@ -96,9 +96,10 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 5. **Design**: theme, light or dark, spacing, animations and text size (and **Orientation** when there is only one
    screen, so no display step). Changes are visible immediately. **Animations** start at **Off** (**Aus**, reduced
    motion is on by default); **Calm**, **Gentle** or **Lively** bring particles and motion.
-6. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
-   Everything here is optional and can be done later. Home Assistant and Discord each have a folded step-by-step
-   guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see
+6. **Connections**: weather, Home Assistant, Discord and the status of AI tools, sensors and games.
+   Everything here is optional and can be done later. The weather starts off: switch on **Show weather** and then
+   search for your place (the card says when it still waits for one). Home Assistant and Discord each have a folded
+   step-by-step guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see
    [integrations](integrations.md).
 
    <p align="center"><img src="media/setup-connections.webp" width="80%" alt="Setup step Connections with the Home Assistant card and the opened step-by-step guide for Discord"></p>
@@ -112,7 +113,9 @@ default dashboard. You can run the setup again at any time from **Settings → H
 current dashboard is saved as a profile first.
 
 After the setup, EmberDeck offers a short **tour** of the real interface. You can pause it and continue later in
-**Help & info**.
+**Help & info**. With **Phone & tablet** alone, the tour explains the device centre instead (see
+[Phone and tablet display](phone-and-tablet.md#first-start)); with **Both**, it adds the device centre after the
+panel's tour.
 
 ## 4. Find your way around
 

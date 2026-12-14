@@ -5,14 +5,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, MonitorSmartphone, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
 import { useDeckActions, useDeckStatus, useProfile, useSnapshotOf } from "../DeckContext";
-import { DiscordApplicationFields, Toggle, WeatherLocation } from "../dialogs";
+import { ChoiceChips, DiscordApplicationFields, PlaceSearch, Toggle } from "../dialogs";
 import { useDemand } from "../featureHooks";
 import { IntegrationGuide } from "../IntegrationGuide";
 import { applyScheme, applyStyle } from "../themes";
 import { resolveDecor, themePacks } from "../themePacks";
 import { brandCells } from "../Splash";
 import type { RemoteDeviceInfo } from "../commands";
-import type { Interest, Monitor as MonitorInfo, Profile, SetupStep, Usage } from "../types";
+import type { Interest, Monitor as MonitorInfo, Place, Profile, SetupStep, Usage } from "../types";
+import { placeChosen } from "../profile";
 import { LivePreview, PresetSketch, usePresetPages } from "./PresetPreview";
 import { capabilitiesFrom, capabilityKeys, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
 import { nextStep, previousStep, setupSteps, setupUsage, stepsFor, type SetupPath } from "./state";
@@ -439,11 +440,48 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
     : fps.needsPermission ? [false, t("Für FPS braucht Windows einmalig deine Freigabe; sie gilt ab der nächsten Anmeldung.")] : [false, fps.status];
   if (wants("gaming")) cards.push(<StatusCard key="games" icon={Gamepad2} title={t("Spiele")} lines={[[!!games, games === null ? t("Bibliothek wird gelesen …") : games ? t("{games} Spiele gefunden.", { games: games }) : t("Keine Spielebibliothek gefunden (Steam, Epic, GOG, Xbox …).")], fpsLine]}
     action={fps?.needsPermission ? <button className="secondary-button" onClick={fpsPermit.ask}>{t("FPS freischalten")}</button> : undefined} />);
-  return <div className="integration-grid">
-    <div className="integration-card wide"><WeatherLocation coordinatesAfterPlace /></div>
-    {cards}
-    {fpsPermit.dialog}
+  // One grid of the same cards (setup.css): the weather across the top, the others in rows of two of one height, and a
+  // card left alone in the last row across the full width.
+  return <div className="integration-step">
+    <div className="integration-grid connections-grid">
+      <WeatherCard />
+      {cards}
+    </div>
     {!cards.length && <p className="setup-note">{t("Für deine Auswahl ist keine weitere Verbindung nötig. Home Assistant, Discord und mehr kannst du jederzeit unter Einstellungen ergänzen, dort jeweils mit Schritt-für-Schritt-Anleitung.")}</p>}
+    {fpsPermit.dialog}
+  </div>;
+}
+
+/** The weather with its own switch first and the place after it (Nutzertest 1: it could not be switched on here and went on
+ * by itself once a place was typed). The profile keeps the weather off until a place is chosen (profile.ts, migration 2:
+ * no weather at 0° N, 0° E); switched on without one, the card says that it waits for a place. Switched off, the place
+ * stays for later. */
+function WeatherCard() {
+  const { update } = useDeckActions();
+  const weather = useProfile().settings.weather;
+  const [wanted, setWanted] = useState(weather.enabled);
+  const on = wanted || weather.enabled;
+  const toggle = (next: boolean) => {
+    setWanted(next);
+    update((p) => { p.settings.weather.enabled = next && placeChosen(p.settings.weather); });
+  };
+  const choose = (place: Place) => update((p) => {
+    p.settings.weather = { ...p.settings.weather, enabled: true, name: place.name, latitude: place.latitude, longitude: place.longitude };
+  });
+  const state = !on ? t("Aus. Eingeschaltet wählst du einen Ort; das Wetter kommt dann von Open-Meteo.")
+    : weather.enabled ? t("An: Wetter für {name}.", { name: t(weather.name) })
+    : t("Noch ohne Ort: Wähle einen Ort, sonst bleibt das Wetter aus.");
+  return <div className="integration-card wide weather-card">
+    <h3><CloudSun size={20} />{t("Wetter")}</h3>
+    <Toggle label={t("Wetter anzeigen")} detail={state} checked={on} onChange={toggle} />
+    {on && <>
+      <div className="weather-fields">
+        <div className="weather-place"><PlaceSearch initial={placeChosen(weather) ? weather.name : ""} onChoose={choose} /></div>
+        <ChoiceChips label={t("Einheit")} value={weather.unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
+          onChange={(unit) => update((p) => { p.settings.weather.unit = unit; })} />
+      </div>
+      <p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
+    </>}
   </div>;
 }
 

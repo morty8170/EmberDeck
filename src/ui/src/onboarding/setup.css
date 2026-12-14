@@ -148,8 +148,29 @@
 .integration-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 20px; background: #ffffff09; border: 1px solid #ffffff18; }
 .integration-card.wide { grid-column: 1 / -1; }
 .integration-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: calc(16px * var(--font-scale)); }
-.integration-card section h3 { margin-bottom: 4px; }
 .integration-card p { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: calc(14px * var(--font-scale)); color: #cfc6cc; line-height: 1.4; }
+/* Connections: one grid of the same cards. The weather spans the top; below it two columns once the step is wide enough
+   (its own width, so a 7" panel at 800 × 480 gets two as well), the cards of a row share its height with their actions at
+   the bottom, and a card left alone in the last row takes the full width instead of leaving half a row empty. */
+.integration-step { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
+.connections-grid { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+@container (min-width: 500px) { .connections-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.connections-grid > .integration-card.wide, .connections-grid > .integration-card:last-child:nth-child(even) { grid-column: 1 / -1; }
+.connections-grid > .integration-card > .secondary-button:last-child { margin-top: auto; }
+/* Fields keep their own height in a card that a taller neighbour stretches (an opened guide): the spare room stays at
+   the bottom instead of opening gaps between the fields (.field grows in flex rows elsewhere). */
+.connections-grid .integration-card .field { flex: none; }
+/* The weather card: its switch, then the place and the unit side by side where there is room. */
+.weather-card .toggle-row { min-height: 56px; padding: 2px 0; }
+.weather-card .toggle-row small { color: #bdb4ba; }
+.weather-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: start; }
+@container (max-width: 499px) { .weather-fields { grid-template-columns: minmax(0, 1fr); } }
+.weather-fields .field { margin-bottom: 8px; }
+.weather-fields .choice-chips { grid-template-columns: repeat(2, minmax(104px, auto)); }
+.weather-place { min-width: 0; }
+.weather-card .place-results { margin: 0 0 8px; }
+.weather-card .place-results:empty { display: none; }
+.weather-card p.muted { font-size: calc(12.5px * var(--font-scale)); color: #a99fa6; }
 .integration-card p.ok svg { color: #7bd88f; flex: none; margin-top: 2px; }
 .integration-card .dot { flex: none; width: 8px; height: 8px; margin: 6px 4px 0; border-radius: 50%; background: #8c838a; }
 

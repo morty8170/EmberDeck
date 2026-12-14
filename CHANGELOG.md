@@ -46,6 +46,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   preview; text size, orientation, automatic views, start page, dimming at night, a screensaver, pixel shift, rights
   and data areas. **Preview without a device** shows typical phones and tablets before one is paired. Everything is
   stored on the PC.
+- **A tour that fits the usage:** after the setup with **Phone & tablet**, the short tour explains the device centre
+  (pairing, the live preview in its frame, customising and hiding widgets, rights and data areas, **Settings → Phone &
+  tablet**) instead of the panel's menu bar and pages, which that window does not show; with **Both** it follows the
+  panel's tour; for **Second screen** it stays as it was. **Help & info** lists the chapter **Phone & tablet**
+  (*Handy & Tablet*) and, with **Phone & tablet** alone, no chapters about the panel's menu bar.
 - **Android over USB (optional, off by default):** **Settings → Phone & tablet → Over USB (Android)** (*Per USB
   (Android)*) connects an Android phone or tablet through a USB cable (`adb reverse` to `localhost`) instead of the
   Wi-Fi; over the cable the page keeps the screen awake by itself. Switching on **Allow the USB connection**
@@ -77,6 +82,11 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Changed
 
+- **Setup, step Connections:** the weather has its own switch **Show weather** (*Wetter anzeigen*); the place search
+  and the unit appear once it is on. Typing a place no longer switches the weather on by itself, and the card says
+  whether the weather is off, on for a place, or still waiting for one. The cards of the step share one grid: rows of
+  the same height, and a card left alone in the last row takes the full width. Coordinates stay in **Settings →
+  Weather**.
 - The settings area **Windows & monitor** is now **Display & devices** (*Anzeige & Geräte*) and has the choice
   **Show EmberDeck on** (*EmberDeck zeigen auf*): second screen, phone and tablet, or both. The new area **Phone &
   tablet** (*Handy & Tablet*) manages the server and paired devices; the menu of the notification area icon has

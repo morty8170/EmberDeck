@@ -11,7 +11,7 @@ interface Rect { x: number; y: number; w: number; h: number }
 
 const PAD = 8;
 /** Targets name controls by their German accessible name; in English the name is the translated one. */
-const localSelector = (selector: string) =>
+export const localSelector = (selector: string) =>
   selector.replace(/\[aria-label(\$|\^|\*)?="([^"]+)"\]/g, (_all, op: string | undefined, label: string) => `[aria-label${op ?? ""}="${t(label).replace(/["\\]/g, "\\$&")}"]`);
 function findTarget(selector?: string): HTMLElement | null {
   if (!selector) return null;
@@ -88,7 +88,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
   useLayoutEffect(() => {
     let frame = 0, last = "", scrolledTo: HTMLElement | null = null;
     const tick = () => {
-      const el = findTarget(step?.target);
+      const el = findTarget(step?.target) ?? findTarget(step?.fallback);
       // A target inside a scrolling list (e.g. "Hilfe & Info" at the end of the settings list) is brought into view.
       // Again whenever the element changes: a view that re-renders (settings overview → section list) replaces it.
       if (el && el !== scrolledTo) { scrolledTo = el; el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
@@ -100,7 +100,7 @@ export function Tour({ run, onAction, onMove, onPause, onEnd }: {
     };
     tick();
     return () => window.clearTimeout(frame);
-  }, [step?.target]);
+  }, [step?.target, step?.fallback]);
 
   const go = useCallback((delta: 1 | -1) => {
     let c = run.chapter, s = run.step + delta;

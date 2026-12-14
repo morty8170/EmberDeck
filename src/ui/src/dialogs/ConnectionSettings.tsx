@@ -89,12 +89,35 @@ export function DiscordApplicationFields({ status, onStatus }: { status?: Integr
     </div>
   </>;
 }
-/** `coordinatesAfterPlace` (setup): the coordinate fields only appear once a place is chosen; the settings keep them. */
-export function WeatherLocation({ coordinatesAfterPlace = false }: { coordinatesAfterPlace?: boolean } = {}) {
-  const { update, run } = useDeckActions();
+/** The weather place in the settings: the switch, the search, the unit and the coordinates. The first-run setup has its own
+ * card with the switch first (onboarding/Setup.tsx) and shares the search. */
+export function WeatherLocation() {
+  const { update } = useDeckActions();
   const profile = useProfile();
   const weather = profile.settings.weather;
-  const [query, setQuery] = useState(weather.name === "Mein Standort" ? "" : weather.name);
+  function choose(place: Place) {
+    update(p => { p.settings.weather = {...p.settings.weather, enabled:true, name:place.name, latitude:place.latitude, longitude:place.longitude}; });
+  }
+  return <section>
+    <h3>{t("Dein Wetter")}</h3>
+    {/* Without a place the coordinates are 0/0 (a point in the Atlantic): the switch only works once one is chosen. */}
+    <Toggle label={t("Wetter abrufen")} checked={weather.enabled && placeChosen(weather)} disabled={!weather.enabled && !placeChosen(weather)}
+      detail={placeChosen(weather) ? undefined : t("Erst einen Ort suchen oder Koordinaten eintragen.")}
+      onChange={enabled => update(p => {p.settings.weather.enabled = enabled && placeChosen(p.settings.weather);})}/>
+    <PlaceSearch initial={weather.name === "Mein Standort" ? "" : weather.name} onChoose={choose} />
+    <ChoiceChips label={t("Einheit")} value={weather.unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
+      onChange={(unit) => update(p => {p.settings.weather.unit = unit;})} />
+    <details><summary>{t("Koordinaten")}</summary><div className="form-row">
+      {(["latitude","longitude"] as const).map(key => <label className="field" key={key}>{key === "latitude" ? t("Breitengrad") : t("Längengrad")}
+        <input type="number" step=".0001" value={weather[key]} onChange={e => update(p => {p.settings.weather[key] = Number(e.target.value);})}/></label>)}
+    </div></details><p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
+  </section>;
+}
+/** The place search: a field with suggestions from Open-Meteo (through the host, only after a short pause in typing),
+ * chosen with a tap or the arrow keys and Enter. `onChoose` takes the place; what it switches on is up to the caller. */
+export function PlaceSearch({ initial, onChoose }: { initial: string; onChoose: (place: Place) => void }) {
+  const { run } = useDeckActions();
+  const [query, setQuery] = useState(initial);
   const [places, setPlaces] = useState<Place[]>([]);
   const [search, setSearch] = useState(false);
   const [status, setStatus] = useState("");
@@ -113,14 +136,9 @@ export function WeatherLocation({ coordinatesAfterPlace = false }: { coordinates
   },[query,search,run]);
   function choose(place: Place) {
     setQuery(place.name); setSearch(false); setPlaces([]); setStatus("");
-    update(p => { p.settings.weather = {...weather, enabled:true, name:place.name, latitude:place.latitude, longitude:place.longitude}; });
+    onChoose(place);
   }
-  return <section>
-    <h3>{t("Dein Wetter")}</h3>
-    {/* Without a place the coordinates are 0/0 (a point in the Atlantic): the switch only works once one is chosen. */}
-    <Toggle label={t("Wetter abrufen")} checked={weather.enabled && placeChosen(weather)} disabled={!weather.enabled && !placeChosen(weather)}
-      detail={placeChosen(weather) ? undefined : coordinatesAfterPlace ? t("Erst einen Ort suchen.") : t("Erst einen Ort suchen oder Koordinaten eintragen.")}
-      onChange={enabled => update(p => {p.settings.weather.enabled = enabled && placeChosen(p.settings.weather);})}/>
+  return <>
     <label className="field">{t("Ortsname")}<input role="combobox" aria-autocomplete="list" aria-expanded={places.length > 0} aria-controls="weather-places"
         aria-activedescendant={active >= 0 ? "place-"+places[active]?.id : undefined} value={query} autoComplete="off"
         placeholder={t("Ort oder Postleitzahl eingeben")} onChange={e => {setQuery(e.target.value); setSearch(true);}}
@@ -137,11 +155,5 @@ export function WeatherLocation({ coordinatesAfterPlace = false }: { coordinates
         <strong>{place.name}</strong><span>{[place.admin1,place.country].filter(Boolean).join(" · ")}</span>
       </button>)}
     </div>
-    <ChoiceChips label={t("Einheit")} value={weather.unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
-      onChange={(unit) => update(p => {p.settings.weather.unit = unit;})} />
-    {(!coordinatesAfterPlace || placeChosen(weather)) && <details><summary>{t("Koordinaten")}</summary><div className="form-row">
-      {(["latitude","longitude"] as const).map(key => <label className="field" key={key}>{key === "latitude" ? t("Breitengrad") : t("Längengrad")}
-        <input type="number" step=".0001" value={weather[key]} onChange={e => update(p => {p.settings.weather[key] = Number(e.target.value);})}/></label>)}
-    </div></details>}<p className="muted">{t("Ortsuche und Wetter von Open-Meteo (open-meteo.com). Wetterdaten: Open-Meteo · CC BY 4.0.")}</p>
-  </section>;
+  </>;
 }

@@ -1,7 +1,7 @@
 // The tour and the setup re-run as values (shell/tourRuns.ts): which run starts and where it continues, what is saved
 // afterwards, that the what's-new tour leaves the regular progress alone, and the backup before the setup runs again.
 import { describe, expect, it } from "vitest";
-import { chapterById, chaptersFor, firstTour } from "../onboarding/tourChapters";
+import { chapterById, chaptersFor, firstTourFor } from "../onboarding/tourChapters";
 import { defaultProfile } from "../profile";
 import { emptySnapshot } from "../snapshotStore";
 import { isNewsRun, setupBackup, tourRunFor, withTourProgress } from "./tourRuns";
@@ -19,7 +19,15 @@ describe("tourRunFor", () => {
     expect([run?.chapter, run?.step]).toEqual([0, 0]);
   });
 
+  it("runs all chapters that fit the usage: with Handy & Tablet alone the device centre's, none of the panel's grid", () => {
+    const run = tourRunFor(defaultProfile(), emptySnapshot, undefined, "devices");
+    expect(run?.chapters.map((c) => c.id)).toEqual(chaptersFor(defaultProfile(), emptySnapshot, { usage: "devices" }).map((c) => c.id));
+    expect(run?.chapters[0].id).toBe("devices");
+    expect(run?.chapters.map((c) => c.id)).not.toContain("basics");
+  });
+
   it("continues a paused chapter among the given ones, never past its last step", () => {
+    const firstTour = firstTourFor("panel");
     const steps = chapterById("edit")!.steps.length;
     expect(tourRunFor(withResume("edit", 1), emptySnapshot, firstTour)).toMatchObject({ chapter: 1, step: 1 });
     expect(tourRunFor(withResume("edit", 99), emptySnapshot, firstTour)).toMatchObject({ chapter: 1, step: steps - 1 });

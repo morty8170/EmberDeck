@@ -1995,7 +1995,6 @@ export const en: Record<string, string> = {
   "Dieses Profil wurde mit der neueren Version {version} gespeichert. Einstellungen, die diese Version nicht kennt, können verloren gehen.": "This profile was saved by the newer version {version}. Settings this version does not know may be lost.",
   "Standardlayout wiederherstellen? Alle Seiten und Widgets samt ihren Inhalten (etwa Notizen) werden ersetzt; der jetzige Stand wird vorher als Profil gesichert. Shortcuts und Verbindungseinstellungen bleiben erhalten.": "Restore the default layout? All pages and widgets, including their content (such as notes), are replaced; the current state is kept as a profile first. Shortcuts and connection settings stay.",
   "Erst einen Ort suchen oder Koordinaten eintragen.": "Search for a place or enter coordinates first.",
-  "Erst einen Ort suchen.": "Search for a place first.",
   "{combo} tippt auf diesem Tastaturlayout „{character}“. Solange das Kürzel aktiv ist, lässt sich das Zeichen nicht mehr eingeben.": "{combo} types “{character}” on this keyboard layout. While the hotkey is active, that character cannot be typed.",
   "tippt auf diesem Layout „{character}“": "types “{character}” on this layout",
   "Ping-Ziel": "Ping target",

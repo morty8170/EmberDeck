@@ -30,6 +30,8 @@ import { firstRunProfile } from "./state";
 import { Dialog } from "../dialogs";
 import { tabbable, topOverlay } from "../overlayStack";
 import { readStyles } from "../test/styles";
+import { cssRules } from "../test/cssRules";
+import { type } from "../test/dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -299,14 +301,91 @@ describe("other steps", () => {
     } finally { style.remove(); }
   });
 
-  it("show the coordinates only once a place is chosen", async () => {
+});
+
+describe("connections step", () => {
+  // Nutzertest 1, finding 2: the weather could not be switched on in the setup; it went on by itself once a place was
+  // typed. Now it has its own switch first, the place after it, and the card says honestly what is on.
+  const weatherSwitch = () => container.querySelector<HTMLInputElement>('input[role="switch"][aria-label="Wetter anzeigen"]')!;
+  const placeField = () => container.querySelector<HTMLInputElement>('input[role="combobox"]');
+  const weatherCard = () => weatherSwitch().closest(".integration-card")!;
+  const sampletown = { id: 1, name: "Sampletown", latitude: 50, longitude: 10, admin1: "Region", country: "Testland" };
+  const flip = async () => { await act(async () => { weatherSwitch().click(); }); await render(setup()); };
+
+  it("switches the weather on with its own switch; the place search only comes after it", async () => {
     setDeck("integrations", [panel]);
     await render(setup());
-    expect(container.textContent).not.toContain("Koordinaten");
-    expect(container.textContent).toContain("Erst einen Ort suchen.");
-    setDeck("integrations", [panel], (p) => { p.settings.weather = { ...p.settings.weather, name: "Sampletown", latitude: 50, longitude: 10 }; });
+    expect(weatherSwitch().checked).toBe(false);
+    expect(weatherSwitch().disabled).toBe(false);
+    expect(placeField()).toBeNull();
+    expect(weatherCard().textContent).toContain("Aus. Eingeschaltet wählst du einen Ort; das Wetter kommt dann von Open-Meteo.");
+    await flip();
+    expect(weatherSwitch().checked).toBe(true);
+    expect(placeField()).not.toBeNull();
+    // On, but without a place: it says so, and the profile keeps the weather off until there is one (no weather at 0/0).
+    expect(weatherCard().textContent).toContain("Noch ohne Ort: Wähle einen Ort, sonst bleibt das Wetter aus.");
+    expect(profile().settings.weather.enabled).toBe(false);
+    expect(weatherCard().textContent).toContain("Open-Meteo · CC BY 4.0");
+  });
+
+  it("takes the place chosen with the switch on, and switched off keeps the place for later", async () => {
+    setDeck("integrations", [panel]);
+    run.mockImplementation(async (method: string) => method === "weather.search" ? [sampletown] : undefined);
     await render(setup());
-    expect(container.textContent).toContain("Koordinaten");
+    await flip();
+    await type(placeField()!, "Sample");
+    await vi.waitFor(() => expect(container.querySelector('[role="option"]')).not.toBeNull(), { timeout: 2000 });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[role="option"]')!.click(); });
+    expect(profile().settings.weather).toMatchObject({ enabled: true, name: "Sampletown", latitude: 50, longitude: 10 });
+    await render(setup());
+    expect(weatherCard().textContent).toContain("An: Wetter für Sampletown.");
+    await flip();
+    expect(profile().settings.weather).toMatchObject({ enabled: false, name: "Sampletown", latitude: 50, longitude: 10 });
+    expect(placeField()).toBeNull();
+    expect(weatherCard().textContent).toContain("Aus.");
+  });
+
+  it("switches a saved place on at once, and a place typed in is never the way to switch it on", async () => {
+    setDeck("integrations", [panel], (p) => { p.settings.weather = { ...p.settings.weather, enabled: false, name: "Sampletown", latitude: 50, longitude: 10 }; });
+    await render(setup());
+    // Off: no search to type into.
+    expect(placeField()).toBeNull();
+    await flip();
+    expect(profile().settings.weather.enabled).toBe(true);
+    expect(placeField()!.value).toBe("Sampletown");
+  });
+
+  it("lays the cards out in one grid: weather across the top, two columns of equal height, no half-empty last row", async () => {
+    // The screenshot of the test: Discord and Sensoren side by side with different heights, Spiele alone in half the width.
+    setDeck("integrations", [panel], (p) => { p.settings.onboarding = { ...p.settings.onboarding, interests: ["gaming", "communication"] }; });
+    await render(setup());
+    const grid = container.querySelector(".connections-grid")!;
+    const cards = [...grid.children];
+    expect(cards.map((c) => c.querySelector(":scope > h3")?.textContent)).toEqual(["Wetter", "Discord", "Sensoren", "Spiele"]);
+    // The same card everywhere: the class, a heading with its symbol as the first thing in it.
+    for (const card of cards) {
+      expect(card.classList.contains("integration-card")).toBe(true);
+      expect(card.firstElementChild?.tagName).toBe("H3");
+      expect(card.querySelector(":scope > h3 > svg")).not.toBeNull();
+    }
+    const rules = cssRules(readFileSync(join(__dirname, "setup.css"), "utf8"));
+    const declared = (prop: string, value: string) => rules.filter((r) => r.selector.includes("connections-grid") && r.declarations.some((d) => d.prop === prop && d.value === value));
+    // Two columns where there is room (the step's own width, so it holds on 800 × 480 and 1280 × 720 alike) …
+    expect(declared("grid-template-columns", "repeat(2, minmax(0, 1fr))").some((r) => r.context.some((c) => c.startsWith("@container")))).toBe(true);
+    // … rows whose cards share the height, with the fields of a stretched card at their own height (no gaps) …
+    expect(declared("align-items", "stretch").length).toBeGreaterThan(0);
+    expect(declared("flex", "none").some((r) => r.selector.endsWith(".field"))).toBe(true);
+    // … and the weather card plus a card left alone in the last row across the full width.
+    const full = declared("grid-column", "1 / -1").map((r) => r.selector).join(",");
+    expect(cards[0].matches(full)).toBe(true);
+    expect(cards.at(-1)!.matches(full)).toBe(true);
+    expect(cards.slice(1, -1).some((c) => c.matches(full))).toBe(false);
+    // With an even number of cards below the weather, none of them spans.
+    setDeck("integrations", [panel], (p) => { p.settings.onboarding = { ...p.settings.onboarding, interests: ["gaming"] }; });
+    await render(setup());
+    const even = [...container.querySelector(".connections-grid")!.children];
+    expect(even.map((c) => c.querySelector(":scope > h3")?.textContent)).toEqual(["Wetter", "Sensoren", "Spiele"]);
+    expect(even.slice(1).some((c) => c.matches(full))).toBe(false);
   });
 });
 

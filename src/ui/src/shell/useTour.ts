@@ -14,14 +14,15 @@ import { isNewsRun, setupBackup, tourRunFor, withTourProgress } from "./tourRuns
 /** The tour and the card top right (`hint`): the tour offer after the setup, or what's new once after an update. What's
  * new is offered only when the app gets ready or the version becomes known, never over the setup, the tour or another
  * card; later profile edits do not open it again. `leave` closes dialogs and the settings and leaves the layout editor
- * (before a tour starts and when it ends). */
-export function useTour({ profile, version, ready, blocked, setupOpen, leave }: {
+ * (before a tour starts and when it ends). `usage`: the PC's (null while unknown); "all chapters that fit" follow it. */
+export function useTour({ profile, version, ready, blocked, setupOpen, leave, usage = null }: {
   profile: Profile;
   version: string;
   ready: boolean;
   blocked: boolean;
   setupOpen: boolean;
   leave: () => void;
+  usage?: Usage | null;
 }) {
   const { update, toast } = useDeckActions();
   const store = useSnapshotStore();
@@ -43,7 +44,7 @@ export function useTour({ profile, version, ready, blocked, setupOpen, leave }: 
     /** What's new as a tour (onboarding/newsTour.ts): from the version seen last up to this one; null for fix releases. */
     newsChapter: version ? newsTour(profile.settings.onboarding?.seenVersion, version) : null,
     /** The given chapters (continuing a paused one), or all that fit. */
-    startTour: (ids?: string[]) => { const run = tourRunFor(profile, store.get(), ids); if (run) begin(run); },
+    startTour: (ids?: string[]) => { const run = tourRunFor(profile, store.get(), ids, usage); if (run) begin(run); },
     startNewsTour: (chapter: TourChapter) => begin({ chapters: [chapter], chapter: 0, step: 0 }),
     /** The setup finished and asks for the tour offer. */
     offerTour: () => setHint("tour"),

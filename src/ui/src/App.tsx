@@ -21,7 +21,7 @@ import {MediaIsland} from "./NowPlaying";
 import { lazyPart } from "./lazyPart";
 import { notOnPhone } from "./notOnPhone";
 import {Tour} from "./onboarding/Tour";
-import {firstTour, type TourAction} from "./onboarding/tourChapters";
+import {firstTourFor, type TourAction} from "./onboarding/tourChapters";
 import {newsTour} from "./onboarding/newsTour";
 import {needsSetup} from "./onboarding/state";
 import {AutoUpdateCard, UpdateScreen} from "./onboarding/Updates";
@@ -261,8 +261,10 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
   const openSettings = useCallback((tab: string) => { setSettingsTab(tab); setPanel("settings"); }, []);
   const closeSettings = () => { setPanel(null); setSettingsTab(""); };
   /* ---------- first run, tour, what's new, updates ---------- */
-  // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts).
-  const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); } });
+  // The tour and its offer, what's new, and the setup run again from the help (shell/useTour.ts). Its chapters follow the
+  // usage: with "devices" the window is the device centre, so the tour explains that instead of the panel's grid.
+  const tour = useTour({ profile, version, ready: ready && !device, blocked: blocked || device, setupOpen, leave: () => { closeSettings(); setEditing(false); },
+    usage: center.usage });
   const rerun = useSetupRerun(profile, closeSettings);
   // Updates and the community invitation, never over the setup, the tour, another card or edit mode (shell/useOffers.ts).
   const calm = !device && !setupOpen && !tour.tourRun && tour.hint === null && !editing;
@@ -293,6 +295,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
     setWidgetId(id);
   });
   const [guide, setGuide] = useGuideRequest();
+  const centerIsMain = center.main;
   const tourAction = useCallback((action: TourAction) => {
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
@@ -309,8 +312,10 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
     if (action === "views") setPanel("views");
     if (action === "mixer") { setEditing(false); setSettingsTab(""); setAudioFrom(null); setPanel("audio"); }
     if (action === "mode-discord" || action === "mode-media") { setPanel(null); setSettingsTab(""); setEditing(false); selectMode(action === "mode-discord" ? "discord" : "media"); }
+    // The device centre: the main view with the usage "devices" (dialogs closed over it), else its dialog.
+    if (action === "devices") { setEditing(false); setSettingsTab(""); setPanel(centerIsMain ? null : "devices"); }
     if (action === "start") setEditing(false);
-  }, [mode, selectMode, openSettings]);
+  }, [mode, selectMode, openSettings, centerIsMain]);
   // Global hotkeys, builder buttons and long presses (shell/useHotkeys.ts, actions in shell/hotkeyActions.ts).
   useHotkeys({ ready, profile, mode, selectMode, startPower });
   useAudioProfileForMode(mode);
@@ -454,7 +459,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       {!device && <>
       {/* The dialog chosen by `panel` (menu bar, widget, edge swipe); dialogs render into the app root. */}
       <PanelDialogs panel={shownPanel} onPanel={setPanel} mode={mode} page={page} onSelectMode={selectMode} onPage={goToPage}
-        settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour}
+        settingsTab={settingsTab} onSettingsTab={setSettingsTab} onStartTour={tour.startTour} usage={center.usage}
         onNewsTour={() => { const chapter = newsTour(undefined, version); if (chapter) tour.startNewsTour(chapter); }}
         onRerunSetup={() => { Setup.preload(); void rerun.start(); }}
         onEditLayout={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}
@@ -516,7 +521,7 @@ export default function App({ sheet, previewEdit }: { sheet?: (nav: DeviceNav) =
       )}
       {/* Hint cards, updates, PC actions, the tour, the setup and the recovery dialogs: the PC's, never a device's. */}
       {!device && <>
-      {tour.hint === "tour" && !tour.tourRun && <TourOfferCard onDecline={tour.declineTour} onStart={() => tour.startTour(firstTour)} />}
+      {tour.hint === "tour" && !tour.tourRun && <TourOfferCard usage={center.usage} onDecline={tour.declineTour} onStart={() => tour.startTour(firstTourFor(center.usage))} />}
       {tour.hint === "news" && !tour.tourRun && !setupOpen && <NewsCard version={version} tour={!!tour.newsChapter} onClose={tour.closeNews}
         onAll={() => { tour.closeNews(); openSettings("help"); }}
         onTour={() => { const chapter = tour.newsChapter; tour.closeNews(); if (chapter) tour.startNewsTour(chapter); }} />}

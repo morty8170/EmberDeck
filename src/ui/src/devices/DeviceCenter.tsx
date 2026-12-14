@@ -172,7 +172,8 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
     <DeviceBar devices={devices} profile={profile} choice={choice} onChoose={choose} paused={paused} note={note}
       hint={status && <CenterHints status={status} />} />
     <div className="device-center-body">
-      <div className={`device-preview${editor.editing ? " editing" : ""}`}>
+      {/* data-tour: the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts) highlights the preview and the side. */}
+      <div className={`device-preview${editor.editing ? " editing" : ""}`} data-tour="device-preview">
         {editor.editing && <DeviceEditTools editor={editor} />}
         <div ref={stage} className="device-preview-stage">
           <PreviewFrame layoutId={previewLayoutId} size={size} orientation={current.orientation} scopes={device?.scopes ?? defaultPreviewScopes}
@@ -198,7 +199,7 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
           <span className="device-preview-size" aria-hidden="true">{`${shown.width} × ${shown.height}`}</span>
         </div>
       </div>
-      <div className="device-center-side">
+      <div className="device-center-side" data-tour="device-settings">
         {device && status
           ? <DevicePanel key={device.id} device={device} status={status} take={remote.take} edit={edit} editor={editor} />
           : choice.kind === "size" && <PreviewOnlyPanel sizeId={choice.id} size={deviceSizes[choice.id]} layoutId={previewLayoutId} onLayout={setPreviewLayout} />}

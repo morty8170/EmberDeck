@@ -36,9 +36,10 @@ const scopeLabels: Record<RemoteScopeName, string> = {
 };
 const saverMinutes = [1, 5, 10, 15, 30, 60];
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `tour`: a data-tour name for the tour's chapter "Handy & Tablet" (onboarding/tourChapters.ts). */
+function Section({ title, tour, children }: { title: string; tour?: string; children: ReactNode }) {
   const id = useId();
-  return <section className="device-section" aria-labelledby={id}>
+  return <section className="device-section" aria-labelledby={id} data-tour={tour}>
     <h3 id={id}>{title}</h3>
     {children}
   </section>;
@@ -199,7 +200,7 @@ export function DevicePanel({ device, status, take, edit, editor }: {
         checked={standby.shift} onChange={(shift) => setStandby({ shift })} />
     </Section>
 
-    <Section title={t("Rechte")}>
+    <Section title={t("Rechte")} tour="device-rights">
       {/* Rights change only on a deliberate choice: arrows move without choosing and never go round. */}
       <ChoiceList<RemoteTierName> label={t("Was das Gerät darf")} value={device.tier} careful
         options={tiers.map((tier) => ({ value: tier, label: tier === "launch" ? t("Programme starten (nur per USB)") : t(tierNames[tier]), detail: t(tierDetails[tier]) }))}

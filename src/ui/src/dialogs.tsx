@@ -7,4 +7,4 @@ export { WidgetLibrary } from "./dialogs/WidgetLibrary";
 export { WidgetSettings } from "./dialogs/WidgetSettings";
 export { SettingsDialog } from "./dialogs/SettingsDialog";
 export { backgroundPreviewEvent, type BackgroundPreview } from "./dialogs/BackgroundSlider";
-export { DiscordApplicationFields, WeatherLocation } from "./dialogs/ConnectionSettings";
+export { DiscordApplicationFields, PlaceSearch, WeatherLocation } from "./dialogs/ConnectionSettings";

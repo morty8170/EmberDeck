@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original<object>()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 
 import { useProfile } from "../DeckContext";
-import { firstTour } from "../onboarding/tourChapters";
+import { firstTourFor } from "../onboarding/tourChapters";
 import { defaultProfile } from "../profile";
 import { fakeDeck } from "../test/fakeDeck";
 import { cleanup, render } from "../test/dom";
@@ -23,6 +23,7 @@ function Probe({ version = "0.25.2", ready = true, blocked = false, setupOpen = 
   return null;
 }
 const onboarding = () => fakeDeck.profile.settings.onboarding;
+const firstTour = firstTourFor("panel");
 
 beforeEach(() => {
   fakeDeck.reset({ profile: seen("0.25.1") });

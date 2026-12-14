@@ -13,14 +13,14 @@ import { mixerSelection } from "../mixer";
 import { MediaAppIcon } from "../NowPlaying";
 import { HelpPanel } from "../onboarding/HelpPanel";
 import { addBreadcrumb } from "../report/breadcrumbs";
-import { modeLabels, modes, type Mode, type Page } from "../types";
+import { modeLabels, modes, type Mode, type Page, type Usage } from "../types";
 import { MediaWidget, ShortcutsWidget } from "../widgets";
 import { HardwareDialog } from "./HardwareDialog";
 import { modeIcons, type Panel } from "./panels";
 
 export function PanelDialogs({
   panel, onPanel, mode, page, onSelectMode, onPage, settingsTab, onSettingsTab, onStartTour, onNewsTour, onRerunSetup,
-  onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest, centerPrefer = null, centerOpenCount = 0,
+  onEditLayout, onQuit, audioFrom, onAudioClosed, onRequest, centerPrefer = null, centerOpenCount = 0, usage = null,
 }: {
   panel: Panel;
   onPanel: (panel: Panel) => void;
@@ -35,6 +35,8 @@ export function PanelDialogs({
   /** Hilfe & Info: the tour (all chapters or the given ones), what's new as a tour, the setup again. */
   onStartTour: (ids?: string[]) => void;
   onNewsTour: () => void;
+  /** The PC's usage (null while unknown): the tour chapters Hilfe & Info lists follow it. */
+  usage?: Usage | null;
   onRerunSetup: () => void;
   /** "Layout anpassen" and "EmberDeck beenden" in the settings. */
   onEditLayout: () => void;
@@ -66,7 +68,7 @@ export function PanelDialogs({
     {panel === "media" && <Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={close}><MediaWidget expanded/></Dialog>}
     {panel === "settings" && (
       <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { close(); onSettingsTab(""); }}
-        help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onRerunSetup={onRerunSetup} />}
+        help={<HelpPanel onOpenTab={(tab) => onSettingsTab(tab)} onStartTour={onStartTour} onNewsTour={onNewsTour} onRerunSetup={onRerunSetup} usage={usage} />}
         actions={
           <div className="settings-actions">
             <button onClick={onEditLayout}><Pencil/>{t("Layout anpassen")}</button>

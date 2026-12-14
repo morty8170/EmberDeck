@@ -122,8 +122,10 @@ cause (address not found, connection refused, certificate not trusted, time-out,
 **What you get:** current conditions, the next hours and the coming days in the **Weather** widget and the Standby
 view. Data from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), free for non-commercial use; no account or key.
 
-**Set up:** **Settings → Weather**, search for your place and choose Celsius or Fahrenheit. Until a place is set,
-EmberDeck makes no weather requests. Only the chosen place or its coordinates are sent to Open-Meteo.
+**Set up:** **Settings → Weather**, search for your place and choose Celsius or Fahrenheit. In the first-run setup
+(step **Connections**), switch on **Show weather** (*Wetter anzeigen*) first; the place search appears after it, and
+the card says when the weather still waits for a place. Until a place is set, EmberDeck makes no weather requests.
+Only the chosen place or its coordinates are sent to Open-Meteo.
 
 When a refresh fails, the widget keeps the last weather with its time ("As of 14:05 · update failed") for up to three
 hours, then it says **Weather not reachable**. Cards too small for the source line name it as a tooltip.

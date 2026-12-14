@@ -105,6 +105,11 @@ place of the dashboard template). With **Both**, the screen step comes first, th
 (**Später einrichten**) still applies the choice from the installer and switches the server on; you pair a device
 later under **Settings → Phone & tablet**.
 
+Then EmberDeck offers a short tour. With **Phone & tablet** it explains the device centre, which is then the PC window:
+**Pair device** (**Gerät koppeln**), the live preview in its device frame, customising and hiding widgets, **Rights**
+(**Rechte**) and **Data areas** (**Datenbereiche**), and finally **Settings → Phone & tablet**. With **Both** it follows
+the panel's tour. **Settings → Help & info** lists it as the chapter **Phone & tablet** (**Handy & Tablet**).
+
 ### After an update
 
 If you already use EmberDeck on a second screen, nothing changes by itself: the usage stays and the server stays off.
