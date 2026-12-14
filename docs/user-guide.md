@@ -74,7 +74,7 @@ portrait changes and arranges the pages automatically again.
 | **Media** | Any Windows media session; optionally the weather while nothing plays (**Show weather while nothing plays**, off by default, also offered on the idle card) |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap |
-| **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
+| **Volume**, **Mute mic**, **Do not disturb** | Single tiles. **Volume** sets the volume right on the tile: tap or drag the bar, on wider tiles also **−** and **+** (5 % steps); a change unmutes a muted output, and the tile's name opens the mixer. **Mute mic** also mutes the microphone Windows uses for calls (communications device) when it is a different one, and shows **On** only when both are muted |
 | **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down, power plan |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down; narrow tiles use a shorter name instead of breaking a word |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |

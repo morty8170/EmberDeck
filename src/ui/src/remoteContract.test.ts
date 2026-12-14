@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { previewReads, readScopes } from "./preview/previewHost";
+import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from "./preview/previewHost";
 import { remoteHaDomains } from "./remote/haDomains";
 import { commonConfig, remoteKinds, remoteLaunch, remoteSupport, remoteVariants } from "./remote/remoteSupport";
 
@@ -28,9 +28,10 @@ function hostEntries(source: string): Map<string, { tier: Tier; scopes: string[]
   return entries;
 }
 
-/** WidgetConfigKeys of RemoteFieldPolicy.cs: field → data area in camelCase (null for RemoteScopes.None). */
-function policyConfigKeys(source: string): Map<string, string | null> {
-  const start = source.indexOf("WidgetConfigKeys = new Dictionary");
+/** WidgetConfigKeys (or another `name = new Dictionary<string, RemoteScopes>` table) of RemoteFieldPolicy.cs: field →
+ * data area in camelCase (null for RemoteScopes.None). */
+function policyConfigKeys(source: string, name = "WidgetConfigKeys"): Map<string, string | null> {
+  const start = source.indexOf(`${name} = new Dictionary`);
   const end = source.indexOf("}.ToFrozenDictionary", start);
   const block = start < 0 || end < 0 ? "" : source.slice(start, end);
   const scope = (name: string) => (name === "None" ? null : name[0].toLowerCase() + name.slice(1));
@@ -75,6 +76,28 @@ describe("phone page and the host's device rules", () => {
     const multi = [...previewReads].filter((method) => host.get(method)!.scopes.length > 1);
     expect(multi.every((method) => readScopes[method] !== undefined)).toBe(true);
     expect(readScopes["ha.events"]).toEqual(["homeAssistant", "calendar"]);
+  });
+
+  it("the volume tile and the mixer change the volume with audio.set, a command of the tier “Bedienen”", () => {
+    // A device with "Nur ansehen" shows them read-only and says where to allow it (remote/deviceControl.ts), because the
+    // host refuses audio.set below Control.
+    expect(host.get("audio.set")).toEqual({ tier: "Control", scopes: ["media"] });
+    for (const kind of ["volume", "mixer"] as const) {
+      const entry = remoteSupport[kind];
+      expect(entry.support === "live" && entry.commands.includes("audio.set"), kind).toBe(true);
+    }
+  });
+
+  it("the preview cuts the live data to exactly the host's state keys, per data area", () => {
+    // Finding of the first test on an iPhone: the preview showed more than the device got. The preview's cut and the
+    // host's allowlist (SnapshotKeys) name the same keys for every data area, and the always-sent ones alike.
+    const host = policyConfigKeys(readFileSync(policyFile, "utf8"), "SnapshotKeys");
+    expect(host.size).toBeGreaterThan(20);
+    const hostKeys = (scope: string | null) => [...host].filter(([, area]) => area === scope).map(([key]) => key).sort();
+    expect([...previewAlwaysKeys].sort()).toEqual(hostKeys(null));
+    for (const [scope, keys] of Object.entries(previewScopeKeys)) expect([...keys].sort(), scope).toEqual(hostKeys(scope));
+    const areas = new Set([...host.values()].filter((area): area is string => area !== null));
+    expect([...areas].every((area) => area in previewScopeKeys)).toBe(true);
   });
 
   it("switches exactly the Home Assistant domains the host allows, and gets no power or thermostat action (ruling R40)", () => {

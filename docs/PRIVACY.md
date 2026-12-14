@@ -130,6 +130,11 @@ for connections from your own home network. It is described in [Phone and tablet
   number of their sessions. Pictures such as album covers and game art are served through addresses that only that
   session can use. **Calendar, notes, photos, notifications and the Discord voice channel are off for each device by
   default.** Videos and web wallpapers are not sent.
+- **System data area:** model names of processor, graphics card, memory and drives, the RAM in use, drive letters and
+  the kind of network connection (Wi-Fi or cable) are sent. Sensor ids keep their structure of fixed words and small
+  numbers (for example `/gpu-nvidia/0/load/0`), so the hardware card can tell processor, graphics card and memory
+  apart; a device path or drive letter in a sensor id is replaced by a random stand-in. Names you gave your drives and
+  the name of your network connection (Wi-Fi name) are never sent.
 - **What a device may do:** a new device may only look (**View only**, **Nur ansehen**). With **Control**
   (**Bedienen**), granted per device, it can control music (including Spotify and choosing the player), volume and
   mute, the audio device and the sleep timer, and operate lights, switches, input switches, fans, covers and media

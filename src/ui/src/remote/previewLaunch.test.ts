@@ -40,7 +40,9 @@ describe("launch tiles in the preview", () => {
     host.dispose();
   });
 
-  it("the page takes secure and the tier only together and only as sent", () => {
+  it("the page takes the tier as sent, and secure only together with launch", () => {
+    // Review U3, I3: the tier of every paired device reaches the page (a "Nur ansehen" preview shows volumes read-only);
+    // a secure link still counts only for launch tiles over USB.
     const page = fakeWindow(), parent = fakeWindow();
     page.parent = parent;
     const link = createPreviewLink(page as unknown as Window);
@@ -49,9 +51,9 @@ describe("launch tiles in the preview", () => {
     page.deliver({ t: "scopes", scopes: ["system"] }, parent);
     expect(link.get()).toMatchObject({ secure: null, tier: null });
     page.deliver({ t: "scopes", scopes: ["system"], secure: true, tier: "control" }, parent);
-    expect(link.get()).toMatchObject({ secure: null, tier: null });
+    expect(link.get()).toMatchObject({ secure: null, tier: "control" });
     // Only the panel parent of its own origin is heard.
     page.deliver({ t: "scopes", scopes: ["system"], secure: true, tier: "launch" }, parent, "https://evil.example");
-    expect(link.get()).toMatchObject({ secure: null, tier: null });
+    expect(link.get()).toMatchObject({ secure: null, tier: "control" });
   });
 });

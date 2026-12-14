@@ -6,7 +6,8 @@ namespace EmberDeck.Services.Remote;
 /// <summary>
 /// The cleaned picture of the state and the profile a phone or tablet gets (E11, E12, E17, E18). Built anew from
 /// <see cref="RemoteFieldPolicy"/>: only allowlisted keys, and within them only known fields of the expected kind (a
-/// new field the host adds to an object stays on the PC as well). Windows ids become <see cref="RemoteHandles"/>, picture
+/// new field the host adds to an object stays on the PC as well). Windows ids become <see cref="RemoteHandles"/> (sensor
+/// ids only in the parts that name a device, so the hardware card shows the same as in the preview), picture
 /// addresses the session's capability path, agents only status and counts, shortcuts only id, label, icon and group, and
 /// of the device layouts only the one assigned to the device. Never aliases the input (everything is copied). Pure: no
 /// WPF, no I/O.
@@ -80,13 +81,16 @@ public static partial class RemoteProjection
     private static readonly FrozenDictionary<string, Func<JsonNode, Ctx, JsonNode?>> Projectors = new Dictionary<string, Func<JsonNode, Ctx, JsonNode?>>
     {
         ["time"] = (n, _) => Scalar(n),
-        ["sensors"] = (n, c) => Each(n, s => WithId(Pick(s, "name", "group", "kind", "unit", "value"), s, "id", RemoteHandles.Sensor, c)),
+        ["sensors"] = (n, c) => Each(n, s => Pick(s, "name", "group", "kind", "unit", "value") is { } sensor
+            ? Str(s["id"]) is { } id ? With(sensor, "id", SensorId(id, c)) : sensor : null),
         ["sensorError"] = (n, _) => Text(n),
         ["sensorsAt"] = (n, _) => Scalar(n),
         ["sensorsStale"] = (n, _) => Scalar(n),
         ["cpuTemperatureIssue"] = (n, _) => Text(n),
         ["hardwareNames"] = (n, _) => Pick(n, "cpu", "memory"),
-        ["network"] = (n, _) => Pick(n, "connected", "name", "wireless", "linkMbps", "downBytes", "upBytes", "pingRouter", "pingInternet", "lossPercent"),
+        // Without "name": the connection's name (Wi-Fi network, a name given by hand) stays on the PC (ruling R46); the kind
+        // of connection (wireless) and the measurements go.
+        ["network"] = (n, _) => Pick(n, "connected", "wireless", "linkMbps", "downBytes", "upBytes", "pingRouter", "pingInternet", "lossPercent"),
         ["storage"] = (n, _) => Storage(n),
         ["batteries"] = Batteries,
         ["powerPlan"] = PowerPlan,
@@ -109,11 +113,40 @@ public static partial class RemoteProjection
     /// <summary>State keys with a projection (the test compares them with <see cref="RemoteFieldPolicy.SnapshotKeys"/>).</summary>
     internal static IEnumerable<string> ProjectedKeys => Projectors.Keys;
 
+    /// <summary>A sensor id as a device gets it, the same in the state and in a widget's sensorIds (both only with the
+    /// data area System). The hardware card recognises the processor, graphics card and memory rows by the structure of
+    /// the id, EmberDeck's own ("windows/ram/total") and LibreHardwareMonitor's ("/gpu-nvidia/0/load/0": kind of hardware,
+    /// its number, sensor type, number), so a part that is a known word (<see cref="RemoteFieldPolicy.SensorIdWords"/>) or
+    /// a number of at most three digits stays as it is; any other part (the device path in the integrated graphics' id, a
+    /// drive letter, an unknown word) becomes a handle of its own. Without that the device found no CPU, GPU or RAM row and
+    /// showed neither model names nor the RAM's use (first test on an iPhone; ruling R46).</summary>
+    private static string SensorId(string id, Ctx ctx)
+    {
+        if (id.Length > 512) return ctx.Handle(RemoteHandles.Sensor, id);
+        var parts = id.Split('/');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            // The empty part before a leading slash ("/gpu-nvidia/…").
+            if (i == 0 && parts[i].Length == 0 && parts.Length > 1) continue;
+            if (!RemoteFieldPolicy.SensorIdWords.Contains(parts[i]) && !SmallNumberPattern().IsMatch(parts[i])) parts[i] = ctx.Handle(RemoteHandles.Sensor, parts[i]);
+        }
+        return string.Join('/', parts);
+    }
+
+    private static JsonObject With(JsonObject target, string key, string value)
+    {
+        target[key] = value;
+        return target;
+    }
+
     private static JsonObject? Storage(JsonNode node)
     {
         if (node is not JsonObject o) return null;
         var storage = new JsonObject();
-        Put(storage, o, "drives", d => Each(d, drive => Pick(drive, "letter", "label", "format", "total", "free", "media", "model", "bus", "health", "temperature", "life", "read", "write", "ready")));
+        // The drive letter goes (it tells the drives apart); the label a person gave the drive does not (ruling R46): an
+        // empty label, so the device shows the drive's model or kind in its own language instead (SystemWidgets.tsx).
+        Put(storage, o, "drives", d => Each(d, drive => Pick(drive, "letter", "format", "total", "free", "media", "model", "bus", "health", "temperature", "life", "read", "write", "ready") is { } kept
+            ? With(kept, "label", "") : null));
         Put(storage, o, "at", Scalar);
         Put(storage, o, "error", Text);
         return storage;
@@ -314,7 +347,7 @@ public static partial class RemoteProjection
     /// other one only as a plain value or a list of plain values; anything else is left out.</summary>
     private static JsonNode? ConfigField(string key, JsonNode value, Ctx ctx) => key switch
     {
-        "sensorIds" => Ids(value, RemoteHandles.Sensor, ctx),
+        "sensorIds" => Strings(value, item => Str(item) is { } id ? SensorId(id, ctx) : null),
         "batteryDevices" => Ids(value, RemoteHandles.Battery, ctx),
         "powerPlans" => Ids(value, RemoteHandles.PowerPlan, ctx),
         // feeds.read takes the addresses from the saved profile: a feed's address (perhaps with a token) stays here.
@@ -636,4 +669,8 @@ public static partial class RemoteProjection
 
     [GeneratedRegex(@"^[a-z_]+\.[a-z0-9_]+$")]
     private static partial Regex EntityPattern();
+
+    // A number in a sensor id (hardware or sensor index): at most three digits, no line break at the end (\z, not $).
+    [GeneratedRegex(@"^[0-9]{1,3}\z")]
+    private static partial Regex SmallNumberPattern();
 }

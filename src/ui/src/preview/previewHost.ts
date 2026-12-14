@@ -13,7 +13,7 @@
 // device centre checks them against the layout (onEdit); a refused arrangement sends the profile again, so the page's
 // grid goes back to what is saved.
 import type { AppInfo } from "../DeckContext";
-import type { Command, InitResult } from "../commands";
+import type { Command, InitResult, RemoteTierName } from "../commands";
 import { msg } from "../i18n";
 import { parseEditEvent, type PreviewEditEvent, type PreviewEditState } from "../remote/previewEdit";
 import type { Insets } from "../shell/useSwipes";
@@ -29,10 +29,14 @@ export type PreviewScope = "system" | "media" | "weather" | "games" | "homeAssis
 /** What a newly paired device sees (RemoteScopes.Default). */
 export const defaultPreviewScopes: readonly PreviewScope[] = ["system", "media", "weather", "games", "homeAssistant", "agents"];
 
-/** The state's keys per data area. Everything else stays on the PC (window titles and idle time, security, updates,
- * monitors, the OLED cover, the panel's device name, Home Assistant's check lines); only the clock is always there. */
-const scopeKeys: Record<PreviewScope, readonly (keyof Snapshot)[]> = {
-  system: ["sensors", "sensorError", "sensorsAt", "sensorsStale", "cpuTemperatureIssue", "hardwareNames", "network", "resources", "storage", "batteries", "powerPlan"],
+/** The state's keys per data area, exactly the host's for a device (RemoteFieldPolicy.SnapshotKeys; remoteContract.test.ts
+ * compares both). Everything else stays on the PC (window titles and idle time, security, updates, monitors, the OLED
+ * cover, the panel's device name, Home Assistant's check lines, EmberDeck's own resources); only the clock is always
+ * there. Within the keys the preview passes the panel's values, except drive labels and the connection name (below):
+ * the sensor ids keep the structure the device gets too (RemoteProjection.SensorId), so the hardware card shows the same
+ * (hardwareProjection.test.tsx). Other values (agent sessions, Home Assistant entities …) are the panel's (BUGS.md). */
+export const previewScopeKeys: Readonly<Record<PreviewScope, readonly (keyof Snapshot)[]>> = {
+  system: ["sensors", "sensorError", "sensorsAt", "sensorsStale", "cpuTemperatureIssue", "hardwareNames", "network", "storage", "batteries", "powerPlan"],
   media: ["media", "mediaError", "mediaLast", "audio", "audioError", "sleepTimer"],
   games: ["game", "fps"],
   homeAssistant: ["haStatus", "haControls"],
@@ -40,7 +44,7 @@ const scopeKeys: Record<PreviewScope, readonly (keyof Snapshot)[]> = {
   discordVoice: ["discord", "discordSpeaking"],
   weather: [], calendar: [], notes: [], photos: [], notifications: [],
 };
-const alwaysKeys: readonly (keyof Snapshot)[] = ["time"];
+export const previewAlwaysKeys: readonly (keyof Snapshot)[] = ["time"];
 
 /** Commands a device that may only look gets (the "View" tier of RemoteCommands.cs, remoteContract.test.ts compares
  * both); the panel forwards them to the host. Not "feeds.images": the preview's news pictures come from the panel's own
@@ -60,12 +64,27 @@ export const readScopes: Readonly<Partial<Record<string, readonly PreviewScope[]
 const leaseCommands: ReadonlySet<string> = new Set<Command>(["demand.set", "audio.spectrum", "network.ping", "ha.watch"]);
 const HOLDER = "preview";
 
+/** Values the host's projection changes within the keys in a way a card shows (ruling R46): the device gets no drive
+ * label (it shows the model or kind) and no connection name. The same input gives the same object, so the preview still
+ * sends only what changed. */
+const reduced = new WeakMap<object, unknown>();
+const deviceValue: Partial<Record<keyof Snapshot, (value: Record<string, unknown>) => unknown>> = {
+  storage: (storage) => Array.isArray(storage.drives) ? { ...storage, drives: storage.drives.map((drive) => ({ ...(drive as object), label: "" })) } : storage,
+  network: (network) => Object.fromEntries(Object.entries(network).filter(([key]) => key !== "name")),
+};
+
 /** The state as the device would see it: only the keys of its data areas. */
 export function previewSnapshot(snapshot: Snapshot, scopes: readonly PreviewScope[]): Partial<Snapshot> {
   const out: Record<string, unknown> = {};
   const all = snapshot as unknown as Record<string, unknown>;
-  for (const key of [...alwaysKeys, ...scopes.flatMap((scope) => scopeKeys[scope] ?? [])])
-    if (all[key] !== undefined) out[key] = all[key];
+  for (const key of [...previewAlwaysKeys, ...scopes.flatMap((scope) => previewScopeKeys[scope] ?? [])]) {
+    const value = all[key];
+    if (value === undefined) continue;
+    const reduce = deviceValue[key];
+    if (!reduce || !value || typeof value !== "object") { out[key] = value; continue; }
+    if (!reduced.has(value)) reduced.set(value, reduce(value as Record<string, unknown>));
+    out[key] = reduced.get(value);
+  }
   return out as Partial<Snapshot>;
 }
 
@@ -86,6 +105,9 @@ export interface PreviewConfig {
   /** Shown like the device's own link: a paired device with the tier "Programme starten" whose session is secure (USB)
    * sees its launch tiles live ({t:"scopes"} carries both; the preview itself never sends a start). None: as over Wi-Fi. */
   launch?: boolean;
+  /** The paired device's tier, sent with every {t:"scopes"}: a "Nur ansehen" device shows volumes read-only, so does its
+   * preview (remote/deviceControl.ts). None: no paired device (the setup's preview). */
+  tier?: RemoteTierName;
   version: string;
   app: AppInfo | null;
   /** Missing: not editing. */
@@ -136,7 +158,8 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
   const post = (data: unknown) => deps.target()?.postMessage(data, PREVIEW_ORIGIN);
   const reply = (id: string, result: unknown, error?: string) => post(error === undefined ? { id, result } : { id, error });
   const cut = () => previewSnapshot(deps.store.get(), config.scopes) as Record<string, unknown>;
-  const scopesFrame = () => (config.launch ? { t: "scopes", scopes: config.scopes, secure: true, tier: "launch" } : { t: "scopes", scopes: config.scopes });
+  const scopesFrame = () => (config.launch ? { t: "scopes", scopes: config.scopes, tier: "launch", secure: true }
+    : { t: "scopes", scopes: config.scopes, ...(config.tier ? { tier: config.tier } : {}) });
 
   const remember = (method: string, args: Record<string, unknown>) => {
     const on = args.enabled === true;
@@ -210,7 +233,7 @@ export function createPreviewHost(deps: PreviewHostDeps, initial: PreviewConfig)
       if (!started || disposed) return;
       if (next.profile !== before.profile || next.layoutId !== before.layoutId) postProfile();
       if (!sameScopes(next.scopes, before.scopes)) { sent = cut(); post({ event: "snapshot", data: sent }); post(scopesFrame()); }
-      else if (!next.launch !== !before.launch) post(scopesFrame());
+      else if (!next.launch !== !before.launch || next.tier !== before.tier) post(scopesFrame());
       if (!sameInsets(next.insets, before.insets)) post({ t: "insets", insets: next.insets ?? noInsets });
       // After the profile, so a page asked for (a page just added) is already there.
       const was = before.edit ?? { on: false, page: null }, now = next.edit ?? { on: false, page: null };

@@ -5,8 +5,9 @@ namespace EmberDeck.Services.Remote;
 
 /// <summary>
 /// Opaque stand-ins for Windows ids in what a phone or tablet sees (E11). Audio endpoint ids, audio session ids (which
-/// carry the program's full path), sensor, battery and power plan ids and Discord ids never leave the PC; the device gets
-/// a random handle per (kind, id) instead and sends it back with a command, which the host resolves here. One instance per
+/// carry the program's full path), battery and power plan ids, Discord ids and the parts of a sensor id that name a
+/// device (a device path, a drive letter; RemoteProjection keeps the rest of a sensor id's structure) never leave the PC;
+/// the device gets a random handle per (kind, id) instead and sends it back with a command, which the host resolves here. One instance per
 /// session: two devices get different handles for the same id, and a handle of one session means nothing in another.
 /// Handles are random (not derived from the id), so nothing can be learned from them. Thread-safe: the projection runs on
 /// the UI thread, commands on the server's.

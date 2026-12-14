@@ -50,7 +50,7 @@ const snapshot = (): Snapshot => ({
   haCheck: ["x"],
 });
 
-function setUp(options: { scopes?: PreviewConfig["scopes"]; call?: (method: string, args: unknown) => Promise<unknown> } = {}) {
+function setUp(options: { scopes?: PreviewConfig["scopes"]; tier?: PreviewConfig["tier"]; call?: (method: string, args: unknown) => Promise<unknown> } = {}) {
   const panel = fakeWindow();
   const frame = fakeWindow();
   frame.parent = panel;
@@ -59,7 +59,8 @@ function setUp(options: { scopes?: PreviewConfig["scopes"]; call?: (method: stri
   const spectrum = new Set<(bands: number[]) => void>();
   const profile = defaultProfile();
   profile.deviceLayouts = [phone, tablet];
-  const config: PreviewConfig = { profile, layoutId: "dl-phone", scopes: options.scopes ?? defaultPreviewScopes, version: "0.28.0", app: null };
+  const config: PreviewConfig = { profile, layoutId: "dl-phone", scopes: options.scopes ?? defaultPreviewScopes, version: "0.28.0", app: null,
+    ...(options.tier ? { tier: options.tier } : {}) };
   const host = createPreviewHost({
     target: () => frame as unknown as Window,
     events: panel as unknown as Window,
@@ -255,6 +256,24 @@ describe("preview frame between panel and phone page", () => {
     host.dispose();
   });
 
+  it("tells the page the paired device's tier, secure only for launch tiles over USB (review U3, I3)", async () => {
+    // A "Nur ansehen" device shows volumes read-only with a lock; its preview has to show the same.
+    const { ask, replies, host, config, frame } = setUp({ scopes: ["system"], tier: "view" });
+    await ask("init");
+    expect(replies()[1]).toEqual({ t: "scopes", scopes: ["system"], tier: "view" });
+    frame.posted.length = 0;
+    host.configure({ ...config, tier: "control" });
+    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], tier: "control" }]);
+    frame.posted.length = 0;
+    host.configure({ ...config, tier: "launch", launch: true });
+    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"], tier: "launch", secure: true }]);
+    // Without a paired device (the setup's preview): no tier, the page acts and the preview refuses commands itself.
+    frame.posted.length = 0;
+    host.configure({ ...config, tier: undefined, launch: false });
+    expect(replies()).toEqual([{ t: "scopes", scopes: ["system"] }]);
+    host.dispose();
+  });
+
   it("edits only while the device centre edits, and hears the page's edits only from the frame", async () => {
     const { panel, frame, ask, replies, host, config } = setUp();
     const heard: unknown[] = [];
@@ -334,6 +353,18 @@ describe("preview frame between panel and phone page", () => {
     host.configure({ ...config, insets: undefined });
     expect(replies()).toEqual([{ t: "insets", insets: { top: 0, right: 0, bottom: 0, left: 0 } }]);
     host.dispose();
+  });
+
+  it("leaves out the drive labels and the connection's name, like the device's projection (ruling R46)", () => {
+    const panel = { ...snapshot(), storage: { drives: [{ letter: "D:\\", label: "Steuerunterlagen", format: "NTFS", total: 100, free: 40, media: "ssd", model: "Demo SSD 1TB", ready: true }], at: 1 },
+      network: { connected: true, name: "WLAN Familie Muster", wireless: true, pingInternet: 18 } } as unknown as Snapshot;
+    const cut = previewSnapshot(panel, ["system"]);
+    expect(cut.storage?.drives[0]).toMatchObject({ letter: "D:\\", label: "", model: "Demo SSD 1TB" });
+    expect(cut.network).toEqual({ connected: true, wireless: true, pingInternet: 18 });
+    // The same values give the same objects (the preview sends only what changed).
+    const again = previewSnapshot(panel, ["system"]);
+    expect(again.storage).toBe(cut.storage);
+    expect(again.network).toBe(cut.network);
   });
 
   it("knows the read allowlist and cuts the state and profile like a device's", () => {

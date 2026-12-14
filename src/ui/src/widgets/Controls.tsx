@@ -1,16 +1,21 @@
 // PC controls: the large touch tile, the single switches (volume, microphone, do not disturb, OLED protection) and
 // the card that combines the chosen tiles.
-import { useEffect, useState, type ComponentType } from "react";
-import { Bell, BellOff, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
-import { micMuteCalls, microphones } from "../mixer";
+import { useEffect, useRef, useState, type ComponentType } from "react";
+import { Bell, BellOff, LockKeyhole, Mic, MicOff, Minus, Plus, Volume2, VolumeX } from "lucide-react";
+import { micMuteCalls, microphones, mixerSelection, volumeStep } from "../mixer";
 import { TileGrid, usePowerTiles } from "../PowerWidget";
 import { useDeckActions, useProfile, useSnapshot, useSnapshotOf } from "../DeckContext";
 import { OledIcon } from "../DeckIcons";
+import { allPages } from "../deviceLayouts";
+import { controlHint, useMayControl } from "../remote/deviceControl";
 import { PowerPlanTile } from "../SystemWidgets";
 import { FitLabel } from "../FitLabel";
+import { hostRole } from "../transport";
 import type { ControlTile, Widget } from "../types";
 import { defaultControlTiles } from "../types";
 import { t } from "../i18n";
+import { DeviceMixerSheet } from "./Audio";
+import { VolumeSlider } from "./VolumeSlider";
 
 /** Large touch tile: the single switch widgets and the PC controls use the same look. */
 export function DeckTile({ icon: Icon, title, short, state, pressed, disabled = false, onClick, solo = false, label, level, className = "" }: {
@@ -29,11 +34,76 @@ export function DeckTile({ icon: Icon, title, short, state, pressed, disabled = 
     </button>
   );
 }
+/** Volume of the default output. In the PC controls a tile that opens the mixer; as its own widget (`solo`) it sets the
+ *  volume itself (VolumeControlTile). */
 export function VolumeTile({ onOpen, solo = false }: { onOpen?: () => void; solo?: boolean }) {
+  return solo ? <VolumeControlTile onOpen={onOpen} /> : <VolumeOpenTile onOpen={onOpen} />;
+}
+function VolumeOpenTile({ onOpen }: { onOpen?: () => void }) {
   const output = useSnapshot((s) => s.audio?.devices.find((d) => d.active && d.flow === "Render"));
   const state = !output ? t("Kein Gerät") : output.mute ? t("Stumm") : `${Math.round(output.volume * 100)} %`;
-  return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} state={state} solo={solo} disabled={!onOpen}
+  return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} state={state} disabled={!onOpen}
     label={t("Lautstärke {state}, Mixer öffnen", { state: state })} level={output && !output.mute ? output.volume : 0} onClick={() => onOpen?.()} />;
+}
+/** The mixer sheet from the volume tile: with the app choice of a mixer widget, as the PC's large mixer does. */
+function TileMixerSheet({ onClose }: { onClose: () => void }) {
+  const profile = useProfile();
+  return <DeviceMixerSheet onClose={onClose} selection={mixerSelection(allPages(profile).flatMap((page) => page.widgets), [], null)} />;
+}
+/** A change stays on the tile until Windows confirms it (at most this long), instead of jumping back for a moment. */
+const VOLUME_HOLD_MS = 1500;
+/**
+ * The volume widget: the bar sets the volume (a tap sets that level, dragging follows), − and + step by 5 % on tiles
+ * wide enough for them, and the name opens the mixer (on the PC its large dialog, on a phone or tablet the mixer sheet).
+ * Until 0.27 the bar only showed the level and the whole tile opened the mixer, which a phone ignored: the tile did
+ * nothing there (first test on an iPhone). A device needs the tier "Bedienen" to change it; with "Nur ansehen" the tile
+ * says so and a touch tells where to allow it, without sending anything.
+ */
+function VolumeControlTile({ onOpen }: { onOpen?: () => void }) {
+  const { run, toast } = useDeckActions();
+  const output = useSnapshot((s) => s.audio?.devices.find((d) => d.active && d.flow === "Render"));
+  const mayControl = useMayControl();
+  const [device] = useState(() => hostRole() !== "panel");
+  const [sheet, setSheet] = useState(false);
+  const [draft, setDraft] = useState<number | null>(null);
+  const holdUntil = useRef(0);
+  const holdTimer = useRef(0);
+  useEffect(() => { if (Date.now() >= holdUntil.current) setDraft(null); }, [output?.volume, output?.mute]);
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
+  const volume = draft ?? output?.volume ?? 0;
+  const pct = Math.round(volume * 100);
+  const muted = draft === null && !!output?.mute;
+  const state = !output ? t("Kein Gerät") : muted ? t("Stumm") : `${pct} %`;
+  const refuse = () => toast(t(controlHint));
+  const set = (next: number) => {
+    if (!output) return;
+    if (!mayControl) { refuse(); return; }
+    setDraft(next);
+    holdUntil.current = Date.now() + VOLUME_HOLD_MS;
+    window.clearTimeout(holdTimer.current);
+    holdTimer.current = window.setTimeout(() => setDraft(null), VOLUME_HOLD_MS);
+    // Like Windows: changing a muted output's volume unmutes it.
+    void run("audio.set", { deviceId: output.id, volume: next, ...(output.mute ? { mute: false } : {}) });
+  };
+  const open = device ? () => setSheet(true) : onOpen;
+  const Icon = muted ? VolumeX : Volume2;
+  return <div className="deck-tile solo volume-tile" data-readonly={!mayControl || undefined}>
+    <button className="volume-tile-open" disabled={!open} onClick={() => open?.()} title={open ? t("Mixer öffnen") : undefined}
+      aria-label={t("Lautstärke {state}, Mixer öffnen", { state: mayControl ? state : `${state} · ${t("Nur ansehen")}` })}>
+      <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
+      <span className="deck-tile-text"><strong>{t("Lautstärke")}</strong>
+        <small>{!mayControl && <LockKeyhole className="volume-tile-lock" size={13} aria-hidden="true" />}{state}
+          {!mayControl && <span className="volume-tile-readonly"> · {t("Nur ansehen")}</span>}</small></span>
+    </button>
+    {output && <div className="volume-tile-controls">
+      <button className="icon-button volume-step" aria-label={t("{label} verringern", { label: t("Lautstärke") })} disabled={mayControl && pct <= 0}
+        aria-disabled={!mayControl || undefined} onClick={() => set(volumeStep(volume, -1))}><Minus size={20} /></button>
+      <VolumeSlider label={t("Lautstärke")} value={volume} muted={muted} readOnly={!mayControl} onRefused={refuse} onCommit={set} />
+      <button className="icon-button volume-step" aria-label={t("{label} erhöhen", { label: t("Lautstärke") })} disabled={mayControl && pct >= 100}
+        aria-disabled={!mayControl || undefined} onClick={() => set(volumeStep(volume, 1))}><Plus size={20} /></button>
+    </div>}
+    {sheet && <TileMixerSheet onClose={() => setSheet(false)} />}
+  </div>;
 }
 export function MicTile({ solo = false }: { solo?: boolean }) {
   const { run } = useDeckActions();
