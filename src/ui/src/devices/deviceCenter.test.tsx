@@ -704,6 +704,35 @@ describe("pairing dialog", () => {
     expect(onSetUp).toHaveBeenCalledWith("dev-tablet-0002");
   });
 
+  it("\"Einrichten\" shows the new device in a centre that opens with it (dialog of Beides) and in an open one", async () => {
+    // With "Beides" the centre is a dialog that mounts with the device asked for: it must win over the centre's own
+    // first choice (the first connected device), from the first render on, never after the first device's preview.
+    fakeDeck.reset({ profile: profileWith() });
+    const paired = tablet({ id: "dev-tablet-0002", name: "Neues Tablet", connected: true });
+    host(statusOf([device(), paired], { usage: "both" }));
+    const shown = await render(<DeviceCenter prefer="dev-tablet-0002" openCount={1} />, { detached: true });
+    await settle();
+    expect(getByRole("radio", /^Neues Tablet/, shown).getAttribute("aria-checked")).toBe("true");
+    expect(getByRole("radio", /^Testgerät/, shown).getAttribute("aria-checked")).toBe("false");
+    expect(getByRole("heading", "Neues Tablet", shown)).toBeTruthy();
+    // The preview never showed the first device (before the list is read it may show the typical size, no device).
+    expect(lastPreview().rights?.name).toBe("Neues Tablet");
+    expect(preview.configs.some((config) => config.rights?.name === "Testgerät")).toBe(false);
+    // It stays chosen when the list changes later (another device connects) ...
+    await emitStatus({ ...status, devices: [device(), paired, device({ id: "dev-phone-0003", name: "Drittes" })] });
+    expect(getByRole("radio", /^Neues Tablet/, shown).getAttribute("aria-checked")).toBe("true");
+    // ... and a later "Einrichten" in the open centre (usage "devices": it stays mounted) moves to that device.
+    await render(<DeviceCenter prefer="dev-phone-0003" openCount={2} />, { detached: true });
+    await settle();
+    expect(getByRole("radio", /^Drittes/, shown).getAttribute("aria-checked")).toBe("true");
+    // A device asked for that is not in the list yet: the centre's own choice stands in until it arrives.
+    await render(<DeviceCenter prefer="dev-phone-0004" openCount={3} />, { detached: true });
+    await settle();
+    expect(getByRole("radio", /^Drittes/, shown).getAttribute("aria-checked")).toBe("true");
+    await emitStatus({ ...status, devices: [...status.devices, device({ id: "dev-phone-0004", name: "Viertes" })] });
+    expect(getByRole("radio", /^Viertes/, shown).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("closing before a device paired ends the pairing window; an expired QR code offers a new one", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));

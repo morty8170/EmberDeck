@@ -108,17 +108,20 @@ export function DeviceCenter({ prefer = null, openCount = 0 }: {
   const [wanted, setWanted] = useState<string | null>(prefer);
   const root = useRef<HTMLElement>(null);
   useEffect(() => { setWanted(prefer); if (openCount) root.current?.focus(); }, [prefer, openCount]);
-  useEffect(() => {
-    if (wanted && devices?.some((d) => d.id === wanted)) { setChosen({ kind: "device", id: wanted }); setByCentre(false); setWanted(null); }
-  }, [wanted, devices]);
+  // A device asked for (after pairing) wins as soon as it is in the list, also on the centre's first render (the dialog
+  // of "Beides" mounts with it): until then the centre's own choice stands in.
+  const wantedListed = !!wanted && !!devices?.some((d) => d.id === wanted);
   const valid = !!chosen && (chosen.kind === "size" || !!devices?.some((d) => d.id === chosen.id));
-  const choice: CenterChoice = valid ? chosen! : firstChoice(devices ?? []);
+  const choice: CenterChoice = wantedListed ? { kind: "device", id: wanted! } : valid ? chosen! : firstChoice(devices ?? []);
   // The first choice is kept once the devices are known: a device that connects or locks later never moves the preview
   // and the settings away. A chosen device that was removed gives way to the first one, which is then kept as well.
   const sizeFromEmpty = byCentre && chosen?.kind === "size" && !!devices?.length;
+  // One effect for both: the wanted device first, so the centre's fallback never overwrites it in the same pass.
   useEffect(() => {
-    if (devices && (!valid || sizeFromEmpty)) { setChosen(firstChoice(devices)); setByCentre(true); }
-  }, [devices, valid, sizeFromEmpty]);
+    if (!devices) return;
+    if (wanted && devices.some((d) => d.id === wanted)) { setChosen({ kind: "device", id: wanted }); setByCentre(false); setWanted(null); return; }
+    if (!valid || sizeFromEmpty) { setChosen(firstChoice(devices)); setByCentre(true); }
+  }, [wanted, devices, valid, sizeFromEmpty]);
   const device = choice.kind === "device" ? devices?.find((d) => d.id === choice.id) : undefined;
   // One set of changes for the whole centre: it knows the assignments still on their way to the host.
   const edit = useDeviceEdit(device ?? null, devices ?? [], remote.take);
