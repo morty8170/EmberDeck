@@ -64,7 +64,9 @@ public sealed class CategoryChecksTests
     {
         var hints = new Dictionary<string, string>
         {
-            ["Der CPU-Sensordienst liefert noch keinen Messwert. Das Windows-Setup richtet ihn automatisch ein."] = "noSample",
+            ["Der CPU-Sensordienst liefert noch keinen Messwert."] = "noSample",
+            ["Der CPU-Sensordienst ist gestoppt. „Dienst starten“ startet ihn wieder."] = "serviceStopped",
+            ["Der CPU-Sensordienst ist nicht installiert. Ihn richtet nur das Setup „Für alle Benutzer“ ein."] = "serviceMissing",
             ["Der veröffentlichte Wert des CPU-Sensordienstes ist nicht lesbar."] = "unreadable",
             ["Die CPU-Temperatur misst der EmberDeck-Dienst bei Intel-Prozessoren und AMD Ryzen (ab Zen)."] = "unsupported",
             ["Für die CPU-Temperatur fehlt der Treiber PawnIO. Das EmberDeck-Setup installiert ihn mit: Setup erneut ausführen (Reparieren)."] = "pawnio",
@@ -82,6 +84,8 @@ public sealed class CategoryChecksTests
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         Assert.Equal("stale", CategoryChecks.CpuIssue(CpuSensorAccess.Interpret(CpuSample.Pack(now - 600, 60), now, () => "x").Issue));
         Assert.Equal("implausible", CategoryChecks.CpuIssue(HardwareService.ImplausibleServiceTemperature));
+        // Reports of earlier versions carry the old hint; it still counts as "no sample".
+        Assert.Equal("noSample", CategoryChecks.CpuIssue("Der CPU-Sensordienst liefert noch keinen Messwert. Das Windows-Setup richtet ihn automatisch ein."));
         Assert.Equal("ok", CategoryChecks.CpuIssue("ok"));
         Assert.Equal("ok", CategoryChecks.CpuIssue(null));
         Assert.Equal("other", CategoryChecks.CpuIssue("something from elsewhere"));

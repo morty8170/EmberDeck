@@ -14,6 +14,7 @@ import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
 import type { PowerAction } from "./power";
 import type { FpsPermitResult } from "./FpsPermit";
+import type { SensorServiceResult } from "./sensorService";
 import type { LibraryEntry } from "./gameLibrary";
 import type { Owned, Suggestion } from "./GamesLibrary";
 import type { IssueRow, Listing, PullRow, ReleaseRow, ReposResult, RunRow, Template } from "./GitHubWidget";
@@ -257,6 +258,7 @@ export type Commands = {
   "media.launch": { args: { id: string }; result: boolean };
   "media.resume": { args: None; result: boolean };
   "fps.permit": { args: None; result: FpsPermitResult };
+  "sensor.startService": { args: None; result: SensorServiceResult };
   "games.launch": { args: { id: string }; result: true };
   "discord.windows": { args: None; result: DiscordWindow[] };
   "windows.list": { args: None; result: WindowEntry[] };

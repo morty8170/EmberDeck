@@ -73,10 +73,55 @@ public sealed class InstallerScriptTests
         var step = Body("CurStepChanged");
         var tryAt = Regex.Match(step, @"^\s*try\s*$", RegexOptions.Multiline).Index;
         var exceptAt = Regex.Match(step, @"^\s*except\s*$", RegexOptions.Multiline).Index;
-        var waitAt = step.IndexOf("WaitForState(4);", StringComparison.Ordinal);
+        var startAt = step.IndexOf("Failure := StartReader();", StringComparison.Ordinal);
         var restartAt = step.IndexOf("ExecAsOriginalUser(", StringComparison.Ordinal);
-        Assert.True(tryAt >= 0 && tryAt < waitAt && waitAt < exceptAt && exceptAt < restartAt, "Dienstschritte müssen vor dem Neustart in try/except stehen.");
+        Assert.True(tryAt >= 0 && tryAt < startAt && startAt < exceptAt && exceptAt < restartAt, "Dienstschritte müssen vor dem Neustart in try/except stehen.");
         Assert.Contains("Report('warning ' + GetExceptionMessage);", step);
+        Assert.Contains("WaitForState(4);", Body("StartReader"));
+    }
+
+    [Fact]
+    public void A_sensor_service_stopped_by_Setup_is_started_again_however_Setup_ends()
+    {
+        // StopReader remembers that it stopped a running service, before waiting (an abort while waiting counts too) …
+        var stop = Body("StopReader");
+        var stopped = stop.IndexOf("if Code = 0 then ReaderStopped := True;", StringComparison.Ordinal);
+        Assert.True(stopped > stop.IndexOf("ServiceControl('stop ' + CpuService)", StringComparison.Ordinal) && stopped < stop.IndexOf("WaitForState(1);", StringComparison.Ordinal));
+        // … and the last step of every Setup run starts it again when it does not run (an error after stopping, a cancel,
+        // a closed window). Only a start that worked clears the mark.
+        var end = Body("DeinitializeSetup");
+        Assert.Contains("not ReaderStopped", end);
+        Assert.Contains("ReaderRunning()", end);
+        Assert.Contains("StartReader()", end);
+        Assert.Contains("ReaderStopped := False;", Body("StartReader"));
+        // The cancel while closing uses the same start with retries.
+        Assert.Contains("StartReader()", Body("RestoreAfterCancel"));
+    }
+
+    [Fact]
+    public void Starting_the_sensor_service_retries_and_records_a_failure_for_the_app()
+    {
+        var start = Body("StartReader");
+        Assert.Contains("for Attempt := 1 to 3 do begin", start);
+        Assert.Contains("Sleep(2000);", start);
+        // Never raises: the whole attempt sits in try/except, the failure is recorded after the last attempt.
+        Assert.True(start.IndexOf("except", StringComparison.Ordinal) < start.IndexOf("RecordStartFailure(Code);", StringComparison.Ordinal));
+        Assert.Contains("RegDeleteValue(HKLM64, SetupStatusKey, StartErrorName);", start);
+        var record = Body("RecordStartFailure");
+        Assert.Contains("RegWriteStringValue(HKLM64, SetupStatusKey, StartErrorName,", record);
+        // Only the code and the time: nothing personal in HKLM.
+        Assert.Contains("IntToStr(Code) + ' ' + GetDateTimeString('yyyy/mm/dd hh:nn:ss', '-', ':')", record);
+        // Not in the service's own (volatile) key, and removed with the program.
+        Assert.DoesNotContain("SetupStatusKey = 'SOFTWARE\\EmberDeck.CpuSensor';", Script);
+        Assert.Contains("RegDeleteKeyIncludingSubkeys(HKLM64, SetupStatusKey);", Body("CurUninstallStepChanged"));
+    }
+
+    [Fact]
+    public void Windows_service_control_is_started_by_its_full_path_only()
+    {
+        Assert.Contains("Exec(ExpandConstant('{sys}\\sc.exe'), Arguments,", Body("ServiceControl"));
+        // Every other use of sc.exe goes through ServiceControl.
+        Assert.Single(Regex.Matches(Script, @"sc\.exe'"));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ import { useSnapshotOf } from "../DeckContext";
 import { Dialog } from "../dialogs";
 import { useDemand } from "../featureHooks";
 import { locale, t } from "../i18n";
+import { SensorServiceStart } from "../sensorServiceHint";
 
 /** Sensor status dialog (menu "Sensorstatus"): reads the sensors itself, so only it follows the 2-second updates. */
 export function HardwareDialog({ onClose }: { onClose: () => void }) {
@@ -15,6 +16,7 @@ export function HardwareDialog({ onClose }: { onClose: () => void }) {
     <p className="info-box">{snapshot.cpuTemperatureIssue
       ? t(snapshot.cpuTemperatureIssue)
       : t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p>
+    <SensorServiceStart issue={snapshot.cpuTemperatureIssue} />
     <div className="hardware-detail-list">
       {snapshot.sensors.filter((s) => s.kind === "Temperature" && /\/(intelcpu|amdcpu)\//.test(s.id)).map((s) => <div key={s.id}>
         <span>{t(s.name)}</span>

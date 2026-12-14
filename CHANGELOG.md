@@ -25,6 +25,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   does not give back the taskbar setting the panel deck holds, and the focus is never handed between two copies. This
   also means: in window mode, views no longer set their own brightness and Standby no longer starts OLED protection by
   itself. A brightness chosen for the panel's view right at start is set as soon as the deck is on the panel.
+- **CPU temperature after an update:** an update could leave the CPU sensor service stopped, and the dashboard only
+  said the temperature was missing. The setup now starts the service again however it ends (an error, a cancel), tries
+  a failing start up to three times and records a start that did not work for **Report a problem**. When the service
+  is stopped, **Sensor status** says so and offers **Start service** (*Dienst starten*): Windows asks for administrator
+  rights and starts exactly the EmberDeck service. The hint no longer claims the setup sets the service up by itself,
+  and an installation just for you says that only the setup for all users installs it.
 
 ## [0.28.0] - 2026-12-14
 

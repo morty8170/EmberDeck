@@ -26,8 +26,9 @@ export type ReportFinding = {
   title: string;
   explanation: string;
   fix: string;
-  /** "settings": open that settings section; "docs": open that guide below docs/. */
-  action: { kind: "settings" | "docs"; target: string } | null;
+  /** "settings": open that settings section; "docs": open that guide below docs/; "sensorService" (target "start"):
+   *  the button "Dienst starten" (sensorService.tsx). */
+  action: { kind: "settings" | "docs" | "sensorService"; target: string } | null;
   docs: string | null;
 };
 export type ReportPreview = {
