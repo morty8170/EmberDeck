@@ -135,7 +135,7 @@ normal use the layout is locked, so a tap never moves anything by accident.
 ## Phone and tablet (optional)
 
 <p align="center">
-  <img src="docs/media/phone-portrait.webp" width="24%" alt="The EmberDeck dashboard on a phone in portrait, in a generic drawn phone frame: the slim audio island above the cards, clock, weather, the volume tile with its bar, the audio device, hardware, mute mic and a shortcuts card that says where to allow it, all invented demo data">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="The EmberDeck dashboard on a phone in portrait, in a generic drawn phone frame: the slim audio island above the cards, clock, weather, the volume tile with its bar, the audio device, hardware and shortcut tiles, all invented demo data">
   <img src="docs/media/clip-phone.webp" width="72%" alt="Pairing in the device centre on the PC: Pair device shows a QR code and a short code, the demo phone is paired and may only look at first, and Set up shows its live preview (demo data; the comparison code is confirmed in a Windows dialog of its own, not shown)">
 </p>
 

@@ -247,12 +247,14 @@ and the clip `clip-phone`) use the shim's demo status for **Phone & tablet**: th
 (Demo-iPhone, Demo-iPad, Demo-Pixel), the documentation address `192.0.2.10` and an invented pairing code; **Over USB
 (Android)** shows a finished state (the tool loaded earlier, Demo-Pixel on the cable, no download running;
 `remote-settings-usb`). Every `remote.*` command is answered by the shim, so the host's own server, firewall rule,
-device list and `adb` stay untouched and nothing is downloaded. `device-rights` grants **PC actions** to the demo
-iPhone for that one picture. In `clip-phone` the shim plays a device arriving after **Pair device**: the comparison
-code is confirmed in a Windows dialog of the host, which a capture of the WebView cannot show, so the clip goes from
-the QR code straight to "… is paired." The phone and tablet themselves are taken from the device centre's live
-preview, the real phone page in its drawn frame (`phone-portrait`, `tablet-landscape`); the privacy check covers that
-frame too. Single-element pictures are taken at twice their size, and `Optimize-Media.ps1` scales pictures down to at
+device list and `adb` stay untouched and nothing is downloaded. The device scenes give the demo iPhone and iPad
+**Launch programs**, so every card of the demo page is live (the preview never starts anything); only `device-rights`
+shows **Control** with **PC actions** and, in its preview, the shortcut card that says where to allow **Launch
+programs**. In `clip-phone` the shim plays a device arriving after **Pair device** (as **View only**, like every new
+device): the comparison code is confirmed in a Windows dialog of the host, which a capture of the WebView cannot show,
+so the clip goes from the QR code straight to "… is paired." The phone and tablet themselves are taken from the device
+centre's live preview of the paired demo devices, the real phone page in its drawn frame (`phone-portrait`,
+`tablet-landscape`); the privacy check covers that frame too. Single-element pictures are taken at twice their size, and `Optimize-Media.ps1` scales pictures down to at
 most 1920 pixels but never up. The README banners and the social preview place `phone-portrait` beside the panel.
 
 The host itself still runs normally in the background: it reads sensors and media sessions and connects to Discord if

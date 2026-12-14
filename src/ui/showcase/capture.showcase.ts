@@ -403,15 +403,18 @@ test("report", async () => {
 
 /** The device scenes: the Balanced page without its media card and without the PC-only controls card. With a media card
  *  on the page the device's audio island stays hidden (as on the panel); without it the island sits in the strip above
- *  the cards. The volume tile (with its bar) and the audio device take the media card's place, mute mic the controls'.
- *  Only the PC's demo page changes; a device follows it automatically. */
+ *  the cards. The volume tile (with its bar) and the audio device take the media card's place; the shortcuts take the
+ *  controls' place as well, so on a phone they get the full width (on a half-width phone card the tiles stack in one
+ *  column and cut their labels, see the release report). Only the PC's demo page changes; a device follows it. */
 function deviceDashboard(p: Profile) {
-  const widgets = p.layouts.standard[0].widgets;
-  const media = widgets.find((w) => w.kind === "media"), controls = widgets.find((w) => w.kind === "controls");
-  if (!media || !controls) throw new Error("The Balanced demo page has changed: media or controls card missing.");
-  widgets.push({ id: "demo-audiodevices", kind: "audiodevices", x: media.x + 3, y: media.y, w: 3, h: media.h, config: {} });
+  const page = p.layouts.standard[0];
+  const media = page.widgets.find((w) => w.kind === "media"), controls = page.widgets.find((w) => w.kind === "controls");
+  const shortcuts = page.widgets.find((w) => w.kind === "shortcuts");
+  if (!media || !controls || !shortcuts) throw new Error("The Balanced demo page has changed: media, controls or shortcuts card missing.");
+  page.widgets.push({ id: "demo-audiodevices", kind: "audiodevices", x: media.x + 3, y: media.y, w: 3, h: media.h, config: {} });
   Object.assign(media, { kind: "volume", w: 3, config: {} });
-  Object.assign(controls, { kind: "micmute", config: {} });
+  page.widgets = page.widgets.filter((w) => w !== controls);
+  Object.assign(shortcuts, { x: controls.x, w: controls.w + shortcuts.w });
 }
 
 // Phone and tablet (optional "Handy & Tablet"): the settings area with the pairing, the device centre and the phone page
@@ -469,13 +472,19 @@ test("phone and tablet", async () => {
       await useProfile(demoProfile("balanced", deviceDashboard));
       await page.waitForTimeout(3000);
       await setRemote({ usage: "devices" });
+      // The pictures for README, banners and docs show paired devices with "Programme starten": every card of the demo
+      // page is live there, the shortcut tiles too (the preview never starts anything). A refused card ("Für dieses Gerät
+      // nicht freigegeben …") appears only in device-rights, the picture that explains the rights. Only the shim's demo
+      // devices change; the reload of the next scene starts them afresh.
+      const tier = (id: string, level: string, more: Record<string, unknown> = {}) => native("remote.device.set", { id, tier: level, ...more });
+      await tier("demo-device-iphone", "launch");
       await expect(page.locator(".device-center")).toBeVisible({ timeout: 30_000 });
       await previewReady();
       if (wanted("device-center")) await shot("device-center");
       if (wanted("device-rights")) {
         // The chosen device's "Rechte": Demo-iPhone with "Bedienen" and "PC-Aktionen" granted (the Wi-Fi note below
-        // it), "Programme starten" offered but off. Only the shim's demo device changes; afterwards it is as before.
-        await native("remote.device.set", { id: "demo-device-iphone", pcActions: true });
+        // it), "Programme starten" offered but off; its preview shows the shortcut card refused, with the way there.
+        await tier("demo-device-iphone", "control", { pcActions: true });
         await expect(page.locator('[data-tour="device-rights"]')).toBeVisible({ timeout: 10_000 });
         // A taller window, so the whole section fits from "Rechte" down to "PC-Aktionen" and its Wi-Fi note.
         await viewport(1280, 1080);
@@ -483,22 +492,28 @@ test("phone and tablet", async () => {
         await scrollPaneTo('[data-tour="device-rights"]');
         await page.waitForTimeout(1200);
         await shot("device-rights");
-        await native("remote.device.set", { id: "demo-device-iphone", pcActions: false });
+        await tier("demo-device-iphone", "launch", { pcActions: false });
         await viewport(1280, 720);
         await scrollPaneTo(".device-panel");
         await page.waitForTimeout(800);
       }
-      // The phone page in its live preview, large enough that the drawing is not scaled down.
+      // The phone page of a paired device in its live preview (its reported size, the neutral frame of a paired device),
+      // large enough that the drawing is not scaled down.
       await viewport(1920, 1200);
       if (wanted("phone-portrait")) {
-        await page.getByRole("radio", { name: /^iPhone,/ }).click();
+        await page.getByRole("radio", { name: /^Demo-iPhone,/ }).click();
         await previewReady();
         await shotOf("phone-portrait", page.locator(".preview-device").first());
       }
       if (wanted("tablet-landscape")) {
-        await page.getByRole("radio", { name: /^iPad,/ }).click();
-        await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
+        await tier("demo-device-ipad", "launch");
+        await page.getByRole("radio", { name: /^Demo-iPad,/ }).click();
+        await expect(page.locator(".preview-device").first()).toBeVisible({ timeout: 30_000 });
+        // Turned to landscape (the tablet reports its size held either way).
+        const wide = async () => { const box = await page.locator(".preview-device").first().boundingBox(); return !!box && box.width > box.height; };
+        if (!(await wide())) await page.getByRole("button", { name: t("Drehen"), exact: true }).click();
         await previewReady();
+        if (!(await wide())) throw new Error("The tablet preview did not turn to landscape.");
         await shotOf("tablet-landscape", page.locator(".preview-device").first());
       }
     }

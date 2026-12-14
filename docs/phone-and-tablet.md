@@ -11,7 +11,7 @@ the dashboard over your home network and, if you allow it, controls a few things
 > trust. Read [Rights and privacy](#rights-and-privacy) and [Limits](#limits) before you use it. The feature has been
 > checked with automated tests only, not yet on real phones and tablets.
 
-<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, system values, mute mic and a shortcuts card saying where to allow it, from invented demo data"></p>
+<p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, system values and shortcut tiles (demo device with Launch programs), from invented demo data"></p>
 
 - [How it works](#how-it-works)
 - [Requirements](#requirements)

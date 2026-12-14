@@ -136,7 +136,7 @@ ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas.
 ## Handy und Tablet (freiwillig)
 
 <p align="center">
-  <img src="docs/media/phone-portrait.webp" width="24%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen: schmale Audio-Insel über den Karten, Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Hardware, Mikro stumm und eine Shortcuts-Karte, die sagt, wo man sie freigibt, alles erfundene Demodaten (englische Oberfläche)">
+  <img src="docs/media/phone-portrait.webp" width="24%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen: schmale Audio-Insel über den Karten, Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Hardware und Shortcut-Kacheln, alles erfundene Demodaten (englische Oberfläche)">
   <img src="docs/media/clip-phone.webp" width="72%" alt="Koppeln in der Gerätezentrale am PC: Gerät koppeln zeigt QR-Code und kurzen Code, das Demo-Handy ist gekoppelt und darf erst nur ansehen, Einrichten zeigt seine Live-Vorschau (Demodaten; der Vergleichscode wird in einem eigenen Windows-Dialog bestätigt, nicht im Bild; englische Oberfläche)">
 </p>
 
