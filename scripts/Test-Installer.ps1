@@ -1,7 +1,9 @@
 ﻿# Installer tests with the test variant (own AppId "EmberDeck Test", per user, no admin, no service, no autostart,
 # never closes or touches a real EmberDeck). Build first:  scripts/Build.ps1 -Installer -TestBuild
-# Covers: fresh install through the branded setup (UI Automation), silent repair/update, files and registration,
-# real profile untouched, failure with an unusable folder, uninstall.
+# Covers: fresh install through the branded setup (UI Automation) with the usage page "Wie möchtest du EmberDeck
+# nutzen?" (preselection by monitor count, the per-user firewall note, the choice kept across "Zurück", its own
+# "Installieren"; the test variant writes neither the real installation's usage nor a firewall rule), silent
+# repair/update, files and registration, real profile untouched, failure with an unusable folder, uninstall.
 #
 # -Lifecycle [-Previous <silent installer of the last release>]: the REAL variant for all users, with the CPU sensor
 # service, on a throwaway GitHub-hosted runner only (.github/workflows/installer-lifecycle.yml; build first with
@@ -112,6 +114,10 @@ if (-not (Test-Path $setup)) { throw "Test-Setup fehlt: $setup (scripts/Build.ps
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\EmberDeck Test'
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{3E1B2B57-6C1D-4E8A-9B51-2E7A0D7C9F11}_is1'
 $runBefore = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).EmberDeck
+# The real installation's usage choice (written by its setup for the app's first start) and the firewall rule of the
+# phone and tablet display: the test variant must leave both alone (per user it never opens the firewall).
+$usageBefore = (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).Usage
+$rulesBefore = @(Get-NetFirewallRule -DisplayName 'EmberDeck Remote Display' -ErrorAction SilentlyContinue).Count
 $results = New-Object System.Collections.Generic.List[string]
 function Check([string]$name, [bool]$ok, [string]$detail = '') {
     $line = "{0}  {1}{2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $(if ($detail) { " ($detail)" } else { '' })
@@ -128,6 +134,25 @@ function Find-Button($window, [string]$name) {
     $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)
     $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
 }
+function Invoke-Element($element) { $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Wait-Element($window, [string]$name, [int]$seconds = 15) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    do { $found = Find-Button $window $name; if ($found) { return $found }; Start-Sleep -Milliseconds 200 } while ((Get-Date) -lt $deadline)
+    $null
+}
+$usageChoices = 'Zweiter Bildschirm', 'Handy & Tablet', 'Beides'
+function Get-SelectedUsage($window) {
+    foreach ($name in $usageChoices) {
+        $choice = Find-Button $window $name
+        if ($choice -and $choice.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
+    }
+    $null
+}
+function Test-TextShown($window, [string]$start) {
+    $texts = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($t in $texts) { if ($t.Current.Name -and $t.Current.Name.StartsWith($start)) { return $true } }
+    $false
+}
 
 try {
     Stop-TestApps; Uninstall-Test
@@ -139,7 +164,32 @@ try {
     $window = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
     $install = Find-Button $window 'Installieren'
     Check 'Setup zeigt Installieren' ($null -ne $install)
-    $install.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Invoke-Element $install
+    # 1a. A new installation asks how EmberDeck is used before anything is installed: three choices, preselected like
+    #     the setup does it (more than one monitor: second screen, else phone and tablet).
+    $panelChoice = Wait-Element $window 'Zweiter Bildschirm'
+    Check 'Setup fragt nach der Nutzung (Zweiter Bildschirm, Handy & Tablet, Beides)' ($null -ne $panelChoice -and $null -ne (Find-Button $window 'Handy & Tablet') -and $null -ne (Find-Button $window 'Beides'))
+    Check 'Noch nichts installiert, solange die Nutzung nicht bestätigt ist' (-not (Test-Path (Join-Path $installDir 'EmberDeck.exe')))
+    Add-Type -AssemblyName System.Windows.Forms
+    $monitors = [System.Windows.Forms.Screen]::AllScreens.Length
+    $preselected = if ($monitors -gt 1) { 'Zweiter Bildschirm' } else { 'Handy & Tablet' }
+    Check 'Vorauswahl nach Bildschirmzahl' ((Get-SelectedUsage $window) -eq $preselected) "$monitors Bildschirm(e), gewählt: $(Get-SelectedUsage $window)"
+    $panelChoice.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 400
+    Check 'Zweiter Bildschirm: kein Firewall-Hinweis' ((Get-SelectedUsage $window) -eq 'Zweiter Bildschirm' -and -not (Test-TextShown $window 'Ohne Adminrechte'))
+    # Phone and tablet, just for this user: the note says that this setup opens no firewall rule.
+    (Find-Button $window 'Handy & Tablet').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 400
+    Check 'Handy & Tablet gewählt' ((Get-SelectedUsage $window) -eq 'Handy & Tablet')
+    Check 'Hinweis: ohne Adminrechte keine Firewall-Regel' (Test-TextShown $window 'Ohne Adminrechte öffnet Setup keine Firewall-Regel')
+    # "Zurück" and "Installieren" again: the choice is kept, and only the usage page's own button installs.
+    Invoke-Element (Find-Button $window 'Zurück')
+    for ($i = 0; $i -lt 50 -and (Find-Button $window 'Zweiter Bildschirm'); $i++) { Start-Sleep -Milliseconds 200 }
+    Check 'Zurück führt zur Startseite' (-not (Find-Button $window 'Zweiter Bildschirm'))
+    Invoke-Element (Wait-Element $window 'Installieren')
+    $null = Wait-Element $window 'Handy & Tablet'
+    Check 'Wahl bleibt nach Zurück erhalten' ((Get-SelectedUsage $window) -eq 'Handy & Tablet')
+    Invoke-Element (Find-Button $window 'Installieren')
     $deadline = (Get-Date).AddMinutes(4)
     while ((Get-Date) -lt $deadline -and -not $p.HasExited -and -not (Find-Button $window 'Jetzt einrichten')) { Start-Sleep -Milliseconds 500 }
     Check 'Setup erreicht Fertig-Seite' ((Test-Path (Join-Path $installDir 'EmberDeck.exe')))
@@ -179,10 +229,14 @@ try {
     Check 'Deinstallation entfernt Programm' (-not (Test-Path (Join-Path $installDir 'EmberDeck.exe')))
     Check 'Deinstallation entfernt Eintrag' (-not (Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue))
 } finally {
+    # This run's own setup window, should a step above have failed while it was open.
+    if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
     Stop-TestApps
     # The real installation must not have been touched at any point.
     $runAfter = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).EmberDeck
     Check 'Echter Autostart-Eintrag unverändert' ($runBefore -eq $runAfter)
+    Check 'Echte Nutzungswahl unverändert' ($usageBefore -eq (Get-ItemProperty 'HKCU:\Software\EmberDeck' -ErrorAction SilentlyContinue).Usage)
+    Check 'Keine Firewall-Regel hinzugefügt' ($rulesBefore -eq @(Get-NetFirewallRule -DisplayName 'EmberDeck Remote Display' -ErrorAction SilentlyContinue).Count)
     $failed = @($results | Where-Object { $_.StartsWith('FAIL') }).Count
     Write-Host "`n$($results.Count - $failed) bestanden, $failed fehlgeschlagen"
     if ($failed) { exit 1 }
