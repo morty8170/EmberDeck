@@ -103,10 +103,23 @@ describe("the strip above the cards", () => {
     expect(decl(".remote-link-state", "right")).toBe("calc(var(--safe-right) + 10px)");
     expect(decl(".remote-link-state", "height")).toBe("var(--device-status-h)");
     expect(px("--device-status-h")).toBe(island);
-    // While the island is shown the connection state stays right of it (the chip takes two lines on a narrow screen);
-    // opened, the island takes the top for that moment and the dot and chip step aside (they lie on a higher layer).
+    // While the island is shown the connection state stays right of it with a clear gap; opened, the island takes the
+    // top for that moment and the dot and chip step aside (they lie on a higher layer).
     expect(decl(".remote-link-state", "max-width")).toBe("calc(100vw - var(--safe-left) - var(--safe-right) - 20px)");
-    expect(decl(":root:has(.device-island) .remote-link-state", "max-width")).toBe("calc(50vw - var(--device-island-w) / 2 - 12px - var(--safe-right) - 10px)");
+    expect(decl(":root:has(.device-island) .remote-link-state", "max-width")).toBe("calc(50vw - var(--device-island-w) / 2 - 16px - var(--safe-right) - 10px)");
+    // The chip keeps one line; upright on a phone beside the island its short form (open lock and "WLAN"), the full
+    // text only visually hidden (screen readers keep it). A phone upright is narrower than the breakpoint; a phone on
+    // its side (667 px and more) or a tablet is wider.
+    expect(decl(".remote-chip", "white-space")).toBe("nowrap");
+    const narrow = ["@media (max-width: 479px)"];
+    expect(decl(".remote-chip-short", "display")).toBe("none");
+    expect(decl(":root:has(.device-island) .remote-chip-short", "display", narrow)).toBe("inline-flex");
+    expect(decl(":root:has(.device-island) .remote-chip-full", "clip-path", narrow)).toBe("inset(50%)");
+    // The capsule's touch target is at least 40 px high and reaches only into the strip's gaps (never onto a card).
+    const reach = Number(/^-(\d+)px /.exec(decl(".di-pill::after", "inset"))?.[1]);
+    expect(decl(".di-pill", "position")).toBe("relative");
+    expect(island + 2 * reach).toBeGreaterThanOrEqual(40);
+    expect(reach).toBeLessThanOrEqual(Math.min(top, bar - top - island));
     // So do they for every sheet and dialog (they would lie on its close button otherwise), whoever opens it.
     const aside = rules.find((r) => r.selector.endsWith(".remote-link-state") && r.declarations.some((d) => d.prop === "opacity" && d.value === "0"));
     for (const open of [".device-island.open", '[role="dialog"]', '[role="alertdialog"]', '[aria-modal="true"]', "dialog[open]"])
@@ -131,7 +144,9 @@ describe("the strip above the cards", () => {
     screen(932, 430);
     await phonePage();
     const state = document.querySelector(".remote-link-state");
-    expect(state?.querySelector(".remote-chip")?.textContent).toBe("Unverschlüsselt (WLAN)");
+    expect(state?.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (WLAN)");
+    expect(state?.querySelector(".remote-chip-short")?.textContent).toBe("WLAN");
+    expect(state?.querySelector(".remote-chip-short")?.getAttribute("aria-hidden")).toBe("true");
     expect(document.querySelector(".remote-status")).toBeNull();
     // No global stylesheet styles the device's own parts.
     const global = cssRules(readStyles()).filter((r) => /\.(remote-link-state|device-island|di-[\w-]+|remote-rotate)\b/.test(r.selector));

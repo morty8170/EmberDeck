@@ -25,7 +25,9 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe("connection state on a phone", () => {
   it("shows a dot and the unencrypted chip while connected, nothing over the dashboard", async () => {
     await show({ state: "open", secure: false });
-    expect(document.querySelector(".remote-chip")?.textContent).toBe("Unverschlüsselt (WLAN)");
+    // The full text (shown, or only read out beside the audio island on a narrow screen) and the short form.
+    expect(document.querySelector(".remote-chip-full")?.textContent).toBe("Unverschlüsselt (WLAN)");
+    expect(document.querySelector(".remote-chip-short")?.textContent).toBe("WLAN");
     expect(document.querySelector(".remote-dot")?.getAttribute("aria-label")).toBe("Mit dem PC verbunden");
     expect(overlayText()).toBeNull();
   });

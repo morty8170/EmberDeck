@@ -8,7 +8,7 @@
 // the PC has a new address and keeps the device sheet in reach; after an EmberDeck update on the PC "EmberDeck wurde
 // aktualisiert – lädt neu in 5 s" (E23, at most two reloads a minute). A removed device is handled by the pairing screen.
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { CloudOff, LoaderCircle, RefreshCw } from "lucide-react";
+import { CloudOff, LoaderCircle, LockOpen, RefreshCw } from "lucide-react";
 import { locale, t } from "../i18n";
 import { mayReload } from "./reloadGuard";
 import { useLinkState } from "./useLink";
@@ -76,7 +76,12 @@ export function ConnectionState({ reload = reloadPage, onSheet, sheetOpen = fals
     {/* Its own class: "remote-status" belongs to the PC's settings area (styles/remote-settings.css). */}
     <div className="remote-link-state" data-state={state}>
       <span className="remote-dot" role="img" aria-label={label} title={label} />
-      {link.secure === false && <span className="remote-chip">{t("Unverschlüsselt (WLAN)")}</span>}
+      {/* Beside the audio island on a narrow screen the short form (an open lock and "WLAN", remote.css); the full text
+          stays what screen readers get. */}
+      {link.secure === false && <span className="remote-chip">
+        <span className="remote-chip-full">{t("Unverschlüsselt (WLAN)")}</span>
+        <span className="remote-chip-short" aria-hidden="true"><LockOpen size={10} strokeWidth={2.4} />{t("WLAN")}</span>
+      </span>}
     </div>
     {notice}
   </>;

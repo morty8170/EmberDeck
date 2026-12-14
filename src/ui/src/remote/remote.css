@@ -95,19 +95,25 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 
 /* Connection: a small dot at the right of the strip above the cards, the chip for an unencrypted link, "Verbinde …"
    over old data, and a calm card while the PC is away. Everything that stays on screen for long takes part in the
-   burn-in shift. While the audio island is shown the dot and chip stay right of it: on a narrow screen the chip then
-   takes two lines (they fit the strip's height) instead of reaching under the island. */
+   burn-in shift. While the audio island is shown the dot and chip stay right of it with a clear gap; on a narrow screen
+   (a phone upright) the chip then says only "WLAN" with an open lock, on one line, while the full text stays the one
+   screen readers get. */
 .remote-link-state { position: fixed; top: calc(var(--safe-top) + var(--device-bar-top)); right: calc(var(--safe-right) + 10px); z-index: var(--z-banner);
   height: var(--device-status-h); max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 20px);
   display: flex; align-items: center; gap: 6px; pointer-events: none;
   translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .2s; }
-:root:has(.device-island) .remote-link-state { max-width: calc(50vw - var(--device-island-w) / 2 - 12px - var(--safe-right) - 10px); }
+:root:has(.device-island) .remote-link-state { max-width: calc(50vw - var(--device-island-w) / 2 - 16px - var(--safe-right) - 10px); }
 .remote-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #4fbf7a; box-shadow: 0 0 0 2px #0006; }
 .remote-link-state[data-state="connecting"] .remote-dot { background: #e3b341; }
 .remote-link-state[data-state="closed"] .remote-dot, .remote-link-state[data-state="unpaired"] .remote-dot { background: #8a8f9a; }
 .remote-link-state[data-state="outdated"] .remote-dot { background: var(--accent); }
-.remote-chip { min-width: 0; padding: 1px 8px; border-radius: 999px; background: #0008; color: #c9ced8; font-size: 10px; line-height: 13px; letter-spacing: .01em;
-  text-align: center; overflow-wrap: anywhere; }
+.remote-chip { flex: none; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: #0008; color: #c9ced8;
+  font-size: 10px; line-height: 13px; letter-spacing: .01em; white-space: nowrap; }
+.remote-chip-short { display: none; align-items: center; gap: 3px; }
+@media (max-width: 479px) {
+  :root:has(.device-island) .remote-chip-short { display: inline-flex; }
+  :root:has(.device-island) .remote-chip-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 /* Below the strip, over the tops of the cards whose data it calls old; it never covers the island or the dot. */
 .remote-banner { position: fixed; top: calc(var(--safe-top) + var(--device-bar) + 4px); left: 50%; translate: calc(-50% + var(--device-shift-x, 0px)) var(--device-shift-y, 0px); z-index: var(--z-system); margin: 0;
   display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #1b1c22; border: 1px solid #ffffff1f;
@@ -131,9 +137,11 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
    dashboard's layer). While the opened island, a sheet or a dialog takes the screen they step aside, so they never lie
    on it or its buttons (its close button, for example); they come back as soon as it closes. */
 :root:has(.device-island.open, [role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]) .remote-link-state { opacity: 0; }
-.di-pill { display: flex; align-items: center; justify-content: space-between; width: var(--device-island-w); height: var(--device-island-h);
+.di-pill { position: relative; display: flex; align-items: center; justify-content: space-between; width: var(--device-island-w); height: var(--device-island-h);
   padding: 0 14px 0 6px; border: 0; border-radius: calc(var(--device-island-h) / 2); background: #000 /* keep-color */; color: #fff /* keep-color */;
   box-shadow: 0 0 0 1px #ffffff14, 0 4px 14px #0007 /* keep-color */; }
+/* The touch target: 44 px high around the 36 px capsule, reaching only into the strip's gaps, never onto a card. */
+.di-pill::after { content: ""; position: absolute; inset: -4px -6px; }
 .di-pill:focus-visible, .di-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .di-cover { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
   background: #ffffff1f /* keep-color */; color: #ffffffb0 /* keep-color */; }
@@ -205,11 +213,18 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .discord-idle-main > svg, .discord-idle-main span { display: none; }
 }
 
-/* The audio devices on a narrow card of a device (widgets/Audio.tsx): less padding and a smaller symbol, the active
-   marker in the corner, so the name gets the width for whole words (styles/new-widgets.css: two lines at most); on the
-   narrowest cards the name before the symbol (the marker, the frame and the colour still show the active one). The list
-   fades out at the bottom where it scrolls on. */
-.app[data-role="device"] .audio-devices-widget { -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), transparent); mask-image: linear-gradient(#000 calc(100% - 14px), transparent); }
+/* The audio devices on a device's card (extraWidgets.tsx, remote/audioPages.ts): only whole entries; what does not fit
+   is on the next page behind "+N weitere" (32 px, the card's 8 px gap above it). On a narrow card less padding and a
+   smaller symbol, the active marker in the corner, so the name gets the width for whole words (styles/new-widgets.css:
+   two lines at most); on the narrowest cards the name before the symbol (the marker, the frame and the colour still
+   show the active one). */
+.audio-devices-list { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.audio-devices-list > * { flex: none; }
+.audio-devices-widget[data-paged], .audio-devices-widget[data-paged] .audio-devices-list { overflow: hidden; }
+.audio-devices-more { position: relative; flex: none; align-self: center; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid #ffffff1f;
+  background: #ffffff0d; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+/* Its touch target is 44 px high (into the gap above and the card's padding below). */
+.audio-devices-more::after { content: ""; position: absolute; inset: -6px -4px; }
 @container deck-widget (max-width: 280px) {
   .app[data-role="device"] .audio-devices-widget .audio-devices > button { position: relative; gap: 8px; padding: 8px 18px 8px 10px; }
   .app[data-role="device"] .audio-devices-widget .audio-devices > button > svg { width: 18px; height: 18px; }

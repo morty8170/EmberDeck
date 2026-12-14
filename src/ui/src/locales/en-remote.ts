@@ -37,6 +37,10 @@ export const enRemote: Record<string, string> = {
   "Mikro: an": "Mic: on",
   "Ton: aus": "Sound: off",
   "Ton: an": "Sound: on",
+  "WLAN": "Wi-Fi",
+  "Weitere Audiogeräte ({n})": "More audio devices ({n})",
+  "Wieder die ersten Audiogeräte": "The first audio devices again",
+  "Zum Anfang": "Back to the start",
   // ---- Live preview (preview/) ----
   "In der Vorschau nicht verfügbar.": "Not available in the preview.",
   // Same text as the host's refusal for a data area that is off (RemoteRefused); keep the English in step.

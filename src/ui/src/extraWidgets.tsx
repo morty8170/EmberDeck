@@ -18,6 +18,7 @@ import { loadTimer, saveTimer, subscribeTimers, type TimerState } from "./timerA
 import { fineControls, opensOnTap, type HaControl } from "./haControls";
 import { Dialog } from "./dialogs";
 import { overflowSplit, useGridCapacity } from "./gridCapacity";
+import { useAudioPages } from "./remote/audioPages";
 import { remoteHaDomains } from "./remote/haDomains";
 import { hostRole } from "./transport";
 import { useWidgetArgs } from "./widgetContext";
@@ -26,10 +27,21 @@ import { useWidgetArgs } from "./widgetContext";
 export function AudioDevicesWidget(_props: { widget: Widget }) {
   // Microphones only on tall cards; measured on the card (not the stored raster size), so resizing shows the result.
   const root = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const card = useCardSize(root);
-  return <div ref={root} className="audio-devices-widget">
+  // A phone or tablet shows whole entries only, in pages ("+N weitere", remote/audioPages.ts); the panel's list scrolls.
+  const device = hostRole() !== "panel";
+  const pages = useAudioPages(root, list, device);
+  const content = <>
     <AudioDevices flow="Render" />
     {card.height >= 360 && <><h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" /></>}
+  </>;
+  if (!device) return <div ref={root} className="audio-devices-widget">{content}</div>;
+  return <div ref={root} className="audio-devices-widget" data-paged={pages.paged || undefined}>
+    <div ref={list} className="audio-devices-list" style={pages.page ? { height: pages.page.height } : undefined}>{content}</div>
+    {pages.paged && <button className="audio-devices-more" onClick={pages.next}
+      aria-label={pages.more ? t("Weitere Audiogeräte ({n})", { n: pages.more }) : t("Wieder die ersten Audiogeräte")}>
+      {pages.more ? t("+{n} weitere", { n: pages.more }) : t("Zum Anfang")}</button>}
   </div>;
 }
 
