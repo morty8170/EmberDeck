@@ -74,6 +74,7 @@ Von unten nach oben (`z-index` in `src/ui/src/styles/`, Skala `--z-…` in `base
 - Umkehrbares geschieht sofort; die Meldung bietet „Rückgängig“ (Toast mit Aktion, 12 s): eine einzelne Mitteilung (der Host löscht sie erst nach Ablauf, `pendingDeletes.ts`), ein eigenes Theme samt seiner Zuordnung zu Ansichten, eine Baukasten-Vorlage.
 - In der Layoutbearbeitung genügt ein zweistufiger Knopf („Löschen“ → „Wirklich?“, z. B. für eine Seite), weil Rückgängig bereitsteht.
 - Was Rückgängig erlaubt (Widgets verschieben, entfernen, Seiten anlegen), wird nicht zusätzlich bestätigt.
+- Native Fragen des Hosts (WPF, nicht die Weboberfläche) nutzen `NativeDialog.cs`: Seitenhintergrund `#100e11` mit dunkler DWM-Titelleiste (`NativeFrame.Dark`), Infos auf einer ruhigen Karte, Auswahl als Karten mit Punkt wie `ChoiceList` (Radiogruppe mit einem Tab-Halt, Pfeiltasten, Pos1/Ende; Rechte „vorsichtig“ wie `radioGroup.ts`), Hauptaktion auf `--accent` mit `--accent-ink`, „Abbrechen“ ist Standard- und Abbrechen-Knopf und hat den Startfokus; Tastaturfokus als Akzentring. Bei einem Windows-Kontrastdesign nimmt der Dialog die Systemfarben und die normale Titelleiste. Umgesetzt im Kopplungsdialog (`RemotePairPrompt`); die Startbestätigung (`LaunchConfirmation`) ist noch im hellen Windows-Standard.
 
 ### Benennung
 
