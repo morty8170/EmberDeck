@@ -3,17 +3,21 @@
 // marks that tile calmly instead of a message, "nicht freigegeben" names the way once (R43). The screen lock is held from
 // the start on a secure link and asked for again when the page comes back. The host is a stand-in socket; invented
 // shortcuts and games.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
 import type { RemoteTierName } from "../commands";
 import { defaultProfile } from "../profile";
+import { cssRules } from "../test/cssRules";
 import { cleanup, click, getByRole, render } from "../test/dom";
-import { setTransport } from "../transport";
+import { setTransport, webviewTransport } from "../transport";
 import type { HostRequest } from "../transportTypes";
 import type { Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
+import { iconOnlyTiles, labelFits } from "../widgets/Shortcuts";
 import { clearRefused, RefusalTextContext, WidgetFrame, WidgetGateContext } from "../widgetContext";
 import { commandWay, refusedText } from "./grants";
 import { useWakeLock } from "./KeepAwakeHelp";
@@ -149,6 +153,74 @@ describe("launch tiles on a device", () => {
     expect(fakeDeck.actions.toast).not.toHaveBeenCalled();
     // A device never records the start in the profile (it never edits it).
     expect(fakeDeck.actions.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("shortcut tiles keep their names whole on a device", () => {
+  // happy-dom has no layout: a tile is 70 px wide inside 3 px padding, a name 8 px per character.
+  const metrics = () => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.classList.contains("shortcut-button") ? 70 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get(this: HTMLElement) { return (this.textContent ?? "").length * 8; } });
+    return () => {
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+      if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollWidth", scroll);
+    };
+  };
+  const tile = (name: string) => getByRole("button", name);
+
+  it("decides by the name's own width against the tile's inner width", () => {
+    expect(labelFits(64, 64)).toBe(true);
+    expect(labelFits(64.4, 64)).toBe(true);
+    expect(labelFits(65, 64)).toBe(false);
+    const grid = document.createElement("div");
+    grid.innerHTML = '<button class="shortcut-button" data-id="a" style="padding: 0 3px"><span>Kurz</span></button>'
+      + '<button class="shortcut-button" data-id="b" style="padding: 0 3px"><span>Ein sehr langer Name</span></button><span>kein Knopf</span>';
+    const restore = metrics();
+    try { expect([...iconOnlyTiles(grid)]).toEqual(["b"]); } finally { restore(); }
+  });
+
+  it("shows a name that does not fit as the icon alone, the full name stays the button's name and tooltip", async () => {
+    const profile = fakeDeck.profile;
+    profile.shortcuts = [
+      { id: "s1", label: "Spiel", type: "url", target: "https://example.com/one" },
+      { id: "s2", label: "Ein sehr langer Programmname", type: "url", target: "https://example.com/two" },
+    ];
+    fakeDeck.reset({ profile });
+    const restore = metrics();
+    try {
+      await onPhone("shortcuts", false, "launch");
+      expect(tile("Spiel").hasAttribute("data-icon-only")).toBe(false);
+      expect(tile("Ein sehr langer Programmname").getAttribute("data-icon-only")).toBe("true");
+      expect(tile("Ein sehr langer Programmname").title).toBe("Ein sehr langer Programmname");
+      // The name stays in the tile (hidden by remote.css), so it is measured again when the tile grows.
+      expect(tile("Ein sehr langer Programmname").querySelector("span")?.textContent).toBe("Ein sehr langer Programmname");
+    } finally { restore(); }
+  });
+
+  it("leaves the panel's tiles as they are", async () => {
+    const profile = fakeDeck.profile;
+    profile.shortcuts = [{ id: "s2", label: "Ein sehr langer Programmname", type: "url", target: "https://example.com/two" }];
+    fakeDeck.reset({ profile });
+    setTransport(webviewTransport(), "panel");
+    const restore = metrics();
+    try {
+      await render(<WidgetContent widget={widget("shortcuts")} />);
+      expect(tile("Ein sehr langer Programmname").hasAttribute("data-icon-only")).toBe(false);
+    } finally { restore(); }
+  });
+
+  it("gives a phone's half-width card two columns, rows as high as their tile, and hides a name only while it does not fit", () => {
+    const rules = cssRules(readFileSync(join(__dirname, "remote.css"), "utf8"));
+    const rule = (selector: string) => rules.find((r) => r.selector === selector)?.declarations ?? [];
+    expect(rule('.app[data-role="device"] .shortcut-grid.quick-shortcuts.fill')).toEqual(expect.arrayContaining([
+      { prop: "grid-template-columns", value: "repeat(auto-fit, minmax(64px, 1fr))", important: false },
+      { prop: "grid-auto-rows", value: "minmax(min-content, 1fr)", important: false },
+      { prop: "overflow-y", value: "auto", important: false }]));
+    expect(rule('.app[data-role="device"] .shortcut-button[data-icon-only] > span')).toEqual(expect.arrayContaining([
+      { prop: "position", value: "absolute", important: false }, { prop: "visibility", value: "hidden", important: false },
+      { prop: "max-width", value: "none", important: false }]));
   });
 });
 

@@ -405,6 +405,9 @@ game library on the phone start things on the PC:
 - The phone sends only the tile's id; the PC takes target and start folder from its own saved profile.
 - Never while Windows is locked (the phone says **The PC is locked.**, **Der PC ist gesperrt.**).
 - The PC shows a Windows notification with what was started and from which device.
+- On a phone the tiles of a half-width card sit in two columns; a tile whose name does not fit on its line shows its
+  icon alone (the name stays its tooltip and the name a screen reader reads), and the card scrolls when it holds more
+  tiles than fit.
 
 Over Wi-Fi the connection is unencrypted: turning the level on shows **Over Wi-Fi the connection is unencrypted. Only
 turn this on in your own home network.** (**Im WLAN ist die Verbindung unverschlüsselt. Nur im eigenen Heimnetz

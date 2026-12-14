@@ -398,6 +398,9 @@ PC:
 - Das Handy schickt nur die Kennung der Kachel; Ziel und Startordner nimmt der PC aus seinem gespeicherten Profil.
 - Nie, solange Windows gesperrt ist (**Der PC ist gesperrt.**).
 - Am PC erscheint eine Windows-Mitteilung, was gestartet wurde und von welchem Gerät.
+- Am Handy stehen die Kacheln einer halbbreiten Karte in zwei Spalten; passt der Name einer Kachel nicht in ihre Zeile,
+  zeigt sie nur ihr Symbol (der Name bleibt Tooltip und das, was ein Screenreader vorliest), und die Karte scrollt, wenn
+  sie mehr Kacheln hat, als hineinpassen.
 
 Im WLAN ist die Verbindung unverschlüsselt: Beim Einschalten der Stufe erscheint **Im WLAN ist die Verbindung
 unverschlüsselt. Nur im eigenen Heimnetz einschalten.** Für ein verbundenes Gerät zeigt die Gerätezentrale **per USB**
