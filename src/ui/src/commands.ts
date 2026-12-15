@@ -218,6 +218,10 @@ export type Commands = {
    * Wi-Fi, R44; widgets/shortcutStart.ts), every kind of tile (lane L8b). A tile marked "Vor dem Ausführen bestätigen"
    * answers a device with a question (DeviceAsk) until it sends the id again with `confirmed`. */
   "shortcut.start": { args: { id: string; confirmed?: boolean }; result: true | DeviceAsk };
+  /** A block of a built widget by widget and block id (`long`: its hold action): phones and tablets with "Programme
+   * starten" (lane L8b, widgets/DeviceBlocks.tsx); the host takes the action from the saved profile and checks each
+   * kind's own data area and right. The panel's built widgets run their blocks themselves (the host refuses it there). */
+  "custom.run": { args: { widget: string; block: string; long?: boolean; confirmed?: boolean }; result: true | DeviceAsk };
   // ---- AI agents and approvals ----
   "codex.connect": { args: None; result: AgentState };
   /** The session id. */

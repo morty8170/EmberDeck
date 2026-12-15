@@ -371,6 +371,8 @@ public static partial class RemoteProjection
         }),
         "photoSource" => Pick(value, "id", "name", "kind"),
         "marketSymbols" => Each(value, m => Pick(m, "id", "kind", "symbol", "name", "above", "below")),
+        // Built widgets without targets (RemoteProjection.Launch.cs, lane L8b).
+        "custom" => BuiltWidget(value, ctx),
         _ => Plain(value),
     };
 

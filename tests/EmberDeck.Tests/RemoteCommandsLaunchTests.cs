@@ -18,7 +18,29 @@ public sealed class RemoteCommandsLaunchTests
       "layouts": {
         "standard": [
           { "id": "p1", "name": "Start", "widgets": [
-            { "id": "w-shortcuts", "kind": "shortcuts", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} }
+            { "id": "w-shortcuts", "kind": "shortcuts", "x": 0, "y": 0, "w": 3, "h": 2, "config": {} },
+            { "id": "w-custom", "kind": "custom", "x": 3, "y": 0, "w": 3, "h": 2, "config": { "custom": { "layout": "row", "blocks": [
+              { "id": "b-keys", "type": "button", "label": "Tasten", "action": { "kind": "shortcut", "id": "sc-keys" }, "longAction": { "kind": "shortcut", "id": "sc-script-asks" } },
+              { "id": "b-page", "type": "button", "label": "Seite", "action": { "kind": "url", "url": "https://example.com/page" } },
+              { "id": "b-imported", "type": "button", "label": "Fremd", "action": { "kind": "url", "url": "https://example.com/imported", "confirm": true } },
+              { "id": "b-light", "type": "toggle", "label": "Licht", "source": { "kind": "ha", "entity": "light.desk" }, "action": { "kind": "ha", "entity": "light.desk" } },
+              { "id": "b-scene", "type": "button", "label": "Kino", "action": { "kind": "ha", "entity": "scene.movie" } },
+              { "id": "b-lock", "type": "button", "label": "Schloss", "action": { "kind": "ha", "entity": "lock.front" } },
+              { "id": "b-cpu", "type": "ring", "label": "CPU", "source": { "kind": "formula", "expr": "a", "vars": { "a": { "kind": "ha", "entity": "sensor.room" } } } }
+            ] } } },
+            { "id": "w-custom2", "kind": "custom", "x": 6, "y": 0, "w": 3, "h": 2, "config": { "custom": { "layout": "grid", "blocks": [
+              { "id": "b-off", "type": "button", "label": "Aus", "action": { "kind": "power", "action": "shutdown" } },
+              { "id": "b-dark", "type": "button", "label": "Dunkel", "action": { "kind": "power", "action": "displayoff" } },
+              { "id": "b-audio", "type": "button", "label": "Abend", "action": { "kind": "audio", "profile": "ap1" } },
+              { "id": "b-gone", "type": "button", "label": "Weg", "action": { "kind": "audio", "profile": "gone" } },
+              { "id": "b-mic", "type": "button", "label": "Mikro", "action": { "kind": "deck", "action": "micMute" } },
+              { "id": "b-next", "type": "button", "label": "Weiter", "action": { "kind": "deck", "action": "mediaNext" } },
+              { "id": "b-dmute", "type": "button", "label": "Discord", "action": { "kind": "deck", "action": "discordMute" } },
+              { "id": "b-sleep", "type": "button", "label": "Schlaf", "action": { "kind": "deck", "action": "sleepTimer" } },
+              { "id": "b-lockpc", "type": "button", "label": "Sperren", "action": { "kind": "deck", "action": "lock" } },
+              { "id": "b-view", "type": "button", "label": "Ansicht", "action": { "kind": "deck", "action": "viewGaming" } },
+              { "id": "b-text", "type": "text", "label": "Nur Text" }
+            ] } } }
           ] }
         ]
       },
@@ -46,7 +68,7 @@ public sealed class RemoteCommandsLaunchTests
         { "id": "sc-empty", "label": "Leer", "type": "app", "target": "" },
         { "id": "sc-unknown", "label": "Unbekannt", "type": "teleport", "target": "x" }
       ],
-      "settings": { "language": "de" }
+      "settings": { "language": "de", "audioProfiles": [ { "id": "ap1", "name": "Abend", "output": "out-1", "apps": [] } ] }
     }
     """;
 
@@ -135,6 +157,8 @@ public sealed class RemoteCommandsLaunchTests
         {
             // A saved tile by its id, every kind (moved here from the core).
             ["shortcut.start"] = (RemoteTier.Launch, RemoteScopes.None, Grant.None),
+            // A block of a built widget by widget and block id; each action checks its own data area and right.
+            ["custom.run"] = (RemoteTier.Launch, RemoteScopes.None, Grant.None),
         };
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.LaunchNames.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value,
@@ -281,6 +305,176 @@ public sealed class RemoteCommandsLaunchTests
         await table.RunAsync(Launcher, "shortcut.start", A("""{"id":"sc-app"}"""));
         Assert.Equal(["shortcut.run"], host.Calls.Select(c => c.Name));
         Assert.Empty(host.Saved);
+    }
+
+    /* ---------------- built widgets ("custom.run") ---------------- */
+
+    private static string Block(string widget, string block, string extra = "") => $$"""{"widget":"{{widget}}","block":"{{block}}"{{extra}}}""";
+
+    [Fact]
+    public async Task CustomWidgetActionNeedsLaunch()
+    {
+        // A built widget's block runs only with the tier "Programme starten" (built widgets are live only with it).
+        var host = new Host();
+        var table = host.Table();
+        foreach (var tier in new[] { RemoteTier.View, RemoteTier.Control })
+            Assert.Equal(NotGranted, (await Refused(table, new Caller(tier), "custom.run", Block("w-custom", "b-page"))).Message);
+        Assert.Empty(host.Calls);
+        Assert.Equal("true", Answer(await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-page")))));
+        Assert.Equal("""{"id":"builder-url","label":"Seite","type":"url","target":"https://example.com/page"}""", Assert.Single(host.Calls).Args.ToJsonString(Json));
+        Assert.Equal(["Demo-Pixel|custom.run|Seite"], host.Notices);
+        // Not while Windows is locked.
+        host.Locked = true;
+        Assert.Equal(LockedText, (await Refused(table, Launcher, "custom.run", Block("w-custom", "b-page"))).Message);
+    }
+
+    [Fact]
+    public async Task A_block_runs_what_the_saved_widget_holds_whatever_the_device_sends()
+    {
+        var host = new Host();
+        var table = host.Table();
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-page", ""","url":"https://evil.example/","action":{"kind":"shortcut","id":"sc-script"},"entity":"lock.front" """)));
+        Assert.Equal("https://example.com/page", Assert.Single(host.Calls).Args["target"]!.GetValue<string>());
+        // A shortcut action is the saved tile (any kind); the hold action ("long") is the block's other one.
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-keys")));
+        Assert.Equal("""{"id":"sc-keys","label":"Stumm in Teams","type":"hotkey","target":"CTRL+SHIFT+M"}""", Assert.Single(host.Saved));
+        Assert.Equal("""{"ask":{"label":"Aufräumen","kind":"script"}}""", Answer(await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-keys", ""","long":true""")))));
+        // Not on the device's dashboard, not a built widget, a block that is gone or does nothing: refused.
+        foreach (var args in new[] { Block("w-elsewhere", "b-page"), Block("w-shortcuts", "b-page"), Block("w-custom", "b-gone"), Block("w-custom2", "b-text"), Block("w-custom", "b-page", ""","long":true""") })
+            Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", args)).Message);
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, layoutId: "custom-1"), "custom.run", Block("w-custom", "b-page"))).Message);
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Launcher, "custom.run", A("""{"widget":"w-custom"}""")));
+    }
+
+    [Fact]
+    public async Task An_imported_block_asks_on_the_device_first()
+    {
+        var host = new Host();
+        var table = host.Table();
+        Assert.Equal("""{"ask":{"label":"Fremd","kind":"url"}}""", Answer(await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-imported")))));
+        Assert.Empty(host.Saved);
+        Assert.Empty(host.Calls);
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-imported", ""","confirmed":true""")));
+        Assert.Equal(["""{"id":"builder-url","label":"Fremd","type":"url","target":"https://example.com/imported","confirm":true}"""], host.Saved);
+    }
+
+    [Fact]
+    public async Task Home_assistant_blocks_follow_the_rules_of_the_home_switches()
+    {
+        var host = new Host();
+        var table = host.Table();
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom", "b-light")));
+        Assert.Equal("""{"entity":"light.desk"}""", Assert.Single(host.Calls, c => c.Name == "ha.toggle").Args.ToJsonString(Json));
+        // Scenes and scripts only with the device's grant; locks never; without the data area nothing.
+        Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", Block("w-custom", "b-scene"))).Message);
+        await table.RunAsync(new Caller(RemoteTier.Launch, haScripts: true), "custom.run", A(Block("w-custom", "b-scene")));
+        Assert.Equal(PcOnly, (await Refused(table, new Caller(RemoteTier.Launch, haScripts: true), "custom.run", Block("w-custom", "b-lock"))).Message);
+        Assert.Equal(NotGranted, (await Refused(table, new Caller(RemoteTier.Launch, RemoteScopes.All & ~RemoteScopes.HomeAssistant), "custom.run", Block("w-custom", "b-light"))).Message);
+        Assert.Equal(["light.desk", "scene.movie"], host.Calls.Where(c => c.Name == "ha.toggle").Select(c => c.Args["entity"]!.GetValue<string>()));
+        Assert.Empty(host.Notices);
+        // The entities built widgets show are on the device's dashboard (their state reaches it, as on the PC).
+        Assert.Superset(new HashSet<string> { "light.desk", "sensor.room" }, new HashSet<string>(RemoteDashboard.HaEntities(host.Profile, null)));
+    }
+
+    [Fact]
+    public async Task Pc_actions_of_a_block_need_their_grant_and_ask_like_the_widget()
+    {
+        var host = new Host();
+        var table = host.Table();
+        Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-off"))).Message);
+        var granted = new Caller(RemoteTier.Launch, pcActions: true);
+        Assert.Equal("""{"ask":{"label":"Aus","kind":"power","action":"shutdown"}}""", Answer(await table.RunAsync(granted, "custom.run", A(Block("w-custom2", "b-off")))));
+        Assert.Empty(host.Calls);
+        await table.RunAsync(granted, "custom.run", A(Block("w-custom2", "b-off", ""","confirmed":true""")));
+        // "Bildschirme aus" without a question, as in the PC actions widget; "PC sperren" asks like the PC's tap.
+        await table.RunAsync(granted, "custom.run", A(Block("w-custom2", "b-dark")));
+        Assert.Equal("""{"ask":{"label":"Sperren","kind":"power","action":"lock"}}""", Answer(await table.RunAsync(granted, "custom.run", A(Block("w-custom2", "b-lockpc")))));
+        Assert.Equal(["shutdown", "displayoff"], host.Calls.Where(c => c.Name == "power.action").Select(c => c.Args["action"]!.GetValue<string>()));
+        Assert.Equal(["Demo-Pixel|pc|shutdown", "Demo-Pixel|pc|displayoff"], host.Notices);
+    }
+
+    [Fact]
+    public async Task Audio_profiles_media_microphone_and_sleep_timer_blocks_run_on_the_pc()
+    {
+        var host = new Host();
+        host.State = JsonNode.Parse("""{"audio":{"devices":[{"id":"mic-1","flow":"Capture","active":true,"mute":false},{"id":"mic-2","flow":"Capture","communications":true,"mute":true},{"id":"out-1","flow":"Render","active":true,"mute":false}]},"sleepTimer":{"active":false}}""")!.AsObject();
+        var table = host.Table();
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-audio")));
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-mic")));
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-next")));
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-sleep")));
+        Assert.Equal(
+            ["audio.profile|{\"id\":\"ap1\",\"name\":\"Abend\",\"output\":\"out-1\",\"apps\":[]}", "audio.set|{\"deviceId\":\"mic-1\",\"mute\":true}",
+             "media.control|{\"action\":\"next\"}", "sleep.start|{\"mode\":\"time\",\"minutes\":30,\"fade\":60}"],
+            host.Calls.Select(c => c.Name + "|" + c.Args.ToJsonString(Json)));
+        // A running sleep timer ends instead.
+        host.State["sleepTimer"] = new JsonObject { ["active"] = true };
+        await table.RunAsync(Launcher, "custom.run", A(Block("w-custom2", "b-sleep")));
+        Assert.Equal("sleep.cancel", host.Calls[^1].Name);
+        // An audio profile that is gone, and everything here without the media data area: refused.
+        Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-gone"))).Message);
+        var noMedia = new Caller(RemoteTier.Launch, RemoteScopes.All & ~RemoteScopes.Media);
+        foreach (var block in new[] { "b-audio", "b-mic", "b-next", "b-sleep" })
+            Assert.Equal(NotGranted, (await Refused(table, noMedia, "custom.run", Block("w-custom2", block))).Message);
+        Assert.Empty(host.Notices);
+    }
+
+    [Fact]
+    public async Task Discord_blocks_need_the_right_and_views_of_the_pc_stay_there()
+    {
+        var host = new Host();
+        var table = host.Table();
+        Assert.Equal(NotGranted, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-dmute"))).Message);
+        await table.RunAsync(new Caller(RemoteTier.Launch, discordControl: true), "custom.run", A(Block("w-custom2", "b-dmute")));
+        Assert.Equal("""{"action":"mute"}""", Assert.Single(host.Calls).Args.ToJsonString(Json));
+        Assert.Equal(["Demo-Pixel|discord|mute"], host.Notices);
+        Assert.Equal(PcOnly, (await Refused(table, Launcher, "custom.run", Block("w-custom2", "b-view"))).Message);
+    }
+
+    [Fact]
+    public void A_built_widget_reaches_the_device_with_what_it_shows_and_never_a_target()
+    {
+        const string custom = """
+        { "layout": "grid", "columns": 3, "secret": "D:\\Daten\\secret.txt", "blocks": [
+          { "id": "b1", "type": "button", "label": "Tasten", "color": "#ff9b8f", "action": { "kind": "shortcut", "id": "sc-keys" }, "longAction": { "kind": "url", "url": "https://example.com/?token=abc" } },
+          { "id": "b2", "type": "ring", "label": "CPU", "unit": "%", "min": 0, "max": 100, "source": { "kind": "sensor", "id": "/gpu-nvidia/0/load/0" },
+            "rules": [ { "op": ">", "value": "80", "color": "#ff0000", "note": "x" } ] },
+          { "id": "b3", "type": "toggle", "label": "Licht", "source": { "kind": "ha", "entity": "light.desk" }, "action": { "kind": "ha", "entity": "lock.front", "confirm": true } },
+          { "id": "b4", "type": "value", "source": { "kind": "formula", "expr": "a + b", "vars": { "a": { "kind": "media", "field": "progress" }, "b": { "kind": "ha", "entity": "sensor.room" } } } },
+          { "id": "b5", "type": "button", "label": "Aus", "action": { "kind": "power", "action": "shutdown" }, "longAction": { "kind": "audio", "profile": "ap1" } },
+          { "id": "b6", "type": "button", "label": "Mikro", "action": { "kind": "deck", "action": "micMute" } },
+          { "id": "b7", "type": "image", "image": "data:image/png;base64,iVBORw0KGgo=" },
+          { "id": "b8", "type": "image", "image": "https://example.com/picture.png" },
+          { "type": "text", "text": "ohne Kennung" }
+        ] }
+        """;
+        var profile = JsonNode.Parse(ProfileJson)!;
+        profile["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"] = JsonNode.Parse(custom);
+        string Projected(RemoteScopes scopes) => RemoteProjection.Profile(profile, scopes, new RemoteHandles(), "/m/CAP", null)["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]!.ToJsonString(Json);
+
+        var all = Projected(RemoteScopes.All);
+        // What the blocks show stays: layout, labels, colours, numbers, rules, embedded pictures, the data sources (a
+        // sensor id with its device parts as handles, a Home Assistant value with that data area).
+        Assert.StartsWith("""{"layout":"grid","columns":3,"blocks":[{"id":"b1","type":"button","label":"Tasten","color":"#ff9b8f","action":{"kind":"shortcut"},"longAction":{"kind":"url"}}""", all);
+        Assert.Contains("""{"id":"b2","type":"ring","label":"CPU","unit":"%","min":0,"max":100,"source":{"kind":"sensor","id":"/gpu-nvidia/0/load/0"},"rules":[{"op":">","value":"80","color":"#ff0000"}]}""", all);
+        Assert.Contains(""","source":{"kind":"ha","entity":"light.desk"},"action":{"kind":"ha"}}""", all);
+        Assert.Contains(""","source":{"kind":"formula","expr":"a + b","vars":{"a":{"kind":"media","field":"progress"},"b":{"kind":"ha","entity":"sensor.room"}}}}""", all);
+        // Actions only as what they are: the PC action's and the builder action's fixed name, never a target, an id, an
+        // entity, a profile or an address.
+        Assert.Contains(""","action":{"kind":"power","action":"shutdown"},"longAction":{"kind":"audio"}}""", all);
+        Assert.Contains(""","action":{"kind":"deck","action":"micMute"}}""", all);
+        Assert.Contains(""","image":"data:image/png;base64,iVBORw0KGgo="}""", all);
+        foreach (var never in new[] { "sc-keys", "example.com", "token", "lock.front", "ap1", "secret", "confirm", "note", "ohne Kennung" })
+            Assert.DoesNotContain(never, all);
+        // Without the data areas the values that need them are left out.
+        var bare = Projected(RemoteScopes.Default & ~RemoteScopes.HomeAssistant & ~RemoteScopes.System);
+        Assert.DoesNotContain("light.desk", bare);
+        Assert.DoesNotContain("sensor.room", bare);
+        Assert.DoesNotContain("gpu-nvidia", bare);
+        Assert.Contains(""","vars":{"a":{"kind":"media","field":"progress"}}}""", bare);
+        // An empty built widget sends nothing.
+        profile["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"] = JsonNode.Parse("""{"layout":"row","blocks":[]}""");
+        Assert.Null(RemoteProjection.Profile(profile, RemoteScopes.All, new RemoteHandles(), "/m/CAP", null)["layouts"]!["standard"]![0]!["widgets"]![1]!["config"]!["custom"]);
     }
 
     [Fact]

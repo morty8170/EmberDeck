@@ -203,6 +203,9 @@ describe("the live widgets' own sources", () => {
     "extraWidgets.tsx": ["homecontrols", "calendar"],
     "PhotoFrame.tsx": ["photos"],
     "widgets/Weather.tsx": ["weather"],
+    // Lane L8b: the device's parts of built widgets and of the media widget (music apps).
+    "widgets/DeviceBlocks.tsx": ["custom"],
+    "widgets/DeviceMusic.tsx": ["media"],
   };
   const pcOnly: Record<string, readonly string[]> = {
     "InfoWidgets.tsx": ["shortcut.run" /* useOpenLink: the PC's browser; a phone opens its own */, "notification.add" /* price alerts: hostRole() === "panel" */],

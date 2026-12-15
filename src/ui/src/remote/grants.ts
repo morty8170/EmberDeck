@@ -33,7 +33,7 @@ export const controlCommands: ReadonlySet<string> = new Set([
   "media.control", "media.source", "spotify.act", "audio.set", "audio.default", "ha.toggle", "ha.call",
   "sleep.start", "sleep.pause", "sleep.resume", "sleep.extend", "sleep.cancel", "power.action",
 ]);
-export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "games.launch", "media.launch", "media.resume", "steam.open"]);
+export const launchCommands: ReadonlySet<string> = new Set(["shortcut.start", "custom.run", "games.launch", "media.launch", "media.resume", "steam.open"]);
 
 /** Why a kind is never live on a phone or tablet, briefly and honestly (the coordinator's finding on the iPhone: a bare
  * "Auf dem PC verfügbar" said neither why nor whether it could be changed). Kinds a right makes live (shortcuts, PC

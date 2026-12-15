@@ -790,14 +790,28 @@ public static partial class RemoteDashboard
             .ToList();
     }
 
-    /// <summary>The Home Assistant entities the dashboard's widgets show ("haEntities"; built widgets never reach a
-    /// device). Only valid entity ids.</summary>
+    /// <summary>The Home Assistant entities the dashboard's widgets show: the home switches' "haEntities" and the Home
+    /// Assistant values of built widgets, also inside a formula (as the panel's hostInterest.ts haEntitiesInUse; lane L8b).
+    /// Only valid entity ids.</summary>
     public static IReadOnlySet<string> HaEntities(JsonNode? profile, string? layoutId) =>
         Widgets(profile, layoutId)
-            .SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text))
+            .SelectMany(widget => ((widget["config"] as JsonObject)?["haEntities"] as JsonArray ?? []).Select(Text)
+                .Concat(BuiltWidgetEntities((widget["config"] as JsonObject)?["custom"])))
             .OfType<string>()
             .Where(entity => entity.Length <= 255 && EntityPattern().IsMatch(entity))
             .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The entities of a built widget's Home Assistant values (a formula's variables two levels deep, as the
+    /// builder allows).</summary>
+    private static IEnumerable<string?> BuiltWidgetEntities(JsonNode? custom)
+    {
+        IEnumerable<string?> Of(JsonNode? source, int depth) =>
+            source is not JsonObject s || depth > 2 ? []
+            : Text(s["kind"]) == "ha" ? [Text(s["entity"])]
+            : Text(s["kind"]) == "formula" && s["vars"] is JsonObject vars ? vars.SelectMany(v => Of(v.Value, depth + 1))
+            : [];
+        return ((custom as JsonObject)?["blocks"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(block => Of(block["source"], 0));
+    }
 
     /// <summary>Keeps of a projected state's "haControls" the entities of <paramref name="entities"/> and the calendars
     /// (which the projection already removed without the Calendar data area). The host sends every entity some display

@@ -1,0 +1,9 @@
+/* Music apps on an idle media card of a phone or tablet (DeviceMusic.tsx): one row, buttons a finger can hit (44 px,
+   Safari on iPhone and iPad too); the row never wraps or scrolls – what does not fit is left out by the card's own
+   room (the apps are optional, "Weiterhören" stays). */
+.device-music { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; max-width: 100%; overflow: hidden; flex-wrap: nowrap; margin-top: 8px; }
+.device-music > button { min-height: 44px; flex-shrink: 0; }
+.device-music .device-music-resume { display: inline-flex; align-items: center; gap: 6px; padding-inline: 14px; flex-shrink: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device-music .device-music-app { min-width: 44px; padding: 0; display: inline-grid; place-items: center; }
+.device-music .device-music-app img { width: 24px; height: 24px; border-radius: 6px; }
+.device-music [data-refused] { opacity: .55; }

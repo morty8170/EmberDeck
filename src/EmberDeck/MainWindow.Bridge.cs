@@ -85,6 +85,8 @@ public partial class MainWindow
         { "shortcut.run", async args => await RunShortcutAsync(args) },
         // A saved shortcut by its id only (target, arguments and start folder from the saved profile).
         { "shortcut.start", async args => await StartShortcutAsync(args) },
+        // A built widget's block by widget and block id: sent by phones and tablets (MainWindow.DeviceStart.cs).
+        { "custom.run", _ => CustomRunOnPanel() },
         { "codex.connect", async _ => await ConnectCodexAsync() },
         { "codex.start", async args => await _codex.StartAsync(args) },
         { "codex.interrupt", async args => await InterruptAsync(args) },

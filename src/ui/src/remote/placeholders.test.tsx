@@ -45,8 +45,9 @@ describe("widgets on a device", () => {
     // Nothing of the widget itself.
     expect(document.querySelectorAll("button")).toHaveLength(0);
     cleanup();
+    // Built widgets are live with "Programme starten" (lane L8b): without it the way to it, not "only on the PC".
     await onPhone(widget("custom", {}), null);
-    expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarEigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
+    expect(placeholder()?.textContent).toBe("Eigenes WidgetFür dieses Gerät nicht freigegebenAm PC unter Geräte & Layouts → dieses Gerät → Rechte → Programme starten freigeben.");
     cleanup();
     // The finding on the iPhone: "Mitteilungen" said neither why nor whether it could be changed.
     await onPhone(widget("notifications"), ["system", "notifications"]);

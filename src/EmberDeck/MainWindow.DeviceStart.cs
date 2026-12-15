@@ -14,6 +14,12 @@ public partial class MainWindow
     private Task RunSavedFromDeviceAsync(JsonObject action) =>
         LauncherService.RunFromDeviceAsync(action, new LauncherService.AudioSteps(id => AudioProfile.Saved(_profile, id), ApplyAudioStepAsync));
 
+    /// <summary>"custom.run" in the host's own table: phones and tablets send it for a block of a built widget, and the
+    /// remote table resolves and runs it for them from the saved profile (RemoteCommands.Launch.cs, with the device's
+    /// rights). The panel's built widgets run their blocks themselves, with their own questions (CustomWidget.tsx), so the
+    /// panel never sends it; if it did, nothing runs.</summary>
+    private static object CustomRunOnPanel() => throw new InvalidOperationException("Eigene Widgets führen ihre Aktionen am PC selbst aus.");
+
     /// <summary>A device switches Discord ("Discord bedienen"): a Windows notification "… – ausgelöst von „&lt;Gerät&gt;“"
     /// before it runs (it can switch the PC's microphone on); the log only notes which action.</summary>
     private void NoticeDiscordAction(IRemoteCaller caller, string action)

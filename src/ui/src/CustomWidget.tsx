@@ -18,6 +18,8 @@ import { labels, msg, t } from "./i18n";
 import { useApplyAudioProfile } from "./AudioProfilesPanel";
 import { checkWidgetImport, linksToShorten, shareableTemplate, type WidgetImport } from "./widgetShare";
 import { WidgetImportPreview } from "./WidgetImportPreview";
+import { hostRole } from "./transport";
+import { useDeviceBlocks } from "./widgets/DeviceBlocks";
 
 export const deckActionEvent = "emberdeck:action";
 
@@ -91,10 +93,13 @@ function Ring({ fraction, children }: { fraction: number; children: ReactNode })
   </svg><div className="cw-ring-text">{children}</div></div>;
 }
 
-function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Context; history: number[]; execute: (a?: Action) => void }) {
+/** Runs a block's action; `block` and `long` (its hold action) let a phone or tablet send ids instead of the action. */
+type BlockRunner = (action: Action | undefined, block: Block, long: boolean) => void;
+
+function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Context; history: number[]; execute: BlockRunner }) {
   const reading = readSource(block.source, ctx);
   const { color, hide } = applyRules(block.rules, reading);
-  const press = usePress(block.action ? () => execute(block.action) : undefined, block.longAction ? () => execute(block.longAction) : undefined);
+  const press = usePress(block.action ? () => execute(block.action, block, false) : undefined, block.longAction ? () => execute(block.longAction, block, true) : undefined);
   if (hide) return null;
   const style = { "--block-color": color ?? block.color ?? "var(--accent)" } as CSSProperties;
   const shown = formatReading(block, reading);
@@ -110,7 +115,7 @@ function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Contex
       const action = block.action ?? block.longAction;
       if (!action) return <div className={cls} style={style}>{label}<strong className="cw-number">{shown}{unit}</strong></div>;
       return <div className={cls} style={style} role="button" tabIndex={0} aria-label={[block.label, shown].filter(Boolean).join(": ")} {...press}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(action); } }}>
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); execute(action, block, !block.action); } }}>
         {label}<strong className="cw-number">{shown}{unit}</strong></div>;
     }
     case "ring": return <div className={cls} style={style}>{label}<Ring fraction={fraction}><strong>{shown}</strong>{unit}</Ring></div>;
@@ -152,7 +157,11 @@ export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
       if (v != null) history.current[b.id] = [...(history.current[b.id] ?? []), v].slice(-40);
     }
   }, [snapshot.time]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { execute, dialog } = useActionRunner();
+  // On the PC the blocks run their actions here; a phone or tablet (and the preview, which sends nothing) only knows what
+  // each action is and sends ids (widgets/DeviceBlocks.tsx, lane L8b).
+  const panel = useActionRunner();
+  const device = useDeviceBlocks();
+  const { execute, dialog } = hostRole() === "panel" ? panel : device;
   return <div className={`cw cw-layout-${custom.layout}`} style={{ "--cw-columns": custom.columns ?? 2 } as CSSProperties}>
     {custom.blocks.map((b) => <BlockView key={b.id} block={b} ctx={ctx} history={history.current[b.id] ?? []} execute={execute} />)}
     {dialog}

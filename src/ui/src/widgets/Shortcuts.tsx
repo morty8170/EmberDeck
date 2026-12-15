@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { openSettingsTab } from "../IntegrationGuide";
 import { hostRole } from "../transport";
 import { Empty } from "./Basics";
-import { DeviceAskDialog } from "./DeviceAsk";
+import { DeviceAskDialog } from "./deviceParts";
 import { useDeviceStart } from "./deviceStart";
 import { startShortcut } from "./shortcutStart";
 
