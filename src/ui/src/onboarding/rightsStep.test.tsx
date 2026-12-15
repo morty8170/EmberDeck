@@ -64,7 +64,7 @@ describe("Was darf das Gerät?", () => {
     expect(getByRole("heading", "Was darf das Gerät?")).toBe(document.activeElement);
     expect(calls("remote.defaults")[0]).toEqual({});
     const rows = [...document.querySelectorAll<HTMLInputElement>('.rights-step input[role="switch"]')];
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Bedienen", "Programme und Shortcuts starten", "Home-Assistant-Skripte und Szenen",
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Bedienen", "Home-Assistant-Skripte und Szenen", "Programme und Shortcuts starten",
       "PC-Aktionen", "PC-Steuerung", "Discord bedienen", "KI-Freigaben", "Alle Datenbereiche"]);
     expect(rows.map((r) => r.checked)).toEqual([true, true, true, false, true, true, false, true]);
     expect(rows.every((r) => !r.disabled)).toBe(true);

@@ -380,13 +380,24 @@ public partial class MainWindow : Window
     {
         var control = _rightRows[0].Box;
         if (sender != control) return;
-        // The rows that need "Bedienen" follow it: off and locked without it, all back on with it.
+        // The rows that need "Bedienen" follow it: off and locked without it; with it back on they return as they were.
         foreach (var row in _rightRows.Skip(1).Where(r => r.Item.Token != "data"))
         {
-            row.Box.IsEnabled = control.IsChecked == true;
-            row.Box.IsChecked = control.IsChecked == true;
+            if (control.IsChecked != true)
+            {
+                if (row.Box.IsEnabled) _rightsBeforeControlOff[row.Item.Token] = row.Box.IsChecked == true;
+                row.Box.IsEnabled = false;
+                row.Box.IsChecked = false;
+            }
+            else
+            {
+                row.Box.IsEnabled = true;
+                row.Box.IsChecked = _rightsBeforeControlOff.TryGetValue(row.Item.Token, out var before) ? before : row.Item.Default;
+            }
         }
     }
+    /// <summary>What the rows were when "Bedienen" was switched off (they come back with it).</summary>
+    private readonly System.Collections.Generic.Dictionary<string, bool> _rightsBeforeControlOff = new();
     /// <summary>The token list of the rights page (DeviceRightsChoice.Tokens), empty for a usage without phones and tablets.</summary>
     private string DeviceRightsTokens => DeviceRightsChoice.Needed(Usage) ? DeviceRightsChoice.Tokens(_rightRows.Select(r => r.Box.IsChecked == true).ToList()) : "";
     private void OnRightsBack(object sender, RoutedEventArgs e) { RefreshUsageNote(); Show(UsagePage); (UsagePanel.IsChecked == true ? UsagePanel : UsageDevices.IsChecked == true ? UsageDevices : UsageBoth).Focus(); }

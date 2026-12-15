@@ -80,7 +80,11 @@ public sealed class SetupFlowTests
     public void RightsPageAllCheckedByDefault()
     {
         Assert.Equal(8, DeviceRightsChoice.Items.Count);
-        Assert.Equal(new[] { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data" }, DeviceRightsChoice.Items.Select(i => i.Token));
+        // The rows follow the rights table; the written token list keeps the order of RemoteDefaults.SetupTokens.
+        Assert.Equal(new[] { "control", "haScripts", "launch", "pcActions", "pcControl", "discord", "approvals", "data" }, DeviceRightsChoice.Items.Select(i => i.Token));
+        Assert.Equal(new[] { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data" }, DeviceRightsChoice.AllTokens);
+        Assert.Contains("Discord-Sprachkanal", DeviceRightsChoice.Items[7].GermanDetail, StringComparison.Ordinal);
+        Assert.Contains("Discord voice channel", DeviceRightsChoice.Items[7].EnglishDetail, StringComparison.Ordinal);
         Assert.All(DeviceRightsChoice.Items, i => Assert.True(i.Default));
         Assert.All(DeviceRightsChoice.Items, i => Assert.False(string.IsNullOrWhiteSpace(i.Title(false)) || string.IsNullOrWhiteSpace(i.Title(true)) || string.IsNullOrWhiteSpace(i.Detail(false)) || string.IsNullOrWhiteSpace(i.Detail(true))));
         var window = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml.cs").Replace("\r\n", "\n");
@@ -116,7 +120,21 @@ public sealed class SetupFlowTests
         // A wrong count never writes a partial answer.
         Assert.Equal("view", DeviceRightsChoice.Tokens(new[] { true }));
         // "launch" is a tier: it carries "control" with it.
-        Assert.Equal("control,launch", DeviceRightsChoice.Tokens(new[] { true, true, false, false, false, false, false, false }));
+        Assert.Equal("control,launch", DeviceRightsChoice.Tokens(new[] { true, false, true, false, false, false, false, false }));
+        // Rows in the order of the rights table, tokens in the order of the app's list.
+        Assert.Equal("control,launch,haScripts", DeviceRightsChoice.Tokens(new[] { true, true, true, false, false, false, false, false }));
+        Assert.Equal("control,haScripts,discord", DeviceRightsChoice.Tokens(new[] { true, true, false, false, false, true, false, false }));
+    }
+
+    [Fact]
+    public void RightsComeBackAsTheyWereWhenControlIsSwitchedOnAgain()
+    {
+        // Turning "Bedienen" off and on again restores the individual choices (as the app's step does), not "all checked".
+        var window = Repository.Read("src/EmberDeck.Setup/MainWindow.xaml.cs").Replace("\r\n", "\n");
+        Assert.Contains("_rightsBeforeControlOff", window, StringComparison.Ordinal);
+        Assert.Contains("_rightsBeforeControlOff[row.Item.Token] = row.Box.IsChecked == true;", window, StringComparison.Ordinal);
+        Assert.Contains("_rightsBeforeControlOff.TryGetValue(row.Item.Token, out var before) ? before : row.Item.Default", window, StringComparison.Ordinal);
+        Assert.DoesNotContain("row.Box.IsChecked = control.IsChecked == true;", window, StringComparison.Ordinal);
     }
 
     [Fact]

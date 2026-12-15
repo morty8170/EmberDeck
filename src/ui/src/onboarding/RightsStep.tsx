@@ -14,7 +14,8 @@ import { msg, t } from "../i18n";
 import { defaultScopes, scopeNames } from "../remote/scopes";
 
 type Grant = "haScripts" | "pcActions" | "pcControl" | "discordControl" | "agentApprovals";
-/** Title and detail of each right, in the order of the rights model (the installer's page has the same rows). */
+/** Title and detail of each right of its own, in the order of the rights model (the installer's page has the same rows); the
+ * tier "Programme und Shortcuts starten" sits between the first and the rest. */
 const grantRows: [Grant, string, string][] = [
   ["haScripts", msg("Home-Assistant-Skripte und Szenen"), msg("Skripte und Szenen aus Home Assistant auslösen")],
   ["pcActions", msg("PC-Aktionen"), msg("Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren")],
@@ -69,9 +70,11 @@ export function RightsStep({ beforeNext }: { beforeNext: RefObject<(() => Promis
         checked={control} onChange={(on) => change(on
           ? { tier: rights?.tier === "launch" ? "launch" : "control" }
           : { tier: "view", haScripts: false, pcActions: false, pcControl: false, discordControl: false, agentApprovals: false })} />
+      {grantRows.slice(0, 1).map(([grant, label, detail]) =>
+        <Toggle key={grant} label={t(label)} detail={t(detail)} disabled={off || view} checked={!!rights && !view && rights[grant]} onChange={(on) => change({ [grant]: on })} />)}
       <Toggle label={t("Programme und Shortcuts starten")} detail={t("Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam")} disabled={off || view}
         checked={rights?.tier === "launch"} onChange={(on) => change({ tier: on ? "launch" : "control" })} />
-      {grantRows.map(([grant, label, detail]) =>
+      {grantRows.slice(1).map(([grant, label, detail]) =>
         <Toggle key={grant} label={t(label)} detail={t(detail)} disabled={off || view} checked={!!rights && !view && rights[grant]} onChange={(on) => change({ [grant]: on })} />)}
       <Toggle label={t("Alle Datenbereiche")} detail={t("System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal, Steam-Freunde, Fenster")}
         disabled={off} checked={allAreas} onChange={(on) => change({ scopes: on ? [...scopeNames] : [...defaultScopes] })} />

@@ -70,10 +70,10 @@ public static class DeviceRightsChoice
     {
         new Item("control", "Bedienen", "Control",
             "Musik, Lautstärke, Audiogerät, Sleep-Timer, Smart Home", "Music, volume, audio device, sleep timer, smart home"),
-        new Item("launch", "Programme und Shortcuts starten", "Start programs and shortcuts",
-            "Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam", "All kinds of shortcuts, own widgets, games, music apps, Steam"),
         new Item("haScripts", "Home-Assistant-Skripte und Szenen", "Home Assistant scripts and scenes",
             "Skripte und Szenen aus Home Assistant auslösen", "Run scripts and scenes from Home Assistant"),
+        new Item("launch", "Programme und Shortcuts starten", "Start programs and shortcuts",
+            "Alle Shortcut-Arten, eigene Widgets, Spiele, Musik-Apps, Steam", "All kinds of shortcuts, own widgets, games, music apps, Steam"),
         new Item("pcActions", "PC-Aktionen", "PC actions",
             "Sperren, Bildschirme aus, Energie sparen, Ruhezustand, Abmelden, Neustart, Herunterfahren",
             "Lock, screens off, power saving, hibernate, sign out, restart, shut down"),
@@ -85,20 +85,23 @@ public static class DeviceRightsChoice
         new Item("approvals", "KI-Freigaben", "AI approvals",
             "Anfragen von Claude Code und Codex annehmen oder ablehnen", "Accept or decline requests from Claude Code and Codex"),
         new Item("data", "Alle Datenbereiche", "All data areas",
-            "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprache, Steam-Freunde, Fenster",
-            "System, media, weather, games, smart home, AI agents, calendar, notes, photos, notifications, Discord voice, Steam friends, windows"),
+            "System, Medien, Wetter, Spiele, Smart Home, KI-Agenten, Kalender, Notizen, Fotos, Mitteilungen, Discord-Sprachkanal, Steam-Freunde, Fenster",
+            "System, media, weather, games, smart home, AI agents, calendar, notes, photos, notifications, Discord voice channel, Steam friends, windows"),
     };
 
-    private const int ControlIndex = 0, LaunchIndex = 1, DataIndex = 7;
+    private const int ControlIndex = 0, DataIndex = 7;
+
+    /// <summary>The order of the written token list (RemoteDefaults.SetupTokens), which is not the order of the rows.</summary>
+    private static readonly string[] TokenOrder = { "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data" };
 
     /// <summary>Every token the app's setup list knows, besides "view" (RemoteDefaults.SetupTokens).</summary>
-    public static IEnumerable<string> AllTokens => Items.Select(i => i.Token);
+    public static IEnumerable<string> AllTokens => TokenOrder;
 
     /// <summary>The rights page belongs to phones and tablets: usage "devices" or "both".</summary>
     public static bool Needed(string? usage) => usage is "devices" or "both";
 
     /// <summary>
-    /// The token list for the checked rows (in the order of <see cref="Items"/>). Every right but "data" needs "control",
+    /// The token list for the checked rows (in the order of <see cref="Items"/>; the list is written in the token order). Every right but "data" needs "control",
     /// and "launch" carries it; without "control" only "data" can stay. Nothing left of the rights: "view" (never an empty
     /// value, which the app would take for "nothing chosen"). "view,data" is a plain view-only device that may read
     /// every data area. A list of the wrong length is not an answer: "view".
@@ -107,12 +110,10 @@ public static class DeviceRightsChoice
     {
         if (checkedRows.Count != Items.Count) return "view";
         var control = checkedRows[ControlIndex];
-        var tokens = new List<string>();
+        var on = new HashSet<string>();
         for (var i = 0; i < Items.Count; i++)
-        {
-            var on = checkedRows[i] && (i == ControlIndex || i == DataIndex || control);
-            if (on) tokens.Add(Items[i].Token);
-        }
+            if (checkedRows[i] && (i == ControlIndex || i == DataIndex || control)) on.Add(Items[i].Token);
+        var tokens = TokenOrder.Where(on.Contains).ToList();
         if (!tokens.Contains("control") && !tokens.Contains("data")) return "view";
         if (!tokens.Contains("control")) tokens.Insert(0, "view");
         return string.Join(",", tokens);

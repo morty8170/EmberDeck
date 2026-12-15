@@ -203,10 +203,18 @@ try {
         if (-not $box) { return $null }
         $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On
     }
-    $rightNames = 'Bedienen', 'Programme und Shortcuts starten', 'Home-Assistant-Skripte und Szenen', 'PC-Aktionen', 'PC-Steuerung', 'Discord bedienen', 'KI-Freigaben', 'Alle Datenbereiche'
+    $rightNames = 'Bedienen', 'Home-Assistant-Skripte und Szenen', 'Programme und Shortcuts starten', 'PC-Aktionen', 'PC-Steuerung', 'Discord bedienen', 'KI-Freigaben', 'Alle Datenbereiche'
     $unchecked = @($rightNames | Where-Object { (Get-Toggled $window $_) -ne $true })
     Check 'Alle Rechte sind vorausgewählt' ($unchecked.Count -eq 0) ($unchecked -join ', ')
     Check 'Hinweis: später änderbar' (Test-TextShown $window 'Du kannst das später ändern (Geräte & Layouts')
+    # "Bedienen" off and on again brings the individual choices back (here: "PC-Aktionen" was off before).
+    function Toggle-Box($window, [string]$name) { (Find-Button $window $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 300 }
+    Toggle-Box $window 'PC-Aktionen'
+    Toggle-Box $window 'Bedienen'
+    Check 'Ohne Bedienen sind die Zusatzrechte aus' ((Get-Toggled $window 'Programme und Shortcuts starten') -eq $false -and (Get-Toggled $window 'PC-Steuerung') -eq $false)
+    Toggle-Box $window 'Bedienen'
+    Check 'Bedienen wieder an: frühere Auswahl kehrt zurück' ((Get-Toggled $window 'PC-Aktionen') -eq $false -and (Get-Toggled $window 'PC-Steuerung') -eq $true -and (Get-Toggled $window 'Programme und Shortcuts starten') -eq $true)
+    Toggle-Box $window 'PC-Aktionen'
     Invoke-Element (Find-Button $window 'Zurück')
     for ($i = 0; $i -lt 50 -and (Find-Button $window 'Bedienen'); $i++) { Start-Sleep -Milliseconds 200 }
     Check 'Zurück führt von den Rechten zur Nutzung' ($null -ne (Wait-Element $window 'Handy & Tablet') -and (Get-SelectedUsage $window) -eq 'Handy & Tablet')

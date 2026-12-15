@@ -124,7 +124,8 @@ public static class AppInfo
     /// What phones and tablets may do, as chosen in the installer (HKCU\Software\EmberDeck "DeviceRights"), taken over once into
     /// remote.json ("deviceDefaults") and removed from the registry. Runs before the remote controller loads remote.json
     /// (MainWindow.Remote.cs InitRemote), so a fresh installation also carries the grants marker and the one-time raise of
-    /// existing devices (F2) finds nothing to do. Copies with their own data folder leave the value alone. Returns whether
+    /// existing devices (F2) finds nothing to do. Only a remote.json without "grantsVersion" (a fresh data folder) takes it; later the
+    /// value is removed without effect and logged. Copies with their own data folder leave the value alone. Returns whether
     /// a choice was written.
     /// </summary>
     public static bool TakeInstallerDeviceRights() =>
@@ -134,9 +135,17 @@ public static class AppInfo
     {
         if (isolated || Interlocked.Exchange(ref taken, 1) == 1) return false;
         // A list nobody can read is removed like any other value and changes nothing: the defaults stay as they are.
-        if (RemoteDefaults.FromSetupTokens(TakeValue(root, keyPath, DeviceRightsValue)) is not { } defaults) return false;
+        var text = TakeValue(root, keyPath, DeviceRightsValue);
+        if (RemoteDefaults.FromSetupTokens(text) is not { } defaults) return false;
         try
         {
+            // Only the first start of a fresh data folder takes it (remote.json has no "grantsVersion" yet): a value written
+            // later (by anything) is removed without effect, so the defaults never change silently.
+            if (AtomicFile.TryReadJson(configPath, "remote-config") is { } existing && existing.ContainsKey("grantsVersion"))
+            {
+                Log.Info("remote", "installer rights ignored: remote.json already has its rights state");
+                return false;
+            }
             var config = RemoteConfig.Load(configPath) with { DeviceDefaults = defaults };
             // The raise of devices paired before (kept data folder) still runs; a fresh installation has none.
             if (!File.Exists(devicesPath)) config = config with { GrantsVersion = Math.Max(config.GrantsVersion, RemoteConfig.CurrentGrantsVersion) };

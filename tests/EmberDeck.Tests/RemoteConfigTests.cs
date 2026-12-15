@@ -193,7 +193,7 @@ public sealed class RemoteConfigTests : IDisposable
         using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, "control,launch,pcControl,data");
         // An older remote.json: its other values stay, the rights of new devices become the installer's choice and the
         // grants marker says that no one-time raise is due (a fresh installation has no devices).
-        (RemoteConfig.Default with { Usage = RemoteUsage.Devices, Enabled = true, Port = 50000 }).Save(File_);
+        File.WriteAllText(File_, """{ "usage": "devices", "enabled": true, "port": 50000 }""");
         var taken = 0;
         Assert.True(TakeRights(ref taken));
         var config = RemoteConfig.Load(File_);
@@ -212,6 +212,21 @@ public sealed class RemoteConfigTests : IDisposable
         Assert.Equal(RemoteDefaults.FromSetupTokens("view"), RemoteConfig.Load(File_).DeviceDefaults);
         Assert.Equal(RemoteTier.View, RemoteConfig.Load(File_).DeviceDefaults.Tier);
         Assert.Equal(RemoteConfig.CurrentGrantsVersion, RemoteConfig.Load(File_).GrantsVersion);
+    }
+
+    [Fact]
+    public void A_value_written_later_is_removed_without_effect()
+    {
+        // remote.json already has its rights state ("grantsVersion"): the defaults (here the user's own, set in the app) stay.
+        var own = RemoteDefaults.FromSetupTokens("control,pcActions")!;
+        (RemoteConfig.Default with { Port = 50002 } with { DeviceDefaults = own, GrantsVersion = RemoteConfig.CurrentGrantsVersion }).Save(File_);
+        var before = File.ReadAllText(File_);
+        using (var key = Registry.CurrentUser.CreateSubKey(_key, true, RegistryOptions.Volatile)) key.SetValue(AppInfo.DeviceRightsValue, "view");
+        var taken = 0;
+        Assert.False(TakeRights(ref taken));
+        Assert.Null(Registry.CurrentUser.OpenSubKey(_key));
+        Assert.Equal(before, File.ReadAllText(File_));
+        Assert.Equal(own, RemoteConfig.Load(File_).DeviceDefaults);
     }
 
     [Fact]
