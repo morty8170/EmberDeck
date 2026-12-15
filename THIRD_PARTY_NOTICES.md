@@ -15,7 +15,7 @@ the packages themselves and from [`licenses/`](licenses) in this repository).
 | @noble/hashes (HMAC-SHA256 of the phone and tablet display) | 2.4.0 | MIT |
 | qr (QR code for pairing a phone or tablet, encoder only) | 0.7.2 | MIT or Apache License 2.0 |
 | Lucide React (icons) | 1.88.0 | ISC |
-| Microsoft.Web.WebView2 (SDK loader) | 1.0.4370.26 | [Microsoft WebView2 SDK licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License) |
+| Microsoft.Web.WebView2 (SDK loader) | 1.0.4402.50 | [Microsoft WebView2 SDK licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50/License) |
 | NAudio | 3.3.0 | MIT |
 | LibreHardwareMonitorLib | 0.9.6 | Mozilla Public License 2.0 |
 | BlackSharp.Core, DiskInfoToolkit, RAMSPDToolkit-NDD (via LibreHardwareMonitor) | 1.0.7 / 1.1.2 / 1.4.2 | Mozilla Public License 2.0 |
