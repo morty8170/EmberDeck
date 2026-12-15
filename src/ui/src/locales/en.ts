@@ -8,6 +8,7 @@ import { enFeatures } from "./en-features";
 import { enRemote } from "./en-remote";
 import { enReport } from "./en-report";
 import { enRights } from "./en-rights";
+import { enPhonefit } from "./en-phonefit";
 
 export const en: Record<string, string> = {
   " · {value} Tokens Fenstergröße": " · {value} tokens window size",
@@ -2069,6 +2070,8 @@ export const en: Record<string, string> = {
   ...enRemote,
   // A phone's rights: the way to a refused right, PC actions, launching over Wi-Fi (R42–R44).
   ...enRights,
+  // The phone fit: everything on a phone's card fits it, the rest behind "+N" or one tap away (A3, lane L4).
+  ...enPhonefit,
   // "Es klappt nicht?" (0.29): the entries; the dialog's texts load with it (en-troubleshoot.ts).
   "Es klappt nicht? Hilfe für das USB-Kabel": "Not working? Help for the USB cable",
   "Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.": "A device recently did not get through. EmberDeck can check why.",

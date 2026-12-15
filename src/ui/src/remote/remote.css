@@ -45,6 +45,10 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   padding: calc(var(--safe-top) + var(--device-bar)) calc(var(--safe-right) + var(--device-shift-room-x))
     calc(var(--safe-bottom) + var(--device-shift-room-y)) calc(var(--safe-left) + var(--device-shift-room-x));
 }
+/* The page itself never scrolls: the page dots' 44 px touch targets (styles/themefx.css) reach below the screen's edge,
+   which made a page of several pages scroll by 9 px (phone fit test). Clipped, not a scroll box: fixed layers (sheets,
+   dialogs, the island) are not inside it. */
+.app[data-role="device"] { overflow: clip; }
 /* The burn-in shift: the workspace carries the cards, the page dots and the grid note with it. */
 .app[data-role="device"] .workspace { translate: var(--device-shift-x, 0px) var(--device-shift-y, 0px); transition: translate 2s ease-in-out, opacity .3s; }
 .app[data-role="device"].reduce-motion .workspace { transition: none; }
@@ -52,9 +56,12 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* Old data while the link is checked or rebuilt ("Verbinde …"). */
 .remote-hold[data-stale] .app[data-role="device"] .workspace { opacity: .55; filter: saturate(.4); }
 
-/* A widget that stays on the PC or is not shared with this device: a calm surface, never an empty widget. */
-.remote-placeholder { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  padding: 12px; text-align: center; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+/* A widget that stays on the PC or is not shared with this device: a calm surface, never an empty widget. One button
+   (its name is the whole sentence; a tap shows it in a small sheet); what its card cannot hold it leaves out (grants.css:
+   its levels), so nothing is cut off and nothing scrolls. */
+.remote-placeholder { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 12px; overflow: hidden; border-radius: inherit; text-align: center; color: var(--muted); font-size: calc(13px * var(--font-scale)); }
+.remote-placeholder > * { flex: none; max-width: 100%; }
 .remote-placeholder svg { opacity: .7; }
 .remote-placeholder-name { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .remote-agent { height: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 4px 6px; }
@@ -64,7 +71,31 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .remote-agent dt { color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .remote-agent dd { margin: 0; font-size: calc(22px * var(--font-scale)); font-weight: 600; }
 .remote-agent[data-waiting] dl div:last-child dd { color: var(--accent); }
-.remote-discord { height: 100%; }
+.remote-discord { height: 100%; min-height: 0; overflow: hidden; }
+/* Discord in a call on a device (RemoteWidgets.tsx DiscordCall): one head line (symbol, channel, how many), an optional
+   row of the device's Discord buttons, the people in the room left below – whole avatars only, "+N" for the rest
+   (fitDeviceVoice), names under them only when they fit with everybody. Never the panel's three-row raster. */
+.remote-call { display: flex; flex-direction: column; gap: 8px; }
+.remote-call-head { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; line-height: 1.3;
+  font-size: calc(14px * var(--font-scale)); }
+.remote-call-head > svg { flex: none; color: #9aa4ff; }
+.remote-call-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.remote-call-count { flex: none; display: inline-flex; align-items: center; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
+.remote-call-count-full { display: none; }
+.remote-call-count-short { display: inline-flex; align-items: center; gap: 4px; }
+@container deck-widget (min-width: 300px) {
+  .remote-call-count-full { display: inline; }
+  .remote-call-count-short { display: none; }
+}
+/* The device's Discord buttons (remote/DiscordControls.tsx): one row of up to three small round buttons. */
+.remote-call-controls { flex: none; display: flex; justify-content: center; align-items: center; gap: 12px; }
+.device-voice-room { flex: 1 1 0; min-height: 0; padding: 4px; overflow: hidden; display: grid; place-items: center; }
+.device-voice { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 8px; justify-content: center; align-content: center; }
+.device-voice .voice-member { gap: 4px; }
+.device-voice .voice-name { font-size: calc(clamp(11px, var(--avatar) * .25, 14px) * var(--font-scale)); line-height: 1.2; }
+.device-voice:not([data-names]) .voice-name { display: none; }
+.device-voice-more { display: grid; place-items: center; width: var(--avatar); height: var(--avatar); border-radius: 50%; background: #ffffff14;
+  color: #e9dfe2; font-size: calc(var(--avatar) * .36); font-weight: 650; }
 /* Notes and lists on a device: readable, not editable. */
 .remote-readonly { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
 /* Shortcut tiles (tier Launch): no "Alle" dialog on a device, the tiles scroll; a tile the PC starts only itself says so
@@ -82,6 +113,14 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .grid-device-note { position: absolute; left: 50%; bottom: 6px; translate: -50% 0; z-index: 5; margin: 0; padding: 4px 12px; border-radius: 999px;
   background: #000a; color: #c9ced8; font-size: calc(12px * var(--font-scale)); white-space: nowrap; pointer-events: none; }
 
+/* Flat cards on a device (a phone turned in a browser has rows of about 40 px): the 44 px title row would leave the
+   content no room, so it gives way outside the editor (the card keeps its name for screen readers, role="article"), as
+   the lowest cards of the fine raster do on the panel (styles/dashboard.css). */
+@container deck-widget (max-height: 124px) {
+  .app[data-role="device"] .grid-stack:not(.editing) .widget-drag-handle { display: none; }
+  .app[data-role="device"] .grid-stack:not(.editing) .grid-stack-item:not([data-widget-kind="clock"]) .widget-body { padding: 10px 12px; }
+}
+
 /* Half-width cards on a phone: the weather keeps its place, the music a small cover. */
 @container deck-widget (max-width: 200px) {
   .app[data-role="device"] .widget .weather-now span { display: block; font-size: calc(12px * var(--font-scale)); line-height: 1.25; }
@@ -91,6 +130,22 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   .app[data-role="device"] .media-player-small .media-art { display: grid; grid-column: 1; grid-row: 1; width: 48px; height: 48px; align-self: center; }
   .app[data-role="device"] .media-player-small .media-title { grid-column: 2; grid-row: 1; }
   .app[data-role="device"] .media-player-small .media-buttons { grid-column: 1 / -1; }
+}
+
+/* Wide but flat music cards on a device (a phone turned, a browser's bars): cover, title and the buttons in one row, so
+   the title stays (in two rows it got the height left over, none on such a card: the user's phone showed cover and
+   buttons without a title). From 200 px wide the title always shows; below 300 px without the cover. */
+@container deck-widget (max-height: 170px) and (min-width: 200px) {
+  .app[data-role="device"] .media-player-small { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; row-gap: 0; align-content: center; }
+  .app[data-role="device"] .media-player-small .media-art { display: grid; grid-column: 1; grid-row: 1; width: 44px; height: 44px; align-self: center; }
+  .app[data-role="device"] .media-player-small .media-title { grid-column: 2; grid-row: 1; align-self: center; }
+  .app[data-role="device"] .media-player-small .media-buttons { grid-column: 3; grid-row: 1; }
+}
+@container deck-widget (max-height: 170px) and (min-width: 200px) and (max-width: 299px) {
+  .app[data-role="device"] .media-player-small { grid-template-columns: minmax(0, 1fr) auto; }
+  .app[data-role="device"] .media-player-small .media-art { display: none; }
+  .app[data-role="device"] .media-player-small .media-title { grid-column: 1; }
+  .app[data-role="device"] .media-player-small .media-buttons { grid-column: 2; }
 }
 
 /* The mixer card on a device: compact strips, centred beside "+N" (which opens the mixer sheet). On an iPhone a single
@@ -118,6 +173,28 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .device-mixer-hint { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #2a2218; color: #f6d2b3; }
 .device-mixer-hint svg { flex-shrink: 0; margin-top: 3px; }
 .device-mixer .mixer-all-toggle { margin-top: 12px; min-height: 44px; }
+
+/* The phone page's rule (A3, E8): nothing scrolls inside a widget. A list that scrolls on the panel is clipped here and
+   shows the whole lines of one page (remote/fitLevel.ts fitLists marks it); the entries of other pages are hidden and
+   inert, the button at its end turns the page ("+N weitere", for shortcut tiles dots under them). Sheets and dialogs
+   (the mixer list, the device sheet) lie outside the cards and keep scrolling. Attributes twice: above the panel's
+   own list rules without !important. */
+.app[data-role="device"] .widget [data-device-list][data-device-list] { overflow: hidden; overscroll-behavior: none; scroll-behavior: auto; }
+.app[data-role="device"] .widget [data-device-hidden][data-device-hidden] { visibility: hidden; }
+/* The last way to fit (remote/fitLevel.ts bodyLevels): when a widget's own small variants still cut text off, its whole
+   body shows a little smaller, step by step, instead of cutting it. */
+.app[data-role="device"] .widget-body[data-fit="z90"] { zoom: .9; }
+.app[data-role="device"] .widget-body[data-fit="z80"] { zoom: .8; }
+.app[data-role="device"] .widget-body[data-fit="z70"] { zoom: .7; }
+.remote-more-anchor { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2; }
+.remote-more { position: absolute; translate: -100% 0; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid #ffffff1f; background: #1b1c22e6; color: var(--muted); font-size: calc(12px * var(--font-scale)); white-space: nowrap; }
+/* Its touch target is 44 px high, reaching into the gap above it. */
+.remote-more::after { content: ""; position: absolute; inset: -14px -4px 0; }
+.remote-more.dots { translate: -50% 0; height: 14px; padding: 0 10px; background: none; border: 0; }
+.remote-more.dots::after { inset: -10px -6px -12px; }
+.remote-more.dots i { width: 7px; height: 7px; border-radius: 50%; background: #ffffff40; }
+.remote-more.dots i[data-on] { background: var(--accent); }
 
 /* The automatic views on a device: cards of pseudo widgets (DeviceViews.tsx). */
 .device-view { height: 100%; display: grid; gap: var(--gap, 12px); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
@@ -237,8 +314,15 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 @keyframes remote-turn-portrait { 0%, 18% { rotate: -90deg; } 50%, 86% { rotate: 0deg; } 100% { rotate: -90deg; } }
 
 /* Discord outside a call on a device (DiscordIdle.tsx): who is signed in at the top, the state in the middle of the
-   card, the microphone and the sound as plain read-only lines at the bottom (no switches). Small cards keep the title. */
-.discord-idle { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+   card, the microphone and the sound as plain read-only lines at the bottom (no switches). Smaller cards step down
+   (data-fit, remote/fitLevel.ts): the hint and the symbol go first, then the state, then the bottom lines; the name and
+   the connection always stay. */
+.discord-idle { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.discord-idle > * { flex: none; }
+.discord-idle[data-fit="short"] .discord-idle-main > :is(svg, span) { display: none; }
+.discord-idle:is([data-fit="state"], [data-fit="who"]) .discord-idle-main { display: none; }
+.discord-idle[data-fit="who"] :is(.discord-idle-state, .remote-call-controls) { display: none; }
+.discord-idle:is([data-fit="state"], [data-fit="who"]) { justify-content: center; }
 .discord-idle-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .discord-idle-avatar { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #ffffff12; color: #c9ced8; }
 .discord-idle-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -246,7 +330,7 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .discord-idle-who strong { font-size: calc(15px * var(--font-scale)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .discord-idle-who small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: calc(12px * var(--font-scale)); }
 .discord-idle[data-ready] .discord-idle-who small::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #4fbf7a; }
-.discord-idle-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; text-align: center; }
+.discord-idle .discord-idle-main { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; text-align: center; }
 .discord-idle-main > svg { color: var(--muted); opacity: .75; margin-bottom: 2px; }
 .discord-idle-main strong { font-size: calc(17px * var(--font-scale)); font-weight: 600; }
 .discord-idle-main span { max-width: 36ch; color: var(--muted); font-size: calc(13px * var(--font-scale)); line-height: 1.4; }
@@ -254,9 +338,6 @@ body { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 .discord-idle-state li { display: flex; align-items: center; gap: 6px; }
 .discord-idle-state svg { width: 16px; height: 16px; }
 .discord-idle-state li[data-off] { color: var(--accent); }
-@container deck-widget (max-height: 250px) {
-  .discord-idle-main > svg, .discord-idle-main span { display: none; }
-}
 
 /* The audio devices on a device's card (extraWidgets.tsx, remote/audioPages.ts): only whole entries; what does not fit
    is on the next page behind "+N weitere" (32 px, the card's 8 px gap above it). On a narrow card less padding and a

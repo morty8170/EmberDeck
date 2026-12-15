@@ -80,7 +80,7 @@ try {
                 if (Test-Path -LiteralPath $part) { foreach ($finding in ([IO.File]::ReadAllText($part) | ConvertFrom-Json)) { $finding } } else { $failed = $true }
             })
             $screens = (Get-Content -LiteralPath (Join-Path $qa 'shard-1/summary.txt') -TotalCount 1 -ErrorAction SilentlyContinue)
-            foreach ($h in $hosts) { Get-ChildItem (Join-Path $qa "shard-$($h.shard)") -Include *.png, min-sizes.json -Recurse -ErrorAction SilentlyContinue | Move-Item -Destination $qa -Force }
+            foreach ($h in $hosts) { Get-ChildItem (Join-Path $qa "shard-$($h.shard)") -Include *.png, min-sizes.json, debug.json -Recurse -ErrorAction SilentlyContinue | Move-Item -Destination $qa -Force }
             $utf8 = New-Object Text.UTF8Encoding($false)
             [IO.File]::WriteAllText((Join-Path $qa 'report.json'), (ConvertTo-Json -InputObject @($all) -Depth 4), $utf8)
             # The phone check counts by widget kind (its targets are layouts of many kinds) and keeps each share's lines

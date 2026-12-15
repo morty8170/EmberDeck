@@ -1,13 +1,16 @@
 // Widgets on a phone or tablet: a pc-only kind, a kind whose data area is off and a widget the host refused show a calm
 // surface instead of the widget; live widgets show themselves, the agents as status and counts. Invented data.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
 import { act } from "react";
+import { cssRules } from "../test/cssRules";
 import type { Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, markRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
-import { cleanup, render } from "../test/dom";
+import { cleanup, click, getByRole, queryByRole, render } from "../test/dom";
 import { emptySnapshot } from "../snapshotStore";
 import { setLanguage } from "../i18n";
 import { pcOnlyReasons } from "./grants";
@@ -42,8 +45,8 @@ describe("widgets on a device", () => {
     expect(way()).toBe("Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
     expect(placeholder()?.getAttribute("aria-label")).toBe("OLED-Schutz – Auf dem PC verfügbar. Der OLED-Schutz schaltet nur Monitore des PCs schwarz.");
     expect(placeholder()?.dataset.kind).toBe("pc-only");
-    // Nothing of the widget itself.
-    expect(document.querySelectorAll("button")).toHaveLength(0);
+    // Nothing of the widget itself: the only button is the placeholder (it shows its whole text).
+    expect([...document.querySelectorAll("button")]).toEqual([placeholder()]);
     cleanup();
     await onPhone(widget("custom", {}), null);
     expect(placeholder()?.textContent).toBe("Eigenes WidgetAuf dem PC verfügbarEigene Widgets bleiben am PC: Sie können Adressen, Programme und Tastenkürzel enthalten.");
@@ -106,6 +109,18 @@ describe("widgets on a device", () => {
     } finally { setLanguage("de"); }
   });
 
+  it("placeholderAccessibleNameIsWholeSentence", async () => {
+    // The user's finding: "Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC." ended mid-sentence on the card.
+    await onPhone(widget("controls"), ["system"]);
+    const whole = "PC-Steuerung – Auf dem PC verfügbar. Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC.";
+    expect(placeholder()?.tagName).toBe("BUTTON");
+    expect(placeholder()?.getAttribute("aria-label")).toBe(whole);
+    expect(placeholder()?.title).toBe(whole);
+    cleanup();
+    await onPhone(widget("weather"), ["system"], { name: "Testgerät" });
+    expect(placeholder()?.getAttribute("aria-label")).toBe("Wetter – Für dieses Gerät nicht freigegeben. Am PC unter Geräte & Layouts → „Testgerät“ → Datenbereiche → Wetter freigeben.");
+  });
+
   it("shows notes read-only once the device may see them", async () => {
     await onPhone(widget("notes", { notes: [{ id: "n1", text: "Einkaufen", color: "yellow" }] as never }), ["notes"]);
     const fieldset = document.querySelector<HTMLFieldSetElement>("fieldset.remote-readonly");
@@ -121,6 +136,40 @@ describe("widgets on a device", () => {
     expect(placeholder()).toBeNull();
     await act(async () => { markRefused("w-clock", "not-shared"); });
     expect(placeholder()?.dataset.kind).toBe("not-shared");
+  });
+
+  describe("on a small card", () => {
+    // happy-dom lays nothing out: the placeholder's content is as tall as its level lets it be, the card 60 px.
+    const tall: Record<string, number> = { full: 150, reason: 96, name: 52, tiny: 30 };
+    const saved: Record<string, PropertyDescriptor | undefined> = {};
+    const isPlaceholder = (el: HTMLElement) => el.classList.contains("remote-placeholder");
+    beforeAll(() => {
+      for (const name of ["clientWidth", "clientHeight", "scrollWidth", "scrollHeight"]) saved[name] = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+      const size = (get: (el: HTMLElement) => number) => ({ configurable: true, get(this: HTMLElement) { return isPlaceholder(this) ? get(this) : 0; } });
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", size(() => 140));
+      Object.defineProperty(HTMLElement.prototype, "scrollWidth", size(() => 140));
+      Object.defineProperty(HTMLElement.prototype, "clientHeight", size(() => 60));
+      Object.defineProperty(HTMLElement.prototype, "scrollHeight", size((el) => tall[el.dataset.fit ?? "full"] ?? 150));
+    });
+    afterAll(() => { for (const [name, descriptor] of Object.entries(saved)) if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor); });
+
+    it("placeholderSmallShowsNameAndOpensFullText", async () => {
+      await onPhone(widget("controls"), ["system"]);
+      // Large: everything; medium: symbol, name and reason; small: symbol and name – this card has room for the name.
+      expect(placeholder()?.dataset.fit).toBe("name");
+      const rules = cssRules(readFileSync(join(__dirname, "grants.css"), "utf8"));
+      const hidden = (level: string) => rules.filter((r) => r.selector.includes(`[data-fit="${level}"]`) && r.declarations.some((d) => d.prop === "display" && d.value === "none")).map((r) => r.selector).join(" ");
+      expect(hidden("reason")).toContain(".remote-placeholder-way");
+      expect(hidden("name")).toContain(".remote-placeholder-reason");
+      expect(hidden("name")).toContain(".remote-placeholder-way");
+      // A tap shows the whole text in a small sheet.
+      await click(placeholder()!);
+      const sheet = getByRole("dialog", "PC-Steuerung");
+      expect(sheet.textContent).toContain("Auf dem PC verfügbar");
+      expect(sheet.textContent).toContain("Helligkeit, OLED-Schutz und „Nicht stören“ gehören zum PC.");
+      await click(getByRole("button", "Schließen", sheet));
+      expect(queryByRole("dialog")).toBeNull();
+    });
   });
 
   it("shows the agents as status and counts", async () => {

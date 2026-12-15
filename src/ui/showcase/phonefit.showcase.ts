@@ -29,6 +29,8 @@ import * as layouts from "../src/deviceLayouts";
 import { resolveDeviceLayout } from "../src/deviceLayouts";
 import { allCapabilities, applyPreset, presets } from "../src/onboarding/presets";
 import { deviceSizes } from "../src/preview/deviceSizes";
+import { bezelGeometry } from "../src/preview/bezel";
+import type { Insets } from "../src/shell/useSwipes";
 import { previewAlwaysKeys, previewReads, previewScopeKeys } from "../src/preview/previewHost";
 import { viewportForm } from "../src/remote/device";
 import type { DeviceLayout, Page as DeckPage, Profile, Widget, WidgetConfig, WidgetKind } from "../src/types";
@@ -47,18 +49,24 @@ test.describe.configure({ mode: "serial" });
 
 // ---- Screens ----
 type Form = "phone" | "tablet";
-interface Screen { name: string; width: number; height: number; form: Form }
+interface Screen { name: string; width: number; height: number; form: Form; insets?: Insets }
 /** Portrait CSS sizes: the preview's sizes and the extra phones of the brief (duplicates once). */
 const sizes: [number, number][] = [...new Map([...Object.values(deviceSizes).map((s) => [s.width, s.height] as [number, number]),
   [360, 800], [412, 915], [375, 667], [393, 852], [800, 1280]].map(([w, h]) => [`${w}x${h}`, [w, h] as [number, number]])).values()];
-const quickSizes = new Set(["360x800", "375x667", "412x915", "800x1280"]);
+const quickSizes = new Set(["360x800", "375x667", "390x844", "412x915", "800x1280", "820x1180"]);
 /** Browser bars: 56 px less upright, 80 px less turned (address bar and navigation). */
 const bars = { portrait: 56, landscape: 80 } as const;
+/** iPhone and iPad sizes (the preview's iOS look, and 393 × 852): their "app" is the Home Screen web app in Safari, with
+ * the safe areas of the notch and the home indicator (preview/bezel.ts, the insets the device centre's preview sends). */
+const iosLook = (w: number, h: number) => Object.values(deviceSizes).find((s) => s.width === w && s.height === h && s.look === "ios")
+  ?? (w === 393 && h === 852 ? { width: w, height: h, form: "phone" as const, look: "ios" as const } : null);
 const screens: Screen[] = [
   ...sizes.filter(([w, h]) => !quick || quickSizes.has(`${w}x${h}`)).flatMap(([w, h]) => (["portrait", "landscape"] as const).flatMap((o) =>
     (["app", "browser"] as const).map((variant) => {
       const width = o === "portrait" ? w : h, height = (o === "portrait" ? h : w) - (variant === "browser" ? bars[o] : 0);
-      return { name: `${w}x${h}-${o === "portrait" ? "up" : "turned"}-${variant}`, width, height, form: viewportForm(width, height) };
+      const ios = iosLook(w, h);
+      const insets = ios && variant === "app" ? bezelGeometry(ios, o).insets : undefined;
+      return { name: `${w}x${h}-${o === "portrait" ? "up" : "turned"}-${ios && variant === "app" ? "homescreen" : variant}`, width, height, form: viewportForm(width, height), insets };
     }))),
   // The smallest case of the review (common-brief, Review Focus 5): Android turned in a browser with its address bar.
   { name: "640x300-turned-browser", width: 640, height: 300, form: "phone" },
@@ -264,7 +272,11 @@ function installBench(init: BenchInit) {
       post({ event: "profile", data: { profile: config.profile, layout: config.layoutId } });
       if (JSON.stringify(before?.rights) !== JSON.stringify(config.rights)) { post({ event: "snapshot", data: cut() }); post(scopesFrame()); }
     },
-    size(width: number, height: number) { frame.style.width = `${width}px`; frame.style.height = `${height}px`; },
+    /** The frame's size and the safe area of the screen (an iPhone's notch and home indicator; none: zero). */
+    size(width: number, height: number, insets?: { top: number; right: number; bottom: number; left: number }) {
+      frame.style.width = `${width}px`; frame.style.height = `${height}px`;
+      post({ t: "insets", insets: insets ?? { top: 0, right: 0, bottom: 0, left: 0 } });
+    },
     get started() { return state.started; },
   };
 }
@@ -338,17 +350,20 @@ function measure(): Measured[] {
       const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
       if (!rects.length) continue;
       let clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom };
+      let boxes: DOMRect[] = rects;
       for (let p: Element | null = parent; p && p !== card; p = p.parentElement) {
         const s = getComputedStyle(p);
-        // An ellipsis or a line clamp is a deliberate end (the clamp is checked above): its own box is not a cut.
-        if (s.textOverflow === "ellipsis" || (s.getPropertyValue("-webkit-line-clamp") && s.getPropertyValue("-webkit-line-clamp") !== "none")) { clip = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 }; break; }
+        // An ellipsis or a line clamp is a deliberate end (the clamp is checked above): the text ends inside that box,
+        // which itself must be seen whole.
+        if (s.textOverflow === "ellipsis" || (s.getPropertyValue("-webkit-line-clamp") && s.getPropertyValue("-webkit-line-clamp") !== "none")) {
+          boxes = [p.getBoundingClientRect()]; clip = { left: cb.left, top: cb.top, right: cb.right, bottom: cb.bottom }; continue;
+        }
         if (/(hidden|clip)/.test(s.overflowX + s.overflowY)) {
           const b = p.getBoundingClientRect();
           clip = { left: Math.max(clip.left, b.left), top: Math.max(clip.top, b.top), right: Math.min(clip.right, b.right), bottom: Math.min(clip.bottom, b.bottom) };
         }
       }
-      clip = { left: Math.max(clip.left, cb.left), top: Math.max(clip.top, cb.top), right: Math.min(clip.right, cb.right), bottom: Math.min(clip.bottom, cb.bottom) };
-      const outside = rects.find((r) => r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1);
+      const outside = boxes.find((r) => r.width > 1 && r.height > 1 && (r.left < clip.left - 1 || r.top < clip.top - 1 || r.right > clip.right + 1 || r.bottom > clip.bottom + 1));
       if (outside) {
         cut.add(parent);
         const missing = Math.round(Math.max(clip.top - outside.top, outside.bottom - clip.bottom, clip.left - outside.left, outside.right - clip.right));
@@ -428,7 +443,7 @@ async function runTarget(target: Target) {
       const devicePages = resolveDeviceLayout(profile, layout);
       await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: layout.id, rights: rights[target.rights] });
       for (const screen of forms) {
-        await page.evaluate(({ width, height }) => (window as any).__phonefit.size(width, height), screen);
+        await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
         for (let index = 0; index < devicePages.length; index++) {
           if (devicePages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
           const t0 = Date.now();
@@ -438,6 +453,10 @@ async function runTarget(target: Target) {
           if (process.env.EMBERDECK_PHONEFIT_TRACE) console.log(`trace ${screen.name} t${text}: settle ${t1 - t0} ms, measure ${Date.now() - t1} ms`);
           for (const f of found) findings.push({ target: target.id, page: index + 1, screen: screen.name, text, ...f });
           if (found.length) await picture(`${target.id}-p${index + 1}-${screen.name}-t${text}.png`, found);
+          // EMBERDECK_PHONEFIT_SHOT=preset-communication-1@412x915-turned-browser@0.9,…: pictures of chosen cases for a look.
+          const key = `${target.id}@${screen.name}@${text}`;
+          if (process.env.EMBERDECK_PHONEFIT_SHOT?.split(",").includes(key) && index === 0)
+            await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, `look-${key.replace(/@/g, "-")}.png`), timeout: 10_000 }).catch(() => undefined);
         }
       }
     }
@@ -521,7 +540,7 @@ test("self-check", async () => {
 
 targets.forEach((target, index) => {
   test(target.id, async () => {
-    test.skip(search || !wanted(target.id, index));
+    test.skip(search || !!process.env.EMBERDECK_PHONEFIT_DEBUG || !wanted(target.id, index));
     test.setTimeout(90 * 60_000);
     await runTarget(target);
   });
@@ -535,10 +554,15 @@ test("smallest sizes", async () => {
   test.skip(!search);
   test.setTimeout(4 * 60 * 60_000);
   const frame = await frameOf();
+  // The smallest size is the one at which the smallest level has no finding (task 4.4); the page's last level is a
+  // slightly smaller body (remote/fitLevel.ts). EMBERDECK_PHONEFIT_STRICT=1 leaves that level out (sizes at which each
+  // widget fits at its own size).
+  if (process.env.EMBERDECK_PHONEFIT_STRICT === "1") await frame.evaluate(() => document.documentElement.setAttribute("data-fit-strict", ""));
   const result: Record<string, Record<string, Record<string, { w: number; h: number }>>> = {};
   for (const form of ["phone", "tablet"] as const) for (const portrait of [false, true]) {
     const cols = portrait ? 6 : 12, rows = portrait ? 12 : 6;
-    const pool = screens.filter((s) => s.form === form && (s.height > s.width) === portrait && s.name.endsWith("-browser"));
+    // The smallest rooms: in a browser with its bars, and an iPhone's or iPad's Home Screen app with its safe areas.
+    const pool = screens.filter((s) => s.form === form && (s.height > s.width) === portrait && /-(browser|homescreen)$/.test(s.name));
     const sizes = new Map(entries.map((e) => [e.label, { w: Math.min(cols, widgetCatalog[e.kind].minW), h: Math.min(rows, widgetCatalog[e.kind].minH) }]));
     let open = [...entries];
     for (let round = 0; round < 16 && open.length && pool.length; round++) {
@@ -549,7 +573,7 @@ test("smallest sizes", async () => {
         profile.deviceLayouts = [{ ...layoutHead(form, text), mode: "custom", columns: 12, seenPanelWidgets: [], pages }];
         await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights.all });
         for (const screen of pool) {
-          await page.evaluate(({ width, height }) => (window as any).__phonefit.size(width, height), screen);
+          await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
           for (let index = 0; index < pages.length; index++) {
             if (pages.length > 1) await frame.evaluate((i) => (document.querySelectorAll<HTMLButtonElement>(".page-dots button")[i])?.click(), index);
             await settle(frame, screen.width, screen.height, pages[index].widgets.map((w) => w.id));
@@ -570,8 +594,31 @@ test("smallest sizes", async () => {
   await fs.writeFile(path.join(out, "min-sizes.json"), JSON.stringify(result, null, 1));
 });
 
+/** A look at one case for debugging (EMBERDECK_PHONEFIT_DEBUG=preset-gaming-1@360x800-turned-browser@1.4): every card's
+ * body level, whether it fits, and its lists, written to debug.json beside a picture. */
+test("debug one case", async () => {
+  const spec = process.env.EMBERDECK_PHONEFIT_DEBUG;
+  test.skip(!spec);
+  const [id, screenName, text] = spec!.split("@");
+  const target = targets.find((t) => t.id === id)!, screen = screens.find((s) => s.name === screenName)!;
+  const frame = await frameOf();
+  const profile = target.profile(screen.form, Number(text));
+  await page.evaluate((config) => (window as any).__phonefit.configure(config), { profile, layoutId: "pf-layout", rights: rights[target.rights] });
+  await page.evaluate(({ width, height, insets }) => (window as any).__phonefit.size(width, height, insets), screen);
+  await settle(frame, screen.width, screen.height, resolveDeviceLayout(profile, profile.deviceLayouts![0])[0].widgets.map((w) => w.id));
+  await page.waitForTimeout(1500);
+  const cards = await frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".grid-stack-item[data-widget-kind]")].map((item) => {
+    const body = item.querySelector<HTMLElement>(".widget-body");
+    const lists = [...(body?.querySelectorAll<HTMLElement>("[data-device-list]") ?? [])].map((l) => ({ cls: l.className, client: l.clientHeight, scroll: l.scrollHeight, top: l.scrollTop, translate: l.style.translate,
+      hidden: l.querySelectorAll("[data-device-hidden]").length }));
+    return { kind: item.dataset.widgetKind, fit: body?.dataset.fit, body: body && `${body.clientWidth}x${body.clientHeight} scroll ${body.scrollWidth}x${body.scrollHeight}`, lists };
+  }));
+  await fs.writeFile(path.join(out, "debug.json"), JSON.stringify(cards, null, 1));
+  await page.locator("iframe[name=phonefit]").screenshot({ path: path.join(out, "debug.png") });
+});
+
 test("every widget fits its card", async () => {
-  test.skip(search);
+  test.skip(search || !!process.env.EMBERDECK_PHONEFIT_DEBUG);
   if (findings.length) throw new Error(`${findings.length} finding(s), see ${path.join(out, "summary.txt")}:\n` +
     findings.slice(0, 20).map((f) => `${f.target} p${f.page} ${f.screen} text ${f.text} ${f.kind}: ${f.problem} ${f.detail}`).join("\n"));
 });
