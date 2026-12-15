@@ -17,6 +17,10 @@ type Status = {
   pairing: { url: string; code: string } | null;
   devices: { id: string; name: string; tier: string; connected: boolean; layoutId: string | null }[];
   usb?: { enabled: boolean; listening: boolean } | null;
+  diagnostics?: {
+    refusals: { total: number; counts: Record<string, number>; last: { code: string; listener: string } | null };
+    phone: { deviceId: string; code: string | null; stage: string; listener: string }[];
+  } | null;
 };
 type Profile = { settings: Record<string, unknown>; layouts: Record<string, unknown>; deviceLayouts?: { id: string; hidden: string[] }[] };
 
@@ -114,6 +118,241 @@ test.describe("panel", () => {
     await panel.keyboard.press("Escape");
     await expect(center).toHaveCount(0);
   });
+  test("\"Es klappt nicht?\" in the settings: choose, the checks run, steps with a button follow", async () => {
+    // Einstellungen → Handy & Tablet → "Es klappt nicht?" (dialogs/RemoteTroubleshoot.tsx): device, way and what the phone
+    // shows, then the PC's checks (remote.diagnose) and the ordered steps. Over the cable a refusal leads to typing the
+    // address; its button shows the phone's localhost address of this copy.
+    await panel.evaluate(() => window.dispatchEvent(new CustomEvent("emberdeck:open-settings", { detail: "remote" })));
+    await expect(panel.getByText("Gekoppelte Geräte").first()).toBeVisible({ timeout: 10_000 });
+    await panel.getByRole("button", { name: "Es klappt nicht?", exact: true }).first().click();
+    const help = panel.locator(".trouble-dialog");
+    await expect(help).toBeVisible({ timeout: 10_000 });
+    await expect(help.getByRole("heading", { name: "Worum geht es?" })).toBeVisible();
+    const start = help.getByRole("button", { name: "Prüfungen starten" });
+    await expect(start).toBeDisabled();
+    await help.getByRole("radiogroup", { name: "Welches Gerät?" }).getByRole("radio", { name: "Android" }).click();
+    await help.getByRole("radiogroup", { name: "Wie ist das Gerät verbunden?" }).getByRole("radio", { name: "USB-Kabel (Android)" }).click();
+    await help.getByRole("radiogroup", { name: "Was siehst du am Handy?" }).getByRole("radio", { name: /^Zugriff verweigert/ }).click();
+    await expect(start).toBeEnabled();
+    await start.click();
+    await expect(help.getByRole("heading", { name: "Was du tun kannst" })).toBeVisible({ timeout: 65_000 });
+    const steps = help.getByRole("list", { name: "Schritte" }).getByRole("listitem");
+    expect(await steps.count()).toBeGreaterThan(0);
+    await expect(help.getByRole("list", { name: "Schritte" }).getByText("Adresse von Hand eintippen").first()).toBeVisible();
+    // The cable's checks ran (the result keeps them under "Ergebnis der Prüfungen").
+    await help.getByText("Ergebnis der Prüfungen").click();
+    await expect(help.getByRole("list", { name: "Prüfungen" }).getByText("Android-Werkzeug (adb)")).toBeVisible();
+    await expect(help.getByRole("list", { name: "Prüfungen" }).getByText("Anfrage vom Handy")).toBeVisible();
+    await help.getByRole("button", { name: "Adresse zum Abtippen anzeigen" }).first().click();
+    await expect(help.locator(".trouble-address").getByText(`http://localhost:${phonePort}`)).toBeVisible();
+    await panel.keyboard.press("Escape");
+    await expect(help).toHaveCount(0);
+    await panel.keyboard.press("Escape");
+  });
+});
+
+// The setup's phone and tablet part (onboarding/DeviceStep.tsx, state.ts stepsFor): "Welches Gerät?" decides the way.
+// It opens on the step "device" of the part on its own ("remote", as from the update card); afterwards the profile is
+// marked set up again for the tests that follow.
+test.describe("setup by device type", () => {
+  test.describe.configure({ mode: "serial" });
+  test.skip(!optIn, optInNote);
+  const setup = () => panel.getByRole("dialog", { name: "Einrichtung von EmberDeck" });
+  const heading = (name: string) => setup().getByRole("heading", { level: 1, name });
+  const next = () => setup().locator(".setup-next");
+  const back = () => setup().getByRole("button", { name: "Zurück" });
+  const onboarding = async () => (await native<{ profile: Profile }>("init")).profile.settings.onboarding as { remoteDevice?: string; remoteVia?: string; step?: string } | undefined;
+  let original: Profile;
+
+  test.beforeAll(async () => {
+    if (!optIn) return;
+    original = (await native<{ profile: Profile }>("init")).profile;
+    await saveProfile({ ...original, settings: { ...original.settings, onboarding: { step: "device", path: "remote", usage: "both" } } });
+    await expect(heading("Welches Gerät?")).toBeVisible({ timeout: 15_000 });
+  });
+  test.afterAll(async () => {
+    if (!optIn || !original) return;
+    await saveProfile(original);
+  });
+
+  test("Android over the Wi-Fi: device, way, network check and pairing by QR code", async () => {
+    const kinds = setup().getByRole("radiogroup", { name: "Welches Gerät?" });
+    await expect(kinds.getByRole("radio")).toHaveCount(3);
+    await expect(setup().getByText("Ohne Auswahl geht es mit dem WLAN weiter.")).toBeVisible();
+    await kinds.getByRole("radio", { name: /^Android-Handy oder -Tablet/ }).click();
+    await expect(kinds.getByRole("radio", { name: /^Android-Handy oder -Tablet/ })).toHaveAttribute("aria-checked", "true");
+    await next().click();
+    await expect(heading("Wie verbinden?")).toBeVisible();
+    const ways = setup().getByRole("radiogroup", { name: "Wie verbinden?" });
+    await expect(ways.getByRole("radio")).toHaveCount(3);
+    // The Wi-Fi is the default (recommended).
+    await expect(ways.getByRole("radio", { name: /^WLAN/ })).toHaveAttribute("aria-checked", "true");
+    await next().click();
+    await expect(heading("Netzwerk prüfen")).toBeVisible();
+    // No LAN listener in this copy: the step says so, offers going on anyway and "Es klappt nicht?".
+    await expect(next()).toHaveText("Trotzdem weiter");
+    await expect(setup().getByRole("button", { name: "Es klappt nicht?" })).toBeVisible();
+    await next().click();
+    await expect(heading("Gerät koppeln")).toBeVisible();
+    await expect(next()).toHaveText("Später koppeln");
+    await expect.poll(async () => (await onboarding())?.remoteDevice).toBe("android");
+    expect((await onboarding())?.remoteVia ?? "wlan").toBe("wlan");
+  });
+
+  test("Android over the USB cable: the USB assistant instead of network and QR code", async () => {
+    await back().click();
+    await expect(heading("Netzwerk prüfen")).toBeVisible();
+    await back().click();
+    await expect(heading("Wie verbinden?")).toBeVisible();
+    await setup().getByRole("radiogroup", { name: "Wie verbinden?" }).getByRole("radio", { name: /^USB-Kabel/ }).click();
+    await expect.poll(async () => (await onboarding())?.remoteVia).toBe("usb");
+    await next().click();
+    await expect(heading("Per USB-Kabel verbinden")).toBeVisible();
+    // The USB assistant of the settings, inside the setup (dialogs/RemoteUsb.tsx).
+    await expect(setup().locator(".usb-setup-step")).toBeVisible();
+    await expect(setup().locator(".usb-setup-step").getByText("USB-Verbindung erlauben").first()).toBeVisible({ timeout: 10_000 });
+    await expect(next()).toHaveText("Später koppeln");
+    await expect(setup().locator(".setup-trouble")).toBeVisible();
+    expect((await onboarding())?.remoteDevice).toBe("android");
+    // Back leads to the way, not to a network step.
+    await back().click();
+    await expect(heading("Wie verbinden?")).toBeVisible();
+  });
+
+  test("iPhone: Wi-Fi only, with the reason, and no choice of the way", async () => {
+    await back().click();
+    await expect(heading("Welches Gerät?")).toBeVisible();
+    await setup().getByRole("radiogroup", { name: "Welches Gerät?" }).getByRole("radio", { name: /^iPhone/ }).click();
+    await expect(setup().getByRole("note").getByText(/iPhone und iPad verbinden sich nur über das WLAN/)).toBeVisible();
+    await next().click();
+    await expect(heading("Netzwerk prüfen")).toBeVisible();
+    await back().click();
+    await expect(heading("Welches Gerät?")).toBeVisible();
+    await next().click();
+    await expect(heading("Netzwerk prüfen")).toBeVisible();
+    await expect.poll(async () => (await onboarding())?.remoteDevice).toBe("iphone");
+  });
+
+  test("\"Es klappt nicht?\" in the setup: symptom, checks, steps for this device", async () => {
+    // On the stuck network step for an iPhone: the device and the way (Wi-Fi) are known, only the symptom is asked.
+    await setup().locator(".setup-trouble").click();
+    const help = panel.locator(".trouble-dialog");
+    await expect(help).toBeVisible({ timeout: 10_000 });
+    await expect(help.getByRole("radiogroup", { name: "Welches Gerät?" })).toHaveCount(0);
+    await expect(help.getByText("iPhone und iPad verbinden sich nur per WLAN.")).toBeVisible();
+    const symptoms = help.getByRole("radiogroup", { name: "Was siehst du am Handy?" });
+    // No "not recognised on the cable" for an iPhone.
+    await expect(symptoms.getByRole("radio", { name: /Kabel/ })).toHaveCount(0);
+    await symptoms.getByRole("radio", { name: "Seite lädt nicht / Zeitüberschreitung" }).click();
+    await help.getByRole("button", { name: "Prüfungen starten" }).click();
+    // The Wi-Fi checks show while they run, then the steps.
+    await expect(help.getByRole("heading", { name: /EmberDeck prüft|Was du tun kannst/ })).toBeVisible({ timeout: 10_000 });
+    await expect(help.getByRole("heading", { name: "Was du tun kannst" })).toBeVisible({ timeout: 65_000 });
+    const list = help.getByRole("list", { name: "Schritte" });
+    await expect(list.getByText("Netz prüfen")).toBeVisible();
+    await expect(list.getByText("Adresse von Hand eintippen")).toBeVisible();
+    // No cable for an iPhone; the firewall or the listener are named (this copy has no LAN listener).
+    await expect(list.getByText("Auf das USB-Kabel wechseln")).toHaveCount(0);
+    await help.getByText("Ergebnis der Prüfungen").click();
+    await expect(help.getByRole("list", { name: "Prüfungen" }).getByText("Firewall-Freigabe")).toBeVisible();
+    await expect(help.getByRole("list", { name: "Prüfungen" }).getByText("Android-Werkzeug (adb)")).toHaveCount(0);
+    await help.getByRole("button", { name: "Schließen" }).first().click();
+    await expect(help).toHaveCount(0);
+    await expect(heading("Netzwerk prüfen")).toBeVisible();
+  });
+});
+
+// The server's checks of the phone page (RemoteServer.ServeAsync, RemoteSecurity.IsAllowedFetch, THREAT_MODEL T21) with
+// the headers a browser sends: an Android intent ("am start", the USB assistant) arrives as Sec-Fetch-Site cross-site.
+test.describe("phone page server", () => {
+  test.skip(!optIn, optInNote);
+  const base = () => `http://localhost:${phonePort}`;
+  const crossSite = { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", Accept: "text/html" };
+
+  test("a top-level navigation to / from another app (cross-site) gets the page", async ({ request }) => {
+    const answer = await request.get(`${base()}/`, { headers: crossSite });
+    expect(answer.status()).toBe(200);
+    const body = await answer.text();
+    expect(body).toContain('id="root"');
+    expect(body).toContain("/assets/boot.js");
+  });
+
+  test("a file asked for cross-site is refused with 403 and counted as fetch-site", async ({ request }) => {
+    const before = (await status()).diagnostics?.refusals.counts["fetch-site"] ?? 0;
+    const script = await request.get(`${base()}/assets/boot.js`, { headers: { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script" } });
+    expect(script.status()).toBe(403);
+    expect((await script.body()).length).toBe(0);
+    // A navigation to another path than / stays refused, with the help page and its code.
+    const page = await request.get(`${base()}/remote.html`, { headers: crossSite });
+    expect(page.status()).toBe(403);
+    expect(await page.text()).toContain("fetch-site");
+    // The same file asked for by the page itself (same-origin) is served.
+    expect((await request.get(`${base()}/assets/boot.js`, { headers: { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script" } })).status()).toBe(200);
+    const after = await status();
+    expect(after.diagnostics?.refusals.counts["fetch-site"] ?? 0).toBe(before + 2);
+    expect(after.diagnostics?.refusals.last).toMatchObject({ code: "fetch-site", listener: "loopback" });
+  });
+
+  test("#diag shows the diagnosis on the phone without pairing", async () => {
+    const browser = await chromium.launch({ channel: "msedge" });
+    try {
+      const context = await browser.newContext({ ...devices["Pixel 7"], locale: "de-DE" });
+      const phone = await context.newPage();
+      const known = (await status()).devices.length;
+      await phone.goto(`${base()}/#diag`);
+      await expect(phone.getByRole("heading", { name: "Diagnose" })).toBeVisible({ timeout: 15_000 });
+      expect(await phone.evaluate(() => document.documentElement.getAttribute("data-boot"))).toBe("diag");
+      await expect(phone.getByText("Sicherer Kontext")).toBeVisible();
+      await expect(phone.getByText("USB-Kabel", { exact: true })).toBeVisible();
+      await expect(phone.getByText("erreichbar", { exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(phone.getByText("Gespeicherte Fehler")).toBeVisible();
+      // Nothing paired, no pairing field, no sign-in.
+      await expect(phone.getByLabel("Name dieses Geräts")).toHaveCount(0);
+      expect((await status()).devices.length).toBe(known);
+      expect((await status()).pairing).toBeNull();
+    } finally { await browser.close(); }
+  });
+
+  test("a failed start is kept on the phone and reported to the PC after the next pairing (codes only)", async () => {
+    // Every file of the page asked for as from another site: the page arrives, its scripts are refused (403) and the
+    // start guard (public/assets/boot.js) shows E-BOOT-ERROR. Then the page loads normally and pairs: the kept code
+    // reaches the PC's diagnosis (RemoteDiagnostics.phone) as a start report.
+    const browser = await chromium.launch({ channel: "msedge" });
+    let id = "";
+    try {
+      const context = await browser.newContext({ ...devices["Pixel 7"], locale: "de-DE" });
+      const phone = await context.newPage();
+      const refused: number[] = [];
+      phone.on("response", (r) => { if (r.url().includes("/assets/")) refused.push(r.status()); });
+      // The browser sets Sec-Fetch-* itself, so each file is asked for from the test with the header changed, and the
+      // server's real answer (the 403) goes back to the page.
+      // boot.js (the start guard) itself loads normally: it is the one that shows the code.
+      await phone.route((url) => url.pathname.startsWith("/assets/") && url.pathname !== "/assets/boot.js", async (route) =>
+        route.fulfill({ response: await route.fetch({ headers: { ...route.request().headers(), "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors", "sec-fetch-dest": "script" } }) }));
+      await phone.goto(`${base()}/`);
+      await expect(phone.getByText("Code: E-BOOT-ERROR")).toBeVisible({ timeout: 20_000 });
+      expect(refused).toContain(403);
+      expect(await phone.evaluate(() => localStorage.getItem("emberdeck.remote.bootlog") ?? "")).toContain("E-BOOT-ERROR");
+      await phone.unrouteAll();
+      const before = new Set((await status()).devices.map((d) => d.id));
+      const offer = (await native<Status>("remote.pair.start")).pairing;
+      // A new load (the same address with only another fragment would stay on the shown notice).
+      await phone.goto("about:blank");
+      await phone.goto(offer!.url);
+      await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
+      id = (await status()).devices.find((d) => !before.has(d.id))?.id ?? "";
+      expect(id).not.toBe("");
+      await expect.poll(async () => (await status()).diagnostics?.phone.some((p) => p.deviceId === id && p.code === "E-BOOT-ERROR"), { timeout: 10_000 }).toBe(true);
+      const report = (await status()).diagnostics!.phone.find((p) => p.deviceId === id && p.code === "E-BOOT-ERROR")!;
+      expect(Object.keys(report).sort()).toEqual(["at", "code", "deviceId", "listener", "stage"]);
+      expect(report.listener).toBe("loopback");
+      // Sent once: the phone's list is empty afterwards.
+      await expect.poll(async () => phone.evaluate(() => localStorage.getItem("emberdeck.remote.bootlog") ?? "[]")).toBe("[]");
+    } finally {
+      if (id) await native("remote.device.remove", { id }).catch(() => undefined);
+      await browser.close();
+    }
+  });
 });
 
 /** `autoName`: the name the page gives itself when it pairs without asking (remote/device.ts defaultDeviceName). */
@@ -184,6 +423,17 @@ for (const target of targets) test.describe(target.name, () => {
       const shown = await media.locator(".media-player .media-title strong").getAttribute("title", { timeout: 1_000 }).catch(() => null);
       return typeof pc.title === "string" && shown !== null && shown === pc.title;
     }, { timeout: 15_000, message: "the device shows the PC's media state" }).toBe(true);
+  });
+
+  test("a normal start shows no E-INIT-TIMEOUT card", async () => {
+    // The PC's first data come at once on a normal start: past INIT_TIMEOUT_MS (15 s, remote/bootCodes.ts) the dashboard
+    // is still there and neither the card "PC antwortet nicht" nor a kept code shows.
+    await phone.reload();
+    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible({ timeout: 20_000 });
+    await phone.waitForTimeout(16_500);
+    await expect(phone.getByText("E-INIT-TIMEOUT")).toHaveCount(0);
+    await expect(phone.locator('.grid-stack-item[gs-id="e2e-media"]')).toBeVisible();
+    expect(await phone.evaluate(() => localStorage.getItem("emberdeck.remote.bootlog") ?? "")).not.toContain("E-INIT-TIMEOUT");
   });
 
   test("a control command is refused for Nur ansehen and works for Bedienen", async () => {
