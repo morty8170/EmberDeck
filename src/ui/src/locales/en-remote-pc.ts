@@ -339,7 +339,8 @@ export const enRemotePc: Record<string, string> = {
   "Am Handy „USB-Debugging zulassen“ tippen (am besten „Immer von diesem Computer zulassen“).": "On the phone tap “Allow USB debugging” (best with “Always allow from this computer”).",
   "Seite am Handy öffnen und koppeln": "Open the page on the phone and pair",
   "Öffnet die Seite am Handy …": "Opening the page on the phone …",
-  "Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.": "Opened on the phone. Confirm the pairing here on the PC with the comparison code.",
+  "Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und bestätige erst dann.":
+    "The phone started the pairing. Check that the PC shows the same comparison code as your phone, and only then confirm.",
   "Das Handy hat die Seite nicht geöffnet. Am Handy http://localhost:{port} eintippen und auf der localhost-Seite mit dem kurzen Code koppeln, nicht per QR.": "The phone did not open the page. Type http://localhost:{port} on the phone and pair on the localhost page with the short code, not with the QR code.",
   "Erneut am Handy öffnen": "Open on the phone again",
   "Wartet auf die Weiterleitung zum Handy …": "Waiting for the forwarding to the phone …",

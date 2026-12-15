@@ -200,6 +200,42 @@ describe("Es klappt nicht?: checks and steps", () => {
     expect(queryByRole("button", /Zur Einstellung|Handy & Tablet öffnen/)).toBeNull();
   });
 
+  it("never switches the cable on itself: its steps lead to the USB assistant, whose switch says what loads from Google (R37)", async () => {
+    // No adb on this PC: switching the cable on would start Google's download, which only the assistant's switch (with
+    // the size and the licence) may do.
+    const usbOff = { usb: { enabled: false, listening: false, reason: null, adb: "missing" as const, source: null, devices: [], reverse: false } };
+    status = base(usbOff);
+    remote.answer = base({ ...usbOff, diagnostics: diag({ running: false, lastRun: new Date().toISOString(), checks: [check("phone-reached", "warn", "not-reached")] }) });
+    const asked = vi.fn();
+    window.addEventListener("emberdeck:open-settings", asked);
+    // Over Wi-Fi: "Auf das USB-Kabel wechseln".
+    const onClose = vi.fn();
+    await render(<RemoteTroubleshoot onClose={onClose} device="android" via="wlan" symptom="timeout" />);
+    await settle();
+    const switchStep = [...getByRole("list", "Schritte").querySelectorAll("li")].find((li) => li.textContent?.includes("Auf das USB-Kabel wechseln"))!;
+    expect(switchStep.textContent).toContain("Im USB-Assistenten „USB-Verbindung erlauben“ einschalten.");
+    expect(queryByRole("button", "USB-Verbindung einschalten")).toBeNull();
+    await click(getByRole("button", "USB-Assistent öffnen", switchStep));
+    expect(calls("remote.usb")).toEqual([]);
+    expect(calls("remote.adb.download")).toEqual([]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect((asked.mock.calls[0][0] as CustomEvent).detail).toBe("remote");
+    cleanup();
+    // Over the cable with the cable off ("USB-Verbindung ist aus"), even with adb found: still only the way there.
+    status = base({ usb: { ...usbOff.usb, adb: "ok", source: "path" } });
+    remote.answer = { ...status, diagnostics: diag({ running: false, lastRun: new Date().toISOString() }) };
+    const showUsb = vi.fn();
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="usb" symptom="usb-not-found" place="pairdialog" onShowUsb={showUsb} />);
+    await settle();
+    const offStep = [...getByRole("list", "Schritte").querySelectorAll("li")][0];
+    expect(offStep.textContent).toContain("USB-Verbindung ist aus");
+    expect(offStep.textContent).toContain("der Schalter nennt Größe und Lizenzbedingungen");
+    await click(getByRole("button", "USB-Assistent öffnen", offStep));
+    expect(showUsb).toHaveBeenCalledTimes(1);
+    expect(calls("remote.usb")).toEqual([]);
+    window.removeEventListener("emberdeck:open-settings", asked);
+  });
+
   it("keeps the start of the checks in a footer below the scrolling question", async () => {
     await render(<RemoteTroubleshoot onClose={() => undefined} />);
     const footer = dialog().querySelector(".trouble-footer")!;
@@ -224,7 +260,7 @@ describe("Es klappt nicht?: checks and steps", () => {
     await render(<RemoteTroubleshoot onClose={() => undefined} device="android" via="usb" symptom="usb-not-found" />);
     expect(nameOf(dialog())).toBe("Not working?");
     expect(getByRole("list", "Steps").textContent).toContain("USB connection is off");
-    expect(getByRole("button", "Switch on USB connection")).toBeTruthy();
+    expect(getByRole("button", "Open the USB assistant")).toBeTruthy();
     expect(getByRole("button", "Report a problem")).toBeTruthy();
   });
 });

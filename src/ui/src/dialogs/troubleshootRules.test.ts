@@ -69,9 +69,13 @@ describe("Es klappt nicht?: rules from the PC's checks", () => {
     expect(android.find((s) => s.id === "network-check")!.verify).toBe(true);
     expect(android.at(-1)!.id).toBe("switch-usb");
     expect(ids(found([["phone-reached", "no-request"]]), "timeout", "wlan", "iphone")).not.toContain("switch-usb");
-    // With the cable already allowed, the way leads to its assistant instead of switching it on.
+    // The way leads to the USB assistant, also with the cable switched off: the help never switches it on itself, since
+    // that may load Google's tools, and only the assistant's switch says so (R37).
     expect(android.at(-1)!.action).toBe("usb-show");
-    expect(steps(found([["phone-reached", "not-reached"]], { usb: { ...status().usb, enabled: false } }), "timeout", "wlan", "android").at(-1)!.action).toBe("usb-enable");
+    const off = steps(found([["phone-reached", "not-reached"]], { usb: { ...status().usb, enabled: false } }), "timeout", "wlan", "android").at(-1)!;
+    expect(off).toMatchObject({ id: "switch-usb", action: "usb-show" });
+    expect(off.detail).toContain("Im USB-Assistenten „USB-Verbindung erlauben“ einschalten.");
+    expect(android.at(-1)!.detail).not.toContain("einschalten");
   });
 
   it("the PC's blockers come before the network, the network before the phone", () => {
@@ -100,8 +104,12 @@ describe("Es klappt nicht?: the cable", () => {
     expect(list.map((s) => s.id).slice(0, 2)).toEqual(["usb-no-device", "usb-driver"]);
     expect(list[1].verify).toBe(true);
   });
-  it("the cable switched off: switch it on first; an iPhone cannot use it at all", () => {
-    expect(steps(status({ usb: { ...status().usb, enabled: false } }), "usb-not-found", "usb", "android")[0]).toMatchObject({ id: "usb-enable", action: "usb-enable" });
+  it("the cable switched off: switch it on first, in the USB assistant (with its download note); an iPhone cannot use it at all", () => {
+    for (const adb of ["missing", "unknown", "ok"] as const) {
+      const first = steps(status({ usb: { ...status().usb, enabled: false, adb } }), "usb-not-found", "usb", "android")[0];
+      expect(first, adb).toMatchObject({ id: "usb-enable", action: "usb-show" });
+      expect(first.detail).toContain("Fehlt das Android-Werkzeug, lädt EmberDeck es dann von Google");
+    }
     expect(ids(status(), "usb-not-found", "usb", "iphone")[0]).toBe("ios-wlan-only");
   });
   it("the USB opening's outcome: refused by the server with its code, nothing arrived, or Android did not open it", () => {
@@ -147,6 +155,16 @@ describe("Es klappt nicht?: refusals and codes", () => {
     expect(ids(report(30), "blank")).toContain("init-timeout");
     expect(ids(report(3 * 24 * 60), "blank")).not.toContain("init-timeout");
   });
+  it("takes the newest phone report by when it happened, not by when it arrived", () => {
+    // The PC lists reports newest-arrived first; a kept failure sent after the next sign-in arrives late but is older.
+    const phone = [
+      { deviceId: "dev-0001", code: "E-BOOT-TIMEOUT" as const, stage: "boot" as const, listener: "lan" as const, at: ago(90) },
+      { deviceId: "dev-0001", code: "E-INIT-TIMEOUT" as const, stage: "init" as const, listener: "lan" as const, at: ago(10) },
+    ];
+    const list = ids(status({ diagnostics: diagnostics({ phone }) }), "blank");
+    expect(list).toContain("init-timeout");
+    expect(list).not.toContain("boot-timeout");
+  });
 });
 
 describe("Es klappt nicht?: symptoms without a finding", () => {
@@ -172,7 +190,7 @@ describe("Es klappt nicht?: symptoms without a finding", () => {
   it("every step once, every action one the dialog knows", () => {
     const all = steps(found([["phone-reached", "not-reached"], ["firewall-rule", "rule-missing"]]), "timeout", "wlan", "android");
     expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
-    for (const s of all) expect([undefined, "firewall", "network", "adapter", "usb-enable", "usb-show", "pair", "address", "usb-open", "retry", "settings"]).toContain(s.action);
+    for (const s of all) expect([undefined, "firewall", "network", "adapter", "usb-show", "pair", "address", "usb-open", "retry", "settings"]).toContain(s.action);
   });
 });
 

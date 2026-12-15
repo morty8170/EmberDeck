@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vector from "./protocol-vector-v1.json";
 import { BOOT_CODES } from "./bootCodes";
-import { BOOT_LOG_KEY, BOOT_LOG_MAX, bootLogFrames, noteBootFailure, openDiagnosis, readBootLog, sendBootLog, stageOf } from "./bootLog";
+import { BOOT_LOG_KEY, BOOT_LOG_MAX, bootLogFrames, forgetSlowStart, noteBootFailure, openDiagnosis, readBootLog, sendBootLog, stageOf } from "./bootLog";
 import { saveCredentials } from "./credentials";
 import { PHONE_REPORT_MAX_AGE_S, REMOTE_PHONE_STAGES } from "./diagnostics";
 import type { FetchLike } from "./httpTransport";
@@ -88,6 +88,32 @@ describe("boot log", () => {
     const sent: unknown[] = [];
     sendBootLog((frame) => { sent.push(frame); return true; }, NOW);
     expect(sent).toEqual([{ t: "diag", stage: "init", code: "E-INIT-TIMEOUT", ago: 5 }]);
+    expect(localStorage.getItem(BOOT_LOG_KEY)).toBeNull();
+  });
+
+  it("reports a slow start only when the page did not start after all (E-BOOT-TIMEOUT, E-LOAD-TIMEOUT)", () => {
+    vi.setSystemTime(NOW);
+    const pageStart = NOW - 40_000;
+    noteBootFailure(BOOT_CODES.loadTimeout, NOW - 3_600_000); // an earlier page load that never got through
+    noteBootFailure(BOOT_CODES.bootError, NOW - 30_000); // a real failure of this load
+    noteBootFailure(BOOT_CODES.bootTimeout, NOW - 25_000); // this load: only slow so far
+    noteBootFailure(BOOT_CODES.loadTimeout, NOW - 10_000);
+    // Signed in before the interface is there: this load's "takes long" codes wait, the rest goes out.
+    const sent: { code: string | null }[] = [];
+    sendBootLog((frame) => { sent.push(frame); return true; }, NOW, undefined, pageStart);
+    expect(sent.map((f) => f.code)).toEqual(["E-LOAD-TIMEOUT", "E-BOOT-ERROR"]);
+    expect(readBootLog(NOW).map((e) => e.code)).toEqual(["E-BOOT-TIMEOUT", "E-LOAD-TIMEOUT"]);
+    // The page started after all: they were no failure and are gone, never reported.
+    forgetSlowStart(pageStart);
+    expect(localStorage.getItem(BOOT_LOG_KEY)).toBeNull();
+
+    // A load that never starts keeps them; the next load (a later start) sends them.
+    noteBootFailure(BOOT_CODES.loadTimeout, NOW - 10_000);
+    forgetSlowStart(NOW);
+    expect(readBootLog(NOW)).toHaveLength(1);
+    sent.length = 0;
+    sendBootLog((frame) => { sent.push(frame); return true; }, NOW, undefined, NOW);
+    expect(sent.map((f) => f.code)).toEqual(["E-LOAD-TIMEOUT"]);
     expect(localStorage.getItem(BOOT_LOG_KEY)).toBeNull();
   });
 

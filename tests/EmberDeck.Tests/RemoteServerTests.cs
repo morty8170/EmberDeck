@@ -504,6 +504,9 @@ public sealed class RemoteServerTests : IAsyncDisposable
         foreach (var (what, response) in new[]
         {
             ("421 fetch", await Get(server, "/", "evil.example:" + port, extra: "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: cors\nSec-Fetch-Dest: empty\nAccept: text/html\n")),
+            // Sec-Fetch-Dest decides when it is sent: Accept: text/html counts only without it (plain HTTP over WLAN).
+            ("403 fetch", await Get(server, "/", extra: "Sec-Fetch-Site: cross-site\nSec-Fetch-Mode: cors\nSec-Fetch-Dest: empty\nAccept: text/html\n")),
+            ("421 two dests", await Get(server, "/", "evil.example:" + port, extra: $"{Navigation}Sec-Fetch-Dest: empty\nAccept: text/html\n")),
             ("421 HEAD", await Raw(server, $"HEAD / HTTP/1.1\nHost: evil.example:{port}\n{Navigation}Accept: text/html\nConnection: close\n")),
             ("421 api", await Get(server, "/api/session", "evil.example:" + port, extra: $"{Navigation}Accept: text/html\n")),
             ("421 ws", await Get(server, "/ws", "evil.example:" + port, extra: $"{Navigation}Accept: text/html\n")),

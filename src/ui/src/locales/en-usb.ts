@@ -22,6 +22,7 @@ export const enUsb: Record<string, string> = {
   "Eine Seite hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem Vergleichscode.": "A page reached the PC over the cable. Once the phone pairs, the PC asks for the comparison code.",
   "Mehrere Geräte hängen am Kabel. Kommt keine Abfrage, die Adresse am richtigen Handy von Hand eintippen.": "Several devices are on the cable. If no request comes, type the address by hand on the right phone.",
   "Das Handy ist nicht mehr verbunden. Zum neuen Verbinden die Seite erneut am Handy öffnen.": "The phone is no longer connected. To connect again, open the page on the phone again.",
+  "Das Handy ist wieder am Kabel. Wartet kurz, ob sich die Seite am Handy von selbst wieder verbindet …": "The phone is back on the cable. Waiting briefly for the page on the phone to connect again by itself …",
 };
 
 for (const [german, english] of Object.entries(enUsb)) if (!(german in en)) en[german] = english;

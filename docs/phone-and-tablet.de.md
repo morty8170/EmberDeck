@@ -393,8 +393,10 @@ danach geht eine Live-Checkliste von selbst weiter:
    - **Eine Seite hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem
      Vergleichscode.** Hängen mehrere Geräte am Kabel, ergänzt er, dass du die Adresse am richtigen Handy von Hand
      eintippst, falls keine Abfrage kommt, und lässt Adresse und kurzen Code stehen.
-   - Als geöffnet gilt das Handy (**Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.**) erst,
-     wenn es sich mit dem Einmal-Code genau dieser Öffnung koppelt.
+   - **Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und
+     bestätige erst dann.** erscheint erst, wenn eine Kopplung mit dem Einmal-Code genau dieser Öffnung ankommt. Statt
+     des Browsers könnte eine andere App am Handy, die Weblinks annimmt, den Link bekommen haben; bestätige deshalb nur,
+     wenn das Handy EmberDecks Seite im Browser mit demselben Code zeigt.
    - **Vom Handy ist nichts am PC angekommen.**: Vielleicht hat der Browser den Aufruf blockiert, oder eine andere App
      hat den Link geöffnet. EmberDeck richtet die Weiterleitung neu ein; die Seite erneut öffnen oder **Adresse zum
      Abtippen anzeigen** nutzen. Kommt die Seite später doch (etwa nach der Wahl des Browsers), geht es von selbst
@@ -402,6 +404,11 @@ danach geht eine Live-Checkliste von selbst weiter:
    - **EmberDeck hat die Seite am Handy abgewiesen (Grund: …)** mit einem Satz zum Grundcode (siehe
      [Fehlercodes](#fehlercodes)) und der Adresse zum Abtippen.
    - Öffnet Android die Seite gar nicht, zeigt der Schritt Adresse und kurzen Code.
+   - Ein Handy, das bei offenem Assistenten schon per Kabel verbunden war und wieder eingesteckt wird: Seine Seite am
+     Handy verbindet sich von selbst wieder. Der Schritt sagt **Das Handy ist wieder am Kabel. Wartet kurz, ob sich die
+     Seite am Handy von selbst wieder verbindet …** und öffnet eine neue Kopplungsseite erst, wenn die Seite nicht
+     innerhalb von 15 Sekunden zurückkommt (eine neue Kopplung würde das Handy ein zweites Mal hinzufügen). **Erneut am
+     Handy öffnen** öffnet sie sofort.
 
    Adresse von Hand: am Handy `http://localhost:47823` öffnen und **auf der localhost-Seite mit dem kurzen Code
    koppeln, nicht per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät koppeln** geht auch,
@@ -490,10 +497,11 @@ liegt.**
    | **Start der Handy-Seite** | Startfehler, die Handys gemeldet haben (nur Codes, siehe [Fehlercodes](#fehlercodes)). |
 
 4. Das Ergebnis ist eine geordnete Liste von Schritten. Wo EmberDeck einen Schritt selbst erledigen kann, hat er einen
-   Knopf: **Firewall freigeben**, **Netzwerk in Windows öffnen**, **Netzwerkadapter wählen**, **USB-Verbindung
-   einschalten**, **Kopplung neu starten**, **Adresse zum Abtippen anzeigen**, **Erneut am Handy öffnen** oder
+   Knopf: **Firewall freigeben**, **Netzwerk in Windows öffnen**, **Netzwerkadapter wählen**, **USB-Assistent
+   öffnen**, **Kopplung neu starten**, **Adresse zum Abtippen anzeigen**, **Erneut am Handy öffnen** oder
    **Erneut prüfen**. Was der PC nicht sehen kann, etwa ein Gäste-WLAN oder eine Isolation im Router, ist mit **Bitte
-   prüfen** markiert.
+   prüfen** markiert. Die Hilfe schaltet das USB-Kabel nie selbst ein: Ist es aus, führt sein Schritt zum
+   USB-Assistenten, wo der Schalter **USB-Verbindung erlauben** sagt, was EmberDeck dann von Google lädt.
 5. Hilft nichts davon: **Problem melden** erstellt einen Bericht ohne persönliche Daten
    ([so funktioniert es](troubleshooting.md#reporting-a-problem)). Er enthält die Prüfungen, die Abweisungen des Servers
    und die Startmeldungen der Handys als feste Codes.
@@ -541,15 +549,17 @@ Nach Symptom:
 
 Das Handy zeigt auf seinem Hinweis einen Startcode (**Code: …**); eine abgewiesene Seite zeigt einen Grundcode
 (**Grund / Reason: …**). Wähle den Code in **Es klappt nicht?** unter **Fehlermeldung mit Code**, dann bekommst du die
-Schritte dazu.
+Schritte dazu. Ein Starthinweis (`E-BOOT-…`, `E-BROWSER-OLD`) entfernt den Einmal-Code eines QR-Links aus der Adresse,
+damit er nicht im Browserverlauf bleibt; nach **Neu laden** mit dem kurzen Code koppeln oder einen neuen QR-Code
+scannen.
 
 | Code | Was das Handy sagt | Bedeutung | Was tun |
 | --- | --- | --- | --- |
 | `E-BOOT-ERROR` | **EmberDeck konnte nicht starten.** | Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. | Neu laden. Hilft das nicht: Browser aktualisieren, Werbeblocker oder Datensparmodus für die Seite ausschalten oder einen anderen Browser versuchen (unter Android Chrome). |
-| `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **Per USB (Android)** am PC an. Läuft EmberDeck? |
+| `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. Startet die Seite doch noch, erfährt der PC nichts davon. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **Per USB (Android)** am PC an. Läuft EmberDeck? |
 | `E-BROWSER-OLD` | **Dieser Browser ist zu alt für EmberDeck.** | Dem Browser fehlt, was die Seite braucht. | Browser aktualisieren (auf iPhone und iPad: iOS bzw. iPadOS) und neu laden. Unterstützt sind Chrome ab 122 unter Android und iOS ab 17. |
-| `E-LOAD-TIMEOUT` | **EmberDeck lädt ungewöhnlich lange.** | Die Hauptdatei des Dashboards ist nach 15 Sekunden noch nicht da; die Seite wartet weiter. | **Neu laden** hilft bei schwachem WLAN oft. Handy und PC müssen im selben Netz sein. |
-| `E-LOAD-FAILED` | **EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.** | Die Dateien des Dashboards ließen sich nicht laden, auch nachdem die Seite selbst neu geladen hat. | Neu laden. Bleibt es so, ist die Verbindung unzuverlässig: WLAN prüfen. |
+| `E-LOAD-TIMEOUT` | **EmberDeck lädt ungewöhnlich lange.** | Die Hauptdatei des Dashboards ist nach 15 Sekunden noch nicht da; die Seite wartet weiter. Kommt sie doch noch und startet die Seite, erfährt der PC nichts davon (ein langsamer Start ist kein Fehler). | **Neu laden** hilft oft. Im WLAN: Handy und PC im selben Netz, meist ist das WLAN schwach. Am Kabel: Steckt es noch? |
+| `E-LOAD-FAILED` | **EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.** | Die Dateien des Dashboards ließen sich nicht laden, auch nachdem die Seite selbst neu geladen hat. | Neu laden. Bleibt es so, ist die Verbindung unzuverlässig: im WLAN das WLAN prüfen, am Kabel das Kabel und **Per USB (Android)** am PC. |
 | `E-INIT-TIMEOUT` | **PC antwortet nicht** | Die Verbindung zum PC steht, aber EmberDeck am PC hat binnen 15 Sekunden keine Daten geschickt. | **Neu verbinden** tippen. Hat der PC gerade erst gestartet, kurz warten; sonst EmberDeck am PC neu starten. |
 | `fetch-site` | **EmberDeck hat diese Seite abgewiesen** | Der Browser hat die Seite als Aufruf aus einer anderen App oder Seite gemeldet; das lässt EmberDeck nur für einen echten Seitenaufruf zu. | Adresse von Hand in die Adresszeile des Browsers eintippen. |
 | `host-mismatch` (421), `host-missing` | **EmberDeck hat diese Seite abgewiesen** (nur bei 421) | Die Adresse kam in anderer Form an als erwartet, zum Beispiel ein anderer Name für den PC. | Adresse genau so eintippen, wie EmberDeck sie zeigt. |

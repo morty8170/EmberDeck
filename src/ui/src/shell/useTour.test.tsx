@@ -154,4 +154,32 @@ describe("useSetupRerun", () => {
     expect(fakeDeck.actions.replace).not.toHaveBeenCalled();
     expect(onboarding()).toMatchObject({ setup: "done", rerun: undefined });
   });
+
+  it("never carries a device choice over: not into the re-run, its backup or the end without a backup", async () => {
+    // Left from an earlier run (e.g. "USB-Kabel" for an Android phone): a new run asks again.
+    const left = { remoteDevice: "android", remoteVia: "usb" } as const;
+    fakeDeck.reset({ profile: (() => { const p = seen("0.25.1"); p.settings.onboarding = { ...p.settings.onboarding, ...left }; return p; })() });
+    fakeDeck.actions.run.mockResolvedValue({ id: "slot" });
+    await render(<Rerun />);
+    await act(async () => { await rerun.start(); });
+    const backup = (fakeDeck.actions.run.mock.calls[0] as [string, { profile: Profile }])[1].profile;
+    expect(backup.settings.onboarding?.remoteDevice).toBeUndefined();
+    expect(backup.settings.onboarding?.remoteVia).toBeUndefined();
+    expect(onboarding()).toMatchObject({ step: "welcome", rerun: true });
+    expect(onboarding()?.remoteDevice).toBeUndefined();
+    expect(onboarding()?.remoteVia).toBeUndefined();
+    // Chosen in this run, then cancelled with nothing to restore: gone as well.
+    await act(async () => fakeDeck.actions.update((p: Profile) => { p.settings.onboarding = { ...p.settings.onboarding, ...left }; }));
+    rerun.finish();
+    await act(async () => rerun.cancel());
+    expect(onboarding()).toMatchObject({ setup: "done" });
+    expect(onboarding()?.remoteDevice).toBeUndefined();
+    expect(onboarding()?.remoteVia).toBeUndefined();
+    // The phone and tablet part from the update card starts without it, too.
+    await act(async () => fakeDeck.actions.update((p: Profile) => { p.settings.onboarding = { ...p.settings.onboarding, ...left }; }));
+    await act(async () => { await rerun.start({ usage: "devices" }); });
+    expect(onboarding()).toMatchObject({ step: "usage", path: "remote", usage: "devices" });
+    expect(onboarding()?.remoteDevice).toBeUndefined();
+    expect(onboarding()?.remoteVia).toBeUndefined();
+  });
 });

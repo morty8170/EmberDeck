@@ -113,22 +113,24 @@ public sealed class RemoteController : IDisposable
     // The page opened over the cable whose result is still open: until its pairing over the cable arrived, a newer opening,
     // or its cable secret ran out (null: none).
     private OpenWatch? _watch;
-    // The last opening's window and device: opened again for the same device while its cable secret is still valid, the
-    // same address goes out again (a new window would make the page already open on the phone useless).
+    // The last opening's window and device: opened again for the same device while that opening is still "opening" and its
+    // cable secret valid, the same address goes out again (a new window would make the page loading on the phone useless);
+    // in any other state opening again makes a new window (ReusableOffer).
     private (string Serial, PairingOffer Offer)? _cable;
     // RemotePairing.CableProven is watched from the first opening on (the server is built by then).
     private RemotePairing? _pairingWatched;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     // The automatic diagnosis ("remote.diagnose") and the phones' start reports (RemoteDiagnosis.cs).
     private readonly RemoteDiagnosisRunner _diagnosis;
+    private readonly RaiseThrottle _diagnosisRaise;
     private readonly RemotePhoneLog _phone = new();
 
     /// <summary>How long the USB assistant waits, after Android took the intent, for the phone's browser to ask the loopback
     /// listener for the page; then the state is "noResponse" (until a later page or pairing changes it).</summary>
     public static readonly TimeSpan OpenWindow = TimeSpan.FromSeconds(12);
 
-    /// <summary>Opening again reuses the last window only while its cable secret stays valid at least this long (the page
-    /// has to load and pair with it).</summary>
+    /// <summary>Opening again while the last opening is still "opening" reuses its window only while its cable secret stays
+    /// valid at least this long (the page has to load and pair with it).</summary>
     public static readonly TimeSpan ReuseLeft = TimeSpan.FromSeconds(30);
 
     /// <summary>One opening of the pairing page over the cable: its serial, its pairing window (number), when its cable
@@ -178,7 +180,8 @@ public sealed class RemoteController : IDisposable
         _configPath = configPath ?? RemoteConfig.DefaultPath;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _diagnosis = new RemoteDiagnosisRunner(checks ?? RemoteChecks.Standard, _now);
-        _diagnosis.Changed += Raise;
+        _diagnosisRaise = new RaiseThrottle(DiagnosisQuiet, Raise);
+        _diagnosis.Changed += OnDiagnosisChanged;
         _config = RemoteConfig.Load(_configPath);
         // Until Start: off, no server, or none yet (starting).
         _reason = !UsageMode.ServerWanted(_config.Usage, _config.Enabled) ? RemoteReasons.Off : server == null ? RemoteReasons.NotAvailable : null;
@@ -525,9 +528,10 @@ public sealed class RemoteController : IDisposable
     /// page, refusal or pairing still changes "noResponse" (or "refused") – a phone that first asks which app opens the link
     /// is not reported as lost. "failed": Android did not take the intent, or adb failed. The assistant shows the address
     /// and the short code for every state but "confirmed". The wait is armed before adb is called (the browser may ask
-    /// before "am start" returns). Opened again for the same device while the window's cable secret stays valid
-    /// (<see cref="ReuseLeft"/>), the same address goes out again: a new window would turn away the page that may be
-    /// loading on the phone right now.</summary>
+    /// before "am start" returns). Opened again for the same device while it is still "opening" and the window's cable
+    /// secret stays valid (<see cref="ReuseLeft"/>), the same address goes out again: a new window would turn away the
+    /// page that may be loading on the phone right now. In every other state it gets a new window
+    /// (<see cref="ReusableOffer"/>).</summary>
     public async Task<RemoteStatus> OpenOnPhone(string serial)
     {
         ArgumentNullException.ThrowIfNull(serial);
@@ -549,15 +553,17 @@ public sealed class RemoteController : IDisposable
                 _pairingWatched = pairing;
             }
         }
-        (string Serial, PairingOffer Offer)? last;
-        lock (_gate) last = _cable;
-        var offer = last is { } kept && kept.Serial == serial && pairing.CableValid(kept.Offer.Window, _now(), ReuseLeft)
-            ? kept.Offer
-            : pairing.Start(_now(), cable: true, cableName: device.Model);
-        var watch = new OpenWatch(serial, offer.Window, offer.Expires);
+        PairingOffer offer;
+        OpenWatch watch;
         OpenWatch? before;
         lock (_gate)
         {
+            // Reuse or a new window, and the state that names it, in one step: two openings at once (the assistant by
+            // itself and "Erneut am Handy öffnen") never leave the status, the watch and the open window apart. RemotePairing
+            // takes only its own lock and raises CableProven outside it: the order _gate → pairing never turns round.
+            var now = _now();
+            offer = ReusableOffer(serial, pairing, now) ?? pairing.Start(now, cable: true, cableName: device.Model);
+            watch = new OpenWatch(serial, offer.Window, offer.Expires);
             _offer = offer;
             _cable = (serial, offer);
             _addressChangedAt = null;
@@ -590,6 +596,19 @@ public sealed class RemoteController : IDisposable
         Raise();
         return Status();
     }
+
+    /// <summary>The last opening's window, to open again for the same device (inside <see cref="_gate"/>): only while that
+    /// opening is still "opening" – a double click, the page still loading on the phone – and its cable secret stays
+    /// valid for <see cref="ReuseLeft"/>. After "noResponse", "refused", "failed" or "loaded" the link may have gone to
+    /// another app on the phone that registered for http links (the assistant names that case), or a browser already
+    /// holds the page: opening again then makes a new window, so a secret caught on the way is worth nothing any more
+    /// (security review N1). Null: a new window.</summary>
+    private PairingOffer? ReusableOffer(string serial, RemotePairing pairing, DateTimeOffset now) =>
+        _cable is { } kept && kept.Serial == serial
+        && _opened is { State: RemoteUsbOpenStates.Opening } opening && opening.Serial == serial
+        && pairing.CableValid(kept.Offer.Window, now, ReuseLeft)
+            ? kept.Offer
+            : null;
 
     /// <summary>No request for the page within <see cref="OpenWindow"/>: "noResponse", and the adb rule is read back (it
     /// may be gone). The opening is watched on until its cable secret runs out; the pairing, a newer opening or the end of
@@ -1027,11 +1046,29 @@ public sealed class RemoteController : IDisposable
         Raise();
     }
 
+    /// <summary>The phones' reports of devices still paired: a report that was on its way while its device was removed
+    /// (looked up before the removal, added after its reports were forgotten) never reaches a check or the status.</summary>
+    private RemotePhoneReport[] KnownPhoneReports()
+    {
+        var reports = _phone.Snapshot();
+        if (reports.Count == 0) return [];
+        var known = _devices.All.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+        return [.. reports.Where(r => known.Contains(r.DeviceId))];
+    }
+
     private RemoteCheckContext CheckContext() =>
-        new(BaseStatus(), _server?.Refusals, _phone.Snapshot(), _network, _firewall, _exe, _isolated, _now());
+        new(BaseStatus(), _server?.Refusals, KnownPhoneReports(), _network, _firewall, _exe, _isolated, _now());
 
     private RemoteDiagnosticsView DiagnosticsView() =>
-        new([.. _diagnosis.Results], _diagnosis.Running, _diagnosis.LastRun, RemoteRefusalsView.From(_server?.Refusals), [.. _phone.Snapshot()]);
+        new([.. _diagnosis.Results], _diagnosis.Running, _diagnosis.LastRun, RemoteRefusalsView.From(_server?.Refusals), KnownPhoneReports());
+
+    /// <summary>At most one status change per this time for a diagnosis run (its start, each check, its end).</summary>
+    internal static readonly TimeSpan DiagnosisQuiet = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>The diagnosis changed (any thread). Each raise has the host build the whole status – with the adapter list –
+    /// on its UI thread, and a run changes about fifteen times within moments: the changes go out bundled
+    /// (<see cref="RaiseThrottle"/>, review N7).</summary>
+    private void OnDiagnosisChanged() => _diagnosisRaise.Signal();
 
     /* ---------------- status ---------------- */
 
@@ -1135,7 +1172,7 @@ public sealed class RemoteController : IDisposable
     {
         _network.Changed -= OnNetworkChanged;
         _hub.PhoneReported -= PhoneReported;
-        _diagnosis.Changed -= Raise;
+        _diagnosis.Changed -= OnDiagnosisChanged;
         _diagnosis.Dispose();
         if (_server != null)
         {
@@ -1153,5 +1190,47 @@ public sealed class RemoteController : IDisposable
         // A download that still runs ends with EmberDeck (it leaves nothing behind).
         CancelDownload();
         _network.Watch(false);
+    }
+}
+
+/// <summary>
+/// Bundles a burst of changes into few raises: the first change is raised at once, the ones after it within
+/// <c>quiet</c> together at the end of that time (on the thread pool), and so on while changes keep coming. The last change
+/// is always followed by a raise that comes after it. <see cref="Signal"/> never waits or blocks (any thread).
+/// </summary>
+internal sealed class RaiseThrottle(TimeSpan quiet, Action raise)
+{
+    // 0: quiet; 1: raised within the last quiet time; 2: and another change came since.
+    private int _state;
+
+    public void Signal()
+    {
+        while (true)
+        {
+            var state = Volatile.Read(ref _state);
+            if (state == 0)
+            {
+                if (Interlocked.CompareExchange(ref _state, 1, 0) != 0) continue;
+                // The quiet time first: a raise that throws never leaves the throttle closed.
+                QuietAsync().Forget("remote-raise");
+                raise();
+                return;
+            }
+            if (state == 2 || Interlocked.CompareExchange(ref _state, 2, 1) == 1) return;
+        }
+    }
+
+    private async Task QuietAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(quiet).ConfigureAwait(false);
+            // Nothing came since the last raise: quiet again. Else raise once more; the mark is cleared first, so a change
+            // during that raise brings another one.
+            if (Interlocked.CompareExchange(ref _state, 0, 1) == 1) return;
+            Volatile.Write(ref _state, 1);
+            try { raise(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("remote-raise", ex); }
+        }
     }
 }

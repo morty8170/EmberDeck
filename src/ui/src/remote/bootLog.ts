@@ -53,6 +53,26 @@ export function clearBootLog(storage: Store | undefined = localStore()) {
   try { storage?.removeItem(BOOT_LOG_KEY); } catch { /* blocked: nothing to clear */ }
 }
 
+/** Codes that only say the start takes long: no failure once the same page load starts after all. */
+const SLOW_CODES: readonly string[] = [BOOT_CODES.bootTimeout, BOOT_CODES.loadTimeout];
+/** When this page load began (the document's time origin, ms since 1970): the codes noted from then on are its own. */
+export function pageStart(): number {
+  try { return Date.now() - performance.now(); } catch { return Date.now(); }
+}
+const slowHere = (entry: BootLogEntry, since: number) => SLOW_CODES.includes(entry.code) && entry.at >= since;
+function writeLog(log: readonly BootLogEntry[], storage: Store) {
+  try { if (log.length) storage.setItem(BOOT_LOG_KEY, JSON.stringify(log)); else storage.removeItem(BOOT_LOG_KEY); } catch { /* blocked: kept as it was */ }
+}
+
+/** The page started after all (its interface is there): E-BOOT-TIMEOUT and E-LOAD-TIMEOUT of this page load were only a
+ * slow start, not a failure, and are never reported. Codes of earlier loads and every real failure stay. Never throws. */
+export function forgetSlowStart(since: number = pageStart(), storage: Store | undefined = localStore()) {
+  if (onPanel() || !storage) return;
+  const log = readBootLog(Date.now(), storage);
+  const kept = log.filter((e) => !slowHere(e, since));
+  if (kept.length !== log.length) writeLog(kept, storage);
+}
+
 /** The kept failures as "diag" frames, oldest first, each with its age. */
 export const bootLogFrames = (log: readonly BootLogEntry[], now: number): RemotePhoneReportFrame[] =>
   log.map((e) => phoneReportFrame(e.stage, e.code, (now - e.at) / 1000));
@@ -63,11 +83,15 @@ export function openDiagnosis(loc: Pick<Location, "hash" | "reload"> = location)
   loc.reload();
 }
 
-/** After a sign-in: sends the kept failures over `control` and clears them once they went out. */
-export function sendBootLog(control: (frame: RemotePhoneReportFrame) => boolean, now: number, storage: Store | undefined = localStore()) {
+/** After a sign-in: sends the kept failures over `control` and clears them once they went out. This page load's own
+ * "takes long" codes wait (the sign-in may come before the interface): if the page starts, forgetSlowStart drops them;
+ * if not, the next load sends them. */
+export function sendBootLog(control: (frame: RemotePhoneReportFrame) => boolean, now: number, storage: Store | undefined = localStore(), since: number = pageStart()) {
   if (onPanel()) return;
   const log = readBootLog(now, storage);
-  if (!log.length) return;
-  for (const frame of bootLogFrames(log, now)) if (!control(frame)) return;
-  clearBootLog(storage);
+  const due = log.filter((e) => !slowHere(e, since));
+  if (!due.length) return;
+  for (const frame of bootLogFrames(due, now)) if (!control(frame)) return;
+  if (due.length === log.length) clearBootLog(storage);
+  else if (storage) writeLog(log.filter((e) => slowHere(e, since)), storage);
 }

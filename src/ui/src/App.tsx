@@ -89,7 +89,8 @@ function SetupGiveUp() {
   const rerun = !!useProfile().settings.onboarding?.rerun;
   return <button className="secondary-button" onClick={() => update((p) => {
     const o = p.settings.onboarding;
-    p.settings.onboarding = { ...o, setup: o?.rerun ? "done" : "skipped", step: undefined, rerun: undefined, path: undefined, apply: undefined, usage: undefined, devicePreset: undefined, rerunBefore: undefined };
+    p.settings.onboarding = { ...o, setup: o?.rerun ? "done" : "skipped", step: undefined, rerun: undefined, path: undefined, apply: undefined, usage: undefined, devicePreset: undefined,
+      remoteDevice: undefined, remoteVia: undefined, rerunBefore: undefined };
   })}>{rerun ? t("Abbrechen") : t("Später einrichten")}</button>;
 }
 

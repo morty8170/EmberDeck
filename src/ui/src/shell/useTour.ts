@@ -89,9 +89,11 @@ export function useSetupRerun(profile: Profile, closeSettings: () => void) {
     const rerunBefore = usage ? { usage, enabled: status!.enabled === true, startHidden: status!.startHidden === true } : undefined;
     update((p) => {
       const o = p.settings.onboarding;
+      // A device choice left from an earlier run never preselects this one (types.ts: removed when the setup ends).
+      const fresh = { setup: undefined, rerun: true, apply: undefined, devicePreset: undefined, remoteDevice: undefined, remoteVia: undefined, rerunBefore } as const;
       p.settings.onboarding = remote
-        ? { ...o, setup: undefined, step: "usage", path: "remote", rerun: true, apply: undefined, usage: remote.usage, devicePreset: undefined, remoteOffer: remoteOfferDone(o?.remoteOffer), rerunBefore }
-        : { ...o, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined, usage, devicePreset: undefined, rerunBefore };
+        ? { ...o, ...fresh, step: "usage", path: "remote", usage: remote.usage, remoteOffer: remoteOfferDone(o?.remoteOffer) }
+        : { ...o, ...fresh, step: "welcome", path: "custom", usage };
     });
   };
   const cancel = async () => {
@@ -103,7 +105,8 @@ export function useSetupRerun(profile: Profile, closeSettings: () => void) {
     const before = o?.rerunBefore ?? (remotePath ? { usage: "panel" as const, enabled: false } : null);
     rerunBackup.current = null;
     if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
-    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined, rerunBefore: undefined, ...(remotePath ? { path: undefined } : {}) }; });
+    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined, usage: undefined, devicePreset: undefined,
+      remoteDevice: undefined, remoteVia: undefined, rerunBefore: undefined, ...(remotePath ? { path: undefined } : {}) }; });
     // The usage step may have told the PC another usage already ("Weiter"): it gets the one from before the re-run, and
     // remote access and the hidden start as they were. Judged by the PC's answer to the usage (a usage for devices can
     // switch remote access on by itself), and sent anyway when the PC's state is not known.

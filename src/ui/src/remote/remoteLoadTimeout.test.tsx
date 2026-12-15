@@ -3,9 +3,12 @@
 // entry runs (and, at the panel's origin outside the preview, that it shows nothing).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOAD_TIMEOUT_MS } from "./bootCodes";
+import { BOOT_LOG_KEY } from "./bootLog";
 
-// The interface's file never arrives.
-vi.mock("./RemoteApp", () => new Promise(() => undefined));
+// The interface's file never arrives, unless a test lets it (`file.arrive`; the entries of earlier tests may wait on the
+// same file and start with it).
+const file = vi.hoisted(() => ({ arrive: (_module: object) => undefined as void }));
+vi.mock("./RemoteApp", () => new Promise<object>((resolve) => { file.arrive = resolve; }));
 
 function at(url: string) {
   (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL(url);
@@ -31,6 +34,27 @@ describe("the interface's file hangs", () => {
     expect(notice?.textContent).toContain("EmberDeck lädt ungewöhnlich lange.");
     expect(notice?.textContent).toContain("Code: E-LOAD-TIMEOUT");
     expect(notice?.querySelector("button")?.textContent).toBe("Neu laden");
+  });
+
+  it("over the cable asks about the cable, and forgets the code once the file arrives after all (a slow start, no failure)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    at("http://localhost:47823/");
+    // A code of an earlier page load stays: that start really did not get through.
+    const earlier = { code: "E-LOAD-TIMEOUT", stage: "load", at: Date.now() - 6 * 60 * 60_000 };
+    localStorage.setItem(BOOT_LOG_KEY, JSON.stringify([earlier]));
+    await import("../remoteMain");
+    vi.advanceTimersByTime(LOAD_TIMEOUT_MS + 100);
+    const notice = document.querySelector("#root [role=alert]");
+    expect(notice?.textContent).toContain("Code: E-LOAD-TIMEOUT");
+    expect(notice?.textContent).toContain("Steckt das USB-Kabel noch?");
+    expect(notice?.textContent).not.toContain("WLAN");
+    expect(JSON.parse(localStorage.getItem(BOOT_LOG_KEY)!)).toHaveLength(2);
+    // The file arrives: the interface starts, and this load's E-LOAD-TIMEOUT is never reported.
+    const startRemote = vi.fn();
+    file.arrive({ startRemote });
+    await vi.waitFor(() => expect(document.documentElement.getAttribute("data-boot")).toBe("mounted"));
+    expect(startRemote).toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(BOOT_LOG_KEY)!)).toEqual([earlier]);
   });
 
   it("in English on a phone whose last language was English", async () => {

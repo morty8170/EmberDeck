@@ -35,7 +35,6 @@ export const enTroubleshoot: Record<string, string> = {
   "Für einen kurzen Code „Kopplung neu starten“ wählen.": "For a short code, choose “Restart pairing”.",
   "Kein Handy mit Weiterleitung am Kabel. Erst das Handy per Kabel verbinden und zulassen.":
     "No phone with forwarding on the cable. First connect the phone by cable and allow it.",
-  "USB-Verbindung eingeschaltet.": "USB connection switched on.",
   // ---- Symptoms ----
   "Zugriff verweigert": "Access denied",
   "Schwarzer oder leerer Bildschirm": "Black or empty screen",
@@ -47,7 +46,6 @@ export const enTroubleshoot: Record<string, string> = {
   "Das Handy nennt einen Code wie E-BOOT-ERROR.": "The phone names a code such as E-BOOT-ERROR.",
   // ---- Actions ----
   "Netzwerkadapter wählen": "Choose network adapter",
-  "USB-Verbindung einschalten": "Switch on USB connection",
   "Kopplung neu starten": "Restart pairing",
   "USB-Assistent öffnen": "Open the USB assistant",
   "Zur Einstellung": "Go to the setting",
@@ -112,8 +110,8 @@ export const enTroubleshoot: Record<string, string> = {
   "Ohne adb erreicht das Handy den PC nicht über das Kabel. Unter „Handy & Tablet → Per USB (Android)“ das Werkzeug laden oder den adb-Ordner neu wählen. Läuft ein anderes adb (zum Beispiel Android Studio), dieses beenden.":
     "Without adb the phone cannot reach the PC over the cable. Under “Phone & tablet → Over USB (Android)”, load the tool or choose the adb folder again. If another adb runs (for example Android Studio's), close it.",
   "USB-Verbindung ist aus": "USB connection is off",
-  "Erst „USB-Verbindung erlauben“ einschalten. Den Assistenten findest du danach unter „Handy & Tablet → Per USB (Android)“.":
-    "First switch on “Allow the USB connection”. You then find the assistant under “Phone & tablet → Over USB (Android)”.",
+  "Im USB-Assistenten „USB-Verbindung erlauben“ einschalten. Fehlt das Android-Werkzeug, lädt EmberDeck es dann von Google; der Schalter nennt Größe und Lizenzbedingungen.":
+    "Switch on “Allow the USB connection” in the USB assistant. If the Android tool is missing, EmberDeck then loads it from Google; the switch names the size and the licence terms.",
   "Kein Handy am Kabel erkannt": "No phone found on the cable",
   "Ein Datenkabel benutzen (ein reines Ladekabel reicht nicht), am Handy Entwickleroptionen und „USB-Debugging“ einschalten und einen anderen USB-Anschluss versuchen.":
     "Use a data cable (a charging-only cable is not enough), switch on developer options and “USB debugging” on the phone and try another USB port.",
@@ -180,6 +178,8 @@ export const enTroubleshoot: Record<string, string> = {
     "Phone and PC in the same home network? No guest Wi-Fi and no “AP isolation” in the router; with mesh Wi-Fi and several networks, both on the same router. Turn off a VPN on PC and phone, and use Wi-Fi instead of mobile data on the phone.",
   "Auf das USB-Kabel wechseln": "Switch to the USB cable",
   "Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN.": "An Android phone also connects over a USB cable, without any Wi-Fi.",
+  "Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN. Im USB-Assistenten „USB-Verbindung erlauben“ einschalten.":
+    "An Android phone also connects over a USB cable, without any Wi-Fi. Switch on “Allow the USB connection” in the USB assistant.",
   "Die Adresse genau so in die Adresszeile des Browsers eintippen, wie EmberDeck sie zeigt, und mit dem kurzen Code koppeln.":
     "Type the address into the browser's address bar exactly as EmberDeck shows it, and pair with the short code.",
   "Seite am Handy neu laden": "Reload the page on the phone",

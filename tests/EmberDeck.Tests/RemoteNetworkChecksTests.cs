@@ -88,8 +88,71 @@ public sealed class RemoteNetworkChecksTests
 
     /* ---------------- firewall-blocking ---------------- */
 
-    private static FirewallRule.Rule BlockRule(string? app = null, string? ports = "47823", int protocol = 6, int profiles = 2, bool enabled = true, int action = 0, int direction = 1) =>
-        new(null, app, ports, protocol, direction, enabled, profiles, action, null);
+    private static FirewallRule.Rule BlockRule(string? app = null, string? ports = "47823", int protocol = 6, int profiles = 2, bool enabled = true, int action = 0, int direction = 1,
+        string? remote = null, string? local = null, string? service = null, string? interfaces = null) =>
+        new(null, app, ports, protocol, direction, enabled, profiles, action, remote, local, service, interfaces);
+
+    /// <summary>An artificial address, built from bytes.</summary>
+    private static string Net(byte a, byte b, byte c, byte d) => new IPAddress([a, b, c, d]).ToString();
+
+    /// <summary>Finding M4: a block rule counts only when it can meet a phone in the local network – remote addresses any,
+    /// the local subnet or a range into the private networks; local addresses any or the server's; no service; not only
+    /// remote access. A rule against a foreign network or single addresses is no "block-rule".</summary>
+    [Fact]
+    public void Block_rules_count_only_when_they_can_meet_a_phone_in_the_local_network()
+    {
+        int Count(FirewallRule.Rule rule) => FirewallProbe.Blocking([rule], 47823, Exe, HomeIp);
+        Assert.Equal(1, Count(BlockRule(remote: "*")));
+        Assert.Equal(1, Count(BlockRule(remote: "LocalSubnet")));
+        Assert.Equal(1, Count(BlockRule(remote: "localsubnet")));
+        Assert.Equal(1, Count(BlockRule(remote: "Intranet")));
+        Assert.Equal(1, Count(BlockRule(remote: Net(192, 168, 0, 0) + "/255.255.0.0")));
+        Assert.Equal(1, Count(BlockRule(remote: Net(192, 168, 0, 0) + "/24")));
+        Assert.Equal(1, Count(BlockRule(remote: Net(0, 0, 0, 0) + "-" + Net(255, 255, 255, 255))));
+        Assert.Equal(1, Count(BlockRule(remote: "203.0.113.7/255.255.255.255, " + Net(10, 0, 0, 0) + "/8")));   // one entry is enough
+        Assert.Equal(1, Count(BlockRule(remote: "fd00::/8")));
+        // Foreign networks, single addresses (also a private one) and the other keywords: not EmberDeck's phones.
+        Assert.Equal(0, Count(BlockRule(remote: "203.0.113.0/255.255.255.0")));
+        Assert.Equal(0, Count(BlockRule(remote: "203.0.113.7/255.255.255.255")));
+        Assert.Equal(0, Count(BlockRule(remote: "203.0.113.1-203.0.113.9")));
+        Assert.Equal(0, Count(BlockRule(remote: Net(192, 168, 0, 55) + "/255.255.255.255")));
+        Assert.Equal(0, Count(BlockRule(remote: Net(192, 168, 0, 55))));
+        Assert.Equal(0, Count(BlockRule(remote: "2001:db8::/32")));
+        Assert.Equal(0, Count(BlockRule(remote: "DefaultGateway,DNS,DHCP,WINS,Internet")));
+        // Local addresses: any, or one that holds the server's address.
+        Assert.Equal(1, Count(BlockRule(local: "*")));
+        Assert.Equal(1, Count(BlockRule(local: Home)));
+        Assert.Equal(1, Count(BlockRule(local: Net(192, 168, 0, 0) + "/255.255.255.0")));
+        Assert.Equal(0, Count(BlockRule(local: Net(192, 168, 1, 0) + "/255.255.255.0")));
+        Assert.Equal(0, Count(BlockRule(local: "fd00::1")));
+        // No address known (the server has none): a private one counts, a foreign one not.
+        Assert.Equal(1, FirewallProbe.Blocking([BlockRule(local: Net(192, 168, 1, 0) + "/24")], 47823, Exe, null));
+        Assert.Equal(0, FirewallProbe.Blocking([BlockRule(local: "203.0.113.5")], 47823, Exe, null));
+        // A rule for services, or for remote access (dial-in, VPN) only, does not apply to EmberDeck's phones.
+        Assert.Equal(0, Count(BlockRule(service: "*")));
+        Assert.Equal(0, Count(BlockRule(service: "SomeService")));
+        Assert.Equal(1, Count(BlockRule(service: "")));
+        Assert.Equal(0, Count(BlockRule(interfaces: "RemoteAccess")));
+        Assert.Equal(1, Count(BlockRule(interfaces: "All")));
+        Assert.Equal(1, Count(BlockRule(interfaces: "RemoteAccess,Wireless")));
+        // Fields that could not be read count as "any": better a hint too many than a blocking rule missed.
+        Assert.Equal(1, Count(BlockRule()));
+    }
+
+    [Fact]
+    public void Firewall_address_lists_are_read_as_ranges()
+    {
+        Assert.True(FirewallProbe.TryRange("fc00::/7", out var family, out var low, out var high));
+        Assert.Equal(System.Net.Sockets.AddressFamily.InterNetworkV6, family);
+        Assert.Equal(UInt128.Parse("FC000000000000000000000000000000", System.Globalization.NumberStyles.HexNumber), low);
+        Assert.Equal(UInt128.Parse("FDFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", System.Globalization.NumberStyles.HexNumber), high);
+        Assert.True(FirewallProbe.TryRange("203.0.113.9-203.0.113.1", out _, out low, out high));
+        Assert.True(low < high);
+        Assert.True(FirewallProbe.TryRange("203.0.113.0/0", out _, out low, out high));
+        Assert.Equal((UInt128.Zero, (UInt128)uint.MaxValue), (low, high));
+        foreach (var bad in new[] { "LocalSubnet", "203.0.113.0/33", "203.0.113.0/x", "203.0.113.1-fd00::1", "", "-", "/8" })
+            Assert.False(FirewallProbe.TryRange(bad, out _, out _, out _), bad);
+    }
 
     [Fact]
     public void Block_rules_that_cover_the_program_and_port_on_private_networks_count()
@@ -126,6 +189,10 @@ public sealed class RemoteNetworkChecksTests
         Assert.Equal(RemoteCheckStates.Ok, Blocking(new(false, true, 3, false)).State);
         Assert.Equal(RemoteCheckCodes.ThirdPartyFirewall, Blocking(new(false, null, null, true)).Code);
         Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.RuleUnreadable), (Blocking(new(null, null, null, null)).State, Blocking(new(null, null, null, null)).Code));
+        // The probe compares the rules with the server's address (never returned or logged).
+        var probe = new FakeFirewallProbe(new(true, false, 0, false));
+        Run(new FirewallBlockingCheck(probe), Context(Status()));
+        Assert.Equal(HomeIp, probe.Local);
     }
 
     /* ---------------- adapters ---------------- */
@@ -318,7 +385,8 @@ public sealed class RemoteNetworkChecksTests
 
     private sealed class FakeFirewallProbe(FirewallBlockState state) : IFirewallProbe
     {
-        public FirewallBlockState Read(int port, string exe) => state;
+        public IPAddress? Local { get; private set; }
+        public FirewallBlockState Read(int port, string exe, IPAddress? local) { Local = local; return state; }
     }
 
     private sealed class FakeAdapters(AdapterFacts[] adapters) : IAdapterProbe
@@ -346,7 +414,7 @@ internal static class FakeProbes
         IReadOnlyList<IPEndPoint>? listeners = null, int? selfAnswer = 200) =>
         RemoteChecks.With(new Firewall(firewall ?? new FirewallBlockState(true, false, 0, false)), new AdapterList(adapters ?? []), new Ports(listeners ?? []), new Self(selfAnswer));
 
-    private sealed class Firewall(FirewallBlockState state) : IFirewallProbe { public FirewallBlockState Read(int port, string exe) => state; }
+    private sealed class Firewall(FirewallBlockState state) : IFirewallProbe { public FirewallBlockState Read(int port, string exe, IPAddress? local) => state; }
     private sealed class AdapterList(IReadOnlyList<AdapterFacts> list) : IAdapterProbe { public IReadOnlyList<AdapterFacts> Adapters() => list; }
     private sealed class Ports(IReadOnlyList<IPEndPoint> list) : IPortProbe { public IReadOnlyList<IPEndPoint> TcpListeners() => list; }
     private sealed class Self(int? answer) : ISelfProbe { public Task<int?> HeadAsync(IPAddress address, int port, CancellationToken cancel) => Task.FromResult(answer); }

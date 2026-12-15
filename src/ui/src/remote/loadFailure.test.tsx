@@ -54,6 +54,26 @@ describe("the phone page's interface does not load", () => {
     localStorage.removeItem(BOOT_LOG_KEY);
   });
 
+  it("over the USB cable asks about the cable and the PC's USB switch, never about the Wi-Fi", () => {
+    const root = document.getElementById("root")!;
+    handleLoadFailure({ root, storage: undefined, reload: vi.fn(), language: "de-DE", now: Date.now(), cable: true });
+    expect(root.textContent).toContain("Hilft das nicht: Steckt das USB-Kabel noch? Ist „Per USB (Android)“ am PC an? Läuft EmberDeck am PC?");
+    expect(root.textContent).not.toContain("WLAN");
+    handleLoadFailure({ root, storage: undefined, reload: vi.fn(), language: "en-GB", now: Date.now(), cable: true });
+    expect(root.textContent).toContain("is the USB cable still plugged in?");
+    expect(root.textContent).not.toContain("Wi-Fi");
+    showLoadTimeout(root, true, vi.fn(), true);
+    expect(root.textContent).toContain("Steckt das USB-Kabel noch?");
+    expect(root.textContent).not.toContain("WLAN");
+    showLoadTimeout(root, false, vi.fn(), true);
+    expect(root.textContent).toContain("Is the USB cable still plugged in?");
+    expect(root.textContent).not.toContain("Wi-Fi");
+    // Over the Wi-Fi as before.
+    showLoadTimeout(root, true, vi.fn());
+    expect(root.textContent).toContain("Ist das WLAN schwach");
+    localStorage.removeItem(BOOT_LOG_KEY);
+  });
+
   it("names the button on the PC in both languages (the phone's language may not be the PC's)", () => {
     for (const german of [true, false]) {
       const text = startHelp(german).text;

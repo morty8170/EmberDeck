@@ -895,26 +895,74 @@ public sealed class RemoteControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Opening_again_keeps_a_cable_secret_that_is_still_valid()
+    public async Task Opening_again_keeps_the_cable_secret_only_while_the_page_is_still_opening()
     {
         var (controller, bridge) = await ReadyToOpen();
+        RemoteUsbOpened Opened() => controller.Status().Usb!.Opened!;
         await controller.OpenOnPhone("TEST0001");
-        _waits.EndAll();
-        await Eventually(() => controller.Status().Usb!.Opened!.State == RemoteUsbOpenStates.NoResponse, "no response");
-        // "Erneut am Handy öffnen": the same address again – the page that may be loading on the phone stays valid.
+        // A second click while the page may still be loading on the phone: the same address again, that page stays valid.
         await controller.OpenOnPhone("TEST0001");
         Assert.Equal(2, bridge.Opened.Count);
         Assert.Equal(bridge.Opened[0].Url, bridge.Opened[1].Url);
-        Assert.Equal(RemoteUsbOpenStates.Opening, controller.Status().Usb!.Opened!.State);
-        // The first page pairs with it: this opening is confirmed.
+        Assert.Equal(RemoteUsbOpenStates.Opening, Opened().State);
+        // The first page pairs with it: this opening is confirmed. The window is used up: the next opening gets a new secret.
         Assert.Equal(PairResult.Ok, PhonePairs(bridge, bridge.Opened[0].Url));
-        Assert.Equal(RemoteUsbOpenStates.Confirmed, controller.Status().Usb!.Opened!.State);
-        // The window is used up now: the next opening gets a new secret; so does one shortly before the secret runs out.
+        Assert.Equal(RemoteUsbOpenStates.Confirmed, Opened().State);
         await controller.OpenOnPhone("TEST0001");
-        Assert.NotEqual(bridge.Opened[0].Url, bridge.Opened[2].Url);
-        _clock = T0 + RemotePairing.QrLifetime - RemoteController.ReuseLeft;
+        Assert.NotEqual(bridge.Opened[1].Url, bridge.Opened[2].Url);
+
+        // Security review N1: after "noResponse" the link may have gone to another app on the phone. "Erneut am Handy
+        // öffnen" makes a new window, and a secret caught on the way no longer pairs.
+        _waits.EndAll();
+        await Eventually(() => Opened().State == RemoteUsbOpenStates.NoResponse, "no response");
         await controller.OpenOnPhone("TEST0001");
         Assert.NotEqual(bridge.Opened[2].Url, bridge.Opened[3].Url);
+        Assert.Equal(PairResult.Wrong, PhonePairs(bridge, bridge.Opened[2].Url));
+        // Refused or loaded (some browser holds the page already): a new window as well.
+        _server.Refuse(RemoteRefusalCodes.FetchSite, RemoteRouteClasses.Doc, loopback: true);
+        Assert.Equal(RemoteUsbOpenStates.Refused, Opened().State);
+        await controller.OpenOnPhone("TEST0001");
+        Assert.NotEqual(bridge.Opened[3].Url, bridge.Opened[4].Url);
+        _server.Serve(loopback: true);
+        Assert.Equal(RemoteUsbOpenStates.Loaded, Opened().State);
+        await controller.OpenOnPhone("TEST0001");
+        Assert.NotEqual(bridge.Opened[4].Url, bridge.Opened[5].Url);
+        // Failed (Android did not take it; that click still reused the opening one): the next one is a new window.
+        bridge.Opens = false;
+        Assert.Equal(RemoteUsbOpenStates.Failed, (await controller.OpenOnPhone("TEST0001")).Usb!.Opened!.State);
+        Assert.Equal(bridge.Opened[5].Url, bridge.Opened[6].Url);
+        bridge.Opens = true;
+        await controller.OpenOnPhone("TEST0001");
+        Assert.NotEqual(bridge.Opened[6].Url, bridge.Opened[7].Url);
+        // Still opening, but the secret runs out soon: a new window too.
+        _clock = T0 + RemotePairing.QrLifetime - RemoteController.ReuseLeft;
+        await controller.OpenOnPhone("TEST0001");
+        Assert.NotEqual(bridge.Opened[7].Url, bridge.Opened[8].Url);
+    }
+
+    /// <summary>Code review N1: two openings at once (the assistant by itself and "Erneut am Handy öffnen", here for two
+    /// devices) never leave the status, the watch and the open window apart: the opening the status names is confirmed by
+    /// its own page.</summary>
+    [Fact]
+    public async Task Openings_at_the_same_time_keep_the_status_and_the_window_together()
+    {
+        var (controller, bridge) = await ReadyToOpen();
+        bridge.Status = new UsbStatus("ok", "path", [new UsbDevice("TEST0001", "device", "Testmodell", Reversed: true), new UsbDevice("TEST0002", "device", "Zweites", Reversed: true)], true);
+        for (var round = 0; round < 20; round++)
+        {
+            int before;
+            lock (bridge.Opened) before = bridge.Opened.Count;
+            using var go = new ManualResetEventSlim(false);
+            var both = new[] { "TEST0001", "TEST0002" }.Select(serial => Task.Run(async () => { go.Wait(StopWithin); return await controller.OpenOnPhone(serial); })).ToArray();
+            go.Set();
+            await Task.WhenAll(both);
+            var opened = controller.Status().Usb!.Opened!;
+            Assert.Equal(RemoteUsbOpenStates.Opening, opened.State);
+            string url;
+            lock (bridge.Opened) url = bridge.Opened.Skip(before).Last(o => o.Serial == opened.Serial).Url;
+            Assert.Equal(PairResult.Ok, PhonePairs(bridge, url));
+            Assert.Equal(new RemoteUsbOpened(opened.Serial, true, RemoteUsbOpenStates.Confirmed), controller.Status().Usb!.Opened);
+        }
     }
 
     [Fact]
@@ -1303,10 +1351,58 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Equal(RemoteCheckStates.Ok, done.Checks.Single(c => c.Id == RemoteCheckIds.ListenerLan).State);
         Assert.Equal(RemoteCheckStates.Ok, done.Checks.Single(c => c.Id == RemoteCheckIds.NetworkProfile).State);
         Assert.Equal(RemoteCheckCodes.Off, done.Checks.Single(c => c.Id == RemoteCheckIds.UsbAdb).Code);
-        Assert.True(changes >= 2);
+        // The start at once, the rest bundled after the quiet time (RaiseThrottle).
+        await Eventually(() => Volatile.Read(ref changes) >= 2, "the run's start and end raised");
         // A fake server without refusals: every count is zero.
         Assert.Equal(0, done.Refusals.Total);
         Assert.Equal(RemoteRefusalCodes.All.Count, done.Refusals.Counts.Count);
+    }
+
+    /// <summary>Review N7: a run's changes (start, every check, end) go out bundled – the first at once, the rest together
+    /// after the quiet time – so the host builds the status with the adapter list on its UI thread a few times, not
+    /// fifteen. Signal never waits.</summary>
+    [Fact]
+    public async Task A_burst_of_changes_is_raised_at_once_and_once_more_after_the_quiet_time()
+    {
+        var raised = 0;
+        var throttle = new RaiseThrottle(TimeSpan.FromMilliseconds(300), () => Interlocked.Increment(ref raised));
+        for (var i = 0; i < 50; i++) throttle.Signal();
+        Assert.Equal(1, Volatile.Read(ref raised));
+        await Eventually(() => Volatile.Read(ref raised) == 2, "the bundled rest");
+        await Task.Delay(700);
+        Assert.Equal(2, Volatile.Read(ref raised));
+        // A single change later: raised at once, nothing after it.
+        throttle.Signal();
+        Assert.Equal(3, Volatile.Read(ref raised));
+        await Task.Delay(700);
+        Assert.Equal(3, Volatile.Read(ref raised));
+    }
+
+    /// <summary>Review N2 and N3: a report that was on its way while its device was removed never reaches the status or a
+    /// check; the reports are newest first by their time, not by their arrival.</summary>
+    [Fact]
+    public async Task Phone_reports_of_a_device_removed_meanwhile_are_dropped_and_ordered_by_time()
+    {
+        var controller = Controller();
+        await controller.Start();
+        const string gone = "dev-AAAAAAAAAAAAAAAAAAAA", kept = "dev-BBBBBBBBBBBBBBBBBBBB";
+        Pair(gone);
+        Pair(kept);
+        controller.PhoneReported(new RemotePhoneReport(kept, null, RemotePhoneStages.Ready, "lan", _clock));
+        // Kept on the phone and sent after its next sign-in with its age: older than the "ready" that came first.
+        controller.PhoneReported(new RemotePhoneReport(kept, "E-LOAD-TIMEOUT", RemotePhoneStages.Load, "lan", _clock - TimeSpan.FromMinutes(3)));
+        Assert.Equal(new string?[] { null, "E-LOAD-TIMEOUT" }, controller.Status().Diagnostics!.Phone.Select(p => p.Code));
+        // The race: looked up before the removal, added after the device's reports were forgotten (here the device leaves
+        // the list without the controller).
+        controller.PhoneReported(new RemotePhoneReport(gone, "E-BOOT-ERROR", RemotePhoneStages.Boot, "lan", _clock));
+        _devices.Remove(gone);
+        Assert.DoesNotContain(controller.Status().Diagnostics!.Phone, p => p.DeviceId == gone);
+        controller.Diagnose(true);
+        if (controller.DiagnosisRun is { } run) await run;
+        // Only the kept device's reports count: an error just now, then "ready" – a warning with its code, never the
+        // removed device's E-BOOT-ERROR.
+        var boot = controller.Status().Diagnostics!.Checks.Single(c => c.Id == RemoteCheckIds.PhoneBoot);
+        Assert.Equal((RemoteCheckStates.Warn, "E-LOAD-TIMEOUT"), (boot.State, boot.Params![RemoteCheckParams.BootCode]));
     }
 
     [Fact]

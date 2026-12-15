@@ -18,10 +18,11 @@ import { blockLocalWrites } from "./localWrites";
 import { notOnPhone } from "./notOnPhone";
 import { setTransport } from "./transport";
 import { bootGerman, bootState, LOAD_TIMEOUT_MS, markBoot } from "./remote/bootCodes";
+import { forgetSlowStart } from "./remote/bootLog";
 import { currentDevice } from "./remote/device";
 import { handleLoadFailure, showLoadTimeout } from "./remote/loadFailure";
 import { pageRole, PANEL_ORIGIN } from "./remote/pageRole";
-import { socketUrl, takePairSecret } from "./remote/pairing";
+import { cablePage, socketUrl, takePairSecret } from "./remote/pairing";
 import type { PreviewEditing } from "./remote/previewEdit";
 import { createPreviewLink, createSocketLink, type RemoteLink } from "./remote/remoteLink";
 
@@ -60,13 +61,17 @@ if (link && role !== "inert") {
   let settled = false;
   // A file that hangs (no answer, no error) would leave the page dark for good: after LOAD_TIMEOUT_MS a notice with
   // "Neu laden"; the page keeps waiting, and the interface replaces the notice if the file still arrives.
-  const slow = window.setTimeout(() => { const r = root(); if (!settled && r) showLoadTimeout(r, german, () => location.reload()); }, LOAD_TIMEOUT_MS);
+  // Over the USB cable (the phone's localhost) the notices ask about the cable, not the Wi-Fi.
+  const cable = cablePage(location);
+  const slow = window.setTimeout(() => { const r = root(); if (!settled && r) showLoadTimeout(r, german, () => location.reload(), cable); }, LOAD_TIMEOUT_MS);
   void Promise.all([import("./remote/RemoteApp"), editing])
     .then(([{ startRemote }, edits]) => {
       settled = true;
       window.clearTimeout(slow);
       startRemote(root()!, chosen, pairSecret, edits);
       markBoot("mounted");
+      // Started after all: a "takes long" notice of this load (E-BOOT-TIMEOUT, E-LOAD-TIMEOUT) was no failure.
+      forgetSlowStart();
     })
     // The interface's file did not load: reload once for the current files, never in a loop (remote/loadFailure.ts).
     .catch((error: unknown) => {
@@ -75,7 +80,7 @@ if (link && role !== "inert") {
       // The entry handles this itself (reload or E-LOAD-FAILED): boot.js must not show E-BOOT-ERROR for the report first.
       markBoot("failed");
       if (typeof reportError === "function") reportError(error);
-      handleLoadFailure({ root: root(), storage, reload: () => location.reload(), language: german ? "de" : "en", now: Date.now() });
+      handleLoadFailure({ root: root(), storage, reload: () => location.reload(), language: german ? "de" : "en", now: Date.now(), cable });
     });
 } else if (!tooOld) {
   // A frame at the panel's origin that is neither the preview nor a phone: it shows nothing, not even the loading text.

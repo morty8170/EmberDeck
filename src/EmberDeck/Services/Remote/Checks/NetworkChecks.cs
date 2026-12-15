@@ -57,15 +57,16 @@ public sealed class FirewallRuleCheck : IRemoteCheck
     }
 }
 
-/// <summary>firewall-blocking: a Windows block rule (or "block all inbound") that wins over EmberDeck's rule, or another
-/// firewall product that is on (its rules cannot be read: a hint, never a guess).</summary>
+/// <summary>firewall-blocking: a Windows block rule (or "block all inbound") that wins over EmberDeck's rule for phones in
+/// the local network (FirewallProbe.Blocking: not one limited to foreign addresses, other local addresses or a service),
+/// or another firewall product that is on (its rules cannot be read: a hint, never a guess).</summary>
 public sealed class FirewallBlockingCheck(IFirewallProbe probe) : IRemoteCheck
 {
     public string Id => RemoteCheckIds.FirewallBlocking;
 
     public Task<RemoteDiagnosticCheck> RunAsync(RemoteCheckContext c, CancellationToken cancel)
     {
-        var state = probe.Read(c.Status.Port, c.Exe);
+        var state = probe.Read(c.Status.Port, c.Exe, NetworkChecks.AddressInUse(c.Status));
         // With Windows Firewall off for private networks its block rules do not apply.
         var windowsOn = state.PrivateEnabled != false;
         if (windowsOn && state.BlockAllInbound == true) return NetworkChecks.Done(Id, Fail, C.BlockRule);

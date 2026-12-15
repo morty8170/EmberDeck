@@ -4,8 +4,10 @@
 // person's one click: with no adb found the host loads Google's platform-tools (checked: manifest checksum, signature,
 // pinned; AdbDownloader). Everything after that runs by itself and the live checklist follows the host's status:
 // the tool, the phone on the cable (vendor hints, a driver hint after 20 s without a device), "zulassen" on the phone,
-// the page opened on the phone with a one-time pairing secret (remote.usb.open; "geöffnet" only once that page paired
-// over the cable with exactly this secret, "Seite erreicht" for a page that merely reached the PC – with several phones
+// the page opened on the phone with a one-time pairing secret (remote.usb.open, by itself once per phone – for a phone
+// connected here before and plugged in again only if its page does not sign in again within RECONNECT_GRACE_MS –;
+// "Kopplung gestartet" only once a pairing arrived over the cable with exactly this secret, with the reminder to compare
+// the code first, since another app may have taken the link; "Seite erreicht" for a page that merely reached the PC – with several phones
 // forwarded the address stays in view –, else the refusal code or "nichts angekommen" with the address to type and the
 // short code, which a late page still turns around; the PC still confirms with the comparison code), done – with the optional tier "Programme starten" (over the cable and, since ruling R44, over Wi-Fi:
 // with the warning that Wi-Fi is unencrypted, devices/UsbSection.tsx). The status says what is true:
@@ -13,7 +15,7 @@
 // but never forwarded: "Nur per USB-Kabel.") and the forwarding. "adb-Ordner wählen" waits under "Erweitert".
 import "../locales/en-remote-pc";
 import "../locales/en-usb";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, FolderOpen, LoaderCircle, RefreshCw } from "lucide-react";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteDeviceInfo, RemoteStatus, RemoteTierName, RemoteUsbOpenState, RemoteUsbStatus } from "../commands";
@@ -31,6 +33,12 @@ const DRIVERS = [
 ] as const;
 /** How long the assistant waits for a phone on the cable before it shows the driver hint. */
 export const NO_DEVICE_HINT_MS = 20_000;
+/** A phone that was connected over the cable here comes back after it was unplugged (or its forwarding was gone for a
+ * moment): its page on the phone connects again by itself (it tries again after about 5 s, then 10 s later;
+ * remote/remoteLink.ts). The assistant waits this long for that before it opens a new pairing page on the phone, which
+ * would pair it a second time (a second device entry, the new key replacing the page's). "Erneut am Handy öffnen" opens
+ * it at once. */
+export const RECONNECT_GRACE_MS = 15_000;
 
 const sourceTexts: Record<NonNullable<RemoteUsbStatus["source"]>, string> = {
   chosen: msg("Gefunden im gewählten Ordner."), emberdeck: msg("Von Google geladen und geprüft."), androidSdk: msg("Gefunden im Android SDK."),
@@ -115,18 +123,23 @@ function ManualAddress({ status }: { status: RemoteStatus }) {
 /** Step 4's result: "geöffnet" only once this phone paired over the cable with the opening's own secret (host:
  * RemoteController.OpenOnPhone); a page that merely reached the PC is "loaded" (with several phones on the cable it may be
  * another one's, so the address and the short code stay in view); otherwise what happened and the next step. */
-function OpenResult({ sending, opened, status, showAddress, onShowAddress, several, gone }: {
+function OpenResult({ sending, opened, status, showAddress, onShowAddress, several, gone, waiting }: {
   sending: boolean; opened: RemoteUsbStatus["opened"]; status: RemoteStatus; showAddress: boolean; onShowAddress: () => void;
-  several: boolean; gone: boolean;
+  several: boolean; gone: boolean; waiting: boolean;
 }) {
   if (sending) return <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />{t("Öffnet die Seite am Handy …")}</p>;
+  // A phone connected over the cable before is back: its page may connect again by itself (RECONNECT_GRACE_MS).
+  if (waiting) return <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />
+    {t("Das Handy ist wieder am Kabel. Wartet kurz, ob sich die Seite am Handy von selbst wieder verbindet …")}</p>;
   // Paired before and disconnected since: the old result says nothing any more.
   if (gone) return <p className="muted" role="status">{t("Das Handy ist nicht mehr verbunden. Zum neuen Verbinden die Seite erneut am Handy öffnen.")}</p>;
   if (!opened) return null;
   const state = openStateOf(opened);
   if (state === "opening") return <p className="muted" role="status"><LoaderCircle size={15} className="spin" aria-hidden="true" />
     {t("Die Seite ist am Handy aufgerufen. Warte, bis sie den PC erreicht …")}</p>;
-  if (state === "confirmed") return <p className="muted" role="status">{t("Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.")}</p>;
+  // The pairing with this opening's secret arrived: started on the phone, but the app that took the link could be
+  // another one than the browser – the PC's comparison code is the check (threat model T30).
+  if (state === "confirmed") return <p className="muted" role="status">{t("Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein Handy, und bestätige erst dann.")}</p>;
   if (state === "loaded") return <div role="status">
     <p className="muted">{t("Eine Seite hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem Vergleichscode.")}</p>
     {several && <>
@@ -184,18 +197,31 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
   // The phone was connected over USB and is not any more (disconnected on the PC or the phone): the last result is old.
   const [gone, setGone] = useState(false);
   const wasDone = useRef(false);
-  useEffect(() => {
-    if (done) { wasDone.current = true; setGone(false); return; }
-    if (wasDone.current) { wasDone.current = false; setGone(true); }
-  }, [done]);
-  // The phone or its forwarding went away (unplugged, the rule gone): when it is back, the assistant starts over for it
-  // and opens the page by itself again.
+  // The devices connected over the cable while the assistant is open: their page lives on the phone's localhost and
+  // signs in again by itself (a disconnected device does not say over which way it was paired, so only these count).
+  const [cableIds, setCableIds] = useState<readonly string[]>([]);
+  // The phone whose page the assistant waits for after it came back (RECONNECT_GRACE_MS), instead of opening a new one.
+  const [waitingFor, setWaitingFor] = useState<string | null>(null);
   const forwardedSerial = forwarded?.serial;
   const lastForwarded = useRef<string | undefined>(undefined);
+  const doneId = done?.id;
+  useEffect(() => {
+    if (doneId) { wasDone.current = true; setGone(false); setWaitingFor(null); setCableIds((ids) => ids.includes(doneId) ? ids : [...ids, doneId]); return; }
+    if (!wasDone.current) return;
+    wasDone.current = false;
+    setGone(true);
+    // Its page went away while the phone stays on the cable (closed, or the phone asleep): it is paired, so nothing opens
+    // by itself ("Erneut am Handy öffnen" does), also when it was connected before the assistant opened.
+    if (lastForwarded.current) tried.current.add(lastForwarded.current);
+  }, [doneId]);
+  // One of them is still paired and not connected: the phone on the cable may be it, its page coming back by itself.
+  const mayComeBack = !done && status.devices.some((d) => cableIds.includes(d.id) && !d.connected);
+  // The phone or its forwarding went away (unplugged, the rule gone): when it is back, the assistant starts over for it
+  // (a phone connected here before gets RECONNECT_GRACE_MS first).
   useEffect(() => {
     const before = lastForwarded.current;
     lastForwarded.current = forwardedSerial;
-    if (before && before !== forwardedSerial) { tried.current.delete(before); setGone(false); }
+    if (before && before !== forwardedSerial) { tried.current.delete(before); setGone(false); setWaitingFor(null); }
   }, [forwardedSerial]);
   // The pairing window the assistant opens (remote.usb.open) ends when the assistant goes away before the phone is
   // paired, as the pairing dialog's does. Checked a moment later, so StrictMode's trial unmount ends nothing.
@@ -215,6 +241,9 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     };
   }, [run]);
   const openOnPhone = (serial: string) => {
+    // Opened (by itself or by hand): no second opening for it after a wait.
+    tried.current.add(serial);
+    setWaitingFor(null);
     setOpening(true);
     setShowAddress(false);
     setGone(false);
@@ -233,11 +262,24 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     if (!on) tierBefore.current.delete(device.id);
     void run("remote.device.set", { id: device.id, tier }).then(take);
   };
-  useEffect(() => {
-    if (!openFor || tried.current.has(openFor)) return;
-    tried.current.add(openFor);
-    openOnPhone(openFor);
+  // Step 4 by itself, once per phone: at once for a phone not connected here before; for one that was (its page may sign
+  // in again over the cable by itself), only after RECONNECT_GRACE_MS without that – a new pairing page would pair it a
+  // second time.
+  const autoOpen = useEffectEvent((serial: string) => {
+    if (tried.current.has(serial)) return;
+    tried.current.add(serial);
+    if (mayComeBack) setWaitingFor(serial);
+    else openOnPhone(serial);
   });
+  // (A phone that went away is forgotten in `tried` above, so it counts anew once it is back.)
+  useEffect(() => { if (openFor) autoOpen(openFor); }, [openFor]);
+  const openAfterWait = useEffectEvent((serial: string) => openOnPhone(serial));
+  useEffect(() => {
+    // Ended early when the page came back, the phone went away again or it was opened by hand (each clears it).
+    if (!waitingFor) return;
+    const timer = window.setTimeout(() => openAfterWait(waitingFor), RECONNECT_GRACE_MS);
+    return () => window.clearTimeout(timer);
+  }, [waitingFor]);
   // No phone on the cable for a while: the calm driver hint.
   const waiting = running && toolReady && onCable.length === 0;
   const [slow, setSlow] = useState(false);
@@ -248,7 +290,9 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
     return () => window.clearTimeout(timer);
   }, [waiting]);
 
-  const opened = !gone && usb.opened && usb.opened.serial === forwarded?.serial ? usb.opened : null;
+  const awaitingPage = !!waitingFor && waitingFor === forwarded?.serial;
+  // While waiting, the result of the opening before the phone went away says nothing any more either.
+  const opened = !gone && !awaitingPage && usb.opened && usb.opened.serial === forwarded?.serial ? usb.opened : null;
   const openState = opened ? openStateOf(opened) : null;
   // More than one phone forwarded: a page that reached the PC may be another one's.
   const several = onCable.filter((d) => d.state === "device" && d.reversed).length > 1;
@@ -307,7 +351,7 @@ export function RemoteUsb({ status, take }: { status: RemoteStatus; take: (statu
       </Step>
       <Step state={openStep} number={4}title={t("Seite am Handy öffnen und koppeln")}>
         {openStep === "active" && <OpenResult sending={opening} opened={opened} status={status} several={several} gone={gone && !!forwarded}
-          showAddress={showAddress} onShowAddress={() => setShowAddress(true)} />}
+          waiting={awaitingPage} showAddress={showAddress} onShowAddress={() => setShowAddress(true)} />}
         {openStep === "active" && !forwarded && !opening && <p className="muted">{t("Wartet auf die Weiterleitung zum Handy …")}</p>}
         {openStep === "active" && forwarded && !opening && openState !== "opening" && <button className="secondary-button usb-open-again" onClick={() => openOnPhone(forwarded.serial)}>
           <RefreshCw size={15} aria-hidden="true" />{t("Erneut am Handy öffnen")}</button>}

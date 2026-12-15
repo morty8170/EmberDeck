@@ -267,7 +267,9 @@ public sealed record RemotePhoneReport(string DeviceId, string? Code, string Sta
     private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 }
 
-/// <summary>The newest phone reports, at most <see cref="Capacity"/>, newest first. Thread-safe.</summary>
+/// <summary>The newest phone reports, at most <see cref="Capacity"/>, newest first by their time (<see cref="RemotePhoneReport.At"/>),
+/// not by arrival: a phone sends a failed start later, after its next sign-in, with its age. Of reports with the same time
+/// the one that arrived last comes first. The oldest by time goes when the log is full. Thread-safe.</summary>
 public sealed class RemotePhoneLog
 {
     public const int Capacity = 20;
@@ -279,7 +281,10 @@ public sealed class RemotePhoneLog
         ArgumentNullException.ThrowIfNull(report);
         lock (_gate)
         {
-            _reports.AddFirst(report);
+            var node = _reports.First;
+            while (node != null && node.Value.At > report.At) node = node.Next;
+            if (node != null) _reports.AddBefore(node, report);
+            else _reports.AddLast(report);
             while (_reports.Count > Capacity) _reports.RemoveLast();
         }
     }

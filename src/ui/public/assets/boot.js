@@ -13,7 +13,9 @@
  * The texts fit the way: an iPhone or iPad updates iOS (every browser there is Safari's engine), others the browser; the
  * page over the USB cable (localhost) does not ask about the Wi-Fi. <html lang> follows the language of the texts.
  * Only fixed texts, set with textContent: never the address, its fragment (#pair=, the pairing secret) or an error message
- * (only the host name is read, to tell the cable from the Wi-Fi).
+ * (only the host name is read, to tell the cable from the Wi-Fi). Every notice (and the way from it to the diagnosis view)
+ * first drops the fragment from the address bar and the history, without reading it (history.replaceState to the path
+ * and query): a failed start never leaves the pairing secret in the history.
  * - Every notice keeps its code on the device (local storage "emberdeck.remote.bootlog": code, stage, time; nothing else;
  *   src/remote/bootLog.ts sends it to the PC after the next sign-in) and offers the diagnosis view.
  * - The address with #diag shows the diagnosis view instead of the interface (<html data-boot="diag">: the entry starts
@@ -131,7 +133,15 @@
       window.localStorage.setItem(LOG_KEY, JSON.stringify(list.slice(-LOG_MAX)));
     } catch (e) { /* storage blocked or full: not kept */ }
   }
+  /* A start that failed leaves no fragment in the address bar or the history: the QR code's #pair= secret would stay
+   * there, since only the entry removes it (src/remote/pairing.ts). The fragment is not read for this: the address is
+   * set to its path and query. Not at the panel's origin (its preview frame's #preview is no secret and must stay). */
+  function dropFragment() {
+    if (onPanel()) return;
+    try { window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) { /* history unavailable: the secret expires anyway */ }
+  }
   function openDiag() {
+    dropFragment();
     try { window.location.hash = "diag"; } catch (e) { /* nothing */ }
     window.location.reload();
   }
@@ -140,6 +150,7 @@
     var root = doc.getElementById("root");
     if (shown || !root) return;
     shown = true;
+    dropFragment();
     keep(code);
     var box = el("main", BOX_CSS);
     box.setAttribute("role", "alert");

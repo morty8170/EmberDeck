@@ -15,7 +15,7 @@ public interface IRemoteCheck
 }
 
 /// <summary>What a check may read: the status as it was when the run started (without its diagnosis), the server's
-/// refusals (null: the server was never built), the phones' reports (newest first), the network and the firewall as the
+/// refusals (null: the server was never built), the phones' reports of paired devices (newest first by time), the network and the firewall as the
 /// controller has them, this EmberDeck.exe and whether it is a copy with its own data folder (its rule's name), and the
 /// time.</summary>
 public sealed record RemoteCheckContext(
@@ -26,7 +26,10 @@ public sealed record RemoteCheckContext(
 /// Runs the checks one after the other on the thread pool, one run at a time. While it runs, the checks still to come
 /// show "running"; each finished check is shown at once (<see cref="Changed"/>). A check that throws or exceeds
 /// <see cref="CheckTimeout"/> is "unknown" with "check-failed" (only the exception's type is logged); a result with
-/// another id than its check is refused the same way. Thread-safe.
+/// another id than its check is refused the same way. Every check runs on a thread of its own from the pool, so one that
+/// works synchronously (COM, WMI, the adapters) and hangs is left behind after the time limit: the run goes on and ends,
+/// and a new run is possible. Until such a check has come back, later runs say "check-failed" for it at once instead of
+/// tying up another thread. Thread-safe.
 /// </summary>
 public sealed class RemoteDiagnosisRunner : IDisposable
 {
@@ -34,14 +37,18 @@ public sealed class RemoteDiagnosisRunner : IDisposable
 
     private readonly IReadOnlyList<IRemoteCheck> _checks;
     private readonly Func<DateTimeOffset> _now;
+    private readonly TimeSpan _checkTimeout;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _stop = new();
     private RemoteDiagnosticCheck[] _results = [];
     private DateTimeOffset? _lastRun;
     private Task? _running;
+    // Checks left behind after their time limit that have not come back yet (their ids).
+    private readonly HashSet<string> _stuck = new(StringComparer.Ordinal);
 
+    /// <param name="checkTimeout">The time limit of one check (default <see cref="CheckTimeout"/>; tests: shorter).</param>
     /// <exception cref="ArgumentException">A check with an id outside the contract, or two with the same id.</exception>
-    public RemoteDiagnosisRunner(IEnumerable<IRemoteCheck> checks, Func<DateTimeOffset>? now = null)
+    public RemoteDiagnosisRunner(IEnumerable<IRemoteCheck> checks, Func<DateTimeOffset>? now = null, TimeSpan? checkTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(checks);
         var list = checks.ToList();
@@ -50,6 +57,8 @@ public sealed class RemoteDiagnosisRunner : IDisposable
         // The help's order, whatever the order of the list.
         _checks = [.. list.OrderBy(c => RemoteCheckIds.All.ToList().IndexOf(c.Id))];
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _checkTimeout = checkTimeout ?? CheckTimeout;
+        if (_checkTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(checkTimeout));
     }
 
     /// <summary>A check finished, or a run started or ended (any thread).</summary>
@@ -110,15 +119,25 @@ public sealed class RemoteDiagnosisRunner : IDisposable
 
     private async Task<RemoteDiagnosticCheck> RunOne(IRemoteCheck check, RemoteCheckContext context)
     {
+        lock (_gate)
+        {
+            if (_stuck.Contains(check.Id))
+            {
+                Log.Info("remote-diagnose", check.Id + ": still stuck");
+                return RemoteDiagnosticCheck.Of(check.Id, RemoteCheckStates.Unknown, RemoteCheckCodes.CheckFailed);
+            }
+        }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-        timeout.CancelAfter(CheckTimeout);
+        timeout.CancelAfter(_checkTimeout);
         try
         {
-            var work = check.RunAsync(context, timeout.Token);
+            // On the thread pool: a check that blocks before its first await (a COM or WMI call that hangs) would
+            // otherwise hold this run before the time limit is even awaited (finding M3).
+            var work = Task.Run(() => check.RunAsync(context, timeout.Token));
             var done = await Task.WhenAny(work, Task.Delay(Timeout.InfiniteTimeSpan, timeout.Token)).ConfigureAwait(false);
             if (done != work)
             {
-                work.Forget("remote-diagnose");
+                LeaveBehind(check.Id, work);
                 Log.Info("remote-diagnose", check.Id + ": timeout");
                 return RemoteDiagnosticCheck.Of(check.Id, RemoteCheckStates.Unknown, RemoteCheckCodes.CheckFailed);
             }
@@ -140,6 +159,18 @@ public sealed class RemoteDiagnosisRunner : IDisposable
             // Ends the waiting delay (and tells a check still running that it is no longer wanted).
             timeout.Cancel();
         }
+    }
+
+    /// <summary>A check past its time limit: its result no longer counts, and until it comes back later runs do not start
+    /// it again. A late failure is logged by its type only.</summary>
+    private void LeaveBehind(string id, Task<RemoteDiagnosticCheck> work)
+    {
+        lock (_gate) _stuck.Add(id);
+        work.ContinueWith(t =>
+        {
+            lock (_gate) _stuck.Remove(id);
+            if (t.IsFaulted) Log.Info("remote-diagnose", id + " (late): " + t.Exception!.GetBaseException().GetType().Name);
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private void Raise()

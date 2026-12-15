@@ -33,23 +33,27 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("a missing setup file", () => {
   it("a first run can be put off: the dashboard is free, the setup stays in the help", async () => {
-    const alert = await start({ step: "welcome", path: "custom" });
+    const alert = await start({ step: "welcome", path: "custom", remoteDevice: "android", remoteVia: "usb" });
     expect(button(alert, "Erneut versuchen")).toBeTruthy();
     await act(async () => { button(alert, "Später einrichten")!.click(); });
     await settle();
     expect(fakeDeck.profile.settings.onboarding).toMatchObject({ setup: "skipped" });
     expect(fakeDeck.profile.settings.onboarding?.step).toBeUndefined();
+    // The device choice is the setup's own memory: a later run asks again (types.ts).
+    expect(fakeDeck.profile.settings.onboarding?.remoteDevice).toBeUndefined();
+    expect(fakeDeck.profile.settings.onboarding?.remoteVia).toBeUndefined();
     expect(document.querySelector(".setup")).toBeNull();
   });
 
   it("a re-run can be cancelled", async () => {
-    const alert = await start({ step: "usage", path: "remote", rerun: true, usage: "both", rerunBefore: { usage: "panel", enabled: false } });
+    const alert = await start({ step: "usage", path: "remote", rerun: true, usage: "both", rerunBefore: { usage: "panel", enabled: false }, remoteDevice: "ipad" });
     expect(button(alert, "Später einrichten")).toBeUndefined();
     await act(async () => { button(alert, "Abbrechen")!.click(); });
     await settle();
     expect(fakeDeck.profile.settings.onboarding).toMatchObject({ setup: "done" });
     expect(fakeDeck.profile.settings.onboarding?.rerun).toBeUndefined();
     expect(fakeDeck.profile.settings.onboarding?.rerunBefore).toBeUndefined();
+    expect(fakeDeck.profile.settings.onboarding?.remoteDevice).toBeUndefined();
     expect(document.querySelector(".setup")).toBeNull();
   });
 });

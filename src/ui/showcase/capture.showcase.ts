@@ -564,7 +564,7 @@ test("phone help", async () => {
       usb: { ...bundle.remote.usb, devices: [{ serial: "DEMO0PIXEL0001", state: "device", model: "Demo-Pixel", reversed: true }], opened: null } });
     await openSettings("remote");
     await expect(page.locator(".remote-usb")).toBeVisible({ timeout: 20_000 });
-    // The assistant opens the page on the phone by itself: "Am Handy geöffnet. Bestätige die Kopplung hier am PC …".
+    // The assistant opens the page on the phone by itself: "Das Handy hat die Kopplung gestartet. Prüfe, dass der PC …".
     await expect(page.locator(".remote-usb .usb-step[data-state=active]")).toBeVisible();
     await page.waitForTimeout(1200);
     await scrollPaneTo(".remote-usb", "h3");

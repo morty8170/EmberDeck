@@ -106,6 +106,26 @@ public sealed class RemoteDiagnosisTests
         Assert.Empty(log.Snapshot());
     }
 
+    /// <summary>Review N3: newest first by time, not by arrival – a failed start sent later (with its age) goes behind the
+    /// newer "ready"; when the log is full the oldest by time goes.</summary>
+    [Fact]
+    public void Phone_log_orders_by_time_not_by_arrival()
+    {
+        var log = new RemotePhoneLog();
+        log.Add(new RemotePhoneReport("a", null, RemotePhoneStages.Ready, "lan", T0));
+        log.Add(new RemotePhoneReport("a", "E-BOOT-ERROR", RemotePhoneStages.Boot, "lan", T0.AddMinutes(-3)));
+        log.Add(new RemotePhoneReport("b", null, RemotePhoneStages.Link, "lan", T0.AddSeconds(5)));
+        log.Add(new RemotePhoneReport("c", null, RemotePhoneStages.Init, "lan", T0.AddSeconds(5))); // same time: the later arrival first
+        Assert.Equal(["c", "b", "a", "a"], log.Snapshot().Select(r => r.DeviceId));
+        Assert.Equal("E-BOOT-ERROR", log.Snapshot()[^1].Code);
+        for (var i = 0; i < RemotePhoneLog.Capacity; i++) log.Add(new RemotePhoneReport("d", null, RemotePhoneStages.Ready, "lan", T0.AddSeconds(10 + i)));
+        Assert.All(log.Snapshot(), r => Assert.Equal("d", r.DeviceId));
+        // A report older than all the log holds does not push a newer one out.
+        log.Add(new RemotePhoneReport("e", "E-LOAD-FAILED", RemotePhoneStages.Load, "lan", T0.AddDays(-1)));
+        Assert.Equal(RemotePhoneLog.Capacity, log.Snapshot().Count);
+        Assert.DoesNotContain(log.Snapshot(), r => r.DeviceId == "e");
+    }
+
     /* ---------------- the runner ---------------- */
 
     [Fact]
@@ -135,6 +155,56 @@ public sealed class RemoteDiagnosisTests
         Assert.False(runner.Running);
         Assert.Equal(T0, runner.LastRun);
         Assert.True(changes >= 5);
+    }
+
+    /// <summary>Finding M3: a check that blocks synchronously (a COM or WMI call that hangs) is left behind after its time
+    /// limit – the run ends instead of staying "running" for good, a new run is possible, and it does not start that
+    /// check again (no second thread tied up) until it came back.</summary>
+    [Fact]
+    public async Task Runner_leaves_a_blocking_check_behind_and_a_new_run_is_possible()
+    {
+        using var hang = new ManualResetEventSlim(false);
+        var starts = 0;
+        var runner = new RemoteDiagnosisRunner(
+        [
+            new Fixed(RemoteCheckIds.FirewallBlocking, _ =>
+            {
+                Interlocked.Increment(ref starts);
+                hang.Wait(TimeSpan.FromSeconds(30)); // synchronous, before any await
+                return Task.FromResult(RemoteDiagnosticCheck.Of(RemoteCheckIds.FirewallBlocking, RemoteCheckStates.Ok, RemoteCheckCodes.Ok));
+            }),
+            new Fixed(RemoteCheckIds.PortFree, _ => Task.FromResult(RemoteDiagnosticCheck.Of(RemoteCheckIds.PortFree, RemoteCheckStates.Ok, RemoteCheckCodes.Ok))),
+        ], () => T0, TimeSpan.FromMilliseconds(100));
+        try
+        {
+            Assert.True(runner.TryStart(() => Context(Status())));
+            await runner.Current!.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(runner.Running);
+            Assert.Equal(T0, runner.LastRun);
+            var first = runner.Results.ToDictionary(r => r.Id, r => r);
+            Assert.Equal((RemoteCheckStates.Unknown, RemoteCheckCodes.CheckFailed), (first[RemoteCheckIds.FirewallBlocking].State, first[RemoteCheckIds.FirewallBlocking].Code));
+            Assert.Equal(RemoteCheckStates.Ok, first[RemoteCheckIds.PortFree].State);
+
+            // "Erneut prüfen" while it still hangs: a new run, which says "check-failed" for it at once.
+            Assert.True(runner.TryStart(() => Context(Status())));
+            await runner.Current!.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(RemoteCheckCodes.CheckFailed, runner.Results.Single(r => r.Id == RemoteCheckIds.FirewallBlocking).Code);
+            Assert.Equal(1, Volatile.Read(ref starts));
+
+            // It comes back (its late result counts for nothing); the next run starts it again.
+            hang.Set();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                Assert.True(runner.TryStart(() => Context(Status())));
+                await runner.Current!.WaitAsync(TimeSpan.FromSeconds(10));
+                if (runner.Results.Single(r => r.Id == RemoteCheckIds.FirewallBlocking).State == RemoteCheckStates.Ok) break;
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "the check came back");
+                await Task.Delay(20);
+            }
+            Assert.Equal(2, Volatile.Read(ref starts));
+        }
+        finally { hang.Set(); runner.Dispose(); }
     }
 
     [Fact]

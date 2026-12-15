@@ -3,8 +3,9 @@
 // the code read off the phone for "Fehlermeldung mit Code"). Then it starts the automatic diagnosis
 // (remote.diagnose {run: true}) and shows its checks live as they come in (the "remote" event), and at the end an ordered
 // list of steps from the rules in troubleshootRules.ts, each with a button where EmberDeck can do it itself: allow the
-// firewall, open the network in Windows, choose the adapter, switch the cable on, start the pairing again, show the
-// address to type, open the page on the phone again. What the PC cannot see is marked "Bitte prüfen". The way out is
+// firewall, open the network in Windows, choose the adapter, lead to the USB assistant (the cable is switched on only
+// there, on its switch with the download and licence note: R37), start the pairing again, show the address to type,
+// open the page on the phone again. What the PC cannot see is marked "Bitte prüfen". The way out is
 // "Problem melden". Loaded when first opened (TroubleshootButton.tsx, onboarding/DeviceStep.tsx); never on a phone.
 // Nothing here is logged; the only address shown is the PC's own one that the settings show anyway.
 // Its English comes with it (not with the start): first, so every text below is translated.
@@ -264,12 +265,6 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
         if (!remote.take(next)) return;
         toast(next.firewall === "ok" ? t("Firewall-Freigabe angelegt.") : t("Firewall-Freigabe nicht angelegt: Windows hat nicht zugestimmt."));
         if (next.firewall === "ok") start();
-        return;
-      }
-      case "usb-enable": {
-        const next = await run("remote.usb", { enabled: true });
-        // Switched on: straight on to the assistant (it starts with the tool and the phone on the cable).
-        if (remote.take(next) && next.usb.enabled) { toast(t("USB-Verbindung eingeschaltet.")); showUsb(); }
         return;
       }
       case "usb-open": {

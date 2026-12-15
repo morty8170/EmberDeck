@@ -15,16 +15,28 @@ const body = /<body>([\s\S]*?)<script/.exec(page)?.[1] ?? "";
 /** Runs boot.js like the page does: after the start screen, before the entry. Listeners it adds are removed afterwards. */
 const added: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = [];
 let lastLocation: { hash: string } = { hash: "" };
-function runBoot(without?: string, hostname = "192.0.2.20", page: { hash?: string; replace?: (url: string) => void } = {}) {
+/** What the script did to the address, in order: "replace <url>" (history.replaceState) and "hash <value>" (set). */
+let addressLog: string[] = [];
+/** How often the script read location.hash (the fragment may hold the pairing secret). */
+let hashReads = 0;
+function runBoot(without?: string, hostname = "192.0.2.20", page: { hash?: string; search?: string; replace?: (url: string) => void } = {}) {
   const add = window.addEventListener.bind(window);
   const spy = vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => { added.push([type, listener, options]); add(type, listener, options); });
   // `without`: a global the script sees missing (an older engine); happy-dom itself keeps it. `hostname`: the address
   // the page was opened at (the PC's Wi-Fi address, or localhost over the cable). `page.hash`: its fragment.
-  const where = { hostname, hash: page.hash ?? "", pathname: "/", protocol: "http:", host: hostname, reload: () => window.location.reload(), replace: page.replace ?? (() => undefined) };
+  let hash = page.hash ?? "";
+  const where = {
+    hostname, pathname: "/", search: page.search ?? "", protocol: "http:", host: hostname,
+    get hash() { hashReads++; return hash; },
+    set hash(value: string) { addressLog.push(`hash ${value}`); hash = value; },
+    reload: () => window.location.reload(), replace: page.replace ?? (() => undefined),
+  };
+  const history = { replaceState: (_data: unknown, _unused: string, url: string) => { addressLog.push(`replace ${url}`); } };
   lastLocation = where;
   const seen = new Proxy(window, { get: (target, key) => {
     if (key === without) return undefined;
     if (key === "location") return where;
+    if (key === "history") return history;
     const value = Reflect.get(target, key) as unknown;
     return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
   } });
@@ -35,6 +47,8 @@ const notice = () => document.querySelector("#root [role=alert]");
 
 beforeEach(() => {
   vi.useFakeTimers();
+  addressLog = [];
+  hashReads = 0;
   document.documentElement.removeAttribute("data-boot");
   document.body.innerHTML = body;
   localStorage.clear();
@@ -54,8 +68,10 @@ describe("boot.js", () => {
     expect(source).not.toMatch(/=>|`|\blet\s|\bconst\s|\bclass\s|\basync\b|\?\?|\?\./);
     expect(source).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/);
     // The fragment carries the pairing secret: never read, shown or logged; no error message shown either. The only
-    // exceptions, exactly these: comparing it with "#diag" (the diagnosis view) and setting it to "diag" to open it.
-    const allowed = ['var diagWanted = String(window.location.hash || "") === "#diag";', 'window.location.hash = "diag";'];
+    // exceptions, exactly these: comparing it with "#diag" (the diagnosis view), setting it to "diag" to open it, and
+    // dropping it after a failed start by setting the address to its path and query (the query is no secret).
+    const allowed = ['var diagWanted = String(window.location.hash || "") === "#diag";', 'window.location.hash = "diag";',
+      'window.history.replaceState(null, "", window.location.pathname + window.location.search);'];
     for (const line of allowed) expect(source).toContain(line);
     expect(allowed.reduce((text, line) => text.split(line).join(""), source)).not.toMatch(/location\.(hash|href|search)|console\.|\.message\b|\.filename\b/);
     expect(source).toContain(`TIMEOUT_MS = ${BOOT_TIMEOUT_MS}`);
@@ -208,6 +224,49 @@ describe("boot.js", () => {
     expect(reload).toHaveBeenCalledTimes(1);
     // What bootLog.ts reads back (and sends after the next sign-in).
     expect(readBootLog(Date.now())).toEqual([{ code: "E-BOOT-TIMEOUT", stage: "boot", at: kept[0].at }]);
+  });
+
+  it("drops the fragment (the pairing secret) from the address and the history with every notice, without reading it", () => {
+    vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
+    const secret = { hash: "#pair=AAAAAAAAAAAAAAAAAAAAAA", search: "?v=1" };
+    // E-BOOT-TIMEOUT: nothing while the start may still go on, then the address without its fragment.
+    runBoot(undefined, "192.0.2.20", secret);
+    expect(hashReads).toBe(1); // the one comparison with "#diag"
+    vi.advanceTimersByTime(BOOT_TIMEOUT_MS - 100);
+    expect(addressLog).toEqual([]);
+    vi.advanceTimersByTime(200);
+    expect(notice()?.textContent).toContain("Code: E-BOOT-TIMEOUT");
+    expect(addressLog).toEqual(["replace /?v=1"]);
+    // The way to the diagnosis view: dropped (again) before "#diag" is set, so no history entry keeps the secret.
+    [...notice()!.querySelectorAll("button")].find((b) => b.textContent === "Diagnose anzeigen")!.click();
+    expect(addressLog).toEqual(["replace /?v=1", "replace /?v=1", "hash diag"]);
+    expect(hashReads).toBe(1);
+
+    // E-BROWSER-OLD and E-BOOT-ERROR alike.
+    for (const run of [() => runBoot("structuredClone", "192.0.2.20", secret), () => { runBoot(undefined, "localhost", secret); window.dispatchEvent(new ErrorEvent("error", { message: "x" })); }]) {
+      document.body.innerHTML = body;
+      document.documentElement.removeAttribute("data-boot");
+      for (const [type, listener, options] of added.splice(0)) window.removeEventListener(type, listener, options);
+      addressLog = [];
+      hashReads = 0;
+      run();
+      expect(notice()?.textContent).toMatch(/Code: E-(BROWSER-OLD|BOOT-ERROR)/);
+      expect(addressLog).toEqual(["replace /?v=1"]);
+      expect(hashReads).toBe(1);
+    }
+  });
+
+  it("leaves the address alone for the diagnosis view itself and in the device centre's preview", () => {
+    vi.stubGlobal("WebSocket", class { onopen = null; onerror = null; onclose = null; close() { /* nothing */ } });
+    runBoot(undefined, "192.0.2.20", { hash: "#diag" });
+    expect(document.documentElement.getAttribute("data-boot")).toBe("diag");
+    expect(addressLog).toEqual([]);
+    // The preview frame's own fragment (#preview) is no secret and must stay for its reload.
+    document.body.innerHTML = body;
+    document.documentElement.removeAttribute("data-boot");
+    runBoot("structuredClone", "emberdeck.local", { hash: "#preview" });
+    expect(notice()?.textContent).toContain("Code: E-BROWSER-OLD");
+    expect(addressLog).toEqual([]);
   });
 
   it("keeps nothing in the device centre's preview (the panel's own storage)", () => {

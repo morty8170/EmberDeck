@@ -39,13 +39,15 @@ const isBootCode = (code: string | null | undefined): code is BootCode => !!code
 const isRefusalCode = (code: string | null | undefined): code is RemoteRefusalCode => !!code && (REFUSAL_CODE_LIST as readonly string[]).includes(code);
 
 /** The way the person can act on a step right in the dialog (each an existing command or window event). "usb-show"
- * leads to the USB assistant (the cable is allowed already); "settings" to the part of "Handy & Tablet" the step names. */
-export type TroubleAction = "firewall" | "network" | "adapter" | "usb-enable" | "usb-show" | "pair" | "address" | "usb-open" | "retry" | "settings";
+ * leads to the USB assistant, also while the cable is off: it is switched on only there, on the switch that says what
+ * EmberDeck then loads from Google and under which licence (R37: that switch is the consent; the help never switches it
+ * on, since the PC decides only then whether adb is missing). "settings" leads to the part of "Handy & Tablet" the step
+ * names. */
+export type TroubleAction = "firewall" | "network" | "adapter" | "usb-show" | "pair" | "address" | "usb-open" | "retry" | "settings";
 export const actionLabels: Record<TroubleAction, string> = {
   firewall: msg("Firewall freigeben"),
   network: msg("Netzwerk in Windows öffnen"),
   adapter: msg("Netzwerkadapter wählen"),
-  "usb-enable": msg("USB-Verbindung einschalten"),
   "usb-show": msg("USB-Assistent öffnen"),
   pair: msg("Kopplung neu starten"),
   address: msg("Adresse zum Abtippen anzeigen"),
@@ -151,7 +153,7 @@ const STEPS = {
   usbAdb: (r: number) => s("usb-adb", r, msg("Android-Werkzeug (adb) nicht bereit"),
     msg("Ohne adb erreicht das Handy den PC nicht über das Kabel. Unter „Handy & Tablet → Per USB (Android)“ das Werkzeug laden oder den adb-Ordner neu wählen. Läuft ein anderes adb (zum Beispiel Android Studio), dieses beenden."), { action: "settings" }),
   usbEnable: (r: number) => s("usb-enable", r, msg("USB-Verbindung ist aus"),
-    msg("Erst „USB-Verbindung erlauben“ einschalten. Den Assistenten findest du danach unter „Handy & Tablet → Per USB (Android)“."), { action: "usb-enable" }),
+    msg("Im USB-Assistenten „USB-Verbindung erlauben“ einschalten. Fehlt das Android-Werkzeug, lädt EmberDeck es dann von Google; der Schalter nennt Größe und Lizenzbedingungen."), { action: "usb-show" }),
   usbNoDevice: (r: number) => s("usb-no-device", r, msg("Kein Handy am Kabel erkannt"),
     msg("Ein Datenkabel benutzen (ein reines Ladekabel reicht nicht), am Handy Entwickleroptionen und „USB-Debugging“ einschalten und einen anderen USB-Anschluss versuchen.")),
   usbDriver: (r: number) => s("usb-driver", r, msg("USB-Treiber prüfen"),
@@ -197,7 +199,9 @@ const STEPS = {
   networkCheck: (r: number) => s("network-check", r, msg("Netz prüfen"),
     msg("Handy und PC im selben Heimnetz? Kein Gäste-WLAN und keine „AP-Isolation“ im Router; bei Mesh-WLAN mit mehreren Netzen beide am selben Router. VPN an PC und Handy ausschalten, am Handy WLAN statt mobiler Daten nutzen."), { verify: true }),
   switchUsb: (r: number, usbOn: boolean) => s("switch-usb", r, msg("Auf das USB-Kabel wechseln"),
-    msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN."), { action: usbOn ? "usb-show" : "usb-enable" }),
+    usbOn ? msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN.")
+      : msg("Ein Android-Handy verbindet sich auch per USB-Kabel, ganz ohne WLAN. Im USB-Assistenten „USB-Verbindung erlauben“ einschalten."),
+    { action: "usb-show" }),
   typeAddress: (r: number) => s("type-address", r, msg("Adresse von Hand eintippen"),
     msg("Die Adresse genau so in die Adresszeile des Browsers eintippen, wie EmberDeck sie zeigt, und mit dem kurzen Code koppeln."), { action: "address" }),
   reloadPhone: (r: number) => s("reload-phone", r, msg("Seite am Handy neu laden"),
@@ -261,13 +265,20 @@ export function refusalOf(input: TroubleInput): RemoteRefusalCode | null {
   return null;
 }
 
-/** The start code that belongs to this problem: read off the phone, the check's, else the newest recent phone report. */
+/** The start code that belongs to this problem: read off the phone, the check's, else the newest recent phone report –
+ * newest by when it happened, not by when it arrived (a phone sends a kept failure only after its next sign-in). */
 export function bootCodeOf(input: TroubleInput): BootCode | null {
   if (isBootCode(input.code)) return input.code;
   const boot = findings(input.status).get("phone-boot");
   if (isBootCode(boot?.params?.bootCode)) return boot!.params!.bootCode as BootCode;
-  const report = (input.status.diagnostics?.phone ?? []).find((p) => p.code && recent(p.at, input.now ?? Date.now(), REPORT_RECENT_MS));
-  return report?.code ?? null;
+  const now = input.now ?? Date.now();
+  let newest: { code: BootCode; at: number } | null = null;
+  for (const p of input.status.diagnostics?.phone ?? []) {
+    if (!p.code || !recent(p.at, now, REPORT_RECENT_MS)) continue;
+    const at = Date.parse(p.at);
+    if (!newest || at > newest.at) newest = { code: p.code, at };
+  }
+  return newest?.code ?? null;
 }
 
 /** Whether the phone page went out on this connection's listener (null: the host does not say). */

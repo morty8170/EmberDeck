@@ -401,9 +401,11 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
      hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem Vergleichscode.**). With
      several devices on the cable it adds that you type the address on the right phone if no request comes, and keeps
      the address and short code in view.
-   - The phone counts as opened (**Opened on the phone. Confirm the pairing here on the PC with the comparison code.**,
-     **Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.**) only once it pairs with this
-     opening's own one-time code.
+   - **The phone started the pairing. Check that the PC shows the same comparison code as your phone, and only then
+     confirm.** (**Das Handy hat die Kopplung gestartet. Prüfe, dass der PC denselben Vergleichscode zeigt wie dein
+     Handy, und bestätige erst dann.**) only once a pairing arrives with this opening's own one-time code. Another app
+     on the phone that accepts web links could have taken the link instead of the browser, so confirm only when the
+     phone shows EmberDeck's page in the browser with the same code.
    - **Nothing from the phone reached the PC.** (**Vom Handy ist nichts am PC angekommen.**): the browser may have
      blocked the call, or another app opened the link. EmberDeck sets up the forwarding again; open the page again or
      use **Show the address to type** (**Adresse zum Abtippen anzeigen**). If the page still comes up later (for
@@ -411,6 +413,12 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
    - **EmberDeck refused the page on the phone (reason: …)** (**EmberDeck hat die Seite am Handy abgewiesen (Grund:
      …)**) with one sentence on the reason code (see [Error codes](#error-codes)) and the address to type.
    - If Android does not open the page at all, the step shows the address and the short code.
+   - A phone that was connected over the cable while the assistant is open and is plugged in again: its page on the
+     phone connects again by itself, so the step says **The phone is back on the cable. Waiting briefly for the page on
+     the phone to connect again by itself …** (**Das Handy ist wieder am Kabel. Wartet kurz, ob sich die Seite am Handy
+     von selbst wieder verbindet …**) and opens a new pairing page only if the page does not come back within
+     15 seconds (a new pairing would add the phone a second time). **Open on the phone again** (**Erneut am Handy
+     öffnen**) opens it at once.
 
    Typing the address by hand: open `http://localhost:47823` on the phone and pair **on the localhost page with the
    short code, not with the QR code** (a QR code of the Wi-Fi address would pair the Wi-Fi page). **Pair device**
@@ -504,10 +512,12 @@ check why.** (**Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, wora
 
 4. The result is a list of steps in order. Where EmberDeck can do a step itself, it has a button: **Allow firewall
    rule** (**Firewall freigeben**), **Open network in Windows** (**Netzwerk in Windows öffnen**), **Choose network
-   adapter** (**Netzwerkadapter wählen**), **Switch on USB connection** (**USB-Verbindung einschalten**), **Restart
+   adapter** (**Netzwerkadapter wählen**), **Open the USB assistant** (**USB-Assistent öffnen**), **Restart
    pairing** (**Kopplung neu starten**), **Show the address to type** (**Adresse zum Abtippen anzeigen**), **Open on
    the phone again** (**Erneut am Handy öffnen**) or **Check again** (**Erneut prüfen**). What the PC cannot see, such
-   as a guest Wi-Fi or isolation in the router, is marked **Please check** (**Bitte prüfen**).
+   as a guest Wi-Fi or isolation in the router, is marked **Please check** (**Bitte prüfen**). The help never switches
+   the USB cable on itself: with the cable off, its step leads to the USB assistant, where the switch **Allow the USB
+   connection** says what EmberDeck then loads from Google.
 5. None of it helps: **Report a problem** (**Problem melden**) creates a report without personal data
    ([how it works](troubleshooting.md#reporting-a-problem)). It lists the checks, the server's refusals and the phones'
    start reports as fixed codes.
@@ -553,15 +563,17 @@ Start with [Not working?](#not-working): it runs the checks and names the steps 
 ### Error codes
 
 The phone shows a start code on its notice (**Code: …**); a refused page shows a reason code (**Grund / Reason: …**).
-Choose the code in **Not working?** under **Error message with a code** to get the steps for it.
+Choose the code in **Not working?** under **Error message with a code** to get the steps for it. A start notice
+(`E-BOOT-…`, `E-BROWSER-OLD`) removes the one-time pairing code of a QR link from the address, so it does not stay in
+the browser history; after **Reload**, pair with the short code or scan a new QR code.
 
 | Code | What the phone says | Meaning | What to do |
 | --- | --- | --- | --- |
 | `E-BOOT-ERROR` | **EmberDeck could not start.** | The page arrived, but its start failed in the browser. | Reload. If that does not help: update the browser, turn off an ad blocker or data saver for the page, or try another browser (Chrome on Android). |
-| `E-BOOT-TIMEOUT` | **EmberDeck does not load.** | The page arrived, but its files did not within 15 seconds; usually a weak or stuck connection. | Reload. Over Wi-Fi: phone and PC on the same Wi-Fi, closer to the router. Over the cable: cable plugged in and **Over USB (Android)** on at the PC. Is EmberDeck running? |
+| `E-BOOT-TIMEOUT` | **EmberDeck does not load.** | The page arrived, but its files did not within 15 seconds; usually a weak or stuck connection. If the page still starts, the PC is not told. | Reload. Over Wi-Fi: phone and PC on the same Wi-Fi, closer to the router. Over the cable: cable plugged in and **Over USB (Android)** on at the PC. Is EmberDeck running? |
 | `E-BROWSER-OLD` | **This browser is too old for EmberDeck.** | The browser lacks what the page needs. | Update the browser (on iPhone and iPad: iOS or iPadOS) and reload. Supported is Chrome 122 or later on Android and iOS 17 or later. |
-| `E-LOAD-TIMEOUT` | **EmberDeck is taking unusually long to load.** | The dashboard's main file has not arrived after 15 seconds; the page keeps waiting. | **Reload** often helps on a weak Wi-Fi. Phone and PC must be on the same network. |
-| `E-LOAD-FAILED` | **EmberDeck could not be loaded. Please reload the page.** | The dashboard's files failed to load, also after the page reloaded itself. | Reload. If it stays like this, the connection is unreliable: check the Wi-Fi. |
+| `E-LOAD-TIMEOUT` | **EmberDeck is taking unusually long to load.** | The dashboard's main file has not arrived after 15 seconds; the page keeps waiting. If it still arrives and the page starts, the PC is not told (a slow start is no failure). | **Reload** often helps. Over Wi-Fi: phone and PC on the same network, a weak Wi-Fi is the usual cause. Over the cable: is it still plugged in? |
+| `E-LOAD-FAILED` | **EmberDeck could not be loaded. Please reload the page.** | The dashboard's files failed to load, also after the page reloaded itself. | Reload. If it stays like this, the connection is unreliable: over Wi-Fi check the Wi-Fi, over the cable the cable and **Over USB (Android)** at the PC. |
 | `E-INIT-TIMEOUT` | **PC is not responding** (**PC antwortet nicht**) | The connection to the PC is up, but EmberDeck on the PC sent no data within 15 seconds. | Tap **Connect again** (**Neu verbinden**). If the PC has just started, wait a moment; otherwise restart EmberDeck on the PC. |
 | `fetch-site` | **EmberDeck refused this page** | The browser reported the page as opened from another app or site, which EmberDeck refuses for anything but a real page navigation. | Type the address into the browser's address bar by hand. |
 | `host-mismatch` (421), `host-missing` | **EmberDeck refused this page** (only for 421) | The address arrived in another form than expected, for example another name for the PC. | Type the address exactly as EmberDeck shows it. |

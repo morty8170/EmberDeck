@@ -40,10 +40,13 @@ public sealed class FirewallRule : IFirewallRule
     // INetFwRule values (icftypes.h).
     private const int Inbound = 1, Allow = 1, Tcp = 6, PrivateProfile = 2;
 
-    /// <summary>A firewall rule as far as it matters here (pure input of <see cref="Matches"/>). <paramref name="RemoteAddresses"/>:
-    /// the rule's remote addresses as the firewall names them ("LocalSubnet" for <c>remoteip=localsubnet</c>, "*" for any).</summary>
+    /// <summary>A firewall rule as far as it matters here (pure input of <see cref="Matches"/> and of the diagnosis's
+    /// block-rule count). <paramref name="RemoteAddresses"/>: the rule's remote addresses as the firewall names them
+    /// ("LocalSubnet" for <c>remoteip=localsubnet</c>, "*" for any); <paramref name="LocalAddresses"/> likewise ("*" for
+    /// any), <paramref name="ServiceName"/> the service it is limited to (empty: none), <paramref name="InterfaceTypes"/>
+    /// "All" or a list of "Lan", "Wireless", "RemoteAccess". Null: not read.</summary>
     internal sealed record Rule(string? Name, string? Application, string? LocalPorts, int Protocol, int Direction, bool Enabled, int Profiles, int Action,
-        string? RemoteAddresses);
+        string? RemoteAddresses, string? LocalAddresses = null, string? ServiceName = null, string? InterfaceTypes = null);
 
     private readonly Func<ProcessStartInfo, Task<int>> _start;
     private readonly Func<IReadOnlyList<Rule>> _rules;
