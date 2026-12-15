@@ -1,5 +1,5 @@
 # Checks for Prepare-Release.ps1 that only look at git numbers and file texts (dot-sourced; tested by
-# tests/EmberDeck.Tests/ReleaseChecksTests.cs).
+# tests/EmberDeck.Tests/ReleaseChecksTests.cs): the what's-new tour and the Android app's version.
 
 # A visible interface change: stylesheets, components and the dock, grid, layout and preset code of the interface.
 # Not translations, "what's new", the what's-new tour itself or tests.
@@ -43,4 +43,27 @@ function Test-ReleaseTour([string]$Version, $Change, [string[]]$Tours, [string]$
     if ($tour) { return [pscustomobject]@{ ok = $true; needed = $true; tour = $tour; message = "what's-new tour $tour covers $Version ($what)" } }
     if ($NoTour) { return [pscustomobject]@{ ok = $true; needed = $true; tour = $null; message = "no what's-new tour for $minor on purpose ($what): $NoTour" } }
     [pscustomobject]@{ ok = $false; needed = $true; tour = $null; message = "The interface changed visibly ($what), but $minor has no what's-new tour. Add one to src/ui/src/onboarding/newsTour.ts (tours[`"$Version`"], German texts with msg() and their English entries), or run again with -NoTour `"<reason>`" if this release deliberately has none." }
+}
+
+# versionCode of an android/version.properties text, or $null when it has none.
+function Get-AndroidVersionCode([string]$Properties) {
+    $m = [regex]::Match("$Properties", '(?m)^\s*versionCode\s*=\s*([1-9]\d{0,8})\s*$')
+    if ($m.Success) { return [int]$m.Groups[1].Value }
+    return $null
+}
+
+# The Android app (android/) ships inside EmberDeck, and EmberDeck updates it on a phone only when its versionCode rises
+# (an equal one counts as installed, a lower one Android refuses). So a release whose app changed since the last tag
+# ($Changed: "git diff --name-only <tag> -- android"; the app's tests in android/test do not count) needs a higher
+# versionCode in android/version.properties than the tag had ($OldProperties; empty when the app is new).
+function Test-AndroidVersion([string[]]$Changed, [string]$OldProperties, [string]$NewProperties, [string]$Since) {
+    $app = @($Changed | Where-Object { $_ -match '^android/' -and $_ -notmatch '^android/(test/|out/|version\.properties$)' })
+    $old = Get-AndroidVersionCode $OldProperties
+    $new = Get-AndroidVersionCode $NewProperties
+    if ($null -eq $new) { return [pscustomobject]@{ ok = $false; message = 'android/version.properties has no valid versionCode.' } }
+    if ($null -ne $old -and $new -lt $old) { return [pscustomobject]@{ ok = $false; message = "android/version.properties lowers versionCode from $old ($Since) to $new; Android never installs a lower one over an installed app." } }
+    if (-not $app.Count) { return [pscustomobject]@{ ok = $true; message = "the Android app did not change since $Since (versionCode $new)" } }
+    if ($null -eq $old) { return [pscustomobject]@{ ok = $true; message = "the Android app is new since $Since (versionCode $new)" } }
+    if ($new -gt $old) { return [pscustomobject]@{ ok = $true; message = "Android app versionCode $old -> $new covers $($app.Count) changed files since $Since" } }
+    [pscustomobject]@{ ok = $false; message = "The Android app changed since $Since ($($app.Count) files under android/), but android/version.properties still has versionCode $new. Raise versionCode (and versionName), otherwise EmberDeck never updates the app on the phones." }
 }

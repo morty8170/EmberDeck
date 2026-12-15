@@ -64,9 +64,36 @@ try {
         npm run build --prefix src/ui
         if ($LASTEXITCODE) { throw 'UI build failed' }
     }
+    # Android app (android/, scripts/android/Build-Apk.ps1), built before the program: the program carries the APK's
+    # SHA-256 and versionCode (AssemblyMetadata) and installs only exactly that APK on a phone. A release (-Installer)
+    # needs the release key (.security-local/android-release.p12); only -AllowUnsigned (CI cross-checks, never
+    # published) builds without the app when the key is missing. Other builds take a debug APK if the tools are there.
+    . (Join-Path $PSScriptRoot 'android/AndroidTools.ps1')
+    $androidVersion = Read-AndroidVersion
+    $androidApk = $null
+    $androidArgs = @()
+    $androidBuild = @{}
+    $androidKey = Test-Path -LiteralPath (Join-Path $projectRoot '.security-local/android-release.p12')
+    if ($Installer -and ($androidKey -or -not $AllowUnsigned)) { $androidBuild.Release = $true }
+    elseif (-not $Installer -and (Find-AndroidSdk) -and (Find-Jdk (Find-AndroidSdk))) { $androidBuild.Debug = $true }
+    elseif ($Installer) { Write-Warning 'Ohne Android-App gebaut: kein Android-Release-Schlüssel auf diesem PC (-AllowUnsigned, nur für CI-Prüfungen).' }
+    else { Write-Host 'Android-App übersprungen: keine Android-Werkzeuge (scripts/android/Install-AndroidToolchain.ps1).' -ForegroundColor DarkGray }
+    if ($androidBuild.Count) {
+        $androidApk = Join-Path $projectRoot 'artifacts/android/EmberDeck.apk'
+        & (Join-Path $PSScriptRoot 'android/Build-Apk.ps1') @androidBuild -Out $androidApk
+        $androidHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $androidApk).Hash.ToLowerInvariant()
+        $androidArgs = @("-p:AndroidApkSha256=$androidHash", "-p:AndroidAppVersionCode=$($androidVersion.versionCode)")
+    }
     # Locked mode: the build fails instead of resolving packages that differ from packages.lock.json.
-    dotnet publish src/EmberDeck/EmberDeck.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish --nologo -v:q -p:RestoreLockedMode=true
+    dotnet publish src/EmberDeck/EmberDeck.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish --nologo -v:q -p:RestoreLockedMode=true @androidArgs
     if ($LASTEXITCODE) { throw 'Windows publish failed' }
+    # The APK beside the program (an older build's copy never stays: the publish folder is not emptied by dotnet).
+    $androidTarget = Join-Path $projectRoot 'artifacts/publish/android'
+    if (Test-Path -LiteralPath $androidTarget) { Remove-Item -LiteralPath $androidTarget -Recurse -Force }
+    if ($androidApk) {
+        New-Item -ItemType Directory -Force $androidTarget | Out-Null
+        Copy-Item -LiteralPath $androidApk -Destination (Join-Path $androidTarget 'EmberDeck.apk')
+    }
     Copy-Item -LiteralPath 'LICENSE','THIRD_PARTY_NOTICES.md' -Destination 'artifacts/publish'
     $licenseDirectory = Join-Path $projectRoot 'artifacts/publish/licenses'
     New-Item -ItemType Directory -Force $licenseDirectory | Out-Null
@@ -112,6 +139,7 @@ try {
         $suffix = if ($TestBuild) { '-test' } else { '' }
         $isccArgs = @('/Q', "/DAppVersion=$version")
         if ($TestBuild) { $isccArgs += '/DTestBuild' }
+        if (-not $androidApk) { $isccArgs += '/DNoAndroidApp' }
         # Inno signs the engine (setup and the silent installer the updater runs) and the uninstaller (SignedUninstaller).
         if ($signTool) { $isccArgs += "/DSignTool=emberdeck"; $isccArgs += "/Semberdeck=`"$signTool`" sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 /d `$qEmberDeck`$q `$f" }
         Remove-Item artifacts/installer/uninst-*.e32 -ErrorAction SilentlyContinue
@@ -150,6 +178,12 @@ try {
         try { & $syft scan 'dir:.' --source-name 'EmberDeck' --source-version $version -o "cyclonedx-json=$sbom" -q }
         finally { Pop-Location }
         if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $sbom)) { throw 'SBOM konnte nicht erzeugt werden.' }
+        # The Android app as a component of its own (syft does not read APKs): EmberDeck's own code on the Android SDK,
+        # without third-party components.
+        if ($androidApk) {
+            node -e "const fs=require('fs');const [file,version,code,hash]=process.argv.slice(1);const bom=JSON.parse(fs.readFileSync(file,'utf8'));(bom.components??=[]).push({type:'application','bom-ref':'emberdeck-android-app',name:'EmberDeck Android app',version,description:'Full-screen WebView for the phone page of EmberDeck; Android SDK only, no third-party components.',hashes:[{alg:'SHA-256',content:hash}],properties:[{name:'emberdeck:path',value:'android/EmberDeck.apk'},{name:'emberdeck:android:package',value:'io.github.morty8170.emberdeck'},{name:'emberdeck:android:versionCode',value:code},{name:'emberdeck:thirdPartyComponents',value:'none'}]});fs.writeFileSync(file,JSON.stringify(bom,null,2));" $sbom $androidVersion.versionName "$($androidVersion.versionCode)" $androidHash
+            if ($LASTEXITCODE) { throw 'SBOM-Eintrag der Android-App fehlgeschlagen.' }
+        }
         # Second SBOM for the CPU sensor service (separate program folder, runs as LocalSystem).
         $cpuSbom = Join-Path $release "EmberDeck-$version$suffix-cpu-sensor-sbom.cdx.json"
         Push-Location -LiteralPath (Join-Path $projectRoot 'artifacts/cpu-publish')
@@ -166,7 +200,7 @@ try {
             if ($LASTEXITCODE) { throw 'Update-Signatur fehlgeschlagen.' }
         } elseif (-not $TestBuild) { Write-Warning 'Kein Update-Signaturschlüssel auf diesem PC: SHA256SUMS.txt.sig fehlt (Veröffentlichen verlangt sie).' }
         # What ships is checked before it counts as built: file allowlist, no debug files or personal data, no secrets.
-        & (Join-Path $PSScriptRoot 'security/Test-ReleaseArtifacts.ps1') -Publish (Join-Path $projectRoot 'artifacts/publish') -CpuPublish (Join-Path $projectRoot 'artifacts/cpu-publish') -Release $release -ExpectSigned:([bool]$signTool)
+        & (Join-Path $PSScriptRoot 'security/Test-ReleaseArtifacts.ps1') -Publish (Join-Path $projectRoot 'artifacts/publish') -CpuPublish (Join-Path $projectRoot 'artifacts/cpu-publish') -Release $release -ExpectSigned:([bool]$signTool) -WithoutAndroidApp:(-not $androidApk)
         if ($LASTEXITCODE) { throw 'Release-Artefaktprüfung fehlgeschlagen (Details oben). Release nicht verwenden.' }
         Write-Host "Release: $release" -ForegroundColor Green
         Get-ChildItem $release | ForEach-Object { Write-Host ("  {0,-48} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB)) }

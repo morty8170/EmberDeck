@@ -133,6 +133,15 @@ if ($NoTour -and $tour.needed -and -not $tour.tour) {
     [IO.File]::WriteAllText((Join-Path $dir "v$Version.no-tour.txt"), "version=$Version`nsince=$lastTag`nlayoutFiles=$($layoutChange.files)`nlayoutLines=$($layoutChange.lines)`nreason=$NoTour`n", $utf8)
 } elseif ($NoTour) { Write-Host "-NoTour is not needed: $($tour.message)" }
 
+# Android app, checked before anything changes as well: a release whose app (android/) changed since the last tag needs
+# a higher versionCode in android/version.properties, otherwise EmberDeck never updates the app on the phones.
+$androidChanged = if ($lastTag) { @(git diff --name-only $lastTag -- android) } else { @() }
+$androidBefore = ''
+if ($lastTag -and (git ls-tree --name-only $lastTag -- android/version.properties)) { $androidBefore = (git show "${lastTag}:android/version.properties") -join "`n" }
+$android = Test-AndroidVersion $androidChanged $androidBefore (Read-Text 'android/version.properties') $(if ($lastTag) { $lastTag } else { 'the start' })
+if (-not $android.ok) { if ($DryRun) { Write-Warning $android.message } else { throw $android.message } }
+else { Write-Host "Android app: $($android.message)" }
+
 if ($DryRun) {
     $Version = ([regex]::Match((Read-Text 'src/EmberDeck/EmberDeck.csproj'), '<Version>([^<]+)</Version>')).Groups[1].Value
     Step "1-2/5 Dry run with the current version ${Version}: no version set, no changelog moved, nothing staged"

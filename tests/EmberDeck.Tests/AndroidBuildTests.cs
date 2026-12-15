@@ -1,0 +1,90 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+namespace EmberDeck.Tests;
+
+/// <summary>How EmberDeck's Android app (android/, scripts/android) gets into a release: built before the program, its
+/// SHA-256 and versionCode built into the program, shipped in the installer, checked with the release artifacts, built
+/// and unit-tested in CI with the runner's own JDK and SDK (no new action). The scripts themselves need the Android
+/// tools and run on the release PC (scripts/android/Build-Apk.ps1, Test-AndroidApp.ps1).</summary>
+public sealed class AndroidBuildTests
+{
+    [Fact]
+    public void The_app_version_file_and_the_release_certificate_are_well_formed()
+    {
+        var properties = Repository.Read("android/version.properties");
+        Assert.Matches(@"(?m)^versionCode=[1-9]\d*$", properties);
+        Assert.Matches(@"(?m)^versionName=\d+\.\d+\.\d+$", properties);
+        Assert.Matches(@"(?m)^bridgeApi=[1-9]\d*$", properties);
+        Assert.Matches(@"^[0-9a-f]{64}\n?$", Repository.Read("android/release-cert.sha256"));
+    }
+
+    [Fact]
+    public void The_program_carries_the_hash_and_version_of_the_app_it_ships()
+    {
+        var metadata = XDocument.Parse(Repository.Read("src/EmberDeck/EmberDeck.csproj")).Descendants("AssemblyMetadata")
+            .ToDictionary(m => (string)m.Attribute("Include")!, m => (string)m.Attribute("Value")!);
+        Assert.Equal("$(AndroidApkSha256)", metadata["AndroidApkSha256"]);
+        Assert.Equal("$(AndroidAppVersionCode)", metadata["AndroidAppVersionCode"]);
+        var build = Repository.Read("scripts/Build.ps1");
+        // The APK is built before the program, which gets its SHA-256 and versionCode.
+        Assert.True(build.IndexOf("android/Build-Apk.ps1", StringComparison.Ordinal) < build.IndexOf("dotnet publish src/EmberDeck/EmberDeck.csproj", StringComparison.Ordinal));
+        Assert.Contains("-p:AndroidApkSha256=", build);
+        Assert.Contains("-p:AndroidAppVersionCode=", build);
+        Assert.Contains("artifacts/publish/android", build);
+        // A release takes the release key; only -AllowUnsigned (CI cross-checks, never published) may go without the app.
+        Assert.Contains("android-release.p12", build);
+        Assert.Contains("-WithoutAndroidApp:", build);
+        Assert.Contains("'/DNoAndroidApp'", build);
+        Assert.Contains("EmberDeck Android app", build);
+    }
+
+    [Fact]
+    public void The_installer_ships_the_app_and_fails_without_it()
+    {
+        var script = Repository.Read("installer/EmberDeck.iss");
+        Assert.Contains("Excludes: \"\\android\\*\"", script);
+        Assert.Matches(new Regex(@"#ifndef NoAndroidApp\r?\n(;[^\r\n]*\r?\n)*Source: ""\{#PublishDir\}\\android\\EmberDeck\.apk""; DestDir: ""\{app\}\\android""; Flags: ignoreversion; AfterInstall: CheckCancel\r?\n#endif"), script);
+    }
+
+    [Fact]
+    public void The_release_artifact_check_knows_the_app()
+    {
+        var check = Repository.Read("scripts/security/Test-ReleaseArtifacts.ps1");
+        Assert.Contains("'^android/EmberDeck\\.apk$'", check);
+        Assert.Contains("[switch]$WithoutAndroidApp", check);
+        Assert.Contains("Test-ApkFacts", check);
+        Assert.Contains("-Release", check);
+        Assert.Contains("AndroidApkSha256", check);
+    }
+
+    [Fact]
+    public void CI_tests_and_builds_the_app_with_the_runner_tools_and_no_new_action()
+    {
+        var workflow = Repository.Read(".github/workflows/build.yml");
+        Assert.Contains("scripts/android/Test-AndroidLogic.ps1", workflow);
+        Assert.Contains("scripts/android/Build-Apk.ps1 -Debug", workflow);
+        foreach (Match uses in Regex.Matches(workflow, @"uses:\s*(\S+)"))
+            Assert.Matches(@"^actions/(checkout|setup-dotnet|setup-node|upload-artifact)@[0-9a-f]{40}$", uses.Groups[1].Value);
+    }
+
+    [Fact]
+    public void The_app_asks_only_for_the_network_and_backs_nothing_up()
+    {
+        var manifest = XDocument.Parse(Repository.Read("android/AndroidManifest.xml"));
+        XNamespace android = "http://schemas.android.com/apk/res/android";
+        Assert.Equal(["android.permission.ACCESS_NETWORK_STATE", "android.permission.INTERNET"],
+            manifest.Descendants("uses-permission").Select(p => (string)p.Attribute(android + "name")!).Order().ToArray());
+        var application = manifest.Descendants("application").Single();
+        Assert.Equal("false", (string?)application.Attribute(android + "allowBackup"));
+        Assert.Equal("false", (string?)application.Attribute(android + "fullBackupContent"));
+        Assert.Equal("@xml/data_extraction_rules", (string?)application.Attribute(android + "dataExtractionRules"));
+        var meta = application.Elements("meta-data").ToDictionary(m => (string)m.Attribute(android + "name")!, m => (string)m.Attribute(android + "value")!);
+        Assert.Equal("false", meta["android.webkit.WebView.EnableSafeBrowsing"]);
+        Assert.Equal("true", meta["android.webkit.WebView.MetricsOptOut"]);
+        // One activity: exported for the launcher and EmberDeck's own OPEN action only.
+        var activity = manifest.Descendants("activity").Single();
+        Assert.Equal("true", (string?)activity.Attribute(android + "exported"));
+        Assert.Equal(["android.intent.action.MAIN", "io.github.morty8170.emberdeck.OPEN"],
+            activity.Descendants("action").Select(a => (string)a.Attribute(android + "name")!).Distinct().Order().ToArray());
+    }
+}
