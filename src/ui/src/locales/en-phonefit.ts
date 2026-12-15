@@ -6,4 +6,6 @@ export const enPhonefit: Record<string, string> = {
   // ---- Lists on a device: whole entries, page by page (remote/fitLevel.ts, RemoteWidgets.tsx) ----
   "Weitere Einträge ({n})": "More entries ({n})",
   "Weitere Kacheln: Seite {page} von {pages}": "More tiles: page {page} of {pages}",
+  // ---- The device centre's editor (devices/useDeviceLayoutEditor.ts) ----
+  "Kleiner passt „{name}“ auf diesem Gerät nicht.": "“{name}” does not fit any smaller on this device.",
 };

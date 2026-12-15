@@ -4,7 +4,7 @@
 // settings and the page buttons only use a target, so the same parts can edit either. Pure functions without the host;
 // a target is built anew on every render from the profile shown, its `write` always works on the newest profile.
 import { createContext } from "react";
-import { resolveDeviceLayout } from "./deviceLayouts";
+import { newWidgetsAtPhoneMin, resolveDeviceLayout } from "./deviceLayouts";
 import type { Raster } from "./layoutEdit";
 import type { Mode, Page, Profile, Widget } from "./types";
 
@@ -56,7 +56,8 @@ export function deviceTarget(profile: Profile, update: ProfileUpdate, layoutId: 
       let told = false;
       update((p) => {
         const own = p.deviceLayouts?.find((l) => l.id === layoutId);
-        if (own?.mode === "custom") own.pages = change(own.pages ?? []);
+        // A widget added there gets at least the size the device shows it at without cutting it off (phoneMinSize).
+        if (own?.mode === "custom") own.pages = newWidgetsAtPhoneMin(own.pages ?? [], change(own.pages ?? []), own.form, (own.columns ?? p.settings.columns) === 6 ? 2 : 1);
         else if (onRefused && !told) { told = true; queueMicrotask(onRefused); }
       });
     },

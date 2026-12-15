@@ -1,10 +1,10 @@
 // Device layouts (phone and tablet) in the profile: resolution, checks like the panel's pages, import safety.
 import { describe, expect, it } from "vitest";
-import { allPages, deviceFontScale, newDeviceLayout, resolveDeviceLayout } from "./deviceLayouts";
-import { defaultProfile, markImportedActions, newWidget, repairProfile, validateProfile } from "./profile";
+import { allPages, deviceFontScale, newDeviceLayout, phoneMinSize, resolveDeviceLayout } from "./deviceLayouts";
+import { defaultProfile, markImportedActions, newWidget, repairProfile, validateProfile, widgetCatalog } from "./profile";
 import { shareableProfile } from "./profileShare";
 import { profileTooLarge } from "./sizeLimits";
-import type { DeviceLayout, Page, Profile } from "./types";
+import type { DeviceLayout, Page, Profile, Widget } from "./types";
 
 const copy = <T,>(p: T) => JSON.parse(JSON.stringify(p)) as T;
 const customLayout = (id: string, pages: Page[]): DeviceLayout => ({ ...newDeviceLayout("phone", `Phone ${id}`), id, mode: "custom", pages });
@@ -50,6 +50,63 @@ describe("resolving a device layout", () => {
     const all = allPages(p);
     expect(all).toHaveLength(base + 1);
     expect(all.some((pg) => pg.id === "own-1")).toBe(true);
+  });
+});
+
+describe("smallest sizes on a phone or tablet (A3, task 4.4)", () => {
+  type Cells = { x: number; y: number; w: number; h: number };
+  const overlap = (a: Cells, b: Cells) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const pageOf = (widgets: [Widget["kind"], number, number, number, number][]): Page =>
+    ({ id: "pg-auto", name: "Start", widgets: widgets.map(([kind, x, y, w, h], i) => ({ ...newWidget(kind, x, y), id: `w-${i}-${kind}`, w, h })) });
+
+  it("never below the catalogue's minimum, and larger where a phone needs it", () => {
+    for (const kind of Object.keys(widgetCatalog) as Widget["kind"][]) for (const form of ["phone", "tablet"] as const) for (const portrait of [false, true]) {
+      const min = phoneMinSize(kind, form, portrait, false);
+      expect(min.w).toBeGreaterThanOrEqual(Math.min(portrait ? 6 : 12, widgetCatalog[kind].minW));
+      expect(min.h).toBeGreaterThanOrEqual(widgetCatalog[kind].minH);
+      expect(min.w).toBeLessThanOrEqual(portrait ? 6 : 12);
+      expect(min.h).toBeLessThanOrEqual(portrait ? 12 : 6);
+      // The fine raster counts in half cells.
+      expect(phoneMinSize(kind, form, portrait, true)).toEqual({ w: min.w * 2, h: min.h * 2 });
+    }
+    // A phone turned in a browser has the flattest rows: some kinds need more of them than on a panel (measured).
+    expect(phoneMinSize("game", "phone", false, false).h).toBeGreaterThan(widgetCatalog.game.minH);
+    expect(phoneMinSize("agents", "phone", false, false).h).toBeGreaterThan(widgetCatalog.agents.minH);
+    // A tablet mostly does with the catalogue's minimum.
+    expect(phoneMinSize("discord", "tablet", false, false)).toEqual({ w: widgetCatalog.discord.minW, h: widgetCatalog.discord.minH });
+  });
+
+  it("autoLayoutRespectsPhoneMinimum", () => {
+    const p = defaultProfile();
+    // The PC's page: small cards that are fine on a panel, too small on a phone turned in a browser.
+    p.layouts.standard = [pageOf([["clock", 0, 0, 2, 2], ["discord", 2, 0, 3, 2], ["media", 5, 0, 4, 2], ["weather", 9, 0, 3, 2],
+      ["sensors", 0, 2, 6, 2], ["micmute", 6, 2, 2, 2], ["volume", 8, 2, 2, 2], ["network", 10, 2, 2, 2], ["timer", 0, 4, 4, 2], ["notes", 4, 4, 4, 2], ["power", 8, 4, 4, 2]])];
+    const panelBefore = copy(p.layouts.standard);
+    for (const form of ["phone", "tablet"] as const) {
+      const pages = resolveDeviceLayout(p, newDeviceLayout(form, "Device"));
+      const widgets = pages.flatMap((pg) => pg.widgets);
+      // Every widget is still there – on a later page when it no longer fits – and none twice.
+      expect(widgets.map((w) => w.id).sort()).toEqual(p.layouts.standard[0].widgets.map((w) => w.id).sort());
+      for (const page of pages) {
+        for (const w of page.widgets) {
+          const land = phoneMinSize(w.kind, form, false, false), port = phoneMinSize(w.kind, form, true, false);
+          expect([w.kind, w.w >= land.w && w.h >= land.h, w.x + w.w <= 12 && w.y + w.h <= 6]).toEqual([w.kind, true, true]);
+          // Upright too: its own place, at least the smallest size there, inside the 6 × 12 raster.
+          expect(w.portrait).toBeDefined();
+          expect([w.kind, w.portrait!.w >= port.w && w.portrait!.h >= port.h, w.portrait!.x + w.portrait!.w <= 6 && w.portrait!.y + w.portrait!.h <= 12]).toEqual([w.kind, true, true]);
+        }
+        const land = page.widgets, port = page.widgets.map((w) => w.portrait!);
+        expect(land.some((a, i) => land.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
+        expect(port.some((a, i) => port.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
+      }
+      if (form === "phone") expect(pages.length).toBeGreaterThan(1);
+    }
+    // The panel's page is never changed, and a page that already fits stays as it is (one page, same places).
+    expect(p.layouts.standard).toEqual(panelBefore);
+    p.layouts.standard = [pageOf([["clock", 0, 0, 6, 3], ["weather", 6, 0, 6, 3], ["media", 0, 3, 12, 3]])];
+    const calm = resolveDeviceLayout(p, newDeviceLayout("tablet", "Tablet"));
+    expect(calm).toHaveLength(1);
+    expect(calm[0].widgets.map(({ x, y, w, h }) => [x, y, w, h])).toEqual([[0, 0, 6, 3], [6, 0, 6, 3], [0, 3, 12, 3]]);
   });
 });
 

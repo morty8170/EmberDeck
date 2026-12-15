@@ -3,6 +3,7 @@ import { GridStack, type GridStackNode } from "gridstack";
 import { GripHorizontal, Settings2 } from "lucide-react";
 import "gridstack/dist/gridstack.min.css";
 import { minSize, widgetCatalog } from "./profile";
+import { deviceMinSize } from "./deviceLayouts";
 import type { Orientation, Page, Widget } from "./types";
 import { portraitLayout, resolveOrientation, type Placement } from "./portrait";
 import { pushNeighbours, roomToTheRight, type PushEngine } from "./gridPush";
@@ -324,8 +325,10 @@ export function WidgetGrid({
       </div>}
       {shown.map((widget) => {
         const spec = widgetCatalog[widget.kind];
-        const min = minSize(widget.kind, unit);
         const place = geometry(widget)!;
+        // On a phone or tablet a resize stops at the size the widget fits there (deviceLayouts.ts phoneMinSize), or at
+        // its own size when it is smaller already (an own layout from before): GridStack never grows a card by itself.
+        const min = device && editing ? deviceMinSize(widget.kind, unit, portrait, { w: place.w * scale, h: place.h }) : minSize(widget.kind, unit);
         const label = labelOf(widget);
         return (
           <div

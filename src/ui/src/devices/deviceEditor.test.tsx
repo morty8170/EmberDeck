@@ -24,7 +24,8 @@ vi.mock("../preview/previewHost", async (original) => ({
 
 import { fakeDeck } from "../test/fakeDeck";
 import { allByRole, cleanup, click, getByRole, nameOf, queryByRole, render, settle } from "../test/dom";
-import { defaultProfile, newWidget } from "../profile";
+import { phoneMinSize } from "../deviceLayouts";
+import { defaultProfile, newWidget, widgetCatalog } from "../profile";
 import type { DeviceLayout, Page, Profile, Widget } from "../types";
 import { DeviceCenter } from "./DeviceCenter";
 
@@ -357,6 +358,44 @@ describe("editing a device layout in the preview", () => {
     await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
     await click(getByRole("button", /^Notizen/, getByRole("dialog", "Dein Dashboard erweitern")));
     expect(layoutOf("dl-custom").pages![0].widgets.map((w) => w.kind)).toEqual(["clock", "timer", "notes"]);
+  });
+
+  /** An own phone layout with one card; `sized` is the frame's page with that card resized. */
+  async function oneCard(kind: Widget["kind"], w: number, h: number) {
+    const pages: Page[] = [{ id: "own-1", name: "Eigene", widgets: [{ ...newWidget(kind, 0, 0), id: `own-${kind}`, w, h }] }];
+    const shown = await renderCenter(statusOf([device({ layoutId: "dl-custom" })]), profileWith([custom({ pages })]));
+    await startEditing(shown);
+    return { shown, sized: (nw: number, nh: number) => [{ ...pages[0], widgets: [{ ...pages[0].widgets[0], w: nw, h: nh }] }] };
+  }
+
+  it("discordCannotShrinkBelowPhoneMinimum", async () => {
+    // Measured (deviceLayouts.ts phoneMinimums): Discord fits a phone turned in a browser at its catalogue minimum.
+    const min = phoneMinSize("discord", "phone", false, false);
+    const { sized } = await oneCard("discord", 6, 4);
+    // One row lower than the smallest size: refused, the frame's grid goes back to the saved size.
+    expect(await fromFrame({ t: "layout", layoutId: "dl-custom", pages: sized(6, min.h - 1) })).toBe(false);
+    expect(layoutOf("dl-custom").pages![0].widgets[0]).toMatchObject({ w: 6, h: 4 });
+    // Exactly the smallest size is taken.
+    expect(await fromFrame({ t: "layout", layoutId: "dl-custom", pages: sized(min.w, min.h) })).toBe(true);
+    expect(layoutOf("dl-custom").pages![0].widgets[0]).toMatchObject({ w: min.w, h: min.h });
+  });
+
+  it("a kind a phone shows larger stops at its phone minimum, and new cards get it", async () => {
+    // The game library needs the whole height of a phone turned in a browser, far more than on a panel.
+    const min = phoneMinSize("game", "phone", false, false);
+    expect(min.h).toBeGreaterThan(widgetCatalog.game.minH);
+    const { shown, sized } = await oneCard("game", 3, min.h);
+    // Lower, but still the catalogue's minimum (fine on a panel): refused with the reason.
+    expect(await fromFrame({ t: "layout", layoutId: "dl-custom", pages: sized(3, min.h - 1) })).toBe(false);
+    expect(layoutOf("dl-custom").pages![0].widgets[0].h).toBe(min.h);
+    expect(fakeDeck.actions.toast).toHaveBeenLastCalledWith("Kleiner passt „Spiele“ auf diesem Gerät nicht.");
+    // Adding: a new card gets at least the smallest size a phone needs (the clock four rows instead of its three).
+    await click(getByRole("button", "Widget hinzufügen", toolbar(shown)));
+    await click(getByRole("button", /^Uhr & Datum/, getByRole("dialog", "Dein Dashboard erweitern")));
+    const added = layoutOf("dl-custom").pages!.flatMap((pg) => pg.widgets).find((w) => w.kind === "clock")!;
+    const clockMin = phoneMinSize("clock", "phone", false, false);
+    expect(clockMin.h).toBeGreaterThan(widgetCatalog.clock.h);
+    expect(added.w >= clockMin.w && added.h >= clockMin.h).toBe(true);
   });
 
   it("delayed write after back-to-auto is dropped quietly", async () => {
