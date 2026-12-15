@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EmberDeck's Android app: a full-screen WebView for the phone page of EmberDeck on the PC.
+     versionCode/versionName and minSdk/targetSdk come from scripts/android/Build-Apk.ps1 (android/version.properties). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.morty8170.emberdeck">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
