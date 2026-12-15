@@ -1,7 +1,7 @@
 // Optional online services in "Einstellungen → Integrationen": GitHub, market data, Steam friends, Spotify and Discord
 // text channels. Keys and tokens go only into the Windows credential store (host); the dashboard never gets them back.
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, ExternalLink, GitBranch, LoaderCircle, LogIn, MessageSquareText, Music2, Settings2, TrendingUp, Trash2, Users } from "lucide-react";
+import { Check, Copy, ExternalLink, GitBranch, LoaderCircle, LogIn, MessageSquareText, Music2, Settings2, ShieldCheck, TrendingUp, Trash2, TriangleAlert, Users } from "lucide-react";
 import { useDeckActions, useProfile } from "./DeckContext";
 import { ConnectedBanner, SavedSecret, SecretField, ServiceState } from "./ServiceStatus";
 import { Toggle } from "./dialogs";
@@ -13,11 +13,18 @@ import { locale, t } from "./i18n";
 import { keyCheckMessage, type KeyCheck } from "./keyCheck";
 import type { CommandArgs, IntegrationService } from "./commands";
 
+/** What the host named as the cause of a failed Spotify connection (SpotifyProblemKind in camelCase). */
+export type SpotifyProblemName = "clientIdFormat" | "redirectUri" | "clientUnknown" | "notAllowedUser" | "ownerNoPremium" | "denied" | "timeout" | "portBusy" | "rateLimited" | "unknown";
+
 export type Integrations = {
   github: { authenticated: boolean; login?: string | null; limit?: number | null; remaining?: number | null; reset?: number | null };
   markets: { coingecko: boolean; twelvedata: boolean };
   steam: { key: boolean; steamId?: string | null; detected?: string | null };
-  spotify: { clientId?: string | null; connected: boolean; user?: string | null; premium?: boolean | null; redirectUri: string; signingIn: boolean };
+  spotify: {
+    clientId?: string | null; connected: boolean; user?: string | null; premium?: boolean | null; redirectUri: string; signingIn: boolean;
+    /** Cause of the last failure (SpotifyProblemKind, camelCase), the browser waiting for an answer, the settings check. */
+    problem?: SpotifyProblemName | null; waiting?: boolean; checking?: boolean; checked?: boolean;
+  };
   discordText: { enabled: boolean };
   /** Only in the answer to saving a market key: the key was checked with the provider (Twelve Data with today's usage). */
   check?: KeyCheck | null;
@@ -44,6 +51,55 @@ export function IntegrationStatusLine({ topic }: { topic: "github" | "markets" |
     : topic === "markets" ? [status.markets.coingecko ? t("CoinGecko-Schlüssel hinterlegt") : t("Krypto ohne Schlüssel (selten aktualisiert)"), status.markets.twelvedata ? t("Twelve Data hinterlegt") : t("Aktien brauchen einen Twelve-Data-Schlüssel")].join(" · ")
     : status.steam.key ? t("Steam-Schlüssel hinterlegt.") : t("Steam-Web-API-Schlüssel fehlt.");
   return <p className="integration-line"><span>{text}</span><button className="text-button" onClick={() => openSettingsTab("integrations")}><Settings2 size={15} />{t("Integrationen")}</button></p>;
+}
+
+type SpotifyStatus = Integrations["spotify"];
+type CheckItem = "webApi" | "redirect" | "client" | "user" | "premium" | "oneApp";
+/** The point of the checklist a cause belongs to (shown as the cause). */
+const CAUSE_ITEM: Partial<Record<SpotifyProblemName, CheckItem>> = { redirectUri: "redirect", clientUnknown: "client", clientIdFormat: "client", notAllowedUser: "user", ownerNoPremium: "premium" };
+
+/** One sentence for the cause; without a known one, what the browser page may say or the usual suspects. */
+function spotifyCause(spotify: SpotifyStatus): string {
+  switch (spotify.problem) {
+    case "clientIdFormat": return t("Die Client-ID hat nicht 32 Zeichen (0–9, a–f). Bitte aus dem Spotify-Entwicklerbereich neu kopieren.");
+    case "redirectUri": return t("Spotify kennt die Weiterleitungs-URI nicht („redirect_uri: Not matching configuration“). Sie muss in der Spotify-App mit dieser Client-ID genau so eingetragen sein.");
+    case "clientUnknown": return t("Spotify kennt diese Client-ID nicht („INVALID_CLIENT: Invalid client“). Die Client-ID der App im Entwicklerbereich prüfen.");
+    case "notAllowedUser": return t("Dieses Spotify-Konto ist für die App nicht freigegeben. Es muss in der App unter „User Management“ stehen; höchstens 5 Personen sind möglich.");
+    case "ownerNoPremium": return t("Spotify lehnt die App ab, weil ihr Besitzer kein Premium hat. Das Premium-Konto muss dem gehören, der die App angelegt hat.");
+    case "denied": return t("Die Anmeldung wurde in Spotify abgelehnt. Noch einmal verbinden und „Zustimmen“ wählen.");
+    case "timeout": return t("Die Anmeldung wurde nicht rechtzeitig abgeschlossen. Zeigt der Browser einen Spotify-Fehler, steht die Ursache in der Liste unten.");
+    case "portBusy": return t("Ein anderes Programm nutzt den Port 43819, auf dem Spotify EmberDeck antwortet. Das Programm beenden und noch einmal verbinden.");
+    case "rateLimited": return t("Spotify bittet um eine Pause. Etwas warten und dann noch einmal versuchen.");
+    default:
+      return spotify.waiting
+        ? t("Spotify hat noch nicht geantwortet. Zeigt der Browser „redirect_uri: Not matching configuration“ oder „INVALID_CLIENT: Invalid redirect URI“, fehlt die Weiterleitungs-URI (Punkt 2). Bei „INVALID_CLIENT: Invalid client“ stimmt die Client-ID nicht (Punkt 3).")
+        : spotify.checked ? t("Von außen meldet Spotify keinen Fehler. Die Weiterleitungs-URI prüft Spotify erst nach der Anmeldung: die Liste unten abhaken, dann verbinden.")
+          : t("Das Verbinden hat nicht geklappt. Meist liegt es an einem Punkt dieser Liste.");
+  }
+}
+
+/** Cause and checklist for a Spotify connection that does not work (the host names the cause; see SpotifyProblem.cs). */
+function SpotifyHelp({ spotify, busy, onCheck, onCopy }: { spotify: SpotifyStatus; busy: boolean; onCheck: () => void; onCopy: () => void }) {
+  const cause = spotify.problem ? CAUSE_ITEM[spotify.problem] : undefined;
+  const item = (id: CheckItem, children: ReactNode) => <li key={id}>{cause === id ? <strong>{t("Ursache:")} </strong> : null}{children}</li>;
+  return <div className="info-box warn spotify-help" role="status">
+    <TriangleAlert size={16} aria-hidden="true" />
+    <div>
+      <p>{spotifyCause(spotify)}</p>
+      <ol className="steps">
+        {item("webApi", t("Beim Anlegen der App ist „Web API“ angehakt."))}
+        {item("redirect", <>{t("Die Weiterleitungs-URI ist genau diese Adresse, mit „Add“ übernommen und unten mit „Save“ gespeichert:")} <code>{spotify.redirectUri}</code></>)}
+        {item("client", t("Es ist die Spotify-App, deren Client-ID in EmberDeck steht (sie beginnt mit {start}…).", { start: (spotify.clientId ?? "").slice(0, 4) }))}
+        {item("user", t("Dein eigenes Konto steht in der App unter „User Management“."))}
+        {item("premium", t("Der Besitzer der App hat Spotify Premium."))}
+        {item("oneApp", t("Neue Entwicklerkonten dürfen nur eine App haben: überzählige Apps löschen."))}
+      </ol>
+      <div className="button-row">
+        <button className="secondary-button" onClick={onCopy}><Copy size={16} />{t("Weiterleitungs-URI kopieren")}</button>
+        <button className="secondary-button" disabled={busy} onClick={onCheck}>{spotify.checking ? <LoaderCircle className="spin" size={16} /> : <ShieldCheck size={16} />}{t("Spotify-Einstellungen prüfen")}</button>
+      </div>
+    </div>
+  </div>;
 }
 
 function Card({ icon, title, state, ok = false, children }: { icon: ReactNode; title: string; state: string; ok?: boolean; children: ReactNode }) {
@@ -73,7 +129,31 @@ export function OnlineServices() {
   const [clientId, setClientId] = useState("");
   const [editClientId, setEditClientId] = useState(false);
   const [askSpotify, setAskSpotify] = useState(false);
+  const [spotifyFailed, setSpotifyFailed] = useState(false);
+  // While the browser waits for the sign-in, the host's status says when the answer takes long ("waiting").
+  useEffect(() => {
+    if (busy !== "spotify") return;
+    const timer = setInterval(() => void run("integrations.status", {}, { quiet: true }).then((r) => { if (r) publish(r); }), 5000);
+    return () => clearInterval(timer);
+  }, [busy, run]);
   if (!status) return <p className="muted"><LoaderCircle className="spin" size={15} /> {t("Wird geladen …")}</p>;
+  const copySpotifyUri = async () => {
+    try { await navigator.clipboard.writeText(status.spotify.redirectUri); toast(t("Weiterleitungs-URI kopiert.")); }
+    catch { toast(t("Kopieren ging nicht. Die Adresse steht in der Liste und lässt sich markieren.")); }
+  };
+  // "Spotify-Einstellungen prüfen": the host checks in the background; the answer comes with the status.
+  const checkSpotify = async () => {
+    setBusy("spotify-check");
+    try {
+      let r = await run("integrations.set", { service: "spotify", check: true });
+      for (let i = 0; r?.spotify.checking && i < 24; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        r = (await run("integrations.status", {}, { quiet: true })) ?? r;
+      }
+      if (r) publish(r);
+    } finally { setBusy(""); }
+  };
+  const helpShown = !!status.spotify.clientId && !!(status.spotify.problem || status.spotify.waiting || status.spotify.checked || spotifyFailed);
   const reset = status.github.reset ? new Date(status.github.reset * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) : "";
   return <div className="online-services">
     <h3>{t("Online-Dienste (optional)")}</h3>
@@ -116,6 +196,8 @@ export function OnlineServices() {
       {status.spotify.connected && <ConnectedBanner title={t("Spotify ist verbunden")}
         detail={[status.spotify.user, status.spotify.premium === false ? t("ohne Premium: nur lesen") : null].filter(Boolean).join(" · ") || undefined} />}
       <p className="muted">{t("Erweitert die Medienansicht um Warteschlange, Playlists, Lieblingssongs und Geräte. Die Windows-Mediensteuerung funktioniert auch ohne. Spotify verlangt dafür eine eigene App und für die App Spotify Premium; höchstens 5 Personen können eine solche App nutzen.")}</p>
+      {helpShown &&
+        <SpotifyHelp spotify={status.spotify} busy={!!busy} onCheck={() => void checkSpotify()} onCopy={() => void copySpotifyUri()} />}
       {!status.spotify.connected && <>
         <ol className="steps">
           <li>{t("Im Spotify-Entwicklerbereich eine App erstellen (Web API).")}</li>
@@ -123,6 +205,7 @@ export function OnlineServices() {
           <li>{t("Die Client-ID der App hier eintragen und verbinden. Ein Client Secret ist nicht nötig.")}</li>
         </ol>
         <button className="text-button" onClick={() => open("https://developer.spotify.com/dashboard")}><ExternalLink size={15} />{t("Spotify-Entwicklerbereich")}</button>
+        {!helpShown && <button className="text-button" onClick={() => void copySpotifyUri()}><Copy size={15} />{t("Weiterleitungs-URI kopieren")}</button>}
       </>}
       {status.spotify.clientId && !editClientId
         ? <SavedSecret label={t("Spotify-App eingetragen")} detail={t("Client-ID …{end}", { end: status.spotify.clientId.slice(-4) })} busy={!!busy}
@@ -132,9 +215,12 @@ export function OnlineServices() {
         {clientId && <button className="secondary-button" disabled={!!busy} onClick={() => { void set("spotify", { clientId }, t("Client-ID gespeichert.")); setClientId(""); setEditClientId(false); }}><Check size={16} />{t("Client-ID speichern")}</button>}
         {editClientId && <button className="secondary-button" disabled={!!busy} onClick={() => { setClientId(""); setEditClientId(false); }}>{t("Abbrechen")}</button>}
         {status.spotify.clientId && <button className="primary-button" disabled={!!busy} onClick={async () => {
-          setBusy("spotify");
+          setBusy("spotify"); setSpotifyFailed(false);
           toast(t("Spotify öffnet sich im Browser. Dort zustimmen; danach verbindet sich EmberDeck."));
-          try { if (await run("spotify.signIn")) { const r = await run("integrations.status"); if (r) publish(r); toast(t("Spotify verbunden.")); } }
+          try {
+            if (await run("spotify.signIn")) { const r = await run("integrations.status"); if (r) publish(r); toast(t("Spotify verbunden.")); }
+            else { setSpotifyFailed(true); const r = await run("integrations.status", {}, { quiet: true }); if (r) publish(r); } // the host names the cause in the status
+          }
           finally { setBusy(""); }
         }}>{busy === "spotify" ? <LoaderCircle className="spin" size={16} /> : <LogIn size={16} />}{status.spotify.connected ? t("Neu verbinden") : t("Mit Spotify verbinden")}</button>}
         {(status.spotify.connected || status.spotify.clientId) && <button className="secondary-button" disabled={!!busy} onClick={() => setAskSpotify(true)}><Trash2 size={16} />{t("Trennen und löschen")}</button>}
