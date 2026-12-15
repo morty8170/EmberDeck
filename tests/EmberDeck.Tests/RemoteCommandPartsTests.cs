@@ -91,4 +91,56 @@ public sealed class RemoteCommandPartsTests
         Assert.Equal(RemoteScopes.HomeAssistant, RemoteFieldPolicy.WidgetConfigKeys["haEntities"]);
         Assert.True(RemoteFieldPolicy.NeverWidgetConfigKeys.Contains("friendFavorites"));
     }
+
+    [Theory]
+    // Each part's own right on what changes something; reads need none.
+    [InlineData("RegisterPcControl", RemoteTier.Control, "PcControl", true)]
+    [InlineData("RegisterPcControl", RemoteTier.Launch, "PcControl", true)]
+    [InlineData("RegisterPcControl", RemoteTier.View, "None", true)]
+    [InlineData("RegisterPcControl", RemoteTier.Control, "None", false)]
+    [InlineData("RegisterPcControl", RemoteTier.Launch, "None", false)]
+    [InlineData("RegisterPcControl", RemoteTier.Control, "DiscordControl", false)]
+    [InlineData("RegisterPcControl", RemoteTier.View, "PcControl", false)]
+    // Starts need the tier "Programme starten"; the Discord buttons ("Bedienen") need "Discord bedienen".
+    [InlineData("RegisterLaunch", RemoteTier.Launch, "None", true)]
+    [InlineData("RegisterLaunch", RemoteTier.Control, "DiscordControl", true)]
+    [InlineData("RegisterLaunch", RemoteTier.Control, "None", false)]
+    [InlineData("RegisterLaunch", RemoteTier.Control, "PcControl", false)]
+    [InlineData("RegisterLaunch", RemoteTier.View, "None", true)]
+    [InlineData("RegisterData", RemoteTier.View, "None", true)]
+    [InlineData("RegisterData", RemoteTier.Control, "AgentApprovals", true)]
+    [InlineData("RegisterData", RemoteTier.Control, "None", false)]
+    [InlineData("RegisterData", RemoteTier.Launch, "None", false)]
+    [InlineData("RegisterData", RemoteTier.Control, "PcControl", false)]
+    [InlineData("RegisterSomething", RemoteTier.View, "None", false)]
+    public void Every_part_entry_that_changes_something_needs_the_parts_right(string part, RemoteTier tier, string grant, bool allowed) =>
+        Assert.Equal(allowed, RemoteCommandTable.PartProblem(part, tier, Enum.Parse<Grant>(grant)) is null);
+
+    private static RemoteFieldPolicy.PolicyPart Part(Action<RemoteFieldPolicy.PolicyPart> fill)
+    {
+        var part = new RemoteFieldPolicy.PolicyPart();
+        fill(part);
+        return part;
+    }
+
+    [Fact]
+    public void A_part_takes_a_key_off_a_never_list_only_by_name_and_only_off_its_own_table()
+    {
+        // Review T0: a part that sends a key of a core never-list must say so in NowSent; the key leaves only the
+        // never-list of the table the part adds it to.
+        Assert.Throws<InvalidOperationException>(() => RemoteFieldPolicy.Merge(Part(p => p.WidgetConfigKeys["friendFavorites"] = RemoteScopes.Friends)));
+        var merged = RemoteFieldPolicy.Merge(Part(p => { p.WidgetConfigKeys["friendFavorites"] = RemoteScopes.Friends; p.NowSent.Add("friendFavorites"); }));
+        Assert.Equal(RemoteScopes.Friends, merged.WidgetConfigKeys["friendFavorites"]);
+        Assert.False(merged.NeverWidgetConfigKeys.Contains("friendFavorites"));
+        Assert.Equal(RemoteFieldPolicy.NeverSnapshotKeys.Order(StringComparer.Ordinal), merged.NeverSnapshotKeys.Order(StringComparer.Ordinal));
+        // On the other table's never-list ("monitors" is a state key, not a widget field): refused.
+        Assert.Throws<InvalidOperationException>(() => RemoteFieldPolicy.Merge(Part(p => { p.WidgetConfigKeys["monitors"] = RemoteScopes.System; p.NowSent.Add("monitors"); })));
+        // NowSent for a key the part does not send, or for a key on no never-list: refused.
+        Assert.Throws<InvalidOperationException>(() => RemoteFieldPolicy.Merge(Part(p => p.NowSent.Add("monitorId"))));
+        Assert.Throws<InvalidOperationException>(() => RemoteFieldPolicy.Merge(Part(p => { p.SnapshotKeys["kitchenTimer"] = RemoteScopes.None; p.NowSent.Add("kitchenTimer"); })));
+        // A new key needs no NowSent; a key the core or another part already sends fails.
+        Assert.Equal(RemoteScopes.None, RemoteFieldPolicy.Merge(Part(p => p.SnapshotKeys["kitchenTimer"] = RemoteScopes.None)).SnapshotKeys["kitchenTimer"]);
+        Assert.Throws<ArgumentException>(() => RemoteFieldPolicy.Merge(Part(p => p.SnapshotKeys["media"] = RemoteScopes.None)));
+        Assert.Throws<ArgumentException>(() => RemoteFieldPolicy.Merge(Part(p => p.SnapshotKeys["kitchenTimer"] = RemoteScopes.None), Part(p => p.SnapshotKeys["kitchenTimer"] = RemoteScopes.Media)));
+    }
 }

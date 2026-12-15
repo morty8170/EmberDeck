@@ -59,7 +59,29 @@ public sealed class RemoteDefaultsTests : IDisposable
     [InlineData("   ")]
     [InlineData("control,foo")]
     [InlineData(",,")]
+    [InlineData(" , ")]
     public void FromSetupTokens_EmptyOrUnknown_GivesNull(string? text) => Assert.Null(RemoteDefaults.FromSetupTokens(text));
+
+    [Fact]
+    public void FromSetupTokens_View_IsAChoiceOfItsOwn()
+    {
+        // Ruling R12: everything unticked in the installer is "view" – "Nur ansehen" with the usual areas, every area with
+        // "data"; it is a choice (not null), so the one-time raise never overrides it.
+        Assert.Equal(RemoteDefaults.Conservative, RemoteDefaults.FromSetupTokens("view"));
+        Assert.Equal(RemoteDefaults.Conservative with { Scopes = RemoteScopes.All }, RemoteDefaults.FromSetupTokens("view,data"));
+        Assert.Equal(RemoteDefaults.Conservative, RemoteDefaults.FromSetupTokens(" VIEW "));
+        // The tokens add up: a right ticked as well still brings "Bedienen" with it.
+        Assert.Equal(RemoteTier.Control, RemoteDefaults.FromSetupTokens("view,pcControl")!.Tier);
+    }
+
+    [Fact]
+    public void FromSetupTokens_IgnoresEmptyItems()
+    {
+        // Ruling R12: a trailing or doubled comma is no unknown token.
+        Assert.Equal(RemoteDefaults.Everything, RemoteDefaults.FromSetupTokens("control,launch,haScripts,pcActions,pcControl,discord,approvals,data,"));
+        Assert.Equal(RemoteDefaults.FromSetupTokens("control,data"), RemoteDefaults.FromSetupTokens(",control,, data ,"));
+        Assert.Null(RemoteDefaults.FromSetupTokens("control,,foo"));
+    }
 
     [Fact]
     public void FromSetupTokens_WithoutData_UsesDefaultScopes()
@@ -176,6 +198,44 @@ public sealed class RemoteDefaultsTests : IDisposable
         File.WriteAllText(File_, """{"grantsVersion":"two","deviceDefaults":{"tier":"root"},"appAutoUpdate":"no"}""");
         var damaged = RemoteConfig.Load(File_);
         Assert.Equal((1, RemoteDefaults.Conservative, true), (damaged.GrantsVersion, damaged.DeviceDefaults, damaged.AppAutoUpdate));
+    }
+
+    private static RemoteDevice Paired(RemoteTier tier = RemoteTier.Control) =>
+        new("dev-AAAAAAAAAAAAAAAAAAAA", "Demo-Pixel", "phone", tier, RemoteScopes.Default, false, null, null,
+            Enumerable.Repeat((byte)0x42, 32).ToArray(), DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+
+    [Fact]
+    public void SameRights_SeesEveryRightOfTheDevice()
+    {
+        // Review T0, Important 1: every right lives in one comparison. Flipping any flag of the record, the tier or the data
+        // areas makes it differ – a right added later without SameRights fails here.
+        var device = Paired();
+        Assert.True(RemoteDeviceStore.SameRights(device, device with { Name = "Anders", LayoutId = "b", LastClient = "app 1.0.0" }));
+        Assert.False(RemoteDeviceStore.SameRights(device, device with { Tier = RemoteTier.Launch }));
+        Assert.False(RemoteDeviceStore.SameRights(device, device with { Scopes = RemoteScopes.All }));
+        var flags = typeof(RemoteDevice).GetProperties().Where(p => p.PropertyType == typeof(bool) && p.CanWrite).ToList();
+        Assert.Equal(["AgentApprovals", "DiscordControl", "HaScripts", "PcActions", "PcControl"], flags.Select(p => p.Name).Order(StringComparer.Ordinal));
+        foreach (var flag in flags)
+        {
+            var other = device with { };
+            flag.SetValue(other, !(bool)flag.GetValue(device)!);
+            Assert.False(RemoteDeviceStore.SameRights(device, other), flag.Name);
+        }
+    }
+
+    [Fact]
+    public void Store_KeepsTheNewRights_OnlyFromBedienenOn()
+    {
+        var path = Path.Combine(_dir, RemoteDeviceStore.FileName);
+        var store = new RemoteDeviceStore(path);
+        store.Add(Paired() with { PcControl = true, DiscordControl = true, AgentApprovals = true });
+        var read = new RemoteDeviceStore(path).Find("dev-AAAAAAAAAAAAAAAAAAAA")!;
+        Assert.Equal((true, true, true), (read.PcControl, read.DiscordControl, read.AgentApprovals));
+        // "Nur ansehen": stored off, also when asked for.
+        Assert.True(store.Update(read with { Tier = RemoteTier.View }));
+        var viewOnly = new RemoteDeviceStore(path).Find("dev-AAAAAAAAAAAAAAAAAAAA")!;
+        Assert.Equal((false, false, false), (viewOnly.PcControl, viewOnly.DiscordControl, viewOnly.AgentApprovals));
+        Assert.Equal((false, false, false), (store.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.PcControl, store.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.DiscordControl, store.Find("dev-AAAAAAAAAAAAAAAAAAAA")!.AgentApprovals));
     }
 
     [Fact]

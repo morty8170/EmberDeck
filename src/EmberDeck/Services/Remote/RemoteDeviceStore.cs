@@ -231,15 +231,31 @@ public sealed class RemoteDeviceStore
             Scopes = device.Scopes & KnownScopes,
             HaScripts = GrantsApply(device.Tier) && device.HaScripts,
             PcActions = GrantsApply(device.Tier) && device.PcActions,
+            PcControl = GrantsApply(device.Tier) && device.PcControl,
+            DiscordControl = GrantsApply(device.Tier) && device.DiscordControl,
+            AgentApprovals = GrantsApply(device.Tier) && device.AgentApprovals,
             LayoutId = ValidLayoutId(device.LayoutId),
             LastViewport = ValidViewport(device.LastViewport),
             Key = (byte[])device.Key.Clone(),
         };
     }
 
-    /// <summary>The grants of their own (Home Assistant scripts, "PC-Aktionen") count only from "Bedienen" on; under
-    /// "Nur ansehen" they are stored off, so they never come back by themselves with a later "Bedienen".</summary>
+    /// <summary>The grants of their own (Home Assistant scripts, "PC-Aktionen", "PC-Steuerung", "Discord bedienen",
+    /// "KI-Freigaben") count only from "Bedienen" on; under "Nur ansehen" they are stored off, so they never come back by
+    /// themselves with a later "Bedienen".</summary>
     public static bool GrantsApply(RemoteTier tier) => tier >= RemoteTier.Control;
+
+    /// <summary>Whether two records of a device grant exactly the same: tier, data areas and every right of its own. Every
+    /// check whether a live session still holds the stored rights (RemoteServer before each command,
+    /// RemoteController.SetDevice) goes through here, so a new right is never forgotten in one of them;
+    /// RemoteDefaultsTests flips every flag of <see cref="RemoteDevice"/> to keep this list whole.</summary>
+    public static bool SameRights(RemoteDevice a, RemoteDevice b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return a.Tier == b.Tier && a.Scopes == b.Scopes && a.HaScripts == b.HaScripts && a.PcActions == b.PcActions
+            && a.PcControl == b.PcControl && a.DiscordControl == b.DiscordControl && a.AgentApprovals == b.AgentApprovals;
+    }
 
     /// <summary>The name of a device that sent none.</summary>
     public static string DefaultName(string form) => form == "tablet" ? "Tablet" : Loc.T("Handy", "Phone");
@@ -272,6 +288,9 @@ public sealed class RemoteDeviceStore
                 ["scopes"] = (int)d.Scopes,
                 ["haScripts"] = d.HaScripts,
                 ["pcActions"] = d.PcActions,
+                ["pcControl"] = d.PcControl,
+                ["discordControl"] = d.DiscordControl,
+                ["agentApprovals"] = d.AgentApprovals,
                 ["layoutId"] = d.LayoutId,
                 ["lastViewport"] = d.LastViewport is { } v ? new JsonObject { ["w"] = v.W, ["h"] = v.H, ["dpr"] = v.Dpr } : null,
                 ["key"] = RemoteCrypto.B64Url(d.Key),
@@ -354,6 +373,9 @@ public sealed class RemoteDeviceStore
         // such field: off, as for a new device (R42).
         bool Granted(string field) => GrantsApply(tier) && item[field] is JsonValue grant && grant.TryGetValue<bool>(out var allowed) && allowed;
         return new RemoteDevice(id!, CleanName(Text("name"), DefaultName(form)), form, tier, (RemoteScopes)scopes & KnownScopes, Granted("haScripts"),
-            ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen) { PcActions = Granted("pcActions") };
+            ValidLayoutId(Text("layoutId")), viewport, key, pairedAt, lastSeen)
+        {
+            PcActions = Granted("pcActions"), PcControl = Granted("pcControl"), DiscordControl = Granted("discordControl"), AgentApprovals = Granted("agentApprovals"),
+        };
     }
 }

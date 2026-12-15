@@ -23,9 +23,14 @@ public static class RemoteReasons
 
 /// <summary>A change of a paired device from the settings or the device centre ("remote.device.set"): a field that is
 /// null stays as it is; <see cref="LayoutGiven"/> with <see cref="LayoutId"/> null removes the layout assignment;
-/// <see cref="PcActions"/> is the grant "PC-Aktionen" (R42).</summary>
+/// <see cref="PcActions"/> is the grant "PC-Aktionen" (R42); <see cref="PcControl"/>, <see cref="DiscordControl"/> and
+/// <see cref="AgentApprovals"/> are "PC-Steuerung", "Discord bedienen" and "KI-Freigaben" (E10).</summary>
 public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tier, RemoteScopes? Scopes, bool? HaScripts, bool LayoutGiven, string? LayoutId, bool? PcActions = null)
 {
+    public bool? PcControl { get; init; }
+    public bool? DiscordControl { get; init; }
+    public bool? AgentApprovals { get; init; }
+
     /// <summary>The command's arguments, checked: a wrong type or value is an invalid request.</summary>
     public static RemoteDeviceChange Read(JsonNode args)
     {
@@ -41,12 +46,18 @@ public sealed record RemoteDeviceChange(string Id, string? Name, RemoteTier? Tie
             _ => throw Arg.Invalid("scopes"),
         };
         var haScripts = Field(args, "haScripts") is null ? (bool?)null : Arg.Bool(args, "haScripts");
-        var pcActions = Field(args, "pcActions") is null ? (bool?)null : Arg.Bool(args, "pcActions");
+        var pcActions = Flag(args, "pcActions");
         var layoutGiven = args is JsonObject fields && fields.ContainsKey("layoutId");
         var layoutId = Arg.OptStr(args, "layoutId");
         if (layoutId != null && !(layoutId.Length is > 0 and <= 64 && layoutId.All(c => c is > ' ' and <= '~'))) throw Arg.Invalid("layoutId");
-        return new RemoteDeviceChange(id, name, tier, scopes, haScripts, layoutGiven, layoutId, pcActions);
+        return new RemoteDeviceChange(id, name, tier, scopes, haScripts, layoutGiven, layoutId, pcActions)
+        {
+            PcControl = Flag(args, "pcControl"), DiscordControl = Flag(args, "discordControl"), AgentApprovals = Flag(args, "agentApprovals"),
+        };
     }
+
+    /// <summary>An optional flag: missing or null stays as it is, anything but true/false is an invalid request.</summary>
+    private static bool? Flag(JsonNode args, string field) => Field(args, field) is null ? null : Arg.Bool(args, field);
 
     private static JsonNode? Field(JsonNode args, string field) => args is JsonObject fields ? fields[field] : throw Arg.Invalid(field);
 }
@@ -964,11 +975,12 @@ public sealed partial class RemoteController : IDisposable
 
     /// <summary>
     /// Changes a paired device ("remote.device.set"). Its live sessions never keep old rights: when its tier, data areas,
-    /// Home Assistant scripts, PC actions or name change, they are closed at once (they hold no lease any more and run no
-    /// further command) and the device signs in again with the stored record within about a second (its ready frame
-    /// names the new rights, so its refusals point the right way, R43); a new layout alone reaches them directly
-    /// (RemoteHub.Reassign). The grants of their own (Home Assistant scripts, PC actions) need "Bedienen": back to
-    /// "Nur ansehen" they are switched off for good, so a later "Bedienen" never brings them back without a new choice.
+    /// any right of its own (RemoteDeviceStore.SameRights) or name change, they are closed at once (they hold no lease any
+    /// more and run no further command) and the device signs in again with the stored record within about a second (its
+    /// ready frame names the new rights, so its refusals point the right way, R43); a new layout alone reaches them
+    /// directly (RemoteHub.Reassign). The grants of their own (Home Assistant scripts, PC actions, PC control, Discord,
+    /// AI approvals) need "Bedienen": back to "Nur ansehen" they are switched off for good, so a later "Bedienen" never
+    /// brings them back without a new choice.
     /// </summary>
     public void SetDevice(RemoteDeviceChange change)
     {
@@ -983,12 +995,14 @@ public sealed partial class RemoteController : IDisposable
             Scopes = change.Scopes ?? old.Scopes,
             HaScripts = grants && (change.HaScripts ?? old.HaScripts),
             PcActions = grants && (change.PcActions ?? old.PcActions),
+            PcControl = grants && (change.PcControl ?? old.PcControl),
+            DiscordControl = grants && (change.DiscordControl ?? old.DiscordControl),
+            AgentApprovals = grants && (change.AgentApprovals ?? old.AgentApprovals),
             LayoutId = change.LayoutGiven ? change.LayoutId : old.LayoutId,
         };
         if (!_devices.Update(next)) throw NotPaired();
         var stored = _devices.Find(change.Id) ?? next;
-        var signInAgain = stored.Name != old.Name || stored.Tier != old.Tier || stored.Scopes != old.Scopes || stored.HaScripts != old.HaScripts
-            || stored.PcActions != old.PcActions;
+        var signInAgain = stored.Name != old.Name || !RemoteDeviceStore.SameRights(stored, old);
         if (signInAgain)
             foreach (var session in _hub.Sessions.Where(s => s.Device.Id == change.Id).ToList()) _hub.Remove(session);
         else if (stored.LayoutId != old.LayoutId) _hub.Reassign(change.Id, stored.LayoutId);

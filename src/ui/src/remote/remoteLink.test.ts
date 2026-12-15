@@ -168,6 +168,22 @@ describe("socket link", () => {
     expect(link.get()).toMatchObject({ name: null, haScripts: null, pcActions: null });
   });
 
+  it("takes the rights of its own of E10 from ready, and drops them when the PC revokes them", async () => {
+    // "PC-Steuerung", "Discord bedienen", "KI-Freigaben": the device learns them like "PC-Aktionen"; after the PC
+    // revoked one, the next sign-in's ready says so (the host closed the old session: RemoteServer, SameRights).
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "Demo-Pixel", pcControl: true, discordControl: true, agentApprovals: true });
+    expect(link.get()).toMatchObject({ pcControl: true, discordControl: true, agentApprovals: true });
+    last().serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "control", scopes: ["system"], layout: null, appVersion: "9.9.9", name: "Demo-Pixel", pcControl: false, discordControl: "yes", agentApprovals: 1 });
+    expect(link.get()).toMatchObject({ pcControl: false, discordControl: null, agentApprovals: null });
+  });
+
   it("runs over HTTP when Safari's socket hangs, with the same link state", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const host = httpHost();

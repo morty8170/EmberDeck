@@ -43,11 +43,49 @@ public static partial class RemoteFieldPolicy
     /// <c>part.WidgetConfigKeys["name"] = RemoteScopes.X;</c> (remoteContract.test.ts reads that form), and in
     /// <see cref="NowSent"/> the keys of the core's never-lists it sends from now on – each one of its own keys, named
     /// on purpose. A key the core or another part already sends fails at start: no part changes another's decision.</summary>
-    private sealed class PolicyPart
+    internal sealed class PolicyPart
     {
         public Dictionary<string, RemoteScopes> SnapshotKeys { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, RemoteScopes> WidgetConfigKeys { get; } = new(StringComparer.Ordinal);
         public HashSet<string> NowSent { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>The merged tables (<see cref="Merge"/>).</summary>
+    internal sealed record PolicyTables(FrozenDictionary<string, RemoteScopes> SnapshotKeys, FrozenDictionary<string, RemoteScopes> WidgetConfigKeys,
+        FrozenSet<string> NeverSnapshotKeys, FrozenSet<string> NeverWidgetConfigKeys);
+
+    /// <summary>The core's tables with the parts' additions. Fails (InvalidOperationException; ArgumentException for a key
+    /// sent twice) when a part sends a key the core or another part already sends, sends a key of a core never-list
+    /// without naming it in <see cref="PolicyPart.NowSent"/>, or names in NowSent a key that is not one of its own of
+    /// the same table and on that table's never-list. A key leaves only the never-list of the table the part adds it to
+    /// (review T0).</summary>
+    internal static PolicyTables Merge(params PolicyPart[] parts)
+    {
+        var snapshot = new Dictionary<string, RemoteScopes>(CoreSnapshotKeys, StringComparer.Ordinal);
+        var widget = new Dictionary<string, RemoteScopes>(CoreWidgetConfigKeys, StringComparer.Ordinal);
+        var neverSnapshot = new HashSet<string>(CoreNeverSnapshotKeys, StringComparer.Ordinal);
+        var neverWidget = new HashSet<string>(CoreNeverWidgetConfigKeys, StringComparer.Ordinal);
+        foreach (var part in parts)
+        {
+            Add(part, part.SnapshotKeys, snapshot, neverSnapshot);
+            Add(part, part.WidgetConfigKeys, widget, neverWidget);
+            var stray = part.NowSent.FirstOrDefault(key => !part.SnapshotKeys.ContainsKey(key) && !part.WidgetConfigKeys.ContainsKey(key));
+            if (stray != null) throw new InvalidOperationException("Feld ohne eigene Freigabe von der Sperrliste genommen: " + stray);
+        }
+        return new PolicyTables(snapshot.ToFrozenDictionary(StringComparer.Ordinal), widget.ToFrozenDictionary(StringComparer.Ordinal),
+            neverSnapshot.ToFrozenSet(StringComparer.Ordinal), neverWidget.ToFrozenSet(StringComparer.Ordinal));
+
+        static void Add(PolicyPart part, Dictionary<string, RemoteScopes> added, Dictionary<string, RemoteScopes> table, HashSet<string> never)
+        {
+            foreach (var (key, scopes) in added)
+            {
+                var onNeverList = never.Contains(key);
+                if (onNeverList && !part.NowSent.Contains(key)) throw new InvalidOperationException("Feld der Sperrliste ohne NowSent freigegeben: " + key);
+                if (!onNeverList && part.NowSent.Contains(key)) throw new InvalidOperationException("Feld steht auf keiner passenden Sperrliste: " + key);
+                table.Add(key, scopes);
+                never.Remove(key);
+            }
+        }
     }
 
     /// <summary>The state keys, widget fields and data areas of "PC-Steuerung" on the phone (lane L8a).</summary>
@@ -66,26 +104,11 @@ public static partial class RemoteFieldPolicy
         RegisterLaunch(launch);
         var data = new PolicyPart();
         RegisterData(data);
-        var snapshot = new Dictionary<string, RemoteScopes>(CoreSnapshotKeys, StringComparer.Ordinal);
-        var widget = new Dictionary<string, RemoteScopes>(CoreWidgetConfigKeys, StringComparer.Ordinal);
-        var neverSnapshot = new HashSet<string>(CoreNeverSnapshotKeys, StringComparer.Ordinal);
-        var neverWidget = new HashSet<string>(CoreNeverWidgetConfigKeys, StringComparer.Ordinal);
-        foreach (var part in new[] { pcControl, launch, data })
-        {
-            foreach (var (key, scopes) in part.SnapshotKeys) snapshot.Add(key, scopes);
-            foreach (var (key, scopes) in part.WidgetConfigKeys) widget.Add(key, scopes);
-            foreach (var key in part.NowSent)
-            {
-                if (!part.SnapshotKeys.ContainsKey(key) && !part.WidgetConfigKeys.ContainsKey(key))
-                    throw new InvalidOperationException("Feld ohne eigene Freigabe von der Sperrliste genommen: " + key);
-                if (!neverSnapshot.Remove(key) && !neverWidget.Remove(key))
-                    throw new InvalidOperationException("Feld steht auf keiner Sperrliste: " + key);
-            }
-        }
-        SnapshotKeys = snapshot.ToFrozenDictionary(StringComparer.Ordinal);
-        WidgetConfigKeys = widget.ToFrozenDictionary(StringComparer.Ordinal);
-        NeverSnapshotKeys = neverSnapshot.ToFrozenSet(StringComparer.Ordinal);
-        NeverWidgetConfigKeys = neverWidget.ToFrozenSet(StringComparer.Ordinal);
+        var merged = Merge(pcControl, launch, data);
+        SnapshotKeys = merged.SnapshotKeys;
+        WidgetConfigKeys = merged.WidgetConfigKeys;
+        NeverSnapshotKeys = merged.NeverSnapshotKeys;
+        NeverWidgetConfigKeys = merged.NeverWidgetConfigKeys;
     }
 
     /// <summary>The core's state keys (<see cref="SnapshotKeys"/>).</summary>

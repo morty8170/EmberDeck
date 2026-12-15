@@ -27,9 +27,11 @@ export interface SocketOptions {
   onControl?: (frame: { t: string; [key: string]: unknown }) => void;
 }
 
-/** The host's ready frame (RemoteServer.Http.cs ReadyFrame): `name`, `haScripts` and `pcActions` are the device's stored
- * name and own grants, for the way to a refused right (remote/grants.ts, R43). */
-export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown }
+/** The host's ready frame (RemoteServer.Http.cs ReadyFrame): `name`, `haScripts`, `pcActions`, `pcControl`,
+ * `discordControl` and `agentApprovals` are the device's stored name and own grants, for the way to a refused right
+ * (remote/grants.ts, R43). */
+export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown;
+  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown }
 
 export interface SocketLike {
   onopen: ((e: unknown) => void) | null;

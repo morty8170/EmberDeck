@@ -1203,6 +1203,34 @@ public sealed class RemoteServerTests : IAsyncDisposable
         Assert.True(again.Ready["pcActions"]!.GetValue<bool>());
     }
 
+    [Theory]
+    [InlineData("pcControl")]
+    [InlineData("discordControl")]
+    [InlineData("agentApprovals")]
+    public async Task A_revoked_new_right_closes_without_using_it(string right)
+    {
+        // Review T0, Important 1: the check before every command compares every right (RemoteDeviceStore.SameRights), so
+        // revoking "PC-Steuerung", "Discord bedienen" or "KI-Freigaben" never leaves the session with it; the ready frame
+        // names each of them.
+        RemoteDevice With(bool on) => Device(RemoteTier.Control) with
+        {
+            PcControl = right == "pcControl" && on, DiscordControl = right == "discordControl" && on, AgentApprovals = right == "agentApprovals" && on,
+        };
+        Assert.True(_devices.Update(With(true)));
+        var server = await Start();
+        var signedIn = await SignIn(server);
+        Assert.True(signedIn.Ready[right]!.GetValue<bool>());
+        foreach (var other in new[] { "pcControl", "discordControl", "agentApprovals" }.Where(o => o != right))
+            Assert.False(signedIn.Ready[other]!.GetValue<bool>(), other);
+        Assert.True(_devices.Update(With(false)));
+        await signedIn.Command("c1", "media.apps");
+        Assert.Empty(await signedIn.Client.UntilClosed());
+        Assert.Equal(WebSocketCloseStatus.NormalClosure, signedIn.Client.CloseStatus);
+        Assert.Equal(0, HostCalls("media.apps"));
+        var again = await SignIn(server);
+        Assert.False(again.Ready[right]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task Locked_device_file_closes_without_revoke()
     {

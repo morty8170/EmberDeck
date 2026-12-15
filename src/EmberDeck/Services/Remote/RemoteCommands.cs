@@ -242,17 +242,41 @@ public sealed partial class RemoteCommandTable
         RegisterData(data);
         // Add, never overwrite: a part cannot change an entry of the core or of another part.
         var all = new Dictionary<string, Entry>(CoreEntries, StringComparer.Ordinal);
-        foreach (var (name, entry) in pcControl.Concat(launch).Concat(data))
-        {
-            // A right of its own needs "Bedienen" at least: an entry below that would never run.
-            if (entry.Grant != Grant.None && entry.Tier < RemoteTier.Control) throw new InvalidOperationException("Fernbefehl mit Recht unter „Bedienen“: " + name);
-            all.Add(name, entry);
-        }
+        foreach (var (part, entries) in new[] { (nameof(RegisterPcControl), pcControl), (nameof(RegisterLaunch), launch), (nameof(RegisterData), data) })
+            foreach (var (name, entry) in entries)
+            {
+                if (PartProblem(part, entry.Tier, entry.Grant) is { } problem) throw new InvalidOperationException(problem + ": " + name);
+                all.Add(name, entry);
+            }
         Entries = all.ToFrozenDictionary(StringComparer.Ordinal);
         CoreNames = CoreEntries.Keys.ToFrozenSet(StringComparer.Ordinal);
         PcControlNames = pcControl.Keys.ToFrozenSet(StringComparer.Ordinal);
         LaunchNames = launch.Keys.ToFrozenSet(StringComparer.Ordinal);
         DataNames = data.Keys.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Why an entry of a part may not be in the table, or null. Each part has exactly one right of its own, and
+    /// every entry of it that changes something needs that right (review T0): in <see cref="RegisterPcControl"/> every
+    /// "Bedienen" or "Programme starten" entry needs <see cref="Grant.PcControl"/>; in <see cref="RegisterLaunch"/> the
+    /// "Bedienen" entries (the Discord buttons) need <see cref="Grant.DiscordControl"/> (its starts need the tier
+    /// "Programme starten"); in <see cref="RegisterData"/> every "Bedienen" or "Programme starten" entry (answering an
+    /// approval) needs <see cref="Grant.AgentApprovals"/>. No part uses another part's right, and no right sits on an
+    /// entry below "Bedienen" (it would never run). Reads ("Nur ansehen") need none.</summary>
+    internal static string? PartProblem(string part, RemoteTier tier, Grant grant)
+    {
+        Grant? own = part switch
+        {
+            nameof(RegisterPcControl) => Grant.PcControl,
+            nameof(RegisterLaunch) => Grant.DiscordControl,
+            nameof(RegisterData) => Grant.AgentApprovals,
+            _ => null,
+        };
+        if (own is not { } right) return "Fernbefehl eines unbekannten Teils";
+        if (grant != Grant.None && grant != right) return "Fernbefehl mit dem Recht eines anderen Teils";
+        if (grant != Grant.None && tier < RemoteTier.Control) return "Fernbefehl mit Recht unter „Bedienen“";
+        var needsRight = part == nameof(RegisterLaunch) ? tier == RemoteTier.Control : tier >= RemoteTier.Control;
+        if (needsRight && grant == Grant.None) return "Fernbefehl ohne das Recht seines Teils";
+        return null;
     }
 
     private readonly BridgeCommands _host;

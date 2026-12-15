@@ -27,8 +27,9 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
     public static RemoteDefaults Everything { get; } = new(RemoteTier.Launch, RemoteScopes.All, true, true, true, true, true);
 
     /// <summary>The tokens of the installer and the setup (<see cref="FromSetupTokens"/>), in the order of the rights
-    /// model. "data" stands for every data area.</summary>
-    public static readonly IReadOnlyList<string> SetupTokens = ["control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data"];
+    /// model. "data" stands for every data area; "view" is "Nur ansehen" as a choice of its own (everything unticked,
+    /// ruling R12).</summary>
+    public static readonly IReadOnlyList<string> SetupTokens = ["view", "control", "launch", "haScripts", "pcActions", "pcControl", "discord", "approvals", "data"];
 
     /// <summary>The same defaults as the host may keep them: a tier that is none counts as "Nur ansehen", data areas the
     /// host does not know are dropped, and "Nur ansehen" carries no right of its own.</summary>
@@ -40,9 +41,10 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
     }
 
     /// <summary>The installer's or the setup's choice as a comma list of <see cref="SetupTokens"/> (case and spaces do
-    /// not matter): "launch" gives "Programme starten", "control" or any right of its own at least "Bedienen", otherwise
-    /// "Nur ansehen"; "data" every data area, otherwise <see cref="RemoteScopes.Default"/>. Null for an empty list or one
-    /// with a token that is none (the caller then keeps what it has).</summary>
+    /// not matter, empty items are skipped): "launch" gives "Programme starten", "control" or any right of its own at
+    /// least "Bedienen", otherwise "Nur ansehen" ("view" alone says so); "data" every data area, otherwise
+    /// <see cref="RemoteScopes.Default"/>. The tokens add up ("view,pcControl" is "Bedienen" with "PC-Steuerung"). Null
+    /// for a list without a token or with a token that is none (the caller then keeps what it has).</summary>
     public static RemoteDefaults? FromSetupTokens(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
@@ -50,10 +52,12 @@ public sealed record RemoteDefaults(RemoteTier Tier, RemoteScopes Scopes, bool H
         foreach (var raw in text.Split(','))
         {
             var token = raw.Trim();
+            if (token.Length == 0) continue;
             var known = SetupTokens.FirstOrDefault(t => string.Equals(t, token, StringComparison.OrdinalIgnoreCase));
             if (known is null) return null;
             tokens.Add(known);
         }
+        if (tokens.Count == 0) return null;
         bool Has(string token) => tokens.Contains(token);
         var grant = Has("haScripts") || Has("pcActions") || Has("pcControl") || Has("discord") || Has("approvals");
         var tier = Has("launch") ? RemoteTier.Launch : Has("control") || grant ? RemoteTier.Control : RemoteTier.View;

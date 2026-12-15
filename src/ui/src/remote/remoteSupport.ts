@@ -102,12 +102,18 @@ export const remoteVariants = {
 } satisfies Record<string, KindSupport>;
 
 /** With the tier "Programme starten" (Launch; over USB and, since ruling R44, over Wi-Fi): the shortcut tiles start saved
- * entries by id, the game tiles start games, built widgets run their actions (the host refuses whatever the PC would ask
- * about first: "Nur am PC möglich."). */
+ * entries by id, the game tiles start games, built widgets run their actions, the media widget starts music apps, the
+ * friends widget opens Steam (the host refuses whatever the PC would ask about first: "Nur am PC möglich."). */
 export const remoteLaunch: Partial<Record<WidgetKind, LiveKind>> = {
   shortcuts: live([], ["shortcut.start"], ["shortcutGroup"]),
   game: live(["games"], ["games.library", "games.cover", "games.launch"], []),
+  // Lane L8b completes it (the built widget's actions).
   custom: pending(live([], [], [])),
+  // Lane L8b completes it: the media widget's music apps ("media.launch", "media.resume").
+  media: pending(live(["media"], [], [])),
+  // Lane L8c completes it: a friend's profile or chat in Steam ("steam.open"; its host entry also needs the data area
+  // games).
+  friends: pending(live(["friends"], [], [])),
 };
 
 /** With the device's own grant "PC-Aktionen" (ruling R42; the tier "Bedienen" at least): the PC actions widget runs
@@ -167,14 +173,16 @@ export const remoteKinds = (granted = false): [string, KindSupport][] => [
   })) : []),
 ];
 
-/** The grants from the older form `(launch, pcActions)` or a grants object. */
-function grantsOf(grants: DeviceGrants | boolean | undefined, pcActions: boolean | undefined): DeviceGrants {
+/** The grants from the older form `(launch, pcActions)` or a grants object; null or missing holds nothing (but
+ * `pcActions` of the older form). */
+function grantsOf(grants: DeviceGrants | boolean | null | undefined, pcActions: boolean | undefined): DeviceGrants {
+  if (grants === null || grants === undefined) return { pcActions: pcActions === true };
   return typeof grants === "object" ? grants : { launch: grants === true, pcActions: pcActions === true };
 }
 
 /** The entry the device uses for a widget. `grants`: what the device holds (DeviceGrants), or in the older form `launch`
  * (the tier "Programme starten") followed by `pcActions` (the grant "PC-Aktionen" with the tier "Bedienen" at least). */
-export function supportOf(widget: Widget, grants?: DeviceGrants | boolean, pcActions?: boolean): KindSupport {
+export function supportOf(widget: Widget, grants?: DeviceGrants | boolean | null, pcActions?: boolean): KindSupport {
   if (widget.kind === "timer" && widget.config.timerMode === "sleep") return remoteVariants["timer:sleep"];
   const held = grantsOf(grants, pcActions);
   for (const right of rights) {
@@ -206,7 +214,7 @@ export type WidgetAvailability = "live" | "pc-only" | "not-shared";
 
 /** What the device shows for a widget. `scopes` null: not known, the widget shows what arrives. `grants` as in
  * `supportOf` (a grants object, or `launch` followed by `pcActions`). */
-export function widgetAvailability(widget: Widget, scopes: readonly Scope[] | null, grants?: DeviceGrants | boolean, pcActions?: boolean): WidgetAvailability {
+export function widgetAvailability(widget: Widget, scopes: readonly Scope[] | null, grants?: DeviceGrants | boolean | null, pcActions?: boolean): WidgetAvailability {
   const entry = supportOf(widget, grants, pcActions);
   if (entry.support === "pc-only") return rightFor(widget) ? "not-shared" : "pc-only";
   return scopes && !entry.scopes.every((scope) => scopes.includes(scope)) ? "not-shared" : "live";

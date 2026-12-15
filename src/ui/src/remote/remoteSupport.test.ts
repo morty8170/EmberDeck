@@ -44,7 +44,9 @@ describe("remote support of widget kinds", () => {
     expect(unreachable).toEqual([]);
     // The rights model of the plan, right by right.
     const kindsOf = (table: Partial<Record<WidgetKind, LiveKind>>) => Object.keys(table).sort();
-    expect(kindsOf(remoteLaunch)).toEqual(["custom", "game", "shortcuts"]);
+    // Starting: saved tiles, games, built widgets, music apps (media, lane L8b), Steam profile and chat (friends, lane L8c).
+    expect(kindsOf(remoteLaunch)).toEqual(["custom", "friends", "game", "media", "shortcuts"]);
+    expect([remoteLaunch.media!.scopes, remoteLaunch.friends!.scopes]).toEqual([["media"], ["friends"]]);
     expect(kindsOf(remotePcActions)).toEqual(["power"]);
     expect(kindsOf(remotePcControl)).toEqual(["controls", "dnd", "oled", "powerplan", "timer", "windows"]);
     expect(kindsOf(remoteDiscordControl)).toEqual(["discord"]);
@@ -132,6 +134,10 @@ describe("remote support of widget kinds", () => {
     }
     // A right the device does not hold never gives its entry.
     expect(supportOf(widget("shortcuts"), { pcControl: true, discordControl: true, agentApprovals: true, pcActions: true }).support).toBe("pc-only");
+    // No grants known (null): nothing held, never an error.
+    expect(supportOf(widget("shortcuts"), null)).toEqual(supportOf(widget("shortcuts")));
+    expect(widgetAvailability(widget("power"), defaultScopes, null, true)).toBe("live");
+    expect(widgetAvailability(widget("shortcuts"), defaultScopes, null)).toBe("not-shared");
   });
 });
 

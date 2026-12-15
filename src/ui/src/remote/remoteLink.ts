@@ -97,13 +97,17 @@ function writeSeen(time: number) { try { globalThis.localStorage?.setItem(seenKe
 const tiers: readonly RemoteTierName[] = ["view", "control", "launch"];
 /** What the PC says about this device's rights (the ready frame, or the preview's `{t:"scopes"}` frame), checked field by
  * field: anything that is not of the right type counts as not known. */
-export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown }) {
+export function rightsOf(info: { tier?: unknown; scopes?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown; pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown }) {
+  const flag = (value: unknown) => (typeof value === "boolean" ? value : null);
   return {
     scopes: parseScopes(info.scopes),
     tier: tiers.find((tier) => tier === info.tier) ?? null,
     name: typeof info.name === "string" && info.name.trim() ? info.name : null,
-    haScripts: typeof info.haScripts === "boolean" ? info.haScripts : null,
-    pcActions: typeof info.pcActions === "boolean" ? info.pcActions : null,
+    haScripts: flag(info.haScripts),
+    pcActions: flag(info.pcActions),
+    pcControl: flag(info.pcControl),
+    discordControl: flag(info.discordControl),
+    agentApprovals: flag(info.agentApprovals),
   };
 }
 
@@ -213,7 +217,8 @@ export function createPreviewLink(page: Parameters<typeof createPreviewTransport
     lastConnected: null, everOpen: open, attemptsFailed: 0, awaySince: null, identify: null,
   });
   transport.onMessage((data) => {
-    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown } | null;
+    const frame = data as { t?: unknown; scopes?: unknown; insets?: unknown; tier?: unknown; name?: unknown; haScripts?: unknown; pcActions?: unknown;
+      pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown } | null;
     if (!frame || typeof frame !== "object") return;
     // The paired device's rights as the device has them (a "Nur ansehen" preview shows volumes read-only, launch tiles and
     // PC actions follow their right). Never a secure link: a preview is no USB session, and since ruling R44 the tier

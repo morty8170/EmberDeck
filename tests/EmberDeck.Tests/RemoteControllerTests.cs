@@ -1083,6 +1083,55 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.False(_devices.Find(device.Id)!.HaScripts);
     }
 
+    /// <summary>The rights of its own of E10, by their command field name.</summary>
+    private static RemoteDeviceChange NewRight(string id, string right, bool? on, RemoteTier? tier = null) =>
+        new(id, null, tier, null, null, false, null)
+        {
+            PcControl = right == "pcControl" ? on : null, DiscordControl = right == "discordControl" ? on : null, AgentApprovals = right == "agentApprovals" ? on : null,
+        };
+    private static bool Holds(RemoteDevice device, string right) =>
+        right switch { "pcControl" => device.PcControl, "discordControl" => device.DiscordControl, _ => device.AgentApprovals };
+
+    [Theory]
+    [InlineData("pcControl")]
+    [InlineData("discordControl")]
+    [InlineData("agentApprovals")]
+    public void A_new_right_is_stored_and_every_change_of_it_signs_the_device_in_again(string right)
+    {
+        // Review T0, Important 1: granting and revoking "PC-Steuerung", "Discord bedienen" or "KI-Freigaben" never leaves a
+        // live session with the old rights (as for "PC-Aktionen"); "Nur ansehen" switches it off for good.
+        var controller = Controller();
+        var device = Pair("dev-AAAAAAAAAAAAAAAAAAAA");
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.Control, null, null, false, null));
+        bool Stored() => Holds(_devices.Find(device.Id)!, right);
+        bool Shown() => controller.Status().Devices.Single() is var info && right switch { "pcControl" => info.PcControl, "discordControl" => info.DiscordControl, _ => info.AgentApprovals };
+
+        var first = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(NewRight(device.Id, right, true));
+        Assert.True(first.IsClosed);
+        Assert.True(Stored());
+        Assert.True(Shown());
+        // Unchanged: the session stays; revoked: closed at once.
+        var second = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(NewRight(device.Id, right, true));
+        Assert.False(second.IsClosed);
+        controller.SetDevice(NewRight(device.Id, right, false));
+        Assert.True(second.IsClosed);
+        Assert.False(Stored());
+        Assert.False(Shown());
+
+        // Back to "Nur ansehen": off for good, the session closed; asked for under "Nur ansehen": stored off.
+        controller.SetDevice(NewRight(device.Id, right, true));
+        var third = Connect(_devices.Find(device.Id)!, new Link());
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.View, null, null, false, null));
+        Assert.True(third.IsClosed);
+        Assert.False(Stored());
+        controller.SetDevice(new RemoteDeviceChange(device.Id, null, RemoteTier.Control, null, null, false, null));
+        Assert.False(Stored());
+        controller.SetDevice(NewRight(device.Id, right, true, RemoteTier.View));
+        Assert.False(Stored());
+    }
+
     [Fact]
     public void Device_changes_are_read_strictly()
     {
@@ -1093,8 +1142,14 @@ public sealed class RemoteControllerTests : IDisposable
         Assert.Null(change.PcActions);
         Assert.True(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":true}""")).PcActions);
         Assert.False(RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":false}""")).PcActions);
+        // The rights of its own of E10: missing or null stays as it is, true/false as sent.
+        Assert.Equal((null, null, null), (change.PcControl, change.DiscordControl, change.AgentApprovals));
+        var rights = RemoteDeviceChange.Read(Args("""{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcControl":true,"discordControl":false,"agentApprovals":null}"""));
+        Assert.Equal((true, false, (bool?)null), (rights.PcControl, rights.DiscordControl, rights.AgentApprovals));
         foreach (var bad in new[]
         {
+            """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcControl":1}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","discordControl":"true"}""",
+            """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","agentApprovals":{}}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","tier":"admin"}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","scopes":["system","files"]}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","scopes":"system"}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","haScripts":"yes"}""",
             """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":1}""", """{"id":"dev-AAAAAAAAAAAAAAAAAAAA","pcActions":"true"}""",
