@@ -5,12 +5,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../DeckContext", async (original) => ({ ...(await original()), ...(await import("../test/fakeDeck")).fakeDeckHooks }));
 import { fakeDeck } from "../test/fakeDeck";
+import { act } from "react";
 import { emptySnapshot } from "../snapshotStore";
 import { cleanup, render, settle } from "../test/dom";
 import { setTransport, webviewTransport } from "../transport";
 import type { Snapshot, Widget, WidgetKind } from "../types";
 import { WidgetContent } from "../widgets";
 import { clearRefused, WidgetFrame, WidgetGateContext } from "../widgetContext";
+import { approvalsGranted, DeviceApprovals } from "./DeviceApprovals";
+import type { DeviceRequest } from "./deviceInbox";
 import type { LinkState, RemoteLink } from "./remoteLink";
 import { RemoteGate } from "./RemoteWidgets";
 import type { Scope } from "./scopes";
@@ -112,6 +115,138 @@ describe("AI usage limits on a device (data area “KI-Agenten”)", () => {
     await onPhone(widget("limits"), ["system"]);
     expect(placeholder()?.dataset.kind).toBe("not-shared");
     expect(placeholder()?.querySelector(".remote-placeholder-way")?.textContent).toBe("Am PC unter Geräte & Layouts → „Demo-Pixel“ → Datenbereiche → KI-Agenten freigeben.");
+  });
+});
+
+describe("AI approvals on a device (right “KI-Freigaben”)", () => {
+  const request = (over: Partial<DeviceRequest> = {}): DeviceRequest => ({
+    id: "hR0000000000000001", agent: "Claude Code", project: "app", kind: "command", tool: null, detail: "npm test", reason: "Tests ausführen",
+    where: "D:\\Projekte\\app", files: [], moreFiles: 0, external: false, confirm: false, choices: ["accept", "decline"], at: "2026-12-15T09:30:00.0000000+00:00", ...over });
+  let open: DeviceRequest[] = [];
+  const agents = widget("agents", { agent: "claude" });
+  const card = async (rights: Partial<LinkState> = { tier: "control", agentApprovals: true }) => {
+    await render(<RemoteLinkContext.Provider value={fakeLink(["agents"], rights)}><WidgetFrame widget={agents}><DeviceApprovals widget={agents} /></WidgetFrame></RemoteLinkContext.Provider>);
+    await settle();
+  };
+  const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
+  /** A finger on the button: the press starts on it, then the click (as the PC's approval dialog counts it). */
+  const tap = async (name: string) => {
+    const target = button(name)!;
+    await act(async () => {
+      target.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    });
+    await settle();
+  };
+  const armed = async () => { await act(async () => { vi.advanceTimersByTime(1100); }); };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    open = [request()];
+    fakeDeck.reset({ snapshot: { ...emptySnapshot, claude: { status: "Wartet auf dich", sessions: [], sessionCount: 1, activeCount: 1, waitingCount: 1 } } as unknown as Snapshot });
+    fakeDeck.actions.run.mockImplementation(async (method: string, args?: unknown) => {
+      if (method === "agents.requests") return open;
+      if (method === "agents.decide") { open = open.filter((r) => r.id !== (args as { request: string }).request); return true; }
+      return undefined;
+    });
+  });
+
+  it("shows the open request with the summary the PC shows, asked for with the widget's id", async () => {
+    await card();
+    expect(calls("agents.requests")[0]).toEqual(["agents.requests", { widget: "w-agents" }, { quiet: true }]);
+    const shown = document.querySelector(".device-approval")!;
+    expect(shown.querySelector(".device-approval-action")?.textContent).toBe("Befehl ausführen");
+    expect(shown.querySelector("code")?.textContent).toBe("npm test");
+    expect(shown.textContent).toContain("Tests ausführen");
+    expect(shown.textContent).toContain("in D:\\Projekte\\app");
+    expect(document.body.textContent).toContain("Claude Code");
+    expect(document.body.textContent).toContain("app");
+    expect([...shown.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Ablehnen", "Zulassen"]);
+  });
+
+  it("allows only after a moment and only a press that began on “Zulassen”, then asks again", async () => {
+    await card();
+    // Too early: nothing is sent (a tap meant for something else must not allow a command).
+    await tap("Zulassen");
+    expect(calls("agents.decide")).toHaveLength(0);
+    cleanup();
+    await card();
+    await armed();
+    // A click without a press on the button (it moved under the finger) does not count either.
+    await act(async () => { button("Zulassen")!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+    expect(calls("agents.decide")).toHaveLength(0);
+    await tap("Zulassen");
+    // The handle and the choice; the host adds who answered.
+    expect(calls("agents.decide")).toEqual([["agents.decide", { widget: "w-agents", request: "hR0000000000000001", choice: "accept" }]]);
+    expect(calls("agents.requests").length).toBeGreaterThan(1);
+    expect(document.querySelector(".device-approval")).toBeNull();
+    expect(document.body.textContent).toContain("Keine offenen Freigaben");
+  });
+
+  it("declines at once", async () => {
+    await card();
+    await tap("Ablehnen");
+    expect(calls("agents.decide")).toEqual([["agents.decide", { widget: "w-agents", request: "hR0000000000000001", choice: "decline" }]]);
+  });
+
+  it("asks a second time for a session started outside EmberDeck, as the PC does", async () => {
+    open = [request({ external: true, confirm: true })];
+    await card();
+    await armed();
+    await tap("Zulassen");
+    expect(calls("agents.decide")).toHaveLength(0);
+    expect(button("Wirklich zulassen?")).toBeDefined();
+    await tap("Wirklich zulassen?");
+    expect(calls("agents.decide")).toEqual([["agents.decide", { widget: "w-agents", request: "hR0000000000000001", choice: "accept" }]]);
+  });
+
+  it("leaves questions, hidden characters and missing details to the PC", async () => {
+    open = [request({ kind: "question", detail: null, reason: null, where: null, choices: ["decline"] })];
+    await card();
+    expect(document.querySelector(".device-approval-action")?.textContent).toBe("Der Agent braucht deine Antwort");
+    expect(document.body.textContent).toContain("Antworten nur am PC.");
+    expect(button("Zulassen")).toBeUndefined();
+    expect(button("Ablehnen")).toBeDefined();
+    cleanup();
+    open = [request({ detail: "rm -r build\u202Etxt.exe" })];
+    await card();
+    expect(document.querySelector("code")?.textContent).toBe("rm -r build⟦U+202E⟧txt.exe");
+    expect(document.body.textContent).toContain("Enthält unsichtbare oder richtungsändernde Zeichen");
+    cleanup();
+    // A command whose text did not reach the device is never allowed blind.
+    open = [request({ detail: null })];
+    await card();
+    expect(document.body.textContent).toContain("Genaue Angaben nur am PC.");
+    expect(button("Zulassen")).toBeUndefined();
+    cleanup();
+    // A file change: its preview stays on the PC, the files are listed.
+    open = [request({ kind: "files", detail: "D:\\Projekte\\app", reason: null, where: null, files: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"], moreFiles: 6 })];
+    await card();
+    expect(document.querySelector(".device-approval-action")?.textContent).toBe("Dateien ändern");
+    expect(document.body.textContent).toContain("Schreibzugriff auf D:\\Projekte\\app");
+    expect(document.body.textContent).toContain("src/a.ts");
+    expect(document.body.textContent).toContain("+7");
+    expect(document.body.textContent).toContain("Vorschau der Änderung am PC.");
+  });
+
+  it("pages through several requests instead of scrolling", async () => {
+    open = [request(), request({ id: "hR0000000000000002", detail: "git push", reason: null })];
+    await card();
+    expect(document.body.textContent).toContain("1 von 2");
+    await tap("Nächste Anfrage");
+    expect(document.querySelector("code")?.textContent).toBe("git push");
+    expect(document.body.textContent).toContain("2 von 2");
+  });
+
+  it("asks nothing without the right, and only the device asks (the preview shows the way)", async () => {
+    expect(approvalsGranted(fakeLink(["agents"], { tier: "control", agentApprovals: true }).get())).toBe(true);
+    expect(approvalsGranted(fakeLink(["agents"], { tier: "view", agentApprovals: true }).get())).toBe(false);
+    expect(approvalsGranted(fakeLink(["agents"], { tier: "launch", agentApprovals: false }).get())).toBe(false);
+    expect(approvalsGranted(null)).toBe(false);
+    setTransport(webviewTransport(), "preview");
+    await card();
+    expect(calls("agents.requests")).toHaveLength(0);
+    expect(document.body.textContent).toContain("Freigaben beantwortest du auf dem Gerät.");
   });
 });
 

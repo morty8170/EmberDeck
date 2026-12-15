@@ -1,9 +1,10 @@
-// Notifications on a phone, a tablet and in the device centre's preview (Android app plan, lane L8c). The host sends a
-// device no "notifications" events (RemoteHub keeps them on the PC) and an empty list in "init": the widget asks for the
-// list itself with "notifications.list", which needs the data area "Mitteilungen" and the widget on the device's dashboard
-// (RemoteCommands.Data.cs). Plain requests over the page's own connection – no app bridge, no browser-only API – so the
-// same works in Safari on an iPhone or iPad. The panel keeps its own list (DeckContext, useInbox).
-import { useEffect, useState } from "react";
+// Notifications and AI approvals on a phone, a tablet and in the device centre's preview (Android app plan, lane L8c).
+// The host sends a device no "notifications" or "requests" events (RemoteHub keeps them on the PC) and empty lists in
+// "init": the widgets ask for them themselves – "notifications.list" with the data area "Mitteilungen", "agents.requests"
+// and "agents.decide" with the right "KI-Freigaben" – each for a widget on the device's dashboard (RemoteCommands.Data.cs).
+// Plain requests over the page's own connection – no app bridge, no browser-only API – so the same works in Safari on an
+// iPhone or iPad. The panel keeps its own lists (DeckContext, useInbox).
+import { useCallback, useEffect, useState } from "react";
 import { useDeckActions } from "../DeckContext";
 import { startPolling } from "../polling";
 import { hostRole } from "../transport";
@@ -46,4 +47,66 @@ export function useDeviceNotifications(): DeviceNotification[] | null {
     return () => { live = false; stop(); };
   }, [device, run, args]);
   return device ? list : null;
+}
+
+/** What a request asks for, in the words of the PC's approval dialog (describeRequest in AgentDialogs.tsx). */
+export type ApprovalKind = "command" | "write" | "edit" | "notebook" | "fetch" | "search" | "question" | "tool" | "files" | "other";
+/** An answer a device may give: allow once or decline (RemoteApprovals.Choices narrows it per request). */
+export type ApprovalChoice = "accept" | "decline";
+
+/** An open request of an agent as a device's approval card shows it (RemoteApprovals.Summary): `id` is a handle of the
+ * session; the command, file or address (`detail`), why (`reason`) and where (`where`) as the PC shows them. */
+export interface DeviceRequest {
+  id: string;
+  agent: string | null;
+  project: string | null;
+  kind: ApprovalKind;
+  /** The tool's name, for kind "tool". */
+  tool: string | null;
+  detail: string | null;
+  reason: string | null;
+  where: string | null;
+  /** The files of a Codex file change (ten at most) and how many more there are. */
+  files: string[];
+  moreFiles: number;
+  /** A Claude session started outside EmberDeck; `confirm`: allowing needs a second tap (as on the PC). */
+  external: boolean;
+  confirm: boolean;
+  choices: ApprovalChoice[];
+  at: string | null;
+}
+
+/** How often a device asks again for open requests while its card is visible (and at once when the agent's waiting
+ * count in the pushed state changes). */
+export const requestsEvery = 4_000;
+
+const isRequest = (value: unknown): value is DeviceRequest =>
+  !!value && typeof value === "object" && typeof (value as DeviceRequest).id === "string" && Array.isArray((value as DeviceRequest).choices);
+
+/** The open requests of the card's agent on a phone or tablet (right "KI-Freigaben"), and the answer to one. `waiting`:
+ * the agent's waiting count from the pushed state – a change asks again at once. `enabled` false (no right, the preview)
+ * asks nothing. `decide` answers by the request's handle; afterwards (answered, or refused because the PC was faster)
+ * the list is asked for again. */
+export function useDeviceRequests(enabled: boolean, waiting: number) {
+  const { run } = useDeckActions();
+  const args = useWidgetArgs();
+  const [list, setList] = useState<DeviceRequest[] | null>(null);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const load = () => void run("agents.requests", args({}), { quiet: true }).then((result) => {
+      if (live && Array.isArray(result)) setList((result as unknown[]).filter(isRequest));
+    });
+    const stop = startPolling(load, requestsEvery);
+    return () => { live = false; stop(); };
+  }, [enabled, run, args, waiting, round]);
+  const decide = useCallback(async (request: string, choice: ApprovalChoice) => {
+    // Not quiet: a refusal ("nicht mehr offen", "Der PC ist gesperrt.") is said, then the list is asked for again.
+    const done = await run("agents.decide", args({ request, choice }, ["request", "choice"]));
+    if (done === true) setList((current) => current?.filter((item) => item.id !== request) ?? null);
+    setRound((n) => n + 1);
+    return done === true;
+  }, [run, args]);
+  return { requests: enabled ? list : null, decide };
 }

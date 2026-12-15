@@ -4,4 +4,16 @@ export const enData: Record<string, string> = {
   // ---- notifications ("Mitteilungen") ----
   "Mitteilungen werden geladen …": "Loading notifications …",
   "Mitteilung am PC": "Notification on the PC",
+  // ---- AI approvals ("KI-Freigaben") ----
+  "Zulassen": "Allow",
+  "Wirklich zulassen?": "Really allow?",
+  "Antworten nur am PC.": "Answer on the PC only.",
+  "Genaue Angaben nur am PC.": "Exact details on the PC only.",
+  "Vorschau der Änderung am PC.": "Preview of the change on the PC.",
+  "Freigaben beantwortest du auf dem Gerät.": "You answer approvals on the device.",
+  "Freigaben werden geladen …": "Loading approvals …",
+  "Keine offenen Freigaben": "No open approvals",
+  "Vorherige Anfrage": "Previous request",
+  "Nächste Anfrage": "Next request",
+  "{n} von {count}": "{n} of {count}",
 };

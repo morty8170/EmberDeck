@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using EmberDeck.Agents;
 using EmberDeck.Services;
 using EmberDeck.Services.Remote;
 using Xunit;
@@ -112,6 +113,8 @@ public sealed class RemoteProjectionDataTests
         {
             ["notifications.list"] = (RemoteTier.View, RemoteScopes.Notifications, Grant.None),
             ["steam.friends"] = (RemoteTier.View, RemoteScopes.Friends, Grant.None),
+            ["agents.requests"] = (RemoteTier.Control, RemoteScopes.Agents, Grant.AgentApprovals),
+            ["agents.decide"] = (RemoteTier.Control, RemoteScopes.Agents, Grant.AgentApprovals),
         };
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), RemoteCommandTable.DataNames.Order(StringComparer.Ordinal));
         Assert.All(expected, entry => Assert.Equal(entry.Value,
@@ -333,6 +336,232 @@ public sealed class RemoteProjectionDataTests
         // A push between two updates goes the same way.
         var patch = RemoteProjection.Patch(A("""{"codex":{"status":"Verbunden","sessions":[],"limits":{"rateLimits":{"primary":{"usedPercent":50,"windowDurationMins":300,"resetsAt":1}}}}}"""), RemoteScopes.Agents, new RemoteHandles(), Base);
         Assert.Equal(50, patch["codex"]!["limits"]!["rateLimits"]!["primary"]!["usedPercent"]!.GetValue<double>());
+    }
+
+    /* ---------------- AI approvals (right "KI-Freigaben") ---------------- */
+
+    /// <summary>A real request broker in a folder of its own, the host's approvals over it, and what the PC noticed.</summary>
+    private sealed class Approvals : IDisposable
+    {
+        private readonly string _folder = Path.Combine(Path.GetTempPath(), "EmberDeck.RemoteApprovals." + Guid.NewGuid().ToString("N"));
+        public readonly RequestBroker Broker;
+        public readonly RemoteApprovals Service;
+        /// <summary>The Windows notices on the PC: device|agent|choice.</summary>
+        public readonly List<string> Notices = [];
+        /// <summary>What each agent got as the answer.</summary>
+        public readonly List<string> Replies = [];
+
+        public Approvals()
+        {
+            Broker = new RequestBroker(_folder);
+            Service = new RemoteApprovals(Broker, (device, agent, choice) => Notices.Add($"{device}|{agent}|{choice}"));
+        }
+
+        public string Add(string agent, string payload, string[] choices, string method = "PermissionRequest", string connection = "conn-1") =>
+            Broker.Add(agent, connection, "session-1", @"D:\Projekte\app", method, JsonNode.Parse(payload)!, choices, reply => { Replies.Add(reply.ToJsonString()); return Task.CompletedTask; });
+
+        /// <summary>The host's two commands over this broker, as MainWindow wires them.</summary>
+        public Host Wire(Host host)
+        {
+            host.Answers["agents.requests"] = _ => Task.FromResult<object?>(Service.Open());
+            host.Answers["agents.decide"] = async args => { await Service.DecideAsync(Arg.Str(args, "request"), Arg.Str(args, "choice"), Arg.Str(args, "device")); return true; };
+            return host;
+        }
+
+        public void Dispose()
+        {
+            try { Directory.Delete(_folder, true); }
+            catch (IOException) { /* a scanner holds a file: the temp folder is cleaned later */ }
+        }
+    }
+
+    private const string BashRequest = """{"tool_name":"Bash","tool_input":{"command":"npm test","description":"Tests ausführen"},"cwd":"D:\\Projekte\\app","session_id":"session-1"}""";
+    private static Caller Approver(RemoteTier tier = RemoteTier.Control, RemoteScopes scopes = RemoteScopes.Default, bool right = true) => new(tier, scopes, agentApprovals: right);
+
+    [Fact]
+    public async Task ApprovalFromDeviceNeedsGrant()
+    {
+        using var approvals = new Approvals();
+        approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
+        var host = approvals.Wire(new Host());
+        var table = host.Table();
+        // The right "KI-Freigaben", "Bedienen" and the data area "KI-Agenten": without any of them nothing is read or answered.
+        foreach (var caller in new[] { Approver(right: false), Approver(RemoteTier.View), Approver(RemoteTier.Launch, right: false), Approver(scopes: RemoteScopes.All & ~RemoteScopes.Agents) })
+            foreach (var (method, args) in new[] { ("agents.requests", """{"widget":"w-claude"}"""), ("agents.decide", """{"widget":"w-claude","request":"h0000000000000000","choice":"decline"}""") })
+                Assert.Equal(NotGranted, (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(caller, method, A(args)))).Message);
+        Assert.Empty(host.Calls);
+        // Only for an agents widget on the device's dashboard.
+        await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(Approver(), "agents.requests", A("""{"widget":"w-notify"}""")));
+        await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(new Caller(RemoteTier.Control, RemoteScopes.All, "bare", agentApprovals: true), "agents.requests", A("""{"widget":"w-claude"}""")));
+        Assert.Empty(host.Calls);
+        // With all of it: the open request.
+        Assert.Single((await table.RunAsync(Approver(), "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray());
+        Assert.Empty(approvals.Replies);
+    }
+
+    [Fact]
+    public async Task ApprovalFromDeviceNotifiesPc()
+    {
+        using var approvals = new Approvals();
+        var key = approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
+        var host = approvals.Wire(new Host());
+        var table = host.Table();
+        var device = Approver();
+        var open = (await table.RunAsync(device, "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray();
+        var card = Assert.Single(open)!.AsObject();
+        // The same summary the PC shows: what, the command, why, where; and which answers the device may give.
+        Assert.Equal("Claude Code", card["agent"]!.GetValue<string>());
+        Assert.Equal("app", card["project"]!.GetValue<string>());
+        Assert.Equal("command", card["kind"]!.GetValue<string>());
+        Assert.Equal("npm test", card["detail"]!.GetValue<string>());
+        Assert.Equal("Tests ausführen", card["reason"]!.GetValue<string>());
+        Assert.Equal(@"D:\Projekte\app", card["where"]!.GetValue<string>());
+        Assert.Equal(["accept", "decline"], card["choices"]!.AsArray().Select(c => c!.GetValue<string>()));
+
+        // The device's own "device", "key" or session fields are never passed on: the host builds the answer anew.
+        var answer = await table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{card["id"]!.GetValue<string>()}}","choice":"accept","device":"PC","key":"{{key}}","sessionId":"x"}"""));
+        Assert.True(answer!.GetValue<bool>());
+        var decide = Assert.Single(host.Calls, c => c.Name == "agents.decide").Args;
+        Assert.Equal($$"""{"request":"{{key}}","choice":"accept","device":"Demo-Pixel"}""", decide.ToJsonString());
+        // The agent got exactly "accept"; the PC shows a Windows notice that names the device; the request is answered.
+        Assert.Equal(["""{"choice":"accept"}"""], approvals.Replies);
+        Assert.Equal(["Demo-Pixel|Claude Code|accept"], approvals.Notices);
+        Assert.Empty(approvals.Broker.Read());
+
+        // Declining notifies the PC as well.
+        approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
+        var next = (await table.RunAsync(device, "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray().Single()!["id"]!.GetValue<string>();
+        await table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{next}}","choice":"decline"}"""));
+        Assert.Equal(["Demo-Pixel|Claude Code|accept", "Demo-Pixel|Claude Code|decline"], approvals.Notices);
+        Assert.Equal("""{"choice":"decline"}""", approvals.Replies[^1]);
+    }
+
+    [Fact]
+    public async Task ApprovalIdIsOpaqueHandle()
+    {
+        using var approvals = new Approvals();
+        var key = approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
+        var table = approvals.Wire(new Host()).Table();
+        var device = Approver();
+        var open = (await table.RunAsync(device, "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray();
+        var id = open[0]!["id"]!.GetValue<string>();
+        Assert.Matches(HandlePattern, id);
+        // Neither the broker's key nor the agent's session, connection or raw request reach the device.
+        var text = open.ToJsonString();
+        foreach (var never in new[] { key, "session-1", "conn-1", "tool_input", "tool_name", "session_id" }) Assert.DoesNotContain(never, text, StringComparison.Ordinal);
+        Assert.Equal(["agent", "at", "choices", "confirm", "detail", "external", "files", "id", "kind", "moreFiles", "project", "reason", "tool", "where"],
+            open[0]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
+        // The key itself, a made-up handle and the handle of another session are invalid requests; nothing is answered.
+        foreach (var request in new[] { key, "h0000000000000000" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{request}}","choice":"accept"}""")));
+        await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(Approver(), "agents.decide", A($$"""{"widget":"w-claude","request":"{{id}}","choice":"accept"}""")));
+        // Only "accept" or "decline": "acceptForSession", "answer" or anything else is invalid.
+        foreach (var choice in new[] { "acceptForSession", "answer", "cancel", "" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{id}}","choice":"{{choice}}"}""")));
+        Assert.Empty(approvals.Replies);
+        Assert.Empty(approvals.Notices);
+    }
+
+    [Fact]
+    public async Task An_answer_on_the_pc_first_wins_and_the_device_is_told_calmly()
+    {
+        using var approvals = new Approvals();
+        var key = approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
+        var table = approvals.Wire(new Host()).Table();
+        var device = Approver();
+        var id = (await table.RunAsync(device, "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray()[0]!["id"]!.GetValue<string>();
+        // Someone at the PC declines first.
+        await approvals.Broker.AnswerAsync(key, "session-1", "conn-1", A("""{"choice":"decline"}"""));
+        var late = await Assert.ThrowsAsync<InvalidOperationException>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{id}}","choice":"accept"}""")));
+        Assert.Equal(RemoteApprovals.Gone().Message, late.Message);
+        // A message the device shows as it is (EmberDeck's own text), never a technical one.
+        Assert.Equal(late.Message, CommandErrors.Describe(late, "agents.decide"));
+        Assert.Equal(["""{"choice":"decline"}"""], approvals.Replies);
+        Assert.Empty(approvals.Notices);
+        // The host's own command checks again by itself (the device's check and its answer are two steps).
+        var second = approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
+        var racing = approvals.Broker.Read().Single(r => r.Key == second);
+        await approvals.Broker.AnswerAsync(second, "session-1", "conn-1", A("""{"choice":"accept"}"""));
+        var raced = await Assert.ThrowsAsync<InvalidOperationException>(() => approvals.Service.DecideAsync(racing.Key, "decline", "Demo-Pixel"));
+        Assert.Equal(RemoteApprovals.Gone().Message, raced.Message);
+        Assert.Empty(approvals.Notices);
+    }
+
+    [Fact]
+    public async Task Allowing_needs_an_unlocked_pc_declining_works_anyway()
+    {
+        using var approvals = new Approvals();
+        approvals.Add("Claude Code", BashRequest, ["accept", "decline"]);
+        var host = approvals.Wire(new Host());
+        host.Locked = true;
+        var table = host.Table();
+        var device = Approver();
+        var id = (await table.RunAsync(device, "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray()[0]!["id"]!.GetValue<string>();
+        Assert.Equal("Der PC ist gesperrt.", (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{id}}","choice":"accept"}""")))).Message);
+        Assert.Empty(approvals.Replies);
+        // Declining makes nothing happen on the PC: it stops the agent's step, so it works while Windows is locked.
+        await table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{id}}","choice":"decline"}"""));
+        Assert.Equal(["""{"choice":"decline"}"""], approvals.Replies);
+        Assert.Equal(["Demo-Pixel|Claude Code|decline"], approvals.Notices);
+    }
+
+    [Fact]
+    public async Task Questions_and_requests_of_the_other_agent_stay_on_the_pc()
+    {
+        using var approvals = new Approvals();
+        approvals.Add("Claude Code", """{"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Welche Variante?"}]}}""", ["answer", "decline"]);
+        approvals.Add("Codex", """{"command":["git","push"],"cwd":"D:\\Projekte\\app","reason":"Veröffentlichen"}""", ["accept", "acceptForSession", "decline", "cancel"], "item/commandExecution/requestApproval", "conn-2");
+        var host = approvals.Wire(new Host());
+        var table = host.Table();
+        var device = Approver();
+        // A question is answered at the PC; the device may only decline it.
+        var question = Assert.Single((await table.RunAsync(device, "agents.requests", A("""{"widget":"w-claude"}""")))!.AsArray())!.AsObject();
+        Assert.Equal("question", question["kind"]!.GetValue<string>());
+        Assert.Equal(["decline"], question["choices"]!.AsArray().Select(c => c!.GetValue<string>()));
+        var questionId = question["id"]!.GetValue<string>();
+        Assert.Equal("Nur am PC möglich.", (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-claude","request":"{{questionId}}","choice":"accept"}""")))).Message);
+        // Each agents widget shows its own agent's requests, and answers only those.
+        var codex = Assert.Single((await table.RunAsync(device, "agents.requests", A("""{"widget":"w-codex"}""")))!.AsArray())!.AsObject();
+        Assert.Equal("git push", codex["detail"]!.GetValue<string>());
+        Assert.Equal(["accept", "decline"], codex["choices"]!.AsArray().Select(c => c!.GetValue<string>()));
+        Assert.Equal(NotGranted, (await Assert.ThrowsAsync<RemoteRefused>(() => table.RunAsync(device, "agents.decide", A($$"""{"widget":"w-codex","request":"{{questionId}}","choice":"decline"}""")))).Message);
+        Assert.Empty(approvals.Replies);
+    }
+
+    [Fact]
+    public void The_summary_is_the_one_the_pc_shows()
+    {
+        PendingRequest Request(string agent, string method, string payload, string connection = "conn-1", string[]? choices = null) =>
+            new("k", agent, connection, "s", @"D:\Projekte\app", method, JsonNode.Parse(payload)!, choices ?? ["accept", "decline"], T0);
+        JsonObject Of(PendingRequest request) => RemoteApprovals.Summary(request);
+        // Codex runs a command given as a list; the file change lists its files (ten at most, the rest as a count).
+        var codex = Of(Request("Codex", "item/commandExecution/requestApproval", """{"command":["git","status"],"cwd":"D:\\Projekte\\app","reason":"Prüfen"}"""));
+        Assert.Equal(("command", "git status", "Prüfen", @"D:\Projekte\app"), (codex["kind"]!.GetValue<string>(), codex["detail"]!.GetValue<string>(), codex["reason"]!.GetValue<string>(), codex["where"]!.GetValue<string>()));
+        var files = new JsonArray(Enumerable.Range(1, 12).Select(i => (JsonNode?)new JsonObject { ["path"] = $"src/datei{i}.ts", ["diff"] = "@@ -1 +1 @@" }).ToArray());
+        var change = Of(Request("Codex", "item/fileChange/requestApproval", new JsonObject { ["grantRoot"] = "D:\\Projekte\\app", ["affectedFiles"] = files }.ToJsonString()));
+        Assert.Equal("files", change["kind"]!.GetValue<string>());
+        Assert.Equal(@"D:\Projekte\app", change["detail"]!.GetValue<string>());
+        Assert.Equal(10, change["files"]!.AsArray().Count);
+        Assert.Equal(2, change["moreFiles"]!.GetValue<int>());
+        // Claude's tools as the PC names them; an unknown tool by its name.
+        var write = Of(Request("Claude Code", "PermissionRequest", """{"tool_name":"Write","tool_input":{"file_path":"D:\\Projekte\\app\\neu.txt","content":"geheim"}}"""));
+        Assert.Equal("write", write["kind"]!.GetValue<string>());
+        Assert.Equal(@"D:\Projekte\app\neu.txt", write["detail"]!.GetValue<string>());
+        // The content itself stays on the PC (its preview is the PC's).
+        Assert.DoesNotContain("geheim", write.ToJsonString(), StringComparison.Ordinal);
+        var tool = Of(Request("Claude Code", "PermissionRequest", """{"tool_name":"mcp__kalender__eintragen","tool_input":{"titel":"x"}}"""));
+        Assert.Equal(("tool", "mcp__kalender__eintragen"), (tool["kind"]!.GetValue<string>(), tool["tool"]!.GetValue<string>()));
+        Assert.Equal("fetch", Of(Request("Claude Code", "PermissionRequest", """{"tool_name":"WebFetch","tool_input":{"url":"https://example.com/"}}"""))["kind"]!.GetValue<string>());
+        Assert.Equal("other", Of(Request("Codex", "mcpServer/elicitation/request", "{}", choices: ["decline", "cancel"]))["kind"]!.GetValue<string>());
+        // A session started outside EmberDeck needs the second tap for tools that change something, as on the PC.
+        var external = Of(Request("Claude Code", "PermissionRequest", """{"tool_name":"Bash","tool_input":{"command":"rm -r build"},"external":true}""", "external:1"));
+        Assert.True(external["external"]!.GetValue<bool>());
+        Assert.True(external["confirm"]!.GetValue<bool>());
+        Assert.False(Of(Request("Claude Code", "PermissionRequest", """{"tool_name":"Read","tool_input":{"file_path":"a.txt"},"external":true}""", "external:1"))["confirm"]!.GetValue<bool>());
+        Assert.False(Of(Request("Claude Code", "PermissionRequest", BashRequest))["confirm"]!.GetValue<bool>());
+        // Long details are cut, never left out.
+        var longCommand = new string('x', 3000);
+        Assert.Equal(RemoteApprovals.MaxDetail, Of(Request("Claude Code", "PermissionRequest", new JsonObject { ["tool_name"] = "Bash", ["tool_input"] = new JsonObject { ["command"] = longCommand } }.ToJsonString()))["detail"]!.GetValue<string>().Length);
     }
 
     [Fact]

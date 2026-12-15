@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { previewAlwaysKeys, previewReads, previewScopeKeys, readScopes } from "./preview/previewHost";
 import { controlCommands, launchCommands } from "./remote/grants";
 import { remoteHaDomains } from "./remote/haDomains";
-import { commonConfig, remoteKinds, remoteLaunch, remoteSupport, remoteVariants } from "./remote/remoteSupport";
+import { commonConfig, remoteGranted, remoteKinds, remoteLaunch, remoteSupport, remoteVariants } from "./remote/remoteSupport";
 
 const remoteDir = join(__dirname, "../../EmberDeck/Services/Remote");
 /** The allowlist and the field policy are a core and three parts (lanes L8a–c of the Android app plan), read as one. */
@@ -203,9 +203,9 @@ describe("the live widgets' own sources", () => {
     "extraWidgets.tsx": ["homecontrols", "calendar"],
     "PhotoFrame.tsx": ["photos"],
     "widgets/Weather.tsx": ["weather"],
-    // Lane L8c: notifications (their list comes through remote/deviceInbox.ts) and Steam friends.
+    // Lane L8c: notifications and AI approvals (their lists come through remote/deviceInbox.ts) and Steam friends.
     "widgets/Notifications.tsx": ["notifications"],
-    "remote/deviceInbox.ts": ["notifications"],
+    "remote/deviceInbox.ts": ["notifications", "agents"],
     "SteamFriends.tsx": ["friends"],
   };
   const pcOnly: Record<string, readonly string[]> = {
@@ -216,8 +216,10 @@ describe("the live widgets' own sources", () => {
     "PhotoFrame.tsx": ["photos.info" /* date and name: hostRole() !== "panel" returns */],
   };
   const commandsOf = (kind: string) => {
+    // The base, its variants and every right's entry of the kind (a right's entry may add commands, e.g. answering
+    // approvals with "KI-Freigaben").
     const entries = [remoteSupport[kind as keyof typeof remoteSupport], ...Object.entries(remoteVariants).filter(([name]) => name.startsWith(kind + ":")).map(([, entry]) => entry),
-      remoteLaunch[kind as keyof typeof remoteLaunch]].filter((entry) => entry?.support === "live");
+      ...Object.values(remoteGranted).map((table) => table[kind as keyof typeof table])].filter((entry) => entry?.support === "live");
     return entries.flatMap((entry) => (entry as { commands: readonly string[] }).commands);
   };
   it("send only device commands of their kinds, or named PC-only ones", () => {

@@ -85,6 +85,8 @@ export const enHost: Record<string, string> = {
   "Diese Antwort wird vom Agenten nicht unterstützt.": "The agent does not support this answer.",
   "Die Auswahl passt nicht zur Rückfrage.": "The selection does not match the question.",
   "Antwortübertragung fehlgeschlagen. Agent-Sitzung prüfen; keine automatische Zustimmung erfolgt.": "Sending the answer failed. Check the agent session; nothing was approved automatically.",
+  // An answer from a phone or tablet after the PC answered first (RemoteApprovals, lane L8c).
+  "Diese Anfrage ist nicht mehr offen: Sie wurde schon beantwortet oder ist abgelaufen.": "This request is no longer open: it has already been answered or has expired.",
   // Profile, files, dialogs
   "Unbekannte EmberDeck-Aktion.": "Unknown EmberDeck action.",
   // A command field that is missing or of the wrong type (Arg in the host); {field} is the technical field name.

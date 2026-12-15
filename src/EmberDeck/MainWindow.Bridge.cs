@@ -95,6 +95,9 @@ public partial class MainWindow
         { "claude.approvals", async args => await _claude.ConfigureApprovalsAsync(Arg.Bool(args, "enabled")) },
         { "agents.refresh", async _ => await RefreshAgentsAsync() },
         { "request.answer", async args => await AnswerAsync(args) },
+        // "KI-Freigaben" from a phone or tablet: only its command table calls these (MainWindow.RemoteData.cs).
+        { "agents.requests", _ => DeviceRequests() },
+        { "agents.decide", async args => await DeviceDecideAsync(args) },
         { "requests.dismissStale", _ => DismissStale() },
         { "notifications.delete", args => DeleteNotification(args) },
         { "notifications.read", _ => MarkNotifications() },

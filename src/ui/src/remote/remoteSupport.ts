@@ -146,7 +146,9 @@ export const remoteDiscordControl: Partial<Record<WidgetKind, LiveKind>> = {
 /** With the device's own right "KI-Freigaben" (E10; the tier "Bedienen" at least): allowing or denying the requests of
  * Claude Code and Codex. */
 export const remoteAgentApprovals: Partial<Record<WidgetKind, LiveKind>> = {
-  agents: pending(live(["agents"], [], [])),
+  // The status card's data and, one at a time, the open requests with "Ablehnen" / "Zulassen" (lane L8c,
+  // remote/DeviceApprovals.tsx). It replaces the base entry, so it repeats everything of it.
+  agents: live(["agents"], ["demand.set", "agents.requests", "agents.decide"], ["agent"]),
 };
 
 /** Each right's table, in the order a kind's entry is looked up. */

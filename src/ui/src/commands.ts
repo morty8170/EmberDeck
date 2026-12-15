@@ -14,7 +14,7 @@ import type { DemandTopic } from "./featureHooks";
 import type { ReportPreview, ReportRequest, VerboseState } from "./report/types";
 import type { PowerAction } from "./power";
 import type { RemoteDiagnosticsView } from "./remote/diagnostics";
-import type { DeviceNotification } from "./remote/deviceInbox";
+import type { ApprovalChoice, DeviceNotification, DeviceRequest } from "./remote/deviceInbox";
 import type { FpsPermitResult } from "./FpsPermit";
 import type { SensorServiceResult } from "./sensorService";
 import type { LibraryEntry } from "./gameLibrary";
@@ -225,6 +225,10 @@ export type Commands = {
   "claude.approvals": { args: { enabled: boolean }; result: ClaudeHooksResult };
   "agents.refresh": { args: None; result: true };
   "request.answer": { args: RequestAnswer; result: true };
+  /** "KI-Freigaben" on a phone or tablet: the open requests of the card's agent (keys as handles of the session). */
+  "agents.requests": { args: None; result: DeviceRequest[] };
+  /** Allow once or decline one of them by its handle; the host notifies the PC, naming the device. */
+  "agents.decide": { args: { request: string; choice: ApprovalChoice }; result: true };
   "requests.dismissStale": { args: None; result: true };
   "notifications.delete": { args: { id?: string } | undefined; result: true };
   "notifications.read": { args: None; result: true };
