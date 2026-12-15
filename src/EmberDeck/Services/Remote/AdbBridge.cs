@@ -97,7 +97,8 @@ public sealed partial class AdbBridge : IUsbBridge
     private readonly object _gate = new();
     private CancellationTokenSource? _loop;
     private Task? _loopTask;
-    private AdbTool? _tool;
+    // Read without the turn by the app's calls (AndroidApp): the pinned adb of this session, or null while there is none.
+    private volatile AdbTool? _tool;
     // The hashes every start of _tool is checked against: the chosen or downloaded folder's, or (adb found in the SDK, an
     // install place or PATH) the ones it had when this bridge first found it – pinned until the USB mode starts again,
     // across adb errors (after one, only this very adb is used again, and only while its files still match the pin).
@@ -120,8 +121,10 @@ public sealed partial class AdbBridge : IUsbBridge
     /// <param name="port">The server's port: the same on the phone (localhost) and on the PC (127.0.0.1).</param>
     /// <param name="run">Runs one adb call (tests: a fake); default: <see cref="AdbLocator.Start"/> with a time limit.</param>
     /// <param name="now">The clock (tests).</param>
+    /// <param name="app">The EmberDeck app on the devices on the cable (<see cref="App"/>); null: none (no app state, no
+    /// app calls).</param>
     public AdbBridge(AdbLocator locator, AdbChoice? choice, int port, Func<AdbTool, IReadOnlyList<string>, CancellationToken, Task<AdbRun>>? run = null,
-        Func<DateTimeOffset>? now = null)
+        Func<DateTimeOffset>? now = null, AndroidAppSupport? app = null)
     {
         _locator = locator ?? throw new ArgumentNullException(nameof(locator));
         if (!RemoteConfig.ValidPort(port)) throw new ArgumentException("Invalid port.", nameof(port));
@@ -129,9 +132,38 @@ public sealed partial class AdbBridge : IUsbBridge
         _port = port;
         _run = run ?? ProcessRunner(locator, () => _pin);
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        if (app != null) App = new AndroidApp(app.Shipped, AppReady, AppForwarded, AppCallAsync);
     }
 
     public UsbStatus Status => _status;
+
+    /// <summary>The EmberDeck app on the devices on the cable; null when this adb side does not look after it.</summary>
+    public AndroidApp? App { get; }
+
+    /// <summary>The device is listed right now, on the cable, in state "device" (what the last round published).</summary>
+    private bool AppReady(string serial) => OnCable(serial) && _status.Devices.Any(d => d.Serial == serial && d.State == "device");
+
+    /// <summary>Ready, and EmberDeck's own rule stands for it: the app's localhost is EmberDeck's.</summary>
+    private bool AppForwarded(string serial) => AppReady(serial) && _status.Devices.Any(d => d.Serial == serial && d.Reversed);
+
+    /// <summary>One adb call for the app: through the pinned adb of this session like every call (AdbLocator.Start with
+    /// its pin and argument check), but outside the rounds' turn – an installation may wait two minutes for the phone, and
+    /// the rounds go on meanwhile. Null when there is no adb right now or it could not run the call; a
+    /// <see cref="TimeoutException"/> passes (the installation says "timeout"). It never marks adb as failed or changed:
+    /// the next round finds that out by itself.</summary>
+    private async Task<AdbRun?> AppCallAsync(IReadOnlyList<string> args, CancellationToken cancel)
+    {
+        if (_tool is not { } tool) return null;
+        try { return await _run(tool, args, cancel).ConfigureAwait(false); }
+        catch (TimeoutException) { throw; }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is AdbArgumentException or InvalidOperationException or Win32Exception or IOException or InvalidDataException
+            or OperationCanceledException or UnauthorizedAccessException)
+        {
+            Log.Info(Area, "app call: " + ex.GetType().Name);
+            return null;
+        }
+    }
 
     public event Action? Changed;
 
@@ -534,7 +566,7 @@ public sealed partial class AdbBridge : IUsbBridge
     {
         using var process = locator.Start(tool, args, pin()) ?? throw new Win32Exception();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        limit.CancelAfter(CallTimeout);
+        limit.CancelAfter(TimeoutFor(args));
         var output = process.StandardOutput.ReadToEndAsync(limit.Token);
         var error = process.StandardError.ReadToEndAsync(limit.Token);
         try
@@ -551,6 +583,17 @@ public sealed partial class AdbBridge : IUsbBridge
         }
         return new AdbRun(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
     };
+
+    /// <summary>How long one call may take: an installation of the EmberDeck app ("[-s &lt;serial&gt;] install …") waits for
+    /// the phone up to <see cref="AndroidApp.InstallTimeout"/>, every other call <see cref="CallTimeout"/>.</summary>
+    internal static TimeSpan TimeoutFor(IReadOnlyList<string> args)
+    {
+        var first = args.Count >= 2 && args[0] == "-s" ? 2 : 0;
+        return args.Count > first && args[first] == "install" ? AndroidApp.InstallTimeout : CallTimeout;
+    }
+
+    /// <summary>A serial as EmberDeck reads adb's list: never an option, only letters, digits and . _ : -.</summary>
+    internal static bool ValidSerial(string serial) => SerialPattern().IsMatch(serial);
 
     /// <summary>"\z", not "$": "$" also matches before a final line break.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}\z")]
