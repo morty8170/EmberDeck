@@ -9,9 +9,9 @@ import {
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
 import { defaultProfile, loadRepairedProfile, markImportedActions, uid, widgetCatalog } from "../profile";
 import { deviceSettingNames, keepDeviceSettings, shareableProfile } from "../profileShare";
-import { notCoarse, straightenForCoarse } from "../layoutEdit";
+import { pagesForColumns } from "../layoutEdit";
 import { confirmWindowMs, removalStep } from "../twoStep";
-import { modes, type Mode, type Profile } from "../types";
+import { modes, type Mode, type Page, type Profile } from "../types";
 import { BackgroundSources, LookSettings, ThemeSettings } from "../ThemeSettings";
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "../MoreSettings";
 import { searchItems } from "../search";
@@ -547,38 +547,46 @@ export function SettingsDialog({
                       id: uid(),
                       name: t("Seite {v}", { v: p.layouts.standard.length + 1 }),
                       widgets: [],
+                      // A new page has the raster of the others (gridUnit.ts).
+                      ...(p.settings.columns === 24 ? { fine: true as const } : {}),
                     }),
                   )
                 }
               >
                 <Plus size={16} />
                 {t("Seite hinzufügen")}</button>
-              <ChoiceChips label={t("Raster")} value={profile.settings.columns} options={[[12, "12 Spalten · fein"], [6, "6 Spalten · grob"]] as const}
+              <ChoiceChips label={t("Raster")} value={profile.settings.columns} columns={3}
+                options={[[24, t("24 Spalten · sehr fein")], [12, t("12 Spalten · fein")], [6, t("6 Spalten · grob")]] as const}
                 onChange={(columns) => {
-                  // Only the Start pages are shown in the raster. Half cells are named and can be straightened at once.
-                  const odd = notCoarse(profile.layouts.standard);
-                  if (columns === 6 && odd.length) {
-                    const names = [...new Set(odd.map((w) => w.config.title || widgetCatalog[w.kind].name))].join(", ");
-                    toast(t("Für das 6er-Raster müssen Widget-Breiten und X-Positionen gerade sein. Betroffen: {list}.", { list: names }), {
-                      label: t("Automatisch anpassen"),
-                      run: () => {
-                        const pages = profile.layouts.standard.map((page) => straightenForCoarse(page.widgets));
-                        if (pages.some((widgets) => !widgets)) { toast(t("Nicht genug Platz zum Anpassen. Ein Widget verkleinern oder auf eine andere Seite verschieben.")); return; }
-                        const ids = profile.layouts.standard.map((page) => page.id).join();
-                        update((p) => {
-                          // Pages changed since the hint appeared: nothing is straightened (a new attempt checks again).
-                          if (p.layouts.standard.map((page) => page.id).join() !== ids) return;
-                          p.layouts.standard.forEach((page, i) => { page.widgets = pages[i]!; });
-                          keepOwnRasters(p);
-                          p.settings.columns = 6;
-                        });
-                      },
+                  // Only the Start pages are shown in the raster. Into 24 columns every place is doubled; back, the places
+                  // are halved. Widgets on half cells of the new raster are named and can be fitted at once.
+                  const apply = (pages: Page[]) => {
+                    const ids = profile.layouts.standard.map((page) => page.id).join();
+                    update((p) => {
+                      // Pages changed since the hint appeared: nothing is converted (a new attempt checks again).
+                      if (p.layouts.standard.map((page) => page.id).join() !== ids) return;
+                      p.layouts.standard = structuredClone(pages);
+                      // Own device layouts keep the raster they were made in (devices/customLayout.ts).
+                      keepOwnRasters(p);
+                      p.settings.columns = columns;
                     });
-                    return;
-                  }
-                  // Own device layouts keep the raster they were made in (devices/customLayout.ts).
-                  update((p) => { keepOwnRasters(p); p.settings.columns = columns; });
+                  };
+                  const result = pagesForColumns(profile.layouts.standard, columns);
+                  if ("pages" in result) { apply(result.pages); return; }
+                  if ("noRoom" in result) { toast(t("Nicht genug Platz zum Anpassen. Ein Widget verkleinern oder auf eine andere Seite verschieben.")); return; }
+                  const names = [...new Set(result.odd.map((w) => w.config.title || widgetCatalog[w.kind].name))].join(", ");
+                  toast(columns === 6 && profile.settings.columns !== 24
+                    ? t("Für das 6er-Raster müssen Widget-Breiten und X-Positionen gerade sein. Betroffen: {list}.", { list: names })
+                    : t("Im gröberen Raster lägen diese Widgets auf halben Zellen: {list}.", { list: names }), {
+                    label: t("Automatisch anpassen"),
+                    run: () => {
+                      const fitted = pagesForColumns(profile.layouts.standard, columns, true);
+                      if ("pages" in fitted) apply(fitted.pages);
+                      else toast(t("Nicht genug Platz zum Anpassen. Ein Widget verkleinern oder auf eine andere Seite verschieben."));
+                    },
+                  });
                 }} />
+              {profile.settings.columns === 24 && <p className="muted">{t("24 Spalten und 12 Zeilen: Widgets lassen sich halb so breit und halb so hoch setzen, Uhr, Hardware und Netzwerk auch niedriger als bisher. Zurück auf 12 oder 6 Spalten werden die Positionen wieder umgerechnet.")}</p>}
               <ChoiceChips label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"} columns={3}
                 options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
                 onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />

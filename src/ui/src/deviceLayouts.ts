@@ -92,7 +92,7 @@ export function invalidDeviceLayoutFields(layout: DeviceLayout): (keyof DeviceLa
   if (layout.seenPanelWidgets !== undefined && !ids(layout.seenPanelWidgets)) bad.push("seenPanelWidgets");
   if (layout.fontScale !== undefined && !finite(layout.fontScale, minFontScale, maxFontScale)) bad.push("fontScale");
   if (layout.orientation !== undefined && !orientations.includes(layout.orientation)) bad.push("orientation");
-  if (layout.columns !== undefined && layout.columns !== 6 && layout.columns !== 12) bad.push("columns");
+  if (layout.columns !== undefined && layout.columns !== 6 && layout.columns !== 12 && layout.columns !== 24) bad.push("columns");
   if (layout.autoViews !== undefined && typeof layout.autoViews !== "boolean") bad.push("autoViews");
   if (layout.startPage !== undefined && !(Number.isInteger(layout.startPage) && finite(layout.startPage, 0, maxDeviceLayoutPages - 1))) bad.push("startPage");
   const s = layout.standby;

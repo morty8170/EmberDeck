@@ -323,8 +323,14 @@ public static partial class RemoteProjection
         return layouts;
     }
 
-    private static JsonNode? Page(JsonNode page, Ctx ctx) => page is not JsonObject p ? null
-        : new JsonObject { ["id"] = Str(p["id"]), ["name"] = Str(p["name"]), ["widgets"] = Each(p["widgets"], w => Widget(w, ctx)) ?? [] };
+    private static JsonNode? Page(JsonNode page, Ctx ctx)
+    {
+        if (page is not JsonObject p) return null;
+        var kept = new JsonObject { ["id"] = Str(p["id"]), ["name"] = Str(p["name"]), ["widgets"] = Each(p["widgets"], w => Widget(w, ctx)) ?? [] };
+        // The fine raster (24 × 12, 0.30.0): without the mark a device would read the places as 12 × 6.
+        if (p["fine"] is JsonValue fine && fine.TryGetValue<bool>(out var isFine) && isFine) kept["fine"] = true;
+        return kept;
+    }
 
     private static JsonNode? Widget(JsonNode widget, Ctx ctx)
     {

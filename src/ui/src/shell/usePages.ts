@@ -40,7 +40,8 @@ export function usePages(profile: Profile, mode: Mode, given?: LayoutTarget) {
   };
   const addPage = () => {
     if (pages.length >= 12) return;
-    target.write((all) => [...all, { id: uid(), name: t("Seite {v}", { v: all.length + 1 }), widgets: [] }]);
+    // A new page has the raster of the others (fine pages: gridUnit.ts).
+    target.write((all) => [...all, { id: uid(), name: t("Seite {v}", { v: all.length + 1 }), widgets: [], ...(all.some((p) => p.fine) ? { fine: true as const } : {}) }]);
     setPageSwipe("next"); setPageIndex(pages.length);
   };
   const removePage = () => {

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { FilePlus2, Plus, Trash2 } from "lucide-react";
 import { useDeckActions, useProfile } from "../DeckContext";
-import { freePosition, newWidget, uid, widgetCatalog } from "../profile";
-import { addToPage, fitsOnPage, largestFree, rasterSize, rasterStep } from "../layoutEdit";
+import { freePosition, minSize, newWidget, uid, widgetCatalog } from "../profile";
+import { addToPage, fitsOnPage, largestFree, rasterSize, rasterStep, rasterUnit } from "../layoutEdit";
 import { changePage, type LayoutTarget } from "../layoutTarget";
 import type { Mode, Page, Profile, Widget, WidgetKind } from "../types";
 import { WidgetIcon } from "../widgets";
@@ -39,18 +39,21 @@ export function WidgetLibrary({
   const pageCount = target.pages.length;
   const canAddPage = pageCount < 12;
   /** A new page right after this one (named by its number when it is written). */
+  // The raster of this target's pages (fine pages: 24 × 12, gridUnit.ts); new widgets and pages get it too.
+  const unit = rasterUnit(raster);
   const insertPage = (at: number, widgets: Widget[]) => target.write((pages) => {
     const next: Page[] = [...pages];
-    next.splice(at, 0, { id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets });
+    next.splice(at, 0, { id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets, ...(unit.fine ? { fine: true as const } : {}) });
     return next;
   });
   /** Full page: the widget goes onto a new page right after this one, which is then shown. */
   const addOnNewPage = (kind: WidgetKind, config?: Widget["config"]) => {
     if (!canAddPage) { toast(t("Höchstens 12 Seiten. Ein Widget verkleinern oder entfernen.")); return; }
-    const widget = newWidget(kind);
+    const widget = newWidget(kind, 0, 0, unit);
     if (config) widget.config = structuredClone(config);
     const spec = widgetCatalog[kind];
-    Object.assign(widget, freePosition([], widget.w, widget.h, spec.minW, spec.minH, step) ?? { x: 0, y: 0 });
+    const min = minSize(kind, unit);
+    Object.assign(widget, freePosition([], widget.w, widget.h, min.w, min.h, step, unit) ?? { x: 0, y: 0 });
     const at = target.pages.findIndex((p) => p.id === pageId) + 1;
     insertPage(at, [widget]);
     onPage?.(at);
@@ -79,7 +82,7 @@ export function WidgetLibrary({
   };
   const add = (kind: WidgetKind, config?: Widget["config"]) => {
     const page = target.pages.find((p) => p.id === pageId)!;
-    const widget = newWidget(kind);
+    const widget = newWidget(kind, 0, 0, unit);
     if (config) widget.config = structuredClone(config);
     // In portrait a widget that would be hidden there goes onto a new page as well, so it is seen right away.
     const widgets = addToPage(page.widgets, widget, raster, step);
@@ -92,7 +95,7 @@ export function WidgetLibrary({
   const current = target.pages.find((p) => p.id === pageId)!;
   // In cells of the raster shown (coarse: two profile columns are one; portrait: the computed portrait places).
   const largest = largestFree(current.widgets, raster);
-  const fits = (kind: WidgetKind) => fitsOnPage(current.widgets, newWidget(kind), raster, step);
+  const fits = (kind: WidgetKind) => fitsOnPage(current.widgets, newWidget(kind, 0, 0, unit), raster, step);
   const [query, setQuery] = useState("");
   // The search takes the focus only when the library was opened with the mouse or the keyboard, not by touch. After the
   // Dialog's own focus (an autoFocus attribute lost against it), like the Cancel button of ConfirmActions.

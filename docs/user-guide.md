@@ -45,14 +45,24 @@ whether Standby shows seconds.
 
 ## Pages and widgets
 
-The Home view is a grid of 12 × 6 cells (a coarser 6-column grid is available for very small panels under
-**Settings → Pages & profiles → Grid**; widgets on half cells are named there and **Adjust automatically** straightens
-them, and a template with half cells switches back to 12 columns). Every widget is its own instance with its own
-settings, so you can have two hardware widgets showing different sensors.
+The Home view is a grid of 12 × 6 cells. **Settings → Pages & profiles → Grid** (**Raster**) offers two more:
+
+- **24 columns · extra fine** (**24 Spalten · sehr fein**): 24 × 12 cells, each half as wide and half as high. Widgets
+  can be placed and sized in half steps, and the clock, hardware, network, volume, mute mic and do not disturb cards
+  can be lower than before (three of the small rows instead of four). Switching converts your Start pages exactly: they
+  look the same as before until you change them.
+- **6 columns · coarse** (**6 Spalten · grob**) for very small panels.
+
+Going back from 24 columns halves the places again. Widgets that would land on half cells of the coarser grid are
+named, and **Adjust automatically** (**Automatisch anpassen**) fits them; the same happens for widgets on half cells of
+the 6-column grid, and a template with half cells switches back to 12 columns. Updating EmberDeck never changes the
+grid of existing pages. Every widget is its own instance with its own settings, so you can have two hardware widgets
+showing different sensors.
 
 ### Portrait screens
 
-On a screen that is taller than wide, the Home pages use their own grid of 6 × 12 cells. EmberDeck arranges it from
+On a screen that is taller than wide, the Home pages use their own grid of 6 × 12 cells (12 × 24 in the 24-column
+grid). EmberDeck arranges it from
 the landscape layout: top row first, each widget at half or full width. **Customise layout** in portrait moves and
 resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. A dense page
 with many small tiles is arranged at their smallest widths so that every widget that fits is shown. If a widget still

@@ -78,8 +78,9 @@ function templateLayout(profile: Profile, template: DashboardPreset, caps: Set<C
   const layout: DeviceLayout = { ...newDeviceLayout(device?.form ?? "phone", device?.name.trim().slice(0, 60) || template.name), mode: "custom", pages,
     // The PC's widgets of now are known; only widgets added later are offered as "Neu vom PC" (devices/customLayout.ts).
     seenPanelWidgets: profile.layouts.standard.flatMap((page) => page.widgets.map((w) => w.id)),
-    // Templates use half cells of the coarse raster: they get the fine one, as on the PC (applyPreset).
-    ...(notCoarse(pages).length ? { columns: 12 as const } : {}), ...(preview ? { id: previewLayoutId } : {}) };
+    // Templates use half cells of the coarse raster: they get the fine one, as on the PC (applyPreset). Their pages are
+    // made in 12 × 6, so with the PC in 24 columns they keep 12 of their own (gridUnit.ts).
+    ...(notCoarse(pages).length || profile.settings.columns === 24 ? { columns: 12 as const } : {}), ...(preview ? { id: previewLayoutId } : {}) };
   return { profile: { ...profile, deviceLayouts: [...layouts.slice(0, maxDeviceLayouts - 1), layout] }, layoutId: layout.id };
 }
 

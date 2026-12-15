@@ -32,6 +32,7 @@ import {validGameSettings} from "./gameLibrary";
 import {compareVersions} from "./onboarding/newsTour";
 import {newId} from "./ids";
 import {visualizerStyles} from "./bars";
+import {coarseUnit, unitOf, toFinePage, type GridUnit} from "./gridUnit";
 
 export const widgetCatalog: Record<
   WidgetKind,
@@ -172,12 +173,24 @@ export const widgetCatalog: Record<
 };
 for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description", "needs"]);
 export const uid = () => newId();
-export function newWidget(kind: WidgetKind, x = 0, y = 0): Widget {
+/**
+ * Smallest size of a widget kind in the unit of its page. A fine page allows the heights in `fineMinH` (measured: the
+ * card still shows its values on a 1920 × 480 bar), every other size is the coarse one doubled, the same size on screen.
+ */
+export function minSize(kind: WidgetKind, unit: GridUnit = coarseUnit): { w: number; h: number } {
+  const spec = widgetCatalog[kind];
+  if (!unit.fine) return { w: spec.minW, h: spec.minH };
+  return { w: spec.minW * 2, h: fineMinH[kind] ?? spec.minH * 2 };
+}
+/** Heights of the fine raster (24 × 12) below twice the coarse minimum: the cards the community asked to make lower
+ * (clock, hardware, network) and the single tiles, all checked at their smallest size on 1920 × 480 and 1280 × 720. */
+export const fineMinH: Partial<Record<WidgetKind, number>> = { clock: 3, sensors: 3, network: 3, volume: 3, micmute: 3, dnd: 3 };
+export function newWidget(kind: WidgetKind, x = 0, y = 0, unit: GridUnit = coarseUnit): Widget {
   const spec = widgetCatalog[kind];
   // A new GitHub widget starts with EmberDeck's own repository (public, works without an account; known from the host,
   // appRepository.ts); any other is a tap away.
   const repository = appRepository();
-  return { id: uid(), kind, x, y, w: spec.w, h: spec.h, config: kind === "custom" ? { custom: sampleCustom() } : kind === "github" && repository ? { githubRepos: [repository] } : {} };
+  return { id: uid(), kind, x, y, w: spec.w * unit.factor, h: spec.h * unit.factor, config: kind === "custom" ? { custom: sampleCustom() } : kind === "github" && repository ? { githubRepos: [repository] } : {} };
 }
 type Slot = [WidgetKind, number, number, number, number, Widget["config"]?];
 const presets: Record<Mode, Slot[]> = {
@@ -290,13 +303,15 @@ export function withMinimumSizes(value: unknown): unknown {
     ...modes.map((mode) => Array.isArray(p?.layouts?.[mode]) ? p.layouts[mode] : []),
     ...(Array.isArray(p?.deviceLayouts) ? p.deviceLayouts.filter((l) => l && typeof l === "object" && Array.isArray(l.pages)).map((l) => l.pages!) : []),
   ];
-  const affected = (p: Profile) => lists(p).some((pages) => pages.some((page) => Array.isArray(page?.widgets) && page.widgets.some(small)));
+  // Only coarse pages: the minimum sizes raised so far are coarse sizes, and fine pages (0.30.0) were made with them.
+  const coarse = (page: Page) => !page?.fine && Array.isArray(page?.widgets);
+  const affected = (p: Profile) => lists(p).some((pages) => pages.some((page) => coarse(page) && page.widgets.some(small)));
   if (!value || typeof value !== "object" || !affected(value as Profile)) return value;
   const p = structuredClone(value) as Profile;
   const step = p.settings?.columns === 6 ? 2 : 1;
   for (const pages of lists(p)) {
     for (const page of [...pages]) {
-      if (!Array.isArray(page?.widgets)) continue;
+      if (!coarse(page)) continue;
       for (const w of page.widgets.filter(small)) {
         const spec = widgetCatalog[w.kind];
         const size = { w: Math.max(w.w, spec.minW), h: Math.max(w.h, spec.minH) };
@@ -476,7 +491,7 @@ const settingRules: SettingRule[] = [
   ["modeDelay", (s) => finite(s.modeDelay, 1, 60)],
   ["standbyAfter", (s) => finite(s.standbyAfter, 60, 86400)],
   ["popupSeconds", (s) => finite(s.popupSeconds, 3, 60)],
-  ["columns", (s) => [6, 12].includes(s.columns)],
+  ["columns", (s) => [6, 12, 24].includes(s.columns)],
   ["orientation", (s) => s.orientation === undefined || ["auto", "landscape", "portrait"].includes(s.orientation)],
   ["colors", (s) => validColors(s.colors)],
   ["savedAccents", (s) => s.savedAccents === undefined || (Array.isArray(s.savedAccents) && s.savedAccents.length <= 12 && s.savedAccents.every(validColor)),
@@ -547,20 +562,23 @@ const booleanSettings = ["reducedTransparency", "reducedMotion", "fullscreen", "
 const validWeather = (w: Settings["weather"]) => !!w && typeof w === "object" && typeof w.enabled === "boolean" && typeof w.name === "string"
   && finite(w.latitude, -90, 90) && finite(w.longitude, -180, 180) && ["celsius", "fahrenheit"].includes(w.unit);
 
-function invalidPlace(w: Widget, ids: Set<string>) {
+function invalidPlace(w: Widget, ids: Set<string>, unit: GridUnit) {
   const spec = widgetCatalog[w.kind];
-  return !spec || typeof w.id !== "string" || ids.has(w.id) || !w.config || typeof w.config !== "object" ||
-    !finite(w.x, 0, 11) || !finite(w.y, 0, 5) || !finite(w.w, spec.minW, 12) || !finite(w.h, spec.minH, 6) ||
-    ![w.x, w.y, w.w, w.h].every(Number.isInteger) || w.x + w.w > 12 || w.y + w.h > 6;
+  if (!spec) return true;
+  const min = minSize(w.kind, unit);
+  return typeof w.id !== "string" || ids.has(w.id) || !w.config || typeof w.config !== "object" ||
+    !finite(w.x, 0, unit.cols - 1) || !finite(w.y, 0, unit.rows - 1) || !finite(w.w, min.w, unit.cols) || !finite(w.h, min.h, unit.rows) ||
+    ![w.x, w.y, w.w, w.h].every(Number.isInteger) || w.x + w.w > unit.cols || w.y + w.h > unit.rows;
 }
 /** Pulls a widget with numeric but impossible geometry (past the edge, below its smallest size, half cells) back
- * into the 12 × 6 raster; true when something changed. Only for loading – editing never saves such a widget. */
-function clampPlace(w: Widget): boolean {
+ * into its page's raster (12 × 6, fine 24 × 12); true when something changed. Only for loading – editing never saves such a widget. */
+function clampPlace(w: Widget, unit: GridUnit): boolean {
   const spec = widgetCatalog[w.kind];
   if (!spec || ![w.x, w.y, w.w, w.h].every((n) => typeof n === "number" && Number.isFinite(n))) return false;
-  const width = Math.min(12, Math.max(spec.minW, Math.round(w.w)));
-  const height = Math.min(6, Math.max(spec.minH, Math.round(w.h)));
-  const next = { x: Math.min(12 - width, Math.max(0, Math.round(w.x))), y: Math.min(6 - height, Math.max(0, Math.round(w.y))), w: width, h: height };
+  const min = minSize(w.kind, unit);
+  const width = Math.min(unit.cols, Math.max(min.w, Math.round(w.w)));
+  const height = Math.min(unit.rows, Math.max(min.h, Math.round(w.h)));
+  const next = { x: Math.min(unit.cols - width, Math.max(0, Math.round(w.x))), y: Math.min(unit.rows - height, Math.max(0, Math.round(w.y))), w: width, h: height };
   if (next.x === w.x && next.y === w.y && next.w === w.w && next.h === w.h) return false;
   Object.assign(w, next);
   return true;
@@ -681,6 +699,10 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
         fix(msg("Ungültige Seite."), "page", () => { page.name = typeof page.name === "string" ? page.name.slice(0, 80) : t("Seite {v}", { v: pi + 1 }); });
       if (!Array.isArray(page.widgets)) fix(msg("Ungültige Seite."), "page", () => { page.widgets = []; });
       else if (page.widgets.length > 36) fix(msg("Ungültige Seite."), "page", () => { page.widgets = page.widgets.slice(0, 36); });
+      // The fine raster is marked with `true` only; anything else reads as the coarse raster (its places are then checked
+      // and pulled back like any other).
+      if (page.fine !== undefined && page.fine !== true) fix(msg("Ungültige Seite."), "page", () => { delete page.fine; });
+      const unit = unitOf(page);
       ids.add(page.id);
       for (let wi = 0; wi < page.widgets.length; wi++) {
         const w = page.widgets[wi];
@@ -691,11 +713,11 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
         // A widget kind this version does not know (a profile from a newer version) has its own message.
         if (!broken(w) && !Object.hasOwn(widgetCatalog, w.kind)) { fix(msg("Unbekannter Widget-Typ."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
         // Loading: a widget past the edge or below its smallest size is pulled back into the raster instead of lost.
-        if (repairs && !broken(w) && clampPlace(w)) repairs.push(`widget:${kind}`);
-        if (broken(w) || invalidPlace(w, ids)) { fix(msg("Ungültige Widget-Position oder -Größe."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
+        if (repairs && !broken(w) && clampPlace(w, unit)) repairs.push(`widget:${kind}`);
+        if (broken(w) || invalidPlace(w, ids, unit)) { fix(msg("Ungültige Widget-Position oder -Größe."), `widget:${kind}`, () => { page.widgets.splice(wi--, 1); }); continue; }
         ids.add(w.id);
         // A broken portrait place is only a hint: the page is then arranged automatically again.
-        if (w.portrait !== undefined && !validPlacement(w.portrait, w)) delete w.portrait;
+        if (w.portrait !== undefined && !validPlacement(w.portrait, w, unit)) delete w.portrait;
         // An unknown card style (e.g. from a newer version) only falls back to the page's style; the widget stays.
         if (repairs && typeof w.config.cardStyle === "string" && !cardStyles.includes(w.config.cardStyle)) { delete w.config.cardStyle; repairs.push(`widget:${kind}`); }
         const field = invalidConfig(w);
@@ -709,12 +731,12 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
               // the view already has 12 pages.
               const [moved] = page.widgets.splice(j--, 1);
               delete moved.portrait;
-              const spec = widgetCatalog[moved.kind];
-              const pos = freePosition(page.widgets, moved.w, moved.h, spec.minW, spec.minH, p.settings.columns === 6 ? 2 : 1);
+              const min = minSize(moved.kind, unit);
+              const pos = freePosition(page.widgets, moved.w, moved.h, min.w, min.h, !unit.fine && p.settings.columns === 6 ? 2 : 1, unit);
               if (pos) page.widgets.push({ ...moved, ...pos });
               else if (pages.length < 12) {
                 ids.delete(moved.id);
-                pages.push({ id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets: [{ ...moved, x: 0, y: 0 }] });
+                pages.push({ id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets: [{ ...moved, x: 0, y: 0 }], ...(unit.fine ? { fine: true as const } : {}) });
               }
             });
     }
@@ -805,6 +827,11 @@ function checkProfile(value: unknown, repairs: Repairs | null): Profile {
   }
   // The coarse raster cannot show half cells. A Start layout with odd positions or widths (a preset, an import, a
   // profile slot) switches to the fine raster instead of ending in a crooked page that cannot be edited.
+  // The fine raster and fine Start pages go together. A fine page in a coarse setting (an import, a profile slot, a
+  // template) makes the raster fine; in the fine raster a coarse page becomes fine. Both directions only double values,
+  // so nothing moves on screen, and no question is asked.
+  if (s.columns !== 24 && p.layouts.standard.some((page) => page.fine)) s.columns = 24;
+  if (s.columns === 24) p.layouts.standard = p.layouts.standard.map((page) => page.fine ? page : toFinePage(page));
   if (s.columns === 6 && p.layouts.standard.some((page) => page.widgets.some((w) => w.x % 2 || w.w % 2))) {
     s.columns = 12;
     repairs?.push("setting:columns");
@@ -864,7 +891,7 @@ export function overlaps(
  * First free slot for a widget. Tries the preferred size first; if that does not fit,
  * falls back to smaller sizes down to the minimum (largest area first), so free space
  * that is smaller than the default size is still usable. `step` is 2 in the 6-column
- * raster, where positions and widths must be even.
+ * raster, where positions and widths must be even. `unit` is the raster of the page (12 × 6, fine 24 × 12).
  */
 export function freePosition(
   widgets: Widget[],
@@ -873,19 +900,21 @@ export function freePosition(
   minW = w,
   minH = h,
   step: 1 | 2 = 1,
+  unit: GridUnit = coarseUnit,
 ): { x: number; y: number; w: number; h: number } | null {
+  const { cols, rows } = unit;
   const snap = (value: number) => Math.ceil(value / step) * step;
   const sizes: { w: number; h: number }[] = [];
-  for (let width = Math.min(12, snap(w)); width >= snap(minW); width -= step)
-    for (let height = Math.min(6, h); height >= minH; height--)
+  for (let width = Math.min(cols, snap(w)); width >= snap(minW); width -= step)
+    for (let height = Math.min(rows, h); height >= minH; height--)
       sizes.push({ w: width, h: height });
-  const preferred = { w: Math.min(12, snap(w)), h: Math.min(6, h) };
+  const preferred = { w: Math.min(cols, snap(w)), h: Math.min(rows, h) };
   sizes.sort((a, b) =>
     Number(b.w === preferred.w && b.h === preferred.h) - Number(a.w === preferred.w && a.h === preferred.h)
     || b.w * b.h - a.w * a.h || b.h - a.h);
   for (const size of sizes)
-    for (let y = 0; y + size.h <= 6; y++)
-      for (let x = 0; x + size.w <= 12; x += step)
+    for (let y = 0; y + size.h <= rows; y++)
+      for (let x = 0; x + size.w <= cols; x += step)
         if (!widgets.some((other) => overlaps({ x, y, ...size }, other)))
           return { x, y, ...size };
   return null;

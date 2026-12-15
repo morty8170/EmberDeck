@@ -765,6 +765,9 @@
 /* Hardware card: many chosen sensors scroll inside the card instead of losing the first rows above the title; the
    sensors' own failure stands above the rows instead of the source line (across all columns of the three-tile layout). */
 .app .widget .sensor-list:not(.default-sensors) { justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; }
+/* The same for CPU, GPU and RAM as a list (values or bars) on a card lower than the three rows (the 24-column raster's
+   lowest cards, 0.30.0): a card where they fit looks as before. */
+.app .widget .sensor-list.default-sensors:not(.graphs) { justify-content: safe center; overflow-y: auto; overscroll-behavior: contain; }
 .sensor-list .sensor-error { grid-column: 1 / -1; flex-shrink: 0; color: #f0b45c; }
 /* Home switches: "+N" takes the last place when not all chosen switches fit; the dialog lists all of them. */
 .home-control.home-more { border-style: dashed; color: var(--accent); background: #ffffff08; }

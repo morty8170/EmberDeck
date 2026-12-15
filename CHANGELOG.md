@@ -8,6 +8,13 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Added
 
+- **Finer grid: 24 columns** (*24 Spalten · sehr fein*) under **Settings → Pages & profiles → Grid**: 24 × 12 cells
+  (12 × 24 in portrait), each half as wide and half as high, so widgets can be placed and sized in half steps. The clock,
+  hardware, network, volume, mute mic and do not disturb cards can be lower than before. Switching converts the Start
+  pages exactly, so they look the same until you change them; going back halves the places again and offers to fit
+  widgets that would sit on half cells. **The update itself changes no existing dashboard**: pages stay in 12 × 6 until
+  you choose 24 columns. Phone and tablet layouts made from such pages keep the finer grid.
+
 - **Min/max temperature in the hardware widget:** **Show min/max temperature** (*Min/Max-Temperatur zeigen*, off by
   default) shows the lowest and highest value of each temperature since EmberDeck started, for example “↓ 38 · ↑ 81”,
   under the CPU and GPU temperature and under temperatures you picked yourself. **Reset min/max** (*Min/Max
@@ -19,6 +26,10 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ### Fixed
 
+- **Hardware widget on low cards:** CPU, GPU and RAM as a list (values or bars) lost their first row on a card too low
+  for all three; they now scroll inside the card like sensors you picked. As tiles, the graph no longer pushes the
+  temperature out of cards up to 150 pixels high.
+- **Grid setting in English:** the choices under **Grid** were shown in German.
 - **Discord widget stuck on “Discord refuses the saved access”** (*Discord lehnt den gespeicherten Zugang ab*): when
   Discord stopped accepting the access token EmberDeck had kept (optional Discord integration with your own
   application), every retry sent that same token again, so the message stayed until EmberDeck was restarted. EmberDeck

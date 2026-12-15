@@ -233,12 +233,12 @@ export type Orientation = "auto" | "landscape" | "portrait";
 export interface Widget {
   id: string;
   kind: WidgetKind;
-  /** Landscape place in the 12 × 6 raster. */
+  /** Landscape place in the page's raster: 12 × 6, or 24 × 12 on a fine page (gridUnit.ts). */
   x: number;
   y: number;
   w: number;
   h: number;
-  /** Own place in the portrait raster (6 × 12), once the page was arranged in portrait; see portrait.ts. */
+  /** Own place in the portrait raster (6 × 12, fine page 12 × 24), once the page was arranged in portrait; see portrait.ts. */
   portrait?: { x: number; y: number; w: number; h: number };
   config: WidgetConfig;
 }
@@ -246,6 +246,8 @@ export interface Page {
   id: string;
   name: string;
   widgets: Widget[];
+  /** The widgets' places are in the fine raster (24 × 12, portrait 12 × 24); missing = 12 × 6 as always (gridUnit.ts). */
+  fine?: true;
 }
 export interface Shortcut {
   id: string;
@@ -278,7 +280,8 @@ export interface DeviceLayout {
   /** 0.7–1.4; default phone 0.9, tablet 1.0. */
   fontScale?: number;
   orientation?: Orientation;
-  columns?: 6 | 12;
+  /** Raster of its own pages: 6 or 12 columns (coarse pages) or 24 (fine pages, gridUnit.ts). */
+  columns?: import("./gridUnit").Columns;
   /** Automatic views (modes) on this device; default true. */
   autoViews?: boolean;
   startPage?: number;
@@ -344,7 +347,9 @@ export interface Profile {
     sound: boolean;
     popupSeconds: number;
     notificationSources: string[];
-    columns: 6 | 12;
+    /** Raster of the Start pages: 12 columns (default), 6 (coarse, two columns as one) or 24 (fine: 24 × 12, every Start
+     * page marked fine, see gridUnit.ts). */
+    columns: import("./gridUnit").Columns;
     /** Raster of Home pages: by window shape (default), or always landscape (12 × 6) / portrait (6 × 12). */
     orientation?: Orientation;
     /** Evening profile: darker background between two hours (wraps past midnight). */

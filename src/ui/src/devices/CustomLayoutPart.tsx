@@ -14,7 +14,7 @@ import { locale, t } from "../i18n";
 import { setupBackup } from "../shell/tourRuns";
 import type { DeviceLayout, Widget } from "../types";
 import { WidgetIcon } from "../widgets";
-import { addPanelWidget, copyPages, customizedPages, makeCustom, newPanelWidgets, standardWidgetIds, withSeen } from "./customLayout";
+import { addPanelWidget, copyPages, customizedPages, makeCustom, newPanelWidgets, panelUnit, standardWidgetIds, withSeen } from "./customLayout";
 import type { DeviceEdit } from "./deviceLayoutEdit";
 import { widgetName } from "./HiddenWidgets";
 import type { DeviceEditor } from "./useDeviceLayoutEditor";
@@ -109,10 +109,11 @@ export function CustomLayoutPart({ device, layout, edit, editor }: {
   const addNew = (widget: Widget) => {
     if (!layout || !custom) return;
     const prefer = editor.editing ? editor.page : 0;
-    const placed = addPanelWidget(resolveDeviceLayout(profile, layout), widget, editor.raster, prefer);
+    const from = panelUnit(profile);
+    const placed = addPanelWidget(resolveDeviceLayout(profile, layout), widget, editor.raster, prefer, from);
     if (!placed) { toast(t("Kein Platz: Alle {n} Seiten sind voll.", { n: maxDeviceLayoutPages })); return; }
     edit.editLayout(layout.id, (l) => {
-      const again = l.mode === "custom" ? addPanelWidget(l.pages ?? [], widget, editor.raster, prefer) : null;
+      const again = l.mode === "custom" ? addPanelWidget(l.pages ?? [], widget, editor.raster, prefer, from) : null;
       if (!again) return;
       l.pages = again.pages;
       l.seenPanelWidgets = withSeen(profile, l.seenPanelWidgets, [widget.id]);

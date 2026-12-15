@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { GridStack, type GridStackNode } from "gridstack";
 import { GripHorizontal, Settings2 } from "lucide-react";
 import "gridstack/dist/gridstack.min.css";
-import { widgetCatalog } from "./profile";
+import { minSize, widgetCatalog } from "./profile";
 import type { Orientation, Page, Widget } from "./types";
-import { PORTRAIT_COLUMNS, PORTRAIT_ROWS, portraitLayout, resolveOrientation, type Placement } from "./portrait";
+import { portraitLayout, resolveOrientation, type Placement } from "./portrait";
 import { pushNeighbours, roomToTheRight, type PushEngine } from "./gridPush";
-import { invalidNodes } from "./layoutEdit";
+import { invalidNodes, rasterSize } from "./layoutEdit";
+import { unitOf, type Columns } from "./gridUnit";
 import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
 import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
@@ -41,7 +42,8 @@ export function WidgetGrid({
   page: Page;
   editing: boolean;
   gap: number;
-  columns: 6 | 12;
+  /** Raster setting; a fine page is always shown in 24 × 12, a coarse page in 6 or 12 columns (gridUnit.ts). */
+  columns: Columns;
   /** Portrait: own 6 × 12 raster with the widgets' portrait places (portrait.ts). */
   orientation?: "landscape" | "portrait";
   onLayout: (widgets: Widget[]) => void;
@@ -57,10 +59,10 @@ export function WidgetGrid({
   pageRef.current = page;
   const syncing = useRef(false);
   const portrait = orientation === "portrait";
-  const cols = portrait ? PORTRAIT_COLUMNS : columns;
-  const rows = portrait ? PORTRAIT_ROWS : 6;
-  const scale = portrait ? 1 : 12 / columns;
-  const places = useMemo(() => portrait ? portraitLayout(page.widgets) : null, [portrait, page.widgets]);
+  const unit = unitOf(page);
+  const shownColumns: Columns = unit.fine ? 24 : columns === 24 ? 12 : columns;
+  const { cols, rows, scale } = rasterSize({ portrait, columns: shownColumns });
+  const places = useMemo(() => portrait ? portraitLayout(page.widgets, unit) : null, [portrait, page.widgets, unit]);
   /** Place of a widget in the raster shown (raster units), or null when it does not fit in portrait. */
   const geometry = (widget: Widget): Placement | null => places
     ? places.get(widget.id) ?? null
@@ -105,7 +107,7 @@ export function WidgetGrid({
       // GridStack can push other widgets past the edge while one is dragged. Such a layout is never saved: the grid
       // goes back to the last valid one and the widgets concerned are marked red with a reason (instead of only the
       // profile check's "invalid widget position or size").
-      const bad = invalidNodes(pageRef.current.widgets, positions, cols, rows, scale);
+      const bad = invalidNodes(pageRef.current.widgets, positions, cols, rows, scale, unit);
       if (bad.length) {
         setInvalid(bad);
         window.setTimeout(() => setInvalid([]), 2200);
@@ -204,7 +206,7 @@ export function WidgetGrid({
     };
     // Widget identities and raster changes require fresh drag/resize bindings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page.id, structure, columns, gap, portrait]);
+  }, [page.id, structure, shownColumns, gap, portrait]);
   useLayoutEffect(() => {
     grid.current?.enableMove(editing);
     grid.current?.enableResize(editing);
@@ -285,6 +287,7 @@ export function WidgetGrid({
       className={`grid-stack ${editing ? "editing" : ""} ${portrait ? "portrait" : ""}`}
       data-testid="widget-grid"
       data-orientation={orientation}
+      data-raster={`${cols}x${rows}`}
       onPointerDown={(event) => {
         cancelHold();
         if (editing) return;
@@ -321,6 +324,7 @@ export function WidgetGrid({
       </div>}
       {shown.map((widget) => {
         const spec = widgetCatalog[widget.kind];
+        const min = minSize(widget.kind, unit);
         const place = geometry(widget)!;
         const label = labelOf(widget);
         return (
@@ -332,8 +336,8 @@ export function WidgetGrid({
             gs-y={place.y}
             gs-w={place.w}
             gs-h={place.h}
-            gs-min-w={Math.min(cols, Math.ceil(spec.minW / scale))}
-            gs-min-h={spec.minH}
+            gs-min-w={Math.min(cols, Math.ceil(min.w / scale))}
+            gs-min-h={Math.min(rows, min.h)}
             gs-max-w={cols}
             gs-max-h={rows}
             data-widget-kind={widget.kind}

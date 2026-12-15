@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Blocks, Check, ChevronRight, Copy, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { controlTiles, type CardStyle, type ControlTile, type Mode, type Widget } from "../types";
 import { useDeckActions, useProfile, useSnapshotOf } from "../DeckContext";
-import { freePosition, uid, widgetCatalog } from "../profile";
+import { freePosition, minSize, uid, widgetCatalog } from "../profile";
+import { unitOf } from "../gridUnit";
 import { cellsOf, hasOwnContent, minCells, placeWidget, rasterSize, rasterStep } from "../layoutEdit";
 import { changePage, type LayoutTarget } from "../layoutTarget";
 import type { Placement } from "../portrait";
@@ -116,7 +117,8 @@ export function WidgetSettings({
   const duplicate = () => {
     writer.current?.flush();
     const page = target.pages.find((p) => p.id === pageId)!;
-    const position = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, step);
+    const min = minSize(widget.kind, unitOf(page));
+    const position = freePosition(page.widgets, widget.w, widget.h, min.w, min.h, step, unitOf(page));
     if (!position) {
       toast(t("Keine freie Fläche für eine Kopie."));
       return;
@@ -131,7 +133,9 @@ export function WidgetSettings({
     const index = target.pages.findIndex((p) => p.id === targetPage);
     const page = target.pages[index];
     if (!page) return;
-    const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, step);
+    // The pages of one target share their raster (gridUnit.ts), so the size carries over as it is.
+    const min = minSize(widget.kind, unitOf(page));
+    const pos = freePosition(page.widgets, widget.w, widget.h, min.w, min.h, step, unitOf(page));
     if (!pos) {
       toast(t("Zielseite hat keinen freien Platz."));
       return;

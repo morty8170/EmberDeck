@@ -53,6 +53,12 @@
   .app .widget .default-sensors.graphs .sensor-row { justify-content: flex-start; }
   .app .widget .default-sensors.graphs .sensor-row > svg, .app .widget .default-sensors.graphs .sparkline-placeholder { flex: 1 1 0; min-height: 0; }
 }
+/* Up to 150 px (also three rows of the 24-column raster on a 1280 × 720 panel, 0.30.0) the fixed 42 px graph pushed the
+   temperature out of the CPU/GPU cards: the graph takes what is left there as well. */
+@container deck-widget (max-height: 150px) {
+  .app .widget .default-sensors.graphs .sensor-row { justify-content: flex-start; }
+  .app .widget .default-sensors.graphs .sensor-row > svg, .app .widget .default-sensors.graphs .sparkline-placeholder { flex: 1 1 0; min-height: 0; }
+}
 @container deck-widget (max-height: 270px) {
   .app .discord-panel.compact:has(> .discord-room) { grid-template-rows: auto minmax(44px, 1fr) auto; gap: 8px; }
   .app .widget .discord-avatar { width: 40px; height: 40px; border-radius: 13px; }

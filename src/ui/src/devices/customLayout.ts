@@ -2,9 +2,10 @@
 // PC are offered as "Neu vom PC", adding such a widget as a copy, and the strict check of what the preview frame sends
 // while a layout is edited there. Everything works on copies with new ids: page and widget ids are unique across the
 // whole profile, and the panel's pages (layouts.standard and every other view) are never changed from here.
-import { notCoarse, addToPage, type Raster } from "../layoutEdit";
-import { overlaps, uid, validateProfile } from "../profile";
+import { notCoarse, addToPage, rasterUnit, type Raster } from "../layoutEdit";
+import { minSize, overlaps, uid, validateProfile } from "../profile";
 import { validPlacement } from "../portrait";
+import { coarseUnit, fineUnit, unitOf, type Columns, type GridUnit } from "../gridUnit";
 import { maxDeviceLayoutPages, resolveDeviceLayout } from "../deviceLayouts";
 import { t } from "../i18n";
 import type { DeviceLayout, Page, Profile, Widget } from "../types";
@@ -22,17 +23,30 @@ export function copyPages(pages: readonly Page[]): Page[] {
 export const customizedPages = (profile: Profile, layout: DeviceLayout): Page[] => copyPages(resolveDeviceLayout(profile, layout));
 
 /** The raster columns a device shows a layout in: its own, else the PC's setting (App.tsx does the same). */
-export const layoutColumns = (layout: Pick<DeviceLayout, "columns">, settingsColumns: 6 | 12): 6 | 12 => layout.columns ?? settingsColumns;
+export const layoutColumns = (layout: Pick<DeviceLayout, "columns">, settingsColumns: Columns): Columns => layout.columns ?? settingsColumns;
+
+/** The unit of the panel's Start pages (all of them share it, see profile.ts). */
+export const panelUnit = (profile: Profile): GridUnit => profile.settings.columns === 24 ? fineUnit : coarseUnit;
 
 /** Makes a layout custom with these pages; `seen`: the PC widgets not to offer as new. Its raster is written into it now
  * (its own columns or, without, the PC's `settingsColumns`), so a later change of the PC's raster never leaves its own
- * pages in a raster they were not made for; pages with half cells get the fine raster when that would be the coarse
- * one, as the setup does for templates. */
-export function makeCustom(layout: DeviceLayout, pages: Page[], seen: string[], settingsColumns: 6 | 12) {
+ * pages in a raster they were not made for; pages with half cells get the 12-column raster when that would be the coarse
+ * one, as the setup does for templates. Fine pages (copied from a panel in the fine raster) keep the fine raster. */
+export function makeCustom(layout: DeviceLayout, pages: Page[], seen: string[], settingsColumns: Columns) {
   layout.mode = "custom";
   layout.pages = structuredClone(pages);
   layout.seenPanelWidgets = [...seen];
-  layout.columns = layoutColumns(layout, settingsColumns) === 6 && notCoarse(pages).length ? 12 : layoutColumns(layout, settingsColumns);
+  const columns = layoutColumns(layout, settingsColumns);
+  layout.columns = pages.some((page) => page.fine) ? 24 : columns === 24 ? 12 : columns === 6 && notCoarse(pages).length ? 12 : columns;
+}
+
+/** A widget's size moved from one unit to another: doubled for a fine page, halved (at least its smallest size) for a
+ * coarse one. Its portrait place is dropped by the caller. */
+export function sizeIn(widget: Widget, from: GridUnit, to: GridUnit): Pick<Widget, "w" | "h"> {
+  if (from.fine === to.fine) return { w: widget.w, h: widget.h };
+  if (to.fine) return { w: widget.w * 2, h: widget.h * 2 };
+  const min = minSize(widget.kind, to);
+  return { w: Math.min(to.cols, Math.max(min.w, Math.round(widget.w / 2))), h: Math.min(to.rows, Math.max(min.h, Math.round(widget.h / 2))) };
 }
 
 /** Before the PC's raster changes: an own layout without a raster of its own (made before it was kept with it) keeps the
@@ -57,9 +71,11 @@ export function withSeen(profile: Profile, seen: readonly string[] | undefined, 
 }
 
 /** A widget of the PC added to an own layout as a copy with a new id: on the page `prefer` when it fits there, else on
- * the first page with room, else on a new page; null when twelve pages are full. */
-export function addPanelWidget(pages: readonly Page[], widget: Widget, raster: Raster, prefer: number): { pages: Page[]; page: number } | null {
-  const copy: Widget = { ...structuredClone(widget), id: uid() };
+ * the first page with room, else on a new page; null when twelve pages are full. `from` is the unit of the PC's page;
+ * the copy gets the size it has on screen there, in the layout's unit. */
+export function addPanelWidget(pages: readonly Page[], widget: Widget, raster: Raster, prefer: number, from: GridUnit = coarseUnit): { pages: Page[]; page: number } | null {
+  const to = rasterUnit(raster);
+  const copy: Widget = { ...structuredClone(widget), id: uid(), ...sizeIn(widget, from, to) };
   delete copy.portrait;
   const order = [prefer, ...pages.map((_, i) => i).filter((i) => i !== prefer)].filter((i) => i >= 0 && i < pages.length);
   for (const at of order) {
@@ -69,7 +85,7 @@ export function addPanelWidget(pages: readonly Page[], widget: Widget, raster: R
   if (pages.length >= maxDeviceLayoutPages) return null;
   const alone = addToPage([], copy, raster);
   if (!alone) return null;
-  return { pages: [...pages, { id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets: alone }], page: pages.length };
+  return { pages: [...pages, { id: uid(), name: t("Seite {v}", { v: pages.length + 1 }), widgets: alone, ...(to.fine ? { fine: true as const } : {}) }], page: pages.length };
 }
 
 type Geometry = Pick<Widget, "x" | "y" | "w" | "h" | "portrait">;
@@ -110,7 +126,7 @@ export function checkFrameLayout(profile: Profile, layoutId: string, pages: unkn
       if (coarse && (item.x !== widget.x || item.w !== widget.w) && (item.x % 2 !== 0 || item.w % 2 !== 0)) return null;
       const moved: Widget = { ...widget, x: item.x, y: item.y, w: item.w, h: item.h };
       if (item.portrait === undefined) delete moved.portrait;
-      else if (validPlacement(item.portrait, widget)) moved.portrait = { x: item.portrait.x, y: item.portrait.y, w: item.portrait.w, h: item.portrait.h };
+      else if (validPlacement(item.portrait, widget, unitOf(page))) moved.portrait = { x: item.portrait.x, y: item.portrait.y, w: item.portrait.w, h: item.portrait.h };
       else return null;
       widgets.push(moved);
     }

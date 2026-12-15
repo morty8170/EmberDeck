@@ -63,7 +63,7 @@ export const settingIndex: SettingEntry[] = [
   { tab: "remote", label: msg("Firewall-Freigabe"), words: "Firewall Windows Freigabe Regel freigeben entfernen Netzwerk öffentlich privat" },
   { tab: "remote", label: msg("Unsichtbar im Infobereich starten"), words: "Autostart Infobereich Tray versteckt unsichtbar ohne Fenster" },
   { tab: "remote", label: msg("Port"), words: "Port Netzwerkadapter Schnittstelle Erweitert 47823 Adapter" },
-  { tab: "layouts", label: msg("Raster"), words: "Spalten grid 12 6", keys: ["columns"] },
+  { tab: "layouts", label: msg("Raster"), words: "Spalten Zeilen grid 24 12 6 fein feiner kleiner halbe Höhe", keys: ["columns"] },
   { tab: "layouts", label: msg("Ausrichtung"), words: "Hochformat Querformat portrait landscape drehen", keys: ["orientation"] },
   { tab: "layouts", label: msg("Hochformat neu anordnen"), words: "Hochformat zurücksetzen" },
   { tab: "layouts", label: msg("Seitenname"), words: "Seite umbenennen" },

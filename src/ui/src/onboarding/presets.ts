@@ -3,6 +3,7 @@
 // shows a dead widget when, say, Home Assistant is not set up. New presets are one entry in `presets`.
 import { newWidget, uid } from "../profile";
 import { notCoarse } from "../layoutEdit";
+import { toFinePage } from "../gridUnit";
 import { interests, type Interest, type Page, type Profile, type Snapshot, type Widget, type WidgetConfig, type WidgetKind } from "../types";
 import { labels, localize, msg, t } from "../i18n";
 import { codexConnected } from "../agentStatus";
@@ -176,7 +177,9 @@ export function presetPages(preset: DashboardPreset, caps: Set<Capability>): Pag
 export function applyPreset(profile: Profile, preset: DashboardPreset, caps: Set<Capability>, mode: "replace" | "add"): Profile {
   const next = structuredClone(profile);
   const pages = presetPages(preset, caps);
-  next.layouts.standard = mode === "replace" ? pages : [...next.layouts.standard, ...pages].slice(0, 12);
+  // Presets are made in 12 × 6; in the 24-column raster their pages are doubled like every other Start page.
+  const fitted = next.settings.columns === 24 ? pages.map((page) => toFinePage(page)) : pages;
+  next.layouts.standard = mode === "replace" ? fitted : [...next.layouts.standard, ...fitted].slice(0, 12);
   // Presets use half cells of the coarse raster (e.g. four widgets of 1.5 coarse columns): they get the fine raster.
   if (next.settings.columns === 6 && notCoarse(next.layouts.standard).length) next.settings.columns = 12;
   return next;
