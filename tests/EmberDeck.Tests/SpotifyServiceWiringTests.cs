@@ -45,7 +45,7 @@ public sealed class SpotifyServiceWiringTests : IDisposable
         using var scope = new FakeScope(http);
         using var spotify = new SpotifyService(Config, Browser(opened));
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => spotify.SignInAsync());
-        Assert.Contains("32", error.Message);
+        Assert.Equal(SpotifyProblem.Message(SpotifyProblemKind.ClientIdFormat), error.Message);
         Assert.Empty(opened);
         Assert.Empty(http.Requests);
         Assert.Equal("clientIdFormat", (string?)StatusOf(spotify)["problem"]);
@@ -61,7 +61,7 @@ public sealed class SpotifyServiceWiringTests : IDisposable
         using var scope = new FakeScope(http);
         using var spotify = new SpotifyService(Config, Browser(opened));
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => spotify.SignInAsync());
-        Assert.Contains("Client-ID", error.Message);
+        Assert.Equal(SpotifyProblem.Message(SpotifyProblemKind.ClientUnknown), error.Message);
         Assert.Single(opened);
         Assert.Equal("clientUnknown", (string?)StatusOf(spotify)["problem"]);
     }
@@ -121,7 +121,7 @@ public sealed class SpotifyServiceWiringTests : IDisposable
         await FakeScope.Until(() => (bool)StatusOf(spotify)["waiting"]!);
         spotify.Dispose(); // ends the wait like the 5 minutes would
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => signIn);
-        Assert.Contains("rechtzeitig", error.Message);
+        Assert.Equal(SpotifyProblem.Message(SpotifyProblemKind.Timeout), error.Message);
         Assert.Equal("timeout", (string?)StatusOf(spotify)["problem"]);
         Assert.False((bool)StatusOf(spotify)["waiting"]!);
     }
