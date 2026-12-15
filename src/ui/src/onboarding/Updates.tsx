@@ -33,7 +33,7 @@ const busy = (u?: UpdateState) => u?.status === "checking" || updateBusy(u);
 export const updateModeNames: Record<UpdateMode, string> = labels({ auto: msg("Automatisch"), manual: msg("Manuell"), off: msg("Aus") });
 export function updateModeDetail(mode: UpdateMode, perUser = true): string {
   switch (mode) {
-    case "auto": return t("Neue Versionen werden selbst geladen und frühestens 24 Stunden nach Erscheinen nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
+    case "auto": return t("Neue Versionen werden selbst geladen und frühestens 3 Stunden nach Erscheinen nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
       + (perUser ? "" : t(" Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis; der Countdown beginnt deshalb nur, wenn gerade jemand am PC ist."));
     case "manual": return t("EmberDeck meldet neue Versionen; installiert wird erst, wenn du „Jetzt aktualisieren“ tippst.");
     case "off": return t("Keine automatische Suche. „Jetzt suchen“ funktioniert trotzdem.");

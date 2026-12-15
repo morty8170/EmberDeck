@@ -17,7 +17,7 @@ Datenschutz: [docs/PRIVACY.md](../PRIVACY.md#update-check).
    12 Stunden. Nach dem Aufwachen aus dem Standby prüft EmberDeck nach einer Minute einmal neu.
 2. „Update verfügbar“ erscheint als Hinweis und unter Hilfe & Info. Ohne „Jetzt aktualisieren“ (oder den Countdown im
    Modus „Automatisch“) wird nichts geladen.
-3. Modus „Automatisch“: Der Countdown beginnt frühestens 24 Stunden nach `published_at` des Releases (Zeit, ein
+3. Modus „Automatisch“: Der Countdown beginnt frühestens 3 Stunden nach `published_at` des Releases (Zeit, ein
    fehlerhaftes Release zurückzuziehen); ohne `published_at` nie von selbst. Bei einer Installation für alle Benutzer
    beginnt er nur, wenn in den letzten zwei Minuten jemand den PC bedient hat, damit die UAC-Abfrage nicht unbeaufsichtigt
    das Panel sperrt. Nie während eines Spiels; der Host prüft das nach Download und Prüfung unmittelbar vor dem Start noch

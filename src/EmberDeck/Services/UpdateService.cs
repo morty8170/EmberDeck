@@ -44,7 +44,7 @@ public sealed class UpdateService : IDisposable
     internal const string ReservePublicKey = "";
     private const long MaxInstaller = 300L << 20, MaxSums = 64 << 10, MaxSignature = 1 << 10;
     /// <summary>Automatic installation only for releases at least this old: time to pull a broken release first.</summary>
-    internal static readonly TimeSpan MinimumAge = TimeSpan.FromHours(24);
+    internal static readonly TimeSpan MinimumAge = TimeSpan.FromHours(3);
     private static readonly TimeSpan Interval = TimeSpan.FromHours(12), FirstRetry = TimeSpan.FromMinutes(30);
     private const string SumsName = "SHA256SUMS.txt", SignatureName = "SHA256SUMS.txt.sig", AttemptName = "attempt.json";
 

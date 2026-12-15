@@ -13,7 +13,7 @@ import type { CommunityOffer, Onboarding, Profile, RemoteOffer, Usage } from "..
 
 /** Updates (onboarding/updatePolicy.ts). Mode "auto": countdown card, then the host installs (not while a game runs;
  * "Später" waits 6 hours; after a failed attempt only the notice, and a version whose update did not arrive is never
- * tried again by itself). It also waits until a release is 24 hours old and, for all users, starts only while someone
+ * tried again by itself). It also waits until a release is 3 hours old and, for all users, starts only while someone
  * is at the PC; the notice then says why it waits. Mode "manual" (and copies that cannot update themselves): the notice
  * once per version until "Später". Only whether someone used the PC in the last two minutes is read: the idle seconds
  * themselves would render the caller on every host update. */

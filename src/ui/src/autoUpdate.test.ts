@@ -12,10 +12,10 @@ const ready = (u: UpdateState, extra: Partial<Parameters<typeof autoUpdateReady>
   autoUpdateReady(u, { mode: "auto", game: false, laterUntil: 0, idleSeconds: 5, now, ...extra });
 
 describe("automatic updates", () => {
-  it("install a release only once it is 24 hours old", () => {
+  it("install a release only once it is 3 hours old", () => {
     expect(ready(state({ publishedAt: hours(30) }))).toBe(true);
     expect(ready(state({ publishedAt: hours(2) }))).toBe(false);
-    expect(autoUpdateWaitingUntil(state({ publishedAt: hours(2) }), "auto", now)).toBe(now + 22 * 3600_000);
+    expect(autoUpdateWaitingUntil(state({ publishedAt: hours(2) }), "auto", now)).toBe(now + 1 * 3600_000);
     expect(autoUpdateWaitingUntil(state({ publishedAt: hours(30) }), "auto", now)).toBeNull();
     // Mode "manual" never waits for the age: installing is by hand anyway.
     expect(autoUpdateWaitingUntil(state({ publishedAt: hours(2) }), "manual", now)).toBeNull();

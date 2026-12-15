@@ -195,7 +195,7 @@ IP-Adresse und die EmberDeck-Version. Testkopien mit eigenem Datenordner prüfen
 Stell **Updates** unter **Einstellungen → Hilfe & Info → Updates** (oder im Setup) auf **Aus**; dann fragt EmberDeck
 GitHub nur, wenn du es selbst willst.
 
-Im Update-Modus „Automatisch“ (Standard) wird eine neue Version frühestens 24 Stunden nach ihrem Erscheinen nach einem
+Im Update-Modus „Automatisch“ (Standard) wird eine neue Version frühestens 3 Stunden nach ihrem Erscheinen nach einem
 60-Sekunden-Countdown, den du verschieben kannst, geladen und installiert; bei „Manuell“ nur, wenn du „Jetzt
 aktualisieren“ wählst. EmberDeck installiert es nur, wenn die Prüfsummenliste eine gültige Signatur eines in der App
 hinterlegten EmberDeck-Release-Schlüssels trägt und der Installer zu seiner Prüfsumme passt. Nach einer fehlgeschlagenen

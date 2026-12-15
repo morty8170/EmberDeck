@@ -189,7 +189,7 @@ the EmberDeck version. Test copies with their own data folder only check when yo
 Set **Updates** to **Off** under **Settings → Help & info → Updates** (or in the setup); then EmberDeck contacts GitHub
 only when you ask it to.
 
-In the update mode **Automatic** (default) a new version is downloaded and installed, at the earliest 24 hours after
+In the update mode **Automatic** (default) a new version is downloaded and installed, at the earliest 3 hours after
 its release, after a 60-second countdown that you can postpone; in **Manual** only when you tap **Update now**.
 EmberDeck installs it only if the checksum list carries a valid signature from an EmberDeck release key built into the
 app and the installer matches its checksum. After a failed check it asks again after 30 minutes, then less often.

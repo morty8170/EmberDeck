@@ -476,7 +476,7 @@ tablet** or **Both**; the change takes effect at once and says what happens.
   stable release; with **Off** EmberDeck contacts GitHub only when you tap **Check now**. If a check fails (for
   example the PC started without network), EmberDeck tries again after 30 minutes, then less often, and once more
   shortly after the PC wakes from sleep.
-- **Automatic**: a new version is installed by itself at the earliest 24 hours after it was released (time to withdraw
+- **Automatic**: a new version is installed by itself at the earliest 3 hours after it was released (time to withdraw
   a faulty release first); until then the notice says from when, and **Update now** installs it right away. Then a card
   on the dashboard counts down 60 seconds and installs it. **Update now** starts at once, **Later** waits 6 hours. It
   never starts during a game (also not when a game starts while the update downloads: it then waits until the game has

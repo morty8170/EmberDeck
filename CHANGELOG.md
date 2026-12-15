@@ -24,6 +24,11 @@ behaviour; a patch version (0.x.y) only fixes things.
   **Bars** (*Säulen*), **Line** (*Linie*), **Blocks** (*Blöcke*) and **Wave** (*Welle*); the media page's style is set
   under **Settings → Fixed pages** and stays bars unless you change it. With **Reduce motion** the widget shows none.
 
+### Changed
+
+- **Automatic updates wait 3 hours instead of 24** after a release before they install (still after the 60-second
+  notice and never during a game); **Update now** still installs at once.
+
 ### Fixed
 
 - **Hardware widget on low cards:** CPU, GPU and RAM as a list (values or bars) lost their first row on a card too low

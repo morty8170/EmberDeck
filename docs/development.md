@@ -54,7 +54,7 @@ the same language.
 `src/EmberDeck/Services/UpdateService.cs` asks `api.github.com` for the latest stable release of this repository
 (automatically about every 12 hours unless the profile setting `updateMode` is `off`; never automatically in copies
 with their own data folder; after a failed check again after 30 minutes, doubling up to 12 hours). In mode `auto`
-(default) the interface shows a 60-second countdown (`AutoUpdateCard`) once the release is 24 hours old (`publishedAt`;
+(default) the interface shows a 60-second countdown (`AutoUpdateCard`) once the release is 3 hours old (`publishedAt`;
 rules in `src/ui/src/onboarding/updatePolicy.ts`) and then sends `update.install` with `{ automatic: true }`; the host
 checks for a running game once more right before the installer starts (then `deferred: "game"`). `manual` only shows
 the notice. Before the start the host writes `updates/attempt.json`; the next start compares it with its own version
