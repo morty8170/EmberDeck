@@ -94,7 +94,7 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 | **Everyday** | Notes and checklists written right on the dashboard (saved in your profile and backups), a picture frame for a folder or chosen pictures, news from your own feeds. |
 | **Personalisation** | Eleven dashboard templates, ten themes with light and dark variants (among them a flat dark one without glass), a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. It starts calm: **Reduce motion** is on by default, and one switch brings particles and animations. |
 | **Comfort** | English or German interface, a forgiving search in the settings and the widget library, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour (and a short one of what's new after an update), global hotkeys, runs from the notification area instead of the taskbar, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
-| **Phone & tablet** (optional, off by default) | An iPhone, iPad or Android phone or tablet in your home network can show the dashboard instead of or next to a second monitor (on a PC with one monitor the installer preselects **Phone & tablet**), paired once with a QR code (or a short code) and a comparison code you confirm on the PC. Set up on the PC in a device centre with a live preview: automatic like your PC dashboard, with widgets hidden per device, or an own layout per device. A new device may only look; **Control** (**Bedienen**: music, volume, the audio device, the sleep timer and smart home switches) is granted per device, and so are, each off by default, **PC actions** (**PC-Aktionen**: lock, sleep, restart, shut down … with a confirmation on the device and a notice on the PC) and **Launch programs** (**Programme starten**: saved tiles that start without a question); calendar, notes, photos, notifications and the Discord voice channel stay off unless you allow them, and a refused widget says where to allow it. An Android device can also connect over a USB cable (optional). The Wi-Fi connection is not encrypted, the screen is not kept awake automatically over Wi-Fi, and it has not been tried on real phones and tablets yet. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits. |
+| **Phone & tablet** (optional, off by default) | An iPhone, iPad or Android phone or tablet in your home network can show the dashboard instead of or next to a second monitor (on a PC with one monitor the installer preselects **Phone & tablet**), paired once with a QR code (or a short code) and a comparison code you confirm on the PC. Set up on the PC in a device centre with a live preview: automatic like your PC dashboard, with widgets hidden per device, or an own layout per device. A new device may only look; **Control** (**Bedienen**: music, volume, the audio device, the sleep timer and smart home switches) is granted per device, and so are, each off by default, **PC actions** (**PC-Aktionen**: lock, sleep, restart, shut down … with a confirmation on the device and a notice on the PC) and **Launch programs** (**Programme starten**: saved tiles that start without a question); calendar, notes, photos, notifications and the Discord voice channel stay off unless you allow them, and a refused widget says where to allow it. An Android device can also connect over a USB cable (optional). The setup guides you by device, and **Not working?** (**Es klappt nicht?**) on the PC checks why a device does not connect. The Wi-Fi connection is not encrypted, the screen is not kept awake automatically over Wi-Fi, and it has been tried on one iPhone and in an Android emulator only. See [Phone and tablet display](docs/phone-and-tablet.md) for requirements and limits. |
 | **Updates** | Installs new releases from GitHub by itself after a short countdown (or only reports them, if you prefer), only with a valid release signature, with an update screen on the panel instead of a setup window; settings and dashboards stay. |
 
 ### Optional integrations
@@ -144,10 +144,13 @@ home network can show it, in its browser, without an app store app, an account o
 page itself, only in your own network (an Android device can also use a USB cable). It is **off by default**. You pair
 a device once with a QR code and confirm a comparison code on the PC. In **Devices & layouts** on the PC you see a live
 preview, hide widgets per device or give a device its own layout, and decide what it may do: a new device may only
-look; **Control**, **PC actions** and **Launch programs** are granted per device, the last two off by default.
+look; **Control**, **PC actions** and **Launch programs** are granted per device, the last two off by default. The
+setup asks which device you connect and shows the way that fits; if a device does not connect, **Not working?** (**Es
+klappt nicht?**) on the PC checks the usual causes and names the next step.
 
 Limits: the Wi-Fi connection is not encrypted (plain HTTP in your home network), the screen is not kept awake
-automatically over Wi-Fi, and so far a pre-release build was tried on one iPhone only (otherwise automated tests).
+automatically over Wi-Fi, and so far a pre-release build was tried on one iPhone and the Android way in an Android
+emulator only (otherwise automated tests); a real Android device has not been tried yet.
 Requirements, rights and all limits: [Phone and tablet display](docs/phone-and-tablet.md).
 
 ## Installation
@@ -217,7 +220,8 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
   Steam, Spotify and Discord text channels still need checks with real accounts (see [BUGS.md](BUGS.md)).
 - Releases are not code-signed yet (a publicly trusted certificate is being worked on, no date yet). With Smart App
   Control on, Windows may block EmberDeck; [Windows security and EmberDeck](docs/windows-security.md) explains it.
-- Phone and tablet display (optional): so far tried on one iPhone only (otherwise automated tests); the Wi-Fi
+- Phone and tablet display (optional): so far tried on one iPhone and in an Android emulator only (otherwise automated
+  tests); the Wi-Fi
   connection is unencrypted (plain HTTP in your home network), also for **Launch programs** and **PC actions** once
   you allow them; no automatic keep-awake over Wi-Fi; no full screen on the iPhone; needs iOS or iPadOS 17, or Chrome
   122 on Android 10. Details: [Limits](docs/phone-and-tablet.md#limits).

@@ -6,7 +6,54 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Phone and tablet: setup by device** (optional feature): the setup's phone and tablet part now starts with **Which
+  device?** (*Welches Gerät?*: Android, iPhone or iPad). An Android device then picks **How to connect?** (*Wie
+  verbinden?*: Wi-Fi, recommended, USB cable or both); the cable runs the USB assistant right inside the setup as
+  **Connect by USB cable** (*Per USB-Kabel verbinden*). iPhone and iPad take the Wi-Fi way, and the chosen kind decides
+  the preview size and the keep-awake tips instead of a guess from the device's name.
+- **Phone and tablet: “Not working?”** (*Es klappt nicht?*): help on the PC for a device that does not connect, in
+  **Settings → Phone & tablet**, the USB assistant, the pairing dialog, the device centre and on setup steps that do not
+  get on. You choose the device, the connection and what the phone shows (for example **Black or empty screen**,
+  *Schwarzer oder leerer Bildschirm*, or the code it names); EmberDeck then runs its checks and lists the steps in order,
+  with a button where it can do a step itself. What the PC cannot see is marked **Please check** (*Bitte prüfen*).
+- **Automatic checks on the PC** behind that help: the Windows network profile, EmberDeck's firewall rule (also a
+  declined Windows prompt), Windows Firewall rules that block the port or block all incoming connections, another
+  firewall product that is on, a virtual or VPN adapter and several networks, the port, whether the server answers at
+  its own Wi-Fi address, the cable (adb, device, forwarding) and whether a phone's request reached the PC at all. They
+  only read and change no setting.
+- **The phone reports start errors to the PC:** a phone that could not start keeps the code (code, stage, time;
+  nothing else) and sends it after its next successful sign-in. The device centre then says **A device recently did not
+  get through. EmberDeck can check why.** (*Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es
+  liegt.*).
+- **Diagnostics view on the phone:** the page's address with `#diag`, or **Show diagnostics** (*Diagnose anzeigen*) on a
+  start notice, shows the browser and its version, whether it is recent enough, secure context, cable or Wi-Fi, whether
+  the PC's connection answers and the codes kept on the phone. It pairs nothing and sends nothing, and it also works on
+  browsers too old for the dashboard.
+
+### Changed
+
+- **Report a problem** (*Problem melden*) now also covers the phone and tablet connection: the last opening over the
+  cable, the server's refusals by code, the results of the checks and the phones' start reports, as fixed codes only.
+- **A refused phone page explains itself:** a refusal of the page (403) and a wrong address (421) show a short page in
+  German and English with a reason code instead of the browser's bare error page. It names no address, path or header.
+
 ### Fixed
+
+- **Android over the USB cable no longer gets “403”:** Android's browsers report a page opened by another app (the
+  assistant's link or a camera app's QR link) as coming from another site, and EmberDeck refused that. A real page
+  navigation to the start address is now accepted; everything else keeps the strict same-origin check.
+- **The phone page no longer stays black or empty:** it shows the logo and **Loading EmberDeck …** (*EmberDeck lädt …*)
+  at once, on a dark background also with a browser's own dark mode, and a start that fails says so with a code and
+  **Reload** (*Neu laden*): `E-BOOT-ERROR`, `E-BOOT-TIMEOUT` (after 15 seconds), `E-BROWSER-OLD`, `E-LOAD-TIMEOUT`,
+  `E-LOAD-FAILED`, and `E-INIT-TIMEOUT` when the connection is up but the PC sends no data. If the phone does not reach
+  the PC at all, only the browser's own page can show; **Not working?** on the PC finds that case.
+- **The USB assistant confirms only a real arrival:** it no longer says the page is open as soon as Android takes the
+  link. It waits until the page reached the PC and counts the phone as opened only once it pairs with that opening's own code. If nothing arrives, it
+  says **Nothing from the phone reached the PC.** (*Vom Handy ist nichts am PC angekommen.*) and offers **Show the
+  address to type** (*Adresse zum Abtippen anzeigen*); a refused page names its reason, and with several phones on the
+  cable the address and short code stay in view.
 
 - **White deck after a graphics driver reset:** after a driver reset or update (for example Win+Ctrl+Shift+B) the deck
   could stay white until EmberDeck was restarted. It now draws itself anew a moment later, a few times at most, so a

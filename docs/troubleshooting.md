@@ -92,13 +92,21 @@ Choose **Help & info → Assign touch to the screen** and follow Windows' instru
 ## The phone or tablet cannot connect
 
 This concerns the optional [phone and tablet display](phone-and-tablet.md). **Settings → Phone & tablet** shows the
-state of the server with its reason. The usual causes:
+state of the server with its reason. Start with **Not working?** (**Es klappt nicht?**) there: you choose the device,
+the connection and what the phone shows, EmberDeck checks the network profile, the firewall (also blocking rules), the
+adapter, the server, the cable and whether the phone's request reached the PC, and lists the steps, with a button where
+it can do one itself ([details](phone-and-tablet.md#not-working)). A phone that shows a code such as `E-BOOT-TIMEOUT`
+or `fetch-site`: see [Error codes](phone-and-tablet.md#error-codes). The page's address with `#diag` shows what the
+phone itself knows about the connection. The usual causes:
 
 - **The network is “Public” in Windows** (**Das Netzwerk ist in Windows „Öffentlich“**): EmberDeck only serves a
   Private network. Set the **Network profile type** of the Wi-Fi or Ethernet connection to **Private network** in
   Windows (**Open network in Windows**, **Netzwerk in Windows öffnen**, in the settings leads there).
 - **Firewall rule missing** (**Firewall-Freigabe fehlt**): use **Allow** (**Freigeben**) in the setup or in **Settings →
-  Phone & tablet**. A firewall rule that blocks the port is not detected; EmberDeck then shows the server as ready.
+  Phone & tablet**. A firewall rule that blocks the port does not change the state in the settings (the server still
+  shows as ready); **Not working?** finds it.
+- **The phone page stays empty or dark without any text:** nothing from the PC reaches the phone (firewall, network,
+  isolation); **Not working?** shows whether the phone's request arrived.
 - **A VPN, a guest Wi-Fi, router client isolation, another subnet in a mesh, or mobile data:** phone and PC must be in
   the same home network and reach each other.
 - **The PC sleeps or is off**, or EmberDeck is not running.

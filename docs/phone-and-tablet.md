@@ -9,7 +9,8 @@ the dashboard over your home network and, if you allow it, controls a few things
 > [!IMPORTANT]
 > The connection over Wi-Fi is **not encrypted** (plain HTTP in your home network). It is meant for a network you
 > trust. Read [Rights and privacy](#rights-and-privacy) and [Limits](#limits) before you use it. So far a pre-release
-> build was tried on one iPhone; everything else is checked with automated tests only.
+> build was tried on one iPhone, and the Android way in an Android emulator with Chrome; a real Android device has not
+> been tried yet, and everything else is checked with automated tests only.
 
 <p align="center"><img src="media/phone-portrait.webp" width="34%" alt="The EmberDeck dashboard on a phone in portrait, drawn in a generic phone frame: the audio island in the strip above the cards, clock, weather, the volume tile with its bar, the audio device, system values, mute mic and shortcut tiles in two columns (demo device with Launch programs), from invented demo data"></p>
 
@@ -24,6 +25,7 @@ the dashboard over your home network and, if you allow it, controls a few things
 - [Kiosk mode](#kiosk-mode)
 - [OLED and battery](#oled-and-battery)
 - [Android over USB](#android-over-usb)
+- [Not working?](#not-working)
 - [Troubleshooting](#troubleshooting)
 - [Limits](#limits)
 
@@ -92,24 +94,36 @@ monitor, so you can change it there:
 
 For **Phone & tablet** the setup then has these steps:
 
-1. **Check the network** (**Netzwerk prüfen**): green ticks, or clear help: the network is **Public** (**Öffentlich**)
-   with the button **Set to Private in Windows** (**In Windows auf Privat stellen**), the firewall rule is missing with
-   the button **Allow** (**Freigeben**), or no Wi-Fi or LAN was found. **Continue anyway** (**Trotzdem weiter**) goes
-   on without it.
-2. **Pair device** (**Gerät koppeln**): a large QR code with the address and a short code below it, see
+1. **Which device?** (**Welches Gerät?**): **Android phone or tablet** (**Android-Handy oder -Tablet**), **iPhone** or
+   **iPad**. iPhone and iPad connect over the Wi-Fi only: Apple gives web pages like this one no connection over the USB
+   cable. Without a choice the setup goes on with the Wi-Fi.
+2. **How to connect?** (**Wie verbinden?**, Android only): **Wi-Fi** (**WLAN**, recommended: no cable and no developer
+   options), **USB cable** (**USB-Kabel**: works without a shared Wi-Fi too, for example on a guest network, and needs
+   USB debugging on the phone) or **Both** (**Beides**: pair over the Wi-Fi first, then set up the cable as well).
+3. **Check the network** (**Netzwerk prüfen**, Wi-Fi way): green ticks, or clear help: the network is **Public**
+   (**Öffentlich**) with the button **Set to Private in Windows** (**In Windows auf Privat stellen**), the firewall rule
+   is missing with the button **Allow** (**Freigeben**), or no Wi-Fi or LAN was found. **Continue anyway**
+   (**Trotzdem weiter**) goes on without it.
+4. **Pair device** (**Gerät koppeln**, Wi-Fi way): a large QR code with the address and a short code below it, see
    [Pairing a device](#pairing-a-device). **Pair later** (**Später koppeln**) skips it.
-3. **This is how it looks** (**So sieht es aus**): a live preview in a drawn device frame. Pick **Like my PC dashboard
-   (automatic)** (**Wie mein PC-Dashboard (automatisch)**) or a template and turn the preview with **Rotate**
-   (**Drehen**).
-4. **Keep awake** (**Wach halten**; **Quick setup** leaves it out for **Phone & tablet** alone): tips for the paired
-   device, see [Keeping the screen awake](#keeping-the-screen-awake). EmberDeck is not told the device's platform; it
-   judges iPhone and iPad or Android by the name the device gave itself and shows both when the name says nothing.
-5. **All set** (**Alles bereit**): a summary. EmberDeck now runs in the notification area; the switch **Start with
-   Windows (hidden in the notification area)** (**Mit Windows starten (unsichtbar im Infobereich)**) starts it with
-   Windows, without a window.
+5. **Connect by USB cable** (**Per USB-Kabel verbinden**, cable way): the assistant of
+   [Android over USB](#android-over-usb) inside the setup. A device it pairs counts as the device of this setup;
+   **Pair later** skips it.
+6. **This is how it looks** (**So sieht es aus**): a live preview in a drawn device frame, in the typical size of the
+   chosen kind until the device reports its own. Pick **Like my PC dashboard (automatic)** (**Wie mein PC-Dashboard
+   (automatisch)**) or a template and turn the preview with **Rotate** (**Drehen**).
+7. **Keep awake** (**Wach halten**; **Quick setup** leaves it out for **Phone & tablet** alone): tips for the chosen
+   kind of device, see [Keeping the screen awake](#keeping-the-screen-awake). Without a choice EmberDeck judges iPhone
+   and iPad or Android by the name the device gave itself and shows both when the name says nothing.
+8. **All set** (**Alles bereit**): a summary, with **Device type** (**Gerätetyp**) and the way it connects. EmberDeck
+   now runs in the notification area; the switch **Start with Windows (hidden in the notification area)** (**Mit
+   Windows starten (unsichtbar im Infobereich)**) starts it with Windows, without a window.
+
+While the network, pairing or cable step does not get on (the PC cannot be reached, no device paired yet), the step
+offers **Not working?** (**Es klappt nicht?**), see [Not working?](#not-working).
 
 With **Set up myself** the interests, the design and the connections follow as usual (the device's layout takes the
-place of the dashboard template). With **Both**, the screen step comes first, then steps 1 to 4. **Set up later**
+place of the dashboard template). With **Both**, the screen step comes first, then steps 1 to 7. **Set up later**
 (**Später einrichten**) still applies the choice from the installer and switches the server on; you pair a device
 later under **Settings → Phone & tablet**.
 
@@ -380,9 +394,28 @@ connection** (**USB-Verbindung erlauben**). That is the one click on the PC; a l
 4. **Open the page on the phone and pair** (**Seite am Handy öffnen und koppeln**): EmberDeck forwards the phone's
    `localhost` to the PC and opens `http://localhost:47823` in the phone's browser itself, with a one-time pairing code
    (valid for 2 minutes, once, only over the cable). The phone pairs without typing; you confirm the comparison code on
-   the PC as always. If the phone does not open the page, the step shows the address and the short code: open it on the
-   phone and pair **on the localhost page with the short code, not with the QR code** (a QR code of the Wi-Fi address
-   would pair the Wi-Fi page). **Pair device** (**Gerät koppeln**) works while only the cable is ready, too.
+   the PC as always. The step says what really happened:
+   - **The page was called up on the phone. Waiting for it to reach the PC …** (**Die Seite ist am Handy aufgerufen.
+     Warte, bis sie den PC erreicht …**): Android took the link; EmberDeck waits for the page to arrive.
+   - **A page reached the PC over the cable. Once the phone pairs, the PC asks for the comparison code.** (**Eine Seite
+     hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem Vergleichscode.**). With
+     several devices on the cable it adds that you type the address on the right phone if no request comes, and keeps
+     the address and short code in view.
+   - The phone counts as opened (**Opened on the phone. Confirm the pairing here on the PC with the comparison code.**,
+     **Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.**) only once it pairs with this
+     opening's own one-time code.
+   - **Nothing from the phone reached the PC.** (**Vom Handy ist nichts am PC angekommen.**): the browser may have
+     blocked the call, or another app opened the link. EmberDeck sets up the forwarding again; open the page again or
+     use **Show the address to type** (**Adresse zum Abtippen anzeigen**). If the page still comes up later (for
+     example after choosing the browser), the step continues by itself.
+   - **EmberDeck refused the page on the phone (reason: …)** (**EmberDeck hat die Seite am Handy abgewiesen (Grund:
+     …)**) with one sentence on the reason code (see [Error codes](#error-codes)) and the address to type.
+   - If Android does not open the page at all, the step shows the address and the short code.
+
+   Typing the address by hand: open `http://localhost:47823` on the phone and pair **on the localhost page with the
+   short code, not with the QR code** (a QR code of the Wi-Fi address would pair the Wi-Fi page). **Pair device**
+   (**Gerät koppeln**) works while only the cable is ready, too. **Not working? Help for the USB cable** (**Es klappt
+   nicht? Hilfe für das USB-Kabel**) below the checklist opens [Not working?](#not-working) for the cable.
 5. **Done** (**Fertig**): add the page to the phone's home screen (Chrome menu → **Add to Home screen**). The switch
    **Launch programs** (**Programme starten**, off by default) can be turned on right there.
 
@@ -434,16 +467,76 @@ Please note:
   you do not recognise.
 - Uninstalling EmberDeck removes the whole `tools` folder in its data folder (the downloaded tools, an interrupted
   download included) as well.
-- The USB connection, the assistant and the download are checked with automated tests, simulated `adb` output and a
-  simulated download server; they have not been tried with a real Android phone or Google's real download yet.
+- The cable way (forwarding, opening the page, pairing, the dashboard) was tried in an Android emulator with Chrome 124;
+  a real Android phone, Samsung Internet and Google's real download have not been tried yet. The download is checked
+  with automated tests and a simulated download server.
+
+## Not working?
+
+**Not working?** (**Es klappt nicht?**) is the help on the PC for a phone or tablet that does not connect. You find it
+in **Settings → Phone & tablet**, below the USB assistant (**Not working? Help for the USB cable**, **Es klappt nicht?
+Hilfe für das USB-Kabel**), in the pairing dialog, in the device centre and on setup steps that do not get on. When a
+phone recently reported a start error, the device centre says **A device recently did not get through. EmberDeck can
+check why.** (**Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es liegt.**).
+
+1. **How is the device connected?** (**Wie ist das Gerät verbunden?**): **Wi-Fi** (**WLAN**) or **USB cable
+   (Android)** (**USB-Kabel (Android)**), and which device. iPhone and iPad connect over Wi-Fi only.
+2. **What do you see on the phone?** (**Was siehst du am Handy?**): **Access denied** (**Zugriff verweigert**),
+   **Black or empty screen** (**Schwarzer oder leerer Bildschirm**), **Page does not load / timeout** (**Seite lädt
+   nicht / Zeitüberschreitung**), **Error message with a code** (**Fehlermeldung mit Code**; then pick it under **Code
+   on the phone**, **Code am Handy**), **Pairing expires or is refused** (**Kopplung läuft ab oder wird abgelehnt**),
+   **The PC does not recognise the phone (cable)** (**Handy wird am PC nicht erkannt (Kabel)**) or **The PC is not
+   responding** (**PC antwortet nicht**).
+3. **Start the checks** (**Prüfungen starten**): EmberDeck runs its checks and shows each one live as **OK**,
+   **Note**, **Problem** or **not checked**. The checks only read; they change nothing:
+
+   | Check | What it looks at |
+   | --- | --- |
+   | **Network profile** (**Netzwerkprofil**) | Whether Windows lists the network as **Private**, **Public**, a company network or names no profile yet. |
+   | **Firewall rule** (**Firewall-Freigabe**) | EmberDeck's own rule, read again; also whether the last Windows prompt to add it was declined or closed. |
+   | **Blocking firewall rules** (**Blockierende Firewall-Regeln**) | Windows Firewall rules that block EmberDeck or its port on private networks, **block all incoming connections**, and whether another firewall product is on (its rules cannot be read). |
+   | **Network adapter** (**Netzwerkadapter**), **Virtual adapter** (**Virtueller Adapter**) | A virtual or VPN adapter in use, the PC's address only on a virtual adapter, a VPN beside it, or several networks on the PC. |
+   | **Server in the home network** (**Server im Heimnetz**), **Port** | Whether the server listens, and whether the port is taken or reserved. |
+   | **Server answers** (**Server antwortet**) | The PC asks its own server at its Wi-Fi address. This passes neither the firewall nor the Wi-Fi: “OK” means the server answers there, not that a phone gets through. |
+   | **Android tool (adb)** (**Android-Werkzeug (adb)**), **Phone on the cable** (**Handy am Kabel**), **USB forwarding** (**USB-Weiterleitung**) | The cable way: adb ready, a phone found and allowed, the forwarding in place. |
+   | **Request from the phone** (**Anfrage vom Handy**) | Whether a phone's request reached the PC at all, the page went out, or the server refused it (with the reason code). |
+   | **Start of the phone page** (**Start der Handy-Seite**) | Start errors the phones reported (codes only, see [Error codes](#error-codes)). |
+
+4. The result is a list of steps in order. Where EmberDeck can do a step itself, it has a button: **Allow firewall
+   rule** (**Firewall freigeben**), **Open network in Windows** (**Netzwerk in Windows öffnen**), **Choose network
+   adapter** (**Netzwerkadapter wählen**), **Switch on USB connection** (**USB-Verbindung einschalten**), **Restart
+   pairing** (**Kopplung neu starten**), **Show the address to type** (**Adresse zum Abtippen anzeigen**), **Open on
+   the phone again** (**Erneut am Handy öffnen**) or **Check again** (**Erneut prüfen**). What the PC cannot see, such
+   as a guest Wi-Fi or isolation in the router, is marked **Please check** (**Bitte prüfen**).
+5. None of it helps: **Report a problem** (**Problem melden**) creates a report without personal data
+   ([how it works](troubleshooting.md#reporting-a-problem)). It lists the checks, the server's refusals and the phones'
+   start reports as fixed codes.
+
+### Diagnostics on the phone
+
+Every start notice on the phone has **Show diagnostics** (**Diagnose anzeigen**), and the page's address with `#diag`
+at the end (for example `http://<PC address>:47823/#diag`) opens the same view. It shows the browser and its version,
+**Browser recent enough**, **Secure context** (**no (normal on Wi-Fi)**), cable or Wi-Fi, whether the **Connection to
+the PC (WebSocket)** is reachable and, under **Saved errors**, the codes with stage and time. It pairs nothing, signs in nothing
+and sends nothing (it only opens the PC's connection and closes it again at once), and it also works on browsers too
+old for the dashboard. **Back to EmberDeck** leaves it. The phone keeps at most five codes, only code, stage and time,
+and sends them to the PC after its next successful sign-in.
 
 ## Troubleshooting
 
-| Symptom | Cause and fix |
+Start with [Not working?](#not-working): it runs the checks and names the steps for your case. By symptom:
+
+| What you see | Cause and fix |
 | --- | --- |
+| **The page stays empty or dark, without a logo or text, then the browser's own error page** | Nothing from the PC reaches the phone: the request does not get through (firewall, guest Wi-Fi, router isolation, another network, VPN). EmberDeck's page cannot show anything here, because nothing arrives. On the PC, **Not working?** checks it (**Request from the phone**: nothing arrived). |
+| **The logo and “Loading EmberDeck …” stay, then a notice with a code** | The page arrived but did not start. See [Error codes](#error-codes). |
+| **The browser shows “403” or EmberDeck's page “EmberDeck refused this page”** | The server refused the page; the page names a reason code, see [Error codes](#error-codes). Usually it helps to type the address into the browser's address bar by hand. |
+| **The same page with the reason `host-mismatch` (421)** | The address arrived in another form than EmberDeck expects (another name for the PC, an old address). Type the address exactly as EmberDeck shows it. |
+| **PC is not responding** (**PC antwortet nicht**) on the phone | The connection is up, but EmberDeck on the PC does not answer. Tap **Connect again** (**Neu verbinden**); if it stays, restart EmberDeck on the PC. |
+| **PC is asleep or off** (**PC schläft oder ist aus**) | The PC cannot be reached: wake it; the phone connects by itself. |
 | The phone cannot reach the PC | The PC must be on and awake, and EmberDeck must run. **Settings → Phone & tablet** shows the state and names the reason. |
 | **The network is “Public” in Windows** (**Das Netzwerk ist in Windows „Öffentlich“**) | EmberDeck only serves a **Private** network and switches the server off within 5 seconds when the network turns public. Use **Open network in Windows** (**Netzwerk in Windows öffnen**), or in Windows open **Settings → Network & internet**, your Wi-Fi or Ethernet, and set **Network profile type** to **Private network**. EmberDeck then starts by itself. A company network (domain) is never served. |
-| **Firewall rule missing** (**Firewall-Freigabe fehlt**) | Use **Allow** (**Freigeben**) in the setup or in **Settings → Phone & tablet**; Windows asks for administrator rights once. The rule is named **EmberDeck Remote Display**. Another security program's firewall may need its own rule for TCP port `47823`. A Windows Firewall rule that **blocks** the port (made by you or another program) is not detected: EmberDeck then shows the server as ready, but no device gets through. |
+| **Firewall rule missing** (**Firewall-Freigabe fehlt**) | Use **Allow** (**Freigeben**) in the setup or in **Settings → Phone & tablet**; Windows asks for administrator rights once; if you declined or closed that prompt, the settings say **Windows did not allow the firewall rule** (**Windows hat die Firewall-Freigabe nicht erlaubt**) with **Allow again** (**Erneut freigeben**). The rule is named **EmberDeck Remote Display**. Another security program's firewall may need its own rule for TCP port `47823`; EmberDeck sees that such a firewall is on, but not its rules. A Windows Firewall rule that **blocks** the port (made by you or another program) does not change the state in the settings (the server still shows as ready); **Not working?** finds it (**Blocking firewall rules**). |
 | A VPN is on | A VPN on the PC or the phone often sends local traffic elsewhere. Turn it off on both, or allow local network access. EmberDeck never uses a VPN adapter's address. |
 | Guest network, "AP isolation" | Guest networks and routers with client isolation stop devices from talking to each other. Put both in the main network or turn the isolation off. |
 | Mesh Wi-Fi with several subnets | If phone and PC get addresses in different ranges, the firewall rule (local subnet only) and the server do not reach across. Connect both to the same router or node, or use USB with Android. |
@@ -457,15 +550,44 @@ Please note:
 | USB: an `adb` of another version already runs | Another tool (for example Android Studio) runs its own `adb` server. Close it, or choose that tool's `adb` folder with **Choose adb folder** (**adb-Ordner wählen**); with EmberDeck's own copy, **Update the tool** (**Werkzeug aktualisieren**) loads the current one. |
 | USB: the phone is not found | Use a data cable, check that USB debugging is on, try another USB port. Some makers need their USB driver (the assistant links to the driver pages after 20 seconds). |
 
+### Error codes
+
+The phone shows a start code on its notice (**Code: …**); a refused page shows a reason code (**Grund / Reason: …**).
+Choose the code in **Not working?** under **Error message with a code** to get the steps for it.
+
+| Code | What the phone says | Meaning | What to do |
+| --- | --- | --- | --- |
+| `E-BOOT-ERROR` | **EmberDeck could not start.** | The page arrived, but its start failed in the browser. | Reload. If that does not help: update the browser, turn off an ad blocker or data saver for the page, or try another browser (Chrome on Android). |
+| `E-BOOT-TIMEOUT` | **EmberDeck does not load.** | The page arrived, but its files did not within 15 seconds; usually a weak or stuck connection. | Reload. Over Wi-Fi: phone and PC on the same Wi-Fi, closer to the router. Over the cable: cable plugged in and **Over USB (Android)** on at the PC. Is EmberDeck running? |
+| `E-BROWSER-OLD` | **This browser is too old for EmberDeck.** | The browser lacks what the page needs. | Update the browser (on iPhone and iPad: iOS or iPadOS) and reload. Supported is Chrome 122 or later on Android and iOS 17 or later. |
+| `E-LOAD-TIMEOUT` | **EmberDeck is taking unusually long to load.** | The dashboard's main file has not arrived after 15 seconds; the page keeps waiting. | **Reload** often helps on a weak Wi-Fi. Phone and PC must be on the same network. |
+| `E-LOAD-FAILED` | **EmberDeck could not be loaded. Please reload the page.** | The dashboard's files failed to load, also after the page reloaded itself. | Reload. If it stays like this, the connection is unreliable: check the Wi-Fi. |
+| `E-INIT-TIMEOUT` | **PC is not responding** (**PC antwortet nicht**) | The connection to the PC is up, but EmberDeck on the PC sent no data within 15 seconds. | Tap **Connect again** (**Neu verbinden**). If the PC has just started, wait a moment; otherwise restart EmberDeck on the PC. |
+| `fetch-site` | **EmberDeck refused this page** | The browser reported the page as opened from another app or site, which EmberDeck refuses for anything but a real page navigation. | Type the address into the browser's address bar by hand. |
+| `host-mismatch` (421), `host-missing` | **EmberDeck refused this page** (only for 421) | The address arrived in another form than expected, for example another name for the PC. | Type the address exactly as EmberDeck shows it. |
+| `origin`, `ws-origin`, `api-origin` | **EmberDeck refused this page** or no connection | The request came from another page. | Open the address directly, not from another page. Browser extensions or a proxy on the phone can cause this too. |
+| `revoked` | – | The device was removed on the PC. | Pair again. |
+| `auth`, `mac` | – | The phone's key does not match this PC, for example after a reinstallation or on another PC. | Pair again. |
+| `rate` | – | Too many attempts in a short time. | Wait a minute, then reload the page on the phone. |
+| `busy` | – | The PC accepts no further connection (at most 16 at once). | Close the page on other devices, wait a moment and reload. |
+
 Still stuck: **Settings → Report a problem** ([how it works](troubleshooting.md#reporting-a-problem)).
 
 ## Limits
 
 Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 
-- So far a pre-release build was tried on one iPhone only; not yet on iPads, Android devices, other routers (client
-  isolation, mesh) or VPNs; the rest is checked with automated tests and a test client. Reports from real phones and
-  tablets are welcome.
+- So far a pre-release build was tried on one iPhone only, and the Android way (cable and Wi-Fi) in an Android emulator
+  with Chrome 124. Not yet tried: a real Android device, Samsung Internet, iPads, other routers (client isolation,
+  mesh) or VPNs. In the emulator the Wi-Fi way was simulated through a proxy, so the real home network listener and the
+  firewall were not part of that test. The rest is checked with automated tests and a test client. Reports from real
+  phones and tablets are welcome.
+- **Not working?** cannot see everything: a guest Wi-Fi or isolation in the router, the rules of another security
+  program's firewall and firewall rules set by a company (group policy) are not detected; the help marks them **Please
+  check**. Whether the PC is on several networks is an estimate from the first three parts of the addresses. If the
+  phone does not reach the PC at all, the phone shows only the browser's own page.
+- The page starts from about Chrome 98 or Samsung Internet 18 on; below that it says the browser is too old. Its colours
+  are only right from Chromium 119 on (about Samsung Internet 25), and the supported minimum stays Chrome 122.
 - The Wi-Fi connection is **unencrypted** (HTTP). HTTPS is not available.
 - No automatic keep-awake over Wi-Fi (no wake lock), no service worker and no real Android installation of the page,
   no clipboard use.
@@ -485,11 +607,12 @@ Honest list of what this feature cannot do (also in [BUGS.md](../BUGS.md)):
 - Calendar, notes, photos, notifications and the Discord voice channel are off for each device by default; the
   **Notifications** data area has no effect yet (notifications stay on the PC). Videos and web wallpapers are not shown
   on phones.
-- A Windows Firewall rule that blocks the port is not detected, and a network card shared through a Hyper-V external
-  switch gives EmberDeck no usable address.
-- A paired device is always drawn in a neutral frame in the preview (EmberDeck does not know its platform).
+- A Windows Firewall rule that blocks the port does not change the state in the settings (only **Not working?** finds
+  it), and a network card shared through a Hyper-V external switch gives EmberDeck no usable address.
+- A paired device is always drawn in a neutral frame in the device centre's preview (EmberDeck does not know its
+  platform); only the setup uses the kind chosen under **Which device?**.
 - Needs iOS or iPadOS 17 (18.4 recommended) or Chrome 122 on Android 10.
 - `adb` is not shipped (EmberDeck finds yours or loads Google's on your click); wireless debugging is not supported.
-  USB is not yet tried with a real Android phone.
+  USB was tried in an Android emulator, not yet with a real Android phone.
 - Up to 16 connections at once and up to 8 device layouts. A phone can be paired with several PCs (stored separately
   per address).

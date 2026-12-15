@@ -10,7 +10,8 @@ am PC.
 > [!IMPORTANT]
 > Die Verbindung über WLAN ist **unverschlüsselt** (einfaches HTTP im Heimnetz). Sie ist für ein Netz gedacht, dem du
 > vertraust. Lies [Rechte und Datenschutz](#rechte-und-datenschutz) und [Grenzen](#grenzen), bevor du sie nutzt. Bisher
-> ist nur eine Vorabversion auf einem iPhone ausprobiert; alles andere ist nur mit automatischen Tests geprüft.
+> ist eine Vorabversion auf einem iPhone ausprobiert und der Android-Weg in einem Android-Emulator mit Chrome; ein
+> echtes Android-Gerät ist noch nicht ausprobiert, alles andere ist nur mit automatischen Tests geprüft.
 
 <p align="center"><img src="media/phone-portrait.webp" width="34%" alt="Das EmberDeck-Dashboard auf einem Handy im Hochformat in einem allgemein gezeichneten Handy-Rahmen ohne Marke: Audio-Insel im Streifen über den Karten, Uhr, Wetter, Lautstärke-Kachel mit Regler, Audiogerät, Systemwerte, Mikro stumm und Shortcut-Kacheln in zwei Spalten (Demogerät mit „Programme starten“), aus erfundenen Demodaten (englische Oberfläche)"></p>
 
@@ -25,6 +26,7 @@ am PC.
 - [Kiosk-Betrieb](#kiosk-betrieb)
 - [OLED und Akku](#oled-und-akku)
 - [Android per USB](#android-per-usb)
+- [Es klappt nicht?](#es-klappt-nicht)
 - [Fehlerbehebung](#fehlerbehebung)
 - [Grenzen](#grenzen)
 
@@ -93,22 +95,33 @@ Monitor; dort kannst du sie ändern:
 
 Für **Handy & Tablet** folgen diese Schritte:
 
-1. **Netzwerk prüfen**: grüne Haken oder klare Hilfe: Das Netzwerk ist **Öffentlich** (Knopf **In Windows auf Privat
-   stellen**), die Firewall-Freigabe fehlt (Knopf **Freigeben**) oder es wurde kein WLAN bzw. LAN gefunden. **Trotzdem
-   weiter** geht ohne sie weiter.
-2. **Gerät koppeln**: ein großer QR-Code, darunter Adresse und kurzer Code, siehe [Gerät koppeln](#gerät-koppeln).
-   **Später koppeln** überspringt das.
-3. **So sieht es aus**: eine Live-Vorschau in einem gezeichneten Geräterahmen. Wähle **Wie mein PC-Dashboard
-   (automatisch)** oder eine Vorlage und drehe die Vorschau mit **Drehen**.
-4. **Wach halten** (**Schnell einrichten** lässt es bei **Handy & Tablet** allein weg): Hinweise für das gekoppelte
-   Gerät, siehe [Bildschirm wach halten](#bildschirm-wach-halten). EmberDeck erfährt die Plattform des Geräts nicht; es
-   schließt aus dem Namen, den sich das Gerät gegeben hat, auf iPhone und iPad oder Android und zeigt beides, wenn der
-   Name nichts verrät.
-5. **Alles bereit**: eine Zusammenfassung. EmberDeck läuft jetzt im Infobereich; mit dem Schalter **Mit Windows starten
-   (unsichtbar im Infobereich)** startet es mit Windows, ohne Fenster.
+1. **Welches Gerät?**: **Android-Handy oder -Tablet**, **iPhone** oder **iPad**. iPhone und iPad verbinden sich nur über
+   das WLAN: Apple erlaubt Webseiten wie dieser keine Verbindung über das USB-Kabel. Ohne Auswahl geht es mit dem WLAN
+   weiter.
+2. **Wie verbinden?** (nur Android): **WLAN** (empfohlen: kein Kabel, keine Entwickleroptionen), **USB-Kabel** (geht
+   auch ohne gemeinsames WLAN, etwa im Gäste-Netz, und braucht USB-Debugging am Handy) oder **Beides** (erst per WLAN
+   koppeln, dann zusätzlich das Kabel einrichten).
+3. **Netzwerk prüfen** (WLAN-Weg): grüne Haken oder klare Hilfe: Das Netzwerk ist **Öffentlich** (Knopf **In Windows
+   auf Privat stellen**), die Firewall-Freigabe fehlt (Knopf **Freigeben**) oder es wurde kein WLAN bzw. LAN gefunden.
+   **Trotzdem weiter** geht ohne sie weiter.
+4. **Gerät koppeln** (WLAN-Weg): ein großer QR-Code, darunter Adresse und kurzer Code, siehe
+   [Gerät koppeln](#gerät-koppeln). **Später koppeln** überspringt das.
+5. **Per USB-Kabel verbinden** (Kabel-Weg): der Assistent aus [Android per USB](#android-per-usb) direkt in der
+   Einrichtung. Ein Gerät, das er koppelt, gilt als das Gerät dieser Einrichtung; **Später koppeln** überspringt das.
+6. **So sieht es aus**: eine Live-Vorschau in einem gezeichneten Geräterahmen, in der typischen Größe der gewählten
+   Geräteart, bis das Gerät seine eigene meldet. Wähle **Wie mein PC-Dashboard (automatisch)** oder eine Vorlage und
+   drehe die Vorschau mit **Drehen**.
+7. **Wach halten** (**Schnell einrichten** lässt es bei **Handy & Tablet** allein weg): Hinweise für die gewählte
+   Geräteart, siehe [Bildschirm wach halten](#bildschirm-wach-halten). Ohne Auswahl schließt EmberDeck aus dem Namen,
+   den sich das Gerät gegeben hat, auf iPhone und iPad oder Android und zeigt beides, wenn der Name nichts verrät.
+8. **Alles bereit**: eine Zusammenfassung mit **Gerätetyp** und Verbindungsweg. EmberDeck läuft jetzt im Infobereich;
+   mit dem Schalter **Mit Windows starten (unsichtbar im Infobereich)** startet es mit Windows, ohne Fenster.
+
+Kommt der Netzwerk-, Kopplungs- oder Kabel-Schritt nicht weiter (der PC ist nicht erreichbar, noch kein Gerät
+gekoppelt), bietet er **Es klappt nicht?** an, siehe [Es klappt nicht?](#es-klappt-nicht).
 
 Bei **Selbst einrichten** folgen wie gewohnt Interessen, Design und Verbindungen (das Layout des Geräts ersetzt die
-Dashboard-Vorlage). Bei **Beides** kommt zuerst der Bildschirm-Schritt, dann Schritt 1 bis 4. **Später einrichten**
+Dashboard-Vorlage). Bei **Beides** kommt zuerst der Bildschirm-Schritt, dann Schritt 1 bis 7. **Später einrichten**
 übernimmt trotzdem die Wahl aus dem Installer und schaltet den Server ein; ein Gerät koppelst du dann unter
 **Einstellungen → Handy & Tablet**.
 
@@ -373,10 +386,27 @@ danach geht eine Live-Checkliste von selbst weiter:
    besten mit **Immer von diesem Computer zulassen**).
 4. **Seite am Handy öffnen und koppeln**: EmberDeck leitet `localhost` des Handys an den PC weiter und öffnet
    `http://localhost:47823` selbst im Browser des Handys, mit einem Einmal-Code zum Koppeln (2 Minuten gültig, einmal,
-   nur über das Kabel). Das Handy koppelt ohne Eintippen; den Vergleichscode bestätigst du wie immer am PC. Öffnet das
-   Handy die Seite nicht, zeigt der Schritt Adresse und kurzen Code: am Handy öffnen und **auf der localhost-Seite mit
-   dem kurzen Code koppeln, nicht per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät
-   koppeln** geht auch, wenn nur das Kabel bereit ist.
+   nur über das Kabel). Das Handy koppelt ohne Eintippen; den Vergleichscode bestätigst du wie immer am PC. Der Schritt
+   sagt, was wirklich passiert ist:
+   - **Die Seite ist am Handy aufgerufen. Warte, bis sie den PC erreicht …**: Android hat den Link angenommen; EmberDeck
+     wartet, bis die Seite ankommt.
+   - **Eine Seite hat den PC über das Kabel erreicht. Koppelt sich das Handy, fragt der PC gleich nach dem
+     Vergleichscode.** Hängen mehrere Geräte am Kabel, ergänzt er, dass du die Adresse am richtigen Handy von Hand
+     eintippst, falls keine Abfrage kommt, und lässt Adresse und kurzen Code stehen.
+   - Als geöffnet gilt das Handy (**Am Handy geöffnet. Bestätige die Kopplung hier am PC mit dem Vergleichscode.**) erst,
+     wenn es sich mit dem Einmal-Code genau dieser Öffnung koppelt.
+   - **Vom Handy ist nichts am PC angekommen.**: Vielleicht hat der Browser den Aufruf blockiert, oder eine andere App
+     hat den Link geöffnet. EmberDeck richtet die Weiterleitung neu ein; die Seite erneut öffnen oder **Adresse zum
+     Abtippen anzeigen** nutzen. Kommt die Seite später doch (etwa nach der Wahl des Browsers), geht es von selbst
+     weiter.
+   - **EmberDeck hat die Seite am Handy abgewiesen (Grund: …)** mit einem Satz zum Grundcode (siehe
+     [Fehlercodes](#fehlercodes)) und der Adresse zum Abtippen.
+   - Öffnet Android die Seite gar nicht, zeigt der Schritt Adresse und kurzen Code.
+
+   Adresse von Hand: am Handy `http://localhost:47823` öffnen und **auf der localhost-Seite mit dem kurzen Code
+   koppeln, nicht per QR** (ein QR-Code der WLAN-Adresse würde die WLAN-Seite koppeln). **Gerät koppeln** geht auch,
+   wenn nur das Kabel bereit ist. **Es klappt nicht? Hilfe für das USB-Kabel** unter der Checkliste öffnet
+   [Es klappt nicht?](#es-klappt-nicht) für das Kabel.
 5. **Fertig**: die Seite am Handy auf den Startbildschirm legen (Chrome-Menü → **Zum Startbildschirm hinzufügen**). Der
    Schalter **Programme starten** (standardmäßig aus) lässt sich gleich dort einschalten.
 
@@ -427,16 +457,73 @@ Bitte beachten:
   Gerät, das du nicht kennst.
 - Die Deinstallation von EmberDeck entfernt auch den ganzen Ordner `tools` im Datenordner (die geladenen Werkzeuge,
   auch einen abgebrochenen Download).
-- USB-Verbindung, Assistent und Download sind mit automatischen Tests, nachgestellten `adb`-Ausgaben und einem
-  nachgestellten Download-Server geprüft, aber noch nicht mit einem echten Android-Handy und Googles echtem Download.
+- Der Kabel-Weg (Weiterleitung, Öffnen der Seite, Koppeln, Dashboard) ist in einem Android-Emulator mit Chrome 124
+  ausprobiert; ein echtes Android-Handy, Samsung Internet und Googles echter Download noch nicht. Der Download ist mit
+  automatischen Tests und einem nachgestellten Download-Server geprüft.
+
+## Es klappt nicht?
+
+**Es klappt nicht?** ist die Hilfe am PC für ein Handy oder Tablet, das sich nicht verbindet. Du findest sie unter
+**Einstellungen → Handy & Tablet**, unter dem USB-Assistenten (**Es klappt nicht? Hilfe für das USB-Kabel**), im
+Kopplungsdialog, in der Gerätezentrale und in Einrichtungsschritten, die nicht weiterkommen. Hat ein Handy zuletzt einen
+Startfehler gemeldet, sagt die Gerätezentrale **Ein Gerät kam zuletzt nicht durch. EmberDeck kann prüfen, woran es
+liegt.**
+
+1. **Wie ist das Gerät verbunden?**: **WLAN** oder **USB-Kabel (Android)**, dazu welches Gerät. iPhone und iPad
+   verbinden sich nur per WLAN.
+2. **Was siehst du am Handy?**: **Zugriff verweigert**, **Schwarzer oder leerer Bildschirm**, **Seite lädt nicht /
+   Zeitüberschreitung**, **Fehlermeldung mit Code** (den Code dann unter **Code am Handy** wählen), **Kopplung läuft ab
+   oder wird abgelehnt**, **Handy wird am PC nicht erkannt (Kabel)** oder **PC antwortet nicht**.
+3. **Prüfungen starten**: EmberDeck führt seine Prüfungen aus und zeigt jede live als **in Ordnung**, **Hinweis**,
+   **Problem** oder **nicht geprüft**. Die Prüfungen lesen nur; sie ändern nichts:
+
+   | Prüfung | Was sie ansieht |
+   | --- | --- |
+   | **Netzwerkprofil** | Ob Windows das Netzwerk als **Privat**, **Öffentlich**, Firmennetz oder noch ohne Profil führt. |
+   | **Firewall-Freigabe** | EmberDecks eigene Regel, neu gelesen; auch ob die letzte Windows-Abfrage dafür abgelehnt oder geschlossen wurde. |
+   | **Blockierende Firewall-Regeln** | Regeln der Windows-Firewall, die EmberDeck oder seinen Port im privaten Netz sperren, **Alle eingehenden Verbindungen blockieren**, und ob ein anderes Firewall-Produkt an ist (dessen Regeln sind nicht lesbar). |
+   | **Netzwerkadapter**, **Virtueller Adapter** | Ein virtueller oder VPN-Adapter in Benutzung, die Adresse des PCs nur auf einem virtuellen Adapter, ein VPN daneben oder mehrere Netze am PC. |
+   | **Server im Heimnetz**, **Port** | Ob der Server lauscht und ob der Port belegt oder reserviert ist. |
+   | **Server antwortet** | Der PC fragt seinen eigenen Server über die WLAN-Adresse an. Das geht weder durch die Firewall noch durchs WLAN: „in Ordnung“ heißt, der Server antwortet dort, nicht, dass ein Handy durchkommt. |
+   | **Android-Werkzeug (adb)**, **Handy am Kabel**, **USB-Weiterleitung** | Der Kabel-Weg: adb bereit, ein Handy erkannt und zugelassen, die Weiterleitung steht. |
+   | **Anfrage vom Handy** | Ob überhaupt eine Anfrage eines Handys am PC ankam, die Seite ausgeliefert wurde oder der Server sie abgewiesen hat (mit Grundcode). |
+   | **Start der Handy-Seite** | Startfehler, die Handys gemeldet haben (nur Codes, siehe [Fehlercodes](#fehlercodes)). |
+
+4. Das Ergebnis ist eine geordnete Liste von Schritten. Wo EmberDeck einen Schritt selbst erledigen kann, hat er einen
+   Knopf: **Firewall freigeben**, **Netzwerk in Windows öffnen**, **Netzwerkadapter wählen**, **USB-Verbindung
+   einschalten**, **Kopplung neu starten**, **Adresse zum Abtippen anzeigen**, **Erneut am Handy öffnen** oder
+   **Erneut prüfen**. Was der PC nicht sehen kann, etwa ein Gäste-WLAN oder eine Isolation im Router, ist mit **Bitte
+   prüfen** markiert.
+5. Hilft nichts davon: **Problem melden** erstellt einen Bericht ohne persönliche Daten
+   ([so funktioniert es](troubleshooting.md#reporting-a-problem)). Er enthält die Prüfungen, die Abweisungen des Servers
+   und die Startmeldungen der Handys als feste Codes.
+
+### Diagnose am Handy
+
+Jeder Startfehler-Hinweis am Handy hat **Diagnose anzeigen**, und die Adresse der Seite mit `#diag` am Ende (zum
+Beispiel `http://<Adresse des PCs>:47823/#diag`) öffnet dieselbe Ansicht. Sie zeigt Browser und Version, **Browser
+aktuell genug**, **Sicherer Kontext** (**nein (im WLAN normal)**), USB-Kabel oder WLAN, ob die **Verbindung zum PC
+(WebSocket)** erreichbar ist, und unter **Gespeicherte Fehler** die Codes mit Stufe und Zeit. Sie koppelt nichts, meldet
+nichts an und sendet nichts (sie öffnet nur die Verbindung zum PC und schließt sie sofort wieder) und läuft auch auf
+Browsern, die für das Dashboard zu alt sind. **Zurück zu EmberDeck** verlässt sie. Das Handy behält höchstens fünf
+Codes, nur Code, Stufe und Zeit, und schickt sie nach der nächsten erfolgreichen Anmeldung an den PC.
 
 ## Fehlerbehebung
 
-| Symptom | Ursache und Abhilfe |
+Fang mit [Es klappt nicht?](#es-klappt-nicht) an: Es führt die Prüfungen aus und nennt die Schritte für deinen Fall.
+Nach Symptom:
+
+| Was du siehst | Ursache und Abhilfe |
 | --- | --- |
+| **Die Seite bleibt leer oder dunkel, ohne Logo und Text, dann kommt die Fehlerseite des Browsers** | Vom PC kommt nichts am Handy an: Die Anfrage kommt nicht durch (Firewall, Gäste-WLAN, Isolation im Router, anderes Netz, VPN). EmberDecks Seite kann hier nichts zeigen, weil nichts ankommt. Am PC prüft **Es klappt nicht?** das (**Anfrage vom Handy**: nichts angekommen). |
+| **Logo und „EmberDeck lädt …“ bleiben stehen, dann ein Hinweis mit Code** | Die Seite kam an, ist aber nicht gestartet. Siehe [Fehlercodes](#fehlercodes). |
+| **Der Browser zeigt „403“ oder EmberDecks Seite „EmberDeck hat diese Seite abgewiesen“** | Der Server hat die Seite abgewiesen; die Seite nennt einen Grundcode, siehe [Fehlercodes](#fehlercodes). Meist hilft es, die Adresse von Hand in die Adresszeile des Browsers einzutippen. |
+| **Dieselbe Seite mit dem Grund `host-mismatch` (421)** | Die Adresse kam in anderer Form an, als EmberDeck erwartet (ein anderer Name für den PC, eine alte Adresse). Tippe die Adresse genau so ein, wie EmberDeck sie zeigt. |
+| **PC antwortet nicht** am Handy | Die Verbindung steht, aber EmberDeck am PC antwortet nicht. Tippe auf **Neu verbinden**; bleibt es so, starte EmberDeck am PC neu. |
+| **PC schläft oder ist aus** | Der PC ist nicht erreichbar: Wecke ihn; das Handy verbindet sich von selbst. |
 | Das Handy erreicht den PC nicht | Der PC muss an sein und wach, und EmberDeck muss laufen. **Einstellungen → Handy & Tablet** zeigt den Status und nennt den Grund. |
 | **Das Netzwerk ist in Windows „Öffentlich“** | EmberDeck bedient nur ein **privates** Netz und schaltet den Server binnen 5 Sekunden ab, wenn das Netz öffentlich wird. Nutze **Netzwerk in Windows öffnen**, oder öffne in Windows **Einstellungen → Netzwerk und Internet**, dein WLAN bzw. Ethernet, und setze **Netzwerkprofil** auf **Privat**. EmberDeck startet dann von selbst. Ein Firmennetz (Domäne) wird nie bedient. |
-| **Firewall-Freigabe fehlt** | Nutze **Freigeben** in der Einrichtung oder unter **Einstellungen → Handy & Tablet**; Windows fragt einmal nach Administratorrechten. Die Regel heißt **EmberDeck Remote Display**. Die Firewall eines anderen Sicherheitsprogramms braucht eventuell eine eigene Regel für TCP-Port `47823`. Eine Windows-Firewall-Regel, die den Port **sperrt** (von dir oder einem anderen Programm), erkennt EmberDeck nicht: Der Server gilt dann als bereit, aber kein Gerät kommt durch. |
+| **Firewall-Freigabe fehlt** | Nutze **Freigeben** in der Einrichtung oder unter **Einstellungen → Handy & Tablet**; Windows fragt einmal nach Administratorrechten; hast du diese Abfrage abgelehnt oder geschlossen, sagen die Einstellungen **Windows hat die Firewall-Freigabe nicht erlaubt** mit **Erneut freigeben**. Die Regel heißt **EmberDeck Remote Display**. Die Firewall eines anderen Sicherheitsprogramms braucht eventuell eine eigene Regel für TCP-Port `47823`; EmberDeck sieht, dass eine solche Firewall an ist, aber nicht ihre Regeln. Eine Windows-Firewall-Regel, die den Port **sperrt** (von dir oder einem anderen Programm), ändert den Status in den Einstellungen nicht (der Server gilt weiter als bereit); **Es klappt nicht?** findet sie (**Blockierende Firewall-Regeln**). |
 | Ein VPN ist an | Ein VPN auf PC oder Handy leitet lokalen Verkehr oft woandershin. Schalte es auf beiden aus oder erlaube den Zugriff auf das lokale Netz. EmberDeck nutzt nie die Adresse eines VPN-Adapters. |
 | Gast-WLAN, „AP-Isolation“ | Gast-Netze und Router mit Client-Isolation hindern Geräte daran, miteinander zu sprechen. Setze beide in das Hauptnetz oder schalte die Isolation aus. |
 | Mesh-WLAN mit mehreren Subnetzen | Bekommen Handy und PC Adressen aus verschiedenen Bereichen, reichen Firewall-Regel (nur lokales Subnetz) und Server nicht hinüber. Verbinde beide mit demselben Router bzw. Knoten, oder nutze USB bei Android. |
@@ -450,15 +537,46 @@ Bitte beachten:
 | USB: schon ein `adb` in anderer Version | Ein anderes Werkzeug (zum Beispiel Android Studio) betreibt einen eigenen `adb`-Server. Schließe es oder wähle mit **adb-Ordner wählen** dessen `adb`-Ordner; bei EmberDecks eigener Kopie lädt **Werkzeug aktualisieren** die aktuelle. |
 | USB: Handy wird nicht erkannt | Datenkabel nutzen, prüfen, ob USB-Debugging an ist, einen anderen USB-Anschluss versuchen. Manche Hersteller brauchen ihren USB-Treiber (der Assistent verlinkt die Treiberseiten nach 20 Sekunden). |
 
+### Fehlercodes
+
+Das Handy zeigt auf seinem Hinweis einen Startcode (**Code: …**); eine abgewiesene Seite zeigt einen Grundcode
+(**Grund / Reason: …**). Wähle den Code in **Es klappt nicht?** unter **Fehlermeldung mit Code**, dann bekommst du die
+Schritte dazu.
+
+| Code | Was das Handy sagt | Bedeutung | Was tun |
+| --- | --- | --- | --- |
+| `E-BOOT-ERROR` | **EmberDeck konnte nicht starten.** | Die Seite ist angekommen, aber ihr Start ist im Browser gescheitert. | Neu laden. Hilft das nicht: Browser aktualisieren, Werbeblocker oder Datensparmodus für die Seite ausschalten oder einen anderen Browser versuchen (unter Android Chrome). |
+| `E-BOOT-TIMEOUT` | **EmberDeck lädt nicht.** | Die Seite kam an, ihre Dateien aber nicht binnen 15 Sekunden; meist ist die Verbindung schwach oder hängt. | Neu laden. Im WLAN: Handy und PC im selben WLAN, näher an den Router. Per Kabel: Kabel steckt, **Per USB (Android)** am PC an. Läuft EmberDeck? |
+| `E-BROWSER-OLD` | **Dieser Browser ist zu alt für EmberDeck.** | Dem Browser fehlt, was die Seite braucht. | Browser aktualisieren (auf iPhone und iPad: iOS bzw. iPadOS) und neu laden. Unterstützt sind Chrome ab 122 unter Android und iOS ab 17. |
+| `E-LOAD-TIMEOUT` | **EmberDeck lädt ungewöhnlich lange.** | Die Hauptdatei des Dashboards ist nach 15 Sekunden noch nicht da; die Seite wartet weiter. | **Neu laden** hilft bei schwachem WLAN oft. Handy und PC müssen im selben Netz sein. |
+| `E-LOAD-FAILED` | **EmberDeck ließ sich nicht laden. Bitte die Seite neu laden.** | Die Dateien des Dashboards ließen sich nicht laden, auch nachdem die Seite selbst neu geladen hat. | Neu laden. Bleibt es so, ist die Verbindung unzuverlässig: WLAN prüfen. |
+| `E-INIT-TIMEOUT` | **PC antwortet nicht** | Die Verbindung zum PC steht, aber EmberDeck am PC hat binnen 15 Sekunden keine Daten geschickt. | **Neu verbinden** tippen. Hat der PC gerade erst gestartet, kurz warten; sonst EmberDeck am PC neu starten. |
+| `fetch-site` | **EmberDeck hat diese Seite abgewiesen** | Der Browser hat die Seite als Aufruf aus einer anderen App oder Seite gemeldet; das lässt EmberDeck nur für einen echten Seitenaufruf zu. | Adresse von Hand in die Adresszeile des Browsers eintippen. |
+| `host-mismatch` (421), `host-missing` | **EmberDeck hat diese Seite abgewiesen** (nur bei 421) | Die Adresse kam in anderer Form an als erwartet, zum Beispiel ein anderer Name für den PC. | Adresse genau so eintippen, wie EmberDeck sie zeigt. |
+| `origin`, `ws-origin`, `api-origin` | **EmberDeck hat diese Seite abgewiesen** oder keine Verbindung | Die Anfrage kam von einer anderen Seite. | Adresse direkt öffnen, nicht aus einer anderen Seite heraus. Browser-Erweiterungen oder ein Proxy am Handy können das ebenfalls auslösen. |
+| `revoked` | – | Das Gerät wurde am PC entfernt. | Neu koppeln. |
+| `auth`, `mac` | – | Der Schlüssel des Handys passt nicht zu diesem PC, etwa nach einer Neuinstallation oder auf einem anderen PC. | Neu koppeln. |
+| `rate` | – | Zu viele Versuche in kurzer Zeit. | Eine Minute warten, dann die Seite am Handy neu laden. |
+| `busy` | – | Der PC nimmt keine weitere Verbindung an (höchstens 16 zugleich). | Die Seite auf anderen Geräten schließen, kurz warten und neu laden. |
+
 Hilft das nicht: **Einstellungen → Problem melden** ([so funktioniert es](troubleshooting.md#reporting-a-problem)).
 
 ## Grenzen
 
 Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.md)):
 
-- Bisher nur eine Vorabversion auf einem iPhone ausprobiert; noch nicht auf iPads, Android-Geräten, anderen Routern
-  (Client-Isolation, Mesh) oder mit VPNs; der Rest ist mit automatischen Tests und einem Test-Client geprüft.
-  Rückmeldungen von echten Handys und Tablets sind willkommen.
+- Bisher nur eine Vorabversion auf einem iPhone ausprobiert und der Android-Weg (Kabel und WLAN) in einem
+  Android-Emulator mit Chrome 124. Noch nicht ausprobiert: ein echtes Android-Gerät, Samsung Internet, iPads, andere
+  Router (Client-Isolation, Mesh) oder VPNs. Im Emulator war der WLAN-Weg über einen Proxy nachgestellt; der echte
+  Heimnetz-Listener und die Firewall waren dabei nicht Teil der Prüfung. Der Rest ist mit automatischen Tests und einem
+  Test-Client geprüft. Rückmeldungen von echten Handys und Tablets sind willkommen.
+- **Es klappt nicht?** sieht nicht alles: Gäste-WLAN oder Isolation im Router, die Regeln der Firewall eines anderen
+  Sicherheitsprogramms und von einer Firma gesetzte Firewall-Regeln (Gruppenrichtlinie) erkennt es nicht; die Hilfe
+  markiert sie mit **Bitte prüfen**. Ob der PC in mehreren Netzen hängt, ist eine Schätzung aus den ersten drei Teilen
+  der Adressen. Erreicht das Handy den PC gar nicht, zeigt es nur die eigene Seite des Browsers.
+- Die Seite startet ab etwa Chrome 98 bzw. Samsung Internet 18; darunter sagt sie, dass der Browser zu alt ist. Ihre
+  Farben stimmen erst ab Chromium 119 (etwa Samsung Internet 25), und die unterstützte Mindestversion bleibt Chrome
+  122.
 - Die WLAN-Verbindung ist **unverschlüsselt** (HTTP). HTTPS gibt es nicht.
 - Kein automatisches Wachhalten über WLAN (kein Wake Lock), kein Service Worker, keine echte Android-Installation der
   Seite, keine Zwischenablage.
@@ -478,11 +596,13 @@ Ehrliche Liste dessen, was diese Funktion nicht kann (auch in [BUGS.md](../BUGS.
 - Kalender, Notizen, Fotos, Mitteilungen und der Discord-Sprachkanal sind je Gerät standardmäßig aus; der Datenbereich
   **Mitteilungen** wirkt noch nicht (Mitteilungen bleiben am PC). Videos und Web-Wallpaper werden auf dem Handy nicht
   gezeigt.
-- Eine Windows-Firewall-Regel, die den Port sperrt, wird nicht erkannt, und eine über einen externen Hyper-V-Switch
-  geteilte Netzwerkkarte liefert EmberDeck keine nutzbare Adresse.
-- Ein gekoppeltes Gerät zeigt die Vorschau immer in einem neutralen Rahmen (EmberDeck kennt seine Plattform nicht).
+- Eine Windows-Firewall-Regel, die den Port sperrt, ändert den Status in den Einstellungen nicht (nur **Es klappt
+  nicht?** findet sie), und eine über einen externen Hyper-V-Switch geteilte Netzwerkkarte liefert EmberDeck keine
+  nutzbare Adresse.
+- Ein gekoppeltes Gerät zeigt die Vorschau der Gerätezentrale immer in einem neutralen Rahmen (EmberDeck kennt seine
+  Plattform nicht); nur die Einrichtung nutzt die unter **Welches Gerät?** gewählte Art.
 - Braucht iOS bzw. iPadOS 17 (empfohlen 18.4) oder Chrome 122 unter Android 10.
 - `adb` wird nicht mitgeliefert (EmberDeck findet deins oder lädt Googles auf deinen Klick); „Wireless Debugging“ wird
-  nicht unterstützt. USB ist noch nicht mit einem echten Android-Handy ausprobiert.
+  nicht unterstützt. USB ist in einem Android-Emulator ausprobiert, noch nicht mit einem echten Android-Handy.
 - Bis zu 16 Verbindungen zugleich und bis zu 8 Geräte-Layouts. Ein Handy kann mit mehreren PCs gekoppelt sein (getrennt
   gespeichert je Adresse).
