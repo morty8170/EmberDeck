@@ -152,6 +152,20 @@ describe("socket link", () => {
     expect(link.get()).toMatchObject({ tier: null, secure: null });
   });
 
+  it("takes the app version the PC ships from ready (appShipped), only as a whole number above zero", async () => {
+    saveCredentials({ device: "dev-1", key: vector.deviceKey });
+    const link = createSocketLink(options);
+    await flush();
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", layout: null, appVersion: "9.9.9", appShipped: 3 });
+    expect(link.get().appShipped).toBe(3);
+    last().serverClose(1006);
+    vi.advanceTimersByTime(1000);
+    last().serverSend({ t: "challenge", v: 1, nonceS: vector.nonceS });
+    last().serverSend({ t: "ready", tier: "view", scopes: "System", layout: null, appVersion: "9.9.9", appShipped: "3" });
+    expect(link.get().appShipped).toBeNull();
+  });
+
   it("takes its stored name and own grants from ready, for the way to a refused right (R43)", async () => {
     saveCredentials({ device: "dev-1", key: vector.deviceKey });
     const link = createSocketLink(options);

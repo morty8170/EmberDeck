@@ -99,10 +99,12 @@ export function helloClient(): HelloClient | undefined {
   return info ? { app: info.api, version: info.version, webview: info.webview } : undefined;
 }
 
-/** The app is there but older than this page needs (a readable `info()` with a lower bridge level). A browser, or an
- * answer that is not `info()`, is no reason for a notice. */
-export function appNeedsUpdate(): boolean {
+/** The app is there but older than this page needs (a readable `info()` with a lower bridge level), or older than the
+ * one in this EmberDeck (`shipped`: the PC's `ready` says the versionCode of its APK; absent: not compared). A browser
+ * (iPhone, iPad), or an answer that is not `info()`, is no reason for a notice. */
+export function appNeedsUpdate(shipped?: number | null): boolean {
   const bridge = appBridge();
   const info = bridge && readAppInfo(bridge);
-  return !!info && info.api < requiredBridgeApi;
+  if (!info) return false;
+  return info.api < requiredBridgeApi || (typeof shipped === "number" && Number.isInteger(shipped) && shipped > 0 && info.code < shipped);
 }

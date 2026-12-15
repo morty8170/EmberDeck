@@ -9,13 +9,16 @@
 // "Problem melden". Loaded when first opened (TroubleshootButton.tsx, onboarding/DeviceStep.tsx); never on a phone.
 // Nothing here is logged; the only address shown is the PC's own one that the settings show anyway.
 // Its English comes with it (not with the start): first, so every text below is translated.
+import "../locales/en-app-pc";
 import "../locales/en-remote-pc";
 import "../locales/en-usb";
 import "../locales/en-troubleshoot";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, CircleDashed, LifeBuoy, LoaderCircle, MessageSquareWarning, RefreshCw, AlertTriangle, X } from "lucide-react";
+import { ConfirmDialog } from "../ConfirmDialog";
 import { useDeckActions } from "../DeckContext";
 import type { RemoteStatus } from "../commands";
+import { APP_CODES } from "../devices/appCodes";
 import { openPairing } from "../devices/openDeviceCenter";
 import { useRemoteStatus } from "../devices/useRemoteStatus";
 import { t } from "../i18n";
@@ -72,7 +75,8 @@ const finishedSince = (d: RemoteDiagnosticsView, since: number) => {
  * cable" over the cable. */
 function viaFrom(device: TroubleDevice | undefined, symptom: Symptom | undefined, via: TroubleVia | undefined): TroubleVia | undefined {
   if (device === "iphone" || device === "ipad") return "wlan";
-  if (symptom === "usb-not-found") return "usb";
+  // The app is put on the phone and started over the cable.
+  if (symptom === "usb-not-found" || symptom === "app") return "usb";
   return via;
 }
 
@@ -175,6 +179,7 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   const [phase, setPhase] = useState<Phase>(() => symptom && symptom !== "code" && viaFrom(givenDevice, symptom, givenVia) ? "check" : "ask");
   const [open, setOpen] = useState<TroubleAction | null>(null);
   const [failed, setFailed] = useState(false);
+  const [askRemove, setAskRemove] = useState(false);
   const runId = useRef(0);
   const [runCount, setRunCount] = useState(0);
   const [answers, setAnswers] = useState(0);
@@ -267,13 +272,32 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
         if (next.firewall === "ok") start();
         return;
       }
-      case "usb-open": {
+      case "usb-open": case "app-browser": {
         const serial = status.usb.devices.find((d) => d.state === "device" && d.reversed)?.serial;
         if (!serial) { toast(t("Kein Handy mit Weiterleitung am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
         remote.take(await run("remote.usb.open", { serial }));
         return;
       }
+      case "app-install": {
+        const serial = status.usb.devices.find((d) => d.state === "device")?.serial;
+        if (!serial) { toast(t("Kein Handy am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
+        const result = await run("remote.app.install", { serial });
+        toast(result?.ok ? t("App installiert.") : t("Die App ließ sich nicht installieren."));
+        start();
+        return;
+      }
+      case "app-remove": setAskRemove(true); return;
     }
+  };
+  // A foreign app with another signature is removed only after the question: the pairing on the phone goes with it.
+  const removeAndInstall = async () => {
+    setAskRemove(false);
+    const serial = status?.usb.devices.find((d) => d.state === "device")?.serial;
+    if (!serial) { toast(t("Kein Handy am Kabel. Erst das Handy per Kabel verbinden und zulassen.")); return; }
+    const gone = await run("remote.app.remove", { serial });
+    const result = gone?.ok ? await run("remote.app.install", { serial }) : undefined;
+    toast(result?.ok ? t("App installiert.") : t("Die App ließ sich nicht installieren."));
+    start();
   };
   const chooseAdapter = async (interfaceId: string | null) => {
     if (remote.take(await run("remote.configure", { interfaceId }))) { toast(t("Netzwerkadapter übernommen.")); setOpen(null); start(); }
@@ -290,7 +314,7 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   } else if (phase === "ask") {
     // Device and connection as segments side by side, what the phone shows as compact rows (two columns where there
     // is room): the whole question fits on a panel without hunting for the start button.
-    const askVia = !ios && !givenVia && symptom !== "usb-not-found";
+    const askVia = !ios && !givenVia && symptom !== "usb-not-found" && symptom !== "app";
     body = <>
       <h3 ref={headingRef} tabIndex={-1}>{t("Worum geht es?")}</h3>
       {(!givenDevice || askVia) && <div className="trouble-ask-row">
@@ -302,7 +326,7 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
       {ios && <p className="muted trouble-ios">{t("iPhone und iPad verbinden sich nur per WLAN.")}</p>}
       <div className="trouble-symptoms">
         <ChoiceList label={t("Was siehst du am Handy?")} value={symptom as Symptom}
-          options={SYMPTOMS.filter((s) => !(ios && s === "usb-not-found")).map((s) => ({ value: s, label: t(symptomLabels[s]), detail: symptomDetails[s] && t(symptomDetails[s]!) }))}
+          options={SYMPTOMS.filter((s) => !(ios && (s === "usb-not-found" || s === "app"))).map((s) => ({ value: s, label: t(symptomLabels[s]), detail: symptomDetails[s] && t(symptomDetails[s]!) }))}
           onChange={setSymptom} />
       </div>
       {symptom === "code" && <label className="field trouble-code" htmlFor={codeId}>
@@ -311,6 +335,14 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
           <option value="">{t("Code wählen …")}</option>
           <optgroup label={t("Start der Seite")}>{BOOT_CODE_LIST.map((c) => <option key={c} value={c}>{c}</option>)}</optgroup>
           <optgroup label={t("Abweisung durch den PC")}>{REFUSAL_CODE_LIST.map((c) => <option key={c} value={c}>{c}</option>)}</optgroup>
+          <optgroup label={t("Die EmberDeck-App")}>{APP_CODES.map((c) => <option key={c} value={c}>{c}</option>)}</optgroup>
+        </select>
+      </label>}
+      {symptom === "app" && <label className="field trouble-code" htmlFor={codeId}>
+        <span className="field-label">{t("Code in der App (falls sie einen zeigt)")}</span>
+        <select id={codeId} value={code} onChange={(e) => setCode(e.target.value)}>
+          <option value="">{t("Kein Code")}</option>
+          {APP_CODES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>}
     </>;
@@ -354,6 +386,8 @@ export function RemoteTroubleshoot({ onClose, symptom: givenSymptom, device: giv
   return <Dialog wide className="trouble-dialog" icon={<LifeBuoy size={24} />} title={t("Es klappt nicht?")} backdropClassName={backdropClassName}
     subtitle={t("Hilfe, wenn sich ein Handy oder Tablet nicht verbindet.")} onClose={onClose}>
     {body}
+    {askRemove && <ConfirmDialog title={t("Andere EmberDeck-App vom Handy entfernen?")} detail={t("Die Kopplung auf dem Handy geht dabei verloren.")}
+      label={t("Entfernen und neu installieren")} onCancel={() => setAskRemove(false)} onConfirm={() => void removeAndInstall()} />}
     <p id={reportId} className="muted trouble-report-note">{t("Hilft nichts davon? EmberDeck erstellt einen Bericht ohne persönliche Daten.")}</p>
     <div className="trouble-footer">
       {actions && <div className="trouble-actions">{actions}</div>}

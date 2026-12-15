@@ -32,7 +32,9 @@ export interface SocketOptions {
  * `discordControl` and `agentApprovals` are the device's stored name and own grants, for the way to a refused right
  * (remote/grants.ts, R43). */
 export interface ReadyInfo { tier?: string; scopes?: unknown; cap?: unknown; secure?: boolean; layout?: string | null; appVersion?: string; name?: unknown; haScripts?: unknown; pcActions?: unknown;
-  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown }
+  pcControl?: unknown; discordControl?: unknown; agentApprovals?: unknown;
+  /** The versionCode of the Android app's APK in this EmberDeck (host, optional): the app compares it with its own. */
+  appShipped?: unknown }
 
 export interface SocketLike {
   onopen: ((e: unknown) => void) | null;

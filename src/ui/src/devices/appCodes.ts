@@ -1,0 +1,56 @@
+// The EmberDeck app on Android: the E-APP-* codes the host reports (host: RemoteDiagnosis, lane L2 task 2.3) in one sentence
+// each, with what the person can do – shared by the USB assistant (dialogs/RemoteUsb.tsx) and "Es klappt nicht?"
+// (dialogs/troubleshootRules.ts). Codes are fixed words; they carry no address, serial number or model.
+import "../locales/en-app-pc";
+import { msg } from "../i18n";
+import type { RemoteAppState } from "../commands";
+
+/** The codes of the app, in the order "Es klappt nicht?" lists them. */
+export const APP_CODES = [
+  "E-APP-MISSING", "E-APP-INSTALL-RESTRICTED", "E-APP-INSTALL-VERIFY", "E-APP-INSTALL-SIGNATURE", "E-APP-INSTALL-ANDROID",
+  "E-APP-INSTALL-STORAGE", "E-APP-INSTALL-TIMEOUT", "E-APP-INSTALL-FAILED", "E-APP-UNREACHABLE", "E-APP-WEBVIEW-OLD", "E-APP-RENDERER", "E-APP-NO-PC",
+] as const;
+export type AppCode = (typeof APP_CODES)[number];
+export const isAppCode = (code: string | null | undefined): code is AppCode => !!code && (APP_CODES as readonly string[]).includes(code);
+
+/** What can be done about a code in the dialog itself: try the installation again, remove the other app and install
+ * (after a question), or use the browser instead. */
+export type AppFix = "install" | "remove" | "browser";
+export interface AppCodeInfo { title: string; detail: string; fixes: readonly AppFix[] }
+
+const browser = ["browser"] as const;
+export const appCodeInfo: Record<AppCode, AppCodeInfo> = {
+  "E-APP-MISSING": { title: msg("Die App-Datei fehlt"), fixes: browser,
+    detail: msg("Diese EmberDeck-Installation enthält die Android-App nicht oder die Datei ist beschädigt. EmberDeck neu installieren, oder das Handy vorerst im Browser verbinden.") },
+  "E-APP-INSTALL-RESTRICTED": { title: msg("Das Handy erlaubt keine Installation per USB"), fixes: ["install", "browser"],
+    detail: msg("Xiaomi, Redmi und Poco: Entwickleroptionen → „Über USB installieren“ einschalten. Samsung: Einstellungen → Sicherheit und Datenschutz → „Auto Blocker“ ausschalten. Dann erneut installieren.") },
+  "E-APP-INSTALL-VERIFY": { title: msg("Google Play Protect hat die Installation abgelehnt"), fixes: ["install", "browser"],
+    detail: msg("Am Handy bei der Abfrage „Trotzdem installieren“ wählen, oder im Play Store unter Play Protect „Apps über USB prüfen“ ausschalten. Dann erneut installieren.") },
+  "E-APP-INSTALL-SIGNATURE": { title: msg("Eine andere EmberDeck-App ist installiert"), fixes: ["remove", "browser"],
+    detail: msg("Auf dem Handy ist schon eine EmberDeck-App mit anderer Signatur. Sie lässt sich nicht überschreiben; sie muss erst entfernt werden. Die Kopplung auf dem Handy geht dabei verloren.") },
+  "E-APP-INSTALL-ANDROID": { title: msg("Das Handy hat ein zu altes Android"), fixes: browser,
+    detail: msg("Die App braucht Android 10 oder neuer. Dieses Handy lässt sich im Browser verbinden.") },
+  "E-APP-INSTALL-STORAGE": { title: msg("Auf dem Handy ist zu wenig Speicher frei"), fixes: ["install", "browser"],
+    detail: msg("Am Handy etwas Speicher freigeben (die App braucht wenig, die Installation aber Platz). Dann erneut installieren.") },
+  "E-APP-INSTALL-TIMEOUT": { title: msg("Am Handy kam keine Bestätigung"), fixes: ["install", "browser"],
+    detail: msg("Manche Handys fragen vor der Installation nach. Das Display einschalten, die Abfrage bestätigen und erneut installieren.") },
+  "E-APP-INSTALL-FAILED": { title: msg("Die Installation ist fehlgeschlagen"), fixes: ["install", "browser"],
+    detail: msg("Android hat die App nicht installiert und keinen genaueren Grund genannt. Kabel prüfen und erneut versuchen, sonst im Browser verbinden.") },
+  "E-APP-UNREACHABLE": { title: msg("Die App erreicht den PC nicht"), fixes: ["browser"],
+    detail: msg("Weder über das Kabel noch über das WLAN kam eine Antwort. Kabel und USB-Weiterleitung prüfen, und ob Handy und PC im selben WLAN sind.") },
+  "E-APP-WEBVIEW-OLD": { title: msg("Die Android-WebView ist zu alt"), fixes: browser,
+    detail: msg("Im Play Store „Android System WebView“ (und Chrome) aktualisieren, dann die App neu öffnen.") },
+  "E-APP-RENDERER": { title: msg("Die Anzeige der App ist abgestürzt"), fixes: browser,
+    detail: msg("Die App einmal schließen und neu öffnen. Kommt es wieder vor, die Android-WebView im Play Store aktualisieren.") },
+  "E-APP-NO-PC": { title: msg("Die App kennt keinen PC"), fixes: browser,
+    detail: msg("Der App fehlt die Adresse des PCs. Die App über „Öffnen und koppeln“ im USB-Assistenten starten.") },
+};
+
+/** The app's version as people read it. The host sends version codes; EmberDeck's own app counts 1 → 1.0.0 (android/version.properties). */
+export const appVersionLabel = (code: number | null | undefined) => (typeof code === "number" && code > 0 ? `${code}.0.0` : "");
+
+/** The app of this cable device: absent where the host does not say or has no app in this build ("unavailable"). */
+export const appOf = (app: RemoteAppState | null | undefined): RemoteAppState | null => (app && app.state !== "unavailable" ? app : null);
+
+/** Whether a device's `lastClient` ("app 1.0.0 · WebView 124") says the Android app. */
+export const isAppClient = (client: string | null | undefined) => typeof client === "string" && /^app\b/i.test(client);

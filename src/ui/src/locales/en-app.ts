@@ -3,5 +3,7 @@
 // en-rights.ts.
 export const enApp: Record<string, string> = {
   // ---- The phone page in the app (remote/AppUpdateNotice.tsx) ----
-  "App-Update verfügbar – Handy einmal per Kabel mit dem PC verbinden.": "App update available – connect the phone to the PC with the cable once.",
+  "Neue Version der EmberDeck-App – verbinde das Handy per USB-Kabel mit dem PC, dann aktualisiert EmberDeck sie automatisch.":
+    "New version of the EmberDeck app – connect the phone to the PC with a USB cable and EmberDeck updates it automatically.",
+  "Hinweis schließen": "Close note",
 };

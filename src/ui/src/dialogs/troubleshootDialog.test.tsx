@@ -75,7 +75,7 @@ describe("Es klappt nicht?: the questions", () => {
     expect(allByRole("radiogroup", dialog()).map(nameOf)).toEqual(["Welches Gerät?", "Wie ist das Gerät verbunden?", "Was siehst du am Handy?"]);
     expect(allByRole("radio", getByRole("radiogroup", "Was siehst du am Handy?")).map((r) => r.querySelector("strong")!.textContent)).toEqual([
       "Zugriff verweigert", "Schwarzer oder leerer Bildschirm", "Seite lädt nicht / Zeitüberschreitung", "Fehlermeldung mit Code",
-      "Kopplung läuft ab oder wird abgelehnt", "Handy wird am PC nicht erkannt (Kabel)", "PC antwortet nicht",
+      "Die EmberDeck-App (Android)", "Kopplung läuft ab oder wird abgelehnt", "Handy wird am PC nicht erkannt (Kabel)", "PC antwortet nicht",
     ]);
     const startButton = getByRole("button", /Prüfungen starten/);
     expect(startButton.hasAttribute("disabled")).toBe(true);
@@ -124,6 +124,30 @@ describe("Es klappt nicht?: checks and steps", () => {
     expect(calls("remote.firewall")).toEqual([{ action: "add" }]);
     expect(fakeDeck.actions.toast).toHaveBeenCalledWith("Firewall-Freigabe angelegt.");
     expect(remote.diagnose).toEqual([true, true]);
+  });
+
+  it("troubleshootOffersAppSymptom: “Die EmberDeck-App (Android)” on Android only, with its codes and the way EmberDeck can do itself", async () => {
+    // Not for iPhone and iPad (no app there).
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="iphone" />);
+    expect(queryByRole("radio", /^Die EmberDeck-App/)).toBeNull();
+    cleanup();
+    status = base({ usb: { enabled: true, listening: true, reason: null, adb: "ok", source: "path", reverse: true,
+      devices: [{ serial: "TESTSERIAL01", state: "device", reversed: true, app: { state: "failed", installed: null, shipped: 1, code: "E-APP-INSTALL-SIGNATURE" } }] } });
+    remote.answer = { ...status, diagnostics: diag({ running: false, lastRun: new Date().toISOString() }) };
+    await render(<RemoteTroubleshoot onClose={() => undefined} device="android" />);
+    await click(getByRole("radio", /^Die EmberDeck-App \(Android\)/));
+    // The code of the app may be named; the cable is the way (no question about it).
+    expect(allByRole("radiogroup", dialog()).map(nameOf)).toEqual(["Was siehst du am Handy?"]);
+    expect([...dialog().querySelectorAll("select option")].map((o) => o.textContent)).toContain("E-APP-UNREACHABLE");
+    await click(getByRole("button", /Prüfungen starten/));
+    await emit({ ...status, diagnostics: diag({ running: false, lastRun: new Date().toISOString() }) });
+    const steps = [...getByRole("list", "Schritte").querySelectorAll("li")];
+    const step = steps.find((s) => s.textContent?.includes("Eine andere EmberDeck-App ist installiert"))!;
+    expect(step).toBeTruthy();
+    // Removing asks first: the pairing on the phone goes with the app.
+    await click(getByRole("button", "Andere App entfernen und neu installieren", step));
+    expect(calls("remote.app.remove")).toEqual([]);
+    expect(document.body.textContent).toContain("Die Kopplung auf dem Handy geht dabei verloren.");
   });
 
   it("shows the PC's own address to type and the cable on Android", async () => {

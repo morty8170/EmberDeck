@@ -145,7 +145,7 @@ function RemoteDashboard({ link, device, editing }: { link: RemoteLink; device: 
       </div>
       {turn && <RotateHint to={turn} form={device.form} platform={device.platform} still={profile.settings.reducedMotion} />}
       {phone && <ConnectionState onSheet={openSheet} sheetOpen={sheet} onCover={setCovered} ready={ready} />}
-      {phone && <AppUpdateNotice />}
+      {phone && <AppUpdateNotice shipped={state?.appShipped} />}
     </Standby>
     {phone && <IdentifyOverlay />}
   </WidgetGateContext.Provider>;

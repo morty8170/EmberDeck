@@ -5,15 +5,17 @@
 // Texts are German (msg) and translated where shown; codes and parameters come from remote/diagnostics.ts and never
 // carry an address or a name. What the PC cannot see (a guest network, client isolation, another program's firewall
 // rules) is never claimed as found: it comes as "bitte prüfen" (`verify`) with a short way to check.
+import "../locales/en-app-pc";
 import "../locales/en-remote-pc";
 import "../locales/en-usb";
 import type { RemoteStatus } from "../commands";
+import { appCodeInfo, appOf, isAppCode, type AppCode } from "../devices/appCodes";
 import { msg } from "../i18n";
 import { BOOT_CODES, type BootCode } from "../remote/bootCodes";
 import { REMOTE_REFUSAL_CODES, type RemoteCheckCode, type RemoteCheckId, type RemoteDiagnosticCheck, type RemoteRefusalCode } from "../remote/diagnostics";
 
 /** What the person sees on the phone, in the order the dialog offers it. */
-export const SYMPTOMS = ["refused", "blank", "timeout", "code", "pairing", "usb-not-found", "pc-silent"] as const;
+export const SYMPTOMS = ["refused", "blank", "timeout", "code", "app", "pairing", "usb-not-found", "pc-silent"] as const;
 export type Symptom = (typeof SYMPTOMS)[number];
 export type TroubleDevice = "android" | "iphone" | "ipad";
 export type TroubleVia = "wlan" | "usb";
@@ -23,6 +25,7 @@ export const symptomLabels: Record<Symptom, string> = {
   blank: msg("Schwarzer oder leerer Bildschirm"),
   timeout: msg("Seite lädt nicht / Zeitüberschreitung"),
   code: msg("Fehlermeldung mit Code"),
+  app: msg("Die EmberDeck-App (Android)"),
   pairing: msg("Kopplung läuft ab oder wird abgelehnt"),
   "usb-not-found": msg("Handy wird am PC nicht erkannt (Kabel)"),
   "pc-silent": msg("PC antwortet nicht"),
@@ -30,6 +33,7 @@ export const symptomLabels: Record<Symptom, string> = {
 export const symptomDetails: Partial<Record<Symptom, string>> = {
   refused: msg("Der Browser zeigt „403“ oder „Zugriff verweigert“."),
   code: msg("Das Handy nennt einen Code wie E-BOOT-ERROR."),
+  app: msg("Installation, Start oder Anzeige der App am Handy; die App nennt Codes wie E-APP-UNREACHABLE."),
 };
 
 /** The codes a phone can show: its start codes (bootCodes.ts) and the server's refusal codes (on the refusal page). */
@@ -43,7 +47,8 @@ const isRefusalCode = (code: string | null | undefined): code is RemoteRefusalCo
  * EmberDeck then loads from Google and under which licence (R37: that switch is the consent; the help never switches it
  * on, since the PC decides only then whether adb is missing). "settings" leads to the part of "Handy & Tablet" the step
  * names. */
-export type TroubleAction = "firewall" | "network" | "adapter" | "usb-show" | "pair" | "address" | "usb-open" | "retry" | "settings";
+export type TroubleAction = "firewall" | "network" | "adapter" | "usb-show" | "pair" | "address" | "usb-open" | "retry" | "settings"
+  | "app-install" | "app-remove" | "app-browser";
 export const actionLabels: Record<TroubleAction, string> = {
   firewall: msg("Firewall freigeben"),
   network: msg("Netzwerk in Windows öffnen"),
@@ -54,6 +59,9 @@ export const actionLabels: Record<TroubleAction, string> = {
   "usb-open": msg("Erneut am Handy öffnen"),
   retry: msg("Erneut prüfen"),
   settings: msg("Handy & Tablet öffnen"),
+  "app-install": msg("App installieren"),
+  "app-remove": msg("Andere App entfernen und neu installieren"),
+  "app-browser": msg("Stattdessen im Browser öffnen"),
 };
 /** Where the help was opened: the dialog never offers a button that only leads to where the person already is
  * (settings: it goes to the named part instead; setup: the setup's own steps; pairdialog: the pairing that is open). */
@@ -218,6 +226,10 @@ const STEPS = {
     msg("Schläft der PC oder ist er im Energiesparmodus, kann das Handy ihn nicht erreichen. Den PC wecken; das Handy verbindet sich dann von selbst."), { verify: true }),
   codeUnknown: (r: number) => s("code-unknown", r, msg("Code wählen"),
     msg("Den Code wählen, den das Handy zeigt. Ohne Code helfen die Prüfungen am PC weiter unten.")),
+  appNotInstalled: (r: number) => s("app-not-installed", r, msg("Die EmberDeck-App ist noch nicht auf dem Handy"),
+    msg("Am Kabel hängt ein Handy ohne die App. EmberDeck kann sie selbst installieren; am Handy kann dabei eine Abfrage erscheinen."), { action: "app-install" }),
+  appNoCode: (r: number) => s("app-no-code", r, msg("Code der App nachsehen"),
+    msg("Zeigt die App einen Code wie E-APP-UNREACHABLE, ihn unter „Fehlermeldung mit Code“ wählen. Sonst helfen die Prüfungen am PC weiter unten, oder das Handy im Browser verbinden."), { action: "app-browser" }),
 } as const;
 
 const refusalStep = (code: RemoteRefusalCode, rank: number): TroubleStep => {
@@ -231,6 +243,26 @@ const refusalStep = (code: RemoteRefusalCode, rank: number): TroubleStep => {
     case "busy": return STEPS.refusalBusy(rank);
   }
 };
+/** The step for an E-APP-* code: its sentence (devices/appCodes.ts) and the one way EmberDeck can do itself (removing a
+ * foreign app first, installing again, or the browser). */
+const appStep = (code: AppCode, rank: number): TroubleStep => {
+  const info = appCodeInfo[code];
+  const action: TroubleAction = info.fixes.includes("remove") ? "app-remove" : info.fixes.includes("install") ? "app-install" : "app-browser";
+  return s(`app-${code}`, rank, info.title, info.detail, { action });
+};
+/** The app's code that belongs to this problem: read off the phone (symptom "code" or "app"), else the one the host
+ * reported for a phone on the cable ("failed"). */
+export function appCodeOf(input: TroubleInput): AppCode | null {
+  if (isAppCode(input.code)) return input.code;
+  for (const d of input.status.usb?.devices ?? []) {
+    const app = appOf(d.app);
+    if (app?.state === "failed" && isAppCode(app.code)) return app.code;
+  }
+  return null;
+}
+/** A phone on the cable that has no app yet. */
+const appMissing = (status: RemoteStatus) => (status.usb?.devices ?? []).some((d) => d.state === "device" && appOf(d.app)?.state === "missing");
+
 const bootStep = (code: BootCode, rank: number): TroubleStep => {
   switch (code) {
     case "E-BOOT-ERROR": return STEPS.bootError(rank);
@@ -351,6 +383,10 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
   if (notReached && via === "usb") add(STEPS.usbNoResponse(32));
   const boot = bootCodeOf(input);
   if (boot) add(bootStep(boot, 34));
+  // ---- The Android app (a code read off the phone, or the one the host reported for the phone on the cable) ----
+  const appCode = appCodeOf(input);
+  if (appCode) add(appStep(appCode, 29));
+  else if (symptom === "app" && appMissing(status)) add(STEPS.appNotInstalled(29));
 
   // ---- The symptom, where the PC's findings do not explain it ----
   const served = documentServed(input);
@@ -372,7 +408,10 @@ export function troubleshootSteps(input: TroubleInput): TroubleStep[] {
       break;
     case "code":
       if (!input.code) add(STEPS.codeUnknown(2));
-      else if (!isBootCode(input.code) && !isRefusalCode(input.code)) add(STEPS.reloadPhone(52));
+      else if (!isBootCode(input.code) && !isRefusalCode(input.code) && !isAppCode(input.code)) add(STEPS.reloadPhone(52));
+      break;
+    case "app":
+      if (!appCode && !appMissing(status)) add(STEPS.appNoCode(50));
       break;
     case "pairing":
       if (ios) add(STEPS.pairIos(40));

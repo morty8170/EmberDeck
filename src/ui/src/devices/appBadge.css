@@ -1,0 +1,9 @@
+/* The small "App" mark on a device chip whose phone runs the EmberDeck Android app (DeviceBar.tsx). */
+.device-chip-app {
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line, currentColor);
+  font-size: max(11px, calc(11.5px * var(--font-scale, 1)));
+  color: var(--muted);
+}

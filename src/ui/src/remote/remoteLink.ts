@@ -47,6 +47,8 @@ export interface LinkState {
   pcControl?: boolean | null;
   discordControl?: boolean | null;
   agentApprovals?: boolean | null;
+  /** The versionCode of the Android app's APK in the PC's EmberDeck, as its `ready` says (null or missing: not said). */
+  appShipped?: number | null;
   /** The last time the link was there (ms since 1970), also from an earlier visit. */
   lastConnected: number | null;
   /** The link was open at least once since the page loaded. */
@@ -164,7 +166,9 @@ export function createSocketLink(options: SocketLinkOptions): RemoteLink {
       s.set({ paired: false, pairing: false, compare: null, problem: removed ? "removed" : "refused", pairReason: removed ? null : pairReasonOf(code, !!compare) });
     },
     onReady: (info) => {
-      s.set({ ...rightsOf(info), secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() });
+      const shipped = info.appShipped;
+      s.set({ ...rightsOf(info), appShipped: typeof shipped === "number" && Number.isInteger(shipped) && shipped > 0 ? shipped : null,
+        secure: typeof info.secure === "boolean" ? info.secure : null, everOpen: true, lastConnected: seen(), sessionAt: now() });
       // Signed in: the failed starts kept on this device go to the PC now (bootLog.ts).
       sendBootLog((frame) => transport.control(frame), now());
     },

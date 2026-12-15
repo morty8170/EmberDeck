@@ -1,14 +1,14 @@
 // The phone page in the Android app: the screen stays on by itself (also over Wi-Fi), the device's orientation is turned
 // by the app, and an app older than the page needs says so calmly. In a browser none of this exists.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "../test/dom";
-import { AppUpdateNotice } from "./AppUpdateNotice";
+import { cleanup, click, getByRole, render } from "../test/dom";
+import { AppUpdateNotice, forgetAppNoticeDismissal } from "./AppUpdateNotice";
 import { KeepAwakeHelp, useWakeLock } from "./KeepAwakeHelp";
 import { useAppOrientation } from "./orientation";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const info = (api = 1) => JSON.stringify({ api, version: "1.0.0", code: 1, webview: "124", via: "wifi" });
+const info = (api = 1, code = 1) => JSON.stringify({ api, version: "1.0.0", code, webview: "124", via: "wifi" });
 
 function Wake({ auto }: { auto: boolean }) {
   const wake = useWakeLock(auto);
@@ -76,14 +76,43 @@ describe("the phone page in the Android app", () => {
     expect(seen).toEqual([false]);
   });
 
-  it("says calmly that the app is older than the page needs, only then", async () => {
-    expect((await render(<AppUpdateNotice />)).textContent).toBe("");
-    vi.stubGlobal("EmberDeckApp", { info: () => info(1) });
-    expect((await render(<AppUpdateNotice />)).textContent).toBe("");
-    vi.stubGlobal("EmberDeckApp", { info: () => info(0) });
-    const host = await render(<AppUpdateNotice />);
-    expect(host.textContent).toContain("App-Update verfügbar");
-    expect(host.textContent).toContain("per Kabel");
+  const NOTICE = "Neue Version der EmberDeck-App – verbinde das Handy per USB-Kabel mit dem PC, dann aktualisiert EmberDeck sie automatisch.";
+
+  it("appUpdateNoticeShowsWhenOlder: the app's code is below the PC's, or its bridge is below the page's", async () => {
+    vi.stubGlobal("EmberDeckApp", { info: () => info(1, 1) });
+    const host = await render(<AppUpdateNotice shipped={2} />);
+    expect(host.textContent).toContain(NOTICE);
     expect(host.querySelector("[role=status]")).not.toBeNull();
+    vi.stubGlobal("EmberDeckApp", { info: () => info(0, 5) });
+    expect((await render(<AppUpdateNotice />)).textContent).toContain(NOTICE);
+  });
+
+  it("appUpdateNoticeShowsWhenOlder: it goes by itself once the app reports the new code", async () => {
+    let code = 1;
+    vi.stubGlobal("EmberDeckApp", { info: () => info(1, code) });
+    const host = await render(<AppUpdateNotice shipped={2} />);
+    expect(host.textContent).toContain(NOTICE);
+    code = 2;
+    expect((await render(<AppUpdateNotice shipped={2} />)).textContent).toBe("");
+  });
+
+  it("appUpdateNoticeHidden: equal or newer, no shipped version, no bridge (iPhone, iPad, browser)", async () => {
+    vi.stubGlobal("EmberDeckApp", { info: () => info(1, 2) });
+    expect((await render(<AppUpdateNotice shipped={2} />)).textContent).toBe("");
+    expect((await render(<AppUpdateNotice shipped={1} />)).textContent).toBe("");
+    expect((await render(<AppUpdateNotice />)).textContent).toBe("");
+    expect((await render(<AppUpdateNotice shipped={null} />)).textContent).toBe("");
+    vi.unstubAllGlobals();
+    // No bridge: even a PC with a newer app says nothing to a browser, and a "too old" bridge level cannot exist there.
+    expect((await render(<AppUpdateNotice shipped={9} />)).textContent).toBe("");
+  });
+
+  it("can be dismissed for this session without hiding anything else", async () => {
+    forgetAppNoticeDismissal();
+    vi.stubGlobal("EmberDeckApp", { info: () => info(1, 1) });
+    const host = await render(<AppUpdateNotice shipped={2} />);
+    await click(getByRole("button", "Hinweis schließen"));
+    expect(host.textContent).toBe("");
+    forgetAppNoticeDismissal();
   });
 });

@@ -8,6 +8,7 @@ import { enHost } from "./locales/en-host";
 import "./locales/en-troubleshoot";
 import "./locales/en-remote-pc";
 import "./locales/en-usb";
+import "./locales/en-app-pc";
 import "./locales/en-setup-device";
 
 // Every t()/msg() text in the sources, with the same rules the catalog follows: a plain string literal (a
